@@ -438,7 +438,6 @@ struct QuranHomeView: View {
 
     private var pageListSection: some View {
         let t = theme.tokens
-        let lang = store.language
         return LazyVStack(spacing: 8) {
             ForEach(1...604, id: \.self) { pageNum in
                 if let pData = repository.pageData(pageNum) {

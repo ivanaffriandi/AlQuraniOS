@@ -349,7 +349,7 @@ final class QuranStore: ObservableObject {
             if !bookmarks[idx].hasAnyContent {
                 bookmarks.remove(at: idx)
             }
-        } else if !clean.isEmpty || (highlight != nil && highlight != .none) || !(tags?.isEmpty ?? true) {
+        } else if !clean.isEmpty || (highlight != nil && highlight != VerseHighlightColor.none) || !(tags?.isEmpty ?? true) {
             bookmarks.insert(
                 QuranBookmark(
                     surahNumber: surah,

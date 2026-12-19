@@ -1030,65 +1030,13 @@ private struct MushafTranslationBottomDrawer: View {
 
             Divider().overlay(t.hairline)
 
-            // Scrollable Page Translations (auto-updates smoothly when user swipes pages!)
+        // Scrollable Page Translations (auto-updates smoothly when user swipes pages)
             ScrollView(showsIndicators: false) {
-                VStack(alignment: .leading, spacing: 10) {
-                    if pageData.segments.isEmpty {
-                        Text(L.mushafTranslationEmpty(lang))
-                            .font(.system(size: 13))
-                            .foregroundStyle(t.secondaryInk)
-                            .frame(maxWidth: .infinity, alignment: .center)
-                            .padding(.vertical, 24)
-                    } else {
-                        ForEach(pageData.segments) { segment in
-                            if pageData.segments.count > 1 || segment.startsSurah {
-                                Text(segment.surahName)
-                                    .font(.system(size: 11.5, weight: .semibold))
-                                    .foregroundStyle(t.accent)
-                                    .padding(.top, 4)
-                            }
-
-                            ForEach(segment.ayahs) { ayah in
-                                Button {
-                                    if let sObj = repository.surah(segment.surahNumber) {
-                                        onSelectAyah(sObj, ayah)
-                                    }
-                                } label: {
-                                    HStack(alignment: .top, spacing: 10) {
-                                        Text("\(ayah.number)")
-                                            .font(.system(size: 11, weight: .semibold).monospacedDigit())
-                                            .foregroundStyle(t.accent)
-                                            .frame(minWidth: 24, height: 22)
-                                            .padding(.horizontal, 4)
-                                            .background(t.accent.opacity(0.11), in: Capsule())
-
-                                        VStack(alignment: .leading, spacing: 3) {
-                                            if store.showTransliteration {
-                                                Text(ayah.transliteration)
-                                                    .font(.system(size: max(11.5, store.translationFontSize - 1.5)))
-                                                    .italic()
-                                                    .foregroundStyle(t.accent.opacity(0.88))
-                                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                            }
-                                            Text(ayah.translation(for: lang))
-                                                .font(.system(size: max(12.5, store.translationFontSize - 0.5)))
-                                                .foregroundStyle(t.primaryInk.opacity(0.92))
-                                                .lineSpacing(3.5)
-                                                .frame(maxWidth: .infinity, alignment: .leading)
-                                        }
-                                    }
-                                    .padding(.vertical, 4)
-                                    .contentShape(Rectangle())
-                                }
-                                .buttonStyle(.plain)
-                            }
-                        }
-                    }
-                }
-                .padding(.horizontal, 14)
-                .padding(.vertical, 10)
-                .id(pageData.page)
-                .transition(.opacity)
+                translationListContent(tokens: t, lang: lang)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 10)
+                    .id(pageData.page)
+                    .transition(.opacity)
             }
             .animation(.easeInOut(duration: 0.22), value: pageData.page)
         }
@@ -1107,5 +1055,75 @@ private struct MushafTranslationBottomDrawer: View {
         )
         .shadow(color: Color.black.opacity(isDark ? 0.34 : 0.12), radius: 22, x: 0, y: 10)
         .offset(y: max(-18, dragOffsetY))
+    }
+
+    @ViewBuilder
+    private func translationListContent(tokens t: QuranThemeTokens, lang: AppLanguage) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if pageData.segments.isEmpty {
+                Text(L.mushafTranslationEmpty(lang))
+                    .font(.system(size: 13))
+                    .foregroundStyle(t.secondaryInk)
+                    .frame(maxWidth: .infinity, alignment: .center)
+                    .padding(.vertical, 24)
+            } else {
+                ForEach(pageData.segments) { segment in
+                    segmentTranslationSection(segment, tokens: t, lang: lang)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func segmentTranslationSection(_ segment: MushafPageSegment, tokens t: QuranThemeTokens, lang: AppLanguage) -> some View {
+        if pageData.segments.count > 1 || segment.startsSurah {
+            Text(segment.surahName)
+                .font(.system(size: 11.5, weight: .semibold))
+                .foregroundStyle(t.accent)
+                .padding(.top, 4)
+        }
+
+        ForEach(segment.ayahs) { ayah in
+            ayahTranslationRow(surahNumber: segment.surahNumber, ayah: ayah, tokens: t, lang: lang)
+        }
+    }
+
+    private func ayahTranslationRow(surahNumber: Int, ayah: Ayah, tokens t: QuranThemeTokens, lang: AppLanguage) -> some View {
+        let verseNumberText = String(ayah.number)
+        let transSize = max(12.5, store.translationFontSize - 0.5)
+        let translitSize = max(11.5, store.translationFontSize - 1.5)
+
+        return Button {
+            if let sObj = repository.surah(surahNumber) {
+                onSelectAyah(sObj, ayah)
+            }
+        } label: {
+            HStack(alignment: .top, spacing: 10) {
+                Text(verseNumberText)
+                    .font(.system(size: 11, weight: .semibold).monospacedDigit())
+                    .foregroundStyle(t.accent)
+                    .frame(minWidth: 24, height: 22)
+                    .padding(.horizontal, 4)
+                    .background(t.accent.opacity(0.11), in: Capsule())
+
+                VStack(alignment: .leading, spacing: 3) {
+                    if store.showTransliteration {
+                        Text(ayah.transliteration)
+                            .font(.system(size: translitSize))
+                            .italic()
+                            .foregroundStyle(t.accent.opacity(0.88))
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    Text(ayah.translation(for: lang))
+                        .font(.system(size: transSize))
+                        .foregroundStyle(t.primaryInk.opacity(0.92))
+                        .lineSpacing(3.5)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+            .padding(.vertical, 4)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 }
