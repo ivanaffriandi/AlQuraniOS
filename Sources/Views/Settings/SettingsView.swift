@@ -9,17 +9,19 @@ struct SettingsView: View {
 
     var body: some View {
         let t = theme.tokens
+        let lang = store.language
         ZStack {
             QuranLiquidCanvas()
 
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 16) {
-                    Text("pengaturan")
-                        .font(.system(size: 22, weight: .semibold))
-                        .tracking(-0.4)
+                    Text(L.settingsTitle(lang))
+                        .font(.system(size: 24, weight: .semibold))
+                        .tracking(-0.45)
                         .foregroundStyle(t.primaryInk)
 
                     appearanceCard
+                    languageCard
                     typographyCard
                     audioCard
                     khatamGoalCard
@@ -27,30 +29,29 @@ struct SettingsView: View {
                 }
                 .padding(.horizontal, 18)
                 .padding(.top, 8)
-                .padding(.bottom, audio.hasActiveTrack ? 96 : 28)
+                .padding(.bottom, audio.hasActiveTrack ? 104 : 32)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .containerRelativeFrame(.horizontal)
             }
             .quranStatusBarScrollBlur()
         }
         .confirmationDialog(
-            "Reset seluruh progres halaman khatam & streak?",
+            L.resetConfirmTitle(lang),
             isPresented: $showResetConfirm,
             titleVisibility: .visible
         ) {
-            Button("reset progres", role: .destructive) {
+            Button(L.resetLabel(lang), role: .destructive) {
                 store.resetKhatamProgress()
             }
-            Button("batal", role: .cancel) {}
+            Button(L.cancelLabel(lang), role: .cancel) {}
         }
     }
 
-    // MARK: - 1. Appearance & Theme (Modeled after noonios StudioControlsView)
-
     private var appearanceCard: some View {
         let t = theme.tokens
+        let lang = store.language
         return VStack(alignment: .leading, spacing: 8) {
-            sectionTitle("tampilan & tema")
+            sectionTitle(L.secAppearance(lang))
 
             Button {
                 QuranHaptics.selection()
@@ -60,10 +61,10 @@ struct SettingsView: View {
                     themeMiniSwatch(store.selectedTheme)
 
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(store.selectedTheme.title)
+                        Text(store.selectedTheme.title(for: lang))
                             .font(.system(size: 14, weight: .semibold))
                             .foregroundStyle(t.primaryInk)
-                        Text(store.selectedTheme.subtitle)
+                        Text(store.selectedTheme.subtitle(for: lang))
                             .font(.system(size: 11.5))
                             .foregroundStyle(t.secondaryInk)
                             .lineLimit(1)
@@ -109,7 +110,7 @@ struct SettingsView: View {
                 .fill(appTheme == .system ? Color.gray.opacity(0.6) : th.accent)
                 .frame(width: 10, height: 10)
         }
-        .frame(width: 38, height: 38)
+        .frame(width: 40, height: 40)
         .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 11, style: .continuous)
@@ -117,26 +118,55 @@ struct SettingsView: View {
         )
     }
 
-    // MARK: - 2. Typography & Reading Defaults
+    private var languageCard: some View {
+        let t = theme.tokens
+        let lang = store.language
+        return VStack(alignment: .leading, spacing: 8) {
+            sectionTitle(L.secLanguage(lang))
+
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(L.secLanguage(lang))
+                        .font(.system(size: 13.5, weight: .medium))
+                        .foregroundStyle(t.primaryInk)
+                    Text(L.languageSubtitle(lang))
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(t.secondaryInk)
+                }
+                Spacer()
+                Picker("Language", selection: $store.language) {
+                    ForEach(AppLanguage.allCases) { option in
+                        Text(option.displayName).tag(option)
+                    }
+                }
+                .pickerStyle(.menu)
+                .tint(t.accent)
+            }
+            .padding(16)
+            .quranEditorialSurface(cornerRadius: 18)
+        }
+    }
 
     private var typographyCard: some View {
         let t = theme.tokens
+        let lang = store.language
         return VStack(alignment: .leading, spacing: 8) {
-            sectionTitle("tipografi & bacaan")
+            sectionTitle(L.secTypography(lang))
 
             VStack(alignment: .leading, spacing: 14) {
-                Text("بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ")
-                    .font(store.arabicFontChoice.swiftUIFont(size: store.arabicFontSize))
-                    .foregroundStyle(t.primaryInk)
-                    .frame(maxWidth: .infinity, alignment: .center)
-                    .padding(.vertical, 6)
-                    .environment(\.layoutDirection, .rightToLeft)
+                QuranArabicText(
+                    text: QuranRepository.bismillahArabic,
+                    font: store.arabicFontChoice.swiftUIFont(size: store.arabicFontSize),
+                    color: t.primaryInk,
+                    lineSpacing: 10
+                )
+                .padding(.vertical, 4)
 
                 Divider().overlay(t.hairline)
 
                 VStack(spacing: 6) {
                     HStack {
-                        Text("ukuran huruf arab")
+                        Text(L.arabicSize(lang))
                             .font(.system(size: 13.5, weight: .medium))
                             .foregroundStyle(t.primaryInk)
                         Spacer()
@@ -144,13 +174,12 @@ struct SettingsView: View {
                             .font(.system(size: 12.5, weight: .semibold).monospacedDigit())
                             .foregroundStyle(t.accent)
                     }
-                    Slider(value: $store.arabicFontSize, in: 22...46, step: 1)
-                        .tint(t.accent)
+                    Slider(value: $store.arabicFontSize, in: 22...46, step: 1).tint(t.accent)
                 }
 
                 VStack(spacing: 6) {
                     HStack {
-                        Text("ukuran terjemahan")
+                        Text(L.translationSize(lang))
                             .font(.system(size: 13.5, weight: .medium))
                             .foregroundStyle(t.primaryInk)
                         Spacer()
@@ -158,20 +187,19 @@ struct SettingsView: View {
                             .font(.system(size: 12.5, weight: .semibold).monospacedDigit())
                             .foregroundStyle(t.accent)
                     }
-                    Slider(value: $store.translationFontSize, in: 12...20, step: 0.5)
-                        .tint(t.accent)
+                    Slider(value: $store.translationFontSize, in: 12...20, step: 0.5).tint(t.accent)
                 }
 
                 Divider().overlay(t.hairline)
 
                 HStack {
-                    Text("font arab")
+                    Text(L.arabicFont(lang))
                         .font(.system(size: 13.5, weight: .medium))
                         .foregroundStyle(t.primaryInk)
                     Spacer()
                     Picker("Font", selection: $store.arabicFontChoice) {
                         ForEach(ArabicFontChoice.allCases) { choice in
-                            Text(choice.title).tag(choice)
+                            Text(choice.title(for: lang)).tag(choice)
                         }
                     }
                     .pickerStyle(.menu)
@@ -181,13 +209,13 @@ struct SettingsView: View {
                 Divider().overlay(t.hairline)
 
                 HStack {
-                    Text("mode baca utama")
+                    Text(L.readingMode(lang))
                         .font(.system(size: 13.5, weight: .medium))
                         .foregroundStyle(t.primaryInk)
                     Spacer()
                     Picker("Mode", selection: $store.readerDisplayMode) {
                         ForEach(ReaderDisplayMode.allCases) { m in
-                            Text(m == .ayahList ? "Per Ayat" : "Mushaf Halaman").tag(m)
+                            Text(m.title(for: lang)).tag(m)
                         }
                     }
                     .pickerStyle(.menu)
@@ -197,16 +225,16 @@ struct SettingsView: View {
                 Divider().overlay(t.hairline)
 
                 QuranToggleRow(
-                    title: "tampilkan terjemahan",
-                    subtitle: "bahasa indonesia (kemenag ri)",
+                    title: L.showTranslation(lang),
+                    subtitle: L.showTranslationSub(lang),
                     isOn: $store.showTranslation
                 )
 
                 Divider().overlay(t.hairline)
 
                 QuranToggleRow(
-                    title: "tampilkan transliterasi latin",
-                    subtitle: "tampilkan cara baca di bawah arab",
+                    title: L.showTranslit(lang),
+                    subtitle: L.showTranslitSub(lang),
                     isOn: $store.showTransliteration
                 )
             }
@@ -215,20 +243,19 @@ struct SettingsView: View {
         }
     }
 
-    // MARK: - 3. Murattal & Audio Cache
-
     private var audioCard: some View {
         let t = theme.tokens
+        let lang = store.language
         return VStack(alignment: .leading, spacing: 8) {
-            sectionTitle("murattal & audio")
+            sectionTitle(L.secAudio(lang))
 
             VStack(spacing: 14) {
                 HStack {
-                    Text("qari default")
+                    Text(L.defaultReciter(lang))
                         .font(.system(size: 13.5, weight: .medium))
                         .foregroundStyle(t.primaryInk)
                     Spacer()
-                    Picker("Qari", selection: $store.selectedReciter) {
+                    Picker("Reciter", selection: $store.selectedReciter) {
                         ForEach(QuranReciter.allCases) { q in
                             Text(q.name).tag(q)
                         }
@@ -240,8 +267,8 @@ struct SettingsView: View {
                 Divider().overlay(t.hairline)
 
                 QuranToggleRow(
-                    title: "lanjut surah berikutnya",
-                    subtitle: "otomatis putar surah selanjutnya setelah selesai",
+                    title: L.autoAdvance(lang),
+                    subtitle: L.autoAdvanceSub(lang),
                     isOn: $store.autoAdvanceSurah
                 )
 
@@ -249,7 +276,7 @@ struct SettingsView: View {
 
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("cache audio offline")
+                        Text(L.audioCache(lang))
                             .font(.system(size: 13.5, weight: .medium))
                             .foregroundStyle(t.primaryInk)
                         Text(audio.formattedCacheSize)
@@ -258,13 +285,13 @@ struct SettingsView: View {
                     }
                     Spacer()
                     QuranMicroPill(
-                        title: "bersihkan",
+                        title: L.clearLabel(lang),
                         glyph: .trashBin,
                         isDisabled: audio.cacheSizeBytes == 0
                     ) {
                         Task {
                             await audio.clearAudioCache()
-                            store.showToast("cache audio dibersihkan")
+                            store.showToast(L.toastCacheCleared(lang))
                         }
                     }
                 }
@@ -274,20 +301,19 @@ struct SettingsView: View {
         }
     }
 
-    // MARK: - 4. Khatam Goal
-
     private var khatamGoalCard: some View {
         let t = theme.tokens
+        let lang = store.language
         return VStack(alignment: .leading, spacing: 8) {
-            sectionTitle("target bacaan")
+            sectionTitle(L.secGoal(lang))
 
             VStack(spacing: 14) {
                 Stepper(value: $store.dailyPageGoal, in: 1...40) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("target harian")
+                        Text(L.dailyGoal(lang))
                             .font(.system(size: 13.5, weight: .medium))
                             .foregroundStyle(t.primaryInk)
-                        Text("\(store.dailyPageGoal) halaman per hari")
+                        Text(L.pagesPerDay(lang, store.dailyPageGoal))
                             .font(.system(size: 11.5).monospacedDigit())
                             .foregroundStyle(t.secondaryInk)
                     }
@@ -297,15 +323,15 @@ struct SettingsView: View {
 
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("progres khatam")
+                        Text(L.khatamProgress(lang))
                             .font(.system(size: 13.5, weight: .medium))
                             .foregroundStyle(t.primaryInk)
-                        Text("\(store.readPagesAllTime.count) / 604 halaman · streak \(store.streakDays) hari")
+                        Text("\(store.readPagesAllTime.count) / 604 \(L.pagesFull(lang)) · \(store.streakDays) \(L.daysUnit(lang))")
                             .font(.system(size: 11.5).monospacedDigit())
                             .foregroundStyle(t.secondaryInk)
                     }
                     Spacer()
-                    QuranMicroPill(title: "reset", isDisabled: store.readPagesAllTime.isEmpty) {
+                    QuranMicroPill(title: L.resetLabel(lang), isDisabled: store.readPagesAllTime.isEmpty) {
                         showResetConfirm = true
                     }
                 }
@@ -315,32 +341,44 @@ struct SettingsView: View {
         }
     }
 
-    // MARK: - 5. About & Verified Data Sources
-
+    // Simple, minimal About with Ivan Affriandi credit & copyright (zero fluff)
     private var aboutCard: some View {
         let t = theme.tokens
+        let lang = store.language
         return VStack(alignment: .leading, spacing: 8) {
-            sectionTitle("tentang")
+            sectionTitle(L.secAbout(lang))
 
-            VStack(alignment: .leading, spacing: 10) {
-                infoRow(label: "mushaf", value: "Hafs 'an 'Ashim (Uthmani)")
+            VStack(alignment: .leading, spacing: 11) {
+                infoRow(label: L.versionLabel(lang), value: "1.1.0")
                 Divider().overlay(t.hairline)
-                infoRow(label: "terjemahan", value: "Bahasa Indonesia (Kemenag RI)")
+                infoRow(label: L.createdByLabel(lang), value: L.authorName)
                 Divider().overlay(t.hairline)
-                infoRow(label: "tipografi", value: "Amiri Quran & Scheherazade New")
-                Divider().overlay(t.hairline)
-                infoRow(label: "audio murattal", value: "EveryAyah.com (streaming & cache)")
-                Divider().overlay(t.hairline)
-                infoRow(label: "privasi", value: "100% offline · tanpa iklan")
+                Button {
+                    QuranHaptics.selection()
+                    withAnimation(QuranLiquidSpring.viscous) {
+                        store.hasCompletedOnboarding = false
+                    }
+                } label: {
+                    HStack {
+                        Text(L.viewWelcome(lang))
+                            .font(.system(size: 13))
+                            .foregroundStyle(t.secondaryInk)
+                        Spacer()
+                        QuranRoundedIcon(glyph: .chevronRight, size: 12)
+                            .foregroundStyle(t.secondaryInk.opacity(0.7))
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
             }
             .padding(16)
             .quranEditorialSurface(cornerRadius: 18)
 
-            Text("al-qur'an v1.0.0 · dirancang tenang untuk tilawah harian")
-                .font(.system(size: 11))
-                .foregroundStyle(t.secondaryInk.opacity(0.75))
+            Text(L.copyrightLine)
+                .font(.system(size: 11.5, weight: .medium))
+                .foregroundStyle(t.secondaryInk.opacity(0.72))
                 .frame(maxWidth: .infinity, alignment: .center)
-                .padding(.top, 6)
+                .padding(.top, 8)
         }
     }
 
@@ -352,15 +390,14 @@ struct SettingsView: View {
                 .foregroundStyle(t.secondaryInk)
             Spacer()
             Text(value)
-                .font(.system(size: 12.5, weight: .medium))
+                .font(.system(size: 13, weight: .medium))
                 .foregroundStyle(t.primaryInk)
-                .multilineTextAlignment(.trailing)
         }
     }
 
     private func sectionTitle(_ title: String) -> some View {
         Text(title)
-            .font(.system(size: 11.5, weight: .semibold))
+            .font(.system(size: 12, weight: .semibold))
             .foregroundStyle(theme.tokens.secondaryInk)
             .padding(.leading, 4)
     }

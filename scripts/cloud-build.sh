@@ -67,3 +67,4 @@ xcodebuild build \
   zip -qry "$ROOT_DIR/build/out/AlQuran-Simulator.app.zip" AlQuran.app
 )
 ls -lh "$ROOT_DIR/build/out/AlQuran-Simulator.app.zip"
+

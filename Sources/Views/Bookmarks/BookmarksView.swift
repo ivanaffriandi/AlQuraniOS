@@ -8,12 +8,21 @@ struct BookmarksView: View {
     @Namespace private var filterNamespace
 
     private enum BookmarkFilter: String, CaseIterable, Identifiable {
-        case all = "semua"
-        case bookmarks = "penanda"
-        case notes = "catatan"
-        case recent = "terakhir"
+        case all
+        case bookmarks
+        case notes
+        case recent
 
         var id: String { rawValue }
+
+        func title(for lang: AppLanguage) -> String {
+            switch self {
+            case .all: return L.filterAll(lang)
+            case .bookmarks: return L.filterBookmarks(lang)
+            case .notes: return L.filterNotes(lang)
+            case .recent: return L.filterRecent(lang)
+            }
+        }
     }
 
     @State private var filter: BookmarkFilter = .all
@@ -21,30 +30,28 @@ struct BookmarksView: View {
 
     private var filteredBookmarks: [QuranBookmark] {
         switch filter {
-        case .all, .bookmarks:
-            return store.bookmarks
-        case .notes:
-            return store.bookmarks.filter { !$0.note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
-        case .recent:
-            return []
+        case .all, .bookmarks: return store.bookmarks
+        case .notes: return store.bookmarks.filter { !$0.note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+        case .recent: return []
         }
     }
 
     var body: some View {
         let t = theme.tokens
+        let lang = store.language
         ZStack {
             QuranLiquidCanvas()
 
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 16) {
                     HStack {
-                        Text("simpan")
-                            .font(.system(size: 22, weight: .semibold))
-                            .tracking(-0.4)
+                        Text(L.savedTitle(lang))
+                            .font(.system(size: 24, weight: .semibold))
+                            .tracking(-0.45)
                             .foregroundStyle(t.primaryInk)
                         Spacer()
-                        Text("\(store.bookmarks.count) ayat")
-                            .font(.system(size: 11.5, weight: .medium).monospacedDigit())
+                        Text("\(store.bookmarks.count)")
+                            .font(.system(size: 12, weight: .semibold).monospacedDigit())
                             .foregroundStyle(t.secondaryInk)
                             .padding(.horizontal, 11)
                             .frame(height: 28)
@@ -55,11 +62,9 @@ struct BookmarksView: View {
                         ForEach(BookmarkFilter.allCases) { item in
                             Button {
                                 QuranHaptics.selection()
-                                withAnimation(QuranLiquidSpring.morph) {
-                                    filter = item
-                                }
+                                withAnimation(QuranLiquidSpring.morph) { filter = item }
                             } label: {
-                                Text(item.rawValue)
+                                Text(item.title(for: lang))
                                     .font(.system(size: 12.5, weight: filter == item ? .semibold : .medium))
                                     .foregroundStyle(filter == item ? t.primaryInk : t.secondaryInk)
                                     .frame(maxWidth: .infinity)
@@ -70,10 +75,8 @@ struct BookmarksView: View {
                         }
                     }
 
-                    if filter == .recent || filter == .all {
-                        if !store.recentPositions.isEmpty {
-                            recentSection
-                        }
+                    if (filter == .recent || filter == .all) && !store.recentPositions.isEmpty {
+                        recentSection
                     }
 
                     if filter != .recent {
@@ -82,7 +85,7 @@ struct BookmarksView: View {
                 }
                 .padding(.horizontal, 18)
                 .padding(.top, 8)
-                .padding(.bottom, audio.hasActiveTrack ? 96 : 24)
+                .padding(.bottom, audio.hasActiveTrack ? 104 : 28)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .containerRelativeFrame(.horizontal)
             }
@@ -97,9 +100,10 @@ struct BookmarksView: View {
 
     private var recentSection: some View {
         let t = theme.tokens
+        let lang = store.language
         return VStack(alignment: .leading, spacing: 9) {
-            Text("riwayat bacaan")
-                .font(.system(size: 11.5, weight: .semibold))
+            Text(L.recentHistory(lang))
+                .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(t.secondaryInk)
                 .padding(.leading, 2)
 
@@ -119,13 +123,13 @@ struct BookmarksView: View {
                                 Text(s?.name ?? "Surah \(pos.surahNumber)")
                                     .font(.system(size: 13, weight: .semibold))
                                     .foregroundStyle(t.primaryInk)
-                                Text("ayat \(pos.ayahNumber) · hal \(pos.page)")
+                                Text("\(L.verse(lang)) \(pos.ayahNumber) · \(L.pageShort(lang)) \(pos.page)")
                                     .font(.system(size: 10.5).monospacedDigit())
                                     .foregroundStyle(t.secondaryInk)
                             }
                             .padding(.horizontal, 14)
                             .padding(.vertical, 12)
-                            .frame(minWidth: 130, alignment: .leading)
+                            .frame(minWidth: 132, alignment: .leading)
                             .quranEditorialSurface(cornerRadius: 16)
                         }
                         .quranElasticCardPress()
@@ -137,9 +141,10 @@ struct BookmarksView: View {
 
     private var bookmarksSection: some View {
         let t = theme.tokens
+        let lang = store.language
         return VStack(alignment: .leading, spacing: 10) {
-            Text(filter == .notes ? "catatan tadabbur" : "ayat tersimpan")
-                .font(.system(size: 11.5, weight: .semibold))
+            Text(filter == .notes ? L.reflectionNotes(lang) : L.savedVerses(lang))
+                .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(t.secondaryInk)
                 .padding(.leading, 2)
 
@@ -147,10 +152,10 @@ struct BookmarksView: View {
                 VStack(spacing: 10) {
                     QuranRoundedIcon(glyph: filter == .notes ? .notePen : .bookmarkRibbon, size: 24, strokeWidth: 1.55)
                         .foregroundStyle(t.secondaryInk.opacity(0.6))
-                    Text(filter == .notes ? "belum ada catatan tadabbur" : "belum ada ayat yang ditandai")
+                    Text(filter == .notes ? L.emptyNotes(lang) : L.emptyMarks(lang))
                         .font(.system(size: 14, weight: .medium))
                         .foregroundStyle(t.primaryInk)
-                    Text("ketuk ayat saat membaca (atau ketuk dua kali) untuk menyimpan penanda dan catatan.")
+                    Text(L.emptyBookmarksHint(lang))
                         .font(.system(size: 12))
                         .foregroundStyle(t.secondaryInk)
                         .multilineTextAlignment(.center)
@@ -168,6 +173,7 @@ struct BookmarksView: View {
                                 surah: s,
                                 ayah: a,
                                 bookmark: bm,
+                                language: lang,
                                 onOpen: {
                                     QuranHaptics.light()
                                     store.openSurah(s.number, ayah: a.number, page: a.page)
@@ -197,6 +203,7 @@ private struct BookmarkRowCard: View {
     let surah: Surah
     let ayah: Ayah
     let bookmark: QuranBookmark
+    let language: AppLanguage
     let onOpen: () -> Void
     let onEdit: () -> Void
     let onDelete: () -> Void
@@ -211,7 +218,7 @@ private struct BookmarkRowCard: View {
                     Text("\(surah.name) · \(surah.number):\(ayah.number)")
                         .font(.system(size: 12.5, weight: .semibold).monospacedDigit())
                         .foregroundStyle(t.primaryInk)
-                    Text("· hal \(ayah.page)")
+                    Text("· \(L.pageShort(language)) \(ayah.page)")
                         .font(.system(size: 11.5).monospacedDigit())
                         .foregroundStyle(t.secondaryInk)
                     Spacer()
@@ -225,7 +232,7 @@ private struct BookmarkRowCard: View {
                         .frame(width: 30, height: 30)
                         .background(t.insetSurface, in: Circle())
                 }
-                .quranLiquidPress()
+                .quranLiquidPress(intensity: 1.15)
 
                 Button(action: onDelete) {
                     QuranRoundedIcon(glyph: .trashBin, size: 13, strokeWidth: 1.75)
@@ -233,19 +240,19 @@ private struct BookmarkRowCard: View {
                         .frame(width: 30, height: 30)
                         .background(t.insetSurface, in: Circle())
                 }
-                .quranLiquidPress()
+                .quranLiquidPress(intensity: 1.15)
             }
 
             VStack(alignment: .leading, spacing: 10) {
-                Text(ayah.arabic)
-                    .font(store.arabicFontChoice.swiftUIFont(size: 22))
-                    .foregroundStyle(t.primaryInk)
-                    .lineLimit(2)
-                    .multilineTextAlignment(.trailing)
-                    .frame(maxWidth: .infinity, alignment: .trailing)
-                    .environment(\.layoutDirection, .rightToLeft)
+                QuranArabicText(
+                    text: ayah.arabic,
+                    font: store.arabicFontChoice.swiftUIFont(size: 22),
+                    color: t.primaryInk,
+                    lineSpacing: 11,
+                    lineLimit: 2
+                )
 
-                Text(ayah.translation)
+                Text(ayah.translation(for: language))
                     .font(.system(size: 12.5))
                     .foregroundStyle(t.secondaryInk)
                     .lineLimit(2)

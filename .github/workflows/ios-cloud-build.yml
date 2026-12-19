@@ -32,3 +32,4 @@ jobs:
           name: AlQuran-Simulator-Zip
           path: build/out/AlQuran-Simulator.app.zip
           retention-days: 14
+

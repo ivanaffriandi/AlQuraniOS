@@ -3,45 +3,42 @@
 Builds compact offline Al-Qur'an dataset (114 surahs, 6,236 ayahs) into Resources/Data/quran.json.
 Combines:
 - api.alquran.cloud/v1/quran/quran-uthmani (Uthmani script + Madani page 1-604, juz, hizbQuarter, ruku, sajda)
+- api.alquran.cloud/v1/quran/en.sahih (Sahih International English translation)
 - api.alquran.cloud/v1/quran/id.indonesian (Bahasa Indonesia Kemenag RI translation)
-- api.alquran.cloud/v1/quran/en.transliteration (fallback Latin transliteration)
-- equran.id/api/v2/surat (Indonesian surah names, meanings, tempatTurun, short descriptions)
+- api.alquran.cloud/v1/quran/en.transliteration (Latin transliteration)
+- api.alquran.cloud/v1/surah (accurate Meccan/Medinan & English meaning)
+- equran.id/api/v2/surat (Indonesian surah names, meanings, descriptions)
 """
 
 import json
 import os
 import re
-import sys
 import unicodedata
 import urllib.request
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT_PATH = os.path.join(ROOT, "Resources", "Data", "quran.json")
-
-HEADERS = {"User-Agent": "AlQuran-iOS-Builder/1.0"}
+HEADERS = {"User-Agent": "AlQuran-iOS-Builder/2.0"}
 
 
 def fetch_json(url: str) -> dict:
     print(f"Fetching {url} ...")
     req = urllib.request.Request(url, headers=HEADERS)
     with urllib.request.urlopen(req, timeout=60) as resp:
-        raw = resp.read().decode("utf-8")
-    return json.loads(raw)
+        return json.loads(resp.read().decode("utf-8"))
 
 
 def normalize_arabic_search(text: str) -> str:
-    """Strips harakat, superscript alef, tatweel, and normalizes alef/ya/ta marbuta for instant search."""
-    # Replace alef wasla and alef variants with plain alef
     s = (
-        text.replace("\u0671", "\u0627")  # ٱ -> ا
-        .replace("\u0622", "\u0627")      # آ -> ا
-        .replace("\u0623", "\u0627")      # أ -> ا
-        .replace("\u0625", "\u0627")      # إ -> ا
-        .replace("\u0649", "\u064a")      # ى -> ي
-        .replace("\u0629", "\u0647")      # ة -> ه
-        .replace("\u0640", "")            # tatweel
+        text.replace("\ufeff", "")
+        .replace("\u0671", "\u0627")
+        .replace("\u0622", "\u0627")
+        .replace("\u0623", "\u0627")
+        .replace("\u0625", "\u0627")
+        .replace("\u0649", "\u064a")
+        .replace("\u0629", "\u0647")
+        .replace("\u0640", "")
     )
-    # Strip combining marks and Quranic annotation signs (U+0610-061A, U+064B-065F, U+0670, U+06D6-06ED)
     out = []
     for ch in s:
         cp = ord(ch)
@@ -58,14 +55,10 @@ def normalize_arabic_search(text: str) -> str:
 
 
 def strip_leading_bismillah(surah_num: int, ayah_num: int, text: str) -> tuple[str, bool]:
-    """
-    For Surahs 2..114 (except 9 At-Taubah), api.alquran.cloud prepends Bismillah to Ayah 1.
-    Strip it cleanly (matching normalized Arabic prefix of 4 words) so the UI renders Bismillah once in the header.
-    """
     if surah_num == 1 or surah_num == 9 or ayah_num != 1:
-        return text.strip(), False
+        return text.replace("\ufeff", "").strip(), False
 
-    t = text.lstrip("\ufeff").strip()
+    t = text.replace("\ufeff", "").strip()
     parts = t.split(" ")
     if len(parts) > 4:
         head_norm = normalize_arabic_search(" ".join(parts[:4]))
@@ -73,88 +66,92 @@ def strip_leading_bismillah(surah_num: int, ayah_num: int, text: str) -> tuple[s
             remainder = " ".join(parts[4:]).strip()
             if remainder:
                 return remainder, True
-    # Try exact unicode prefix fallback if joined differently
     target_norm = "بسم الله الرحمن الرحيم"
-    stripped = t
     for idx in range(1, min(len(t), 80)):
         if normalize_arabic_search(t[:idx]) == target_norm and t[idx : idx + 1].isspace():
             remainder = t[idx:].strip()
             if remainder:
                 return remainder, True
-    return stripped, False
+    return t, False
 
 
 def main() -> None:
     uthmani_payload = fetch_json("https://api.alquran.cloud/v1/quran/quran-uthmani")
-    indo_payload = fetch_json("https://api.alquran.cloud/v1/quran/id.indonesian")
-    translit_payload = fetch_json("https://api.alquran.cloud/v1/quran/en.transliteration")
+    en_payload = fetch_json("https://api.alquran.cloud/v1/quran/en.sahih")
+    id_payload = fetch_json("https://api.alquran.cloud/v1/quran/id.indonesian")
+    tr_payload = fetch_json("https://api.alquran.cloud/v1/quran/en.transliteration")
+    surah_meta_payload = fetch_json("https://api.alquran.cloud/v1/surah")
+
+    en_meta = {int(m["number"]): m for m in surah_meta_payload["data"]}
 
     equran_meta = {}
     try:
         eq_payload = fetch_json("https://equran.id/api/v2/surat")
         for item in eq_payload.get("data", []):
             num = int(item["nomor"])
-            desc_raw = item.get("deskripsi", "")
-            desc_clean = re.sub(r"<[^>]+>", "", desc_raw).strip()
-            desc_clean = re.sub(r"\s+", " ", desc_clean)
             equran_meta[num] = {
-                "latin": item.get("namaLatin", "").strip(),
-                "arab": item.get("nama", "").strip(),
-                "meaning": item.get("arti", "").strip(),
-                "revelation": item.get("tempatTurun", "").strip(),
-                "description": desc_clean,
+                "latin": item.get("namaLatin", "").replace("\ufeff", "").strip(),
+                "arab": item.get("nama", "").replace("\ufeff", "").strip(),
+                "meaningID": item.get("arti", "").replace("\ufeff", "").strip(),
             }
         print(f"Loaded Indonesian metadata for {len(equran_meta)} surahs from equran.id")
     except Exception as exc:
-        print(f"Warning: equran.id metadata fetch failed ({exc}), falling back to alquran.cloud metadata.")
+        print(f"Warning: equran.id metadata fetch failed ({exc}), using fallback.")
 
     u_surahs = uthmani_payload["data"]["surahs"]
-    i_surahs = indo_payload["data"]["surahs"]
-    t_surahs = translit_payload["data"]["surahs"]
+    e_surahs = en_payload["data"]["surahs"]
+    i_surahs = id_payload["data"]["surahs"]
+    t_surahs = tr_payload["data"]["surahs"]
 
-    assert len(u_surahs) == 114, f"Expected 114 surahs, got {len(u_surahs)}"
-    assert len(i_surahs) == 114, f"Expected 114 indo surahs, got {len(i_surahs)}"
-    assert len(t_surahs) == 114, f"Expected 114 translit surahs, got {len(t_surahs)}"
+    assert len(u_surahs) == 114 and len(e_surahs) == 114 and len(i_surahs) == 114 and len(t_surahs) == 114
 
     surahs_out = []
     total_ayahs = 0
     bismillah_stripped = 0
     sajda_count = 0
+    mak_count = 0
+    mad_count = 0
 
     for idx in range(114):
         us = u_surahs[idx]
+        es = e_surahs[idx]
         is_ = i_surahs[idx]
         ts = t_surahs[idx]
         snum = int(us["number"])
-        assert int(is_["number"]) == snum and int(ts["number"]) == snum
+        assert int(es["number"]) == snum and int(is_["number"]) == snum and int(ts["number"]) == snum
 
-        meta = equran_meta.get(snum, {})
-        rev_raw = (us.get("revelationType") or meta.get("revelation") or "Meccan").strip().lower()
-        is_meccan = rev_raw.startswith("mec") or rev_raw.startswith("mek") or rev_raw.startswith("mak")
-        rev_id = "Makkiyah" if is_meccan else "Madaniyah"
+        em = en_meta[snum]
+        im = equran_meta.get(snum, {})
 
-        # Clean Arabic surah name without leading "سُورَةُ "
-        arab_name = (meta.get("arab") or us.get("name", "").replace("سُورَةُ ", "").replace("سورة ", "")).replace("\ufeff", "").strip()
-        latin_name = (meta.get("latin") or us.get("englishName", "")).replace("\ufeff", "").strip()
-        meaning_id = (meta.get("meaning") or us.get("englishNameTranslation", "")).replace("\ufeff", "").strip()
-        desc_id = (meta.get("description") or "").replace("\ufeff", "").strip()
+        is_meccan = em.get("revelationType", "Meccan").strip().lower().startswith("mec")
+        rev_label = "Makkiyah" if is_meccan else "Madaniyah"
+        if is_meccan:
+            mak_count += 1
+        else:
+            mad_count += 1
+
+        arab_name = (im.get("arab") or us.get("name", "").replace("سُورَةُ ", "").replace("سورة ", "")).replace("\ufeff", "").strip()
+        latin_name = (im.get("latin") or em.get("englishName", "")).replace("\ufeff", "").strip()
+        meaning_id = (im.get("meaningID") or em.get("englishNameTranslation", "")).replace("\ufeff", "").strip()
+        meaning_en = em.get("englishNameTranslation", "").replace("\ufeff", "").strip()
 
         u_ayahs = us["ayahs"]
+        e_ayahs = es["ayahs"]
         i_ayahs = is_["ayahs"]
         t_ayahs = ts["ayahs"]
-        assert len(u_ayahs) == len(i_ayahs) == len(t_ayahs), f"Ayah count mismatch in surah {snum}"
+        assert len(u_ayahs) == len(e_ayahs) == len(i_ayahs) == len(t_ayahs)
 
         ayahs_out = []
         has_sajda_surah = False
         for a_idx in range(len(u_ayahs)):
             ua = u_ayahs[a_idx]
+            ea = e_ayahs[a_idx]
             ia = i_ayahs[a_idx]
             ta = t_ayahs[a_idx]
             anum = int(ua["numberInSurah"])
             gnum = int(ua["number"])
 
-            raw_arab = ua["text"].replace("\ufeff", "")
-            clean_arab, did_strip = strip_leading_bismillah(snum, anum, raw_arab)
+            clean_arab, did_strip = strip_leading_bismillah(snum, anum, ua["text"])
             if did_strip:
                 bismillah_stripped += 1
 
@@ -174,7 +171,8 @@ def main() -> None:
             ayahs_out.append({
                 "n": anum,
                 "g": gnum,
-                "a": clean_arab.replace("\ufeff", "").strip(),
+                "a": clean_arab,
+                "e": ea["text"].replace("\ufeff", "").strip(),
                 "t": ia["text"].replace("\ufeff", "").strip(),
                 "tr": ta["text"].replace("\ufeff", "").strip(),
                 "j": int(ua["juz"]),
@@ -191,8 +189,8 @@ def main() -> None:
             "name": latin_name,
             "arab": arab_name,
             "meaning": meaning_id,
-            "rev": rev_id,
-            "desc": desc_id,
+            "meaningEn": meaning_en,
+            "rev": rev_label,
             "bismillah": snum != 9 and snum != 1,
             "sajda": has_sajda_surah,
             "startPage": ayahs_out[0]["p"],
@@ -201,31 +199,27 @@ def main() -> None:
             "ayahs": ayahs_out,
         })
 
-    assert total_ayahs == 6236, f"Expected 6236 ayahs, got {total_ayahs}"
-    assert bismillah_stripped == 112, f"Expected 112 stripped bismillahs (all except Al-Fatihah & At-Taubah), got {bismillah_stripped}"
+    assert total_ayahs == 6236
+    assert bismillah_stripped == 112
+    assert mak_count == 86 and mad_count == 28
+    assert sajda_count == 15
 
-    # Verify page range 1..604 and juz range 1..30
     pages = {a["p"] for s in surahs_out for a in s["ayahs"]}
     juzs = {a["j"] for s in surahs_out for a in s["ayahs"]}
-    assert min(pages) == 1 and max(pages) == 604 and len(pages) == 604, f"Unexpected page range: {min(pages)}..{max(pages)} ({len(pages)})"
-    assert min(juzs) == 1 and max(juzs) == 30 and len(juzs) == 30, f"Unexpected juz range: {min(juzs)}..{max(juzs)} ({len(juzs)})"
-
-    # Quick spot-check on Al-Fatihah 1:1 & Al-Baqarah 2:1 & At-Taubah 9:1
-    print("Check 1:1:", surahs_out[0]["ayahs"][0]["a"])
-    print("Check 2:1:", surahs_out[1]["ayahs"][0]["a"])
-    print("Check 9:1:", surahs_out[8]["ayahs"][0]["a"][:40])
-    print("Check 2:255 translation:", surahs_out[1]["ayahs"][254]["t"][:80])
-    print(f"Verified: 114 surahs, {total_ayahs} ayahs, {bismillah_stripped} bismillah prefixes stripped, {sajda_count} sajdah ayahs, 604 pages, 30 juz.")
+    assert len(pages) == 604 and len(juzs) == 30
 
     os.makedirs(os.path.dirname(OUT_PATH), exist_ok=True)
     with open(OUT_PATH, "w", encoding="utf-8") as f:
         json.dump(
-            {"version": 1, "surahs": surahs_out},
+            {"version": 2, "surahs": surahs_out},
             f,
             ensure_ascii=False,
             separators=(",", ":"),
         )
     size_mb = os.path.getsize(OUT_PATH) / (1024 * 1024)
+    print(f"Verified v2: 114 surahs ({mak_count} Meccan / {mad_count} Medinan), {total_ayahs} ayahs, EN+ID, 604 pages, 30 juz, 15 sajdah.")
+    print(f"Sample 2:255 EN: {surahs_out[1]['ayahs'][254]['e'][:90]}")
+    print(f"Sample 2:255 ID: {surahs_out[1]['ayahs'][254]['t'][:90]}")
     print(f"Wrote {OUT_PATH} ({size_mb:.2f} MB)")
 
 

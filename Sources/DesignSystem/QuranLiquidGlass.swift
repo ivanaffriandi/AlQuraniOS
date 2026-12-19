@@ -41,13 +41,14 @@ struct QuranLiquidButtonStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         let pressed = configuration.isPressed
-        let delta = min(0.058, 0.042 * scaleIntensity)
-        let s = pressed ? (1.0 - delta) : 1.0
+        let squashX = pressed ? (1.0 + 0.022 * scaleIntensity) : 1.0
+        let squashY = pressed ? (1.0 - 0.056 * scaleIntensity) : 1.0
 
         configuration.label
             .contentShape(Rectangle())
-            .scaleEffect(s)
-            .opacity(pressed ? 0.90 : 1.0)
+            .scaleEffect(x: squashX, y: squashY, anchor: .center)
+            .brightness(pressed ? 0.04 : 0.0)
+            .opacity(pressed ? 0.92 : 1.0)
             .animation(QuranLiquidSpring.jellyPress, value: pressed)
     }
 }
@@ -57,8 +58,8 @@ struct QuranElasticCardButtonStyle: ButtonStyle {
         let pressed = configuration.isPressed
         configuration.label
             .contentShape(Rectangle())
-            .scaleEffect(pressed ? 0.978 : 1.0)
-            .opacity(pressed ? 0.93 : 1.0)
+            .scaleEffect(x: pressed ? 0.986 : 1.0, y: pressed ? 0.972 : 1.0, anchor: .center)
+            .opacity(pressed ? 0.94 : 1.0)
             .animation(QuranLiquidSpring.cardSquish, value: pressed)
     }
 }
@@ -207,19 +208,38 @@ struct QuranLiquidCanvas: View {
 
 private struct QuranEditorialSurfaceModifier: ViewModifier {
     @Environment(\.quranTheme) private var theme
+    @Environment(\.colorScheme) private var systemScheme
     let cornerRadius: CGFloat
 
     func body(content: Content) -> some View {
         let t = theme.tokens
+        let isDark = (theme.preferredColorScheme ?? systemScheme) == .dark
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
         content
             .frame(maxWidth: .infinity, alignment: .leading)
             .clipShape(shape)
-            .background(t.elevatedSurface, in: shape)
+            .background {
+                ZStack {
+                    if theme.scenicKind != nil {
+                        shape.fill(.ultraThinMaterial)
+                    }
+                    shape.fill(t.elevatedSurface)
+                }
+            }
             .overlay(
-                shape.strokeBorder(t.hairline, lineWidth: 0.8)
+                shape.strokeBorder(
+                    LinearGradient(
+                        colors: [
+                            isDark ? Color.white.opacity(0.20) : Color.white.opacity(0.75),
+                            t.hairline
+                        ],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    ),
+                    lineWidth: 0.85
+                )
             )
-            .shadow(color: Color.black.opacity(0.022), radius: 3, x: 0, y: 1.5)
+            .shadow(color: Color.black.opacity(isDark ? 0.22 : 0.035), radius: 6, x: 0, y: 2)
     }
 }
 
@@ -540,7 +560,7 @@ struct QuranHeaderOrb: View {
         }
         .quranLiquidPress(intensity: 1.12)
         .quranGlassOrb()
-        .accessibilityLabel(accessibilityTitle.isEmpty ? "aksi" : accessibilityTitle)
+        .accessibilityLabel(accessibilityTitle.isEmpty ? "Action" : accessibilityTitle)
     }
 }
 
@@ -554,22 +574,45 @@ struct QuranPrimaryPill: View {
     var body: some View {
         let t = theme.tokens
         Button(action: action) {
-            HStack(spacing: 6) {
+            HStack(spacing: 6.5) {
                 if let glyph {
                     QuranRoundedIcon(glyph: glyph, size: 12.5, strokeWidth: 1.85)
                 }
                 Text(title)
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.system(size: 13.5, weight: .semibold))
                     .lineLimit(1)
             }
             .foregroundStyle(t.primaryButtonLabel)
-            .padding(.horizontal, 16)
-            .frame(height: 38)
-            .background(t.primaryButtonFill, in: Capsule(style: .continuous))
-            .padding(.vertical, 3)
+            .padding(.horizontal, 18)
+            .frame(height: 42)
+            .background(
+                ZStack {
+                    Capsule(style: .continuous).fill(t.primaryButtonFill)
+                    Capsule(style: .continuous).fill(
+                        LinearGradient(
+                            colors: [Color.white.opacity(0.22), Color.clear],
+                            startPoint: .top,
+                            endPoint: .center
+                        )
+                    )
+                }
+            )
+            .overlay(
+                Capsule(style: .continuous)
+                    .strokeBorder(
+                        LinearGradient(
+                            colors: [Color.white.opacity(0.36), Color.clear],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        ),
+                        lineWidth: 0.9
+                    )
+            )
+            .shadow(color: t.primaryButtonFill.opacity(0.28), radius: 10, x: 0, y: 4)
+            .padding(.vertical, 2)
             .contentShape(Rectangle())
         }
-        .quranLiquidPress()
+        .quranLiquidPress(intensity: 1.15)
         .fixedSize(horizontal: true, vertical: false)
         .disabled(isDisabled)
         .opacity(isDisabled ? 0.38 : 1.0)
@@ -578,6 +621,7 @@ struct QuranPrimaryPill: View {
 
 struct QuranSecondaryPill: View {
     @Environment(\.quranTheme) private var theme
+    @Environment(\.colorScheme) private var systemScheme
     let title: String
     var glyph: QuranGlyph? = nil
     var isActive: Bool = false
@@ -586,30 +630,45 @@ struct QuranSecondaryPill: View {
 
     var body: some View {
         let t = theme.tokens
+        let isDark = (theme.preferredColorScheme ?? systemScheme) == .dark
         Button(action: action) {
-            HStack(spacing: 6) {
+            HStack(spacing: 6.5) {
                 if let glyph {
                     QuranRoundedIcon(glyph: glyph, size: 12.5, strokeWidth: 1.8)
                 }
                 Text(title)
-                    .font(.system(size: 13, weight: isActive ? .semibold : .medium))
+                    .font(.system(size: 13.5, weight: isActive ? .semibold : .medium))
                     .lineLimit(1)
             }
             .foregroundStyle(isActive ? t.primaryButtonLabel : t.primaryInk)
-            .padding(.horizontal, 15)
-            .frame(height: 38)
-            .background(
-                isActive ? t.primaryButtonFill : t.insetSurface,
-                in: Capsule(style: .continuous)
-            )
+            .padding(.horizontal, 16)
+            .frame(height: 42)
+            .background {
+                if isActive {
+                    Capsule(style: .continuous).fill(t.primaryButtonFill)
+                } else {
+                    Capsule(style: .continuous).fill(t.insetSurface.opacity(0.55))
+                }
+            }
             .overlay(
                 Capsule(style: .continuous)
-                    .strokeBorder(isActive ? Color.clear : t.strongHairline, lineWidth: 0.85)
+                    .strokeBorder(
+                        LinearGradient(
+                            colors: [
+                                isActive ? Color.white.opacity(0.32) : (isDark ? Color.white.opacity(0.26) : Color.white.opacity(0.84)),
+                                t.strongHairline
+                            ],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        ),
+                        lineWidth: 0.85
+                    )
             )
-            .padding(.vertical, 3)
+            .padding(.vertical, 2)
             .contentShape(Rectangle())
         }
-        .quranLiquidPress()
+        .quranLiquidPress(intensity: 1.15)
+        .quranGlassCapsule(prominentTint: isActive ? t.accent.opacity(0.18) : nil)
         .fixedSize(horizontal: true, vertical: false)
         .disabled(isDisabled)
         .opacity(isDisabled ? 0.38 : 1.0)
@@ -618,6 +677,7 @@ struct QuranSecondaryPill: View {
 
 struct QuranMicroPill: View {
     @Environment(\.quranTheme) private var theme
+    @Environment(\.colorScheme) private var systemScheme
     let title: String
     var glyph: QuranGlyph? = nil
     var isProminent: Bool = false
@@ -626,27 +686,41 @@ struct QuranMicroPill: View {
 
     var body: some View {
         let t = theme.tokens
+        let isDark = (theme.preferredColorScheme ?? systemScheme) == .dark
         Button(action: action) {
-            HStack(spacing: 5) {
+            HStack(spacing: 5.5) {
                 if let glyph {
-                    QuranRoundedIcon(glyph: glyph, size: 11.5, strokeWidth: 1.75)
+                    QuranRoundedIcon(glyph: glyph, size: 11.5, strokeWidth: 1.8)
                 }
                 Text(title)
-                    .font(.system(size: 12, weight: isProminent ? .semibold : .medium))
+                    .font(.system(size: 12.5, weight: isProminent ? .semibold : .medium))
                     .lineLimit(1)
             }
             .foregroundStyle(isProminent ? t.primaryInk : t.secondaryInk)
-            .padding(.horizontal, 12.5)
-            .frame(height: 31)
-            .background(t.insetSurface, in: Capsule(style: .continuous))
+            .padding(.horizontal, 13.5)
+            .frame(height: 33)
+            .background {
+                Capsule(style: .continuous)
+                    .fill(isProminent ? t.accent.opacity(0.14) : t.insetSurface.opacity(0.75))
+            }
             .overlay(
                 Capsule(style: .continuous)
-                    .strokeBorder(isProminent ? t.strongHairline : t.hairline, lineWidth: 0.8)
+                    .strokeBorder(
+                        LinearGradient(
+                            colors: [
+                                isDark ? Color.white.opacity(0.22) : Color.white.opacity(0.76),
+                                isProminent ? t.accent.opacity(0.45) : t.hairline
+                            ],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        ),
+                        lineWidth: 0.85
+                    )
             )
-            .padding(.vertical, 5)
+            .padding(.vertical, 4)
             .contentShape(Rectangle())
         }
-        .quranLiquidPress(intensity: 1.14)
+        .quranLiquidPress(intensity: 1.18)
         .fixedSize(horizontal: true, vertical: false)
         .disabled(isDisabled)
         .opacity(isDisabled ? 0.38 : 1.0)
@@ -730,7 +804,7 @@ struct QuranSheetHeader<Trailing: View>: View {
             }
             .quranLiquidPress(intensity: 1.08)
             .padding(.trailing, -7)
-            .accessibilityLabel("tutup")
+            .accessibilityLabel("Close")
         }
         .padding(.horizontal, 20)
         .padding(.top, 13)
@@ -1024,28 +1098,50 @@ private struct QuranObservedAutosizingSheetBody<Header: View, Content: View>: Vi
                 .frame(width: cardWidth, height: liveCardHeight, alignment: .top)
                 .animation(QuranLiquidSpring.sheetMorph, value: isKeyboardUp)
                 .background {
-                    QuranLiquidCanvas(ignoresSafeAreaEdges: false)
+                    // Subtle atmospheric glass tint over real iOS 26 / 27 Liquid Glass refraction
+                    ZStack {
+                        QuranLiquidCanvas(ignoresSafeAreaEdges: false)
+                            .opacity(isDarkPalette ? 0.62 : 0.68)
+                        LinearGradient(
+                            colors: [
+                                isDarkPalette ? Color.white.opacity(0.08) : Color.white.opacity(0.32),
+                                Color.clear
+                            ],
+                            startPoint: .top,
+                            endPoint: .center
+                        )
+                    }
+                    .clipShape(cardShape)
                 }
                 .clipShape(cardShape)
+                .quranGlassCard(cornerRadius: cardRadius)
                 .overlay(
                     cardShape
                         .strokeBorder(
                             LinearGradient(
-                                colors: [
-                                    isDarkPalette ? Color.white.opacity(0.24) : Color.white.opacity(0.84),
-                                    t.strongHairline
+                                stops: [
+                                    .init(color: isDarkPalette ? Color.white.opacity(0.38) : Color.white.opacity(0.95), location: 0.0),
+                                    .init(color: isDarkPalette ? Color.white.opacity(0.16) : Color.white.opacity(0.45), location: 0.25),
+                                    .init(color: t.strongHairline, location: 1.0)
                                 ],
                                 startPoint: .top,
                                 endPoint: .bottom
                             ),
-                            lineWidth: 0.95
+                            lineWidth: 1.05
                         )
                 )
+                .overlay(alignment: .top) {
+                    Capsule(style: .continuous)
+                        .fill(isDarkPalette ? Color.white.opacity(0.24) : Color.black.opacity(0.14))
+                        .frame(width: 34, height: 4)
+                        .padding(.top, 7)
+                        .allowsHitTesting(false)
+                }
                 .shadow(
-                    color: Color.black.opacity(isDarkPalette ? 0.44 : 0.17),
-                    radius: 28,
+                    color: Color.black.opacity(isDarkPalette ? 0.48 : 0.18),
+                    radius: 30,
                     x: 0,
-                    y: 10
+                    y: 12
                 )
                 .padding(.horizontal, outerGap)
                 .padding(.bottom, bottomGap)
@@ -1628,3 +1724,4 @@ private struct QuranStatusBarScrollBlurModifier: ViewModifier {
             }
     }
 }
+

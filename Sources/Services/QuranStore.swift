@@ -1,12 +1,22 @@
 import SwiftUI
 import Foundation
 
-// MARK: - App State, Preferences, Bookmarks, Last Read & Khatam Tracker
+// MARK: - App State, Preferences, Language (Default: English), Start Page & Bookmarks
 
 @MainActor
 final class QuranStore: ObservableObject {
     @Published var selectedTab: QuranTab = .read
     @Published var navigationPath: [ReaderRoute] = []
+
+    // Start Page Onboarding
+    @Published var hasCompletedOnboarding: Bool {
+        didSet { UserDefaults.standard.set(hasCompletedOnboarding, forKey: Keys.onboarding) }
+    }
+
+    // Language (Default: English)
+    @Published var language: AppLanguage {
+        didSet { UserDefaults.standard.set(language.rawValue, forKey: Keys.language) }
+    }
 
     // Reading & Appearance Preferences
     @Published var selectedTheme: QuranAppTheme {
@@ -78,6 +88,8 @@ final class QuranStore: ObservableObject {
     private var toastTask: Task<Void, Never>? = nil
 
     private enum Keys {
+        static let onboarding = "alquran.hasCompletedOnboarding"
+        static let language = "alquran.language"
         static let arabicFont = "alquran.arabicFont"
         static let arabicSize = "alquran.arabicSize"
         static let translationSize = "alquran.translationSize"
@@ -100,6 +112,8 @@ final class QuranStore: ObservableObject {
 
     init() {
         let ud = UserDefaults.standard
+        self.hasCompletedOnboarding = ud.bool(forKey: Keys.onboarding)
+        self.language = AppLanguage(rawValue: ud.string(forKey: Keys.language) ?? "") ?? .english
         self.selectedTheme = QuranAppTheme.persisted
         self.arabicFontChoice = ArabicFontChoice(rawValue: ud.string(forKey: Keys.arabicFont) ?? "") ?? .amiriQuran
         let savedArabSize = ud.double(forKey: Keys.arabicSize)
@@ -187,7 +201,7 @@ final class QuranStore: ObservableObject {
 
         if !silent {
             QuranHaptics.success()
-            showToast("terakhir dibaca disimpan")
+            showToast(L.toastSavedLast(language))
         }
     }
 
@@ -208,7 +222,7 @@ final class QuranStore: ObservableObject {
         streakDays = 0
         UserDefaults.standard.removeObject(forKey: Keys.lastStreakDate)
         QuranHaptics.light()
-        showToast("progres khatam direset")
+        showToast(L.toastProgressReset(language))
     }
 
     private func updateStreak(today: String) {
@@ -240,11 +254,11 @@ final class QuranStore: ObservableObject {
         if let idx = bookmarks.firstIndex(where: { $0.id == id }) {
             bookmarks.remove(at: idx)
             QuranHaptics.light()
-            showToast("penanda dihapus")
+            showToast(L.toastUnmarked(language))
         } else {
             bookmarks.insert(QuranBookmark(surahNumber: surah, ayahNumber: ayah), at: 0)
             QuranHaptics.success()
-            showToast("ayat ditandai")
+            showToast(L.toastMarked(language))
         }
     }
 
@@ -257,7 +271,7 @@ final class QuranStore: ObservableObject {
             bookmarks.insert(QuranBookmark(surahNumber: surah, ayahNumber: ayah, note: clean), at: 0)
         }
         QuranHaptics.success()
-        showToast("catatan tersimpan")
+        showToast(L.toastNoteSaved(language))
     }
 
     func removeBookmark(id: String) {
@@ -281,8 +295,6 @@ final class QuranStore: ObservableObject {
             }
         }
     }
-
-    // MARK: - Persistence Utilities
 
     private func persistCodable<T: Encodable>(_ value: T?, key: String) {
         guard let value else {

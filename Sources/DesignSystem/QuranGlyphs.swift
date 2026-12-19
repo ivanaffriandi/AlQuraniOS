@@ -1,7 +1,7 @@
 import SwiftUI
 import UIKit
 
-// MARK: - Minimalist Rounded Vector Icon System (1.7pt Optical Stroke, Adapted from noonios)
+// MARK: - Minimalist Rounded Vector Icon System (1.7pt Optical Stroke)
 
 enum QuranGlyph: Sendable {
     case mushafBook
@@ -29,12 +29,9 @@ enum QuranGlyph: Sendable {
     case compassJump
     case sparklesStar
     case downloadArrow
-    case offlineCloud
-    case volumeWave
     case pagesMode
     case listMode
-    case heartDot
-    case infoCircle
+    case globeLang
 }
 
 struct QuranGlyphShape: Shape {
@@ -255,26 +252,6 @@ struct QuranGlyphShape: Shape {
             path.move(to: pt(5.4, 18.6))
             path.addLine(to: pt(18.6, 18.6))
 
-        case .offlineCloud:
-            path.move(to: pt(6.6, 17.6))
-            path.addLine(to: pt(17.6, 17.6))
-            path.addCurve(to: pt(17.0, 10.6), control1: pt(20.6, 17.6), control2: pt(20.4, 11.2))
-            path.addCurve(to: pt(8.0, 9.2), control1: pt(16.2, 5.4), control2: pt(9.2, 5.0))
-            path.addCurve(to: pt(6.6, 17.6), control1: pt(3.4, 9.6), control2: pt(3.0, 17.6))
-
-        case .volumeWave:
-            path.move(to: pt(4.6, 9.6))
-            path.addLine(to: pt(8.4, 9.6))
-            path.addLine(to: pt(13.0, 5.8))
-            path.addLine(to: pt(13.0, 18.2))
-            path.addLine(to: pt(8.4, 14.4))
-            path.addLine(to: pt(4.6, 14.4))
-            path.closeSubpath()
-            path.move(to: pt(16.2, 9.2))
-            path.addQuadCurve(to: pt(16.2, 14.8), control: pt(18.4, 12.0))
-            path.move(to: pt(18.6, 6.8))
-            path.addQuadCurve(to: pt(18.6, 17.2), control: pt(22.0, 12.0))
-
         case .pagesMode:
             path.addRoundedRect(in: scaledRect(x: 4.4, y: 4.2, w: 6.4, h: 15.6), cornerSize: CGSize(width: 2.0 * s, height: 2.0 * s))
             path.addRoundedRect(in: scaledRect(x: 13.2, y: 4.2, w: 6.4, h: 15.6), cornerSize: CGSize(width: 2.0 * s, height: 2.0 * s))
@@ -287,15 +264,11 @@ struct QuranGlyphShape: Shape {
             path.move(to: pt(5.0, 17.0))
             path.addLine(to: pt(14.5, 17.0))
 
-        case .heartDot:
-            path.addEllipse(in: scaledRect(x: 7.5, y: 7.5, w: 9.0, h: 9.0))
-
-        case .infoCircle:
+        case .globeLang:
             path.addEllipse(in: scaledRect(x: 4.0, y: 4.0, w: 16.0, h: 16.0))
-            path.move(to: pt(12.0, 11.2))
-            path.addLine(to: pt(12.0, 16.0))
-            path.move(to: pt(12.0, 8.0))
-            path.addLine(to: pt(12.0, 8.2))
+            path.addEllipse(in: scaledRect(x: 8.6, y: 4.0, w: 6.8, h: 16.0))
+            path.move(to: pt(4.4, 12.0))
+            path.addLine(to: pt(19.6, 12.0))
         }
 
         return path
@@ -309,7 +282,7 @@ struct QuranRoundedIcon: View {
 
     var body: some View {
         Group {
-            if glyph == .bookmarkFilled || glyph == .playTriangle || glyph == .pauseBars {
+            if glyph == .bookmarkFilled || glyph == .playTriangle || glyph == .pauseBars || glyph == .sparklesStar {
                 QuranGlyphShape(glyph: glyph)
                     .fill(style: FillStyle(eoFill: false))
             } else {
@@ -321,7 +294,84 @@ struct QuranRoundedIcon: View {
     }
 }
 
-// MARK: - Geometric Rub el Hizb Surah Number Badge (Ultra Minimalist)
+// MARK: - Matching Open-Mushaf & Four-Point Star Brand Mark (Matches AppIcon)
+
+struct QuranBrandMarkIcon: View {
+    var size: CGFloat = 26
+    var pageColor: Color
+    var starColor: Color
+
+    var body: some View {
+        Canvas { ctx, canvasSize in
+            let s = min(canvasSize.width, canvasSize.height) / 100.0
+            let cx = canvasSize.width * 0.5
+
+            func makeWing(_ side: CGFloat) -> Path {
+                var p = Path()
+                let sx = cx + side * 2.2 * s
+                let topSpine = 38 * s
+                let botSpine = 84 * s
+                let outerX = sx + side * 40 * s
+                let outerTop = 30 * s
+                let outerBot = 76 * s
+                let outerTopX = outerX - side * 2.5 * s
+                let r = 6.5 * s
+
+                p.move(to: CGPoint(x: sx, y: botSpine - 3 * s))
+                p.addQuadCurve(to: CGPoint(x: sx + side * 4 * s, y: botSpine - 1 * s), control: CGPoint(x: sx, y: botSpine))
+                p.addCurve(
+                    to: CGPoint(x: outerX - side * r, y: outerBot),
+                    control1: CGPoint(x: sx + side * 17 * s, y: botSpine - 5 * s),
+                    control2: CGPoint(x: outerX - side * 14 * s, y: outerBot + 1 * s)
+                )
+                p.addQuadCurve(to: CGPoint(x: outerX, y: outerBot - r), control: CGPoint(x: outerX, y: outerBot))
+                p.addLine(to: CGPoint(x: outerTopX, y: outerTop + r))
+                p.addQuadCurve(to: CGPoint(x: outerTopX - side * (r + 1.2 * s), y: outerTop - 1.5 * s), control: CGPoint(x: outerTopX - side * 0.5 * s, y: outerTop - 1.5 * s))
+                p.addCurve(
+                    to: CGPoint(x: sx + side * 4 * s, y: topSpine - 1.5 * s),
+                    control1: CGPoint(x: outerTopX - side * 16 * s, y: outerTop - 2 * s),
+                    control2: CGPoint(x: sx + side * 16 * s, y: topSpine - 5 * s)
+                )
+                p.addQuadCurve(to: CGPoint(x: sx, y: topSpine + 2 * s), control: CGPoint(x: sx, y: topSpine))
+                p.closeSubpath()
+                return p
+            }
+
+            ctx.fill(makeWing(-1), with: .color(pageColor))
+            ctx.fill(makeWing(1), with: .color(pageColor))
+
+            var star = Path()
+            let sy = 18 * s
+            let r = 8.5 * s
+            let k = r * 0.22
+            star.move(to: CGPoint(x: cx, y: sy - r))
+            star.addQuadCurve(to: CGPoint(x: cx + r, y: sy), control: CGPoint(x: cx + k, y: sy - k))
+            star.addQuadCurve(to: CGPoint(x: cx, y: sy + r), control: CGPoint(x: cx + k, y: sy + k))
+            star.addQuadCurve(to: CGPoint(x: cx - r, y: sy), control: CGPoint(x: cx - k, y: sy + k))
+            star.addQuadCurve(to: CGPoint(x: cx, y: sy - r), control: CGPoint(x: cx - k, y: sy - k))
+            star.closeSubpath()
+            ctx.fill(star, with: .color(starColor))
+        }
+        .frame(width: size, height: size)
+    }
+}
+
+struct QuranHeaderBrandMark: View {
+    @Environment(\.quranTheme) private var theme
+
+    var body: some View {
+        let t = theme.tokens
+        HStack(spacing: 8.5) {
+            QuranBrandMarkIcon(size: 24, pageColor: t.accent, starColor: t.softGold)
+            Text("Al-Qur'an")
+                .font(.system(size: 19, weight: .semibold))
+                .tracking(-0.4)
+                .foregroundStyle(t.primaryInk)
+        }
+    }
+}
+
+// MARK: - Geometric Rub el Hizb Surah Number Badge
 
 struct QuranRubElHizbBadge: View {
     @Environment(\.quranTheme) private var theme
@@ -350,47 +400,7 @@ struct QuranRubElHizbBadge: View {
     }
 }
 
-// MARK: - Minimalist Calligraphic Header Brand Mark
-
-struct QuranHeaderBrandMark: View {
-    @Environment(\.quranTheme) private var theme
-    var isOfflineReady: Bool = true
-    var subtitle: String? = nil
-
-    var body: some View {
-        let t = theme.tokens
-        HStack(spacing: 9) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 5, style: .continuous)
-                    .strokeBorder(t.accent.opacity(0.85), lineWidth: 1.4)
-                    .frame(width: 17, height: 17)
-                RoundedRectangle(cornerRadius: 5, style: .continuous)
-                    .strokeBorder(t.softGold.opacity(0.75), lineWidth: 1.2)
-                    .frame(width: 17, height: 17)
-                    .rotationEffect(.degrees(45))
-                Circle()
-                    .fill(isOfflineReady ? t.softGold : t.secondaryInk)
-                    .frame(width: 4, height: 4)
-            }
-            .frame(width: 24, height: 24)
-
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Text("al-qur'an")
-                    .font(.system(size: 19, weight: .semibold))
-                    .tracking(-0.45)
-                    .foregroundStyle(t.primaryInk)
-
-                if let subtitle {
-                    Text(subtitle)
-                        .font(.system(size: 11.5, weight: .medium))
-                        .foregroundStyle(t.secondaryInk)
-                }
-            }
-        }
-    }
-}
-
-// MARK: - Animated Liquid Sound Equalizer Bars (Adapted from noonios)
+// MARK: - Animated Liquid Sound Equalizer Bars
 
 struct AnimatedRecitationEqualizer: View {
     @Environment(\.quranTheme) private var theme
@@ -406,16 +416,12 @@ struct AnimatedRecitationEqualizer: View {
             bar(minH: 5, maxH: 13, delay: 0.18)
         }
         .frame(width: 16, height: 16)
-        .onAppear {
-            if isPlaying { startWave() }
-        }
+        .onAppear { if isPlaying { startWave() } }
         .onChange(of: isPlaying) { _, active in
             if active {
                 startWave()
             } else {
-                withAnimation(.easeOut(duration: 0.2)) {
-                    phase = false
-                }
+                withAnimation(.easeOut(duration: 0.2)) { phase = false }
             }
         }
     }
@@ -435,13 +441,46 @@ struct AnimatedRecitationEqualizer: View {
 
     private func startWave() {
         phase = false
-        DispatchQueue.main.async {
-            phase = true
-        }
+        DispatchQueue.main.async { phase = true }
     }
 }
 
-// MARK: - Native @3x Custom Rounded Tab Bar Icons (Template Mode)
+// MARK: - Guaranteed Physically Right-Aligned Arabic Block (Fixes SwiftUI RTL .trailing Flip Bug!)
+
+struct QuranArabicText: View {
+    let text: String
+    let font: Font
+    let color: Color
+    var lineSpacing: CGFloat = 14
+    var lineLimit: Int? = nil
+    var textSelectable: Bool = false
+
+    var body: some View {
+        Group {
+            if textSelectable {
+                Text(text)
+                    .font(font)
+                    .foregroundStyle(color)
+                    .lineSpacing(lineSpacing)
+                    .lineLimit(lineLimit)
+                    .multilineTextAlignment(.leading) // In RTL layoutDirection, .leading == physical RIGHT edge!
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .textSelection(.enabled)
+            } else {
+                Text(text)
+                    .font(font)
+                    .foregroundStyle(color)
+                    .lineSpacing(lineSpacing)
+                    .lineLimit(lineLimit)
+                    .multilineTextAlignment(.leading) // In RTL layoutDirection, .leading == physical RIGHT edge!
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+        .environment(\.layoutDirection, .rightToLeft)
+    }
+}
+
+// MARK: - Native @3x Custom Rounded Tab Bar Icons
 
 @MainActor
 enum QuranRoundedTabIcon {
@@ -477,7 +516,6 @@ enum QuranRoundedTabIcon {
                 let circle = UIBezierPath(ovalIn: CGRect(x: 4.4, y: 4.4, width: 11.4, height: 11.4))
                 circle.lineWidth = 1.75
                 circle.stroke()
-
                 let handle = UIBezierPath()
                 handle.move(to: CGPoint(x: 14.3, y: 14.3))
                 handle.addLine(to: CGPoint(x: 19.6, y: 19.6))
@@ -501,19 +539,15 @@ enum QuranRoundedTabIcon {
                 p.stroke()
 
             default:
-                // Symmetrical Rounded 2x2 Bento Grid (matching noonios)
                 let tl = UIBezierPath(roundedRect: CGRect(x: 4.1, y: 4.1, width: 6.6, height: 6.6), cornerRadius: 2.3)
                 tl.lineWidth = 1.75
                 tl.stroke()
-
                 let tr = UIBezierPath(ovalIn: CGRect(x: 13.3, y: 4.1, width: 6.6, height: 6.6))
                 tr.lineWidth = 1.75
                 tr.stroke()
-
                 let bl = UIBezierPath(roundedRect: CGRect(x: 4.1, y: 13.3, width: 6.6, height: 6.6), cornerRadius: 2.3)
                 bl.lineWidth = 1.75
                 bl.stroke()
-
                 let br = UIBezierPath(roundedRect: CGRect(x: 13.3, y: 13.3, width: 6.6, height: 6.6), cornerRadius: 2.3)
                 br.lineWidth = 1.75
                 br.stroke()

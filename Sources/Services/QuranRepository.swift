@@ -1,7 +1,7 @@
 import Foundation
 import CoreText
 
-// MARK: - Pre-Indexed Offline Quran Repository (114 Surahs, 6,236 Ayahs, 604 Pages, 30 Juz)
+// MARK: - Pre-Indexed Offline Quran Repository (114 Surahs, 6,236 Ayahs, EN+ID, 604 Pages, 30 Juz)
 
 private struct SearchIndexEntry: Sendable {
     let surahNumber: Int
@@ -10,7 +10,8 @@ private struct SearchIndexEntry: Sendable {
     let normalizedSurah: String
     let ayah: Ayah
     let normalizedArabic: String
-    let normalizedTranslation: String
+    let normalizedEN: String
+    let normalizedID: String
     let normalizedTransliteration: String
 }
 
@@ -34,13 +35,13 @@ final class QuranRepository: ObservableObject {
     private var searchEntries: [SearchIndexEntry] = []
 
     static let bismillahArabic = "بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ"
-    static let popularShortcuts: [(label: String, query: String, surah: Int, ayah: Int)] = [
-        ("Ayat Kursi", "2:255", 2, 255),
-        ("Al-Kahfi", "al kahfi", 18, 1),
-        ("Yasin", "yasin", 36, 1),
-        ("Ar-Rahman", "ar rahman", 55, 1),
-        ("Al-Waqi'ah", "waqiah", 56, 1),
-        ("Al-Mulk", "al mulk", 67, 1)
+    static let popularShortcuts: [(label: String, surah: Int, ayah: Int)] = [
+        ("Ayat al-Kursi", 2, 255),
+        ("Al-Kahf", 18, 1),
+        ("Ya-Sin", 36, 1),
+        ("Ar-Rahman", 55, 1),
+        ("Al-Waqi'ah", 56, 1),
+        ("Al-Mulk", 67, 1)
     ]
 
     init() {
@@ -62,7 +63,7 @@ final class QuranRepository: ObservableObject {
             self.isLoaded = true
             self.loadError = nil
         } catch {
-            self.loadError = "Gagal memuat data Al-Qur'an offline."
+            self.loadError = "Unable to load Quran data."
         }
     }
 
@@ -89,13 +90,12 @@ final class QuranRepository: ObservableObject {
         surahsByNumber[surahNumber - 1]
     }
 
-    // MARK: - Instant Offline Full-Text Search (Arabic, Latin, Terjemahan, 2:255, Juz, Halaman)
+    // MARK: - Instant Full-Text Search (Arabic, EN, ID, Latin, 2:255)
 
-    func search(query rawQuery: String, limit: Int = 80) -> [QuranSearchHit] {
+    func search(query rawQuery: String, language: AppLanguage, limit: Int = 80) -> [QuranSearchHit] {
         let trimmed = rawQuery.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, isLoaded else { return [] }
 
-        // 1. Direct "surah:ayah" or "surah ayah" jump (e.g. "2:255", "18 10")
         if let direct = parseDirectAyahReference(trimmed),
            let s = surahsByNumber[direct.surah],
            let a = ayah(surah: direct.surah, ayah: direct.ayah) {
@@ -107,11 +107,12 @@ final class QuranRepository: ObservableObject {
                     surahArabic: s.arabicName,
                     ayahNumber: a.number,
                     arabic: a.arabic,
-                    translation: a.translation,
+                    translationEN: a.translationEN,
+                    translationID: a.translationID,
                     transliteration: a.transliteration,
                     page: a.page,
                     juz: a.juz,
-                    matchLabel: "ayat \(s.number):\(a.number)"
+                    matchLabel: "\(s.number):\(a.number)"
                 )
             ]
         }
@@ -127,15 +128,17 @@ final class QuranRepository: ObservableObject {
             var reason: String? = nil
             if isArabicQuery {
                 if !normArab.isEmpty && entry.normalizedArabic.contains(normArab) {
-                    reason = "arab"
+                    reason = L.matchArabic(language)
                 }
             } else {
-                if entry.normalizedTranslation.contains(normLatin) {
-                    reason = "terjemahan"
+                let primaryMatch = language == .english ? entry.normalizedEN : entry.normalizedID
+                let secondaryMatch = language == .english ? entry.normalizedID : entry.normalizedEN
+                if primaryMatch.contains(normLatin) || secondaryMatch.contains(normLatin) {
+                    reason = L.matchTranslation(language)
                 } else if entry.normalizedTransliteration.contains(normLatin) {
-                    reason = "latin"
+                    reason = L.matchTranslit(language)
                 } else if entry.ayah.number == 1 && entry.normalizedSurah.contains(normLatin) {
-                    reason = "surah"
+                    reason = L.matchSurah(language)
                 }
             }
 
@@ -148,7 +151,8 @@ final class QuranRepository: ObservableObject {
                         surahArabic: entry.surahArabic,
                         ayahNumber: entry.ayah.number,
                         arabic: entry.ayah.arabic,
-                        translation: entry.ayah.translation,
+                        translationEN: entry.ayah.translationEN,
+                        translationID: entry.ayah.translationID,
                         transliteration: entry.ayah.transliteration,
                         page: entry.ayah.page,
                         juz: entry.ayah.juz,
@@ -169,8 +173,9 @@ final class QuranRepository: ObservableObject {
         return surahs.filter { s in
             if let num, s.number == num { return true }
             let nName = QuranTextNormalizer.normalizeLatin(s.name)
-            let nMeaning = QuranTextNormalizer.normalizeLatin(s.meaning)
-            return nName.contains(norm) || nMeaning.contains(norm) || s.arabicName.contains(trimmed)
+            let nEN = QuranTextNormalizer.normalizeLatin(s.meaningEN)
+            let nID = QuranTextNormalizer.normalizeLatin(s.meaningID)
+            return nName.contains(norm) || nEN.contains(norm) || nID.contains(norm) || s.arabicName.contains(trimmed)
         }
     }
 
@@ -188,8 +193,6 @@ final class QuranRepository: ObservableObject {
         return (s, a)
     }
 
-    // MARK: - Font Registration Safeguard
-
     private static func registerBundledFonts() {
         let fontNames = ["AmiriQuran-Regular", "ScheherazadeNew-Regular"]
         for name in fontNames {
@@ -202,8 +205,6 @@ final class QuranRepository: ObservableObject {
             }
         }
     }
-
-    // MARK: - Background JSON Loader & Indexer
 
     nonisolated private static func loadAndIndex() throws -> LoadedQuranPayload {
         let candidates: [URL?] = [
@@ -226,7 +227,7 @@ final class QuranRepository: ObservableObject {
 
         for surah in db.surahs {
             surahsByNum[surah.number] = surah
-            let normSurah = QuranTextNormalizer.normalizeLatin("\(surah.name) \(surah.meaning)")
+            let normSurah = QuranTextNormalizer.normalizeLatin("\(surah.name) \(surah.meaningEN) \(surah.meaningID)")
 
             for ayah in surah.ayahs {
                 if juzFirst[ayah.juz] == nil {
@@ -243,7 +244,8 @@ final class QuranRepository: ObservableObject {
                         normalizedSurah: normSurah,
                         ayah: ayah,
                         normalizedArabic: QuranTextNormalizer.normalizeArabic(ayah.arabic),
-                        normalizedTranslation: QuranTextNormalizer.normalizeLatin(ayah.translation),
+                        normalizedEN: QuranTextNormalizer.normalizeLatin(ayah.translationEN),
+                        normalizedID: QuranTextNormalizer.normalizeLatin(ayah.translationID),
                         normalizedTransliteration: QuranTextNormalizer.normalizeLatin(ayah.transliteration)
                     )
                 )
@@ -254,7 +256,6 @@ final class QuranRepository: ObservableObject {
         juzSummaries.reserveCapacity(30)
         for j in 1...30 {
             if let (s, a) = juzFirst[j] {
-                let preview = String(a.arabic.prefix(38))
                 juzSummaries.append(
                     QuranJuzInfo(
                         juz: j,
@@ -263,7 +264,7 @@ final class QuranRepository: ObservableObject {
                         startSurahArabic: s.arabicName,
                         startAyahNumber: a.number,
                         startPage: a.page,
-                        previewArabic: preview,
+                        previewArabic: String(a.arabic.prefix(38)),
                         totalAyahs: juzCounts[j] ?? 0
                     )
                 )

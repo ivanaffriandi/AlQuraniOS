@@ -35,55 +35,27 @@ private struct AlQuranRootView: View {
 
     var body: some View {
         let t = store.selectedTheme.tokens
+        let lang = store.language
+
         ZStack {
             if !repository.isLoaded {
                 launchSplash
                     .transition(.opacity.combined(with: .scale(scale: 1.02)))
-            } else {
-                TabView(selection: $store.selectedTab) {
-                    QuranHomeView()
-                        .tabItem {
-                            Label {
-                                Text("baca")
-                            } icon: {
-                                Image(uiImage: QuranRoundedTabIcon.image(for: .mushafBook))
-                            }
-                        }
-                        .tag(QuranTab.read)
-
-                    QuranSearchView()
-                        .tabItem {
-                            Label {
-                                Text("cari")
-                            } icon: {
-                                Image(uiImage: QuranRoundedTabIcon.image(for: .searchLens))
-                            }
-                        }
-                        .tag(QuranTab.search)
-
-                    BookmarksView()
-                        .tabItem {
-                            Label {
-                                Text("simpan")
-                            } icon: {
-                                Image(uiImage: QuranRoundedTabIcon.image(for: .bookmarkRibbon))
-                            }
-                        }
-                        .tag(QuranTab.bookmarks)
-
-                    SettingsView()
-                        .tabItem {
-                            Label {
-                                Text("atur")
-                            } icon: {
-                                Image(uiImage: QuranRoundedTabIcon.image(for: .settingsSliders))
-                            }
-                        }
-                        .tag(QuranTab.settings)
+            } else if !store.hasCompletedOnboarding {
+                QuranStartView {
+                    withAnimation(QuranLiquidSpring.viscous) {
+                        store.hasCompletedOnboarding = true
+                    }
                 }
-                .tint(t.accent)
-                .quranAdaptiveTabChrome()
-                .transition(.opacity)
+                .transition(
+                    .asymmetric(
+                        insertion: .opacity,
+                        removal: .opacity.combined(with: .scale(scale: 1.03))
+                    )
+                )
+            } else {
+                mainTabShell(lang: lang, accent: t.accent)
+                    .transition(.opacity.combined(with: .scale(scale: 0.985)))
             }
         }
         .quranThemeRoot(store.selectedTheme)
@@ -103,16 +75,17 @@ private struct AlQuranRootView: View {
             VStack(spacing: 10) {
                 if let toast = store.toastMessage {
                     Text(toast)
-                        .font(.system(size: 12.5, weight: .medium))
+                        .font(.system(size: 13, weight: .medium))
                         .foregroundStyle(t.primaryInk)
-                        .padding(.horizontal, 17)
+                        .padding(.horizontal, 18)
                         .padding(.vertical, 10)
                         .quranGlassCapsule()
                         .allowsHitTesting(false)
                         .transition(QuranTransition.glassFloatBottom)
                 }
 
-                if repository.isLoaded && audio.hasActiveTrack && !isInsideReader {
+                // Fallback floating mini-player only when OS < iOS 26.1 (where tabViewBottomAccessory isn't active)
+                if shouldShowLegacyMiniPlayer {
                     MiniAudioPlayerBar()
                         .padding(.horizontal, 16)
                         .transition(QuranTransition.glassFloatBottom)
@@ -139,28 +112,97 @@ private struct AlQuranRootView: View {
                 .environmentObject(audio)
         }
         .animation(QuranLiquidSpring.viscous, value: repository.isLoaded)
+        .animation(QuranLiquidSpring.viscous, value: store.hasCompletedOnboarding)
+    }
+
+    private var shouldShowLegacyMiniPlayer: Bool {
+        guard repository.isLoaded && store.hasCompletedOnboarding && audio.hasActiveTrack && !isInsideReader else {
+            return false
+        }
+        #if compiler(>=6.2)
+        if #available(iOS 26.1, *) {
+            return false
+        }
+        return true
+        #else
+        return true
+        #endif
+    }
+
+    @ViewBuilder
+    private func mainTabShell(lang: AppLanguage, accent: Color) -> some View {
+        let baseTabView = TabView(selection: $store.selectedTab) {
+            QuranHomeView()
+                .tabItem {
+                    Label {
+                        Text(L.tabRead(lang))
+                    } icon: {
+                        Image(uiImage: QuranRoundedTabIcon.image(for: .mushafBook))
+                    }
+                }
+                .tag(QuranTab.read)
+
+            QuranSearchView()
+                .tabItem {
+                    Label {
+                        Text(L.tabSearch(lang))
+                    } icon: {
+                        Image(uiImage: QuranRoundedTabIcon.image(for: .searchLens))
+                    }
+                }
+                .tag(QuranTab.search)
+
+            BookmarksView()
+                .tabItem {
+                    Label {
+                        Text(L.tabSaved(lang))
+                    } icon: {
+                        Image(uiImage: QuranRoundedTabIcon.image(for: .bookmarkRibbon))
+                    }
+                }
+                .tag(QuranTab.bookmarks)
+
+            SettingsView()
+                .tabItem {
+                    Label {
+                        Text(L.tabSettings(lang))
+                    } icon: {
+                        Image(uiImage: QuranRoundedTabIcon.image(for: .settingsSliders))
+                    }
+                }
+                .tag(QuranTab.settings)
+        }
+        .tint(accent)
+        .quranAdaptiveTabChrome()
+
+        #if compiler(>=6.2)
+        if #available(iOS 26.1, *) {
+            // Native iOS 26 / 27 bottom accessory: automatically morphs inline SIDE-BY-SIDE
+            // next to the minimized floating tab bar when scrolling down!
+            baseTabView
+                .tabViewBottomAccessory(isEnabled: audio.hasActiveTrack && !isInsideReader) {
+                    AdaptiveTabAudioAccessory()
+                        .environmentObject(repository)
+                        .environmentObject(store)
+                        .environmentObject(audio)
+                }
+        } else {
+            baseTabView
+        }
+        #else
+        baseTabView
+        #endif
     }
 
     private var launchSplash: some View {
         let t = store.selectedTheme.tokens
         return ZStack {
             QuranLiquidCanvas()
-            VStack(spacing: 16) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .strokeBorder(t.accent.opacity(0.88), lineWidth: 2.0)
-                        .frame(width: 48, height: 48)
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .strokeBorder(t.softGold.opacity(0.82), lineWidth: 1.7)
-                        .frame(width: 48, height: 48)
-                        .rotationEffect(.degrees(45))
-                    Circle()
-                        .fill(t.softGold)
-                        .frame(width: 9, height: 9)
-                }
-                Text("al-qur'an")
-                    .font(.system(size: 18, weight: .semibold))
-                    .tracking(-0.3)
+            VStack(spacing: 14) {
+                QuranBrandMarkIcon(size: 58, pageColor: t.accent, starColor: t.softGold)
+                Text("Al-Qur'an")
+                    .font(.system(size: 20, weight: .semibold))
+                    .tracking(-0.35)
                     .foregroundStyle(t.primaryInk)
 
                 if let err = repository.loadError {

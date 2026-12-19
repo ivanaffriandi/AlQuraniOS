@@ -14,14 +14,10 @@ struct QuranHomeView: View {
 
     private var displayedSurahs: [Surah] {
         switch surahFilter {
-        case .all:
-            return repository.surahs
-        case .makkiyah:
-            return repository.surahs.filter(\.isMakkiyah)
-        case .madaniyah:
-            return repository.surahs.filter { !$0.isMakkiyah }
-        case .sajdah:
-            return repository.surahs.filter(\.hasSajda)
+        case .all: return repository.surahs
+        case .makkiyah: return repository.surahs.filter(\.isMakkiyah)
+        case .madaniyah: return repository.surahs.filter { !$0.isMakkiyah }
+        case .sajdah: return repository.surahs.filter(\.hasSajda)
         }
     }
 
@@ -48,7 +44,7 @@ struct QuranHomeView: View {
                     }
                     .padding(.horizontal, 18)
                     .padding(.top, 8)
-                    .padding(.bottom, audio.hasActiveTrack ? 96 : 24)
+                    .padding(.bottom, audio.hasActiveTrack ? 104 : 28)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .containerRelativeFrame(.horizontal)
                 }
@@ -68,26 +64,25 @@ struct QuranHomeView: View {
         }
     }
 
-    // MARK: - Top Header
-
     private var headerBar: some View {
-        HStack(alignment: .center) {
-            QuranHeaderBrandMark(isOfflineReady: repository.isLoaded)
+        let lang = store.language
+        return HStack(alignment: .center) {
+            QuranHeaderBrandMark()
 
             Spacer()
 
             HStack(spacing: 8) {
-                QuranHeaderOrb(glyph: .compassJump, accessibilityTitle: "lompat cepat") {
+                QuranHeaderOrb(glyph: .compassJump, accessibilityTitle: L.sheetJump(lang)) {
                     QuranHaptics.selection()
                     store.showQuickJumpSheet = true
                 }
 
-                QuranHeaderOrb(glyph: .typeAa, accessibilityTitle: "tampilan bacaan") {
+                QuranHeaderOrb(glyph: .typeAa, accessibilityTitle: L.sheetDisplay(lang)) {
                     QuranHaptics.selection()
                     showQuickSettings = true
                 }
 
-                QuranHeaderOrb(glyph: .searchLens, accessibilityTitle: "cari ayat") {
+                QuranHeaderOrb(glyph: .searchLens, accessibilityTitle: L.searchTitle(lang)) {
                     QuranHaptics.selection()
                     store.selectedTab = .search
                 }
@@ -95,10 +90,9 @@ struct QuranHomeView: View {
         }
     }
 
-    // MARK: - Hero Continue Reading Card
-
     private var continueReadingCard: some View {
         let t = theme.tokens
+        let lang = store.language
         let last = store.lastRead
         let surah = repository.surah(last?.surahNumber ?? 1)
         let targetAyah = last?.ayahNumber ?? 1
@@ -117,7 +111,7 @@ struct QuranHomeView: View {
                             Circle()
                                 .fill(t.softGold)
                                 .frame(width: 6, height: 6)
-                            Text(last == nil ? "mulai membaca" : "terakhir dibaca")
+                            Text(last == nil ? L.startReading(lang) : L.lastRead(lang))
                                 .font(.system(size: 11.5, weight: .semibold))
                                 .foregroundStyle(t.secondaryInk)
                         }
@@ -127,8 +121,8 @@ struct QuranHomeView: View {
                             .tracking(-0.4)
                             .foregroundStyle(t.primaryInk)
 
-                        Text("ayat \(targetAyah) · juz \(targetJuz) · hal \(targetPage)")
-                            .font(.system(size: 12.5, weight: .regular).monospacedDigit())
+                        Text("\(L.verse(lang)) \(targetAyah) · Juz \(targetJuz) · \(L.page(lang)) \(targetPage)")
+                            .font(.system(size: 12.5).monospacedDigit())
                             .foregroundStyle(t.secondaryInk)
                     }
 
@@ -158,14 +152,14 @@ struct QuranHomeView: View {
                     .frame(height: 4.5)
 
                     HStack {
-                        Text("\(store.readPagesAllTime.count) / 604 halaman · \(store.khatamPercentText)")
+                        Text("\(store.readPagesAllTime.count) / 604 \(L.pagesFull(lang)) · \(store.khatamPercentText)")
                             .font(.system(size: 11.5, weight: .medium).monospacedDigit())
                             .foregroundStyle(t.secondaryInk)
 
                         Spacer()
 
                         HStack(spacing: 5) {
-                            Text(last == nil ? "buka" : "lanjutkan")
+                            Text(last == nil ? L.openLabel(lang) : L.continueLabel(lang))
                                 .font(.system(size: 12, weight: .semibold))
                             QuranRoundedIcon(glyph: .chevronRight, size: 11.5, strokeWidth: 2.0)
                         }
@@ -179,37 +173,20 @@ struct QuranHomeView: View {
         .quranElasticCardPress()
     }
 
-    // MARK: - Architectural Daily Progress Strip (Inspired by noonios pulseSummaryStrip)
-
     private var khatamSummaryStrip: some View {
         let t = theme.tokens
+        let lang = store.language
         let todayCount = store.readPagesToday.count
         let goal = store.dailyPageGoal
 
         return HStack(spacing: 0) {
-            readoutCell(
-                title: "hari ini",
-                value: "\(todayCount)/\(goal) hal",
-                accent: todayCount >= goal ? t.accent : t.primaryInk
-            )
+            readoutCell(title: L.today(lang), value: "\(todayCount)/\(goal) \(L.pagesUnit(lang))", accent: todayCount >= goal ? t.accent : t.primaryInk)
             verticalHairline
-            readoutCell(
-                title: "streak",
-                value: "\(store.streakDays) hr",
-                accent: store.streakDays > 0 ? t.softGold : t.secondaryInk
-            )
+            readoutCell(title: L.streak(lang), value: "\(store.streakDays) \(L.daysUnit(lang))", accent: store.streakDays > 0 ? t.softGold : t.secondaryInk)
             verticalHairline
-            readoutCell(
-                title: "khatam",
-                value: store.khatamPercentText,
-                accent: t.primaryInk
-            )
+            readoutCell(title: L.khatam(lang), value: store.khatamPercentText, accent: t.primaryInk)
             verticalHairline
-            readoutCell(
-                title: "penanda",
-                value: "\(store.bookmarks.count)",
-                accent: t.primaryInk
-            )
+            readoutCell(title: L.bookmarks(lang), value: "\(store.bookmarks.count)", accent: t.primaryInk)
         }
         .quranEditorialSurface(cornerRadius: 18)
     }
@@ -217,7 +194,7 @@ struct QuranHomeView: View {
     private func readoutCell(title: String, value: String, accent: Color) -> some View {
         VStack(alignment: .leading, spacing: 3) {
             Text(title)
-                .font(.system(size: 10.5, weight: .regular))
+                .font(.system(size: 10.5, weight: .medium))
                 .foregroundStyle(theme.tokens.secondaryInk)
                 .lineLimit(1)
             Text(value)
@@ -238,19 +215,16 @@ struct QuranHomeView: View {
             .frame(width: 0.75, height: 24)
     }
 
-    // MARK: - Segmented Browse Mode & Feathered Filter Strip
-
     private var browseSegmentedBar: some View {
         let t = theme.tokens
+        let lang = store.language
         return QuranSegmentedPillTrack {
             ForEach(BrowseMode.allCases) { mode in
                 Button {
                     QuranHaptics.selection()
-                    withAnimation(QuranLiquidSpring.morph) {
-                        browseMode = mode
-                    }
+                    withAnimation(QuranLiquidSpring.morph) { browseMode = mode }
                 } label: {
-                    Text(mode.rawValue)
+                    Text(mode.title(for: lang))
                         .font(.system(size: 13, weight: browseMode == mode ? .semibold : .medium))
                         .foregroundStyle(browseMode == mode ? t.primaryInk : t.secondaryInk)
                         .frame(maxWidth: .infinity)
@@ -264,6 +238,7 @@ struct QuranHomeView: View {
 
     private var surahFilterStrip: some View {
         let t = theme.tokens
+        let lang = store.language
         return QuranScrollablePillTrack(bleedLeading: 18, bleedTrailing: 18) {
             HStack(spacing: 8) {
                 ForEach(SurahFilter.allCases) { f in
@@ -279,20 +254,18 @@ struct QuranHomeView: View {
 
                     Button {
                         QuranHaptics.selection()
-                        withAnimation(QuranLiquidSpring.morph) {
-                            surahFilter = f
-                        }
+                        withAnimation(QuranLiquidSpring.morph) { surahFilter = f }
                     } label: {
                         HStack(spacing: 5) {
-                            Text(f.rawValue)
+                            Text(f.title(for: lang))
                                 .font(.system(size: 12.5, weight: isSelected ? .semibold : .medium))
                             Text("\(count)")
                                 .font(.system(size: 11, weight: .medium).monospacedDigit())
                                 .opacity(isSelected ? 0.72 : 0.55)
                         }
                         .foregroundStyle(isSelected ? t.primaryInk : t.secondaryInk)
-                        .padding(.horizontal, 13)
-                        .frame(height: 32)
+                        .padding(.horizontal, 13.5)
+                        .frame(height: 33)
                         .modifier(
                             ActiveGlassPillModifier(
                                 isActive: isSelected,
@@ -308,40 +281,35 @@ struct QuranHomeView: View {
         }
     }
 
-    // MARK: - Surah List (114 Surahs)
-
     private var surahListSection: some View {
-        LazyVStack(spacing: 9) {
+        let lang = store.language
+        return LazyVStack(spacing: 9) {
             ForEach(displayedSurahs) { surah in
-                let isCurrentlyPlaying = (audio.currentSurahNumber == surah.number && audio.isPlaying)
+                let isPlaying = (audio.currentSurahNumber == surah.number && audio.isPlaying)
                 let isLastRead = (store.lastRead?.surahNumber == surah.number)
 
                 Button {
                     QuranHaptics.light()
                     store.openSurah(surah.number)
                 } label: {
-                    SurahRowCard(
-                        surah: surah,
-                        isPlaying: isCurrentlyPlaying,
-                        isLastRead: isLastRead
-                    )
+                    SurahRowCard(surah: surah, language: lang, isPlaying: isPlaying, isLastRead: isLastRead)
                 }
                 .quranElasticCardPress()
                 .contextMenu {
                     Button {
                         store.openSurah(surah.number, mode: .ayahList)
                     } label: {
-                        Label("baca mode ayat", systemImage: "text.alignright")
+                        Label(ReaderDisplayMode.ayahList.title(for: lang), systemImage: "text.alignright")
                     }
                     Button {
                         store.openSurah(surah.number, page: surah.startPage, mode: .mushafPage)
                     } label: {
-                        Label("baca mode mushaf (hal \(surah.startPage))", systemImage: "book.pages")
+                        Label("\(ReaderDisplayMode.mushafPage.title(for: lang)) (\(L.pageShort(lang)) \(surah.startPage))", systemImage: "book.pages")
                     }
                     Button {
                         audio.play(surah: surah.number, ayah: 1)
                     } label: {
-                        Label("putar murattal", systemImage: "play.fill")
+                        Label(L.playRecitation(lang), systemImage: "play.fill")
                     }
                 }
             }
@@ -349,10 +317,9 @@ struct QuranHomeView: View {
         .animation(QuranLiquidSpring.morph, value: surahFilter)
     }
 
-    // MARK: - Juz List (30 Juz)
-
     private var juzListSection: some View {
         let t = theme.tokens
+        let lang = store.language
         return LazyVStack(spacing: 9) {
             ForEach(repository.juzSummaries) { info in
                 Button {
@@ -366,7 +333,7 @@ struct QuranHomeView: View {
                             Text("Juz \(info.juz)")
                                 .font(.system(size: 14.5, weight: .semibold))
                                 .foregroundStyle(t.primaryInk)
-                            Text("\(info.startSurahName) · ayat \(info.startAyahNumber) · hal \(info.startPage)")
+                            Text("\(info.startSurahName) · \(L.verse(lang)) \(info.startAyahNumber) · \(L.pageShort(lang)) \(info.startPage)")
                                 .font(.system(size: 11.5).monospacedDigit())
                                 .foregroundStyle(t.secondaryInk)
                                 .lineLimit(1)
@@ -388,10 +355,9 @@ struct QuranHomeView: View {
         }
     }
 
-    // MARK: - Page List (604 Madani Mushaf Pages)
-
     private var pageListSection: some View {
         let t = theme.tokens
+        let lang = store.language
         return LazyVStack(spacing: 8) {
             ForEach(1...604, id: \.self) { pageNum in
                 if let pData = repository.pageData(pageNum) {
@@ -399,12 +365,7 @@ struct QuranHomeView: View {
                     Button {
                         QuranHaptics.light()
                         if let first = pData.segments.first {
-                            store.openSurah(
-                                first.surahNumber,
-                                ayah: first.ayahs.first?.number,
-                                page: pageNum,
-                                mode: .mushafPage
-                            )
+                            store.openSurah(first.surahNumber, ayah: first.ayahs.first?.number, page: pageNum, mode: .mushafPage)
                         }
                     } label: {
                         HStack(spacing: 13) {
@@ -418,7 +379,7 @@ struct QuranHomeView: View {
                                 Text(pData.primarySurahName)
                                     .font(.system(size: 14, weight: .semibold))
                                     .foregroundStyle(t.primaryInk)
-                                Text("juz \(pData.juz) · hizb \(pData.hizb)")
+                                Text("Juz \(pData.juz) · Hizb \(pData.hizb)")
                                     .font(.system(size: 11.5).monospacedDigit())
                                     .foregroundStyle(t.secondaryInk)
                             }
@@ -450,17 +411,14 @@ private struct SurahRowCard: View {
     @EnvironmentObject private var store: QuranStore
     @Environment(\.quranTheme) private var theme
     let surah: Surah
+    let language: AppLanguage
     let isPlaying: Bool
     let isLastRead: Bool
 
     var body: some View {
         let t = theme.tokens
         HStack(spacing: 13) {
-            QuranRubElHizbBadge(
-                number: surah.number,
-                size: 38,
-                highlighted: isPlaying || isLastRead
-            )
+            QuranRubElHizbBadge(number: surah.number, size: 38, highlighted: isPlaying || isLastRead)
 
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
@@ -479,8 +437,8 @@ private struct SurahRowCard: View {
                     }
                 }
 
-                Text(surah.shortMetaLine)
-                    .font(.system(size: 11.5, weight: .regular))
+                Text(surah.shortMetaLine(for: language))
+                    .font(.system(size: 11.5))
                     .foregroundStyle(t.secondaryInk)
                     .lineLimit(1)
             }
@@ -493,9 +451,9 @@ private struct SurahRowCard: View {
                     .foregroundStyle(isPlaying ? t.accent : t.primaryInk)
                     .environment(\.layoutDirection, .rightToLeft)
 
-                Text("hal \(surah.startPage)")
+                Text("\(L.pageShort(language)) \(surah.startPage)")
                     .font(.system(size: 10.5).monospacedDigit())
-                    .foregroundStyle(t.secondaryInk.opacity(0.75))
+                    .foregroundStyle(t.secondaryInk.opacity(0.78))
             }
         }
         .padding(.horizontal, 14)

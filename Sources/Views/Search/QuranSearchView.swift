@@ -12,10 +12,7 @@ struct QuranSearchView: View {
     @State private var searchTask: Task<Void, Never>? = nil
     @FocusState private var isFocused: Bool
 
-    private let topicSuggestions: [String] = ["sabar", "syukur", "doa", "ampunan", "rezeki", "cahaya"]
-
     var body: some View {
-        let t = theme.tokens
         ZStack {
             QuranLiquidCanvas()
 
@@ -33,32 +30,26 @@ struct QuranSearchView: View {
                 }
                 .padding(.horizontal, 18)
                 .padding(.top, 8)
-                .padding(.bottom, audio.hasActiveTrack ? 96 : 24)
+                .padding(.bottom, audio.hasActiveTrack ? 104 : 28)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .containerRelativeFrame(.horizontal)
             }
             .scrollDismissesKeyboard(.interactively)
             .quranStatusBarScrollBlur()
         }
-        .onChange(of: query) { _, next in
-            runDebouncedSearch(next)
+        .onChange(of: query) { _, next in runDebouncedSearch(next) }
+        .onChange(of: store.language) { _, _ in
+            if !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                runDebouncedSearch(query)
+            }
         }
     }
 
     private var headerBar: some View {
-        HStack {
-            Text("cari")
-                .font(.system(size: 22, weight: .semibold))
-                .tracking(-0.4)
-                .foregroundStyle(theme.tokens.primaryInk)
-            Spacer()
-            Text("6.236 ayat offline")
-                .font(.system(size: 11.5, weight: .medium).monospacedDigit())
-                .foregroundStyle(theme.tokens.secondaryInk)
-                .padding(.horizontal, 11)
-                .frame(height: 28)
-                .background(theme.tokens.insetSurface, in: Capsule())
-        }
+        Text(L.searchTitle(store.language))
+            .font(.system(size: 24, weight: .semibold))
+            .tracking(-0.45)
+            .foregroundStyle(theme.tokens.primaryInk)
     }
 
     private var searchField: some View {
@@ -67,7 +58,7 @@ struct QuranSearchView: View {
             QuranRoundedIcon(glyph: .searchLens, size: 15, strokeWidth: 1.8)
                 .foregroundStyle(t.secondaryInk)
 
-            TextField("surah, terjemahan, arab, atau 2:255…", text: $query)
+            TextField(L.searchPlaceholder(store.language), text: $query)
                 .font(.system(size: 14))
                 .foregroundStyle(t.primaryInk)
                 .textInputAutocapitalization(.never)
@@ -88,7 +79,7 @@ struct QuranSearchView: View {
                         .frame(width: 30, height: 30)
                         .contentShape(Circle())
                 }
-                .quranLiquidPress()
+                .quranLiquidPress(intensity: 1.15)
                 .transition(QuranTransition.microPop)
             }
         }
@@ -100,8 +91,8 @@ struct QuranSearchView: View {
     private var quickShortcutsSection: some View {
         let t = theme.tokens
         return VStack(alignment: .leading, spacing: 10) {
-            Text("sering dibaca")
-                .font(.system(size: 11.5, weight: .semibold))
+            Text(L.frequentlyRead(store.language))
+                .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(t.secondaryInk)
                 .padding(.leading, 2)
 
@@ -135,16 +126,17 @@ struct QuranSearchView: View {
 
     private var topicSuggestionsSection: some View {
         let t = theme.tokens
+        let lang = store.language
         return VStack(alignment: .leading, spacing: 10) {
-            Text("cari berdasarkan tema")
-                .font(.system(size: 11.5, weight: .semibold))
+            Text(L.searchByTopic(lang))
+                .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(t.secondaryInk)
                 .padding(.leading, 2)
 
             QuranScrollablePillTrack(bleedLeading: 18, bleedTrailing: 18) {
                 HStack(spacing: 8) {
-                    ForEach(topicSuggestions, id: \.self) { word in
-                        QuranMicroPill(title: word, glyph: .searchLens) {
+                    ForEach(L.topicSuggestions(lang), id: \.self) { word in
+                        QuranMicroPill(title: word.capitalized, glyph: .searchLens) {
                             QuranHaptics.selection()
                             query = word
                         }
@@ -156,11 +148,12 @@ struct QuranSearchView: View {
 
     private var resultsSection: some View {
         let t = theme.tokens
+        let lang = store.language
         return VStack(alignment: .leading, spacing: 14) {
             if !matchingSurahs.isEmpty {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("surah (\(matchingSurahs.count))")
-                        .font(.system(size: 11.5, weight: .semibold))
+                    Text("Surah (\(matchingSurahs.count))")
+                        .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(t.secondaryInk)
                         .padding(.leading, 2)
 
@@ -175,7 +168,7 @@ struct QuranSearchView: View {
                                     Text(s.name)
                                         .font(.system(size: 14, weight: .semibold))
                                         .foregroundStyle(t.primaryInk)
-                                    Text(s.shortMetaLine)
+                                    Text(s.shortMetaLine(for: lang))
                                         .font(.system(size: 11.5))
                                         .foregroundStyle(t.secondaryInk)
                                 }
@@ -196,8 +189,8 @@ struct QuranSearchView: View {
 
             if !ayahHits.isEmpty {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("ayat (\(ayahHits.count)\(ayahHits.count == 80 ? "+" : ""))")
-                        .font(.system(size: 11.5, weight: .semibold))
+                    Text("\(L.verse(lang)) (\(ayahHits.count)\(ayahHits.count == 80 ? "+" : ""))")
+                        .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(t.secondaryInk)
                         .padding(.leading, 2)
 
@@ -221,15 +214,15 @@ struct QuranSearchView: View {
                                             .background(t.insetSurface, in: Capsule())
                                     }
 
-                                    Text(hit.arabic)
-                                        .font(store.arabicFontChoice.swiftUIFont(size: 22))
-                                        .foregroundStyle(t.primaryInk)
-                                        .lineLimit(2)
-                                        .multilineTextAlignment(.trailing)
-                                        .frame(maxWidth: .infinity, alignment: .trailing)
-                                        .environment(\.layoutDirection, .rightToLeft)
+                                    QuranArabicText(
+                                        text: hit.arabic,
+                                        font: store.arabicFontChoice.swiftUIFont(size: 22),
+                                        color: t.primaryInk,
+                                        lineSpacing: 11,
+                                        lineLimit: 2
+                                    )
 
-                                    Text(hit.translation)
+                                    Text(hit.translation(for: lang))
                                         .font(.system(size: 12.5))
                                         .foregroundStyle(t.secondaryInk)
                                         .lineLimit(3)
@@ -248,15 +241,17 @@ struct QuranSearchView: View {
                 VStack(spacing: 8) {
                     QuranRoundedIcon(glyph: .searchLens, size: 24, strokeWidth: 1.5)
                         .foregroundStyle(t.secondaryInk.opacity(0.6))
-                    Text("tidak ada hasil untuk “\(query)”")
+                    Text(L.noResults(lang, query))
                         .font(.system(size: 13.5, weight: .medium))
                         .foregroundStyle(t.primaryInk)
-                    Text("coba kata kunci lain, teks arab, atau format 2:255.")
+                    Text(L.noResultsHint(lang))
                         .font(.system(size: 12))
                         .foregroundStyle(t.secondaryInk)
+                        .multilineTextAlignment(.center)
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 42)
+                .padding(.horizontal, 16)
                 .quranEditorialSurface(cornerRadius: 18)
             }
         }
@@ -270,13 +265,12 @@ struct QuranSearchView: View {
             ayahHits = []
             return
         }
+        let currentLang = store.language
         searchTask = Task {
             try? await Task.sleep(nanoseconds: 140_000_000)
             guard !Task.isCancelled else { return }
-            let surahs = repository.matchingSurahs(query: trimmed)
-            let hits = repository.search(query: trimmed, limit: 80)
-            matchingSurahs = surahs
-            ayahHits = hits
+            matchingSurahs = repository.matchingSurahs(query: trimmed)
+            ayahHits = repository.search(query: trimmed, language: currentLang, limit: 80)
         }
     }
 }

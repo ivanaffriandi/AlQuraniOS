@@ -1,7 +1,30 @@
 import Foundation
 import SwiftUI
 
-// MARK: - Core Offline Quran JSON Models
+// MARK: - App Language (Default: English)
+
+enum AppLanguage: String, CaseIterable, Identifiable, Codable, Sendable {
+    case english = "en"
+    case indonesian = "id"
+
+    var id: String { rawValue }
+
+    var displayName: String {
+        switch self {
+        case .english: return "English"
+        case .indonesian: return "Bahasa Indonesia"
+        }
+    }
+
+    var shortLabel: String {
+        switch self {
+        case .english: return "EN"
+        case .indonesian: return "ID"
+        }
+    }
+}
+
+// MARK: - Core Offline Quran JSON Models (v2: Uthmani + EN Sahih + ID Kemenag + Transliteration)
 
 struct QuranDatabase: Codable, Sendable {
     let version: Int
@@ -12,9 +35,9 @@ struct Surah: Codable, Identifiable, Equatable, Hashable, Sendable {
     let number: Int
     let name: String
     let arabicName: String
-    let meaning: String
-    let revelation: String
-    let descriptionText: String
+    let meaningID: String
+    let meaningEN: String
+    let revelation: String // "Makkiyah" or "Madaniyah"
     let showHeaderBismillah: Bool
     let hasSajda: Bool
     let startPage: Int
@@ -28,17 +51,32 @@ struct Surah: Codable, Identifiable, Equatable, Hashable, Sendable {
         revelation.lowercased().hasPrefix("mak")
     }
 
-    var shortMetaLine: String {
-        "\(meaning) · \(ayahCount) ayat · \(revelation)"
+    func meaning(for language: AppLanguage) -> String {
+        switch language {
+        case .english: return meaningEN.isEmpty ? meaningID : meaningEN
+        case .indonesian: return meaningID.isEmpty ? meaningEN : meaningID
+        }
+    }
+
+    func revelationLabel(for language: AppLanguage) -> String {
+        switch language {
+        case .english: return isMakkiyah ? "Meccan" : "Medinan"
+        case .indonesian: return isMakkiyah ? "Makkiyah" : "Madaniyah"
+        }
+    }
+
+    func shortMetaLine(for language: AppLanguage) -> String {
+        let verseWord = language == .english ? (ayahCount == 1 ? "verse" : "verses") : "ayat"
+        return "\(meaning(for: language)) · \(ayahCount) \(verseWord) · \(revelationLabel(for: language))"
     }
 
     enum CodingKeys: String, CodingKey {
         case number = "n"
         case name
         case arabicName = "arab"
-        case meaning
+        case meaningID = "meaning"
+        case meaningEN = "meaningEn"
         case revelation = "rev"
-        case descriptionText = "desc"
         case showHeaderBismillah = "bismillah"
         case hasSajda = "sajda"
         case startPage
@@ -52,7 +90,8 @@ struct Ayah: Codable, Identifiable, Equatable, Hashable, Sendable {
     let number: Int
     let globalNumber: Int
     let arabic: String
-    let translation: String
+    let translationEN: String
+    let translationID: String
     let transliteration: String
     let juz: Int
     let page: Int
@@ -64,6 +103,13 @@ struct Ayah: Codable, Identifiable, Equatable, Hashable, Sendable {
     var id: Int { globalNumber }
     var isSajda: Bool { sajdaType > 0 }
     var isObligatorySajda: Bool { sajdaType == 2 }
+
+    func translation(for language: AppLanguage) -> String {
+        switch language {
+        case .english: return translationEN.isEmpty ? translationID : translationEN
+        case .indonesian: return translationID.isEmpty ? translationEN : translationID
+        }
+    }
 
     var arabicDigits: String {
         Self.toArabicDigits(number)
@@ -85,7 +131,8 @@ struct Ayah: Codable, Identifiable, Equatable, Hashable, Sendable {
         case number = "n"
         case globalNumber = "g"
         case arabic = "a"
-        case translation = "t"
+        case translationEN = "e"
+        case translationID = "t"
         case transliteration = "tr"
         case juz = "j"
         case page = "p"
@@ -139,11 +186,19 @@ struct QuranSearchHit: Identifiable, Equatable, Sendable {
     let surahArabic: String
     let ayahNumber: Int
     let arabic: String
-    let translation: String
+    let translationEN: String
+    let translationID: String
     let transliteration: String
     let page: Int
     let juz: Int
     let matchLabel: String
+
+    func translation(for language: AppLanguage) -> String {
+        switch language {
+        case .english: return translationEN
+        case .indonesian: return translationID
+        }
+    }
 }
 
 // MARK: - Persisted User State Models
@@ -211,20 +266,42 @@ enum QuranTab: String, Hashable, Sendable {
 }
 
 enum BrowseMode: String, CaseIterable, Identifiable, Sendable {
-    case surah = "surah"
-    case juz = "juz"
-    case page = "halaman"
+    case surah
+    case juz
+    case page
 
     var id: String { rawValue }
+
+    func title(for language: AppLanguage) -> String {
+        switch (self, language) {
+        case (.surah, _): return "Surah"
+        case (.juz, _): return "Juz"
+        case (.page, .english): return "Pages"
+        case (.page, .indonesian): return "Halaman"
+        }
+    }
 }
 
 enum SurahFilter: String, CaseIterable, Identifiable, Sendable {
-    case all = "semua"
-    case makkiyah = "makkiyah"
-    case madaniyah = "madaniyah"
-    case sajdah = "sajdah"
+    case all
+    case makkiyah
+    case madaniyah
+    case sajdah
 
     var id: String { rawValue }
+
+    func title(for language: AppLanguage) -> String {
+        switch (self, language) {
+        case (.all, .english): return "All"
+        case (.all, .indonesian): return "Semua"
+        case (.makkiyah, .english): return "Meccan"
+        case (.makkiyah, .indonesian): return "Makkiyah"
+        case (.madaniyah, .english): return "Medinan"
+        case (.madaniyah, .indonesian): return "Madaniyah"
+        case (.sajdah, .english): return "Sajdah"
+        case (.sajdah, .indonesian): return "Sajdah"
+        }
+    }
 }
 
 enum ReaderDisplayMode: String, CaseIterable, Identifiable, Codable, Sendable {
@@ -233,10 +310,12 @@ enum ReaderDisplayMode: String, CaseIterable, Identifiable, Codable, Sendable {
 
     var id: String { rawValue }
 
-    var title: String {
-        switch self {
-        case .ayahList: return "ayat"
-        case .mushafPage: return "mushaf"
+    func title(for language: AppLanguage) -> String {
+        switch (self, language) {
+        case (.ayahList, .english): return "Verse List"
+        case (.ayahList, .indonesian): return "Per Ayat"
+        case (.mushafPage, .english): return "Mushaf Page"
+        case (.mushafPage, .indonesian): return "Mushaf Halaman"
         }
     }
 }
@@ -248,19 +327,22 @@ enum ArabicFontChoice: String, CaseIterable, Identifiable, Codable, Sendable {
 
     var id: String { rawValue }
 
-    var title: String {
+    func title(for language: AppLanguage) -> String {
         switch self {
         case .amiriQuran: return "Amiri Quran"
-        case .scheherazade: return "Scheherazade"
-        case .systemNaskh: return "Naskh Sistem"
+        case .scheherazade: return "Scheherazade New"
+        case .systemNaskh: return language == .english ? "System Naskh" : "Naskh Sistem"
         }
     }
 
-    var subtitle: String {
-        switch self {
-        case .amiriQuran: return "kaligrafi mushaf uthmani klasik"
-        case .scheherazade: return "lembut, bulat, mudah dibaca lama"
-        case .systemNaskh: return "font arab bawaan ios"
+    func subtitle(for language: AppLanguage) -> String {
+        switch (self, language) {
+        case (.amiriQuran, .english): return "Classic Uthmani calligraphy"
+        case (.amiriQuran, .indonesian): return "Kaligrafi mushaf Uthmani klasik"
+        case (.scheherazade, .english): return "Soft, open, gentle for long reading"
+        case (.scheherazade, .indonesian): return "Lembut dan lega untuk baca lama"
+        case (.systemNaskh, .english): return "Built-in iOS Arabic typeface"
+        case (.systemNaskh, .indonesian): return "Huruf Arab bawaan iOS"
         }
     }
 
@@ -289,7 +371,7 @@ enum QuranReciter: String, CaseIterable, Identifiable, Codable, Sendable {
     var name: String {
         switch self {
         case .alafasy: return "Mishary Al-Afasy"
-        case .husary: return "Mahmud Al-Husari"
+        case .husary: return "Mahmud Al-Husary"
         case .minshawy: return "M. Siddiq Al-Minshawi"
         case .sudais: return "Abdurrahman As-Sudais"
         case .abdulBasit: return "Abdul Basit Murattal"
@@ -300,7 +382,7 @@ enum QuranReciter: String, CaseIterable, Identifiable, Codable, Sendable {
     var shortName: String {
         switch self {
         case .alafasy: return "Al-Afasy"
-        case .husary: return "Al-Husari"
+        case .husary: return "Al-Husary"
         case .minshawy: return "Al-Minshawi"
         case .sudais: return "As-Sudais"
         case .abdulBasit: return "Abdul Basit"
@@ -308,14 +390,20 @@ enum QuranReciter: String, CaseIterable, Identifiable, Codable, Sendable {
         }
     }
 
-    var styleNote: String {
-        switch self {
-        case .alafasy: return "merdu & populer · 128 kbps"
-        case .husary: return "tartil jernih belajar · 128 kbps"
-        case .minshawy: return "syahdu & tenang · 128 kbps"
-        case .sudais: return "imam masjidil haram · 192 kbps"
-        case .abdulBasit: return "klasik berwibawa · 64 kbps"
-        case .ghamadi: return "ringan hemat kuota · 40 kbps"
+    func styleNote(for language: AppLanguage) -> String {
+        switch (self, language) {
+        case (.alafasy, .english): return "Melodic & warm · 128 kbps"
+        case (.alafasy, .indonesian): return "Merdu & populer · 128 kbps"
+        case (.husary, .english): return "Clear measured tartil · 128 kbps"
+        case (.husary, .indonesian): return "Tartil jernih · 128 kbps"
+        case (.minshawy, .english): return "Reflective & serene · 128 kbps"
+        case (.minshawy, .indonesian): return "Syahdu & tenang · 128 kbps"
+        case (.sudais, .english): return "Imam of Masjid al-Haram · 192 kbps"
+        case (.sudais, .indonesian): return "Imam Masjidil Haram · 192 kbps"
+        case (.abdulBasit, .english): return "Classic resonance · 64 kbps"
+        case (.abdulBasit, .indonesian): return "Klasik berwibawa · 64 kbps"
+        case (.ghamadi, .english): return "Lightweight stream · 40 kbps"
+        case (.ghamadi, .indonesian): return "Ringan hemat kuota · 40 kbps"
         }
     }
 
@@ -347,11 +435,14 @@ enum AudioRepeatMode: String, CaseIterable, Identifiable, Codable, Sendable {
 
     var id: String { rawValue }
 
-    var title: String {
-        switch self {
-        case .off: return "mati"
-        case .ayah: return "ulang ayat"
-        case .surah: return "ulang surah"
+    func title(for language: AppLanguage) -> String {
+        switch (self, language) {
+        case (.off, .english): return "Repeat Off"
+        case (.off, .indonesian): return "Ulang Mati"
+        case (.ayah, .english): return "Repeat Verse"
+        case (.ayah, .indonesian): return "Ulang Ayat"
+        case (.surah, .english): return "Repeat Surah"
+        case (.surah, .indonesian): return "Ulang Surah"
         }
     }
 
@@ -372,8 +463,9 @@ enum SleepTimerOption: Int, CaseIterable, Identifiable, Sendable {
 
     var id: Int { rawValue }
 
-    var title: String {
-        rawValue == 0 ? "mati" : "\(rawValue) mnt"
+    func title(for language: AppLanguage) -> String {
+        if rawValue == 0 { return language == .english ? "Off" : "Mati" }
+        return language == .english ? "\(rawValue) min" : "\(rawValue) mnt"
     }
 }
 
@@ -385,7 +477,6 @@ enum QuranTextNormalizer {
         result.reserveCapacity(text.count)
         for scalar in text.unicodeScalars {
             let v = scalar.value
-            // Strip harakat, superscript alef, Quranic marks, tatweel, BOM
             if (v >= 0x0610 && v <= 0x061A)
                 || (v >= 0x064B && v <= 0x065F)
                 || v == 0x0670
@@ -414,6 +505,6 @@ enum QuranTextNormalizer {
             .replacingOccurrences(of: "-", with: " ")
             .replacingOccurrences(of: "'", with: "")
             .replacingOccurrences(of: "’", with: "")
-            .folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "id_ID"))
+            .folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "en_US"))
     }
 }

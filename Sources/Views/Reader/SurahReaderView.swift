@@ -23,9 +23,7 @@ struct SurahReaderView: View {
         _displayMode = State(initialValue: route.preferredMode ?? .ayahList)
     }
 
-    private var surah: Surah? {
-        repository.surah(currentSurahNumber)
-    }
+    private var surah: Surah? { repository.surah(currentSurahNumber) }
 
     var body: some View {
         let t = theme.tokens
@@ -61,7 +59,6 @@ struct SurahReaderView: View {
                 )
             }
 
-            // Floating Top Liquid Glass Chrome (hides cleanly in Zen Mode)
             if showChrome {
                 VStack {
                     readerTopBar
@@ -73,7 +70,6 @@ struct SurahReaderView: View {
                 .zIndex(15)
             }
 
-            // Bottom Mini-Player or Page Scrubber Indicator
             if showChrome && audio.hasActiveTrack {
                 VStack {
                     Spacer()
@@ -88,7 +84,7 @@ struct SurahReaderView: View {
                     Spacer()
                     Text(zenStatusLabel)
                         .font(.system(size: 11, weight: .medium).monospacedDigit())
-                        .foregroundStyle(t.secondaryInk.opacity(0.65))
+                        .foregroundStyle(t.secondaryInk.opacity(0.68))
                         .padding(.bottom, 8)
                         .allowsHitTesting(false)
                 }
@@ -110,9 +106,7 @@ struct SurahReaderView: View {
             }
         }
         .onChange(of: store.readerDisplayMode) { _, newMode in
-            withAnimation(QuranLiquidSpring.viscous) {
-                displayMode = newMode
-            }
+            withAnimation(QuranLiquidSpring.viscous) { displayMode = newMode }
         }
         .onChange(of: activeMushafPage) { _, pageNum in
             guard displayMode == .mushafPage,
@@ -120,12 +114,7 @@ struct SurahReaderView: View {
                   let seg = pData.segments.first,
                   let firstAyah = seg.ayahs.first else { return }
             currentSurahNumber = seg.surahNumber
-            store.markRead(
-                surahNumber: seg.surahNumber,
-                ayahNumber: firstAyah.number,
-                page: pageNum,
-                juz: pData.juz
-            )
+            store.markRead(surahNumber: seg.surahNumber, ayahNumber: firstAyah.number, page: pageNum, juz: pData.juz)
         }
         .quranDrawer(isPresented: $showReadingSettings) {
             ReadingSettingsSheet()
@@ -139,15 +128,17 @@ struct SurahReaderView: View {
     }
 
     private var zenStatusLabel: String {
+        let lang = store.language
         if displayMode == .mushafPage {
             let pData = repository.pageData(activeMushafPage)
-            return "\(pData?.primarySurahName ?? "") · juz \(pData?.juz ?? 1) · hal \(activeMushafPage)"
+            return "\(pData?.primarySurahName ?? "") · Juz \(pData?.juz ?? 1) · \(L.page(lang)) \(activeMushafPage)"
         }
-        return "\(surah?.name ?? "") · hal \(surah?.startPage ?? 1)"
+        return "\(surah?.name ?? "") · \(L.page(lang)) \(surah?.startPage ?? 1)"
     }
 
     private var readerTopBar: some View {
         let t = theme.tokens
+        let lang = store.language
         let headerTitle: String = {
             if displayMode == .mushafPage {
                 return repository.pageData(activeMushafPage)?.primarySurahName ?? (surah?.name ?? "Al-Qur'an")
@@ -157,14 +148,14 @@ struct SurahReaderView: View {
         let headerSubtitle: String = {
             if displayMode == .mushafPage {
                 let juz = repository.pageData(activeMushafPage)?.juz ?? 1
-                return "juz \(juz) · hal \(activeMushafPage)"
+                return "Juz \(juz) · \(L.pageShort(lang)) \(activeMushafPage)"
             }
-            return "juz \(surah?.startJuz ?? 1) · \(surah?.ayahCount ?? 0) ayat"
+            return "Juz \(surah?.startJuz ?? 1) · \(surah?.ayahCount ?? 0) \(L.verses(lang))"
         }()
         let isPlayingHere = (audio.currentSurahNumber == currentSurahNumber && audio.isPlaying)
 
         return HStack(spacing: 8) {
-            QuranHeaderOrb(glyph: .backArrow, accessibilityTitle: "kembali") {
+            QuranHeaderOrb(glyph: .backArrow, accessibilityTitle: "Back") {
                 QuranHaptics.light()
                 dismiss()
             }
@@ -179,7 +170,7 @@ struct SurahReaderView: View {
                         .foregroundStyle(t.primaryInk)
                         .lineLimit(1)
                     Text(headerSubtitle)
-                        .font(.system(size: 10.5, weight: .regular).monospacedDigit())
+                        .font(.system(size: 10.5).monospacedDigit())
                         .foregroundStyle(t.secondaryInk)
                         .lineLimit(1)
                 }
@@ -187,13 +178,13 @@ struct SurahReaderView: View {
                 .frame(height: 38)
                 .quranGlassCapsule()
             }
-            .quranLiquidPress()
+            .quranLiquidPress(intensity: 1.12)
 
             Spacer(minLength: 2)
 
             QuranHeaderOrb(
                 glyph: displayMode == .ayahList ? .pagesMode : .listMode,
-                accessibilityTitle: "ganti mode baca"
+                accessibilityTitle: L.readingMode(lang)
             ) {
                 QuranHaptics.selection()
                 let next: ReaderDisplayMode = (displayMode == .ayahList) ? .mushafPage : .ayahList
@@ -201,10 +192,10 @@ struct SurahReaderView: View {
                     displayMode = next
                     store.readerDisplayMode = next
                 }
-                store.showToast(next == .mushafPage ? "mode mushaf" : "mode ayat")
+                store.showToast(next == .mushafPage ? L.modeMushafToast(lang) : L.modeVerseToast(lang))
             }
 
-            QuranHeaderOrb(glyph: .typeAa, accessibilityTitle: "pengaturan bacaan") {
+            QuranHeaderOrb(glyph: .typeAa, accessibilityTitle: L.sheetDisplay(lang)) {
                 QuranHaptics.selection()
                 showReadingSettings = true
             }
@@ -212,27 +203,24 @@ struct SurahReaderView: View {
             QuranHeaderOrb(
                 glyph: isPlayingHere ? .pauseBars : .playTriangle,
                 isActive: isPlayingHere,
-                accessibilityTitle: isPlayingHere ? "jeda murattal" : "putar murattal"
+                accessibilityTitle: L.playRecitation(lang)
             ) {
                 QuranHaptics.soft()
                 if isPlayingHere {
                     audio.pause()
                 } else {
-                    let startAyah = route.targetAyahNumber ?? 1
-                    audio.play(surah: currentSurahNumber, ayah: startAyah)
+                    audio.play(surah: currentSurahNumber, ayah: route.targetAyahNumber ?? 1)
                 }
             }
         }
     }
 
     private func toggleChrome() {
-        withAnimation(QuranLiquidSpring.viscous) {
-            showChrome.toggle()
-        }
+        withAnimation(QuranLiquidSpring.viscous) { showChrome.toggle() }
     }
 }
 
-// MARK: - Mode 1: Clean Vertical Ayah List Reader
+// MARK: - Mode 1: Vertical Verse List Reader (Guaranteed Physically Right-Aligned Arabic!)
 
 private struct AyahListReaderView: View {
     @EnvironmentObject private var repository: QuranRepository
@@ -266,6 +254,7 @@ private struct AyahListReaderView: View {
 
                             AyahRowView(
                                 ayah: ayah,
+                                language: store.language,
                                 isAudioActive: isAudioActive,
                                 isBookmarked: isBookmarked,
                                 hasNote: hasNote,
@@ -281,12 +270,7 @@ private struct AyahListReaderView: View {
                             }
                             .onAppear {
                                 if ayah.number == 1 || ayah.number % 5 == 0 {
-                                    store.markRead(
-                                        surahNumber: surah.number,
-                                        ayahNumber: ayah.number,
-                                        page: ayah.page,
-                                        juz: ayah.juz
-                                    )
+                                    store.markRead(surahNumber: surah.number, ayahNumber: ayah.number, page: ayah.page, juz: ayah.juz)
                                 }
                             }
 
@@ -313,15 +297,8 @@ private struct AyahListReaderView: View {
                             proxy.scrollTo(target, anchor: .center)
                         }
                     }
-                } else {
-                    if let first = surah.ayahs.first {
-                        store.markRead(
-                            surahNumber: surah.number,
-                            ayahNumber: first.number,
-                            page: first.page,
-                            juz: first.juz
-                        )
-                    }
+                } else if let first = surah.ayahs.first {
+                    store.markRead(surahNumber: surah.number, ayahNumber: first.number, page: first.page, juz: first.juz)
                 }
             }
             .onChange(of: audio.currentAyahNumber) { _, activeAyah in
@@ -340,6 +317,7 @@ private struct AyahListReaderView: View {
 
     private var surahHeaderBanner: some View {
         let t = theme.tokens
+        let lang = store.language
         return VStack(spacing: 10) {
             VStack(spacing: 6) {
                 Text("سورة \(surah.arabicName)")
@@ -348,10 +326,10 @@ private struct AyahListReaderView: View {
                     .environment(\.layoutDirection, .rightToLeft)
 
                 Text(surah.name)
-                    .font(.system(size: 16, weight: .semibold))
+                    .font(.system(size: 16.5, weight: .semibold))
                     .foregroundStyle(t.primaryInk)
 
-                Text("\(surah.meaning) · \(surah.revelation) · \(surah.ayahCount) ayat")
+                Text(surah.shortMetaLine(for: lang))
                     .font(.system(size: 12))
                     .foregroundStyle(t.secondaryInk)
             }
@@ -387,7 +365,7 @@ private struct AyahListReaderView: View {
             }
             Spacer()
             if let next = repository.nextSurah(after: surah.number) {
-                QuranPrimaryPill(title: "\(next.name)", glyph: .chevronRight) {
+                QuranPrimaryPill(title: next.name, glyph: .chevronRight) {
                     QuranHaptics.light()
                     onOpenSurah(next.number)
                 }
@@ -401,6 +379,7 @@ private struct AyahRowView: View {
     @Environment(\.quranTheme) private var theme
 
     let ayah: Ayah
+    let language: AppLanguage
     let isAudioActive: Bool
     let isBookmarked: Bool
     let hasNote: Bool
@@ -410,32 +389,28 @@ private struct AyahRowView: View {
         let t = theme.tokens
 
         VStack(alignment: .leading, spacing: 14) {
-            // Subtle metadata bar (number + minimal indicators)
             HStack(spacing: 8) {
                 Text("\(ayah.number)")
                     .font(.system(size: 11.5, weight: .semibold).monospacedDigit())
                     .foregroundStyle(isAudioActive ? t.primaryButtonLabel : t.secondaryInk)
                     .padding(.horizontal, 9)
                     .frame(height: 22)
-                    .background(
-                        isAudioActive ? t.accent : t.insetSurface,
-                        in: Capsule(style: .continuous)
-                    )
+                    .background(isAudioActive ? t.accent : t.insetSurface, in: Capsule(style: .continuous))
 
                 if ayah.isSajda {
-                    Text(ayah.isObligatorySajda ? "sajdah wajib" : "sajdah")
+                    Text(ayah.isObligatorySajda ? L.sajdahObligatory(language) : L.sajdah(language))
                         .font(.system(size: 10, weight: .semibold))
                         .foregroundStyle(t.softGold)
-                        .padding(.horizontal, 7.5)
+                        .padding(.horizontal, 8)
                         .frame(height: 20)
                         .background(t.softGold.opacity(0.14), in: Capsule())
                 }
 
                 if isLastRead {
-                    Text("terakhir")
+                    Text(L.lastMarker(language))
                         .font(.system(size: 10, weight: .semibold))
                         .foregroundStyle(t.accent)
-                        .padding(.horizontal, 7.5)
+                        .padding(.horizontal, 8)
                         .frame(height: 20)
                         .background(t.accent.opacity(0.12), in: Capsule())
                 }
@@ -446,29 +421,25 @@ private struct AyahRowView: View {
                     QuranRoundedIcon(glyph: .notePen, size: 12.5, strokeWidth: 1.7)
                         .foregroundStyle(t.softGold)
                 }
-
                 if isBookmarked {
                     QuranRoundedIcon(glyph: .bookmarkFilled, size: 12.5)
                         .foregroundStyle(t.accent)
                 }
-
                 if isAudioActive {
                     AnimatedRecitationEqualizer(isPlaying: true, tint: t.accent)
                         .scaleEffect(0.75)
                 }
             }
 
-            // Authentic Uthmani Arabic text (RTL)
-            Text(ayah.arabic + " " + ayah.ornateMarker)
-                .font(store.arabicFontChoice.swiftUIFont(size: store.arabicFontSize))
-                .foregroundStyle(t.primaryInk)
-                .lineSpacing(store.arabicLineSpacing)
-                .multilineTextAlignment(.trailing)
-                .frame(maxWidth: .infinity, alignment: .trailing)
-                .environment(\.layoutDirection, .rightToLeft)
-                .textSelection(.enabled)
+            // Physically RIGHT-aligned Arabic via QuranArabicText (RTL .leading == right edge!)
+            QuranArabicText(
+                text: ayah.arabic + " " + ayah.ornateMarker,
+                font: store.arabicFontChoice.swiftUIFont(size: store.arabicFontSize),
+                color: t.primaryInk,
+                lineSpacing: store.arabicLineSpacing,
+                textSelectable: true
+            )
 
-            // Optional Latin Transliteration
             if store.showTransliteration {
                 Text(ayah.transliteration)
                     .font(.system(size: max(12, store.translationFontSize - 1)))
@@ -478,9 +449,8 @@ private struct AyahRowView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
 
-            // Optional Kemenag RI Indonesian Translation
             if store.showTranslation {
-                Text(ayah.translation)
+                Text(ayah.translation(for: language))
                     .font(.system(size: store.translationFontSize))
                     .foregroundStyle(t.secondaryInk)
                     .lineSpacing(5)
@@ -489,18 +459,15 @@ private struct AyahRowView: View {
         }
         .padding(.horizontal, 20)
         .padding(.vertical, 20)
-        .background(isAudioActive ? t.accent.opacity(0.08) : Color.clear)
+        .background(isAudioActive ? t.accent.opacity(0.09) : Color.clear)
         .animation(QuranLiquidSpring.viscous, value: isAudioActive)
     }
 }
 
-// MARK: - Mode 2: Serene RTL Horizontal Mushaf Page Reader (Pages 1–604)
+// MARK: - Mode 2: RTL Horizontal Mushaf Page Reader (Pages 1–604, Right-Aligned Arabic)
 
 private struct MushafPagedReaderView: View {
     @EnvironmentObject private var repository: QuranRepository
-    @EnvironmentObject private var store: QuranStore
-    @Environment(\.quranTheme) private var theme
-
     @Binding var activePage: Int
     let onTapCanvas: () -> Void
     let onSelectAyah: (Surah, Ayah) -> Void
@@ -537,13 +504,12 @@ private struct MushafSinglePageView: View {
         let t = theme.tokens
         ScrollView(showsIndicators: false) {
             VStack(spacing: 14) {
-                // Delicate Printed-Mushaf Running Header
                 HStack {
                     Text(pageData.primarySurahName)
                         .font(.system(size: 11.5, weight: .medium))
                         .foregroundStyle(t.secondaryInk)
                     Spacer()
-                    Text("juz \(pageData.juz) · hizb \(pageData.hizb)")
+                    Text("Juz \(pageData.juz) · Hizb \(pageData.hizb)")
                         .font(.system(size: 11.5, weight: .medium).monospacedDigit())
                         .foregroundStyle(t.secondaryInk)
                 }
@@ -568,10 +534,7 @@ private struct MushafSinglePageView: View {
                                 .frame(maxWidth: .infinity)
                                 .padding(.vertical, 10)
                                 .background(t.insetSurface.opacity(0.65), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                        .strokeBorder(t.hairline, lineWidth: 0.8)
-                                )
+                                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(t.hairline, lineWidth: 0.8))
                             }
 
                             if segment.showBismillah {
@@ -582,27 +545,23 @@ private struct MushafSinglePageView: View {
                                     .environment(\.layoutDirection, .rightToLeft)
                             }
 
-                            Text(joinedArabicParagraph(for: segment.ayahs))
-                                .font(store.arabicFontChoice.swiftUIFont(size: max(22, store.arabicFontSize - 3)))
-                                .foregroundStyle(t.primaryInk)
-                                .lineSpacing(store.arabicLineSpacing)
-                                .multilineTextAlignment(.center)
-                                .frame(maxWidth: .infinity)
-                                .environment(\.layoutDirection, .rightToLeft)
-                                .padding(.horizontal, 2)
-                                .onTapGesture {
-                                    onTapCanvas()
-                                }
-                                .contextMenu {
-                                    if let surahObj = repository.surah(segment.surahNumber),
-                                       let first = segment.ayahs.first {
-                                        Button {
-                                            onSelectAyah(surahObj, first)
-                                        } label: {
-                                            Label("aksi ayat \(first.number) (\(surahObj.name))", systemImage: "bookmark")
-                                        }
+                            QuranArabicText(
+                                text: joinedArabicParagraph(for: segment.ayahs),
+                                font: store.arabicFontChoice.swiftUIFont(size: max(22, store.arabicFontSize - 3)),
+                                color: t.primaryInk,
+                                lineSpacing: store.arabicLineSpacing
+                            )
+                            .onTapGesture(perform: onTapCanvas)
+                            .contextMenu {
+                                if let surahObj = repository.surah(segment.surahNumber),
+                                   let first = segment.ayahs.first {
+                                    Button {
+                                        onSelectAyah(surahObj, first)
+                                    } label: {
+                                        Label("\(surahObj.name) · \(first.number)", systemImage: "bookmark")
                                     }
                                 }
+                            }
                         }
                     }
                 }

@@ -1,0 +1,189 @@
+import Foundation
+
+// MARK: - Localized UI Strings (Default: English, Proper Title / Sentence Case)
+
+enum L {
+    static func t(_ lang: AppLanguage, _ en: String, _ id: String) -> String {
+        lang == .english ? en : id
+    }
+
+    // Tabs
+    static func tabRead(_ l: AppLanguage) -> String { t(l, "Read", "Baca") }
+    static func tabSearch(_ l: AppLanguage) -> String { t(l, "Search", "Cari") }
+    static func tabSaved(_ l: AppLanguage) -> String { t(l, "Saved", "Simpan") }
+    static func tabSettings(_ l: AppLanguage) -> String { t(l, "Settings", "Atur") }
+
+    // Start Page
+    static func startSubtitle(_ l: AppLanguage) -> String {
+        t(l, "Read calmly. Reflect deeply.", "Baca dengan tenang. Tadabbur lebih dalam.")
+    }
+    static func startButton(_ l: AppLanguage) -> String {
+        t(l, "Start Reading", "Mulai Membaca")
+    }
+    static func chooseAtmosphere(_ l: AppLanguage) -> String {
+        t(l, "Choose Atmosphere", "Pilih Suasana")
+    }
+
+    // Home
+    static func startReading(_ l: AppLanguage) -> String { t(l, "Start Reading", "Mulai Membaca") }
+    static func lastRead(_ l: AppLanguage) -> String { t(l, "Last Read", "Terakhir Dibaca") }
+    static func continueLabel(_ l: AppLanguage) -> String { t(l, "Continue", "Lanjutkan") }
+    static func openLabel(_ l: AppLanguage) -> String { t(l, "Open", "Buka") }
+    static func today(_ l: AppLanguage) -> String { t(l, "Today", "Hari Ini") }
+    static func streak(_ l: AppLanguage) -> String { t(l, "Streak", "Beruntun") }
+    static func khatam(_ l: AppLanguage) -> String { t(l, "Khatam", "Khatam") }
+    static func bookmarks(_ l: AppLanguage) -> String { t(l, "Bookmarks", "Penanda") }
+    static func pagesUnit(_ l: AppLanguage) -> String { t(l, "pg", "hal") }
+    static func pagesFull(_ l: AppLanguage) -> String { t(l, "pages", "halaman") }
+    static func daysUnit(_ l: AppLanguage) -> String { t(l, "d", "hr") }
+    static func verse(_ l: AppLanguage) -> String { t(l, "Verse", "Ayat") }
+    static func verses(_ l: AppLanguage) -> String { t(l, "verses", "ayat") }
+    static func page(_ l: AppLanguage) -> String { t(l, "Page", "Halaman") }
+    static func pageShort(_ l: AppLanguage) -> String { t(l, "p.", "hal") }
+    static func playRecitation(_ l: AppLanguage) -> String { t(l, "Play Recitation", "Putar Murattal") }
+
+    // Reader
+    static func sajdah(_ l: AppLanguage) -> String { t(l, "Sajdah", "Sajdah") }
+    static func sajdahObligatory(_ l: AppLanguage) -> String { t(l, "Obligatory Sajdah", "Sajdah Wajib") }
+    static func lastMarker(_ l: AppLanguage) -> String { t(l, "Last Read", "Terakhir") }
+    static func modeMushafToast(_ l: AppLanguage) -> String { t(l, "Mushaf Page Mode", "Mode Mushaf Halaman") }
+    static func modeVerseToast(_ l: AppLanguage) -> String { t(l, "Verse List Mode", "Mode Per Ayat") }
+
+    // Search
+    static func searchTitle(_ l: AppLanguage) -> String { t(l, "Search", "Cari") }
+    static func searchPlaceholder(_ l: AppLanguage) -> String {
+        t(l, "Surah, meaning, Arabic, or 2:255…", "Surah, arti, Arab, atau 2:255…")
+    }
+    static func frequentlyRead(_ l: AppLanguage) -> String { t(l, "Frequently Read", "Sering Dibaca") }
+    static func searchByTopic(_ l: AppLanguage) -> String { t(l, "Explore Topics", "Cari Berdasarkan Tema") }
+    static func topicSuggestions(_ l: AppLanguage) -> [String] {
+        l == .english
+            ? ["patience", "mercy", "light", "gratitude", "prayer", "forgiveness"]
+            : ["sabar", "syukur", "doa", "ampunan", "rezeki", "cahaya"]
+    }
+    static func matchArabic(_ l: AppLanguage) -> String { t(l, "Arabic", "Arab") }
+    static func matchTranslation(_ l: AppLanguage) -> String { t(l, "Translation", "Terjemahan") }
+    static func matchTranslit(_ l: AppLanguage) -> String { t(l, "Latin", "Latin") }
+    static func matchSurah(_ l: AppLanguage) -> String { t(l, "Surah", "Surah") }
+    static func noResults(_ l: AppLanguage, _ q: String) -> String {
+        t(l, "No results for “\(q)”", "Tidak ada hasil untuk “\(q)”")
+    }
+    static func noResultsHint(_ l: AppLanguage) -> String {
+        t(l, "Try another keyword, Arabic phrase, or reference like 2:255.", "Coba kata kunci lain, teks Arab, atau format seperti 2:255.")
+    }
+
+    // Bookmarks
+    static func savedTitle(_ l: AppLanguage) -> String { t(l, "Saved", "Simpan") }
+    static func filterAll(_ l: AppLanguage) -> String { t(l, "All", "Semua") }
+    static func filterBookmarks(_ l: AppLanguage) -> String { t(l, "Marks", "Penanda") }
+    static func filterNotes(_ l: AppLanguage) -> String { t(l, "Notes", "Catatan") }
+    static func filterRecent(_ l: AppLanguage) -> String { t(l, "Recent", "Riwayat") }
+    static func recentHistory(_ l: AppLanguage) -> String { t(l, "Reading History", "Riwayat Bacaan") }
+    static func savedVerses(_ l: AppLanguage) -> String { t(l, "Saved Verses", "Ayat Tersimpan") }
+    static func reflectionNotes(_ l: AppLanguage) -> String { t(l, "Reflection Notes", "Catatan Tadabbur") }
+    static func emptyNotes(_ l: AppLanguage) -> String { t(l, "No notes yet", "Belum ada catatan") }
+    static func emptyMarks(_ l: AppLanguage) -> String { t(l, "No bookmarks yet", "Belum ada penanda") }
+    static func emptyBookmarksHint(_ l: AppLanguage) -> String {
+        t(l, "Tap any verse while reading (or double-tap) to bookmark or add a personal note.", "Ketuk ayat saat membaca (atau ketuk dua kali) untuk menandai atau menambah catatan.")
+    }
+
+    // Settings & About (Minimal, Zero Fluff)
+    static func settingsTitle(_ l: AppLanguage) -> String { t(l, "Settings", "Pengaturan") }
+    static func secAppearance(_ l: AppLanguage) -> String { t(l, "Appearance & Theme", "Tampilan & Tema") }
+    static func secLanguage(_ l: AppLanguage) -> String { t(l, "Language", "Bahasa") }
+    static func languageSubtitle(_ l: AppLanguage) -> String {
+        t(l, "Interface and verse translation", "Antarmuka dan terjemahan ayat")
+    }
+    static func secTypography(_ l: AppLanguage) -> String { t(l, "Typography & Reading", "Tipografi & Bacaan") }
+    static func arabicSize(_ l: AppLanguage) -> String { t(l, "Arabic Size", "Ukuran Huruf Arab") }
+    static func arabicSpacing(_ l: AppLanguage) -> String { t(l, "Arabic Line Spacing", "Jarak Baris Arab") }
+    static func translationSize(_ l: AppLanguage) -> String { t(l, "Translation Size", "Ukuran Terjemahan") }
+    static func arabicFont(_ l: AppLanguage) -> String { t(l, "Arabic Typeface", "Huruf Arab") }
+    static func readingMode(_ l: AppLanguage) -> String { t(l, "Default View", "Mode Baca Utama") }
+    static func showTranslation(_ l: AppLanguage) -> String { t(l, "Show Translation", "Tampilkan Terjemahan") }
+    static func showTranslationSub(_ l: AppLanguage) -> String {
+        t(l, "Sahih International (English)", "Bahasa Indonesia (Kemenag RI)")
+    }
+    static func showTranslit(_ l: AppLanguage) -> String { t(l, "Show Transliteration", "Tampilkan Transliterasi") }
+    static func showTranslitSub(_ l: AppLanguage) -> String {
+        t(l, "Latin reading guide beneath Arabic", "Panduan baca Latin di bawah Arab")
+    }
+    static func secAudio(_ l: AppLanguage) -> String { t(l, "Recitation & Audio", "Murattal & Audio") }
+    static func defaultReciter(_ l: AppLanguage) -> String { t(l, "Default Reciter", "Qari Utama") }
+    static func autoAdvance(_ l: AppLanguage) -> String { t(l, "Auto-Advance Surah", "Lanjut Surah Berikutnya") }
+    static func autoAdvanceSub(_ l: AppLanguage) -> String {
+        t(l, "Continue smoothly to the next surah", "Otomatis lanjut ke surah berikutnya")
+    }
+    static func audioCache(_ l: AppLanguage) -> String { t(l, "Audio Cache", "Cache Audio") }
+    static func clearLabel(_ l: AppLanguage) -> String { t(l, "Clear", "Bersihkan") }
+    static func secGoal(_ l: AppLanguage) -> String { t(l, "Reading Goal", "Target Bacaan") }
+    static func dailyGoal(_ l: AppLanguage) -> String { t(l, "Daily Target", "Target Harian") }
+    static func pagesPerDay(_ l: AppLanguage, _ n: Int) -> String {
+        t(l, "\(n) \(n == 1 ? "page" : "pages") per day", "\(n) halaman per hari")
+    }
+    static func khatamProgress(_ l: AppLanguage) -> String { t(l, "Khatam Progress", "Progres Khatam") }
+    static func resetLabel(_ l: AppLanguage) -> String { t(l, "Reset", "Reset") }
+    static func resetConfirmTitle(_ l: AppLanguage) -> String {
+        t(l, "Reset all khatam page progress and streak?", "Reset seluruh progres khatam dan beruntun?")
+    }
+    static func cancelLabel(_ l: AppLanguage) -> String { t(l, "Cancel", "Batal") }
+    static func viewWelcome(_ l: AppLanguage) -> String { t(l, "Welcome Screen", "Halaman Awal") }
+
+    // Simple About & Credits
+    static func secAbout(_ l: AppLanguage) -> String { t(l, "About", "Tentang") }
+    static func versionLabel(_ l: AppLanguage) -> String { t(l, "Version", "Versi") }
+    static func createdByLabel(_ l: AppLanguage) -> String { t(l, "Created By", "Dibuat Oleh") }
+    static let copyrightLine = "© 2026 Ivan Affriandi"
+    static let authorName = "Ivan Affriandi"
+
+    // Sheets
+    static func sheetThemes(_ l: AppLanguage) -> String { t(l, "Reading Themes", "Tema Bacaan") }
+    static func sheetEditions(_ l: AppLanguage, _ count: Int) -> String {
+        t(l, "\(count) curated", "\(count) tema")
+    }
+    static func secAdaptive(_ l: AppLanguage) -> String { t(l, "Essential", "Esensial") }
+    static func secAtmospheric(_ l: AppLanguage) -> String { t(l, "Atmospheric", "Atmosferik") }
+    static func sheetDisplay(_ l: AppLanguage) -> String { t(l, "Display & Type", "Tampilan Bacaan") }
+    static func themeRowSub(_ l: AppLanguage, _ count: Int) -> String {
+        t(l, "Explore \(count) distinct reading themes", "Pilih dari \(count) tema berbeda")
+    }
+    static func sheetJump(_ l: AppLanguage) -> String { t(l, "Quick Jump", "Lompat Cepat") }
+    static func openNow(_ l: AppLanguage) -> String { t(l, "Go Now", "Buka Sekarang") }
+    static func sheetRecitation(_ l: AppLanguage) -> String { t(l, "Recitation", "Murattal") }
+    static func chooseReciter(_ l: AppLanguage) -> String { t(l, "Select Reciter", "Pilih Qari") }
+    static func sleepTimer(_ l: AppLanguage) -> String { t(l, "Sleep Timer", "Pengatur Waktu Tidur") }
+    static func downloadSurah(_ l: AppLanguage) -> String { t(l, "Download Surah", "Unduh Surah") }
+    static func downloadedLabel(_ l: AppLanguage) -> String { t(l, "Downloaded", "Tersimpan") }
+    static func playVerse(_ l: AppLanguage) -> String { t(l, "Play Verse", "Putar Ayat") }
+    static func bookmarked(_ l: AppLanguage) -> String { t(l, "Saved", "Ditandai") }
+    static func bookmark(_ l: AppLanguage) -> String { t(l, "Bookmark", "Tandai") }
+    static func markLastRead(_ l: AppLanguage) -> String { t(l, "Set as Last Read", "Simpan Terakhir Dibaca") }
+    static func addNote(_ l: AppLanguage) -> String { t(l, "Add Reflection Note", "Tulis Catatan Tadabbur") }
+    static func editNote(_ l: AppLanguage) -> String { t(l, "Edit Reflection Note", "Ubah Catatan Tadabbur") }
+    static func saveNote(_ l: AppLanguage) -> String { t(l, "Save Note", "Simpan Catatan") }
+    static func copyBoth(_ l: AppLanguage) -> String { t(l, "Copy Arabic & Translation", "Salin Arab & Terjemahan") }
+    static func copyArabic(_ l: AppLanguage) -> String { t(l, "Copy Arabic Only", "Salin Teks Arab Saja") }
+    static func shareCard(_ l: AppLanguage) -> String { t(l, "Share Verse Card", "Bagikan Kartu Ayat") }
+    static func shareCardSub(_ l: AppLanguage) -> String {
+        t(l, "Styled image matching your theme", "Gambar rapi sesuai tema aktif")
+    }
+    static func copyBothSub(_ l: AppLanguage) -> String {
+        t(l, "Clean formatted text", "Format rapi siap tempel")
+    }
+    static func copyArabicSub(_ l: AppLanguage) -> String {
+        t(l, "Uthmani script", "Rasm Uthmani")
+    }
+
+    // Toasts
+    static func toastSavedLast(_ l: AppLanguage) -> String { t(l, "Last read updated", "Terakhir dibaca disimpan") }
+    static func toastMarked(_ l: AppLanguage) -> String { t(l, "Verse bookmarked", "Ayat ditandai") }
+    static func toastUnmarked(_ l: AppLanguage) -> String { t(l, "Bookmark removed", "Penanda dihapus") }
+    static func toastNoteSaved(_ l: AppLanguage) -> String { t(l, "Note saved", "Catatan tersimpan") }
+    static func toastCopied(_ l: AppLanguage) -> String { t(l, "Verse copied", "Ayat disalin") }
+    static func toastArabicCopied(_ l: AppLanguage) -> String { t(l, "Arabic copied", "Teks Arab disalin") }
+    static func toastCacheCleared(_ l: AppLanguage) -> String { t(l, "Audio cache cleared", "Cache audio dibersihkan") }
+    static func toastProgressReset(_ l: AppLanguage) -> String { t(l, "Progress reset", "Progres direset") }
+    static func audioError(_ l: AppLanguage) -> String {
+        t(l, "Check your connection to play audio.", "Periksa koneksi internet untuk memutar audio.")
+    }
+}
