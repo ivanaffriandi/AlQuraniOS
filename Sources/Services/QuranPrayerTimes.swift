@@ -200,6 +200,20 @@ struct PrayerSnapshot: Equatable, Sendable {
         return String(format: "%02d:%02d:%02d", h, m, s)
     }
 
+    var compactCountdown: String {
+        let total = max(0, Int(remaining.rounded(.down)))
+        let h = total / 3600
+        let m = (total % 3600) / 60
+        let s = total % 60
+        if h > 0 {
+            return String(format: "%dh%02d", h, m)
+        } else if m > 0 {
+            return "\(m)m"
+        } else {
+            return "\(s)s"
+        }
+    }
+
     private static let cachedTimeFormatter: DateFormatter = {
         let f = DateFormatter()
         f.dateFormat = "HH:mm"

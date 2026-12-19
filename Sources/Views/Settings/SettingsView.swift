@@ -504,7 +504,7 @@ struct SettingsView: View {
             sectionTitle(L.secAbout(lang))
 
             VStack(alignment: .leading, spacing: 12) {
-                infoRow(label: L.versionLabel(lang), value: "1.9.0")
+                infoRow(label: L.versionLabel(lang), value: "2.0.0")
                 Divider().overlay(t.hairline)
                 infoRow(label: L.createdByLabel(lang), value: L.authorName)
                 Divider().overlay(t.hairline)

@@ -1,5 +1,6 @@
 import Foundation
 import SwiftUI
+import UIKit
 
 // MARK: - App Language (Default: English)
 
@@ -317,6 +318,75 @@ struct QuotedVerse: Codable, Identifiable, Equatable, Hashable, Sendable {
     }
 }
 
+enum JournalContentBlock: Codable, Identifiable, Equatable, Sendable {
+    case text(id: UUID, plainText: String, rtfBase64: String?)
+    case quote(id: UUID, verse: QuotedVerse)
+    case photo(id: UUID, fileName: String)
+
+    var id: UUID {
+        switch self {
+        case .text(let id, _, _): return id
+        case .quote(let id, _): return id
+        case .photo(let id, _): return id
+        }
+    }
+
+    var isText: Bool {
+        if case .text = self { return true }
+        return false
+    }
+
+    var plainTextValue: String {
+        if case .text(_, let value, _) = self { return value }
+        return ""
+    }
+
+    var isEmptyText: Bool {
+        if case .text(_, let value, _) = self {
+            return value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        }
+        return false
+    }
+}
+
+enum JournalPhotoStorage {
+    static var directoryURL: URL {
+        let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        let dir = docs.appendingPathComponent("JournalPhotos", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir
+    }
+
+    static func saveJPEG(_ image: UIImage) -> String? {
+        let maxSide: CGFloat = 1440
+        let size = image.size
+        let ratio = min(1.0, maxSide / max(size.width, size.height, 1))
+        let target = CGSize(width: size.width * ratio, height: size.height * ratio)
+        let scaled = UIGraphicsImageRenderer(size: target).image { _ in
+            image.draw(in: CGRect(origin: .zero, size: target))
+        }
+        guard let data = scaled.jpegData(compressionQuality: 0.78) else { return nil }
+        let name = "\(UUID().uuidString).jpg"
+        let url = directoryURL.appendingPathComponent(name)
+        do {
+            try data.write(to: url, options: .atomic)
+            return name
+        } catch {
+            return nil
+        }
+    }
+
+    static func loadImage(named fileName: String) -> UIImage? {
+        let url = directoryURL.appendingPathComponent(fileName)
+        return UIImage(contentsOfFile: url.path)
+    }
+
+    static func delete(named fileName: String) {
+        let url = directoryURL.appendingPathComponent(fileName)
+        try? FileManager.default.removeItem(at: url)
+    }
+}
+
 struct QuranJournalNote: Codable, Identifiable, Equatable, Sendable {
     let id: UUID
     var title: String
@@ -324,6 +394,7 @@ struct QuranJournalNote: Codable, Identifiable, Equatable, Sendable {
     var tags: [String]
     var tint: VerseHighlightColor
     var quotedVerses: [QuotedVerse]
+    var blocks: [JournalContentBlock]
     var isPinned: Bool
     var createdAt: Date
     var updatedAt: Date
@@ -335,6 +406,7 @@ struct QuranJournalNote: Codable, Identifiable, Equatable, Sendable {
         tags: [String] = [],
         tint: VerseHighlightColor = .none,
         quotedVerses: [QuotedVerse] = [],
+        blocks: [JournalContentBlock]? = nil,
         isPinned: Bool = false,
         createdAt: Date = Date(),
         updatedAt: Date = Date()
@@ -345,15 +417,63 @@ struct QuranJournalNote: Codable, Identifiable, Equatable, Sendable {
         self.tags = tags
         self.tint = tint
         self.quotedVerses = quotedVerses
+        self.blocks = blocks ?? Self.buildInitialBlocks(body: body, quotes: quotedVerses)
         self.isPinned = isPinned
         self.createdAt = createdAt
         self.updatedAt = updatedAt
+    }
+
+    static func buildInitialBlocks(body: String, quotes: [QuotedVerse]) -> [JournalContentBlock] {
+        var result: [JournalContentBlock] = [.text(id: UUID(), plainText: body, rtfBase64: nil)]
+        for q in quotes {
+            result.append(.quote(id: UUID(), verse: q))
+        }
+        if !quotes.isEmpty {
+            result.append(.text(id: UUID(), plainText: "", rtfBase64: nil))
+        }
+        return result
+    }
+
+    /// Synchronizes legacy summary fields (`body`, `quotedVerses`) from ordered `blocks`.
+    mutating func syncDerivedFields() {
+        var textParts: [String] = []
+        var quotes: [QuotedVerse] = []
+        for b in blocks {
+            switch b {
+            case .text(_, let t, _):
+                let trimmed = t.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !trimmed.isEmpty { textParts.append(trimmed) }
+            case .quote(_, let v):
+                quotes.append(v)
+            case .photo:
+                break
+            }
+        }
+        self.body = textParts.joined(separator: "\n")
+        self.quotedVerses = quotes
+    }
+
+    var photoFileNames: [String] {
+        blocks.compactMap {
+            if case .photo(_, let name) = $0 { return name }
+            return nil
+        }
+    }
+
+    var hasPhotos: Bool {
+        !photoFileNames.isEmpty
     }
 
     var isMeaningful: Bool {
         !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             || !body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             || !quotedVerses.isEmpty
+            || blocks.contains(where: { block in
+                switch block {
+                case .text(_, let t, _): return !t.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                case .quote, .photo: return true
+                }
+            })
     }
 
     var displayTitle: String {
@@ -367,7 +487,33 @@ struct QuranJournalNote: Codable, Identifiable, Equatable, Sendable {
         if let firstQuote = quotedVerses.first {
             return "\(firstQuote.surahName) · \(firstQuote.surahNumber):\(firstQuote.ayahNumber)"
         }
+        if hasPhotos { return "Photo Note" }
         return "Untitled Note"
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case id, title, body, tags, tint, quotedVerses, blocks, isPinned, createdAt, updatedAt
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.id = (try? c.decode(UUID.self, forKey: .id)) ?? UUID()
+        self.title = (try? c.decode(String.self, forKey: .title)) ?? ""
+        let decodedBody = (try? c.decode(String.self, forKey: .body)) ?? ""
+        self.body = decodedBody
+        self.tags = (try? c.decode([String].self, forKey: .tags)) ?? []
+        self.tint = (try? c.decode(VerseHighlightColor.self, forKey: .tint)) ?? .none
+        let decodedQuotes = (try? c.decode([QuotedVerse].self, forKey: .quotedVerses)) ?? []
+        self.quotedVerses = decodedQuotes
+        if let savedBlocks = try? c.decode([JournalContentBlock].self, forKey: .blocks), !savedBlocks.isEmpty {
+            self.blocks = savedBlocks
+        } else {
+            self.blocks = Self.buildInitialBlocks(body: decodedBody, quotes: decodedQuotes)
+        }
+        self.isPinned = (try? c.decode(Bool.self, forKey: .isPinned)) ?? false
+        let now = Date()
+        self.createdAt = (try? c.decode(Date.self, forKey: .createdAt)) ?? now
+        self.updatedAt = (try? c.decode(Date.self, forKey: .updatedAt)) ?? self.createdAt
     }
 }
 

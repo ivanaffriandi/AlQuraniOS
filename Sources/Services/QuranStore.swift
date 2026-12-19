@@ -413,12 +413,17 @@ final class QuranStore: ObservableObject {
 
     func saveJournalNote(_ note: QuranJournalNote) {
         var updated = note
+        updated.syncDerivedFields()
         updated.title = note.title.trimmingCharacters(in: .whitespacesAndNewlines)
-        updated.body = note.body.trimmingCharacters(in: .whitespacesAndNewlines)
         updated.updatedAt = Date()
         guard updated.isMeaningful else { return }
 
         if let idx = journalNotes.firstIndex(where: { $0.id == updated.id }) {
+            let previousPhotos = Set(journalNotes[idx].photoFileNames)
+            let nextPhotos = Set(updated.photoFileNames)
+            for removed in previousPhotos.subtracting(nextPhotos) {
+                JournalPhotoStorage.delete(named: removed)
+            }
             journalNotes[idx] = updated
         } else {
             journalNotes.insert(updated, at: 0)
@@ -428,6 +433,11 @@ final class QuranStore: ObservableObject {
     }
 
     func deleteJournalNote(id: UUID) {
+        if let existing = journalNotes.first(where: { $0.id == id }) {
+            for fileName in existing.photoFileNames {
+                JournalPhotoStorage.delete(named: fileName)
+            }
+        }
         journalNotes.removeAll { $0.id == id }
         QuranHaptics.light()
     }

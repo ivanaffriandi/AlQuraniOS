@@ -160,7 +160,6 @@ struct QuranLiquidCanvas: View {
                             .resizable()
                             .scaledToFill()
                             .frame(width: proxy.size.width, height: proxy.size.height)
-                            .blur(radius: readingFocus ? 14 : 0)
                             .clipped()
                     }
                 }
@@ -173,10 +172,10 @@ struct QuranLiquidCanvas: View {
                 )
                 .allowsHitTesting(false)
 
-                // Calm paper/frost reading wash so scenic clouds stay softly atmospheric & never distract from text
+                // Lightweight solid frost wash (NO live GPU .blur() per frame -> silky 120Hz scrolling!)
                 if readingFocus {
                     t.canvas
-                        .opacity(isDark ? 0.78 : 0.80)
+                        .opacity(isDark ? 0.84 : 0.86)
                         .allowsHitTesting(false)
                 }
             } else {
@@ -231,31 +230,28 @@ private struct QuranEditorialSurfaceModifier: ViewModifier {
         let t = theme.tokens
         let isDark = (appearance.preferredColorScheme ?? systemScheme) == .dark
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        // Performance-critical: avoid live `.ultraThinMaterial` inside dense scrolling list cells on iOS 26!
+        // Use a crisp frosted adaptive tint fill + delicate specular border for rock-solid 120Hz scrolling.
+        let fillAlpha: Double = theme.scenicKind != nil ? (isDark ? 0.80 : 0.86) : 1.0
         content
             .frame(maxWidth: .infinity, alignment: .leading)
-            .clipShape(shape)
             .background {
-                ZStack {
-                    if theme.scenicKind != nil {
-                        shape.fill(.ultraThinMaterial)
-                    }
-                    shape.fill(t.elevatedSurface)
-                }
+                shape.fill(t.elevatedSurface.opacity(fillAlpha))
             }
+            .clipShape(shape)
             .overlay(
                 shape.strokeBorder(
                     LinearGradient(
                         colors: [
-                            isDark ? Color.white.opacity(0.20) : Color.white.opacity(0.75),
+                            isDark ? Color.white.opacity(0.18) : Color.white.opacity(0.72),
                             t.hairline
                         ],
                         startPoint: .top,
                         endPoint: .bottom
                     ),
-                    lineWidth: 0.85
+                    lineWidth: 0.8
                 )
             )
-            .shadow(color: Color.black.opacity(isDark ? 0.22 : 0.035), radius: 6, x: 0, y: 2)
     }
 }
 

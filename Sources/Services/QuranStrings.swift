@@ -14,14 +14,17 @@ enum L {
     static func tabSettings(_ l: AppLanguage) -> String { t(l, "Settings", "Atur") }
 
     // Start Page
+    static func startBismillahTranslated(_ l: AppLanguage) -> String {
+        t(l, "In the name of Allah, the Entirely Merciful, the Especially Merciful.", "Dengan nama Allah Yang Maha Pengasih, Maha Penyayang.")
+    }
     static func startSubtitle(_ l: AppLanguage) -> String {
-        t(l, "Read calmly. Reflect deeply.", "Baca dengan tenang. Tadabbur lebih dalam.")
+        t(l, "A quiet, thoughtful space to read, reflect, and remember.", "Ruang tenang untuk membaca, merenung, dan mengingat-Nya.")
     }
     static func startPreviewVerse(_ l: AppLanguage) -> String {
         t(l, "Guide us to the straight path.", "Tunjukilah kami jalan yang lurus.")
     }
     static func startButton(_ l: AppLanguage) -> String { t(l, "Start Reading", "Mulai Membaca") }
-    static func chooseAtmosphere(_ l: AppLanguage) -> String { t(l, "Choose Atmosphere", "Pilih Suasana") }
+    static func chooseAtmosphere(_ l: AppLanguage) -> String { t(l, "Atmosphere", "Suasana") }
 
     // Prayer Times
     static func prayerTimesTitle(_ l: AppLanguage) -> String { t(l, "Prayer Times", "Jadwal Sholat") }
@@ -99,7 +102,7 @@ enum L {
     // Notes, Journal, Bookmarks & Highlights
     static func savedTitle(_ l: AppLanguage) -> String { t(l, "Notes", "Catatan") }
     static func filterJournal(_ l: AppLanguage) -> String { t(l, "Journal", "Jurnal") }
-    static func filterAll(_ l: AppLanguage) -> String { t(l, "Verses", "Ayat") }
+    static func filterAll(_ l: AppLanguage) -> String { t(l, "Highlights", "Sorotan") }
     static func filterHighlights(_ l: AppLanguage) -> String { t(l, "Highlights", "Sorotan") }
     static func filterNotes(_ l: AppLanguage) -> String { t(l, "Verse Notes", "Catatan Ayat") }
     static func filterRecent(_ l: AppLanguage) -> String { t(l, "Recent", "Riwayat") }
@@ -117,7 +120,14 @@ enum L {
     static func pinLabel(_ l: AppLanguage) -> String { t(l, "Pin", "Sematkan") }
     static func unpinLabel(_ l: AppLanguage) -> String { t(l, "Unpin", "Lepas Semat") }
     static func deleteLabel(_ l: AppLanguage) -> String { t(l, "Delete", "Hapus") }
-    static func quoteVerseLabel(_ l: AppLanguage) -> String { t(l, "Quote Verse", "Kutip Ayat") }
+    static func quoteVerseLabel(_ l: AppLanguage) -> String { t(l, "Quote", "Kutip") }
+    static func addPhotoLabel(_ l: AppLanguage) -> String { t(l, "Photo", "Foto") }
+    static func formatLabel(_ l: AppLanguage) -> String { t(l, "Format", "Format") }
+    static func nextSurahLabel(_ l: AppLanguage) -> String { t(l, "Next", "Berikutnya") }
+    static func prevSurahLabel(_ l: AppLanguage) -> String { t(l, "Previous", "Sebelumnya") }
+    static func quickJumpHint(_ l: AppLanguage) -> String { t(l, "Surah name, number, or 2:255…", "Nama surah, nomor, atau 2:255…") }
+    static func openSurahLabel(_ l: AppLanguage) -> String { t(l, "Open", "Buka") }
+    static func bookmarkedSectionLabel(_ l: AppLanguage) -> String { t(l, "Bookmarked", "Ditandai") }
     static func quotedVersesLabel(_ l: AppLanguage) -> String { t(l, "Quoted Verses", "Ayat Dikutip") }
     static func pickVerseTitle(_ l: AppLanguage) -> String { t(l, "Pick a Verse", "Pilih Ayat") }
     static func quoteInNotes(_ l: AppLanguage) -> String { t(l, "Quote in Notes", "Kutip ke Catatan") }

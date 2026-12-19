@@ -366,17 +366,6 @@ struct SurahReaderView: View {
             Spacer(minLength: 2)
 
             QuranHeaderPillGroup {
-                if displayMode == .mushafPage {
-                    QuranHeaderGroupButton(
-                        glyph: showMushafTranslation ? .translateBubbleFilled : .translateBubble,
-                        isActive: showMushafTranslation,
-                        accessibilityTitle: L.translationLabel(lang)
-                    ) {
-                        QuranHaptics.selection()
-                        showMushafTranslation.toggle()
-                    }
-                }
-
                 QuranHeaderGroupButton(
                     glyph: displayMode == .ayahList ? .pagesMode : .listMode,
                     accessibilityTitle: L.readingMode(lang)
@@ -434,6 +423,20 @@ private struct SurahPageGroup: Identifiable {
     var id: Int { page }
 }
 
+@MainActor
+private enum SurahPageGroupCache {
+    private static var storage: [Int: [SurahPageGroup]] = [:]
+
+    static func groups(for surah: Surah) -> [SurahPageGroup] {
+        if let cached = storage[surah.number] {
+            return cached
+        }
+        let built = buildPageGroups(for: surah)
+        storage[surah.number] = built
+        return built
+    }
+}
+
 private func buildPageGroups(for surah: Surah) -> [SurahPageGroup] {
     var groups: [SurahPageGroup] = []
     var currentPage: Int? = nil
@@ -485,7 +488,7 @@ private struct AyahListReaderView: View {
         !store.showTranslation && !store.showTransliteration
     }
 
-    private var pageGroups: [SurahPageGroup] { buildPageGroups(for: surah) }
+    private var pageGroups: [SurahPageGroup] { SurahPageGroupCache.groups(for: surah) }
 
     private var bookmarkedNumbersInSurah: Set<Int> {
         Set(store.bookmarks.filter { $0.surahNumber == surah.number && $0.isBookmarked }.map(\.ayahNumber))
@@ -498,6 +501,7 @@ private struct AyahListReaderView: View {
         let activeAyahInSurah = (audio.currentSurahNumber == surah.number) ? audio.currentAyahNumber : nil
         let highlightMap = store.highlightWashColors(in: surah.number, isDark: isDark)
         let effectiveSpacing = store.arabicFontChoice.lineSpacingAdjustment(for: store.arabicLineSpacing)
+        let groups = pageGroups
 
         ScrollViewReader { proxy in
             ScrollView(showsIndicators: false) {
@@ -510,7 +514,7 @@ private struct AyahListReaderView: View {
 
                     if isContinuousFlow {
                         LazyVStack(spacing: 18) {
-                            ForEach(Array(pageGroups.enumerated()), id: \.element.id) { idx, group in
+                            ForEach(Array(groups.enumerated()), id: \.element.id) { idx, group in
                                 VStack(spacing: 12) {
                                     if idx > 0 {
                                         pageDivider(page: group.page, juz: group.juz, tokens: t, lang: lang)
@@ -687,7 +691,7 @@ private struct MushafSurahScrollReaderView: View {
 
     @State private var didAutoScroll: Bool = false
 
-    private var pageGroups: [SurahPageGroup] { buildPageGroups(for: surah) }
+    private var pageGroups: [SurahPageGroup] { SurahPageGroupCache.groups(for: surah) }
 
     private var bookmarkedNumbersInSurah: Set<Int> {
         Set(store.bookmarks.filter { $0.surahNumber == surah.number && $0.isBookmarked }.map(\.ayahNumber))
@@ -700,6 +704,7 @@ private struct MushafSurahScrollReaderView: View {
         let activeAyahInSurah = (audio.currentSurahNumber == surah.number) ? audio.currentAyahNumber : nil
         let highlightMap = store.highlightWashColors(in: surah.number, isDark: isDark)
         let effectiveSpacing = store.arabicFontChoice.lineSpacingAdjustment(for: store.arabicLineSpacing)
+        let groups = pageGroups
 
         ScrollViewReader { proxy in
             ScrollView(showsIndicators: false) {
@@ -711,7 +716,7 @@ private struct MushafSurahScrollReaderView: View {
                         .onTapGesture(perform: onTapCanvas)
 
                     LazyVStack(spacing: 20) {
-                        ForEach(Array(pageGroups.enumerated()), id: \.element.id) { idx, group in
+                        ForEach(Array(groups.enumerated()), id: \.element.id) { idx, group in
                             VStack(spacing: 14) {
                                 if idx > 0 {
                                     HStack(spacing: 12) {
@@ -886,25 +891,101 @@ private struct SurahHeroHeaderBanner: View {
 
 private struct SurahFooterNavigation: View {
     @EnvironmentObject private var repository: QuranRepository
+    @EnvironmentObject private var store: QuranStore
+    @Environment(\.quranTheme) private var theme
     let surahNumber: Int
     let onOpenSurah: (Int) -> Void
 
     var body: some View {
-        HStack(spacing: 10) {
-            if let prev = repository.previousSurah(before: surahNumber) {
-                QuranSecondaryPill(title: prev.name, glyph: .chevronLeft) {
-                    QuranHaptics.light()
-                    onOpenSurah(prev.number)
+        let lang = store.language
+        let next = repository.nextSurah(after: surahNumber)
+        let prev = repository.previousSurah(before: surahNumber)
+
+        navContainer {
+            HStack(spacing: 12) {
+                // RTL Quran flow: NEXT surah on the LEFT
+                if let next {
+                    navPill(
+                        surah: next,
+                        caption: L.nextSurahLabel(lang),
+                        isLeadingNext: true
+                    )
+                } else {
+                    Spacer(minLength: 0)
+                        .frame(maxWidth: .infinity)
                 }
-            }
-            Spacer()
-            if let next = repository.nextSurah(after: surahNumber) {
-                QuranPrimaryPill(title: next.name, glyph: .chevronRight) {
-                    QuranHaptics.light()
-                    onOpenSurah(next.number)
+
+                // RTL Quran flow: PREVIOUS surah on the RIGHT
+                if let prev {
+                    navPill(
+                        surah: prev,
+                        caption: L.prevSurahLabel(lang),
+                        isLeadingNext: false
+                    )
+                } else {
+                    Spacer(minLength: 0)
+                        .frame(maxWidth: .infinity)
                 }
             }
         }
+    }
+
+    @ViewBuilder
+    private func navContainer<Content: View>(@ViewBuilder content: () -> Content) -> some View {
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            GlassEffectContainer(spacing: 12) {
+                content()
+            }
+        } else {
+            content()
+        }
+        #else
+        content()
+        #endif
+    }
+
+    private func navPill(surah: Surah, caption: String, isLeadingNext: Bool) -> some View {
+        let t = theme.tokens
+        return Button {
+            QuranHaptics.light()
+            onOpenSurah(surah.number)
+        } label: {
+            HStack(spacing: 9) {
+                if isLeadingNext {
+                    QuranRoundedIcon(glyph: .chevronLeft, size: 13.5, strokeWidth: 2.1)
+                        .foregroundStyle(t.accent)
+                        .frame(width: 26, height: 26)
+                        .background(t.accent.opacity(0.12), in: Circle())
+                }
+
+                VStack(alignment: isLeadingNext ? .leading : .trailing, spacing: 1.5) {
+                    Text(caption)
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(isLeadingNext ? t.accent : t.secondaryInk)
+                        .lineLimit(1)
+                    Text(surah.name)
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(t.primaryInk)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.82)
+                }
+                .frame(maxWidth: .infinity, alignment: isLeadingNext ? .leading : .trailing)
+
+                if !isLeadingNext {
+                    QuranRoundedIcon(glyph: .chevronRight, size: 13.5, strokeWidth: 2.1)
+                        .foregroundStyle(t.secondaryInk)
+                        .frame(width: 26, height: 26)
+                        .background(t.insetSurface, in: Circle())
+                }
+            }
+            .padding(.horizontal, 12)
+            .frame(maxWidth: .infinity)
+            .frame(height: 54)
+            .contentShape(Capsule(style: .continuous))
+            .quranGlassCapsule(interactive: true)
+        }
+        .buttonStyle(.plain)
     }
 }
 

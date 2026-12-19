@@ -660,7 +660,6 @@ struct AyahActionSheet: View {
     @State private var noteDraft: String = ""
     @State private var selectedHighlight: VerseHighlightColor = .none
     @State private var selectedTags: Set<String> = []
-    @State private var shareImage: UIImage? = nil
     @State private var storyImage: UIImage? = nil
     @State private var didSeedState: Bool = false
     @FocusState private var isNoteFocused: Bool
@@ -691,7 +690,7 @@ struct AyahActionSheet: View {
             VStack(alignment: .leading, spacing: 15) {
                 // Clean 2-Tab Segmented Switcher
                 QuranSegmentedPillTrack {
-                    sheetTabButton(.actions, title: L.tabActions(lang), icon: "sparkles")
+                    sheetTabButton(.actions, title: L.tabActions(lang), icon: "slider.horizontal.3")
                     sheetTabButton(.note, title: L.tabNote(lang), icon: "square.and.pencil")
                 }
 
@@ -720,14 +719,6 @@ struct AyahActionSheet: View {
                 selectedHighlight = existing.highlight
                 selectedTags = Set(existing.tags)
             }
-            shareImage = QuranShareCardRenderer.renderImage(
-                surah: target.surah,
-                ayah: target.ayah,
-                theme: store.selectedTheme,
-                isDark: isDarkResolved,
-                fontChoice: store.arabicFontChoice,
-                language: store.language
-            )
             storyImage = QuranShareCardRenderer.renderStoryImage(
                 surah: target.surah,
                 ayah: target.ayah,
@@ -899,24 +890,7 @@ struct AyahActionSheet: View {
 
                 Divider().overlay(t.hairline).padding(.leading, 50)
 
-                if let shareImage {
-                    ShareLink(
-                        item: Image(uiImage: shareImage),
-                        preview: SharePreview("QS. \(target.surah.name) : \(target.ayah.number)", image: Image(uiImage: shareImage))
-                    ) {
-                        actionRowLabel(glyph: .shareUp, title: L.shareCard(lang), subtitle: L.shareCardSub(lang))
-                    }
-                    .buttonStyle(.plain)
-                } else {
-                    ShareLink(item: shareText) {
-                        actionRowLabel(glyph: .shareUp, title: L.shareCard(lang), subtitle: L.copyBothSub(lang))
-                    }
-                    .buttonStyle(.plain)
-                }
-
-                Divider().overlay(t.hairline).padding(.leading, 50)
-
-                actionRow(glyph: .sparklesStar, title: L.shareStoryIG(lang), subtitle: L.shareStoryIGSub(lang)) {
+                actionRow(glyph: .shareUp, title: L.shareStoryIG(lang), subtitle: L.shareStoryIGSub(lang)) {
                     let img = storyImage ?? QuranShareCardRenderer.renderStoryImage(
                         surah: target.surah,
                         ayah: target.ayah,
@@ -1122,7 +1096,7 @@ struct AyahActionSheet: View {
     }
 }
 
-// MARK: - 5. Quick Jump Drawer
+// MARK: - 5. Quick Jump Drawer (Fast Search + Interactive Surah / Juz Grid / Page Slider)
 
 struct QuickJumpSheet: View {
     @EnvironmentObject private var repository: QuranRepository
@@ -1132,24 +1106,122 @@ struct QuickJumpSheet: View {
     @Namespace private var jumpNamespace
 
     @State private var mode: BrowseMode = .surah
+    @State private var query: String = ""
     @State private var selectedSurah: Int = 1
     @State private var selectedAyah: Int = 1
     @State private var selectedJuz: Int = 1
     @State private var selectedPage: Int = 1
+    @FocusState private var isQueryFocused: Bool
 
     private var currentSurahObj: Surah? { repository.surah(selectedSurah) }
+
+    private var parsedRef: (surah: Surah, ayah: Int)? {
+        let cleaned = query.trimmingCharacters(in: .whitespacesAndNewlines)
+            .replacingOccurrences(of: " ", with: ":")
+            .replacingOccurrences(of: ".", with: ":")
+        let parts = cleaned.split(separator: ":")
+        guard parts.count == 2,
+              let sNum = Int(parts[0]),
+              let aNum = Int(parts[1]),
+              let s = repository.surah(sNum),
+              aNum >= 1, aNum <= s.ayahCount else { return nil }
+        return (s, aNum)
+    }
+
+    private var filteredSurahs: [Surah] {
+        let q = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !q.isEmpty else { return repository.surahs }
+        return repository.surahs.filter {
+            String($0.number) == q
+                || $0.name.lowercased().contains(q)
+                || $0.meaningEN.lowercased().contains(q)
+                || $0.meaningID.lowercased().contains(q)
+                || $0.arabicName.contains(q)
+        }
+    }
+
+    private var ayahPresetOptions: [Int] {
+        let maxA = max(1, currentSurahObj?.ayahCount ?? 1)
+        if maxA <= 1 { return [1] }
+        let raw = [1, max(1, maxA / 4), max(1, maxA / 2), max(1, (maxA * 3) / 4), maxA]
+        var seen = Set<Int>()
+        return raw.filter { seen.insert($0).inserted }.sorted()
+    }
 
     var body: some View {
         let t = theme.tokens
         let lang = store.language
-        QuranAutosizingSheet(prefersFullWhenRich: false) {
+        QuranAutosizingSheet(prefersFullWhenRich: true) {
             QuranSheetHeader(title: L.sheetJump(lang), onClose: { dismiss() })
         } content: {
-            VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: 14) {
+                // Direct search / reference bar (e.g., "2:255" or "Kahf" or "36")
+                HStack(spacing: 8) {
+                    QuranRoundedIcon(glyph: .searchLens, size: 14, strokeWidth: 1.8)
+                        .foregroundStyle(isQueryFocused ? t.accent : t.secondaryInk)
+
+                    TextField(L.quickJumpHint(lang), text: $query)
+                        .font(.system(size: 14))
+                        .foregroundStyle(t.primaryInk)
+                        .focused($isQueryFocused)
+                        .submitLabel(.go)
+                        .onSubmit {
+                            if let ref = parsedRef {
+                                jumpTo(surah: ref.surah.number, ayah: ref.ayah)
+                            }
+                        }
+
+                    if !query.isEmpty {
+                        Button {
+                            QuranHaptics.light()
+                            query = ""
+                        } label: {
+                            QuranRoundedIcon(glyph: .closeCross, size: 10.5, strokeWidth: 2.0)
+                                .foregroundStyle(t.secondaryInk)
+                                .frame(width: 24, height: 24)
+                                .background(t.insetSurface, in: Circle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal, 13)
+                .frame(height: 40)
+                .quranEditorialSurface(cornerRadius: 999)
+
+                // Instant 1-tap jump banner when user types "2:255"
+                if let ref = parsedRef {
+                    Button {
+                        QuranHaptics.success()
+                        jumpTo(surah: ref.surah.number, ayah: ref.ayah)
+                    } label: {
+                        HStack(spacing: 10) {
+                            QuranRubElHizbBadge(number: ref.surah.number, size: 32, highlighted: true)
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text("\(ref.surah.name) · \(ref.surah.number):\(ref.ayah)")
+                                    .font(.system(size: 13.5, weight: .semibold).monospacedDigit())
+                                    .foregroundStyle(t.primaryInk)
+                                Text(L.openNow(lang))
+                                    .font(.system(size: 11.5, weight: .medium))
+                                    .foregroundStyle(t.accent)
+                            }
+                            Spacer()
+                            QuranRoundedIcon(glyph: .chevronRight, size: 12.5, strokeWidth: 2.0)
+                                .foregroundStyle(t.accent)
+                        }
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 9)
+                        .background(t.accent.opacity(0.11), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(t.accent.opacity(0.32), lineWidth: 0.9))
+                    }
+                    .buttonStyle(.plain)
+                    .transition(QuranTransition.glassExpandTop)
+                }
+
                 QuranSegmentedPillTrack {
                     ForEach(BrowseMode.allCases) { item in
                         Button {
                             QuranHaptics.selection()
+                            isQueryFocused = false
                             withAnimation(QuranLiquidSpring.morph) { mode = item }
                         } label: {
                             Text(item.title(for: lang))
@@ -1165,61 +1237,17 @@ struct QuickJumpSheet: View {
 
                 switch mode {
                 case .surah:
-                    HStack(spacing: 10) {
-                        Picker("Surah", selection: $selectedSurah) {
-                            ForEach(repository.surahs) { s in
-                                Text("\(s.number). \(s.name)").tag(s.number)
-                            }
-                        }
-                        .pickerStyle(.wheel)
-                        .frame(maxWidth: .infinity, maxHeight: 165)
-
-                        let maxAyah = max(1, currentSurahObj?.ayahCount ?? 7)
-                        Picker(L.verse(lang), selection: $selectedAyah) {
-                            ForEach(1...maxAyah, id: \.self) { a in
-                                Text("\(L.verse(lang)) \(a)").tag(a)
-                            }
-                        }
-                        .pickerStyle(.wheel)
-                        .frame(width: 118, height: 165)
-                    }
-                    .onChange(of: selectedSurah) { _, _ in selectedAyah = 1 }
-                    .quranEditorialSurface(cornerRadius: 18)
-
+                    surahJumpPanel(tokens: t, lang: lang)
                 case .juz:
-                    Picker("Juz", selection: $selectedJuz) {
-                        ForEach(repository.juzSummaries) { j in
-                            Text("Juz \(j.juz) · \(j.startSurahName)").tag(j.juz)
-                        }
-                    }
-                    .pickerStyle(.wheel)
-                    .frame(maxWidth: .infinity, maxHeight: 165)
-                    .quranEditorialSurface(cornerRadius: 18)
-
+                    juzJumpPanel(tokens: t, lang: lang)
                 case .page:
-                    Picker(L.page(lang), selection: $selectedPage) {
-                        ForEach(1...604, id: \.self) { p in
-                            let sName = repository.pageData(p)?.primarySurahName ?? ""
-                            Text("\(L.page(lang)) \(p) · \(sName)").tag(p)
-                        }
-                    }
-                    .pickerStyle(.wheel)
-                    .frame(maxWidth: .infinity, maxHeight: 165)
-                    .quranEditorialSurface(cornerRadius: 18)
-                }
-
-                HStack {
-                    Spacer()
-                    QuranPrimaryPill(title: L.openNow(lang), glyph: .compassJump) {
-                        QuranHaptics.selection()
-                        performJump()
-                    }
-                    Spacer()
+                    pageJumpPanel(tokens: t, lang: lang)
                 }
             }
             .padding(.horizontal, 20)
             .padding(.top, 4)
-            .padding(.bottom, 14)
+            .padding(.bottom, 16)
+            .animation(QuranLiquidSpring.morph, value: parsedRef != nil)
         }
         .onAppear {
             if let lr = store.lastRead {
@@ -1228,6 +1256,254 @@ struct QuickJumpSheet: View {
                 selectedJuz = lr.juz
                 selectedPage = lr.page
             }
+        }
+    }
+
+    private func surahJumpPanel(tokens t: QuranThemeTokens, lang: AppLanguage) -> some View {
+        let sObj = currentSurahObj
+        let maxAyah = max(1, sObj?.ayahCount ?? 7)
+
+        return VStack(spacing: 12) {
+            ScrollView(showsIndicators: false) {
+                LazyVStack(spacing: 4) {
+                    ForEach(filteredSurahs) { s in
+                        let isSelected = (s.number == selectedSurah)
+                        Button {
+                            QuranHaptics.selection()
+                            isQueryFocused = false
+                            withAnimation(QuranLiquidSpring.morph) {
+                                selectedSurah = s.number
+                                selectedAyah = 1
+                            }
+                        } label: {
+                            HStack(spacing: 11) {
+                                QuranRubElHizbBadge(number: s.number, size: 30, highlighted: isSelected)
+                                VStack(alignment: .leading, spacing: 1.5) {
+                                    Text(s.name)
+                                        .font(.system(size: 13.5, weight: isSelected ? .semibold : .medium))
+                                        .foregroundStyle(t.primaryInk)
+                                        .lineLimit(1)
+                                    Text("\(s.meaning(for: lang)) · \(s.ayahCount) \(L.verses(lang))")
+                                        .font(.system(size: 11).monospacedDigit())
+                                        .foregroundStyle(t.secondaryInk)
+                                        .lineLimit(1)
+                                }
+                                Spacer(minLength: 6)
+                                Text(s.arabicName)
+                                    .font(store.arabicFontChoice.swiftUIFont(size: 18))
+                                    .foregroundStyle(isSelected ? t.accent : t.primaryInk.opacity(0.85))
+                                    .environment(\.layoutDirection, .rightToLeft)
+                            }
+                            .padding(.horizontal, 11)
+                            .padding(.vertical, 8)
+                            .background(
+                                isSelected ? t.accent.opacity(0.12) : Color.clear,
+                                in: RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            )
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(6)
+            }
+            .frame(height: 232)
+            .quranEditorialSurface(cornerRadius: 18)
+
+            // Selected Surah Verse Picker Bar + Open CTA
+            VStack(spacing: 10) {
+                HStack(spacing: 8) {
+                    VStack(alignment: .leading, spacing: 1.5) {
+                        Text(sObj?.name ?? "Al-Fatihah")
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(t.primaryInk)
+                        Text("\(L.verse(lang)) \(selectedAyah) / \(maxAyah)")
+                            .font(.system(size: 11.5, weight: .medium).monospacedDigit())
+                            .foregroundStyle(t.accent)
+                    }
+                    Spacer()
+
+                    HStack(spacing: 6) {
+                        nudgeButton("−", enabled: selectedAyah > 1, tokens: t) {
+                            selectedAyah = max(1, selectedAyah - 1)
+                        }
+                        nudgeButton("+", enabled: selectedAyah < maxAyah, tokens: t) {
+                            selectedAyah = min(maxAyah, selectedAyah + 1)
+                        }
+                    }
+
+                    QuranPrimaryPill(title: L.openSurahLabel(lang), glyph: .chevronRight) {
+                        QuranHaptics.selection()
+                        jumpTo(surah: selectedSurah, ayah: selectedAyah)
+                    }
+                }
+
+                if maxAyah > 1 {
+                    Slider(
+                        value: Binding(
+                            get: { Double(selectedAyah) },
+                            set: { selectedAyah = Int($0.rounded()) }
+                        ),
+                        in: 1...Double(maxAyah),
+                        step: 1
+                    )
+                    .tint(t.accent)
+
+                    HStack(spacing: 6) {
+                        ForEach(ayahPresetOptions, id: \.self) { v in
+                            let active = (selectedAyah == v)
+                            Button {
+                                QuranHaptics.light()
+                                selectedAyah = v
+                            } label: {
+                                Text("\(v)")
+                                    .font(.system(size: 11, weight: .semibold).monospacedDigit())
+                                    .foregroundStyle(active ? t.primaryButtonLabel : t.secondaryInk)
+                                    .frame(maxWidth: .infinity)
+                                    .frame(height: 26)
+                                    .background(active ? t.accent : t.insetSurface, in: Capsule())
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+            }
+            .padding(13)
+            .quranEditorialSurface(cornerRadius: 18)
+        }
+    }
+
+    private func juzJumpPanel(tokens t: QuranThemeTokens, lang: AppLanguage) -> some View {
+        let info = repository.juzSummaries.first(where: { $0.juz == selectedJuz })
+        let cols = Array(repeating: GridItem(.flexible(), spacing: 8), count: 6)
+
+        return VStack(spacing: 14) {
+            LazyVGrid(columns: cols, spacing: 8) {
+                ForEach(1...30, id: \.self) { num in
+                    let active = (selectedJuz == num)
+                    Button {
+                        QuranHaptics.selection()
+                        withAnimation(QuranLiquidSpring.morph) {
+                            selectedJuz = num
+                        }
+                    } label: {
+                        Text("\(num)")
+                            .font(.system(size: 13.5, weight: active ? .bold : .medium).monospacedDigit())
+                            .foregroundStyle(active ? t.primaryButtonLabel : t.primaryInk)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 40)
+                            .background(
+                                active ? t.accent : t.insetSurface,
+                                in: RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            )
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(12)
+            .quranEditorialSurface(cornerRadius: 18)
+
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Juz \(selectedJuz)")
+                        .font(.system(size: 15, weight: .semibold).monospacedDigit())
+                        .foregroundStyle(t.primaryInk)
+                    if let info {
+                        Text("\(info.startSurahName) · \(L.verse(lang)) \(info.startAyahNumber) · \(L.pageShort(lang)) \(info.startPage)")
+                            .font(.system(size: 11.5).monospacedDigit())
+                            .foregroundStyle(t.secondaryInk)
+                            .lineLimit(1)
+                    }
+                }
+                Spacer()
+                QuranPrimaryPill(title: L.openNow(lang), glyph: .compassJump) {
+                    QuranHaptics.selection()
+                    performJump()
+                }
+            }
+            .padding(14)
+            .quranEditorialSurface(cornerRadius: 18)
+        }
+    }
+
+    private func pageJumpPanel(tokens t: QuranThemeTokens, lang: AppLanguage) -> some View {
+        let pData = repository.pageData(selectedPage)
+
+        return VStack(spacing: 14) {
+            VStack(spacing: 14) {
+                VStack(spacing: 4) {
+                    Text("\(L.page(lang)) \(selectedPage)")
+                        .font(.system(size: 32, weight: .semibold).monospacedDigit())
+                        .tracking(-0.5)
+                        .foregroundStyle(t.primaryInk)
+                        .quranNumericRoll()
+
+                    if let pData {
+                        Text("\(pData.primarySurahName) · Juz \(pData.juz) · Hizb \(pData.hizb)")
+                            .font(.system(size: 12.5).monospacedDigit())
+                            .foregroundStyle(t.secondaryInk)
+                    }
+                }
+                .padding(.top, 6)
+
+                Slider(
+                    value: Binding(
+                        get: { Double(selectedPage) },
+                        set: { selectedPage = Int($0.rounded()) }
+                    ),
+                    in: 1...604,
+                    step: 1
+                )
+                .tint(t.accent)
+
+                HStack(spacing: 8) {
+                    nudgeButton("−10", enabled: selectedPage > 10, tokens: t) {
+                        selectedPage = max(1, selectedPage - 10)
+                    }
+                    nudgeButton("−1", enabled: selectedPage > 1, tokens: t) {
+                        selectedPage = max(1, selectedPage - 1)
+                    }
+                    Spacer()
+                    nudgeButton("+1", enabled: selectedPage < 604, tokens: t) {
+                        selectedPage = min(604, selectedPage + 1)
+                    }
+                    nudgeButton("+10", enabled: selectedPage <= 594, tokens: t) {
+                        selectedPage = min(604, selectedPage + 10)
+                    }
+                }
+            }
+            .padding(18)
+            .quranEditorialSurface(cornerRadius: 18)
+
+            QuranPrimaryPill(title: L.openNow(lang), glyph: .compassJump) {
+                QuranHaptics.selection()
+                performJump()
+            }
+            .frame(maxWidth: .infinity)
+        }
+    }
+
+    private func nudgeButton(_ label: String, enabled: Bool, tokens t: QuranThemeTokens, action: @escaping () -> Void) -> some View {
+        Button {
+            QuranHaptics.light()
+            action()
+        } label: {
+            Text(label)
+                .font(.system(size: 12.5, weight: .semibold).monospacedDigit())
+                .foregroundStyle(enabled ? t.primaryInk : t.secondaryInk.opacity(0.4))
+                .padding(.horizontal, 11)
+                .frame(minWidth: 34)
+                .frame(height: 32)
+                .background(t.insetSurface, in: Capsule())
+        }
+        .buttonStyle(.plain)
+        .disabled(!enabled)
+    }
+
+    private func jumpTo(surah: Int, ayah: Int) {
+        dismiss()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.16) {
+            let page = repository.ayah(surah: surah, ayah: ayah)?.page
+            store.openSurah(surah, ayah: ayah, page: page)
         }
     }
 
