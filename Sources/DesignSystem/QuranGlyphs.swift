@@ -288,7 +288,67 @@ struct QuranArabicText: View {
     }
 }
 
-// MARK: - Continuous Flowing Arabic Verses Block (With Tappable Inline Verse Markers)
+// MARK: - Interactive Single-Ayah Arabic Block (Color-Coded Tajwid + Tap-to-Explain)
+
+struct QuranInteractiveAyahText: View {
+    let surahNumber: Int
+    let ayah: Ayah
+    let font: Font
+    let markerFont: Font
+    let baseColor: Color
+    let markerColor: Color
+    let lineSpacing: CGFloat
+    let isDark: Bool
+    let showTajwid: Bool
+    let onSelectAyah: () -> Void
+    let onSelectTajwid: (TajwidRule, String) -> Void
+
+    private var attributedContent: AttributedString {
+        let fallbackURL = URL(string: "alquran://ayah/\(surahNumber)/\(ayah.number)")
+        var content = QuranTajwidEngine.attributedAyah(
+            surahNumber: surahNumber,
+            ayah: ayah,
+            font: font,
+            baseColor: baseColor,
+            backgroundColor: nil,
+            isDark: isDark,
+            showTajwid: showTajwid,
+            fallbackLink: fallbackURL
+        )
+
+        var markerRun = AttributedString("\u{00A0}\(ayah.ornateMarker)")
+        markerRun.font = markerFont
+        markerRun.foregroundColor = markerColor
+        markerRun.underlineStyle = nil
+        if let fallbackURL {
+            markerRun.link = fallbackURL
+        }
+        content.append(markerRun)
+        return content
+    }
+
+    var body: some View {
+        Text(attributedContent)
+            .lineSpacing(lineSpacing)
+            .multilineTextAlignment(.leading) // In RTL layoutDirection, .leading == physical RIGHT edge
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .tint(baseColor)
+            .environment(\.layoutDirection, .rightToLeft)
+            .environment(\.openURL, OpenURLAction { url in
+                if let info = QuranTajwidEngine.parseTajwidURL(url) {
+                    onSelectTajwid(info.rule, info.snippet)
+                    return .handled
+                }
+                if url.scheme == "alquran", url.host == "ayah" {
+                    onSelectAyah()
+                    return .handled
+                }
+                return .discarded
+            })
+    }
+}
+
+// MARK: - Continuous Flowing Arabic Verses Block (Tajwid Colors + Tappable Inline Verse & Tajwid Markers)
 
 struct QuranContinuousArabicFlow: View {
     let surahNumber: Int
@@ -303,7 +363,10 @@ struct QuranContinuousArabicFlow: View {
     let activeAyahNumber: Int?
     let bookmarkedAyahNumbers: Set<Int>
     var verseHighlightColors: [Int: Color] = [:]
+    var isDark: Bool = false
+    var showTajwid: Bool = false
     let onSelectAyah: (Ayah) -> Void
+    var onSelectTajwid: ((Ayah, TajwidRule, String) -> Void)? = nil
 
     private var attributedContent: AttributedString {
         var combined = AttributedString()
@@ -313,16 +376,16 @@ struct QuranContinuousArabicFlow: View {
             let bgColor: Color? = isAudioActive ? activeHighlightColor : verseHighlightColors[ayah.number]
             let linkURL = URL(string: "alquran://ayah/\(surahNumber)/\(ayah.number)")
 
-            var verseRun = AttributedString(ayah.arabic)
-            verseRun.font = font
-            verseRun.foregroundColor = textColor
-            verseRun.underlineStyle = nil
-            if let bgColor {
-                verseRun.backgroundColor = bgColor
-            }
-            if let linkURL {
-                verseRun.link = linkURL
-            }
+            let verseRun = QuranTajwidEngine.attributedAyah(
+                surahNumber: surahNumber,
+                ayah: ayah,
+                font: font,
+                baseColor: textColor,
+                backgroundColor: bgColor,
+                isDark: isDark,
+                showTajwid: showTajwid,
+                fallbackLink: linkURL
+            )
             combined.append(verseRun)
 
             var markerRun = AttributedString("\u{00A0}\(ayah.ornateMarker)")
@@ -355,6 +418,13 @@ struct QuranContinuousArabicFlow: View {
             .tint(textColor)
             .environment(\.layoutDirection, .rightToLeft)
             .environment(\.openURL, OpenURLAction { url in
+                if let info = QuranTajwidEngine.parseTajwidURL(url),
+                   info.surah == surahNumber,
+                   let match = ayahs.first(where: { $0.number == info.ayah }),
+                   let onSelectTajwid {
+                    onSelectTajwid(match, info.rule, info.snippet)
+                    return .handled
+                }
                 guard url.scheme == "alquran",
                       url.host == "ayah" else {
                     return .systemAction

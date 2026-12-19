@@ -311,6 +311,37 @@ struct SettingsView: View {
                 Divider().overlay(t.hairline)
 
                 QuranToggleRow(
+                    title: L.showTajwid(lang),
+                    subtitle: L.showTajwidSub(lang),
+                    isOn: $store.showTajwid
+                )
+
+                Divider().overlay(t.hairline)
+
+                Button {
+                    QuranHaptics.selection()
+                    store.showTajwidGuideSheet = true
+                } label: {
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(L.tajwidGuideTitle(lang))
+                                .font(.system(size: 14, weight: .medium))
+                                .foregroundStyle(t.primaryInk)
+                            Text(L.tajwidGuideSub(lang))
+                                .font(.system(size: 12))
+                                .foregroundStyle(t.secondaryInk)
+                        }
+                        Spacer()
+                        QuranRoundedIcon(glyph: .chevronRight, size: 12.5)
+                            .foregroundStyle(t.secondaryInk)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+
+                Divider().overlay(t.hairline)
+
+                QuranToggleRow(
                     title: L.showTranslation(lang),
                     subtitle: L.showTranslationSub(lang),
                     isOn: $store.showTranslation
@@ -439,7 +470,7 @@ struct SettingsView: View {
             sectionTitle(L.secAbout(lang))
 
             VStack(alignment: .leading, spacing: 12) {
-                infoRow(label: L.versionLabel(lang), value: "1.6.0")
+                infoRow(label: L.versionLabel(lang), value: "1.7.0")
                 Divider().overlay(t.hairline)
                 infoRow(label: L.createdByLabel(lang), value: L.authorName)
                 Divider().overlay(t.hairline)

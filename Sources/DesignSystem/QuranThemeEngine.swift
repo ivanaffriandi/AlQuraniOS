@@ -60,13 +60,16 @@ enum AppearanceMode: String, CaseIterable, Identifiable, Codable, Sendable {
     }
 }
 
-// MARK: - Pre-Blurred Photographic Atmospheric Backdrop Cache (Light & Dark Variants Per Theme!)
+// MARK: - Pre-Blurred Photographic Sky Backdrop Cache (6 Luminous Sky Worlds × Light & Dark!)
 
 @MainActor
 enum QuranScenicBackdropCache {
     static let skyImage: UIImage? = loadBundledJPEG("backdrop_sky")
-    static let groveImage: UIImage? = loadBundledJPEG("backdrop_grove")
-    static let auroraImage: UIImage? = loadBundledJPEG("backdrop_aurora")
+    static let roseImage: UIImage? = loadBundledJPEG("backdrop_rose")
+    static let amberImage: UIImage? = loadBundledJPEG("backdrop_amber")
+    static let forestImage: UIImage? = loadBundledJPEG("backdrop_forest")
+    static let oceanImage: UIImage? = loadBundledJPEG("backdrop_ocean")
+    static let indigoImage: UIImage? = loadBundledJPEG("backdrop_indigo")
 
     private static let sharedCIContext = CIContext(options: [.useSoftwareRenderer: false])
     private static var canvasCache: [String: UIImage] = [:]
@@ -75,11 +78,12 @@ enum QuranScenicBackdropCache {
     static func canvasImage(for kind: QuranAppTheme.ScenicKind, isDark: Bool) -> UIImage? {
         let key = "\(kind.rawValue)-\(isDark ? "d" : "l")"
         if let cached = canvasCache[key] { return cached }
+        // Light mode stays crisp & airy like Sky (subtle blur keeps soft photographic cloud detail).
         let rendered = makePreBlurredAtmosphere(
             for: kind,
             isDark: isDark,
-            targetSize: CGSize(width: 420, height: 780),
-            radius: 22
+            targetSize: CGSize(width: 440, height: 820),
+            radius: isDark ? 16 : 9
         )
         if let rendered { canvasCache[key] = rendered }
         return rendered
@@ -92,7 +96,7 @@ enum QuranScenicBackdropCache {
             for: kind,
             isDark: isDark,
             targetSize: CGSize(width: 180, height: 100),
-            radius: 7
+            radius: 3
         )
         if let rendered { thumbCache[key] = rendered }
         return rendered
@@ -101,21 +105,22 @@ enum QuranScenicBackdropCache {
     static func veilColors(for kind: QuranAppTheme.ScenicKind, isDark: Bool) -> [Color] {
         if isDark {
             switch kind {
-            case .sky: return [Color(red: 0.04, green: 0.08, blue: 0.14).opacity(0.56), Color(red: 0.03, green: 0.06, blue: 0.11).opacity(0.78)]
-            case .rose: return [Color(red: 0.13, green: 0.04, blue: 0.09).opacity(0.56), Color(red: 0.09, green: 0.03, blue: 0.07).opacity(0.78)]
-            case .amber: return [Color(red: 0.12, green: 0.06, blue: 0.03).opacity(0.56), Color(red: 0.08, green: 0.04, blue: 0.02).opacity(0.78)]
-            case .forest: return [Color(red: 0.04, green: 0.09, blue: 0.07).opacity(0.54), Color(red: 0.03, green: 0.06, blue: 0.05).opacity(0.76)]
-            case .ocean: return [Color(red: 0.02, green: 0.10, blue: 0.14).opacity(0.54), Color(red: 0.01, green: 0.06, blue: 0.10).opacity(0.76)]
-            case .indigo: return [Color(red: 0.06, green: 0.05, blue: 0.16).opacity(0.54), Color(red: 0.04, green: 0.03, blue: 0.12).opacity(0.76)]
+            case .sky: return [Color(red: 0.04, green: 0.09, blue: 0.16).opacity(0.46), Color(red: 0.03, green: 0.06, blue: 0.12).opacity(0.72)]
+            case .rose: return [Color(red: 0.14, green: 0.05, blue: 0.10).opacity(0.48), Color(red: 0.09, green: 0.03, blue: 0.07).opacity(0.74)]
+            case .amber: return [Color(red: 0.14, green: 0.07, blue: 0.03).opacity(0.48), Color(red: 0.09, green: 0.04, blue: 0.02).opacity(0.74)]
+            case .forest: return [Color(red: 0.04, green: 0.10, blue: 0.08).opacity(0.48), Color(red: 0.03, green: 0.06, blue: 0.05).opacity(0.74)]
+            case .ocean: return [Color(red: 0.03, green: 0.10, blue: 0.15).opacity(0.48), Color(red: 0.02, green: 0.06, blue: 0.10).opacity(0.74)]
+            case .indigo: return [Color(red: 0.07, green: 0.06, blue: 0.18).opacity(0.48), Color(red: 0.04, green: 0.04, blue: 0.13).opacity(0.74)]
             }
         } else {
+            // Identical airy high-key veil across all 6 sky themes so clouds glow cleanly like Sky!
             switch kind {
-            case .sky: return [Color(red: 0.90, green: 0.95, blue: 0.99).opacity(0.42), Color(red: 0.88, green: 0.93, blue: 0.98).opacity(0.62)]
-            case .rose: return [Color(red: 0.99, green: 0.91, blue: 0.94).opacity(0.46), Color(red: 0.97, green: 0.87, blue: 0.90).opacity(0.66)]
-            case .amber: return [Color(red: 0.99, green: 0.93, blue: 0.82).opacity(0.44), Color(red: 0.97, green: 0.87, blue: 0.74).opacity(0.66)]
-            case .forest: return [Color(red: 0.88, green: 0.94, blue: 0.90).opacity(0.46), Color(red: 0.85, green: 0.91, blue: 0.87).opacity(0.68)]
-            case .ocean: return [Color(red: 0.86, green: 0.95, blue: 0.96).opacity(0.46), Color(red: 0.83, green: 0.92, blue: 0.94).opacity(0.68)]
-            case .indigo: return [Color(red: 0.90, green: 0.89, blue: 0.98).opacity(0.46), Color(red: 0.87, green: 0.86, blue: 0.96).opacity(0.68)]
+            case .sky: return [Color(red: 0.90, green: 0.95, blue: 0.99).opacity(0.28), Color(red: 0.88, green: 0.93, blue: 0.98).opacity(0.46)]
+            case .rose: return [Color(red: 0.99, green: 0.92, blue: 0.94).opacity(0.28), Color(red: 0.97, green: 0.89, blue: 0.91).opacity(0.46)]
+            case .amber: return [Color(red: 0.99, green: 0.94, blue: 0.86).opacity(0.28), Color(red: 0.98, green: 0.90, blue: 0.80).opacity(0.46)]
+            case .forest: return [Color(red: 0.90, green: 0.95, blue: 0.91).opacity(0.28), Color(red: 0.87, green: 0.93, blue: 0.89).opacity(0.46)]
+            case .ocean: return [Color(red: 0.88, green: 0.96, blue: 0.97).opacity(0.28), Color(red: 0.85, green: 0.93, blue: 0.95).opacity(0.46)]
+            case .indigo: return [Color(red: 0.92, green: 0.91, blue: 0.99).opacity(0.28), Color(red: 0.89, green: 0.88, blue: 0.97).opacity(0.46)]
             }
         }
     }
@@ -141,9 +146,12 @@ enum QuranScenicBackdropCache {
 
         let basePhoto: UIImage? = {
             switch kind {
-            case .sky, .rose, .amber: return skyImage ?? groveImage
-            case .forest: return groveImage ?? skyImage
-            case .ocean, .indigo: return auroraImage ?? groveImage
+            case .sky: return skyImage
+            case .rose: return roseImage ?? skyImage
+            case .amber: return amberImage ?? skyImage
+            case .forest: return forestImage ?? skyImage
+            case .ocean: return oceanImage ?? skyImage
+            case .indigo: return indigoImage ?? skyImage
             }
         }()
 
@@ -163,18 +171,19 @@ enum QuranScenicBackdropCache {
                     width: drawW,
                     height: drawH
                 )
-                let blend: CGBlendMode = isDark ? .screen : .softLight
-                let alpha: CGFloat = {
-                    if !isDark && kind == .sky { return 0.90 }
-                    if isDark && kind == .forest { return 0.85 }
-                    if isDark && kind == .indigo { return 0.72 }
-                    return isDark ? 0.45 : 0.72
-                }()
-                let effectiveBlend: CGBlendMode = ((!isDark && kind == .sky) || (isDark && (kind == .forest || kind == .indigo))) ? .normal : blend
-                photo.draw(in: drawRect, blendMode: effectiveBlend, alpha: alpha)
+                if isDark {
+                    // Multiply bright sky clouds cleanly into each rich twilight palette so soft cloud depth glows naturally!
+                    photo.draw(in: drawRect, blendMode: .multiply, alpha: 0.58)
+                    photo.draw(in: drawRect, blendMode: .screen, alpha: 0.16)
+                } else {
+                    // Exact same clean luminous rendering as Sky across all 6 atmospheric themes!
+                    photo.draw(in: drawRect, blendMode: .normal, alpha: 0.94)
+                }
             }
 
-            drawAtmosphericBlooms(in: cg, size: targetSize, kind: kind, isDark: isDark)
+            if isDark {
+                drawAtmosphericBlooms(in: cg, size: targetSize, kind: kind, isDark: true)
+            }
         }
 
         guard let ciInput = CIImage(image: composed),
@@ -300,6 +309,9 @@ enum QuranDeviceMetrics {
     }
 
     static var bottomSafeInset: CGFloat { max(20, rawBottomSafeInset) }
+
+    /// Exact raw bottom safe area inset (0 on Home-button devices, 34 on modern Face ID iPhones).
+    static var rawBottomInset: CGFloat { rawBottomSafeInset }
 }
 
 // MARK: - Theme Tokens
@@ -388,30 +400,30 @@ enum QuranAppTheme: String, CaseIterable, Identifiable, Codable, Sendable {
         case (.parchment, false, .indonesian): return "Krem kertas hangat"
         case (.parchment, true, .english): return "Roasted espresso & sand"
         case (.parchment, true, .indonesian): return "Espresso gelap hangat"
-        case (.sky, false, .english): return "Airy morning cloud light"
-        case (.sky, false, .indonesian): return "Awan biru pagi cerah"
+        case (.sky, false, .english): return "Clear cerulean cloud sky"
+        case (.sky, false, .indonesian): return "Langit biru awan cerah"
         case (.sky, true, .english): return "Deep twilight sky blue"
         case (.sky, true, .indonesian): return "Biru langit senja"
-        case (.rose, false, .english): return "Blush sunrise mist"
-        case (.rose, false, .indonesian): return "Fajar merah muda lembut"
-        case (.rose, true, .english): return "Deep velvet plum"
-        case (.rose, true, .indonesian): return "Plum beludru gelap"
-        case (.amber, false, .english): return "Golden honey sunlight"
-        case (.amber, false, .indonesian): return "Bias emas hangat"
-        case (.amber, true, .english): return "Dark bronze & ember"
-        case (.amber, true, .indonesian): return "Perunggu hangat gelap"
-        case (.forest, false, .english): return "Botanical sage mist"
-        case (.forest, false, .indonesian): return "Sage teduh sejuk"
-        case (.forest, true, .english): return "Misty pine dusk"
-        case (.forest, true, .indonesian): return "Kabut hutan pinus"
-        case (.ocean, false, .english): return "Crisp coastal aqua"
-        case (.ocean, false, .indonesian): return "Pirus pantai jernih"
-        case (.ocean, true, .english): return "Deep Pacific teal"
-        case (.ocean, true, .indonesian): return "Biru laut dalam"
-        case (.indigo, false, .english): return "Soft periwinkle calm"
-        case (.indigo, false, .indonesian): return "Lavender pagi tenang"
-        case (.indigo, true, .english): return "Polar aurora night"
-        case (.indigo, true, .indonesian): return "Malam aurora indigo"
+        case (.rose, false, .english): return "Blush dawn cloud sky"
+        case (.rose, false, .indonesian): return "Langit fajar merah muda"
+        case (.rose, true, .english): return "Dusk velvet plum sky"
+        case (.rose, true, .indonesian): return "Langit senja plum lembut"
+        case (.amber, false, .english): return "Golden apricot cloud sky"
+        case (.amber, false, .indonesian): return "Langit emas hangat cerah"
+        case (.amber, true, .english): return "Amber twilight horizon"
+        case (.amber, true, .indonesian): return "Cakrawala senja hangat"
+        case (.forest, false, .english): return "Soft sage morning sky"
+        case (.forest, false, .indonesian): return "Langit pagi sage sejuk"
+        case (.forest, true, .english): return "Deep misty jade twilight"
+        case (.forest, true, .indonesian): return "Langit malam hijau teduh"
+        case (.ocean, false, .english): return "Coastal aqua cloud sky"
+        case (.ocean, false, .indonesian): return "Langit pantai pirus cerah"
+        case (.ocean, true, .english): return "Deep coastal teal sky"
+        case (.ocean, true, .indonesian): return "Langit malam biru laut"
+        case (.indigo, false, .english): return "Pastel lavender sky"
+        case (.indigo, false, .indonesian): return "Langit lavender tenang"
+        case (.indigo, true, .english): return "Deep indigo twilight sky"
+        case (.indigo, true, .indonesian): return "Langit malam indigo"
         }
     }
 

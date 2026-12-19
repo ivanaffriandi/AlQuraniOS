@@ -504,6 +504,12 @@ struct ReadingSettingsSheet: View {
 
                 VStack(spacing: 12) {
                     QuranToggleRow(
+                        title: L.showTajwid(lang),
+                        subtitle: L.showTajwidSub(lang),
+                        isOn: $store.showTajwid
+                    )
+                    Divider().overlay(t.hairline)
+                    QuranToggleRow(
                         title: L.showTranslation(lang),
                         subtitle: L.showTranslationSub(lang),
                         isOn: $store.showTranslation
@@ -517,6 +523,36 @@ struct ReadingSettingsSheet: View {
                 }
                 .padding(16)
                 .quranEditorialSurface(cornerRadius: 18)
+
+                Button {
+                    QuranHaptics.selection()
+                    dismiss()
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.28) {
+                        store.showTajwidGuideSheet = true
+                    }
+                } label: {
+                    HStack(spacing: 12) {
+                        Image(systemName: "paintpalette")
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(t.accent)
+                            .frame(width: 28, height: 28)
+                            .background(t.accent.opacity(0.13), in: Circle())
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(L.tajwidGuideTitle(lang))
+                                .font(.system(size: 14, weight: .medium))
+                                .foregroundStyle(t.primaryInk)
+                            Text(L.tajwidGuideSub(lang))
+                                .font(.system(size: 12))
+                                .foregroundStyle(t.secondaryInk)
+                        }
+                        Spacer()
+                        QuranRoundedIcon(glyph: .chevronRight, size: 13)
+                            .foregroundStyle(t.secondaryInk)
+                    }
+                    .padding(15)
+                    .quranEditorialSurface(cornerRadius: 18)
+                }
+                .quranElasticCardPress()
 
                 Button {
                     QuranHaptics.selection()
@@ -1587,5 +1623,397 @@ struct PrayerTimesSheet: View {
         .onReceive(NotificationCenter.default.publisher(for: .NSSystemTimeZoneDidChange)) { _ in
             currentTimeZone = .current
         }
+    }
+}
+
+// MARK: - 8. Mushaf Translation Drawer (Authentic Concentric Liquid Glass Sheet)
+
+struct MushafTranslationSheet: View {
+    @EnvironmentObject private var store: QuranStore
+    @Environment(\.quranTheme) private var theme
+    @Environment(\.quranDismiss) private var dismiss
+
+    let surah: Surah
+    let focusAyahNumber: Int?
+    let onSelectAyah: (Ayah) -> Void
+
+    var body: some View {
+        let t = theme.tokens
+        let lang = store.language
+
+        QuranAutosizingSheet(prefersFullWhenRich: true) {
+            QuranSheetHeader(
+                title: L.translationLabel(lang),
+                subtitle: "\(surah.name) · \(surah.ayahCount) \(L.verses(lang))",
+                onClose: { dismiss() }
+            )
+        } content: {
+            LazyVStack(alignment: .leading, spacing: 10) {
+                if surah.ayahs.isEmpty {
+                    Text(L.mushafTranslationEmpty(lang))
+                        .font(.system(size: 13))
+                        .foregroundStyle(t.secondaryInk)
+                        .frame(maxWidth: .infinity, alignment: .center)
+                        .padding(.vertical, 28)
+                } else {
+                    ForEach(surah.ayahs) { ayah in
+                        translationRow(ayah, tokens: t, lang: lang)
+                    }
+                }
+            }
+            .padding(.horizontal, 20)
+            .padding(.top, 6)
+            .padding(.bottom, 16)
+        }
+    }
+
+    private func translationRow(_ ayah: Ayah, tokens t: QuranThemeTokens, lang: AppLanguage) -> some View {
+        let numText = String(ayah.number)
+        let transSize = max(13.5, store.translationFontSize)
+        let translitSize = max(12, store.translationFontSize - 1.5)
+        let isFocused = (focusAyahNumber == ayah.number)
+
+        return Button {
+            onSelectAyah(ayah)
+        } label: {
+            HStack(alignment: .top, spacing: 11) {
+                Text(numText)
+                    .font(.system(size: 11.5, weight: .semibold).monospacedDigit())
+                    .foregroundStyle(isFocused ? t.primaryButtonLabel : t.accent)
+                    .padding(.horizontal, 6)
+                    .frame(minWidth: 26)
+                    .frame(height: 22)
+                    .background(isFocused ? t.accent : t.accent.opacity(0.12), in: Capsule())
+
+                VStack(alignment: .leading, spacing: 3.5) {
+                    if store.showTransliteration {
+                        Text(ayah.transliteration)
+                            .font(.system(size: translitSize))
+                            .italic()
+                            .foregroundStyle(t.accent.opacity(0.90))
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    Text(ayah.translation(for: lang))
+                        .font(.system(size: transSize))
+                        .foregroundStyle(t.primaryInk.opacity(0.92))
+                        .lineSpacing(4.5)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+            .padding(.horizontal, 13)
+            .padding(.vertical, 11)
+            .background(isFocused ? t.accent.opacity(0.08) : Color.clear)
+            .quranEditorialSurface(cornerRadius: 16)
+        }
+        .quranElasticCardPress()
+    }
+}
+
+// MARK: - 9. Complete Tajwid Guide Drawer
+
+struct TajwidGuideSheet: View {
+    @EnvironmentObject private var store: QuranStore
+    @Environment(\.quranTheme) private var theme
+    @Environment(\.quranAppearance) private var appearance
+    @Environment(\.colorScheme) private var systemScheme
+    @Environment(\.quranDismiss) private var dismiss
+
+    private var isDarkResolved: Bool {
+        (appearance.preferredColorScheme ?? systemScheme) == .dark
+    }
+
+    var body: some View {
+        let t = theme.tokens
+        let lang = store.language
+        let isDark = isDarkResolved
+
+        QuranAutosizingSheet(prefersFullWhenRich: true) {
+            QuranSheetHeader(
+                title: L.tajwidGuideTitle(lang),
+                subtitle: L.tajwidGuideSub(lang),
+                onClose: { dismiss() }
+            )
+        } content: {
+            VStack(alignment: .leading, spacing: 14) {
+                QuranToggleRow(
+                    title: L.showTajwid(lang),
+                    subtitle: L.showTajwidSub(lang),
+                    isOn: $store.showTajwid
+                )
+                .padding(16)
+                .quranEditorialSurface(cornerRadius: 18)
+
+                VStack(spacing: 10) {
+                    ForEach(TajwidRule.allCases) { rule in
+                        tajwidRuleRow(rule, tokens: t, lang: lang, isDark: isDark)
+                    }
+
+                    // Reference entry for uncolored Izhar rules
+                    HStack(alignment: .top, spacing: 12) {
+                        Circle()
+                            .strokeBorder(t.secondaryInk.opacity(0.55), lineWidth: 1.5)
+                            .frame(width: 14, height: 14)
+                            .padding(.top, 4)
+
+                        VStack(alignment: .leading, spacing: 4) {
+                            HStack(spacing: 6) {
+                                Text(TajwidRule.izharTitle(for: lang))
+                                    .font(.system(size: 13.5, weight: .semibold))
+                                    .foregroundStyle(t.primaryInk)
+                                Spacer()
+                                Text(L.clearInkLabel(lang))
+                                    .font(.system(size: 10.5, weight: .semibold))
+                                    .foregroundStyle(t.secondaryInk)
+                                    .padding(.horizontal, 8)
+                                    .padding(.vertical, 2.5)
+                                    .background(t.insetSurface, in: Capsule())
+                            }
+
+                            Text(TajwidRule.izharDesc(for: lang))
+                                .font(.system(size: 12))
+                                .foregroundStyle(t.secondaryInk)
+                                .lineSpacing(3)
+                        }
+                    }
+                    .padding(14)
+                    .quranEditorialSurface(cornerRadius: 16)
+                }
+            }
+            .padding(.horizontal, 20)
+            .padding(.top, 4)
+            .padding(.bottom, 16)
+        }
+    }
+
+    private func tajwidRuleRow(_ rule: TajwidRule, tokens t: QuranThemeTokens, lang: AppLanguage, isDark: Bool) -> some View {
+        let color = rule.color(isDark: isDark)
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .center, spacing: 9) {
+                Circle()
+                    .fill(color)
+                    .frame(width: 12, height: 12)
+
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(rule.title(for: lang))
+                        .font(.system(size: 13.5, weight: .semibold))
+                        .foregroundStyle(t.primaryInk)
+                    Text(rule.arabicName)
+                        .font(store.arabicFontChoice.swiftUIFont(size: 16))
+                        .foregroundStyle(color)
+                        .environment(\.layoutDirection, .rightToLeft)
+                }
+
+                Spacer()
+
+                Text(rule.harakat(for: lang))
+                    .font(.system(size: 10.5, weight: .semibold))
+                    .foregroundStyle(color)
+                    .padding(.horizontal, 8.5)
+                    .padding(.vertical, 3)
+                    .background(color.opacity(0.13), in: Capsule())
+            }
+
+            HStack(alignment: .center, spacing: 10) {
+                Text(rule.explanation(for: lang))
+                    .font(.system(size: 12))
+                    .foregroundStyle(t.secondaryInk)
+                    .lineSpacing(3)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+
+                Text(rule.sampleArabic)
+                    .font(store.arabicFontChoice.swiftUIFont(size: 22))
+                    .foregroundStyle(color)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 4)
+                    .background(color.opacity(0.09), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .environment(\.layoutDirection, .rightToLeft)
+            }
+        }
+        .padding(14)
+        .quranEditorialSurface(cornerRadius: 16)
+    }
+}
+
+// MARK: - 10. Floating Liquid Glass Tajwid Callout Bubble (Anchored Right Next to Tapped Word!)
+
+struct TajwidCalloutBubble: View {
+    @EnvironmentObject private var store: QuranStore
+    @Environment(\.quranTheme) private var theme
+    @Environment(\.quranAppearance) private var appearance
+    @Environment(\.colorScheme) private var systemScheme
+
+    let info: TajwidTapInfo
+    let onOpenGuide: () -> Void
+    let onOpenVerse: () -> Void
+    let onDismiss: () -> Void
+
+    private var isDarkResolved: Bool {
+        (appearance.preferredColorScheme ?? systemScheme) == .dark
+    }
+
+    var body: some View {
+        let t = theme.tokens
+        let lang = store.language
+        let isDark = isDarkResolved
+        let ruleColor = info.rule.color(isDark: isDark)
+        let bubbleW: CGFloat = 290
+
+        GeometryReader { geo in
+            let screenW = geo.size.width
+            let screenH = geo.size.height
+            let minTop = QuranDeviceMetrics.topSafeInset + 54
+            let showBelow = info.anchorGlobal.y < (minTop + 175)
+            let clampedX = min(max(bubbleW * 0.5 + 14, info.anchorGlobal.x), screenW - bubbleW * 0.5 - 14)
+            let pointerOffsetX = min(max(-bubbleW * 0.34, info.anchorGlobal.x - clampedX), bubbleW * 0.34)
+            let targetY: CGFloat = showBelow
+                ? min(screenH - 130, info.anchorGlobal.y + 104)
+                : max(minTop + 88, info.anchorGlobal.y - 108)
+
+            ZStack {
+                // Full-screen tap catcher so tapping anywhere outside closes the tooltip immediately
+                Button(action: onDismiss) {
+                    Color.black
+                        .opacity(isDark ? 0.16 : 0.06)
+                        .ignoresSafeArea()
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+
+                VStack(spacing: 0) {
+                    if showBelow {
+                        pointerTriangle(isDark: isDark, tokens: t)
+                            .rotationEffect(.degrees(0))
+                            .offset(x: pointerOffsetX)
+                            .zIndex(1)
+                    }
+
+                    bubbleCard(ruleColor: ruleColor, tokens: t, lang: lang, isDark: isDark)
+                        .frame(width: bubbleW)
+
+                    if !showBelow {
+                        pointerTriangle(isDark: isDark, tokens: t)
+                            .rotationEffect(.degrees(180))
+                            .offset(x: pointerOffsetX)
+                            .zIndex(1)
+                    }
+                }
+                .position(x: clampedX, y: targetY)
+                .transition(
+                    .asymmetric(
+                        insertion: .scale(scale: 0.86, anchor: showBelow ? .top : .bottom).combined(with: .opacity),
+                        removal: .scale(scale: 0.90, anchor: showBelow ? .top : .bottom).combined(with: .opacity)
+                    )
+                )
+            }
+        }
+        .ignoresSafeArea()
+    }
+
+    private func bubbleCard(ruleColor: Color, tokens t: QuranThemeTokens, lang: AppLanguage, isDark: Bool) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
+        return VStack(alignment: .leading, spacing: 9) {
+            HStack(spacing: 7) {
+                Circle()
+                    .fill(ruleColor)
+                    .frame(width: 9, height: 9)
+                Text(info.rule.title(for: lang))
+                    .font(.system(size: 13.5, weight: .semibold))
+                    .foregroundStyle(t.primaryInk)
+                    .lineLimit(1)
+                Spacer()
+                Text(info.rule.harakat(for: lang))
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(ruleColor)
+                    .padding(.horizontal, 7.5)
+                    .padding(.vertical, 2.5)
+                    .background(ruleColor.opacity(0.14), in: Capsule())
+            }
+
+            HStack(alignment: .center, spacing: 10) {
+                Text(info.snippet.isEmpty ? info.rule.sampleArabic : info.snippet)
+                    .font(store.arabicFontChoice.swiftUIFont(size: 24))
+                    .foregroundStyle(ruleColor)
+                    .environment(\.layoutDirection, .rightToLeft)
+                Spacer()
+                Text(info.rule.arabicName)
+                    .font(store.arabicFontChoice.swiftUIFont(size: 15.5))
+                    .foregroundStyle(t.secondaryInk)
+                    .environment(\.layoutDirection, .rightToLeft)
+            }
+            .padding(.horizontal, 11)
+            .padding(.vertical, 5)
+            .background(ruleColor.opacity(0.09), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+
+            Text(info.rule.explanation(for: lang))
+                .font(.system(size: 12))
+                .foregroundStyle(t.primaryInk.opacity(0.88))
+                .lineSpacing(3)
+                .fixedSize(horizontal: false, vertical: true)
+
+            HStack(spacing: 8) {
+                Button(action: onOpenGuide) {
+                    Text(L.allRulesLabel(lang))
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .foregroundStyle(t.accent)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background(t.accent.opacity(0.12), in: Capsule())
+                }
+                .quranLiquidPress()
+
+                Button(action: onOpenVerse) {
+                    Text("\(L.verseActionsLabel(lang)) \(info.ayahNumber)")
+                        .font(.system(size: 11.5, weight: .medium))
+                        .foregroundStyle(t.primaryInk)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background(t.insetSurface, in: Capsule())
+                }
+                .quranLiquidPress()
+
+                Spacer()
+
+                Button(action: onDismiss) {
+                    QuranRoundedIcon(glyph: .closeCross, size: 10.5, weight: .semibold)
+                        .foregroundStyle(t.secondaryInk)
+                        .frame(width: 26, height: 26)
+                        .background(t.insetSurface, in: Circle())
+                }
+                .quranLiquidPress()
+            }
+            .padding(.top, 1)
+        }
+        .padding(14)
+        .background {
+            ZStack {
+                shape.fill(.ultraThinMaterial)
+                shape.fill(t.elevatedSurface.opacity(isDark ? 0.78 : 0.88))
+                Color.clear.contentShape(shape).onTapGesture {}
+            }
+        }
+        .clipShape(shape)
+        .quranGlassCard(cornerRadius: 20)
+        .overlay(
+            shape.strokeBorder(ruleColor.opacity(0.32), lineWidth: 0.9)
+        )
+        .shadow(color: Color.black.opacity(isDark ? 0.42 : 0.16), radius: 20, x: 0, y: 8)
+    }
+
+    private func pointerTriangle(isDark: Bool, tokens t: QuranThemeTokens) -> some View {
+        TrianglePointerShape()
+            .fill(t.elevatedSurface.opacity(isDark ? 0.90 : 0.95))
+            .frame(width: 16, height: 8)
+            .shadow(color: Color.black.opacity(0.08), radius: 3, x: 0, y: -1)
+    }
+}
+
+private struct TrianglePointerShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        var p = Path()
+        p.move(to: CGPoint(x: rect.midX, y: rect.minY))
+        p.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY))
+        p.addLine(to: CGPoint(x: rect.minX, y: rect.maxY))
+        p.closeSubpath()
+        return p
     }
 }

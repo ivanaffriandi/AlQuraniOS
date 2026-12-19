@@ -990,7 +990,7 @@ private struct QuranObservedAutosizingSheetBody<Header: View, Content: View>: Vi
         let outerGap = QuranDeviceMetrics.drawerOuterGap
         let cardRadius = QuranDeviceMetrics.drawerCornerRadius
         let topClearance = QuranDeviceMetrics.topSafeInset + 8.0
-        let bottomViewportInset: CGFloat = max(12, round(cardRadius * 0.28))
+        let bottomViewportInset: CGFloat = max(16, round(cardRadius * 0.34))
         let cardShape = RoundedRectangle(cornerRadius: cardRadius, style: .continuous)
 
         GeometryReader { screenGeo in

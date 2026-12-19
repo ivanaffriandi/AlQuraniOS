@@ -10,7 +10,6 @@ struct QuranHomeView: View {
 
     @State private var browseMode: BrowseMode = .surah
     @State private var surahFilter: SurahFilter = .all
-    @State private var showQuickSettings: Bool = false
     @State private var currentTimeZone: TimeZone = .current
 
     private var displayedSurahs: [Surah] {
@@ -62,10 +61,6 @@ struct QuranHomeView: View {
                     .id(route.id)
                     .toolbar(.hidden, for: .navigationBar)
                     .toolbar(.hidden, for: .tabBar)
-            }
-            .quranDrawer(isPresented: $showQuickSettings) {
-                ReadingSettingsSheet()
-                    .environmentObject(store)
             }
             .onReceive(NotificationCenter.default.publisher(for: .NSSystemTimeZoneDidChange)) { _ in
                 currentTimeZone = .current
@@ -136,16 +131,9 @@ struct QuranHomeView: View {
 
             Spacer(minLength: 4)
 
-            QuranHeaderPillGroup(height: 44) {
-                QuranHeaderGroupButton(glyph: .compassJump, accessibilityTitle: L.sheetJump(lang)) {
-                    QuranHaptics.selection()
-                    store.showQuickJumpSheet = true
-                }
-
-                QuranHeaderGroupButton(glyph: .typeAa, accessibilityTitle: L.sheetDisplay(lang)) {
-                    QuranHaptics.selection()
-                    showQuickSettings = true
-                }
+            QuranHeaderOrb(glyph: .compassJump, size: 44, iconSize: 16.5, accessibilityTitle: L.sheetJump(lang)) {
+                QuranHaptics.selection()
+                store.showQuickJumpSheet = true
             }
         }
     }

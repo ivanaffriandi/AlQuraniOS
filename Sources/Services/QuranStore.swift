@@ -54,6 +54,9 @@ final class QuranStore: ObservableObject {
     @Published var showTranslation: Bool {
         didSet { UserDefaults.standard.set(showTranslation, forKey: Keys.showTranslation) }
     }
+    @Published var showTajwid: Bool {
+        didSet { UserDefaults.standard.set(showTajwid, forKey: Keys.showTajwid) }
+    }
     @Published var readerDisplayMode: ReaderDisplayMode {
         didSet { UserDefaults.standard.set(readerDisplayMode.rawValue, forKey: Keys.displayMode) }
     }
@@ -96,6 +99,7 @@ final class QuranStore: ObservableObject {
     @Published var showThemeSheet: Bool = false
     @Published var showQuickJumpSheet: Bool = false
     @Published var showPrayerSheet: Bool = false
+    @Published var showTajwidGuideSheet: Bool = false
 
     private var toastTask: Task<Void, Never>? = nil
 
@@ -110,6 +114,7 @@ final class QuranStore: ObservableObject {
         static let arabicLineSpacing = "alquran.arabicLineSpacing"
         static let showTransliteration = "alquran.showTransliteration"
         static let showTranslation = "alquran.showTranslation"
+        static let showTajwid = "alquran.showTajwid"
         static let displayMode = "alquran.displayMode"
         static let reciter = "alquran.reciter"
         static let autoAdvance = "alquran.autoAdvance"
@@ -142,6 +147,7 @@ final class QuranStore: ObservableObject {
         self.arabicLineSpacing = savedLine >= 4 ? savedLine : 10
         self.showTransliteration = ud.object(forKey: Keys.showTransliteration) as? Bool ?? false
         self.showTranslation = ud.object(forKey: Keys.showTranslation) as? Bool ?? true
+        self.showTajwid = ud.object(forKey: Keys.showTajwid) as? Bool ?? true
         self.readerDisplayMode = ReaderDisplayMode(rawValue: ud.string(forKey: Keys.displayMode) ?? "") ?? .ayahList
         self.selectedReciter = QuranReciter(rawValue: ud.string(forKey: Keys.reciter) ?? "") ?? .alafasy
         self.autoAdvanceSurah = ud.object(forKey: Keys.autoAdvance) as? Bool ?? true

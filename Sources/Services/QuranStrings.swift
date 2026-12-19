@@ -147,6 +147,15 @@ enum L {
     static func showTranslitSub(_ l: AppLanguage) -> String {
         t(l, "Latin reading guide beneath Arabic", "Panduan baca Latin di bawah Arab")
     }
+    static func showTajwid(_ l: AppLanguage) -> String { t(l, "Tajwid Colors", "Warna Tajwid") }
+    static func showTajwidSub(_ l: AppLanguage) -> String {
+        t(l, "Tap colored words for pronunciation guide", "Ketuk huruf berwarna untuk cara bacanya")
+    }
+    static func tajwidGuideTitle(_ l: AppLanguage) -> String { t(l, "Tajwid Guide", "Panduan Tajwid") }
+    static func tajwidGuideSub(_ l: AppLanguage) -> String { t(l, "Color rules & how to read", "Arti warna & cara membaca") }
+    static func allRulesLabel(_ l: AppLanguage) -> String { t(l, "All Rules", "Semua Hukum") }
+    static func verseActionsLabel(_ l: AppLanguage) -> String { t(l, "Verse", "Ayat") }
+    static func clearInkLabel(_ l: AppLanguage) -> String { t(l, "Normal Ink", "Tinta Biasa") }
     static func secAudio(_ l: AppLanguage) -> String { t(l, "Recitation & Audio", "Murattal & Audio") }
     static func defaultReciter(_ l: AppLanguage) -> String { t(l, "Default Reciter", "Qari Utama") }
     static func autoAdvance(_ l: AppLanguage) -> String { t(l, "Auto-Advance Surah", "Lanjut Surah Berikutnya") }
