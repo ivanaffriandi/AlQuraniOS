@@ -37,11 +37,10 @@ struct SettingsView: View {
                 }
                 .padding(.horizontal, 18)
                 .padding(.top, 8)
-                .padding(.bottom, QuranDeviceMetrics.scrollBottomPadding(hasAudio: audio.hasActiveTrack))
+                .padding(.bottom, 18)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .containerRelativeFrame(.horizontal)
             }
-            .quranTracksTabBarMinimize(tab: .settings)
             .quranStatusBarScrollBlur()
         }
         .confirmationDialog(
@@ -440,7 +439,7 @@ struct SettingsView: View {
             sectionTitle(L.secAbout(lang))
 
             VStack(alignment: .leading, spacing: 12) {
-                infoRow(label: L.versionLabel(lang), value: "1.5.0")
+                infoRow(label: L.versionLabel(lang), value: "1.6.0")
                 Divider().overlay(t.hairline)
                 infoRow(label: L.createdByLabel(lang), value: L.authorName)
                 Divider().overlay(t.hairline)

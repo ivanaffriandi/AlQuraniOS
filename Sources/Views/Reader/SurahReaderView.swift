@@ -81,32 +81,16 @@ struct SurahReaderView: View {
                 .zIndex(15)
             }
 
-            // Bottom Floating Bar (Audio + Mushaf Translation Trigger, hugging iPhone bottom curve)
-            if !showMushafTranslation {
-                VStack(spacing: 8) {
+            // Bottom Floating Bar via safeAreaInset (hugs iPhone Home Indicator & auto-pads ScrollView cleanly!)
+            if !showMushafTranslation && !showChrome {
+                VStack {
                     Spacer()
-
-                    if audio.hasActiveTrack && showChrome {
-                        MiniAudioPlayerBar()
-                            .padding(.horizontal, QuranDeviceMetrics.dockHorizontalMargin)
-                            .transition(QuranTransition.glassFloatBottom)
-                    }
-
-                    if displayMode == .mushafPage && showChrome {
-                        mushafBottomBar(lang: lang, tokens: t)
-                            .padding(.horizontal, QuranDeviceMetrics.dockHorizontalMargin)
-                            .transition(QuranTransition.glassFloatBottom)
-                    } else if !showChrome {
-                        Text(zenStatusLabel)
-                            .font(.system(size: 11, weight: .medium).monospacedDigit())
-                            .foregroundStyle(t.secondaryInk.opacity(0.68))
-                            .allowsHitTesting(false)
-                    }
+                    Text(zenStatusLabel)
+                        .font(.system(size: 11, weight: .medium).monospacedDigit())
+                        .foregroundStyle(t.secondaryInk.opacity(0.68))
+                        .padding(.bottom, 6)
+                        .allowsHitTesting(false)
                 }
-                .padding(.bottom, showChrome ? QuranDeviceMetrics.dockBottomMargin : max(10, QuranDeviceMetrics.dockBottomMargin - 8))
-                .ignoresSafeArea(.container, edges: .bottom)
-                .animation(QuranLiquidSpring.viscous, value: showChrome)
-                .animation(QuranLiquidSpring.viscous, value: audio.hasActiveTrack)
                 .zIndex(16)
             }
 
@@ -130,6 +114,26 @@ struct SurahReaderView: View {
                 )
                 .transition(.opacity)
                 .zIndex(24)
+            }
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if !showMushafTranslation && showChrome && (audio.hasActiveTrack || displayMode == .mushafPage) {
+                VStack(spacing: 8) {
+                    if audio.hasActiveTrack {
+                        MiniAudioPlayerBar()
+                            .padding(.horizontal, 16)
+                            .transition(QuranTransition.glassFloatBottom)
+                    }
+
+                    if displayMode == .mushafPage {
+                        mushafBottomBar(lang: lang, tokens: t)
+                            .padding(.horizontal, 16)
+                            .transition(QuranTransition.glassFloatBottom)
+                    }
+                }
+                .padding(.top, 6)
+                .padding(.bottom, 8)
+                .animation(QuranLiquidSpring.viscous, value: audio.hasActiveTrack)
             }
         }
         .onAppear {
@@ -500,7 +504,7 @@ private struct AyahListReaderView: View {
                     SurahFooterNavigation(surahNumber: surah.number, onOpenSurah: onOpenSurah)
                         .padding(.horizontal, 18)
                         .padding(.top, 22)
-                        .padding(.bottom, QuranDeviceMetrics.readerBottomPadding(hasAudio: audio.hasActiveTrack, hasMushafBar: false))
+                        .padding(.bottom, 18)
                 }
                 .frame(maxWidth: .infinity)
                 .containerRelativeFrame(.horizontal)
@@ -665,7 +669,7 @@ private struct MushafSurahScrollReaderView: View {
                     SurahFooterNavigation(surahNumber: surah.number, onOpenSurah: onOpenSurah)
                         .padding(.horizontal, 18)
                         .padding(.top, 18)
-                        .padding(.bottom, QuranDeviceMetrics.readerBottomPadding(hasAudio: audio.hasActiveTrack, hasMushafBar: true))
+                        .padding(.bottom, 18)
                 }
                 .frame(maxWidth: .infinity)
                 .containerRelativeFrame(.horizontal)

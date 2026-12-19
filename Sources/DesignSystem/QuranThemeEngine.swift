@@ -300,36 +300,6 @@ enum QuranDeviceMetrics {
     }
 
     static var bottomSafeInset: CGFloat { max(20, rawBottomSafeInset) }
-
-    /// Concentric floating bottom margin hugging the iPhone Home Indicator & rounded display corners.
-    static var dockBottomMargin: CGFloat {
-        rawBottomSafeInset > 0 ? max(16.0, rawBottomSafeInset - 14.0) : 12.0
-    }
-
-    static var dockHorizontalMargin: CGFloat {
-        rawBottomSafeInset > 0 ? 18.0 : 14.0
-    }
-
-    static let tabDockHeight: CGFloat = 56.0
-    static let tabDockMinOrbSize: CGFloat = 52.0
-
-    /// Exact clearance inside a ScrollView (which already includes rawBottomSafeInset) so pages never end with a huge empty gap.
-    static func scrollBottomPadding(hasAudio: Bool) -> CGFloat {
-        let safe = rawBottomSafeInset
-        let dockTopFromBottom = dockBottomMargin + tabDockHeight
-        let dockOverhang = max(0, dockTopFromBottom - safe)
-        let audioStack: CGFloat = hasAudio ? 62.0 : 0.0
-        return dockOverhang + audioStack + 16.0
-    }
-
-    /// Compact bottom clearance for Reader views without the tab dock.
-    static func readerBottomPadding(hasAudio: Bool, hasMushafBar: Bool) -> CGFloat {
-        let safe = rawBottomSafeInset
-        if hasAudio && hasMushafBar { return max(112, 128 - safe + 16) }
-        if hasAudio { return max(78, 86 - safe + 16) }
-        if hasMushafBar { return max(54, 62 - safe + 16) }
-        return max(20, 28 - safe + 12)
-    }
 }
 
 // MARK: - Theme Tokens

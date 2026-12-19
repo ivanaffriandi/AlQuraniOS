@@ -7,7 +7,6 @@ import Foundation
 final class QuranStore: ObservableObject {
     @Published var selectedTab: QuranTab = .read
     @Published var navigationPath: [ReaderRoute] = []
-    @Published var isTabBarMinimized: Bool = false
 
     // Start Page & Prayer Times Preference
     @Published var hasCompletedOnboarding: Bool {

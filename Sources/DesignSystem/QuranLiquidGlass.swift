@@ -6,16 +6,17 @@ import CoreImage.CIFilterBuiltins
 // MARK: - Viscous Liquid Spring Physics ("Liquid Kenyal" Adapted from noonios)
 
 enum QuranLiquidSpring {
-    static let viscous = Animation.spring(response: 0.36, dampingFraction: 0.74, blendDuration: 0.05)
-    static let drawerPresent = Animation.spring(response: 0.38, dampingFraction: 0.76, blendDuration: 0.05)
-    static let drawerExit = Animation.spring(response: 0.27, dampingFraction: 0.88, blendDuration: 0.02)
-    static let sheetMorph = Animation.spring(response: 0.32, dampingFraction: 0.76, blendDuration: 0.05)
-    static let jellyPress = Animation.interpolatingSpring(mass: 0.46, stiffness: 360, damping: 16.0)
-    static let cardSquish = Animation.interpolatingSpring(mass: 0.50, stiffness: 360, damping: 18.0)
-    static let morph = Animation.spring(response: 0.30, dampingFraction: 0.72, blendDuration: 0.05)
-    static let islandMorph = Animation.spring(response: 0.44, dampingFraction: 0.68, blendDuration: 0.06)
-    static let dropletPop = Animation.spring(response: 0.34, dampingFraction: 0.64, blendDuration: 0.04)
-    static let breathe = Animation.easeInOut(duration: 1.8).repeatForever(autoreverses: true)
+    /// Razor-snappy 120Hz springs tuned identically to noonios.
+    static let viscous = Animation.spring(response: 0.30, dampingFraction: 0.86, blendDuration: 0.04)
+    static let drawerPresent = Animation.spring(response: 0.31, dampingFraction: 0.87, blendDuration: 0.04)
+    static let drawerExit = Animation.spring(response: 0.25, dampingFraction: 0.93, blendDuration: 0.02)
+    static let sheetMorph = Animation.spring(response: 0.27, dampingFraction: 0.88, blendDuration: 0.04)
+    static let jellyPress = Animation.interpolatingSpring(mass: 0.50, stiffness: 450, damping: 20.5)
+    static let cardSquish = Animation.interpolatingSpring(mass: 0.56, stiffness: 420, damping: 22.5)
+    static let morph = Animation.spring(response: 0.24, dampingFraction: 0.86, blendDuration: 0.04)
+    static let islandMorph = Animation.spring(response: 0.29, dampingFraction: 0.85, blendDuration: 0.05)
+    static let dropletPop = Animation.spring(response: 0.28, dampingFraction: 0.76, blendDuration: 0.04)
+    static let breathe = Animation.easeInOut(duration: 1.6).repeatForever(autoreverses: true)
 }
 
 enum QuranTransition {
@@ -489,14 +490,15 @@ extension View {
         contentTransition(.numericText())
     }
 
+    /// Matches noonios: omits `.interactive()` on custom buttons so SwiftUI `QuranLiquidButtonStyle` receives 100% of taps immediately.
     @ViewBuilder
     func quranGlassCapsule(prominentTint: Color? = nil, interactive: Bool = false) -> some View {
         #if compiler(>=6.2)
         if #available(iOS 26.0, *) {
             if let prominentTint {
-                self.glassEffect(interactive ? .regular.tint(prominentTint).interactive() : .regular.tint(prominentTint), in: .capsule)
+                self.glassEffect(.regular.tint(prominentTint), in: .capsule)
             } else {
-                self.glassEffect(interactive ? .regular.interactive() : .regular, in: .capsule)
+                self.glassEffect(.regular, in: .capsule)
             }
         } else {
             fallbackGlassCapsule(prominentTint: prominentTint)
@@ -520,11 +522,12 @@ extension View {
         #endif
     }
 
+    /// Matches noonios: omits `.interactive()` so SwiftUI buttons never experience gesture hijacking.
     @ViewBuilder
     func quranGlassOrb(interactive: Bool = false) -> some View {
         #if compiler(>=6.2)
         if #available(iOS 26.0, *) {
-            self.glassEffect(interactive ? .regular.interactive() : .regular, in: .circle)
+            self.glassEffect(.regular, in: .circle)
         } else {
             fallbackGlassOrb()
         }
@@ -1615,97 +1618,6 @@ extension View {
     func quranStatusBarScrollBlur() -> some View {
         modifier(QuranStatusBarScrollBlurModifier())
     }
-
-    func quranTracksTabBarMinimize(tab: QuranTab) -> some View {
-        modifier(QuranTabBarMinimizeScrollModifier(tab: tab))
-    }
-}
-
-// MARK: - Responsive Bidirectional Scroll Tracker (Expands Immediately on Scroll UP Mid-List!)
-
-private struct QuranTabBarMinimizeScrollModifier: ViewModifier {
-    @EnvironmentObject private var store: QuranStore
-    let tab: QuranTab
-
-    @State private var lastOffsetY: CGFloat = 0
-    @State private var accumulatedDelta: CGFloat = 0
-    @State private var hasSeededOffset: Bool = false
-
-    func body(content: Content) -> some View {
-        content
-            .onScrollGeometryChange(for: QuranTabScrollSample.self) { geo in
-                let offsetY = geo.contentOffset.y + geo.contentInsets.top
-                let maxOffset = max(0, geo.contentSize.height - geo.containerSize.height + geo.contentInsets.top + geo.contentInsets.bottom)
-                return QuranTabScrollSample(
-                    offsetY: (offsetY * 2.0).rounded() / 2.0,
-                    maxOffset: max(0, maxOffset)
-                )
-            } action: { _, sample in
-                guard store.selectedTab == tab, store.navigationPath.isEmpty else {
-                    hasSeededOffset = false
-                    accumulatedDelta = 0
-                    return
-                }
-
-                if !hasSeededOffset {
-                    hasSeededOffset = true
-                    lastOffsetY = sample.offsetY
-                    accumulatedDelta = 0
-                    return
-                }
-
-                // Always keep expanded near the very top edge.
-                if sample.offsetY <= 14 {
-                    lastOffsetY = sample.offsetY
-                    accumulatedDelta = 0
-                    if store.isTabBarMinimized {
-                        withAnimation(QuranLiquidSpring.islandMorph) {
-                            store.isTabBarMinimized = false
-                        }
-                    }
-                    return
-                }
-
-                // Ignore bottom rubber-band bounce so bouncing never falsely toggles the dock.
-                if sample.maxOffset > 20 && sample.offsetY >= sample.maxOffset - 6 {
-                    lastOffsetY = sample.offsetY
-                    return
-                }
-
-                let delta = sample.offsetY - lastOffsetY
-                lastOffsetY = sample.offsetY
-
-                // Ignore tiny sub-pixel jitter.
-                guard abs(delta) >= 0.5 else { return }
-
-                // Reset accumulator immediately when scroll direction reverses.
-                if (delta > 0 && accumulatedDelta < 0) || (delta < 0 && accumulatedDelta > 0) {
-                    accumulatedDelta = 0
-                }
-                accumulatedDelta += delta
-
-                if accumulatedDelta > 16 && sample.offsetY > 36 && !store.isTabBarMinimized {
-                    accumulatedDelta = 0
-                    withAnimation(QuranLiquidSpring.islandMorph) {
-                        store.isTabBarMinimized = true
-                    }
-                } else if accumulatedDelta < -8 && store.isTabBarMinimized {
-                    accumulatedDelta = 0
-                    withAnimation(QuranLiquidSpring.islandMorph) {
-                        store.isTabBarMinimized = false
-                    }
-                }
-            }
-            .onChange(of: store.selectedTab) { _, _ in
-                hasSeededOffset = false
-                accumulatedDelta = 0
-            }
-    }
-}
-
-private struct QuranTabScrollSample: Equatable, Sendable {
-    let offsetY: CGFloat
-    let maxOffset: CGFloat
 }
 
 // MARK: - Progressive Untinted Optical Status Bar Scroll Blur

@@ -91,25 +91,17 @@ struct QuranSearchView: View {
                 }
                 .padding(.horizontal, 18)
                 .padding(.top, 8)
-                .padding(.bottom, QuranDeviceMetrics.scrollBottomPadding(hasAudio: audio.hasActiveTrack))
+                .padding(.bottom, 18)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .containerRelativeFrame(.horizontal)
             }
             .scrollDismissesKeyboard(.interactively)
-            .quranTracksTabBarMinimize(tab: .search)
             .quranStatusBarScrollBlur()
         }
         .onAppear {
             if !appeared {
                 withAnimation(.spring(response: 0.55, dampingFraction: 0.80)) {
                     appeared = true
-                }
-            }
-        }
-        .onChange(of: isFocused) { _, focused in
-            if focused && store.isTabBarMinimized {
-                withAnimation(QuranLiquidSpring.islandMorph) {
-                    store.isTabBarMinimized = false
                 }
             }
         }

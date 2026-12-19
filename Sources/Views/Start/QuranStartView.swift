@@ -220,7 +220,7 @@ struct QuranStartView: View {
                         .font(.system(size: 11, weight: .medium))
                         .foregroundStyle(t.secondaryInk.opacity(0.68))
                 }
-                .padding(.bottom, max(12, QuranDeviceMetrics.dockBottomMargin - 4))
+                .padding(.bottom, 14)
                 .opacity(appeared ? 1 : 0)
                 .offset(y: appeared ? 0 : 16)
             }

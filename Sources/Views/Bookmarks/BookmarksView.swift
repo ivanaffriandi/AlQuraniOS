@@ -96,11 +96,10 @@ struct BookmarksView: View {
                 }
                 .padding(.horizontal, 18)
                 .padding(.top, 8)
-                .padding(.bottom, QuranDeviceMetrics.scrollBottomPadding(hasAudio: audio.hasActiveTrack))
+                .padding(.bottom, 18)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .containerRelativeFrame(.horizontal)
             }
-            .quranTracksTabBarMinimize(tab: .bookmarks)
             .quranStatusBarScrollBlur()
         }
         .quranDrawer(item: $editTarget) { item in
