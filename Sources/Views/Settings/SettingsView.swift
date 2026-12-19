@@ -4,8 +4,15 @@ struct SettingsView: View {
     @EnvironmentObject private var store: QuranStore
     @EnvironmentObject private var audio: QuranAudioPlayer
     @Environment(\.quranTheme) private var theme
+    @Environment(\.quranAppearance) private var appearance
+    @Environment(\.colorScheme) private var systemScheme
+    @Namespace private var modeNamespace
 
     @State private var showResetConfirm: Bool = false
+
+    private var isDarkResolved: Bool {
+        (appearance.preferredColorScheme ?? systemScheme) == .dark
+    }
 
     var body: some View {
         let t = theme.tokens
@@ -20,6 +27,7 @@ struct SettingsView: View {
                         .tracking(-0.45)
                         .foregroundStyle(t.primaryInk)
 
+                    profileCard
                     appearanceCard
                     languageCard
                     typographyCard
@@ -47,67 +55,130 @@ struct SettingsView: View {
         }
     }
 
-    private var appearanceCard: some View {
+    // MARK: Profile (First & Last Name used for Greeting)
+
+    private var profileCard: some View {
         let t = theme.tokens
         let lang = store.language
         return VStack(alignment: .leading, spacing: 8) {
-            sectionTitle(L.secAppearance(lang))
+            sectionTitle(L.secProfile(lang))
 
-            Button {
-                QuranHaptics.selection()
-                store.showThemeSheet = true
-            } label: {
+            VStack(spacing: 12) {
                 HStack(spacing: 12) {
-                    themeMiniSwatch(store.selectedTheme)
-
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(store.selectedTheme.title(for: lang))
-                            .font(.system(size: 14, weight: .semibold))
-                            .foregroundStyle(t.primaryInk)
-                        Text(store.selectedTheme.subtitle(for: lang))
-                            .font(.system(size: 11.5))
-                            .foregroundStyle(t.secondaryInk)
-                            .lineLimit(1)
-                    }
-
-                    Spacer()
-
-                    Text("\(QuranAppTheme.allCases.count)")
-                        .font(.system(size: 11, weight: .semibold).monospacedDigit())
-                        .foregroundStyle(t.secondaryInk)
-                        .padding(.horizontal, 8.5)
-                        .padding(.vertical, 3.5)
-                        .background(t.insetSurface, in: Capsule())
-
-                    QuranRoundedIcon(glyph: .chevronRight, size: 12.5)
-                        .foregroundStyle(t.secondaryInk)
+                    Text(L.firstNamePlaceholder(lang))
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundStyle(t.primaryInk)
+                        .frame(width: 100, alignment: .leading)
+                    TextField(L.firstNamePlaceholder(lang), text: $store.userFirstName)
+                        .font(.system(size: 14))
+                        .foregroundStyle(t.primaryInk)
+                        .multilineTextAlignment(.trailing)
+                        .textInputAutocapitalization(.words)
+                        .autocorrectionDisabled()
                 }
-                .padding(15)
-                .quranEditorialSurface(cornerRadius: 18)
+                Divider().overlay(t.hairline)
+                HStack(spacing: 12) {
+                    Text(L.lastNamePlaceholder(lang))
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundStyle(t.primaryInk)
+                        .frame(width: 100, alignment: .leading)
+                    TextField(L.lastNamePlaceholder(lang), text: $store.userLastName)
+                        .font(.system(size: 14))
+                        .foregroundStyle(t.primaryInk)
+                        .multilineTextAlignment(.trailing)
+                        .textInputAutocapitalization(.words)
+                        .autocorrectionDisabled()
+                }
             }
-            .quranElasticCardPress()
+            .padding(16)
+            .quranEditorialSurface(cornerRadius: 18)
         }
     }
 
-    private func themeMiniSwatch(_ appTheme: QuranAppTheme) -> some View {
-        let th = appTheme.tokens
-        return ZStack {
-            if appTheme == .system {
-                HStack(spacing: 0) {
-                    Color(red: 0.961, green: 0.953, blue: 0.933)
-                    Color(red: 0.045, green: 0.050, blue: 0.048)
+    // MARK: Appearance (8 Distinct Themes × Light / Dark / Auto)
+
+    private var appearanceCard: some View {
+        let t = theme.tokens
+        let lang = store.language
+        let isDark = isDarkResolved
+        return VStack(alignment: .leading, spacing: 8) {
+            sectionTitle(L.secAppearance(lang))
+
+            VStack(spacing: 14) {
+                Button {
+                    QuranHaptics.selection()
+                    store.showThemeSheet = true
+                } label: {
+                    HStack(spacing: 12) {
+                        themeMiniSwatch(store.selectedTheme, isDark: isDark)
+
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(store.selectedTheme.title(for: lang))
+                                .font(.system(size: 14, weight: .semibold))
+                                .foregroundStyle(t.primaryInk)
+                            Text(store.selectedTheme.subtitle(for: lang, isDark: isDark))
+                                .font(.system(size: 12))
+                                .foregroundStyle(t.secondaryInk)
+                                .lineLimit(1)
+                        }
+
+                        Spacer()
+
+                        Text("\(QuranAppTheme.allCases.count)")
+                            .font(.system(size: 11.5, weight: .semibold).monospacedDigit())
+                            .foregroundStyle(t.secondaryInk)
+                            .padding(.horizontal, 8.5)
+                            .padding(.vertical, 3.5)
+                            .background(t.insetSurface, in: Capsule())
+
+                        QuranRoundedIcon(glyph: .chevronRight, size: 12.5)
+                            .foregroundStyle(t.secondaryInk)
+                    }
+                    .contentShape(Rectangle())
                 }
-            } else {
-                th.canvas
-                if let scenic = appTheme.scenicKind,
-                   let img = QuranScenicBackdropCache.previewThumb(for: scenic) {
-                    Image(uiImage: img)
-                        .resizable()
-                        .scaledToFill()
+                .buttonStyle(.plain)
+
+                Divider().overlay(t.hairline)
+
+                QuranSegmentedPillTrack {
+                    ForEach(AppearanceMode.allCases) { mode in
+                        let selected = store.appearanceMode == mode
+                        Button {
+                            QuranHaptics.selection()
+                            withAnimation(QuranLiquidSpring.morph) { store.appearanceMode = mode }
+                        } label: {
+                            HStack(spacing: 5.5) {
+                                Image(systemName: mode == .light ? "sun.max" : (mode == .dark ? "moon" : "circle.lefthalf.filled"))
+                                    .font(.system(size: 11.5, weight: .medium))
+                                Text(mode.title(for: lang))
+                                    .font(.system(size: 12.5, weight: selected ? .semibold : .medium))
+                            }
+                            .foregroundStyle(selected ? t.primaryInk : t.secondaryInk)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 32)
+                            .modifier(ActiveGlassPillModifier(isActive: selected, id: "settingsModeSeg", namespace: modeNamespace))
+                        }
+                        .buttonStyle(.plain)
+                    }
                 }
             }
+            .padding(16)
+            .quranEditorialSurface(cornerRadius: 18)
+        }
+    }
+
+    private func themeMiniSwatch(_ appTheme: QuranAppTheme, isDark: Bool) -> some View {
+        let th = appTheme.previewTokens(isDark: isDark)
+        return ZStack {
+            th.canvas
+            if let scenic = appTheme.scenicKind,
+               let img = QuranScenicBackdropCache.previewThumb(for: scenic, isDark: isDark) {
+                Image(uiImage: img)
+                    .resizable()
+                    .scaledToFill()
+            }
             Circle()
-                .fill(appTheme == .system ? Color.gray.opacity(0.6) : th.accent)
+                .fill(th.accent)
                 .frame(width: 10, height: 10)
         }
         .frame(width: 40, height: 40)
@@ -118,34 +189,36 @@ struct SettingsView: View {
         )
     }
 
+    // MARK: Language (Unified Typography via QuranSettingsMenuRow)
+
     private var languageCard: some View {
-        let t = theme.tokens
         let lang = store.language
         return VStack(alignment: .leading, spacing: 8) {
             sectionTitle(L.secLanguage(lang))
 
-            HStack(spacing: 12) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(L.secLanguage(lang))
-                        .font(.system(size: 13.5, weight: .medium))
-                        .foregroundStyle(t.primaryInk)
-                    Text(L.languageSubtitle(lang))
-                        .font(.system(size: 11.5))
-                        .foregroundStyle(t.secondaryInk)
-                }
-                Spacer()
-                Picker("Language", selection: $store.language) {
-                    ForEach(AppLanguage.allCases) { option in
-                        Text(option.displayName).tag(option)
+            QuranSettingsMenuRow(
+                title: L.secLanguage(lang),
+                subtitle: L.languageSubtitle(lang),
+                valueText: store.language.displayName
+            ) {
+                ForEach(AppLanguage.allCases) { option in
+                    Button {
+                        QuranHaptics.selection()
+                        withAnimation(QuranLiquidSpring.morph) { store.language = option }
+                    } label: {
+                        HStack {
+                            Text(option.displayName)
+                            if store.language == option { Image(systemName: "checkmark") }
+                        }
                     }
                 }
-                .pickerStyle(.menu)
-                .tint(t.accent)
             }
             .padding(16)
             .quranEditorialSurface(cornerRadius: 18)
         }
     }
+
+    // MARK: Typography & Reading (Uniform 14pt labels + 13.5pt pill values!)
 
     private var typographyCard: some View {
         let t = theme.tokens
@@ -167,11 +240,11 @@ struct SettingsView: View {
                 VStack(spacing: 6) {
                     HStack {
                         Text(L.arabicSize(lang))
-                            .font(.system(size: 13.5, weight: .medium))
+                            .font(.system(size: 14, weight: .medium))
                             .foregroundStyle(t.primaryInk)
                         Spacer()
                         Text("\(Int(store.arabicFontSize))")
-                            .font(.system(size: 12.5, weight: .semibold).monospacedDigit())
+                            .font(.system(size: 13.5, weight: .semibold).monospacedDigit())
                             .foregroundStyle(t.accent)
                     }
                     Slider(value: $store.arabicFontSize, in: 22...46, step: 1).tint(t.accent)
@@ -180,11 +253,11 @@ struct SettingsView: View {
                 VStack(spacing: 6) {
                     HStack {
                         Text(L.translationSize(lang))
-                            .font(.system(size: 13.5, weight: .medium))
+                            .font(.system(size: 14, weight: .medium))
                             .foregroundStyle(t.primaryInk)
                         Spacer()
                         Text(String(format: "%.1f", store.translationFontSize))
-                            .font(.system(size: 12.5, weight: .semibold).monospacedDigit())
+                            .font(.system(size: 13.5, weight: .semibold).monospacedDigit())
                             .foregroundStyle(t.accent)
                     }
                     Slider(value: $store.translationFontSize, in: 12...20, step: 0.5).tint(t.accent)
@@ -192,34 +265,40 @@ struct SettingsView: View {
 
                 Divider().overlay(t.hairline)
 
-                HStack {
-                    Text(L.arabicFont(lang))
-                        .font(.system(size: 13.5, weight: .medium))
-                        .foregroundStyle(t.primaryInk)
-                    Spacer()
-                    Picker("Font", selection: $store.arabicFontChoice) {
-                        ForEach(ArabicFontChoice.allCases) { choice in
-                            Text(choice.title(for: lang)).tag(choice)
+                QuranSettingsMenuRow(
+                    title: L.arabicFont(lang),
+                    valueText: store.arabicFontChoice.title(for: lang)
+                ) {
+                    ForEach(ArabicFontChoice.allCases) { choice in
+                        Button {
+                            QuranHaptics.selection()
+                            store.arabicFontChoice = choice
+                        } label: {
+                            HStack {
+                                Text(choice.title(for: lang))
+                                if store.arabicFontChoice == choice { Image(systemName: "checkmark") }
+                            }
                         }
                     }
-                    .pickerStyle(.menu)
-                    .tint(t.accent)
                 }
 
                 Divider().overlay(t.hairline)
 
-                HStack {
-                    Text(L.readingMode(lang))
-                        .font(.system(size: 13.5, weight: .medium))
-                        .foregroundStyle(t.primaryInk)
-                    Spacer()
-                    Picker("Mode", selection: $store.readerDisplayMode) {
-                        ForEach(ReaderDisplayMode.allCases) { m in
-                            Text(m.title(for: lang)).tag(m)
+                QuranSettingsMenuRow(
+                    title: L.readingMode(lang),
+                    valueText: store.readerDisplayMode.title(for: lang)
+                ) {
+                    ForEach(ReaderDisplayMode.allCases) { m in
+                        Button {
+                            QuranHaptics.selection()
+                            store.readerDisplayMode = m
+                        } label: {
+                            HStack {
+                                Text(m.title(for: lang))
+                                if store.readerDisplayMode == m { Image(systemName: "checkmark") }
+                            }
                         }
                     }
-                    .pickerStyle(.menu)
-                    .tint(t.accent)
                 }
 
                 Divider().overlay(t.hairline)
@@ -243,6 +322,8 @@ struct SettingsView: View {
         }
     }
 
+    // MARK: Audio & Reciter
+
     private var audioCard: some View {
         let t = theme.tokens
         let lang = store.language
@@ -250,18 +331,21 @@ struct SettingsView: View {
             sectionTitle(L.secAudio(lang))
 
             VStack(spacing: 14) {
-                HStack {
-                    Text(L.defaultReciter(lang))
-                        .font(.system(size: 13.5, weight: .medium))
-                        .foregroundStyle(t.primaryInk)
-                    Spacer()
-                    Picker("Reciter", selection: $store.selectedReciter) {
-                        ForEach(QuranReciter.allCases) { q in
-                            Text(q.name).tag(q)
+                QuranSettingsMenuRow(
+                    title: L.defaultReciter(lang),
+                    valueText: store.selectedReciter.shortName
+                ) {
+                    ForEach(QuranReciter.allCases) { q in
+                        Button {
+                            QuranHaptics.selection()
+                            store.selectedReciter = q
+                        } label: {
+                            HStack {
+                                Text(q.name)
+                                if store.selectedReciter == q { Image(systemName: "checkmark") }
+                            }
                         }
                     }
-                    .pickerStyle(.menu)
-                    .tint(t.accent)
                 }
 
                 Divider().overlay(t.hairline)
@@ -277,18 +361,14 @@ struct SettingsView: View {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(L.audioCache(lang))
-                            .font(.system(size: 13.5, weight: .medium))
+                            .font(.system(size: 14, weight: .medium))
                             .foregroundStyle(t.primaryInk)
                         Text(audio.formattedCacheSize)
-                            .font(.system(size: 11.5).monospacedDigit())
+                            .font(.system(size: 12).monospacedDigit())
                             .foregroundStyle(t.secondaryInk)
                     }
                     Spacer()
-                    QuranMicroPill(
-                        title: L.clearLabel(lang),
-                        glyph: .trashBin,
-                        isDisabled: audio.cacheSizeBytes == 0
-                    ) {
+                    QuranMicroPill(title: L.clearLabel(lang), glyph: .trashBin, isDisabled: audio.cacheSizeBytes == 0) {
                         Task {
                             await audio.clearAudioCache()
                             store.showToast(L.toastCacheCleared(lang))
@@ -301,6 +381,8 @@ struct SettingsView: View {
         }
     }
 
+    // MARK: Reading Goal
+
     private var khatamGoalCard: some View {
         let t = theme.tokens
         let lang = store.language
@@ -311,10 +393,10 @@ struct SettingsView: View {
                 Stepper(value: $store.dailyPageGoal, in: 1...40) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(L.dailyGoal(lang))
-                            .font(.system(size: 13.5, weight: .medium))
+                            .font(.system(size: 14, weight: .medium))
                             .foregroundStyle(t.primaryInk)
                         Text(L.pagesPerDay(lang, store.dailyPageGoal))
-                            .font(.system(size: 11.5).monospacedDigit())
+                            .font(.system(size: 12).monospacedDigit())
                             .foregroundStyle(t.secondaryInk)
                     }
                 }
@@ -324,10 +406,10 @@ struct SettingsView: View {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(L.khatamProgress(lang))
-                            .font(.system(size: 13.5, weight: .medium))
+                            .font(.system(size: 14, weight: .medium))
                             .foregroundStyle(t.primaryInk)
                         Text("\(store.readPagesAllTime.count) / 604 \(L.pagesFull(lang)) · \(store.streakDays) \(L.daysUnit(lang))")
-                            .font(.system(size: 11.5).monospacedDigit())
+                            .font(.system(size: 12).monospacedDigit())
                             .foregroundStyle(t.secondaryInk)
                     }
                     Spacer()
@@ -341,15 +423,16 @@ struct SettingsView: View {
         }
     }
 
-    // Simple, minimal About with Ivan Affriandi credit & copyright (zero fluff)
+    // MARK: Simple About & Credits
+
     private var aboutCard: some View {
         let t = theme.tokens
         let lang = store.language
         return VStack(alignment: .leading, spacing: 8) {
             sectionTitle(L.secAbout(lang))
 
-            VStack(alignment: .leading, spacing: 11) {
-                infoRow(label: L.versionLabel(lang), value: "1.2.0")
+            VStack(alignment: .leading, spacing: 12) {
+                infoRow(label: L.versionLabel(lang), value: "1.3.0")
                 Divider().overlay(t.hairline)
                 infoRow(label: L.createdByLabel(lang), value: L.authorName)
                 Divider().overlay(t.hairline)
@@ -361,8 +444,8 @@ struct SettingsView: View {
                 } label: {
                     HStack {
                         Text(L.viewWelcome(lang))
-                            .font(.system(size: 13))
-                            .foregroundStyle(t.secondaryInk)
+                            .font(.system(size: 14, weight: .medium))
+                            .foregroundStyle(t.primaryInk)
                         Spacer()
                         QuranRoundedIcon(glyph: .chevronRight, size: 12)
                             .foregroundStyle(t.secondaryInk.opacity(0.7))
@@ -386,12 +469,12 @@ struct SettingsView: View {
         let t = theme.tokens
         return HStack {
             Text(label)
-                .font(.system(size: 13))
-                .foregroundStyle(t.secondaryInk)
+                .font(.system(size: 14, weight: .medium))
+                .foregroundStyle(t.primaryInk)
             Spacer()
             Text(value)
-                .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(t.primaryInk)
+                .font(.system(size: 13.5, weight: .regular))
+                .foregroundStyle(t.secondaryInk)
         }
     }
 

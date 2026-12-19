@@ -6,15 +6,15 @@ import CoreImage.CIFilterBuiltins
 // MARK: - Viscous Liquid Spring Physics ("Liquid Kenyal" Adapted from noonios)
 
 enum QuranLiquidSpring {
-    static let viscous = Animation.spring(response: 0.30, dampingFraction: 0.86, blendDuration: 0.04)
-    static let drawerPresent = Animation.spring(response: 0.31, dampingFraction: 0.87, blendDuration: 0.04)
-    static let drawerExit = Animation.spring(response: 0.25, dampingFraction: 0.93, blendDuration: 0.02)
-    static let sheetMorph = Animation.spring(response: 0.27, dampingFraction: 0.88, blendDuration: 0.04)
-    static let jellyPress = Animation.interpolatingSpring(mass: 0.50, stiffness: 450, damping: 20.5)
-    static let cardSquish = Animation.interpolatingSpring(mass: 0.56, stiffness: 420, damping: 22.5)
-    static let morph = Animation.spring(response: 0.24, dampingFraction: 0.86, blendDuration: 0.04)
-    static let islandMorph = Animation.spring(response: 0.29, dampingFraction: 0.85, blendDuration: 0.05)
-    static let dropletPop = Animation.spring(response: 0.28, dampingFraction: 0.76, blendDuration: 0.04)
+    static let viscous = Animation.spring(response: 0.34, dampingFraction: 0.78, blendDuration: 0.05)
+    static let drawerPresent = Animation.spring(response: 0.36, dampingFraction: 0.79, blendDuration: 0.05)
+    static let drawerExit = Animation.spring(response: 0.26, dampingFraction: 0.90, blendDuration: 0.02)
+    static let sheetMorph = Animation.spring(response: 0.30, dampingFraction: 0.80, blendDuration: 0.05)
+    static let jellyPress = Animation.interpolatingSpring(mass: 0.48, stiffness: 390, damping: 17.5)
+    static let cardSquish = Animation.interpolatingSpring(mass: 0.52, stiffness: 380, damping: 19.5)
+    static let morph = Animation.spring(response: 0.28, dampingFraction: 0.76, blendDuration: 0.05)
+    static let islandMorph = Animation.spring(response: 0.33, dampingFraction: 0.77, blendDuration: 0.05)
+    static let dropletPop = Animation.spring(response: 0.32, dampingFraction: 0.68, blendDuration: 0.04)
     static let breathe = Animation.easeInOut(duration: 1.8).repeatForever(autoreverses: true)
 }
 
@@ -41,13 +41,13 @@ struct QuranLiquidButtonStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         let pressed = configuration.isPressed
-        let delta = min(0.05, 0.032 * scaleIntensity)
+        let delta = min(0.055, 0.040 * scaleIntensity)
 
         configuration.label
             .contentShape(Rectangle())
             .scaleEffect(pressed ? (1.0 - delta) : 1.0)
-            .opacity(pressed ? 0.86 : 1.0)
-            .animation(QuranLiquidSpring.morph, value: pressed)
+            .opacity(pressed ? 0.88 : 1.0)
+            .animation(QuranLiquidSpring.jellyPress, value: pressed)
     }
 }
 
@@ -56,9 +56,9 @@ struct QuranElasticCardButtonStyle: ButtonStyle {
         let pressed = configuration.isPressed
         configuration.label
             .contentShape(Rectangle())
-            .scaleEffect(pressed ? 0.985 : 1.0)
+            .scaleEffect(pressed ? 0.976 : 1.0)
             .opacity(pressed ? 0.92 : 1.0)
-            .animation(QuranLiquidSpring.morph, value: pressed)
+            .animation(QuranLiquidSpring.cardSquish, value: pressed)
     }
 }
 
@@ -129,6 +129,8 @@ struct ActiveGlassPillModifier: ViewModifier {
 
 struct QuranLiquidCanvas: View {
     @Environment(\.quranTheme) private var theme
+    @Environment(\.quranAppearance) private var appearance
+    @Environment(\.colorScheme) private var systemScheme
     var ignoresSafeAreaEdges: Bool = true
 
     var body: some View {
@@ -139,14 +141,19 @@ struct QuranLiquidCanvas: View {
         }
     }
 
+    private var isDarkResolved: Bool {
+        (appearance.preferredColorScheme ?? systemScheme) == .dark
+    }
+
     private var canvasBody: some View {
         let t = theme.tokens
+        let isDark = isDarkResolved
         return ZStack {
             t.canvas
 
             if let scenic = theme.scenicKind {
                 GeometryReader { proxy in
-                    if let img = QuranScenicBackdropCache.canvasImage(for: scenic) {
+                    if let img = QuranScenicBackdropCache.canvasImage(for: scenic, isDark: isDark) {
                         Image(uiImage: img)
                             .resizable()
                             .scaledToFill()
@@ -157,7 +164,7 @@ struct QuranLiquidCanvas: View {
                 .allowsHitTesting(false)
 
                 LinearGradient(
-                    colors: QuranScenicBackdropCache.veilColors(for: scenic),
+                    colors: QuranScenicBackdropCache.veilColors(for: scenic, isDark: isDark),
                     startPoint: .top,
                     endPoint: .bottom
                 )
@@ -206,12 +213,13 @@ struct QuranLiquidCanvas: View {
 
 private struct QuranEditorialSurfaceModifier: ViewModifier {
     @Environment(\.quranTheme) private var theme
+    @Environment(\.quranAppearance) private var appearance
     @Environment(\.colorScheme) private var systemScheme
     let cornerRadius: CGFloat
 
     func body(content: Content) -> some View {
         let t = theme.tokens
-        let isDark = (theme.preferredColorScheme ?? systemScheme) == .dark
+        let isDark = (appearance.preferredColorScheme ?? systemScheme) == .dark
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
         content
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -400,12 +408,12 @@ struct QuranToggleRow: View {
         HStack(alignment: .center, spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
-                    .font(.system(size: 13.5, weight: .medium))
+                    .font(.system(size: 14, weight: .medium))
                     .foregroundStyle(t.primaryInk)
                     .fixedSize(horizontal: false, vertical: true)
                 if let subtitle, !subtitle.isEmpty {
                     Text(subtitle)
-                        .font(.system(size: 11.5, weight: .regular))
+                        .font(.system(size: 12, weight: .regular))
                         .foregroundStyle(t.secondaryInk)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -417,6 +425,51 @@ struct QuranToggleRow: View {
                 .tint(t.accent)
                 .padding(.trailing, 4)
                 .fixedSize()
+        }
+    }
+}
+
+struct QuranSettingsMenuRow<MenuContent: View>: View {
+    @Environment(\.quranTheme) private var theme
+    let title: String
+    var subtitle: String? = nil
+    let valueText: String
+    @ViewBuilder var menuContent: () -> MenuContent
+
+    var body: some View {
+        let t = theme.tokens
+        HStack(alignment: .center, spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundStyle(t.primaryInk)
+                    .fixedSize(horizontal: false, vertical: true)
+                if let subtitle, !subtitle.isEmpty {
+                    Text(subtitle)
+                        .font(.system(size: 12, weight: .regular))
+                        .foregroundStyle(t.secondaryInk)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            Menu {
+                menuContent()
+            } label: {
+                HStack(spacing: 5) {
+                    Text(valueText)
+                        .font(.system(size: 13.5, weight: .medium))
+                        .foregroundStyle(t.accent)
+                        .lineLimit(1)
+                    Image(systemName: "chevron.up.chevron.down")
+                        .font(.system(size: 10.5, weight: .semibold))
+                        .foregroundStyle(t.accent.opacity(0.85))
+                }
+                .padding(.horizontal, 11)
+                .padding(.vertical, 6)
+                .background(t.insetSurface.opacity(0.85), in: Capsule(style: .continuous))
+            }
+            .fixedSize(horizontal: true, vertical: false)
         }
     }
 }
@@ -810,12 +863,14 @@ extension QuranSheetHeader where Trailing == EmptyView {
 final class QuranDrawerDismissController: ObservableObject, @unchecked Sendable {
     @Published var isPresentedVisually: Bool = false
     @Published var activeTheme: QuranAppTheme
+    @Published var activeAppearance: AppearanceMode
     var requestClose: () -> Void = {}
     var onHeaderDragChanged: ((CGFloat) -> Void)?
     var onHeaderDragEnded: ((CGFloat, CGFloat) -> Void)?
 
-    init(activeTheme: QuranAppTheme = .system) {
+    init(activeTheme: QuranAppTheme = .minimal, activeAppearance: AppearanceMode = .system) {
         self.activeTheme = activeTheme
+        self.activeAppearance = activeAppearance
     }
 
     func animateIn() {
@@ -906,6 +961,7 @@ private struct QuranDrawerScrollSnapshot: Equatable, Sendable {
 private struct QuranObservedAutosizingSheetBody<Header: View, Content: View>: View {
     @ObservedObject var controller: QuranDrawerDismissController
     @Environment(\.quranTheme) private var theme
+    @Environment(\.quranAppearance) private var appearance
     @Environment(\.colorScheme) private var systemColorScheme
     @Environment(\.dismiss) private var fallbackDismiss
 
@@ -925,7 +981,7 @@ private struct QuranObservedAutosizingSheetBody<Header: View, Content: View>: Vi
     var body: some View {
         let isVisuallyOpen = controller.isPresentedVisually
         let t = theme.tokens
-        let isDarkPalette = (theme.preferredColorScheme ?? systemColorScheme) == .dark
+        let isDarkPalette = (appearance.preferredColorScheme ?? systemColorScheme) == .dark
         let screenBounds = QuranDeviceMetrics.screenBounds
         let outerGap = QuranDeviceMetrics.drawerOuterGap
         let cardRadius = QuranDeviceMetrics.drawerCornerRadius
@@ -1333,13 +1389,14 @@ private struct QuranHostedDrawerRoot<Content: View>: View {
         content
             .environment(\.quranDrawerController, controller)
             .environment(\.quranDismiss, closeAction)
-            .quranThemeRoot(controller.activeTheme)
+            .quranThemeRoot(controller.activeTheme, appearance: controller.activeAppearance)
     }
 }
 
 private struct QuranDrawerItemPresenter<Item: Identifiable, DrawerContent: View>: UIViewControllerRepresentable {
     @Binding var item: Item?
     let theme: QuranAppTheme
+    let appearance: AppearanceMode
     let content: (Item) -> DrawerContent
 
     func makeCoordinator() -> Coordinator { Coordinator() }
@@ -1358,10 +1415,10 @@ private struct QuranDrawerItemPresenter<Item: Identifiable, DrawerContent: View>
         }
 
         let resolvedStatusBar: UIStatusBarStyle = {
-            guard let scheme = theme.preferredColorScheme else { return .default }
+            guard let scheme = appearance.preferredColorScheme else { return .default }
             return scheme == .dark ? .lightContent : .darkContent
         }()
-        let targetInterfaceStyle = theme.uiInterfaceStyle
+        let targetInterfaceStyle = appearance.uiInterfaceStyle
 
         if let activeItem = item {
             if let existing = coordinator.presentedHost,
@@ -1374,6 +1431,9 @@ private struct QuranDrawerItemPresenter<Item: Identifiable, DrawerContent: View>
                 }
                 if ctrl.activeTheme != theme {
                     ctrl.activeTheme = theme
+                }
+                if ctrl.activeAppearance != appearance {
+                    ctrl.activeAppearance = appearance
                 }
                 let nextID = AnyHashable(activeItem.id)
                 if coordinator.presentedItemID != nextID {
@@ -1462,7 +1522,7 @@ private struct QuranDrawerItemPresenter<Item: Identifiable, DrawerContent: View>
             top = next
         }
 
-        let ctrl = QuranDrawerDismissController(activeTheme: theme)
+        let ctrl = QuranDrawerDismissController(activeTheme: theme, activeAppearance: appearance)
         let root = QuranHostedDrawerRoot(controller: ctrl, content: content(activeItem))
         let host = QuranDrawerHostingController(rootView: root)
         host.modalPresentationStyle = .overFullScreen
@@ -1498,13 +1558,14 @@ private struct QuranBoolDrawerItem: Identifiable {
 
 private struct QuranItemDrawerModifier<Item: Identifiable, DrawerContent: View>: ViewModifier {
     @Environment(\.quranTheme) private var theme
+    @Environment(\.quranAppearance) private var appearance
     @Binding var item: Item?
     @ViewBuilder let drawerContent: (Item) -> DrawerContent
 
     func body(content: Content) -> some View {
         content
             .background(
-                QuranDrawerItemPresenter(item: $item, theme: theme, content: drawerContent)
+                QuranDrawerItemPresenter(item: $item, theme: theme, appearance: appearance, content: drawerContent)
                     .frame(width: 0, height: 0)
             )
     }

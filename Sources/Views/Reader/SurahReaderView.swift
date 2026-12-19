@@ -4,6 +4,7 @@ struct SurahReaderView: View {
     @EnvironmentObject private var repository: QuranRepository
     @EnvironmentObject private var store: QuranStore
     @EnvironmentObject private var audio: QuranAudioPlayer
+    @EnvironmentObject private var tafsir: QuranTafsirService
     @Environment(\.quranTheme) private var theme
     @Environment(\.dismiss) private var dismiss
 
@@ -124,6 +125,7 @@ struct SurahReaderView: View {
             AyahActionSheet(target: item)
                 .environmentObject(store)
                 .environmentObject(audio)
+                .environmentObject(tafsir)
         }
     }
 
@@ -237,6 +239,8 @@ private struct AyahListReaderView: View {
     @EnvironmentObject private var store: QuranStore
     @EnvironmentObject private var audio: QuranAudioPlayer
     @Environment(\.quranTheme) private var theme
+    @Environment(\.quranAppearance) private var appearance
+    @Environment(\.colorScheme) private var systemScheme
 
     let surah: Surah
     let targetAyahNumber: Int?
@@ -245,6 +249,10 @@ private struct AyahListReaderView: View {
     let onOpenSurah: (Int) -> Void
 
     @State private var didAutoScroll: Bool = false
+
+    private var isDarkResolved: Bool {
+        (appearance.preferredColorScheme ?? systemScheme) == .dark
+    }
 
     private var isContinuousFlow: Bool {
         !store.showTranslation && !store.showTransliteration
@@ -275,13 +283,15 @@ private struct AyahListReaderView: View {
     }
 
     private var bookmarkedNumbersInSurah: Set<Int> {
-        Set(store.bookmarks.filter { $0.surahNumber == surah.number }.map(\.ayahNumber))
+        Set(store.bookmarks.filter { $0.surahNumber == surah.number && $0.isBookmarked }.map(\.ayahNumber))
     }
 
     var body: some View {
         let t = theme.tokens
         let lang = store.language
+        let isDark = isDarkResolved
         let activeAyahInSurah = (audio.currentSurahNumber == surah.number) ? audio.currentAyahNumber : nil
+        let highlightMap = store.highlightWashColors(in: surah.number, isDark: isDark)
 
         ScrollViewReader { proxy in
             ScrollView(showsIndicators: false) {
@@ -316,10 +326,11 @@ private struct AyahListReaderView: View {
                                         textColor: t.primaryInk,
                                         markerColor: t.softGold,
                                         bookmarkColor: t.accent,
-                                        activeHighlightColor: t.accent.opacity(0.16),
+                                        activeHighlightColor: t.accent.opacity(0.18),
                                         lineSpacing: store.arabicLineSpacing,
                                         activeAyahNumber: activeAyahInSurah,
                                         bookmarkedAyahNumbers: bookmarkedNumbersInSurah,
+                                        verseHighlightColors: highlightMap,
                                         onSelectAyah: onSelectAyah
                                     )
                                     .onAppear {
@@ -339,16 +350,15 @@ private struct AyahListReaderView: View {
                         LazyVStack(spacing: 0) {
                             ForEach(surah.ayahs) { ayah in
                                 let isAudioActive = (activeAyahInSurah == ayah.number)
-                                let isBookmarked = store.isBookmarked(surah: surah.number, ayah: ayah.number)
-                                let hasNote = !(store.bookmark(surah: surah.number, ayah: ayah.number)?.note.isEmpty ?? true)
+                                let entry = store.entry(surah: surah.number, ayah: ayah.number)
                                 let isLastRead = (store.lastRead?.surahNumber == surah.number && store.lastRead?.ayahNumber == ayah.number)
 
                                 AyahRowView(
                                     ayah: ayah,
                                     language: store.language,
                                     isAudioActive: isAudioActive,
-                                    isBookmarked: isBookmarked,
-                                    hasNote: hasNote,
+                                    isDark: isDark,
+                                    entry: entry,
                                     isLastRead: isLastRead
                                 )
                                 .id(ayah.number)
@@ -485,21 +495,32 @@ private struct AyahRowView: View {
     let ayah: Ayah
     let language: AppLanguage
     let isAudioActive: Bool
-    let isBookmarked: Bool
-    let hasNote: Bool
+    let isDark: Bool
+    let entry: QuranBookmark?
     let isLastRead: Bool
 
     var body: some View {
         let t = theme.tokens
+        let highlight = entry?.highlight ?? .none
+        let isBookmarked = entry?.isBookmarked == true
+        let hasNote = entry?.hasNote == true
+        let rowBG: Color = {
+            if isAudioActive { return t.accent.opacity(0.10) }
+            if highlight != .none { return highlight.washColor(isDark: isDark) }
+            return Color.clear
+        }()
 
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 8) {
                 Text("\(ayah.number)")
                     .font(.system(size: 11.5, weight: .semibold).monospacedDigit())
-                    .foregroundStyle(isAudioActive ? t.primaryButtonLabel : t.secondaryInk)
+                    .foregroundStyle(isAudioActive ? t.primaryButtonLabel : (highlight != .none ? highlight.swatchColor : t.secondaryInk))
                     .padding(.horizontal, 9)
                     .frame(height: 22)
-                    .background(isAudioActive ? t.accent : t.insetSurface, in: Capsule(style: .continuous))
+                    .background(
+                        isAudioActive ? t.accent : (highlight != .none ? highlight.swatchColor.opacity(0.16) : t.insetSurface),
+                        in: Capsule(style: .continuous)
+                    )
 
                 if ayah.isSajda {
                     Text(ayah.isObligatorySajda ? L.sajdahObligatory(language) : L.sajdah(language))
@@ -522,8 +543,8 @@ private struct AyahRowView: View {
                 Spacer()
 
                 if hasNote {
-                    QuranRoundedIcon(glyph: .notePen, size: 12.5, strokeWidth: 1.7)
-                        .foregroundStyle(t.softGold)
+                    QuranRoundedIcon(glyph: .notePen, size: 12.5, weight: .medium)
+                        .foregroundStyle(highlight != .none ? highlight.swatchColor : t.softGold)
                 }
                 if isBookmarked {
                     QuranRoundedIcon(glyph: .bookmarkFilled, size: 12.5)
@@ -535,7 +556,7 @@ private struct AyahRowView: View {
                 }
             }
 
-            // Physically RIGHT-aligned Arabic via QuranArabicText (RTL .leading == right edge!)
+            // Physically RIGHT-aligned Arabic via QuranArabicText (RTL .leading == right edge)
             QuranArabicText(
                 text: ayah.arabic + " " + ayah.ornateMarker,
                 font: store.arabicFontChoice.swiftUIFont(size: store.arabicFontSize),
@@ -560,11 +581,35 @@ private struct AyahRowView: View {
                     .lineSpacing(5)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
+
+            if let noteText = entry?.note, hasNote {
+                HStack(alignment: .top, spacing: 7) {
+                    RoundedRectangle(cornerRadius: 2)
+                        .fill(highlight != .none ? highlight.swatchColor : t.softGold)
+                        .frame(width: 2.5)
+                    Text(noteText)
+                        .font(.system(size: 12))
+                        .foregroundStyle(t.primaryInk.opacity(0.84))
+                        .lineLimit(2)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .padding(.vertical, 6)
+                .padding(.horizontal, 10)
+                .background((highlight != .none ? highlight.swatchColor : t.softGold).opacity(0.10), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            }
         }
         .padding(.horizontal, 20)
         .padding(.vertical, 20)
-        .background(isAudioActive ? t.accent.opacity(0.09) : Color.clear)
+        .background(rowBG)
+        .overlay(alignment: .leading) {
+            if highlight != .none {
+                Rectangle()
+                    .fill(highlight.swatchColor)
+                    .frame(width: 3)
+            }
+        }
         .animation(QuranLiquidSpring.viscous, value: isAudioActive)
+        .animation(QuranLiquidSpring.morph, value: highlight)
     }
 }
 
@@ -600,6 +645,8 @@ private struct MushafSinglePageView: View {
     @EnvironmentObject private var store: QuranStore
     @EnvironmentObject private var audio: QuranAudioPlayer
     @Environment(\.quranTheme) private var theme
+    @Environment(\.quranAppearance) private var appearance
+    @Environment(\.colorScheme) private var systemScheme
 
     let pageData: MushafPageData
     let onTapCanvas: () -> Void
@@ -607,6 +654,7 @@ private struct MushafSinglePageView: View {
 
     var body: some View {
         let t = theme.tokens
+        let isDark = (appearance.preferredColorScheme ?? systemScheme) == .dark
         ScrollView(showsIndicators: false) {
             VStack(spacing: 14) {
                 HStack {
@@ -625,7 +673,8 @@ private struct MushafSinglePageView: View {
 
                 VStack(spacing: 18) {
                     ForEach(pageData.segments) { segment in
-                        let segBookmarks = Set(store.bookmarks.filter { $0.surahNumber == segment.surahNumber }.map(\.ayahNumber))
+                        let segBookmarks = Set(store.bookmarks.filter { $0.surahNumber == segment.surahNumber && $0.isBookmarked }.map(\.ayahNumber))
+                        let segHighlights = store.highlightWashColors(in: segment.surahNumber, isDark: isDark)
                         let activeInSeg = (audio.currentSurahNumber == segment.surahNumber) ? audio.currentAyahNumber : nil
                         let pageArabSize = max(22, store.arabicFontSize - 3)
 
@@ -662,10 +711,11 @@ private struct MushafSinglePageView: View {
                                 textColor: t.primaryInk,
                                 markerColor: t.softGold,
                                 bookmarkColor: t.accent,
-                                activeHighlightColor: t.accent.opacity(0.16),
+                                activeHighlightColor: t.accent.opacity(0.18),
                                 lineSpacing: store.arabicLineSpacing,
                                 activeAyahNumber: activeInSeg,
                                 bookmarkedAyahNumbers: segBookmarks,
+                                verseHighlightColors: segHighlights,
                                 onSelectAyah: { tapped in
                                     if let sObj = repository.surah(segment.surahNumber) {
                                         onSelectAyah(sObj, tapped)

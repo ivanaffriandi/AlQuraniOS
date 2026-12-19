@@ -4,12 +4,15 @@ struct BookmarksView: View {
     @EnvironmentObject private var repository: QuranRepository
     @EnvironmentObject private var store: QuranStore
     @EnvironmentObject private var audio: QuranAudioPlayer
+    @EnvironmentObject private var tafsir: QuranTafsirService
     @Environment(\.quranTheme) private var theme
+    @Environment(\.quranAppearance) private var appearance
+    @Environment(\.colorScheme) private var systemScheme
     @Namespace private var filterNamespace
 
     private enum BookmarkFilter: String, CaseIterable, Identifiable {
         case all
-        case bookmarks
+        case highlights
         case notes
         case recent
 
@@ -18,7 +21,7 @@ struct BookmarksView: View {
         func title(for lang: AppLanguage) -> String {
             switch self {
             case .all: return L.filterAll(lang)
-            case .bookmarks: return L.filterBookmarks(lang)
+            case .highlights: return L.filterHighlights(lang)
             case .notes: return L.filterNotes(lang)
             case .recent: return L.filterRecent(lang)
             }
@@ -28,11 +31,20 @@ struct BookmarksView: View {
     @State private var filter: BookmarkFilter = .all
     @State private var editTarget: AyahActionTarget? = nil
 
-    private var filteredBookmarks: [QuranBookmark] {
+    private var isDarkResolved: Bool {
+        (appearance.preferredColorScheme ?? systemScheme) == .dark
+    }
+
+    private var filteredEntries: [QuranBookmark] {
         switch filter {
-        case .all, .bookmarks: return store.bookmarks
-        case .notes: return store.bookmarks.filter { !$0.note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
-        case .recent: return []
+        case .all:
+            return store.bookmarks.filter(\.hasAnyContent)
+        case .highlights:
+            return store.bookmarks.filter(\.hasHighlight)
+        case .notes:
+            return store.bookmarks.filter(\.hasNote)
+        case .recent:
+            return []
         }
     }
 
@@ -95,6 +107,7 @@ struct BookmarksView: View {
             AyahActionSheet(target: item)
                 .environmentObject(store)
                 .environmentObject(audio)
+                .environmentObject(tafsir)
         }
     }
 
@@ -142,17 +155,33 @@ struct BookmarksView: View {
     private var bookmarksSection: some View {
         let t = theme.tokens
         let lang = store.language
+        let heading: String = {
+            switch filter {
+            case .highlights: return L.highlightedVerses(lang)
+            case .notes: return L.reflectionNotes(lang)
+            default: return L.savedVerses(lang)
+            }
+        }()
+
         return VStack(alignment: .leading, spacing: 10) {
-            Text(filter == .notes ? L.reflectionNotes(lang) : L.savedVerses(lang))
+            Text(heading)
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(t.secondaryInk)
                 .padding(.leading, 2)
 
-            if filteredBookmarks.isEmpty {
+            if filteredEntries.isEmpty {
+                let emptyGlyph: QuranGlyph = filter == .notes ? .notePen : (filter == .highlights ? .sparklesStar : .bookmarkRibbon)
+                let emptyTitle: String = {
+                    switch filter {
+                    case .notes: return L.emptyNotes(lang)
+                    case .highlights: return L.emptyHighlights(lang)
+                    default: return L.emptyMarks(lang)
+                    }
+                }()
                 VStack(spacing: 10) {
-                    QuranRoundedIcon(glyph: filter == .notes ? .notePen : .bookmarkRibbon, size: 24, strokeWidth: 1.55)
+                    QuranRoundedIcon(glyph: emptyGlyph, size: 24, weight: .regular)
                         .foregroundStyle(t.secondaryInk.opacity(0.6))
-                    Text(filter == .notes ? L.emptyNotes(lang) : L.emptyMarks(lang))
+                    Text(emptyTitle)
                         .font(.system(size: 14, weight: .medium))
                         .foregroundStyle(t.primaryInk)
                     Text(L.emptyBookmarksHint(lang))
@@ -166,7 +195,7 @@ struct BookmarksView: View {
                 .quranEditorialSurface(cornerRadius: 18)
             } else {
                 LazyVStack(spacing: 10) {
-                    ForEach(filteredBookmarks) { bm in
+                    ForEach(filteredEntries) { bm in
                         if let s = repository.surah(bm.surahNumber),
                            let a = repository.ayah(surah: bm.surahNumber, ayah: bm.ayahNumber) {
                             BookmarkRowCard(
@@ -174,13 +203,14 @@ struct BookmarksView: View {
                                 ayah: a,
                                 bookmark: bm,
                                 language: lang,
+                                isDark: isDarkResolved,
                                 onOpen: {
                                     QuranHaptics.light()
                                     store.openSurah(s.number, ayah: a.number, page: a.page)
                                 },
-                                onEdit: {
+                                onEditNote: {
                                     QuranHaptics.selection()
-                                    editTarget = AyahActionTarget(surah: s, ayah: a)
+                                    editTarget = AyahActionTarget(surah: s, ayah: a, initialTab: .note)
                                 },
                                 onDelete: {
                                     withAnimation(QuranLiquidSpring.viscous) {
@@ -204,17 +234,24 @@ private struct BookmarkRowCard: View {
     let ayah: Ayah
     let bookmark: QuranBookmark
     let language: AppLanguage
+    let isDark: Bool
     let onOpen: () -> Void
-    let onEdit: () -> Void
+    let onEditNote: () -> Void
     let onDelete: () -> Void
 
     var body: some View {
         let t = theme.tokens
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
-                HStack(spacing: 8) {
-                    QuranRoundedIcon(glyph: .bookmarkFilled, size: 12)
-                        .foregroundStyle(t.accent)
+                HStack(spacing: 7) {
+                    if bookmark.hasHighlight {
+                        Circle()
+                            .fill(bookmark.highlight.swatchColor)
+                            .frame(width: 9, height: 9)
+                    } else {
+                        QuranRoundedIcon(glyph: .bookmarkFilled, size: 12)
+                            .foregroundStyle(t.accent)
+                    }
                     Text("\(surah.name) · \(surah.number):\(ayah.number)")
                         .font(.system(size: 12.5, weight: .semibold).monospacedDigit())
                         .foregroundStyle(t.primaryInk)
@@ -226,21 +263,21 @@ private struct BookmarkRowCard: View {
                 .contentShape(Rectangle())
                 .onTapGesture(perform: onOpen)
 
-                Button(action: onEdit) {
-                    QuranRoundedIcon(glyph: .notePen, size: 13, strokeWidth: 1.75)
+                Button(action: onEditNote) {
+                    QuranRoundedIcon(glyph: .notePen, size: 13, weight: .medium)
                         .foregroundStyle(t.secondaryInk)
                         .frame(width: 30, height: 30)
                         .background(t.insetSurface, in: Circle())
                 }
-                .quranLiquidPress(intensity: 1.15)
+                .quranLiquidPress(intensity: 1.05)
 
                 Button(action: onDelete) {
-                    QuranRoundedIcon(glyph: .trashBin, size: 13, strokeWidth: 1.75)
+                    QuranRoundedIcon(glyph: .trashBin, size: 13, weight: .medium)
                         .foregroundStyle(t.secondaryInk)
                         .frame(width: 30, height: 30)
                         .background(t.insetSurface, in: Circle())
                 }
-                .quranLiquidPress(intensity: 1.15)
+                .quranLiquidPress(intensity: 1.05)
             }
 
             VStack(alignment: .leading, spacing: 10) {
@@ -258,26 +295,51 @@ private struct BookmarkRowCard: View {
                     .lineLimit(2)
                     .frame(maxWidth: .infinity, alignment: .leading)
 
-                if !bookmark.note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                if !bookmark.tags.isEmpty {
+                    HStack(spacing: 6) {
+                        ForEach(bookmark.tags, id: \.self) { raw in
+                            if let tag = ReflectionTag(rawValue: raw) {
+                                Text(tag.title(for: language))
+                                    .font(.system(size: 10.5, weight: .medium))
+                                    .foregroundStyle(bookmark.hasHighlight ? bookmark.highlight.swatchColor : t.accent)
+                                    .padding(.horizontal, 8.5)
+                                    .padding(.vertical, 3)
+                                    .background((bookmark.hasHighlight ? bookmark.highlight.swatchColor : t.accent).opacity(0.13), in: Capsule())
+                            }
+                        }
+                    }
+                }
+
+                if bookmark.hasNote {
                     HStack(alignment: .top, spacing: 7) {
                         Rectangle()
-                            .fill(t.softGold)
+                            .fill(bookmark.hasHighlight ? bookmark.highlight.swatchColor : t.softGold)
                             .frame(width: 2.5)
                             .clipShape(Capsule())
                         Text(bookmark.note)
-                            .font(.system(size: 12))
-                            .foregroundStyle(t.primaryInk.opacity(0.88))
+                            .font(.system(size: 12.5))
+                            .foregroundStyle(t.primaryInk.opacity(0.90))
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    .padding(.vertical, 6)
+                    .padding(.vertical, 7)
                     .padding(.horizontal, 10)
-                    .background(t.softGold.opacity(0.09), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .background((bookmark.hasHighlight ? bookmark.highlight.swatchColor : t.softGold).opacity(0.10), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                 }
             }
             .contentShape(Rectangle())
             .onTapGesture(perform: onOpen)
         }
         .padding(15)
+        .background(bookmark.hasHighlight ? bookmark.highlight.washColor(isDark: isDark).opacity(0.55) : Color.clear)
         .quranEditorialSurface(cornerRadius: 18)
+        .overlay(alignment: .leading) {
+            if bookmark.hasHighlight {
+                RoundedRectangle(cornerRadius: 2)
+                    .fill(bookmark.highlight.swatchColor)
+                    .frame(width: 3.5)
+                    .padding(.vertical, 14)
+                    .padding(.leading, 1)
+            }
+        }
     }
 }

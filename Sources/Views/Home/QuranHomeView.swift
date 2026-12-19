@@ -65,11 +65,24 @@ struct QuranHomeView: View {
     }
 
     private var headerBar: some View {
+        let t = theme.tokens
         let lang = store.language
-        return HStack(alignment: .center) {
-            QuranHeaderBrandMark()
+        return HStack(alignment: .center, spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(store.greetingLine())
+                    .font(.system(size: 20, weight: .semibold))
+                    .tracking(-0.35)
+                    .foregroundStyle(t.primaryInk)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.82)
 
-            Spacer()
+                Text(store.hijriDateString())
+                    .font(.system(size: 12, weight: .regular))
+                    .foregroundStyle(t.secondaryInk)
+                    .lineLimit(1)
+            }
+
+            Spacer(minLength: 6)
 
             QuranHeaderPillGroup {
                 QuranHeaderGroupButton(glyph: .compassJump, accessibilityTitle: L.sheetJump(lang)) {
@@ -80,11 +93,6 @@ struct QuranHomeView: View {
                 QuranHeaderGroupButton(glyph: .typeAa, accessibilityTitle: L.sheetDisplay(lang)) {
                     QuranHaptics.selection()
                     showQuickSettings = true
-                }
-
-                QuranHeaderGroupButton(glyph: .searchLens, accessibilityTitle: L.searchTitle(lang)) {
-                    QuranHaptics.selection()
-                    store.selectedTab = .search
                 }
             }
         }

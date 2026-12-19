@@ -5,6 +5,7 @@ struct AlQuranApp: App {
     @StateObject private var repository = QuranRepository()
     @StateObject private var store = QuranStore()
     @StateObject private var audio = QuranAudioPlayer()
+    @StateObject private var tafsir = QuranTafsirService()
 
     var body: some Scene {
         WindowGroup {
@@ -12,6 +13,7 @@ struct AlQuranApp: App {
                 .environmentObject(repository)
                 .environmentObject(store)
                 .environmentObject(audio)
+                .environmentObject(tafsir)
                 .task {
                     await repository.loadIfNeeded()
                     audio.attach(
@@ -28,6 +30,7 @@ private struct AlQuranRootView: View {
     @EnvironmentObject private var repository: QuranRepository
     @EnvironmentObject private var store: QuranStore
     @EnvironmentObject private var audio: QuranAudioPlayer
+    @EnvironmentObject private var tafsir: QuranTafsirService
 
     private var isInsideReader: Bool {
         store.selectedTab == .read && !store.navigationPath.isEmpty
@@ -58,9 +61,9 @@ private struct AlQuranRootView: View {
                     .transition(.opacity.combined(with: .scale(scale: 0.985)))
             }
         }
-        .quranThemeRoot(store.selectedTheme)
+        .quranThemeRoot(store.selectedTheme, appearance: store.appearanceMode)
         .onAppear {
-            QuranAppTheme.applyWindowInterfaceStyle(store.selectedTheme)
+            AppearanceMode.applyWindowInterfaceStyle(store.appearanceMode)
         }
         .onChange(of: store.selectedTab) { _, _ in
             QuranHaptics.selection()
@@ -84,7 +87,6 @@ private struct AlQuranRootView: View {
                         .transition(QuranTransition.glassFloatBottom)
                 }
 
-                // Fallback floating mini-player only when OS < iOS 26.1 (where tabViewBottomAccessory isn't active)
                 if shouldShowLegacyMiniPlayer {
                     MiniAudioPlayerBar()
                         .padding(.horizontal, 16)
@@ -120,9 +122,7 @@ private struct AlQuranRootView: View {
             return false
         }
         #if compiler(>=6.2)
-        if #available(iOS 26.1, *) {
-            return false
-        }
+        if #available(iOS 26.1, *) { return false }
         return true
         #else
         return true
@@ -131,28 +131,45 @@ private struct AlQuranRootView: View {
 
     @ViewBuilder
     private func mainTabShell(lang: AppLanguage, accent: Color) -> some View {
+        // Restored original custom @3x rounded tab bar icons
         let baseTabView = TabView(selection: $store.selectedTab) {
             QuranHomeView()
                 .tabItem {
-                    Label(L.tabRead(lang), systemImage: "book")
+                    Label {
+                        Text(L.tabRead(lang))
+                    } icon: {
+                        Image(uiImage: QuranRoundedTabIcon.image(for: .mushafBook))
+                    }
                 }
                 .tag(QuranTab.read)
 
             QuranSearchView()
                 .tabItem {
-                    Label(L.tabSearch(lang), systemImage: "magnifyingglass")
+                    Label {
+                        Text(L.tabSearch(lang))
+                    } icon: {
+                        Image(uiImage: QuranRoundedTabIcon.image(for: .searchLens))
+                    }
                 }
                 .tag(QuranTab.search)
 
             BookmarksView()
                 .tabItem {
-                    Label(L.tabSaved(lang), systemImage: "bookmark")
+                    Label {
+                        Text(L.tabSaved(lang))
+                    } icon: {
+                        Image(uiImage: QuranRoundedTabIcon.image(for: .bookmarkRibbon))
+                    }
                 }
                 .tag(QuranTab.bookmarks)
 
             SettingsView()
                 .tabItem {
-                    Label(L.tabSettings(lang), systemImage: "slider.horizontal.3")
+                    Label {
+                        Text(L.tabSettings(lang))
+                    } icon: {
+                        Image(uiImage: QuranRoundedTabIcon.image(for: .settingsSliders))
+                    }
                 }
                 .tag(QuranTab.settings)
         }
@@ -161,8 +178,6 @@ private struct AlQuranRootView: View {
 
         #if compiler(>=6.2)
         if #available(iOS 26.1, *) {
-            // Native iOS 26 / 27 bottom accessory: automatically morphs inline SIDE-BY-SIDE
-            // next to the minimized floating tab bar when scrolling down!
             baseTabView
                 .tabViewBottomAccessory(isEnabled: audio.hasActiveTrack && !isInsideReader) {
                     AdaptiveTabAudioAccessory()

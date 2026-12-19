@@ -298,6 +298,7 @@ struct QuranContinuousArabicFlow: View {
     let lineSpacing: CGFloat
     let activeAyahNumber: Int?
     let bookmarkedAyahNumbers: Set<Int>
+    var verseHighlightColors: [Int: Color] = [:]
     let onSelectAyah: (Ayah) -> Void
 
     private var attributedContent: AttributedString {
@@ -305,14 +306,15 @@ struct QuranContinuousArabicFlow: View {
         for (idx, ayah) in ayahs.enumerated() {
             let isAudioActive = (activeAyahNumber == ayah.number)
             let isBookmarked = bookmarkedAyahNumbers.contains(ayah.number)
+            let bgColor: Color? = isAudioActive ? activeHighlightColor : verseHighlightColors[ayah.number]
             let linkURL = URL(string: "alquran://ayah/\(surahNumber)/\(ayah.number)")
 
             var verseRun = AttributedString(ayah.arabic)
             verseRun.font = font
             verseRun.foregroundColor = textColor
             verseRun.underlineStyle = nil
-            if isAudioActive {
-                verseRun.backgroundColor = activeHighlightColor
+            if let bgColor {
+                verseRun.backgroundColor = bgColor
             }
             if let linkURL {
                 verseRun.link = linkURL
@@ -323,8 +325,8 @@ struct QuranContinuousArabicFlow: View {
             markerRun.font = markerFont
             markerRun.foregroundColor = isBookmarked ? bookmarkColor : markerColor
             markerRun.underlineStyle = nil
-            if isAudioActive {
-                markerRun.backgroundColor = activeHighlightColor
+            if let bgColor {
+                markerRun.backgroundColor = bgColor
             }
             if let linkURL {
                 markerRun.link = linkURL
@@ -364,5 +366,82 @@ struct QuranContinuousArabicFlow: View {
                 }
                 return .discarded
             })
+    }
+}
+
+// MARK: - Restored Original Custom @3x Rounded Tab Bar Icons
+
+@MainActor
+enum QuranRoundedTabIcon {
+    static func image(for tab: QuranGlyph) -> UIImage {
+        let size = CGSize(width: 24, height: 24)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 3.0
+        format.opaque = false
+
+        let renderer = UIGraphicsImageRenderer(size: size, format: format)
+        let img = renderer.image { _ in
+            UIColor.black.setStroke()
+
+            switch tab {
+            case .mushafBook:
+                let p = UIBezierPath()
+                p.move(to: CGPoint(x: 12, y: 6.4))
+                p.addQuadCurve(to: CGPoint(x: 4.0, y: 5.2), controlPoint: CGPoint(x: 8.2, y: 4.2))
+                p.addLine(to: CGPoint(x: 4.0, y: 17.6))
+                p.addQuadCurve(to: CGPoint(x: 12, y: 18.8), controlPoint: CGPoint(x: 8.2, y: 16.6))
+                p.move(to: CGPoint(x: 12, y: 6.4))
+                p.addQuadCurve(to: CGPoint(x: 20.0, y: 5.2), controlPoint: CGPoint(x: 15.8, y: 4.2))
+                p.addLine(to: CGPoint(x: 20.0, y: 17.6))
+                p.addQuadCurve(to: CGPoint(x: 12, y: 18.8), controlPoint: CGPoint(x: 15.8, y: 16.6))
+                p.move(to: CGPoint(x: 12, y: 6.4))
+                p.addLine(to: CGPoint(x: 12, y: 18.8))
+                p.lineWidth = 1.75
+                p.lineCapStyle = .round
+                p.lineJoinStyle = .round
+                p.stroke()
+
+            case .searchLens:
+                let circle = UIBezierPath(ovalIn: CGRect(x: 4.4, y: 4.4, width: 11.4, height: 11.4))
+                circle.lineWidth = 1.75
+                circle.stroke()
+                let handle = UIBezierPath()
+                handle.move(to: CGPoint(x: 14.3, y: 14.3))
+                handle.addLine(to: CGPoint(x: 19.6, y: 19.6))
+                handle.lineWidth = 1.85
+                handle.lineCapStyle = .round
+                handle.stroke()
+
+            case .bookmarkRibbon:
+                let p = UIBezierPath()
+                p.move(to: CGPoint(x: 7.0, y: 4.2))
+                p.addLine(to: CGPoint(x: 17.0, y: 4.2))
+                p.addQuadCurve(to: CGPoint(x: 18.4, y: 5.6), controlPoint: CGPoint(x: 18.4, y: 4.2))
+                p.addLine(to: CGPoint(x: 18.4, y: 19.8))
+                p.addLine(to: CGPoint(x: 12.0, y: 15.2))
+                p.addLine(to: CGPoint(x: 5.6, y: 19.8))
+                p.addLine(to: CGPoint(x: 5.6, y: 5.6))
+                p.addQuadCurve(to: CGPoint(x: 7.0, y: 4.2), controlPoint: CGPoint(x: 5.6, y: 4.2))
+                p.close()
+                p.lineWidth = 1.75
+                p.lineJoinStyle = .round
+                p.stroke()
+
+            default:
+                let tl = UIBezierPath(roundedRect: CGRect(x: 4.1, y: 4.1, width: 6.6, height: 6.6), cornerRadius: 2.3)
+                tl.lineWidth = 1.75
+                tl.stroke()
+                let tr = UIBezierPath(ovalIn: CGRect(x: 13.3, y: 4.1, width: 6.6, height: 6.6))
+                tr.lineWidth = 1.75
+                tr.stroke()
+                let bl = UIBezierPath(roundedRect: CGRect(x: 4.1, y: 13.3, width: 6.6, height: 6.6), cornerRadius: 2.3)
+                bl.lineWidth = 1.75
+                bl.stroke()
+                let br = UIBezierPath(roundedRect: CGRect(x: 13.3, y: 13.3, width: 6.6, height: 6.6), cornerRadius: 2.3)
+                br.lineWidth = 1.75
+                br.stroke()
+            }
+        }
+        return img.withRenderingMode(.alwaysTemplate)
     }
 }

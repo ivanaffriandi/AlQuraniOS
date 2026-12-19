@@ -1,6 +1,6 @@
 import Foundation
 
-// MARK: - Localized UI Strings (Default: English, Proper Title / Sentence Case)
+// MARK: - Localized UI Strings (Default: English, Clean Title / Sentence Case)
 
 enum L {
     static func t(_ lang: AppLanguage, _ en: String, _ id: String) -> String {
@@ -17,11 +17,26 @@ enum L {
     static func startSubtitle(_ l: AppLanguage) -> String {
         t(l, "Read calmly. Reflect deeply.", "Baca dengan tenang. Tadabbur lebih dalam.")
     }
-    static func startButton(_ l: AppLanguage) -> String {
-        t(l, "Start Reading", "Mulai Membaca")
+    static func firstNamePlaceholder(_ l: AppLanguage) -> String { t(l, "First name", "Nama depan") }
+    static func lastNamePlaceholder(_ l: AppLanguage) -> String { t(l, "Last name", "Nama belakang") }
+    static func nameRequiredHint(_ l: AppLanguage) -> String {
+        t(l, "Enter your first and last name to begin.", "Isi nama depan dan belakang untuk mulai.")
     }
-    static func chooseAtmosphere(_ l: AppLanguage) -> String {
-        t(l, "Choose Atmosphere", "Pilih Suasana")
+    static func startButton(_ l: AppLanguage) -> String { t(l, "Start Reading", "Mulai Membaca") }
+    static func chooseAtmosphere(_ l: AppLanguage) -> String { t(l, "Atmosphere", "Suasana") }
+
+    // Home Greetings
+    static func greeting(_ l: AppLanguage, firstName: String, date: Date = Date()) -> String {
+        let hour = Calendar.current.component(.hour, from: date)
+        let prefix: String
+        switch hour {
+        case 5..<12: prefix = t(l, "Good Morning", "Selamat Pagi")
+        case 12..<17: prefix = t(l, "Good Afternoon", "Selamat Siang")
+        case 17..<21: prefix = t(l, "Good Evening", "Selamat Sore")
+        default: prefix = t(l, "Good Night", "Selamat Malam")
+        }
+        let clean = firstName.trimmingCharacters(in: .whitespacesAndNewlines)
+        return clean.isEmpty ? prefix : "\(prefix), \(clean)"
     }
 
     // Home
@@ -32,7 +47,7 @@ enum L {
     static func today(_ l: AppLanguage) -> String { t(l, "Today", "Hari Ini") }
     static func streak(_ l: AppLanguage) -> String { t(l, "Streak", "Beruntun") }
     static func khatam(_ l: AppLanguage) -> String { t(l, "Khatam", "Khatam") }
-    static func bookmarks(_ l: AppLanguage) -> String { t(l, "Bookmarks", "Penanda") }
+    static func bookmarks(_ l: AppLanguage) -> String { t(l, "Saved", "Simpan") }
     static func pagesUnit(_ l: AppLanguage) -> String { t(l, "pg", "hal") }
     static func pagesFull(_ l: AppLanguage) -> String { t(l, "pages", "halaman") }
     static func daysUnit(_ l: AppLanguage) -> String { t(l, "d", "hr") }
@@ -72,24 +87,47 @@ enum L {
         t(l, "Try another keyword, Arabic phrase, or reference like 2:255.", "Coba kata kunci lain, teks Arab, atau format seperti 2:255.")
     }
 
-    // Bookmarks
+    // Bookmarks, Highlights & Notes
     static func savedTitle(_ l: AppLanguage) -> String { t(l, "Saved", "Simpan") }
     static func filterAll(_ l: AppLanguage) -> String { t(l, "All", "Semua") }
-    static func filterBookmarks(_ l: AppLanguage) -> String { t(l, "Marks", "Penanda") }
+    static func filterHighlights(_ l: AppLanguage) -> String { t(l, "Highlights", "Sorotan") }
     static func filterNotes(_ l: AppLanguage) -> String { t(l, "Notes", "Catatan") }
     static func filterRecent(_ l: AppLanguage) -> String { t(l, "Recent", "Riwayat") }
     static func recentHistory(_ l: AppLanguage) -> String { t(l, "Reading History", "Riwayat Bacaan") }
     static func savedVerses(_ l: AppLanguage) -> String { t(l, "Saved Verses", "Ayat Tersimpan") }
+    static func highlightedVerses(_ l: AppLanguage) -> String { t(l, "Highlighted Verses", "Ayat Disorot") }
     static func reflectionNotes(_ l: AppLanguage) -> String { t(l, "Reflection Notes", "Catatan Tadabbur") }
     static func emptyNotes(_ l: AppLanguage) -> String { t(l, "No notes yet", "Belum ada catatan") }
-    static func emptyMarks(_ l: AppLanguage) -> String { t(l, "No bookmarks yet", "Belum ada penanda") }
+    static func emptyHighlights(_ l: AppLanguage) -> String { t(l, "No highlights yet", "Belum ada sorotan") }
+    static func emptyMarks(_ l: AppLanguage) -> String { t(l, "Nothing saved yet", "Belum ada yang disimpan") }
     static func emptyBookmarksHint(_ l: AppLanguage) -> String {
-        t(l, "Tap any verse while reading (or double-tap) to bookmark or add a personal note.", "Ketuk ayat saat membaca (atau ketuk dua kali) untuk menandai atau menambah catatan.")
+        t(l, "Tap any verse while reading to bookmark, highlight, read tafsir, or write a note.", "Ketuk ayat saat membaca untuk menandai, menyorot, membaca tafsir, atau menulis catatan.")
+    }
+    static func highlightLabel(_ l: AppLanguage) -> String { t(l, "Highlight Color", "Warna Sorotan") }
+    static func tagsLabel(_ l: AppLanguage) -> String { t(l, "Tags", "Tag") }
+    static func notePlaceholder(_ l: AppLanguage) -> String {
+        t(l, "Write your reflection, takeaway, or personal prayer…", "Tulis refleksi, pelajaran, atau doa pribadi…")
     }
 
-    // Settings & About (Minimal, Zero Fluff)
+    // Tafsir
+    static func tabActions(_ l: AppLanguage) -> String { t(l, "Actions", "Aksi") }
+    static func tabNote(_ l: AppLanguage) -> String { t(l, "Note", "Catatan") }
+    static func tabTafsir(_ l: AppLanguage) -> String { t(l, "Tafsir", "Tafsir") }
+    static func tafsirLoading(_ l: AppLanguage) -> String { t(l, "Loading tafsir…", "Memuat tafsir…") }
+    static func tafsirError(_ l: AppLanguage) -> String {
+        t(l, "Couldn't load tafsir. Check your internet connection.", "Gagal memuat tafsir. Periksa koneksi internet.")
+    }
+    static func retryLabel(_ l: AppLanguage) -> String { t(l, "Try Again", "Coba Lagi") }
+    static func readTafsir(_ l: AppLanguage) -> String { t(l, "Read Tafsir", "Baca Tafsir") }
+    static func readTafsirSub(_ l: AppLanguage) -> String {
+        t(l, "Ibn Kathir explanation for this verse", "Penjelasan Kemenag RI untuk ayat ini")
+    }
+
+    // Settings & Profile
     static func settingsTitle(_ l: AppLanguage) -> String { t(l, "Settings", "Pengaturan") }
+    static func secProfile(_ l: AppLanguage) -> String { t(l, "Profile", "Profil") }
     static func secAppearance(_ l: AppLanguage) -> String { t(l, "Appearance & Theme", "Tampilan & Tema") }
+    static func appearanceModeLabel(_ l: AppLanguage) -> String { t(l, "Mode", "Mode") }
     static func secLanguage(_ l: AppLanguage) -> String { t(l, "Language", "Bahasa") }
     static func languageSubtitle(_ l: AppLanguage) -> String {
         t(l, "Interface and verse translation", "Antarmuka dan terjemahan ayat")
@@ -139,13 +177,13 @@ enum L {
     // Sheets
     static func sheetThemes(_ l: AppLanguage) -> String { t(l, "Reading Themes", "Tema Bacaan") }
     static func sheetEditions(_ l: AppLanguage, _ count: Int) -> String {
-        t(l, "\(count) curated", "\(count) tema")
+        t(l, "\(count) themes · Light & Dark", "\(count) tema · Terang & Gelap")
     }
-    static func secAdaptive(_ l: AppLanguage) -> String { t(l, "Essential", "Esensial") }
+    static func secEssential(_ l: AppLanguage) -> String { t(l, "Essential", "Esensial") }
     static func secAtmospheric(_ l: AppLanguage) -> String { t(l, "Atmospheric", "Atmosferik") }
     static func sheetDisplay(_ l: AppLanguage) -> String { t(l, "Display & Type", "Tampilan Bacaan") }
     static func themeRowSub(_ l: AppLanguage, _ count: Int) -> String {
-        t(l, "Explore \(count) distinct reading themes", "Pilih dari \(count) tema berbeda")
+        t(l, "\(count) themes, each with Light & Dark", "\(count) tema dengan mode Terang & Gelap")
     }
     static func sheetJump(_ l: AppLanguage) -> String { t(l, "Quick Jump", "Lompat Cepat") }
     static func openNow(_ l: AppLanguage) -> String { t(l, "Go Now", "Buka Sekarang") }
@@ -158,8 +196,6 @@ enum L {
     static func bookmarked(_ l: AppLanguage) -> String { t(l, "Saved", "Ditandai") }
     static func bookmark(_ l: AppLanguage) -> String { t(l, "Bookmark", "Tandai") }
     static func markLastRead(_ l: AppLanguage) -> String { t(l, "Set as Last Read", "Simpan Terakhir Dibaca") }
-    static func addNote(_ l: AppLanguage) -> String { t(l, "Add Reflection Note", "Tulis Catatan Tadabbur") }
-    static func editNote(_ l: AppLanguage) -> String { t(l, "Edit Reflection Note", "Ubah Catatan Tadabbur") }
     static func saveNote(_ l: AppLanguage) -> String { t(l, "Save Note", "Simpan Catatan") }
     static func copyBoth(_ l: AppLanguage) -> String { t(l, "Copy Arabic & Translation", "Salin Arab & Terjemahan") }
     static func copyArabic(_ l: AppLanguage) -> String { t(l, "Copy Arabic Only", "Salin Teks Arab Saja") }
@@ -167,17 +203,18 @@ enum L {
     static func shareCardSub(_ l: AppLanguage) -> String {
         t(l, "Styled image matching your theme", "Gambar rapi sesuai tema aktif")
     }
-    static func copyBothSub(_ l: AppLanguage) -> String {
-        t(l, "Clean formatted text", "Format rapi siap tempel")
-    }
-    static func copyArabicSub(_ l: AppLanguage) -> String {
-        t(l, "Uthmani script", "Rasm Uthmani")
-    }
+    static func copyBothSub(_ l: AppLanguage) -> String { t(l, "Clean formatted text", "Format rapi siap tempel") }
+    static func copyArabicSub(_ l: AppLanguage) -> String { t(l, "Uthmani script", "Rasm Uthmani") }
 
     // Toasts
     static func toastSavedLast(_ l: AppLanguage) -> String { t(l, "Last read updated", "Terakhir dibaca disimpan") }
     static func toastMarked(_ l: AppLanguage) -> String { t(l, "Verse bookmarked", "Ayat ditandai") }
     static func toastUnmarked(_ l: AppLanguage) -> String { t(l, "Bookmark removed", "Penanda dihapus") }
+    static func toastHighlighted(_ l: AppLanguage, _ color: VerseHighlightColor) -> String {
+        color == .none
+            ? t(l, "Highlight removed", "Sorotan dihapus")
+            : t(l, "Highlighted in \(color.title(for: l))", "Disorot warna \(color.title(for: l))")
+    }
     static func toastNoteSaved(_ l: AppLanguage) -> String { t(l, "Note saved", "Catatan tersimpan") }
     static func toastCopied(_ l: AppLanguage) -> String { t(l, "Verse copied", "Ayat disalin") }
     static func toastArabicCopied(_ l: AppLanguage) -> String { t(l, "Arabic copied", "Teks Arab disalin") }
@@ -187,4 +224,3 @@ enum L {
         t(l, "Check your connection to play audio.", "Periksa koneksi internet untuk memutar audio.")
     }
 }
-

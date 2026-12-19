@@ -213,19 +213,141 @@ struct QuranReadingPosition: Codable, Identifiable, Equatable, Sendable {
     var id: String { "\(surahNumber):\(ayahNumber)" }
 }
 
+// MARK: - Editorial Verse Highlight Colors & Reflection Tags
+
+enum VerseHighlightColor: String, CaseIterable, Identifiable, Codable, Sendable {
+    case none
+    case sage
+    case amber
+    case sky
+    case rose
+    case lavender
+
+    var id: String { rawValue }
+
+    var swatchColor: Color {
+        switch self {
+        case .none: return Color.clear
+        case .sage: return Color(red: 0.34, green: 0.66, blue: 0.48)
+        case .amber: return Color(red: 0.87, green: 0.64, blue: 0.24)
+        case .sky: return Color(red: 0.35, green: 0.59, blue: 0.84)
+        case .rose: return Color(red: 0.82, green: 0.45, blue: 0.56)
+        case .lavender: return Color(red: 0.58, green: 0.49, blue: 0.84)
+        }
+    }
+
+    func washColor(isDark: Bool) -> Color {
+        swatchColor.opacity(isDark ? 0.22 : 0.16)
+    }
+
+    func title(for language: AppLanguage) -> String {
+        switch (self, language) {
+        case (.none, .english): return "None"
+        case (.none, .indonesian): return "Tanpa"
+        case (.sage, .english): return "Sage"
+        case (.sage, .indonesian): return "Hijau"
+        case (.amber, .english): return "Amber"
+        case (.amber, .indonesian): return "Emas"
+        case (.sky, .english): return "Sky"
+        case (.sky, .indonesian): return "Biru"
+        case (.rose, .english): return "Rose"
+        case (.rose, .indonesian): return "Mawar"
+        case (.lavender, .english): return "Lavender"
+        case (.lavender, .indonesian): return "Ungu"
+        }
+    }
+}
+
+enum ReflectionTag: String, CaseIterable, Identifiable, Sendable {
+    case gratitude
+    case patience
+    case prayer
+    case guidance
+    case mercy
+    case family
+
+    var id: String { rawValue }
+
+    func title(for language: AppLanguage) -> String {
+        switch (self, language) {
+        case (.gratitude, .english): return "Gratitude"
+        case (.gratitude, .indonesian): return "Syukur"
+        case (.patience, .english): return "Patience"
+        case (.patience, .indonesian): return "Sabar"
+        case (.prayer, .english): return "Prayer"
+        case (.prayer, .indonesian): return "Doa"
+        case (.guidance, .english): return "Guidance"
+        case (.guidance, .indonesian): return "Petunjuk"
+        case (.mercy, .english): return "Mercy"
+        case (.mercy, .indonesian): return "Rahmat"
+        case (.family, .english): return "Family"
+        case (.family, .indonesian): return "Keluarga"
+        }
+    }
+}
+
 struct QuranBookmark: Codable, Identifiable, Equatable, Sendable {
     let id: String
     let surahNumber: Int
     let ayahNumber: Int
     let createdAt: Date
+    var updatedAt: Date
     var note: String
+    var highlight: VerseHighlightColor
+    var tags: [String]
+    var isBookmarked: Bool
 
-    init(surahNumber: Int, ayahNumber: Int, note: String = "", createdAt: Date = Date()) {
+    init(
+        surahNumber: Int,
+        ayahNumber: Int,
+        note: String = "",
+        highlight: VerseHighlightColor = .none,
+        tags: [String] = [],
+        isBookmarked: Bool = true,
+        createdAt: Date = Date(),
+        updatedAt: Date = Date()
+    ) {
         self.id = "\(surahNumber):\(ayahNumber)"
         self.surahNumber = surahNumber
         self.ayahNumber = ayahNumber
         self.createdAt = createdAt
+        self.updatedAt = updatedAt
         self.note = note
+        self.highlight = highlight
+        self.tags = tags
+        self.isBookmarked = isBookmarked
+    }
+
+    var hasNote: Bool {
+        !note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    var hasHighlight: Bool {
+        highlight != .none
+    }
+
+    var hasAnyContent: Bool {
+        isBookmarked || hasNote || hasHighlight || !tags.isEmpty
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case id, surahNumber, ayahNumber, createdAt, updatedAt, note, highlight, tags, isBookmarked
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let s = try c.decode(Int.self, forKey: .surahNumber)
+        let a = try c.decode(Int.self, forKey: .ayahNumber)
+        self.id = (try? c.decode(String.self, forKey: .id)) ?? "\(s):\(a)"
+        self.surahNumber = s
+        self.ayahNumber = a
+        let created = (try? c.decode(Date.self, forKey: .createdAt)) ?? Date()
+        self.createdAt = created
+        self.updatedAt = (try? c.decode(Date.self, forKey: .updatedAt)) ?? created
+        self.note = (try? c.decode(String.self, forKey: .note)) ?? ""
+        self.highlight = (try? c.decode(VerseHighlightColor.self, forKey: .highlight)) ?? .none
+        self.tags = (try? c.decode([String].self, forKey: .tags)) ?? []
+        self.isBookmarked = (try? c.decode(Bool.self, forKey: .isBookmarked)) ?? true
     }
 }
 
@@ -251,9 +373,21 @@ struct ReaderRoute: Identifiable, Hashable, Sendable {
 }
 
 struct AyahActionTarget: Identifiable, Equatable, Sendable {
+    enum InitialTab: String, Equatable, Sendable {
+        case actions
+        case note
+        case tafsir
+    }
     let surah: Surah
     let ayah: Ayah
-    var id: String { "\(surah.number):\(ayah.number)" }
+    let initialTab: InitialTab
+    var id: String { "\(surah.number):\(ayah.number):\(initialTab.rawValue)" }
+
+    init(surah: Surah, ayah: Ayah, initialTab: InitialTab = .actions) {
+        self.surah = surah
+        self.ayah = ayah
+        self.initialTab = initialTab
+    }
 }
 
 // MARK: - Preferences & Enums

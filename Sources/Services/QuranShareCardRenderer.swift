@@ -9,6 +9,7 @@ enum QuranShareCardRenderer {
         surah: Surah,
         ayah: Ayah,
         theme: QuranAppTheme,
+        isDark: Bool,
         fontChoice: ArabicFontChoice,
         language: AppLanguage
     ) -> UIImage? {
@@ -16,6 +17,7 @@ enum QuranShareCardRenderer {
             surah: surah,
             ayah: ayah,
             theme: theme,
+            isDark: isDark,
             fontChoice: fontChoice,
             language: language
         )
@@ -29,11 +31,12 @@ private struct ShareVerseCardView: View {
     let surah: Surah
     let ayah: Ayah
     let theme: QuranAppTheme
+    let isDark: Bool
     let fontChoice: ArabicFontChoice
     let language: AppLanguage
 
     var body: some View {
-        let t = theme.tokens
+        let t = theme.previewTokens(isDark: isDark)
         let arabFontSize: CGFloat = ayah.arabic.count > 260 ? 22 : (ayah.arabic.count > 120 ? 26 : 31)
 
         ZStack {

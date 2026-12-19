@@ -1,16 +1,28 @@
 import SwiftUI
 import Foundation
 
-// MARK: - App State, Preferences, Language (Default: English), Start Page & Bookmarks
+// MARK: - App State, Profile, Dual-Mode Themes, Highlights, Notes & Bookmarks
 
 @MainActor
 final class QuranStore: ObservableObject {
     @Published var selectedTab: QuranTab = .read
     @Published var navigationPath: [ReaderRoute] = []
 
-    // Start Page Onboarding
+    // Start Page & User Profile
     @Published var hasCompletedOnboarding: Bool {
         didSet { UserDefaults.standard.set(hasCompletedOnboarding, forKey: Keys.onboarding) }
+    }
+    @Published var userFirstName: String {
+        didSet { UserDefaults.standard.set(userFirstName, forKey: Keys.firstName) }
+    }
+    @Published var userLastName: String {
+        didSet { UserDefaults.standard.set(userLastName, forKey: Keys.lastName) }
+    }
+
+    var fullName: String {
+        [userFirstName.trimmingCharacters(in: .whitespaces), userLastName.trimmingCharacters(in: .whitespaces)]
+            .filter { !$0.isEmpty }
+            .joined(separator: " ")
     }
 
     // Language (Default: English)
@@ -18,13 +30,18 @@ final class QuranStore: ObservableObject {
         didSet { UserDefaults.standard.set(language.rawValue, forKey: Keys.language) }
     }
 
-    // Reading & Appearance Preferences
+    // Theme + Separate Appearance Mode (System / Light / Dark)
     @Published var selectedTheme: QuranAppTheme {
+        didSet { UserDefaults.standard.set(selectedTheme.rawValue, forKey: QuranAppTheme.storageKey) }
+    }
+    @Published var appearanceMode: AppearanceMode {
         didSet {
-            UserDefaults.standard.set(selectedTheme.rawValue, forKey: QuranAppTheme.storageKey)
-            QuranAppTheme.applyWindowInterfaceStyle(selectedTheme)
+            UserDefaults.standard.set(appearanceMode.rawValue, forKey: AppearanceMode.storageKey)
+            AppearanceMode.applyWindowInterfaceStyle(appearanceMode)
         }
     }
+
+    // Typography & Reading Preferences
     @Published var arabicFontChoice: ArabicFontChoice {
         didSet { UserDefaults.standard.set(arabicFontChoice.rawValue, forKey: Keys.arabicFont) }
     }
@@ -56,7 +73,7 @@ final class QuranStore: ObservableObject {
         didSet { UserDefaults.standard.set(dailyPageGoal, forKey: Keys.dailyGoal) }
     }
 
-    // Saved Progress & Bookmarks
+    // Saved Progress, Bookmarks, Highlights & Notes
     @Published var lastRead: QuranReadingPosition? {
         didSet { persistCodable(lastRead, key: Keys.lastRead) }
     }
@@ -89,6 +106,8 @@ final class QuranStore: ObservableObject {
 
     private enum Keys {
         static let onboarding = "alquran.hasCompletedOnboarding"
+        static let firstName = "alquran.userFirstName"
+        static let lastName = "alquran.userLastName"
         static let language = "alquran.language"
         static let arabicFont = "alquran.arabicFont"
         static let arabicSize = "alquran.arabicSize"
@@ -112,9 +131,17 @@ final class QuranStore: ObservableObject {
 
     init() {
         let ud = UserDefaults.standard
-        self.hasCompletedOnboarding = ud.bool(forKey: Keys.onboarding)
+        let savedFirst = ud.string(forKey: Keys.firstName) ?? ""
+        let savedLast = ud.string(forKey: Keys.lastName) ?? ""
+        self.userFirstName = savedFirst
+        self.userLastName = savedLast
+        // Ensure returning users without a saved name get prompted on the Start Page once.
+        let done = ud.bool(forKey: Keys.onboarding)
+        self.hasCompletedOnboarding = done && !savedFirst.trimmingCharacters(in: .whitespaces).isEmpty
+
         self.language = AppLanguage(rawValue: ud.string(forKey: Keys.language) ?? "") ?? .english
         self.selectedTheme = QuranAppTheme.persisted
+        self.appearanceMode = AppearanceMode.persisted
         self.arabicFontChoice = ArabicFontChoice(rawValue: ud.string(forKey: Keys.arabicFont) ?? "") ?? .amiriQuran
         let savedArabSize = ud.double(forKey: Keys.arabicSize)
         self.arabicFontSize = savedArabSize >= 20 ? savedArabSize : 31
@@ -147,6 +174,21 @@ final class QuranStore: ObservableObject {
         self.streakDays = ud.integer(forKey: Keys.streakDays)
     }
 
+    // MARK: - Greeting & Hijri Date
+
+    func greetingLine(date: Date = Date()) -> String {
+        L.greeting(language, firstName: userFirstName, date: date)
+    }
+
+    func hijriDateString(date: Date = Date()) -> String {
+        let cal = Calendar(identifier: .islamicUmmAlQura)
+        let f = DateFormatter()
+        f.calendar = cal
+        f.locale = Locale(identifier: language == .english ? "en_US" : "id_ID")
+        f.dateFormat = "d MMMM yyyy 'AH'"
+        return f.string(from: date)
+    }
+
     // MARK: - Navigation Helpers
 
     func openSurah(_ surahNumber: Int, ayah: Int? = nil, page: Int? = nil, mode: ReaderDisplayMode? = nil) {
@@ -175,26 +217,16 @@ final class QuranStore: ObservableObject {
     // MARK: - Progress & Streak
 
     func markRead(surahNumber: Int, ayahNumber: Int, page: Int, juz: Int, silent: Bool = true) {
-        let pos = QuranReadingPosition(
-            surahNumber: surahNumber,
-            ayahNumber: ayahNumber,
-            page: page,
-            juz: juz,
-            updatedAt: Date()
-        )
+        let pos = QuranReadingPosition(surahNumber: surahNumber, ayahNumber: ayahNumber, page: page, juz: juz, updatedAt: Date())
         lastRead = pos
 
         var updatedRecent = recentPositions.filter { $0.surahNumber != surahNumber }
         updatedRecent.insert(pos, at: 0)
-        if updatedRecent.count > 8 {
-            updatedRecent = Array(updatedRecent.prefix(8))
-        }
+        if updatedRecent.count > 8 { updatedRecent = Array(updatedRecent.prefix(8)) }
         recentPositions = updatedRecent
 
         let today = Self.todayKey()
-        if UserDefaults.standard.string(forKey: Keys.readPagesTodayDate) != today {
-            readPagesToday = []
-        }
+        if UserDefaults.standard.string(forKey: Keys.readPagesTodayDate) != today { readPagesToday = [] }
         readPagesToday.insert(page)
         readPagesAllTime.insert(page)
         updateStreak(today: today)
@@ -205,9 +237,7 @@ final class QuranStore: ObservableObject {
         }
     }
 
-    var khatamProgressFraction: Double {
-        min(1.0, Double(readPagesAllTime.count) / 604.0)
-    }
+    var khatamProgressFraction: Double { min(1.0, Double(readPagesAllTime.count) / 604.0) }
 
     var khatamPercentText: String {
         let pct = khatamProgressFraction * 100.0
@@ -237,38 +267,95 @@ final class QuranStore: ObservableObject {
         ud.set(today, forKey: Keys.lastStreakDate)
     }
 
-    // MARK: - Bookmarks & Notes
+    // MARK: - Bookmarks, Highlights, Tags & Notes
 
-    func isBookmarked(surah: Int, ayah: Int) -> Bool {
-        let id = "\(surah):\(ayah)"
-        return bookmarks.contains { $0.id == id }
-    }
-
-    func bookmark(surah: Int, ayah: Int) -> QuranBookmark? {
+    func entry(surah: Int, ayah: Int) -> QuranBookmark? {
         let id = "\(surah):\(ayah)"
         return bookmarks.first { $0.id == id }
+    }
+
+    func bookmark(surah: Int, ayah: Int) -> QuranBookmark? { entry(surah: surah, ayah: ayah) }
+
+    func isBookmarked(surah: Int, ayah: Int) -> Bool {
+        entry(surah: surah, ayah: ayah)?.isBookmarked == true
+    }
+
+    func highlightColor(surah: Int, ayah: Int) -> VerseHighlightColor {
+        entry(surah: surah, ayah: ayah)?.highlight ?? .none
+    }
+
+    func highlightWashColors(in surahNumber: Int, isDark: Bool) -> [Int: Color] {
+        var map: [Int: Color] = [:]
+        for item in bookmarks where item.surahNumber == surahNumber && item.hasHighlight {
+            map[item.ayahNumber] = item.highlight.washColor(isDark: isDark)
+        }
+        return map
     }
 
     func toggleBookmark(surah: Int, ayah: Int) {
         let id = "\(surah):\(ayah)"
         if let idx = bookmarks.firstIndex(where: { $0.id == id }) {
-            bookmarks.remove(at: idx)
-            QuranHaptics.light()
-            showToast(L.toastUnmarked(language))
+            let currentlyMarked = bookmarks[idx].isBookmarked
+            bookmarks[idx].isBookmarked = !currentlyMarked
+            bookmarks[idx].updatedAt = Date()
+            if !bookmarks[idx].hasAnyContent {
+                bookmarks.remove(at: idx)
+            }
+            if currentlyMarked {
+                QuranHaptics.light()
+                showToast(L.toastUnmarked(language))
+            } else {
+                QuranHaptics.success()
+                showToast(L.toastMarked(language))
+            }
         } else {
-            bookmarks.insert(QuranBookmark(surahNumber: surah, ayahNumber: ayah), at: 0)
+            bookmarks.insert(QuranBookmark(surahNumber: surah, ayahNumber: ayah, isBookmarked: true), at: 0)
             QuranHaptics.success()
             showToast(L.toastMarked(language))
         }
     }
 
-    func saveBookmarkNote(surah: Int, ayah: Int, note: String) {
+    func setHighlight(surah: Int, ayah: Int, color: VerseHighlightColor) {
+        let id = "\(surah):\(ayah)"
+        if let idx = bookmarks.firstIndex(where: { $0.id == id }) {
+            bookmarks[idx].highlight = color
+            bookmarks[idx].updatedAt = Date()
+            if !bookmarks[idx].hasAnyContent {
+                bookmarks.remove(at: idx)
+            }
+        } else if color != .none {
+            bookmarks.insert(
+                QuranBookmark(surahNumber: surah, ayahNumber: ayah, highlight: color, isBookmarked: false),
+                at: 0
+            )
+        }
+        QuranHaptics.selection()
+        showToast(L.toastHighlighted(language, color))
+    }
+
+    func saveBookmarkNote(surah: Int, ayah: Int, note: String, highlight: VerseHighlightColor? = nil, tags: [String]? = nil) {
         let id = "\(surah):\(ayah)"
         let clean = note.trimmingCharacters(in: .whitespacesAndNewlines)
         if let idx = bookmarks.firstIndex(where: { $0.id == id }) {
             bookmarks[idx].note = clean
-        } else {
-            bookmarks.insert(QuranBookmark(surahNumber: surah, ayahNumber: ayah, note: clean), at: 0)
+            if let highlight { bookmarks[idx].highlight = highlight }
+            if let tags { bookmarks[idx].tags = tags }
+            bookmarks[idx].updatedAt = Date()
+            if !bookmarks[idx].hasAnyContent {
+                bookmarks.remove(at: idx)
+            }
+        } else if !clean.isEmpty || (highlight != nil && highlight != .none) || !(tags?.isEmpty ?? true) {
+            bookmarks.insert(
+                QuranBookmark(
+                    surahNumber: surah,
+                    ayahNumber: ayah,
+                    note: clean,
+                    highlight: highlight ?? .none,
+                    tags: tags ?? [],
+                    isBookmarked: !clean.isEmpty
+                ),
+                at: 0
+            )
         }
         QuranHaptics.success()
         showToast(L.toastNoteSaved(language))
@@ -283,15 +370,11 @@ final class QuranStore: ObservableObject {
 
     func showToast(_ message: String) {
         toastTask?.cancel()
-        withAnimation(QuranLiquidSpring.dropletPop) {
-            toastMessage = message
-        }
+        withAnimation(QuranLiquidSpring.dropletPop) { toastMessage = message }
         toastTask = Task {
             try? await Task.sleep(nanoseconds: 2_100_000_000)
             if !Task.isCancelled {
-                withAnimation(QuranLiquidSpring.dropletPop) {
-                    toastMessage = nil
-                }
+                withAnimation(QuranLiquidSpring.dropletPop) { toastMessage = nil }
             }
         }
     }
@@ -312,14 +395,11 @@ final class QuranStore: ObservableObject {
     }
 
     private static func todayKey() -> String {
-        let f = DateFormatter()
-        f.dateFormat = "yyyy-MM-dd"
-        return f.string(from: Date())
+        let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"; return f.string(from: Date())
     }
 
     private static func yesterdayKey() -> String {
-        let f = DateFormatter()
-        f.dateFormat = "yyyy-MM-dd"
+        let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"
         let y = Calendar.current.date(byAdding: .day, value: -1, to: Date()) ?? Date()
         return f.string(from: y)
     }
