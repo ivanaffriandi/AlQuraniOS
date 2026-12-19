@@ -100,8 +100,27 @@ final class QuranStore: ObservableObject {
     @Published var showQuickJumpSheet: Bool = false
     @Published var showPrayerSheet: Bool = false
     @Published var showTajwidGuideSheet: Bool = false
+    @Published var savedFeedbackText: String? = nil
+    @Published var pendingQuoteDraft: QuotedVerse? = nil
+    @Published var showNewNoteEditor: Bool = false
+
+    // Prayer Notification Preferences (noonios-style soft chimes, zero adhan!)
+    @Published var prayerNotificationsEnabled: Bool {
+        didSet { UserDefaults.standard.set(prayerNotificationsEnabled, forKey: Keys.prayerNotifEnabled) }
+    }
+    @Published var prayerAlertSound: PrayerAlertSound {
+        didSet { UserDefaults.standard.set(prayerAlertSound.rawValue, forKey: Keys.prayerAlertSound) }
+    }
+
+    // Personal Notes & Journaling (with embedded quoted verses)
+    @Published var journalNotes: [QuranJournalNote] {
+        didSet { persistCodable(journalNotes, key: Keys.journalNotes) }
+    }
 
     private var toastTask: Task<Void, Never>? = nil
+    private var savedFeedbackTask: Task<Void, Never>? = nil
+    private static let hijriFormatterCacheLock = NSLock()
+    private static var hijriFormatters: [AppLanguage: DateFormatter] = [:]
 
     private enum Keys {
         static let onboarding = "alquran.hasCompletedOnboarding"
@@ -127,13 +146,19 @@ final class QuranStore: ObservableObject {
         static let readPagesTodayDate = "alquran.readPagesTodayDate"
         static let streakDays = "alquran.streakDays"
         static let lastStreakDate = "alquran.lastStreakDate"
+        static let journalNotes = "alquran.journalNotes"
+        static let prayerNotifEnabled = "alquran.prayerNotifEnabled"
+        static let prayerAlertSound = "alquran.prayerAlertSound"
     }
 
     init() {
         let ud = UserDefaults.standard
         self.hasCompletedOnboarding = ud.bool(forKey: Keys.onboarding)
         self.prayerCityPresetID = ud.string(forKey: Keys.prayerCity) ?? PrayerCityPreset.autoID
+        self.prayerNotificationsEnabled = ud.object(forKey: Keys.prayerNotifEnabled) as? Bool ?? false
+        self.prayerAlertSound = PrayerAlertSound(rawValue: ud.string(forKey: Keys.prayerAlertSound) ?? "") ?? .glassDew
         self.recentSearchQueries = Self.loadCodable([String].self, key: Keys.recentSearches) ?? []
+        self.journalNotes = Self.loadCodable([QuranJournalNote].self, key: Keys.journalNotes) ?? []
 
         self.language = AppLanguage(rawValue: ud.string(forKey: Keys.language) ?? "") ?? .english
         self.selectedTheme = QuranAppTheme.persisted
@@ -191,12 +216,20 @@ final class QuranStore: ObservableObject {
     }
 
     func hijriDateString(date: Date = Date()) -> String {
-        let cal = Calendar(identifier: .islamicUmmAlQura)
-        let f = DateFormatter()
-        f.calendar = cal
-        f.locale = Locale(identifier: language == .english ? "en_US" : "id_ID")
-        f.dateFormat = "d MMMM yyyy 'AH'"
-        return f.string(from: date)
+        Self.hijriFormatterCacheLock.lock()
+        let formatter: DateFormatter
+        if let cached = Self.hijriFormatters[language] {
+            formatter = cached
+        } else {
+            let f = DateFormatter()
+            f.calendar = Calendar(identifier: .islamicUmmAlQura)
+            f.locale = Locale(identifier: language == .english ? "en_US" : "id_ID")
+            f.dateFormat = "d MMMM yyyy 'AH'"
+            Self.hijriFormatters[language] = f
+            formatter = f
+        }
+        Self.hijriFormatterCacheLock.unlock()
+        return formatter.string(from: date)
     }
 
     // MARK: - Navigation Helpers
@@ -368,12 +401,77 @@ final class QuranStore: ObservableObject {
             )
         }
         QuranHaptics.success()
-        showToast(L.toastNoteSaved(language))
+        showSavedFeedback(L.toastNoteSaved(language))
     }
 
     func removeBookmark(id: String) {
         bookmarks.removeAll { $0.id == id }
         QuranHaptics.light()
+    }
+
+    // MARK: - Journal Notes & Verse Quoting
+
+    func saveJournalNote(_ note: QuranJournalNote) {
+        var updated = note
+        updated.title = note.title.trimmingCharacters(in: .whitespacesAndNewlines)
+        updated.body = note.body.trimmingCharacters(in: .whitespacesAndNewlines)
+        updated.updatedAt = Date()
+        guard updated.isMeaningful else { return }
+
+        if let idx = journalNotes.firstIndex(where: { $0.id == updated.id }) {
+            journalNotes[idx] = updated
+        } else {
+            journalNotes.insert(updated, at: 0)
+        }
+        QuranHaptics.success()
+        showSavedFeedback(L.noteSavedAnim(language))
+    }
+
+    func deleteJournalNote(id: UUID) {
+        journalNotes.removeAll { $0.id == id }
+        QuranHaptics.light()
+    }
+
+    func togglePinJournalNote(id: UUID) {
+        guard let idx = journalNotes.firstIndex(where: { $0.id == id }) else { return }
+        journalNotes[idx].isPinned.toggle()
+        journalNotes[idx].updatedAt = Date()
+        QuranHaptics.selection()
+    }
+
+    func startNoteWithQuote(surah: Surah, ayah: Ayah) {
+        pendingQuoteDraft = QuotedVerse(surah: surah, ayah: ayah)
+        selectedTab = .bookmarks
+        navigationPath.removeAll()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.14) {
+            self.showNewNoteEditor = true
+        }
+    }
+
+    func syncPrayerNotifications() {
+        let enabled = prayerNotificationsEnabled
+        let preset = prayerCityPresetID
+        let sound = prayerAlertSound
+        let lang = language
+        Task {
+            await QuranPrayerNotifier.shared.syncSchedule(
+                enabled: enabled,
+                presetID: preset,
+                sound: sound,
+                language: lang
+            )
+        }
+    }
+
+    func showSavedFeedback(_ message: String) {
+        savedFeedbackTask?.cancel()
+        withAnimation(QuranLiquidSpring.dropletPop) { savedFeedbackText = message }
+        savedFeedbackTask = Task {
+            try? await Task.sleep(nanoseconds: 1_650_000_000)
+            if !Task.isCancelled {
+                withAnimation(QuranLiquidSpring.viscous) { savedFeedbackText = nil }
+            }
+        }
     }
 
     // MARK: - Toast

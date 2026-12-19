@@ -56,11 +56,16 @@ struct QuranHomeView: View {
                     .zIndex(12)
             }
             .toolbar(.hidden, for: .navigationBar)
+            .toolbar(.visible, for: .tabBar)
+            .animation(QuranLiquidSpring.islandMorph, value: store.navigationPath.isEmpty)
             .navigationDestination(for: ReaderRoute.self) { route in
                 SurahReaderView(route: route)
                     .id(route.id)
                     .toolbar(.hidden, for: .navigationBar)
                     .toolbar(.hidden, for: .tabBar)
+                    .onAppear {
+                        quranDismissKeyboard()
+                    }
             }
             .onReceive(NotificationCenter.default.publisher(for: .NSSystemTimeZoneDidChange)) { _ in
                 currentTimeZone = .current
@@ -123,9 +128,9 @@ struct QuranHomeView: View {
                     .padding(.trailing, 13)
                     .frame(height: 44)
                     .contentShape(Capsule(style: .continuous))
+                    .quranGlassCapsule(interactive: true)
                 }
-                .quranLiquidPress(intensity: 0.85)
-                .quranGlassCapsule(interactive: true)
+                .buttonStyle(.plain)
                 .accessibilityLabel("\(snap.nextPrayer.kind.title(for: lang)) \(snap.formattedTime(snap.nextPrayer.time)), \(snap.formattedCountdown) \(L.prayerLeft(lang))")
             }
 

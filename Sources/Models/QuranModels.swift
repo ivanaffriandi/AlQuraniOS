@@ -286,6 +286,91 @@ enum ReflectionTag: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
+struct QuotedVerse: Codable, Identifiable, Equatable, Hashable, Sendable {
+    let surahNumber: Int
+    let ayahNumber: Int
+    let surahName: String
+    let arabic: String
+    let translationEN: String
+    let translationID: String
+    let page: Int
+    let juz: Int
+
+    var id: String { "\(surahNumber):\(ayahNumber)" }
+
+    func translation(for language: AppLanguage) -> String {
+        switch language {
+        case .english: return translationEN.isEmpty ? translationID : translationEN
+        case .indonesian: return translationID.isEmpty ? translationEN : translationID
+        }
+    }
+
+    init(surah: Surah, ayah: Ayah) {
+        self.surahNumber = surah.number
+        self.ayahNumber = ayah.number
+        self.surahName = surah.name
+        self.arabic = ayah.arabic
+        self.translationEN = ayah.translationEN
+        self.translationID = ayah.translationID
+        self.page = ayah.page
+        self.juz = ayah.juz
+    }
+}
+
+struct QuranJournalNote: Codable, Identifiable, Equatable, Sendable {
+    let id: UUID
+    var title: String
+    var body: String
+    var tags: [String]
+    var tint: VerseHighlightColor
+    var quotedVerses: [QuotedVerse]
+    var isPinned: Bool
+    var createdAt: Date
+    var updatedAt: Date
+
+    init(
+        id: UUID = UUID(),
+        title: String = "",
+        body: String = "",
+        tags: [String] = [],
+        tint: VerseHighlightColor = .none,
+        quotedVerses: [QuotedVerse] = [],
+        isPinned: Bool = false,
+        createdAt: Date = Date(),
+        updatedAt: Date = Date()
+    ) {
+        self.id = id
+        self.title = title
+        self.body = body
+        self.tags = tags
+        self.tint = tint
+        self.quotedVerses = quotedVerses
+        self.isPinned = isPinned
+        self.createdAt = createdAt
+        self.updatedAt = updatedAt
+    }
+
+    var isMeaningful: Bool {
+        !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            || !body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            || !quotedVerses.isEmpty
+    }
+
+    var displayTitle: String {
+        let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmed.isEmpty { return trimmed }
+        let firstLine = body
+            .components(separatedBy: .newlines)
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .first(where: { !$0.isEmpty })
+        if let firstLine, !firstLine.isEmpty { return firstLine }
+        if let firstQuote = quotedVerses.first {
+            return "\(firstQuote.surahName) · \(firstQuote.surahNumber):\(firstQuote.ayahNumber)"
+        }
+        return "Untitled Note"
+    }
+}
+
 struct QuranBookmark: Codable, Identifiable, Equatable, Sendable {
     let id: String
     let surahNumber: Int

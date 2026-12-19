@@ -521,7 +521,29 @@ enum QuranTajwidEngine {
         return spans
     }
 
-    /// Builds an interactive AttributedString for a single ayah (supports Tajwid color-coding + tap-to-explain links!).
+    static func analyzeCached(globalNumber: Int, text: String) -> [TajwidSpan] {
+        spanCacheLock.lock()
+        if let cached = spanCache[globalNumber] {
+            spanCacheLock.unlock()
+            return cached
+        }
+        spanCacheLock.unlock()
+
+        let parsed = analyze(text)
+
+        spanCacheLock.lock()
+        if spanCache.count > 1200 {
+            spanCache.removeAll(keepingCapacity: true)
+        }
+        spanCache[globalNumber] = parsed
+        spanCacheLock.unlock()
+        return parsed
+    }
+
+    private static let spanCacheLock = NSLock()
+    private static var spanCache: [Int: [TajwidSpan]] = [:]
+
+    /// Builds an interactive AttributedString for a single ayah (cached Tajwid parsing for smooth 120Hz scrolling!).
     static func attributedAyah(
         surahNumber: Int,
         ayah: Ayah,
@@ -543,7 +565,7 @@ enum QuranTajwidEngine {
         }
 
         let chars = Array(ayah.arabic)
-        let spans = analyze(ayah.arabic)
+        let spans = analyzeCached(globalNumber: ayah.globalNumber, text: ayah.arabic)
         var result = AttributedString()
         var cursor = 0
 

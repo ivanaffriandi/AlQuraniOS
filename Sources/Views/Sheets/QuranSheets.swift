@@ -661,7 +661,9 @@ struct AyahActionSheet: View {
     @State private var selectedHighlight: VerseHighlightColor = .none
     @State private var selectedTags: Set<String> = []
     @State private var shareImage: UIImage? = nil
+    @State private var storyImage: UIImage? = nil
     @State private var didSeedState: Bool = false
+    @FocusState private var isNoteFocused: Bool
 
     private var isDarkResolved: Bool {
         (appearance.preferredColorScheme ?? systemScheme) == .dark
@@ -726,6 +728,24 @@ struct AyahActionSheet: View {
                 fontChoice: store.arabicFontChoice,
                 language: store.language
             )
+            storyImage = QuranShareCardRenderer.renderStoryImage(
+                surah: target.surah,
+                ayah: target.ayah,
+                theme: store.selectedTheme,
+                isDark: isDarkResolved,
+                fontChoice: store.arabicFontChoice,
+                language: store.language
+            )
+        }
+        .toolbar {
+            ToolbarItemGroup(placement: .keyboard) {
+                Spacer()
+                Button(L.doneLabel(lang)) {
+                    isNoteFocused = false
+                    quranDismissKeyboard()
+                }
+                .fontWeight(.semibold)
+            }
         }
     }
 
@@ -734,6 +754,8 @@ struct AyahActionSheet: View {
         let selected = activeTab == tab
         return Button {
             QuranHaptics.selection()
+            isNoteFocused = false
+            quranDismissKeyboard()
             withAnimation(QuranLiquidSpring.morph) {
                 activeTab = tab
             }
@@ -828,6 +850,21 @@ struct AyahActionSheet: View {
                 Divider().overlay(t.hairline).padding(.leading, 50)
 
                 actionRow(
+                    glyph: .mushafBook,
+                    title: L.quoteInNotes(lang),
+                    subtitle: L.quoteInNotesSub(lang)
+                ) {
+                    let s = target.surah
+                    let a = target.ayah
+                    dismiss()
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.22) {
+                        store.startNoteWithQuote(surah: s, ayah: a)
+                    }
+                }
+
+                Divider().overlay(t.hairline).padding(.leading, 50)
+
+                actionRow(
                     glyph: .compassJump,
                     title: L.markLastRead(lang),
                     subtitle: "\(L.page(lang)) \(target.ayah.page) · Juz \(target.ayah.juz)"
@@ -875,6 +912,29 @@ struct AyahActionSheet: View {
                         actionRowLabel(glyph: .shareUp, title: L.shareCard(lang), subtitle: L.copyBothSub(lang))
                     }
                     .buttonStyle(.plain)
+                }
+
+                Divider().overlay(t.hairline).padding(.leading, 50)
+
+                actionRow(glyph: .sparklesStar, title: L.shareStoryIG(lang), subtitle: L.shareStoryIGSub(lang)) {
+                    let img = storyImage ?? QuranShareCardRenderer.renderStoryImage(
+                        surah: target.surah,
+                        ayah: target.ayah,
+                        theme: store.selectedTheme,
+                        isDark: isDarkResolved,
+                        fontChoice: store.arabicFontChoice,
+                        language: lang
+                    )
+                    guard let img else { return }
+                    let openedDirect = QuranShareCardRenderer.openInstagramStory(image: img)
+                    if openedDirect {
+                        QuranHaptics.success()
+                        dismiss()
+                    } else {
+                        UIPasteboard.general.image = img
+                        store.showToast(L.storyReadyToast(lang))
+                        QuranShareCardRenderer.presentSystemShare(items: [img])
+                    }
                 }
             }
             .quranEditorialSurface(cornerRadius: 18)
@@ -940,6 +1000,7 @@ struct AyahActionSheet: View {
                         .font(.system(size: 14))
                         .foregroundStyle(t.primaryInk)
                         .scrollContentBackground(.hidden)
+                        .focused($isNoteFocused)
                         .frame(minHeight: 130, maxHeight: 220)
                         .padding(.horizontal, 10)
                         .padding(.vertical, 8)
@@ -956,6 +1017,8 @@ struct AyahActionSheet: View {
                         .foregroundStyle(t.secondaryInk.opacity(0.75))
                     Spacer()
                     QuranPrimaryPill(title: L.saveNote(lang), glyph: .checkMark) {
+                        isNoteFocused = false
+                        quranDismissKeyboard()
                         store.saveBookmarkNote(
                             surah: target.surah.number,
                             ayah: target.ayah.number,
@@ -963,6 +1026,7 @@ struct AyahActionSheet: View {
                             highlight: selectedHighlight,
                             tags: Array(selectedTags).sorted()
                         )
+                        dismiss()
                     }
                 }
                 .padding(.top, 2)
@@ -1526,35 +1590,85 @@ struct PrayerTimesSheet: View {
                     .padding(18)
                     .quranEditorialSurface(cornerRadius: 20)
 
-                    // Location Selector Row
-                    QuranSettingsMenuRow(
-                        title: L.prayerCityLabel(lang),
-                        subtitle: L.prayerMethodNote(lang, snap.preset.method.name),
-                        valueText: store.prayerCityPresetID == PrayerCityPreset.autoID
-                            ? "Auto (\(snap.preset.cityName))"
-                            : snap.preset.cityName
-                    ) {
-                        Button {
-                            QuranHaptics.selection()
-                            store.prayerCityPresetID = PrayerCityPreset.autoID
-                        } label: {
-                            HStack {
-                                Text(L.prayerZoneAuto(lang))
-                                if store.prayerCityPresetID == PrayerCityPreset.autoID {
-                                    Image(systemName: "checkmark")
+                    // Location & Soft Chime Reminder Card
+                    VStack(spacing: 12) {
+                        QuranSettingsMenuRow(
+                            title: L.prayerCityLabel(lang),
+                            subtitle: L.prayerMethodNote(lang, snap.preset.method.name),
+                            valueText: store.prayerCityPresetID == PrayerCityPreset.autoID
+                                ? "Auto (\(snap.preset.cityName))"
+                                : snap.preset.cityName
+                        ) {
+                            Button {
+                                QuranHaptics.selection()
+                                store.prayerCityPresetID = PrayerCityPreset.autoID
+                            } label: {
+                                HStack {
+                                    Text(L.prayerZoneAuto(lang))
+                                    if store.prayerCityPresetID == PrayerCityPreset.autoID {
+                                        Image(systemName: "checkmark")
+                                    }
+                                }
+                            }
+                            Divider()
+                            ForEach(PrayerCityPreset.allPresets) { preset in
+                                Button {
+                                    QuranHaptics.selection()
+                                    store.prayerCityPresetID = preset.id
+                                } label: {
+                                    HStack {
+                                        Text(preset.cityName)
+                                        if store.prayerCityPresetID == preset.id {
+                                            Image(systemName: "checkmark")
+                                        }
+                                    }
                                 }
                             }
                         }
-                        Divider()
-                        ForEach(PrayerCityPreset.allPresets) { preset in
-                            Button {
-                                QuranHaptics.selection()
-                                store.prayerCityPresetID = preset.id
-                            } label: {
-                                HStack {
-                                    Text(preset.cityName)
-                                    if store.prayerCityPresetID == preset.id {
-                                        Image(systemName: "checkmark")
+
+                        Divider().overlay(t.hairline)
+
+                        QuranToggleRow(
+                            title: L.prayerAlertToggle(lang),
+                            subtitle: L.prayerAlertSub(lang),
+                            isOn: $store.prayerNotificationsEnabled
+                        )
+
+                        if store.prayerNotificationsEnabled {
+                            Divider().overlay(t.hairline)
+
+                            QuranSettingsMenuRow(
+                                title: L.alertToneLabel(lang),
+                                valueText: store.prayerAlertSound.title(for: lang)
+                            ) {
+                                ForEach(PrayerAlertSound.allCases) { tone in
+                                    Button {
+                                        QuranHaptics.selection()
+                                        store.prayerAlertSound = tone
+                                        QuranPrayerNotifier.shared.previewSound(tone)
+                                    } label: {
+                                        HStack {
+                                            Text(tone.title(for: lang))
+                                            if store.prayerAlertSound == tone {
+                                                Image(systemName: "checkmark")
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            HStack {
+                                Spacer()
+                                QuranMicroPill(title: L.testAlertLabel(lang), glyph: .sparklesStar, isProminent: true) {
+                                    QuranHaptics.light()
+                                    QuranPrayerNotifier.shared.previewSound(store.prayerAlertSound)
+                                    Task {
+                                        let ok = await QuranPrayerNotifier.shared.sendTestNotification(
+                                            sound: store.prayerAlertSound,
+                                            language: lang,
+                                            presetID: store.prayerCityPresetID
+                                        )
+                                        store.showToast(ok ? L.testAlertSent(lang) : L.notifDeniedToast(lang))
                                     }
                                 }
                             }

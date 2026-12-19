@@ -10,8 +10,8 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "1.7.0"
-    CURRENT_PROJECT_VERSION: "8"
+    MARKETING_VERSION: "1.8.0"
+    CURRENT_PROJECT_VERSION: "9"
     DEVELOPMENT_TEAM: ""
     TARGETED_DEVICE_FAMILY: "1,2"
     IPHONEOS_DEPLOYMENT_TARGET: "18.0"
@@ -61,5 +61,7 @@ targets:
           - UIInterfaceOrientationLandscapeRight
         NSAppTransportSecurity:
           NSAllowsArbitraryLoads: false
+        LSApplicationQueriesSchemes:
+          - instagram-stories
         ITSAppUsesNonExemptEncryption: false
 

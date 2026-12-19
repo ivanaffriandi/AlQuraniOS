@@ -392,10 +392,10 @@ enum QuranAppTheme: String, CaseIterable, Identifiable, Codable, Sendable {
 
     func subtitle(for language: AppLanguage, isDark: Bool) -> String {
         switch (self, isDark, language) {
-        case (.minimal, false, .english): return "Gallery white & charcoal"
-        case (.minimal, false, .indonesian): return "Putih bersih & arang"
-        case (.minimal, true, .english): return "Pure OLED black & ivory"
-        case (.minimal, true, .indonesian): return "Hitam OLED & gading"
+        case (.minimal, false, .english): return "Alabaster white & sapphire blue"
+        case (.minimal, false, .indonesian): return "Putih bersih & biru safir"
+        case (.minimal, true, .english): return "Midnight slate & sky blue"
+        case (.minimal, true, .indonesian): return "Slate malam & biru langit"
         case (.parchment, false, .english): return "Warm sepia cream paper"
         case (.parchment, false, .indonesian): return "Krem kertas hangat"
         case (.parchment, true, .english): return "Roasted espresso & sand"
@@ -444,16 +444,16 @@ enum QuranAppTheme: String, CaseIterable, Identifiable, Codable, Sendable {
         switch self {
         case .minimal:
             return Self.adaptive(
-                lightCanvas: 0xF6F6F3, darkCanvas: 0x000000,
-                lightGlow: Color.gray.opacity(0.10), darkGlow: Color.white.opacity(0.06),
-                lightCard: 0xFFFFFF, darkCard: 0x111114,
-                lightInset: 0xECECE8, darkInset: 0x1D1D22,
-                lightInk: 0x111213, darkInk: 0xF5F5F5,
-                lightSec: 0x5E5E62, darkSec: 0x9B9BA2,
-                lightBtn: 0x141416, darkBtn: 0xF2F2F3,
-                lightBtnText: .white, darkBtnText: Self.hexColor(0x0A0A0C),
-                lightAccent: 0x1B3B28, darkAccent: 0xB8D8C2,
-                lightGold: 0xA6813B, darkGold: 0xDFBE78
+                lightCanvas: 0xF3F6FB, darkCanvas: 0x111824,
+                lightGlow: Color(red: 0.22, green: 0.48, blue: 0.94).opacity(0.14), darkGlow: Color(red: 0.30, green: 0.56, blue: 0.98).opacity(0.18),
+                lightCard: 0xFFFFFF, darkCard: 0x1A2434,
+                lightInset: 0xE6ECF5, darkInset: 0x253247,
+                lightInk: 0x111A2B, darkInk: 0xEDF3FB,
+                lightSec: 0x58677E, darkSec: 0x96A7BF,
+                lightBtn: 0x1E4BA8, darkBtn: 0x76AEFF,
+                lightBtnText: .white, darkBtnText: Self.hexColor(0x0D192B),
+                lightAccent: 0x2563EB, darkAccent: 0x72ACFF,
+                lightGold: 0xB08944, darkGold: 0xE2C482
             )
         case .parchment:
             return Self.adaptive(

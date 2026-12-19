@@ -313,9 +313,9 @@ struct SurahReaderView: View {
                 .padding(.horizontal, 17)
                 .frame(height: 44)
                 .contentShape(Capsule(style: .continuous))
+                .quranGlassCapsule(interactive: true)
             }
-            .quranLiquidPress(intensity: 0.9)
-            .quranGlassCapsule()
+            .buttonStyle(.plain)
         }
     }
 
@@ -358,9 +358,10 @@ struct SurahReaderView: View {
                 }
                 .padding(.horizontal, 14)
                 .frame(height: 40)
-                .quranGlassCapsule()
+                .contentShape(Capsule(style: .continuous))
+                .quranGlassCapsule(interactive: true)
             }
-            .quranLiquidPress(intensity: 0.9)
+            .buttonStyle(.plain)
 
             Spacer(minLength: 2)
 

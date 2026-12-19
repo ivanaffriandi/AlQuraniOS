@@ -113,6 +113,21 @@ struct QuranSearchView: View {
                 runDebouncedSearch(query)
             }
         }
+        .onChange(of: store.selectedTab) { _, tab in
+            if tab != .search {
+                isFocused = false
+            }
+        }
+        .toolbar {
+            ToolbarItemGroup(placement: .keyboard) {
+                Spacer()
+                Button(L.doneLabel(lang)) {
+                    isFocused = false
+                    quranDismissKeyboard()
+                }
+                .fontWeight(.semibold)
+            }
+        }
     }
 
     private var headerBar: some View {

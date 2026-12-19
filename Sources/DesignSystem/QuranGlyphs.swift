@@ -487,19 +487,32 @@ enum QuranRoundedTabIcon {
                 handle.stroke()
 
             case .bookmarkRibbon:
-                let p = UIBezierPath()
-                p.move(to: CGPoint(x: 7.0, y: 4.2))
-                p.addLine(to: CGPoint(x: 17.0, y: 4.2))
-                p.addQuadCurve(to: CGPoint(x: 18.4, y: 5.6), controlPoint: CGPoint(x: 18.4, y: 4.2))
-                p.addLine(to: CGPoint(x: 18.4, y: 19.8))
-                p.addLine(to: CGPoint(x: 12.0, y: 15.2))
-                p.addLine(to: CGPoint(x: 5.6, y: 19.8))
-                p.addLine(to: CGPoint(x: 5.6, y: 5.6))
-                p.addQuadCurve(to: CGPoint(x: 7.0, y: 4.2), controlPoint: CGPoint(x: 5.6, y: 4.2))
-                p.close()
-                p.lineWidth = 1.75
-                p.lineJoinStyle = .round
-                p.stroke()
+                // Minimalist rounded journal / note page icon (matching the original hand-crafted tab set)
+                let doc = UIBezierPath(roundedRect: CGRect(x: 5.0, y: 3.8, width: 14.0, height: 16.4), cornerRadius: 3.2)
+                doc.lineWidth = 1.75
+                doc.lineJoinStyle = .round
+                doc.stroke()
+
+                let l1 = UIBezierPath()
+                l1.move(to: CGPoint(x: 8.6, y: 9.0))
+                l1.addLine(to: CGPoint(x: 15.4, y: 9.0))
+                l1.lineWidth = 1.65
+                l1.lineCapStyle = .round
+                l1.stroke()
+
+                let l2 = UIBezierPath()
+                l2.move(to: CGPoint(x: 8.6, y: 12.6))
+                l2.addLine(to: CGPoint(x: 15.4, y: 12.6))
+                l2.lineWidth = 1.65
+                l2.lineCapStyle = .round
+                l2.stroke()
+
+                let l3 = UIBezierPath()
+                l3.move(to: CGPoint(x: 8.6, y: 16.1))
+                l3.addLine(to: CGPoint(x: 12.8, y: 16.1))
+                l3.lineWidth = 1.65
+                l3.lineCapStyle = .round
+                l3.stroke()
 
             default:
                 let tl = UIBezierPath(roundedRect: CGRect(x: 4.1, y: 4.1, width: 6.6, height: 6.6), cornerRadius: 2.3)

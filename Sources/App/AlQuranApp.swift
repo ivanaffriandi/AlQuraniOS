@@ -13,12 +13,17 @@ struct AlQuranApp: App {
                 .environmentObject(store)
                 .environmentObject(audio)
                 .task {
+                    QuranPrayerNotifier.shared.configure()
+                    QuranPrayerNotifier.shared.onNotificationTapped = {
+                        store.showPrayerSheet = true
+                    }
                     await repository.loadIfNeeded()
                     audio.attach(
                         repository: repository,
                         reciter: store.selectedReciter,
                         autoAdvance: store.autoAdvanceSurah
                     )
+                    store.syncPrayerNotifications()
                 }
         }
     }
@@ -63,7 +68,20 @@ private struct AlQuranRootView: View {
             AppearanceMode.applyWindowInterfaceStyle(store.appearanceMode)
         }
         .onChange(of: store.selectedTab) { _, _ in
+            quranDismissKeyboard()
             QuranHaptics.selection()
+        }
+        .onChange(of: store.prayerNotificationsEnabled) { _, _ in
+            store.syncPrayerNotifications()
+        }
+        .onChange(of: store.prayerCityPresetID) { _, _ in
+            store.syncPrayerNotifications()
+        }
+        .onChange(of: store.prayerAlertSound) { _, _ in
+            store.syncPrayerNotifications()
+        }
+        .onChange(of: store.language) { _, _ in
+            store.syncPrayerNotifications()
         }
         .onChange(of: store.selectedReciter) { _, next in
             audio.updatePreferences(reciter: next, autoAdvance: store.autoAdvanceSurah)
@@ -74,7 +92,16 @@ private struct AlQuranRootView: View {
         .overlay(alignment: .bottom) {
             if repository.isLoaded && store.hasCompletedOnboarding {
                 VStack(spacing: 10) {
-                    if let toast = store.toastMessage {
+                    if let savedMsg = store.savedFeedbackText {
+                        QuranSavedConfirmationBadge(message: savedMsg)
+                            .allowsHitTesting(false)
+                            .transition(
+                                .asymmetric(
+                                    insertion: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.78, anchor: .bottom)).combined(with: .move(edge: .bottom)),
+                                    removal: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.88, anchor: .bottom))
+                                )
+                            )
+                    } else if let toast = store.toastMessage {
                         Text(toast)
                             .font(.system(size: 13, weight: .medium))
                             .foregroundStyle(t.primaryInk)
@@ -92,6 +119,7 @@ private struct AlQuranRootView: View {
                     }
                 }
                 .padding(.bottom, isInsideReader ? (audio.hasActiveTrack ? 118 : 72) : (audio.hasActiveTrack ? 118 : 66))
+                .animation(QuranLiquidSpring.dropletPop, value: store.savedFeedbackText)
                 .animation(QuranLiquidSpring.dropletPop, value: store.toastMessage)
                 .animation(QuranLiquidSpring.viscous, value: audio.hasActiveTrack)
                 .animation(QuranLiquidSpring.viscous, value: isInsideReader)
@@ -122,6 +150,7 @@ private struct AlQuranRootView: View {
         }
         .animation(QuranLiquidSpring.viscous, value: repository.isLoaded)
         .animation(QuranLiquidSpring.viscous, value: store.hasCompletedOnboarding)
+        .animation(QuranLiquidSpring.islandMorph, value: store.navigationPath.isEmpty)
     }
 
     private var shouldShowLegacyMiniPlayer: Bool {

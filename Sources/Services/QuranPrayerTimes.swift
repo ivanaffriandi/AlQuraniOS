@@ -200,11 +200,15 @@ struct PrayerSnapshot: Equatable, Sendable {
         return String(format: "%02d:%02d:%02d", h, m, s)
     }
 
-    func formattedTime(_ date: Date) -> String {
+    private static let cachedTimeFormatter: DateFormatter = {
         let f = DateFormatter()
         f.dateFormat = "HH:mm"
-        f.timeZone = preset.resolvedTimeZone
-        return f.string(from: date)
+        return f
+    }()
+
+    func formattedTime(_ date: Date) -> String {
+        Self.cachedTimeFormatter.timeZone = preset.resolvedTimeZone
+        return Self.cachedTimeFormatter.string(from: date)
     }
 }
 
@@ -255,6 +259,28 @@ enum QuranPrayerCalculator {
             progress: progress,
             timeZoneBadge: badge
         )
+    }
+
+    /// Returns all upcoming obligatory prayer entries for the next `days` days (for local notification scheduling).
+    static func upcomingPrayers(
+        from now: Date = Date(),
+        days: Int = 7,
+        presetID: String = PrayerCityPreset.autoID,
+        deviceTimeZone: TimeZone = .current
+    ) -> [(entry: PrayerEntry, preset: PrayerCityPreset)] {
+        let preset = PrayerCityPreset.resolve(presetID: presetID, deviceTimeZone: deviceTimeZone)
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = preset.resolvedTimeZone
+
+        var results: [(PrayerEntry, PrayerCityPreset)] = []
+        for offset in 0..<max(1, days) {
+            guard let targetDay = cal.date(byAdding: .day, value: offset, to: now) else { continue }
+            let entries = daySchedule(for: targetDay, preset: preset, calendar: cal)
+            for entry in entries where entry.kind.isObligatory && entry.time > now.addingTimeInterval(5) {
+                results.append((entry, preset))
+            }
+        }
+        return results
     }
 
     private static func shortTimeZoneBadge(for tz: TimeZone, at date: Date) -> String {

@@ -6,16 +6,16 @@ import CoreImage.CIFilterBuiltins
 // MARK: - Viscous Liquid Spring Physics ("Liquid Kenyal" Adapted from noonios)
 
 enum QuranLiquidSpring {
-    /// Razor-snappy 120Hz springs tuned identically to noonios.
-    static let viscous = Animation.spring(response: 0.30, dampingFraction: 0.86, blendDuration: 0.04)
-    static let drawerPresent = Animation.spring(response: 0.31, dampingFraction: 0.87, blendDuration: 0.04)
-    static let drawerExit = Animation.spring(response: 0.25, dampingFraction: 0.93, blendDuration: 0.02)
-    static let sheetMorph = Animation.spring(response: 0.27, dampingFraction: 0.88, blendDuration: 0.04)
-    static let jellyPress = Animation.interpolatingSpring(mass: 0.50, stiffness: 450, damping: 20.5)
-    static let cardSquish = Animation.interpolatingSpring(mass: 0.56, stiffness: 420, damping: 22.5)
-    static let morph = Animation.spring(response: 0.24, dampingFraction: 0.86, blendDuration: 0.04)
-    static let islandMorph = Animation.spring(response: 0.29, dampingFraction: 0.85, blendDuration: 0.05)
-    static let dropletPop = Animation.spring(response: 0.28, dampingFraction: 0.76, blendDuration: 0.04)
+    /// Buoyant, genuinely elastic 120Hz springs tuned for native iOS 26 / 27 Liquid Glass feel.
+    static let viscous = Animation.spring(response: 0.34, dampingFraction: 0.76, blendDuration: 0.05)
+    static let drawerPresent = Animation.spring(response: 0.38, dampingFraction: 0.74, blendDuration: 0.05)
+    static let drawerExit = Animation.spring(response: 0.25, dampingFraction: 0.90, blendDuration: 0.02)
+    static let sheetMorph = Animation.spring(response: 0.31, dampingFraction: 0.76, blendDuration: 0.05)
+    static let jellyPress = Animation.interpolatingSpring(mass: 0.44, stiffness: 360, damping: 14.5)
+    static let cardSquish = Animation.interpolatingSpring(mass: 0.50, stiffness: 370, damping: 17.5)
+    static let morph = Animation.spring(response: 0.28, dampingFraction: 0.74, blendDuration: 0.04)
+    static let islandMorph = Animation.spring(response: 0.33, dampingFraction: 0.72, blendDuration: 0.05)
+    static let dropletPop = Animation.spring(response: 0.34, dampingFraction: 0.62, blendDuration: 0.04)
     static let breathe = Animation.easeInOut(duration: 1.6).repeatForever(autoreverses: true)
 }
 
@@ -490,15 +490,15 @@ extension View {
         contentTransition(.numericText())
     }
 
-    /// Matches noonios: omits `.interactive()` on custom buttons so SwiftUI `QuranLiquidButtonStyle` receives 100% of taps immediately.
+    /// Applies native iOS 26 / 27 `.glassEffect` (set `interactive: true` on `.plain` button labels for genuine elastic lensing!).
     @ViewBuilder
     func quranGlassCapsule(prominentTint: Color? = nil, interactive: Bool = false) -> some View {
         #if compiler(>=6.2)
         if #available(iOS 26.0, *) {
             if let prominentTint {
-                self.glassEffect(.regular.tint(prominentTint), in: .capsule)
+                self.glassEffect(interactive ? .regular.tint(prominentTint).interactive() : .regular.tint(prominentTint), in: .capsule)
             } else {
-                self.glassEffect(.regular, in: .capsule)
+                self.glassEffect(interactive ? .regular.interactive() : .regular, in: .capsule)
             }
         } else {
             fallbackGlassCapsule(prominentTint: prominentTint)
@@ -522,12 +522,12 @@ extension View {
         #endif
     }
 
-    /// Matches noonios: omits `.interactive()` so SwiftUI buttons never experience gesture hijacking.
+    /// Applies native iOS 26 / 27 circular Liquid Glass (set `interactive: true` on `.plain` button labels for genuine elastic lensing!).
     @ViewBuilder
     func quranGlassOrb(interactive: Bool = false) -> some View {
         #if compiler(>=6.2)
         if #available(iOS 26.0, *) {
-            self.glassEffect(.regular, in: .circle)
+            self.glassEffect(interactive ? .regular.interactive() : .regular, in: .circle)
         } else {
             fallbackGlassOrb()
         }
@@ -612,9 +612,9 @@ struct QuranHeaderOrb: View {
                 .foregroundStyle(isActive ? t.accent : t.primaryInk)
                 .frame(width: size, height: size)
                 .contentShape(Circle())
+                .quranGlassOrb(interactive: true)
         }
-        .quranLiquidPress(intensity: 0.9)
-        .quranGlassOrb()
+        .buttonStyle(.plain)
         .accessibilityLabel(accessibilityTitle.isEmpty ? "Action" : accessibilityTitle)
     }
 }
@@ -635,7 +635,7 @@ struct QuranHeaderGroupButton: View {
                 .frame(width: 38, height: 40)
                 .contentShape(Rectangle())
         }
-        .quranLiquidPress(intensity: 0.85)
+        .quranLiquidPress(intensity: 1.15)
         .accessibilityLabel(accessibilityTitle.isEmpty ? "Action" : accessibilityTitle)
     }
 }
@@ -652,6 +652,41 @@ struct QuranHeaderPillGroup<Content: View>: View {
         .frame(height: height)
         .quranGlassCapsule(interactive: true)
     }
+}
+
+// MARK: - Animated Saved Checkmark Pill (Drops In on Note Save!)
+
+struct QuranSavedConfirmationBadge: View {
+    @Environment(\.quranTheme) private var theme
+    let message: String
+    @State private var pulseCheck: Bool = false
+
+    var body: some View {
+        let t = theme.tokens
+        HStack(spacing: 8) {
+            Image(systemName: "checkmark.circle.fill")
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(t.accent)
+                .scaleEffect(pulseCheck ? 1.0 : 0.45)
+                .animation(QuranLiquidSpring.dropletPop, value: pulseCheck)
+
+            Text(message)
+                .font(.system(size: 13.5, weight: .semibold))
+                .foregroundStyle(t.primaryInk)
+        }
+        .padding(.horizontal, 18)
+        .padding(.vertical, 10)
+        .quranGlassCapsule()
+        .shadow(color: Color.black.opacity(0.10), radius: 14, x: 0, y: 5)
+        .onAppear {
+            pulseCheck = true
+        }
+    }
+}
+
+@MainActor
+func quranDismissKeyboard() {
+    UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
 }
 
 struct QuranPrimaryPill: View {

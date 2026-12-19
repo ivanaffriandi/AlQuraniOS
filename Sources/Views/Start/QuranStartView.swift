@@ -62,10 +62,11 @@ struct QuranStartView: View {
                         Image(systemName: isDark ? "sun.max" : "moon")
                             .font(.system(size: 15, weight: .medium))
                             .foregroundStyle(t.primaryInk)
-                            .frame(width: 38, height: 38)
-                            .quranGlassOrb(interactive: true)
+                        .frame(width: 38, height: 38)
+                        .contentShape(Circle())
+                        .quranGlassOrb(interactive: true)
                     }
-                    .quranLiquidPress()
+                    .buttonStyle(.plain)
 
                     Spacer()
 

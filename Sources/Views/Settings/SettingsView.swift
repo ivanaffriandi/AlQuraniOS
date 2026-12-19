@@ -55,9 +55,10 @@ struct SettingsView: View {
         }
     }
 
-    // MARK: Prayer Times (Offline & Device Time Zone Synced)
+    // MARK: Prayer Times & Soft Chime Reminders (Offline, Zero Adhan!)
 
     private var prayerCard: some View {
+        let t = theme.tokens
         let lang = store.language
         let resolved = PrayerCityPreset.resolve(presetID: store.prayerCityPresetID)
         let valueLabel = store.prayerCityPresetID == PrayerCityPreset.autoID
@@ -66,33 +67,82 @@ struct SettingsView: View {
         return VStack(alignment: .leading, spacing: 8) {
             sectionTitle(L.secPrayer(lang))
 
-            QuranSettingsMenuRow(
-                title: L.prayerCityLabel(lang),
-                subtitle: L.prayerMethodNote(lang, resolved.method.name),
-                valueText: valueLabel
-            ) {
-                Button {
-                    QuranHaptics.selection()
-                    store.prayerCityPresetID = PrayerCityPreset.autoID
-                } label: {
-                    HStack {
-                        Text(L.prayerZoneAuto(lang))
-                        if store.prayerCityPresetID == PrayerCityPreset.autoID {
-                            Image(systemName: "checkmark")
+            VStack(spacing: 14) {
+                QuranSettingsMenuRow(
+                    title: L.prayerCityLabel(lang),
+                    subtitle: L.prayerMethodNote(lang, resolved.method.name),
+                    valueText: valueLabel
+                ) {
+                    Button {
+                        QuranHaptics.selection()
+                        store.prayerCityPresetID = PrayerCityPreset.autoID
+                    } label: {
+                        HStack {
+                            Text(L.prayerZoneAuto(lang))
+                            if store.prayerCityPresetID == PrayerCityPreset.autoID {
+                                Image(systemName: "checkmark")
+                            }
+                        }
+                    }
+                    Divider()
+                    ForEach(PrayerCityPreset.allPresets) { preset in
+                        Button {
+                            QuranHaptics.selection()
+                            store.prayerCityPresetID = preset.id
+                        } label: {
+                            HStack {
+                                Text(preset.cityName)
+                                if store.prayerCityPresetID == preset.id {
+                                    Image(systemName: "checkmark")
+                                }
+                            }
                         }
                     }
                 }
-                Divider()
-                ForEach(PrayerCityPreset.allPresets) { preset in
-                    Button {
-                        QuranHaptics.selection()
-                        store.prayerCityPresetID = preset.id
-                    } label: {
-                        HStack {
-                            Text(preset.cityName)
-                            if store.prayerCityPresetID == preset.id {
-                                Image(systemName: "checkmark")
+
+                Divider().overlay(t.hairline)
+
+                QuranToggleRow(
+                    title: L.prayerAlertToggle(lang),
+                    subtitle: L.prayerAlertSub(lang),
+                    isOn: $store.prayerNotificationsEnabled
+                )
+
+                Divider().overlay(t.hairline)
+
+                QuranSettingsMenuRow(
+                    title: L.alertToneLabel(lang),
+                    subtitle: store.prayerAlertSound.subtitle(for: lang),
+                    valueText: store.prayerAlertSound.title(for: lang)
+                ) {
+                    ForEach(PrayerAlertSound.allCases) { tone in
+                        Button {
+                            QuranHaptics.selection()
+                            store.prayerAlertSound = tone
+                            QuranPrayerNotifier.shared.previewSound(tone)
+                        } label: {
+                            HStack {
+                                Text(tone.title(for: lang))
+                                if store.prayerAlertSound == tone {
+                                    Image(systemName: "checkmark")
+                                }
                             }
+                        }
+                    }
+                }
+
+                HStack {
+                    Spacer()
+                    QuranMicroPill(title: L.testAlertLabel(lang), glyph: .sparklesStar, isProminent: true) {
+                        QuranHaptics.light()
+                        QuranPrayerNotifier.shared.previewSound(store.prayerAlertSound)
+                        Task {
+                            let ok = await QuranPrayerNotifier.shared.sendTestNotification(
+                                sound: store.prayerAlertSound,
+                                language: lang,
+                                presetID: store.prayerCityPresetID
+                            )
+                            store.showToast(ok ? L.testAlertSent(lang) : L.notifDeniedToast(lang))
                         }
                     }
                 }
@@ -470,7 +520,7 @@ struct SettingsView: View {
             sectionTitle(L.secAbout(lang))
 
             VStack(alignment: .leading, spacing: 12) {
-                infoRow(label: L.versionLabel(lang), value: "1.7.0")
+                infoRow(label: L.versionLabel(lang), value: "1.8.0")
                 Divider().overlay(t.hairline)
                 infoRow(label: L.createdByLabel(lang), value: L.authorName)
                 Divider().overlay(t.hairline)
