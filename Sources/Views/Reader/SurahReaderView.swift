@@ -1102,7 +1102,8 @@ private struct MushafTranslationBottomDrawer: View {
                 Text(verseNumberText)
                     .font(.system(size: 11, weight: .semibold).monospacedDigit())
                     .foregroundStyle(t.accent)
-                    .frame(minWidth: 24, height: 22)
+                    .frame(minWidth: 24)
+                    .frame(height: 22)
                     .padding(.horizontal, 4)
                     .background(t.accent.opacity(0.11), in: Capsule())
 
