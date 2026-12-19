@@ -1656,22 +1656,6 @@ struct PrayerTimesSheet: View {
                                     }
                                 }
                             }
-
-                            HStack {
-                                Spacer()
-                                QuranMicroPill(title: L.testAlertLabel(lang), glyph: .sparklesStar, isProminent: true) {
-                                    QuranHaptics.light()
-                                    QuranPrayerNotifier.shared.previewSound(store.prayerAlertSound)
-                                    Task {
-                                        let ok = await QuranPrayerNotifier.shared.sendTestNotification(
-                                            sound: store.prayerAlertSound,
-                                            language: lang,
-                                            presetID: store.prayerCityPresetID
-                                        )
-                                        store.showToast(ok ? L.testAlertSent(lang) : L.notifDeniedToast(lang))
-                                    }
-                                }
-                            }
                         }
                     }
                     .padding(15)

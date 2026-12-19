@@ -130,22 +130,6 @@ struct SettingsView: View {
                         }
                     }
                 }
-
-                HStack {
-                    Spacer()
-                    QuranMicroPill(title: L.testAlertLabel(lang), glyph: .sparklesStar, isProminent: true) {
-                        QuranHaptics.light()
-                        QuranPrayerNotifier.shared.previewSound(store.prayerAlertSound)
-                        Task {
-                            let ok = await QuranPrayerNotifier.shared.sendTestNotification(
-                                sound: store.prayerAlertSound,
-                                language: lang,
-                                presetID: store.prayerCityPresetID
-                            )
-                            store.showToast(ok ? L.testAlertSent(lang) : L.notifDeniedToast(lang))
-                        }
-                    }
-                }
             }
             .padding(16)
             .quranEditorialSurface(cornerRadius: 18)
@@ -520,7 +504,7 @@ struct SettingsView: View {
             sectionTitle(L.secAbout(lang))
 
             VStack(alignment: .leading, spacing: 12) {
-                infoRow(label: L.versionLabel(lang), value: "1.8.0")
+                infoRow(label: L.versionLabel(lang), value: "1.9.0")
                 Divider().overlay(t.hairline)
                 infoRow(label: L.createdByLabel(lang), value: L.authorName)
                 Divider().overlay(t.hairline)

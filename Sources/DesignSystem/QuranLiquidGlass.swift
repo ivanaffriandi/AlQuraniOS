@@ -133,6 +133,7 @@ struct QuranLiquidCanvas: View {
     @Environment(\.quranAppearance) private var appearance
     @Environment(\.colorScheme) private var systemScheme
     var ignoresSafeAreaEdges: Bool = true
+    var readingFocus: Bool = false
 
     var body: some View {
         if ignoresSafeAreaEdges {
@@ -159,6 +160,7 @@ struct QuranLiquidCanvas: View {
                             .resizable()
                             .scaledToFill()
                             .frame(width: proxy.size.width, height: proxy.size.height)
+                            .blur(radius: readingFocus ? 14 : 0)
                             .clipped()
                     }
                 }
@@ -170,6 +172,13 @@ struct QuranLiquidCanvas: View {
                     endPoint: .bottom
                 )
                 .allowsHitTesting(false)
+
+                // Calm paper/frost reading wash so scenic clouds stay softly atmospheric & never distract from text
+                if readingFocus {
+                    t.canvas
+                        .opacity(isDark ? 0.78 : 0.80)
+                        .allowsHitTesting(false)
+                }
             } else {
                 GeometryReader { proxy in
                     let w = proxy.size.width
@@ -179,7 +188,7 @@ struct QuranLiquidCanvas: View {
                         Circle()
                             .fill(
                                 RadialGradient(
-                                    colors: [t.ambientGlow, Color.clear],
+                                    colors: [t.ambientGlow.opacity(readingFocus ? 0.55 : 1.0), Color.clear],
                                     center: .center,
                                     startRadius: 0,
                                     endRadius: w * 0.78
@@ -191,7 +200,7 @@ struct QuranLiquidCanvas: View {
                         Circle()
                             .fill(
                                 RadialGradient(
-                                    colors: [t.ambientGlow.opacity(0.65), Color.clear],
+                                    colors: [t.ambientGlow.opacity(readingFocus ? 0.35 : 0.65), Color.clear],
                                     center: .center,
                                     startRadius: 0,
                                     endRadius: w * 0.70

@@ -56,8 +56,6 @@ struct QuranHomeView: View {
                     .zIndex(12)
             }
             .toolbar(.hidden, for: .navigationBar)
-            .toolbar(.visible, for: .tabBar)
-            .animation(QuranLiquidSpring.islandMorph, value: store.navigationPath.isEmpty)
             .navigationDestination(for: ReaderRoute.self) { route in
                 SurahReaderView(route: route)
                     .id(route.id)

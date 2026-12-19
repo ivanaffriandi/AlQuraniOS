@@ -150,7 +150,6 @@ private struct AlQuranRootView: View {
         }
         .animation(QuranLiquidSpring.viscous, value: repository.isLoaded)
         .animation(QuranLiquidSpring.viscous, value: store.hasCompletedOnboarding)
-        .animation(QuranLiquidSpring.islandMorph, value: store.navigationPath.isEmpty)
     }
 
     private var shouldShowLegacyMiniPlayer: Bool {

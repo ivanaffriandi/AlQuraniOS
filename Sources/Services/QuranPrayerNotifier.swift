@@ -146,35 +146,6 @@ final class QuranPrayerNotifier: NSObject, ObservableObject, UNUserNotificationC
         }
     }
 
-    func sendTestNotification(sound: PrayerAlertSound, language: AppLanguage, presetID: String) async -> Bool {
-        let center = UNUserNotificationCenter.current()
-        let settings = await center.notificationSettings()
-        if settings.authorizationStatus == .notDetermined {
-            let granted = await requestPermission()
-            guard granted else { return false }
-        } else if settings.authorizationStatus == .denied {
-            return false
-        }
-
-        let preset = PrayerCityPreset.resolve(presetID: presetID)
-        let content = UNMutableNotificationContent()
-        content.title = language == .english ? "Prayer Reminder Ready" : "Pengingat Sholat Aktif"
-        content.body = language == .english
-            ? "Soft \(sound.title(for: language)) chime scheduled for \(preset.cityName)."
-            : "Nada lembut \(sound.title(for: language)) aktif untuk wilayah \(preset.cityName)."
-        content.sound = sound.notificationSound
-        content.interruptionLevel = .timeSensitive
-
-        let trigger = UNTimeIntervalNotificationTrigger(timeInterval: 1.5, repeats: false)
-        let req = UNNotificationRequest(
-            identifier: "\(identifierPrefix)test.\(Int(Date().timeIntervalSince1970))",
-            content: content,
-            trigger: trigger
-        )
-        try? await center.add(req)
-        return true
-    }
-
     func previewSound(_ tone: PrayerAlertSound) {
         if tone == .systemDefault {
             AudioServicesPlaySystemSound(1007)

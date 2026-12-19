@@ -139,8 +139,6 @@ enum L {
         t(l, "Gentle notification chime when prayer begins", "Notifikasi lembut saat waktu sholat masuk")
     }
     static func alertToneLabel(_ l: AppLanguage) -> String { t(l, "Notification Tone", "Nada Notifikasi") }
-    static func testAlertLabel(_ l: AppLanguage) -> String { t(l, "Test Alert", "Tes Notif") }
-    static func testAlertSent(_ l: AppLanguage) -> String { t(l, "Test notification sent", "Notifikasi tes dikirim") }
     static func notifDeniedToast(_ l: AppLanguage) -> String {
         t(l, "Enable notifications in iPhone Settings", "Aktifkan izin notifikasi di Pengaturan iPhone")
     }

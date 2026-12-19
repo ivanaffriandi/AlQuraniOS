@@ -76,7 +76,7 @@ struct SurahReaderView: View {
         let lang = store.language
 
         ZStack {
-            QuranLiquidCanvas()
+            QuranLiquidCanvas(readingFocus: true)
 
             if let surah {
                 if displayMode == .mushafPage {
@@ -835,40 +835,51 @@ private struct SurahHeroHeaderBanner: View {
     var body: some View {
         let t = theme.tokens
         let lang = store.language
-        VStack(spacing: 8) {
-            VStack(spacing: 5) {
+        VStack(spacing: 10) {
+            VStack(spacing: 6) {
+                HStack(spacing: 8) {
+                    Rectangle().fill(t.hairline).frame(width: 24, height: 0.75)
+                    Text("\(surah.number)")
+                        .font(.system(size: 11, weight: .semibold).monospacedDigit())
+                        .foregroundStyle(t.accent)
+                    Rectangle().fill(t.hairline).frame(width: 24, height: 0.75)
+                }
+
                 Text("سورة \(surah.arabicName)")
-                    .font(store.arabicFontChoice.swiftUIFont(size: 33))
+                    .font(store.arabicFontChoice.swiftUIFont(size: 36))
                     .foregroundStyle(t.primaryInk)
                     .environment(\.layoutDirection, .rightToLeft)
 
                 Text(surah.name)
-                    .font(.system(size: 16.5, weight: .semibold))
+                    .font(.system(size: 17, weight: .semibold))
+                    .tracking(-0.2)
                     .foregroundStyle(t.primaryInk)
 
                 Text(surah.shortMetaLine(for: lang))
                     .font(.system(size: 12))
                     .foregroundStyle(t.secondaryInk)
             }
-            .padding(.vertical, 16)
+            .padding(.vertical, 20)
             .padding(.horizontal, 20)
             .frame(maxWidth: .infinity)
-            .quranEditorialSurface(cornerRadius: 22)
+            .quranEditorialSurface(cornerRadius: 24)
             .padding(.horizontal, 18)
 
             if surah.showHeaderBismillah {
                 Text(QuranRepository.bismillahArabic)
                     .font(store.arabicFontChoice.swiftUIFont(size: min(35, store.arabicFontSize + 1)))
-                    .foregroundStyle(t.primaryInk)
+                    .foregroundStyle(t.primaryInk.opacity(0.95))
                     .padding(.top, 10)
                     .padding(.bottom, 4)
                     .environment(\.layoutDirection, .rightToLeft)
             }
 
-            Rectangle()
-                .fill(t.hairline)
-                .frame(width: 52, height: 0.9)
-                .padding(.top, 2)
+            HStack(spacing: 8) {
+                Rectangle().fill(t.hairline).frame(width: 22, height: 0.8)
+                Circle().fill(t.softGold.opacity(0.85)).frame(width: 4, height: 4)
+                Rectangle().fill(t.hairline).frame(width: 22, height: 0.8)
+            }
+            .padding(.top, 2)
         }
     }
 }

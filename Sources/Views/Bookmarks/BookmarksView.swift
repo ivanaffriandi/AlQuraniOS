@@ -1,7 +1,25 @@
 import SwiftUI
 import UIKit
 
-// MARK: - Notes & Journal Workspace (With Quoted Verses, Pinning, Smart Keyboard & Verse Highlights)
+// MARK: - Native iOS 26 / 27 Notes & Journal Workspace (Full-Screen Apple Notes Editor!)
+
+private struct NoteEditorRoute: Identifiable, Hashable {
+    let id: UUID
+    let note: QuranJournalNote
+
+    init(note: QuranJournalNote) {
+        self.id = note.id
+        self.note = note
+    }
+
+    static func == (lhs: NoteEditorRoute, rhs: NoteEditorRoute) -> Bool {
+        lhs.id == rhs.id
+    }
+
+    func hash(into hasher: inout Hasher) {
+        hasher.combine(id)
+    }
+}
 
 struct BookmarksView: View {
     @EnvironmentObject private var repository: QuranRepository
@@ -28,10 +46,10 @@ struct BookmarksView: View {
         }
     }
 
+    @State private var notesNavPath: [NoteEditorRoute] = []
     @State private var filter: NotesTabFilter = .journal
     @State private var searchText: String = ""
     @State private var showSearchBar: Bool = false
-    @State private var editingNote: QuranJournalNote? = nil
     @State private var editVerseTarget: AyahActionTarget? = nil
     @FocusState private var isSearchFocused: Bool
 
@@ -75,59 +93,66 @@ struct BookmarksView: View {
         let t = theme.tokens
         let lang = store.language
 
-        ZStack(alignment: .top) {
-            QuranLiquidCanvas()
+        NavigationStack(path: $notesNavPath) {
+            ZStack(alignment: .top) {
+                QuranLiquidCanvas()
 
-            ScrollView(showsIndicators: false) {
-                VStack(alignment: .leading, spacing: 15) {
-                    if showSearchBar {
-                        searchField(tokens: t, lang: lang)
-                            .transition(QuranTransition.glassExpandTop)
-                    }
+                ScrollView(showsIndicators: false) {
+                    VStack(alignment: .leading, spacing: 15) {
+                        if showSearchBar {
+                            searchField(tokens: t, lang: lang)
+                                .transition(QuranTransition.glassExpandTop)
+                        }
 
-                    QuranSegmentedPillTrack {
-                        ForEach(NotesTabFilter.allCases) { item in
-                            let selected = filter == item
-                            Button {
-                                QuranHaptics.selection()
-                                isSearchFocused = false
-                                withAnimation(QuranLiquidSpring.morph) { filter = item }
-                            } label: {
-                                Text(item.title(for: lang))
-                                    .font(.system(size: 13, weight: selected ? .semibold : .medium))
-                                    .foregroundStyle(selected ? t.primaryInk : t.secondaryInk)
-                                    .frame(maxWidth: .infinity)
-                                    .frame(height: 34)
-                                    .modifier(ActiveGlassPillModifier(isActive: selected, id: "notesTabFilter", namespace: filterNamespace))
+                        QuranSegmentedPillTrack {
+                            ForEach(NotesTabFilter.allCases) { item in
+                                let selected = filter == item
+                                Button {
+                                    QuranHaptics.selection()
+                                    isSearchFocused = false
+                                    withAnimation(QuranLiquidSpring.morph) { filter = item }
+                                } label: {
+                                    Text(item.title(for: lang))
+                                        .font(.system(size: 13, weight: selected ? .semibold : .medium))
+                                        .foregroundStyle(selected ? t.primaryInk : t.secondaryInk)
+                                        .frame(maxWidth: .infinity)
+                                        .frame(height: 34)
+                                        .modifier(ActiveGlassPillModifier(isActive: selected, id: "notesTabFilter", namespace: filterNamespace))
+                                }
+                                .buttonStyle(.plain)
                             }
-                            .buttonStyle(.plain)
+                        }
+
+                        switch filter {
+                        case .journal:
+                            journalNotesSection(tokens: t, lang: lang)
+                        case .verses:
+                            bookmarksSection(tokens: t, lang: lang)
+                        case .recent:
+                            recentSection(tokens: t, lang: lang)
                         }
                     }
-
-                    switch filter {
-                    case .journal:
-                        journalNotesSection(tokens: t, lang: lang)
-                    case .verses:
-                        bookmarksSection(tokens: t, lang: lang)
-                    case .recent:
-                        recentSection(tokens: t, lang: lang)
-                    }
+                    .padding(.horizontal, 18)
+                    .padding(.top, 60)
+                    .padding(.bottom, 18)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .containerRelativeFrame(.horizontal)
+                    .animation(QuranLiquidSpring.viscous, value: showSearchBar)
                 }
-                .padding(.horizontal, 18)
-                .padding(.top, 60)
-                .padding(.bottom, 18)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .containerRelativeFrame(.horizontal)
-                .animation(QuranLiquidSpring.viscous, value: showSearchBar)
-            }
-            .scrollDismissesKeyboard(.interactively)
-            .quranStatusBarScrollBlur()
+                .scrollDismissesKeyboard(.interactively)
+                .quranStatusBarScrollBlur()
 
-            // Sticky Elastic Liquid Glass Header
-            headerBar(tokens: t, lang: lang)
-                .padding(.horizontal, 18)
-                .padding(.top, 6)
-                .zIndex(12)
+                headerBar(tokens: t, lang: lang)
+                    .padding(.horizontal, 18)
+                    .padding(.top, 6)
+                    .zIndex(12)
+            }
+            .toolbar(.hidden, for: .navigationBar)
+            .navigationDestination(for: NoteEditorRoute.self) { route in
+                NativeJournalEditorView(initialNote: route.note)
+                    .toolbar(.hidden, for: .navigationBar)
+                    .toolbar(.hidden, for: .tabBar)
+            }
         }
         .onChange(of: store.showNewNoteEditor) { _, shouldOpen in
             guard shouldOpen else { return }
@@ -139,17 +164,12 @@ struct BookmarksView: View {
                 draft.tint = .sky
                 store.pendingQuoteDraft = nil
             }
-            editingNote = draft
+            notesNavPath.append(NoteEditorRoute(note: draft))
         }
         .onChange(of: store.selectedTab) { _, tab in
             if tab != .bookmarks {
                 isSearchFocused = false
             }
-        }
-        .quranDrawer(item: $editingNote) { noteDraft in
-            JournalNoteEditorSheet(initialNote: noteDraft)
-                .environmentObject(repository)
-                .environmentObject(store)
         }
         .quranDrawer(item: $editVerseTarget) { item in
             AyahActionSheet(target: item)
@@ -167,23 +187,23 @@ struct BookmarksView: View {
 
             Spacer()
 
-            QuranHeaderPillGroup(height: 42) {
-                QuranHeaderGroupButton(
-                    glyph: .searchLens,
-                    isActive: showSearchBar,
-                    accessibilityTitle: L.searchTitle(lang)
-                ) {
-                    QuranHaptics.selection()
-                    withAnimation(QuranLiquidSpring.morph) {
-                        showSearchBar.toggle()
-                        if showSearchBar {
-                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
-                                isSearchFocused = true
-                            }
-                        } else {
-                            isSearchFocused = false
-                            searchText = ""
+            QuranHeaderOrb(
+                glyph: .searchLens,
+                isActive: showSearchBar,
+                size: 42,
+                iconSize: 16,
+                accessibilityTitle: L.searchTitle(lang)
+            ) {
+                QuranHaptics.selection()
+                withAnimation(QuranLiquidSpring.morph) {
+                    showSearchBar.toggle()
+                    if showSearchBar {
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
+                            isSearchFocused = true
                         }
+                    } else {
+                        isSearchFocused = false
+                        searchText = ""
                     }
                 }
             }
@@ -191,10 +211,10 @@ struct BookmarksView: View {
             Button {
                 QuranHaptics.soft()
                 isSearchFocused = false
-                editingNote = QuranJournalNote()
+                notesNavPath.append(NoteEditorRoute(note: QuranJournalNote()))
             } label: {
-                Image(systemName: "plus")
-                    .font(.system(size: 17, weight: .semibold))
+                Image(systemName: "square.and.pencil")
+                    .font(.system(size: 16, weight: .semibold))
                     .foregroundStyle(t.accent)
                     .frame(width: 42, height: 42)
                     .contentShape(Circle())
@@ -258,7 +278,7 @@ struct BookmarksView: View {
 
                     QuranPrimaryPill(title: L.newNoteTitle(lang)) {
                         QuranHaptics.soft()
-                        editingNote = QuranJournalNote()
+                        notesNavPath.append(NoteEditorRoute(note: QuranJournalNote()))
                     }
                     .padding(.top, 4)
                 }
@@ -305,7 +325,8 @@ struct BookmarksView: View {
 
         return Button {
             QuranHaptics.light()
-            editingNote = note
+            isSearchFocused = false
+            notesNavPath.append(NoteEditorRoute(note: note))
         } label: {
             noteCardBody(note, accent: accent, wash: wash, isDark: isDark, tokens: t, lang: lang)
         }
@@ -556,20 +577,22 @@ struct BookmarksView: View {
     }
 }
 
-// MARK: - Rich Liquid Glass Journal Note Editor Drawer (Smart Keyboard + Quote Verse Picker!)
+// MARK: - Full-Screen Native iOS 26 / 27 Apple Notes Style Editor
 
-private struct JournalNoteEditorSheet: View {
+private struct NativeJournalEditorView: View {
     @EnvironmentObject private var repository: QuranRepository
     @EnvironmentObject private var store: QuranStore
     @Environment(\.quranTheme) private var theme
     @Environment(\.quranAppearance) private var appearance
     @Environment(\.colorScheme) private var systemScheme
-    @Environment(\.quranDismiss) private var dismiss
+    @Environment(\.dismiss) private var dismiss
 
     let initialNote: QuranJournalNote
 
     @State private var draft: QuranJournalNote
     @State private var showVersePicker: Bool = false
+    @State private var didSaveExplicitly: Bool = false
+    @State private var didDelete: Bool = false
     @FocusState private var focusedField: EditorField?
 
     private enum EditorField: Hashable {
@@ -590,244 +613,147 @@ private struct JournalNoteEditorSheet: View {
         (appearance.preferredColorScheme ?? systemScheme) == .dark
     }
 
+    private var hasUnsavedMeaningfulContent: Bool {
+        draft.isMeaningful && draft != initialNote
+    }
+
     var body: some View {
         let t = theme.tokens
         let lang = store.language
         let accent = draft.tint != .none ? draft.tint.swatchColor : t.accent
 
-        QuranAutosizingSheet(prefersFullWhenRich: true) {
-            QuranSheetHeader(
-                title: isExisting ? L.editNoteTitle(lang) : L.newNoteTitle(lang),
-                onClose: {
-                    focusedField = nil
-                    quranDismissKeyboard()
-                    dismiss()
-                }
-            ) {
-                HStack(spacing: 6) {
-                    Button {
-                        QuranHaptics.selection()
-                        draft.isPinned.toggle()
-                    } label: {
-                        Image(systemName: draft.isPinned ? "pin.fill" : "pin")
-                            .font(.system(size: 13.5, weight: .medium))
-                            .foregroundStyle(draft.isPinned ? accent : t.secondaryInk)
-                            .frame(width: 30, height: 30)
-                            .background(t.insetSurface, in: Circle())
-                    }
-                    .buttonStyle(.plain)
+        ZStack(alignment: .top) {
+            // Calm Apple Notes paper canvas (whisper of theme tint, zero harsh background noise!)
+            QuranLiquidCanvas(readingFocus: true)
 
-                    if isExisting {
-                        Button {
-                            focusedField = nil
-                            quranDismissKeyboard()
-                            store.deleteJournalNote(id: draft.id)
-                            dismiss()
-                        } label: {
-                            Image(systemName: "trash")
-                                .font(.system(size: 13, weight: .medium))
-                                .foregroundStyle(Color.red.opacity(0.85))
-                                .frame(width: 30, height: 30)
-                                .background(t.insetSurface, in: Circle())
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-            }
-        } content: {
-            VStack(alignment: .leading, spacing: 14) {
-                // Title Field
-                TextField(L.noteTitlePlaceholder(lang), text: $draft.title)
-                    .font(.system(size: 20, weight: .semibold))
-                    .foregroundStyle(t.primaryInk)
-                    .focused($focusedField, equals: .title)
-                    .submitLabel(.next)
-                    .onSubmit { focusedField = .body }
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 10)
-                    .background(t.elevatedSurface, in: RoundedRectangle(cornerRadius: 15, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 15, style: .continuous).strokeBorder(t.hairline, lineWidth: 0.8))
-
-                // Multiline Reflection Body with Smart Placeholder
-                ZStack(alignment: .topLeading) {
-                    if draft.body.isEmpty {
-                        Text(L.noteBodyPlaceholder(lang))
-                            .font(.system(size: 14.5))
-                            .foregroundStyle(t.secondaryInk.opacity(0.65))
-                            .padding(.horizontal, 16)
-                            .padding(.vertical, 14)
-                            .allowsHitTesting(false)
-                    }
-                    TextEditor(text: $draft.body)
-                        .font(.system(size: 14.5))
-                        .foregroundStyle(t.primaryInk)
-                        .scrollContentBackground(.hidden)
-                        .focused($focusedField, equals: .body)
-                        .frame(minHeight: 155, maxHeight: 260)
-                        .padding(.horizontal, 11)
-                        .padding(.vertical, 8)
-                }
-                .background(t.elevatedSurface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        .strokeBorder(focusedField == .body ? accent.opacity(0.60) : t.hairline, lineWidth: focusedField == .body ? 1.2 : 0.8)
-                )
-
-                // Quoted Verses Section
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack {
-                        Text(L.quotedVersesLabel(lang))
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(t.secondaryInk)
-                        Spacer()
-                        QuranMicroPill(title: L.quoteVerseLabel(lang), glyph: .mushafBook, isProminent: true) {
-                            focusedField = nil
-                            quranDismissKeyboard()
-                            showVersePicker = true
-                        }
-                    }
-
-                    ForEach(draft.quotedVerses) { quote in
-                        VStack(alignment: .leading, spacing: 6) {
-                            HStack {
-                                Text("QS. \(quote.surahName) · \(quote.surahNumber):\(quote.ayahNumber)")
-                                    .font(.system(size: 11.5, weight: .semibold).monospacedDigit())
-                                    .foregroundStyle(accent)
-                                Spacer()
-                                Button {
-                                    QuranHaptics.light()
-                                    withAnimation(QuranLiquidSpring.morph) {
-                                        draft.quotedVerses.removeAll { $0.id == quote.id }
-                                    }
-                                } label: {
-                                    Image(systemName: "xmark")
-                                        .font(.system(size: 10, weight: .bold))
-                                        .foregroundStyle(t.secondaryInk)
-                                        .frame(width: 22, height: 22)
-                                        .background(t.insetSurface, in: Circle())
-                                }
-                                .buttonStyle(.plain)
-                            }
-                            QuranArabicText(
-                                text: quote.arabic,
-                                font: store.arabicFontChoice.swiftUIFont(size: 20),
-                                color: t.primaryInk,
-                                lineSpacing: store.arabicFontChoice.lineSpacingAdjustment(for: 8)
-                            )
-                            Text(quote.translation(for: lang))
-                                .font(.system(size: 12))
-                                .foregroundStyle(t.secondaryInk)
-                                .lineLimit(3)
-                        }
-                        .padding(12)
-                        .background(accent.opacity(isDarkResolved ? 0.14 : 0.08), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                    }
-                }
-
-                // Color Tint Strip
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(L.highlightLabel(lang))
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(t.secondaryInk)
-                    HStack(spacing: 10) {
-                        ForEach(VerseHighlightColor.allCases) { color in
-                            let selected = draft.tint == color
-                            Button {
-                                QuranHaptics.selection()
-                                withAnimation(QuranLiquidSpring.dropletPop) {
-                                    draft.tint = color
-                                }
-                            } label: {
-                                ZStack {
-                                    if color == .none {
-                                        Circle().fill(t.insetSurface).frame(width: 28, height: 28)
-                                            .overlay(Image(systemName: "nosign").font(.system(size: 12)).foregroundStyle(t.secondaryInk))
-                                    } else {
-                                        Circle().fill(color.swatchColor).frame(width: 28, height: 28)
-                                            .overlay { if selected { Image(systemName: "checkmark").font(.system(size: 11, weight: .bold)).foregroundStyle(.white) } }
-                                    }
-                                    if selected {
-                                        Circle().strokeBorder(color == .none ? t.accent : color.swatchColor, lineWidth: 1.9).frame(width: 35, height: 35)
-                                    }
-                                }
-                                .frame(width: 37, height: 37)
-                            }
-                            .buttonStyle(.plain)
-                        }
-                        Spacer()
-                    }
-                }
-
-                // Tags Strip
-                QuranScrollablePillTrack(bleedLeading: 20, bleedTrailing: 20) {
+            ScrollView(showsIndicators: false) {
+                VStack(alignment: .leading, spacing: 14) {
+                    // Metadata line like Apple Notes ("Dec 19, 2026 at 19:35")
                     HStack(spacing: 8) {
-                        ForEach(ReflectionTag.allCases) { tag in
-                            let key = tag.rawValue
-                            let active = draft.tags.contains(key)
-                            Button {
-                                QuranHaptics.selection()
-                                withAnimation(QuranLiquidSpring.morph) {
-                                    if active { draft.tags.removeAll { $0 == key } } else { draft.tags.append(key) }
-                                }
-                            } label: {
-                                Text(tag.title(for: lang))
-                                    .font(.system(size: 12.5, weight: active ? .semibold : .medium))
-                                    .foregroundStyle(active ? t.primaryButtonLabel : t.primaryInk)
-                                    .padding(.horizontal, 13)
-                                    .frame(height: 31)
-                                    .background(active ? accent : t.insetSurface, in: Capsule())
-                            }
-                            .quranLiquidPress()
-                        }
-                    }
-                }
+                        Text(draft.updatedAt.formatted(date: .abbreviated, time: .shortened))
+                            .font(.system(size: 12, weight: .medium).monospacedDigit())
+                            .foregroundStyle(t.secondaryInk.opacity(0.85))
 
-                // Bottom Action Row: Share + Save
-                HStack(spacing: 10) {
-                    if draft.isMeaningful {
-                        QuranSecondaryPill(title: lang == .english ? "Share" : "Bagikan", glyph: .shareUp) {
-                            focusedField = nil
-                            quranDismissKeyboard()
-                            if let img = QuranShareCardRenderer.renderNoteImage(
-                                note: draft,
-                                theme: store.selectedTheme,
-                                isDark: isDarkResolved,
-                                fontChoice: store.arabicFontChoice,
-                                language: lang
-                            ) {
-                                QuranShareCardRenderer.presentSystemShare(items: [img])
+                        if draft.tint != .none {
+                            Circle()
+                                .fill(accent)
+                                .frame(width: 7, height: 7)
+                        }
+
+                        Spacer()
+
+                        if !draft.body.isEmpty {
+                            Text("\(draft.body.split(whereSeparator: \.isWhitespace).count) \(lang == .english ? "words" : "kata")")
+                                .font(.system(size: 11.5).monospacedDigit())
+                                .foregroundStyle(t.secondaryInk.opacity(0.65))
+                        }
+                    }
+
+                    // Seamless Open-Canvas Large Title (No Box!)
+                    TextField(L.noteTitlePlaceholder(lang), text: $draft.title, axis: .vertical)
+                        .font(.system(size: 27, weight: .bold))
+                        .tracking(-0.5)
+                        .foregroundStyle(t.primaryInk)
+                        .focused($focusedField, equals: .title)
+                        .submitLabel(.next)
+                        .onSubmit { focusedField = .body }
+
+                    // Inline Active Tags (tap × to remove)
+                    if !draft.tags.isEmpty {
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 6) {
+                                ForEach(draft.tags, id: \.self) { raw in
+                                    if let tag = ReflectionTag(rawValue: raw) {
+                                        Button {
+                                            QuranHaptics.light()
+                                            withAnimation(QuranLiquidSpring.morph) {
+                                                draft.tags.removeAll { $0 == raw }
+                                            }
+                                        } label: {
+                                            HStack(spacing: 4) {
+                                                Text(tag.title(for: lang))
+                                                    .font(.system(size: 11.5, weight: .semibold))
+                                                Image(systemName: "xmark")
+                                                    .font(.system(size: 8.5, weight: .bold))
+                                                    .opacity(0.75)
+                                            }
+                                            .foregroundStyle(accent)
+                                            .padding(.horizontal, 10)
+                                            .padding(.vertical, 4.5)
+                                            .background(accent.opacity(0.12), in: Capsule())
+                                        }
+                                        .buttonStyle(.plain)
+                                    }
+                                }
                             }
                         }
                     }
-                    Spacer()
-                    QuranPrimaryPill(title: L.saveNote(lang), glyph: .checkMark, isDisabled: !draft.isMeaningful) {
-                        focusedField = nil
-                        quranDismissKeyboard()
-                        store.saveJournalNote(draft)
-                        dismiss()
+
+                    // Embedded Quoted Quran Verses on the Note Canvas
+                    if !draft.quotedVerses.isEmpty {
+                        VStack(spacing: 10) {
+                            ForEach(draft.quotedVerses) { quote in
+                                embeddedQuoteCard(quote, accent: accent, tokens: t, lang: lang)
+                            }
+                        }
+                        .padding(.vertical, 2)
+                    }
+
+                    // Full-Height Borderless Native Writing Canvas
+                    ZStack(alignment: .topLeading) {
+                        if draft.body.isEmpty {
+                            Text(L.noteBodyPlaceholder(lang))
+                                .font(.system(size: 16.5))
+                                .foregroundStyle(t.secondaryInk.opacity(0.50))
+                                .padding(.top, 8)
+                                .padding(.leading, 4)
+                                .allowsHitTesting(false)
+                        }
+
+                        TextEditor(text: $draft.body)
+                            .font(.system(size: 16.5))
+                            .foregroundStyle(t.primaryInk)
+                            .lineSpacing(5.5)
+                            .scrollContentBackground(.hidden)
+                            .focused($focusedField, equals: .body)
+                            .frame(minHeight: 360)
                     }
                 }
-                .padding(.top, 2)
+                .padding(.horizontal, 22)
+                .padding(.top, 64)
+                .padding(.bottom, 100)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .containerRelativeFrame(.horizontal)
             }
-            .padding(.horizontal, 20)
-            .padding(.top, 4)
-            .padding(.bottom, 16)
+            .scrollDismissesKeyboard(.interactively)
+            .quranStatusBarScrollBlur()
+
+            // Native iOS 26 / 27 Liquid Glass Editor Navigation Bar
+            editorTopBar(accent: accent, tokens: t, lang: lang)
+                .padding(.horizontal, 16)
+                .padding(.top, 6)
+                .zIndex(15)
         }
-        .toolbar {
-            ToolbarItemGroup(placement: .keyboard) {
-                Spacer()
-                Button(L.doneLabel(lang)) {
-                    focusedField = nil
-                    quranDismissKeyboard()
-                }
-                .fontWeight(.semibold)
-            }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            // Floating Apple Notes Style Liquid Glass Bottom Toolbar
+            editorBottomToolbar(accent: accent, tokens: t, lang: lang)
+                .padding(.horizontal, 16)
+                .padding(.bottom, 10)
         }
         .onAppear {
             if !isExisting && draft.quotedVerses.isEmpty {
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.34) {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.30) {
                     focusedField = .title
                 }
+            } else if !isExisting && !draft.quotedVerses.isEmpty {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.30) {
+                    focusedField = .body
+                }
+            }
+        }
+        .onDisappear {
+            if !didDelete && !didSaveExplicitly && hasUnsavedMeaningfulContent {
+                store.saveJournalNote(draft)
             }
         }
         .quranDrawer(isPresented: $showVersePicker) {
@@ -841,6 +767,255 @@ private struct JournalNoteEditorSheet: View {
             .environmentObject(repository)
             .environmentObject(store)
         }
+    }
+
+    private func editorTopBar(accent: Color, tokens t: QuranThemeTokens, lang: AppLanguage) -> some View {
+        HStack(spacing: 8) {
+            QuranHeaderOrb(glyph: .backArrow, size: 42, iconSize: 16, accessibilityTitle: L.savedTitle(lang)) {
+                saveAndClose()
+            }
+
+            Spacer()
+
+            QuranHeaderPillGroup(height: 42) {
+                Button {
+                    QuranHaptics.selection()
+                    withAnimation(QuranLiquidSpring.dropletPop) {
+                        draft.isPinned.toggle()
+                    }
+                } label: {
+                    Image(systemName: draft.isPinned ? "pin.fill" : "pin")
+                        .font(.system(size: 14.5, weight: .medium))
+                        .foregroundStyle(draft.isPinned ? accent : t.primaryInk)
+                        .frame(width: 38, height: 42)
+                        .contentShape(Rectangle())
+                }
+                .quranLiquidPress(intensity: 1.1)
+
+                if draft.isMeaningful {
+                    Button {
+                        focusedField = nil
+                        quranDismissKeyboard()
+                        if let img = QuranShareCardRenderer.renderNoteImage(
+                            note: draft,
+                            theme: store.selectedTheme,
+                            isDark: isDarkResolved,
+                            fontChoice: store.arabicFontChoice,
+                            language: lang
+                        ) {
+                            QuranShareCardRenderer.presentSystemShare(items: [img])
+                        }
+                    } label: {
+                        Image(systemName: "square.and.arrow.up")
+                            .font(.system(size: 14.5, weight: .medium))
+                            .foregroundStyle(t.primaryInk)
+                            .frame(width: 38, height: 42)
+                            .contentShape(Rectangle())
+                    }
+                    .quranLiquidPress(intensity: 1.1)
+                }
+
+                if isExisting {
+                    Button {
+                        didDelete = true
+                        focusedField = nil
+                        quranDismissKeyboard()
+                        store.deleteJournalNote(id: draft.id)
+                        dismiss()
+                    } label: {
+                        Image(systemName: "trash")
+                            .font(.system(size: 14.5, weight: .medium))
+                            .foregroundStyle(Color.red.opacity(0.88))
+                            .frame(width: 38, height: 42)
+                            .contentShape(Rectangle())
+                    }
+                    .quranLiquidPress(intensity: 1.1)
+                }
+            }
+
+            if focusedField != nil || draft.isMeaningful {
+                Button {
+                    saveOrDismissKeyboard()
+                } label: {
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 15, weight: .bold))
+                        .foregroundStyle(t.accent)
+                        .frame(width: 42, height: 42)
+                        .contentShape(Circle())
+                        .quranGlassOrb(interactive: true)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(L.doneLabel(lang))
+            }
+        }
+    }
+
+    private func editorBottomToolbar(accent: Color, tokens t: QuranThemeTokens, lang: AppLanguage) -> some View {
+        HStack(spacing: 10) {
+            HStack(spacing: 2) {
+                // Quote Quran Verse Button
+                Button {
+                    QuranHaptics.selection()
+                    focusedField = nil
+                    quranDismissKeyboard()
+                    showVersePicker = true
+                } label: {
+                    HStack(spacing: 5.5) {
+                        Image(systemName: "book.closed")
+                            .font(.system(size: 14, weight: .medium))
+                        Text(L.quoteVerseLabel(lang))
+                            .font(.system(size: 13, weight: .semibold))
+                    }
+                    .foregroundStyle(t.primaryInk)
+                    .padding(.horizontal, 13)
+                    .frame(height: 42)
+                    .contentShape(Rectangle())
+                }
+                .quranLiquidPress(intensity: 1.08)
+
+                Divider().frame(height: 18).overlay(t.hairline)
+
+                // Color Tint Menu
+                Menu {
+                    ForEach(VerseHighlightColor.allCases) { color in
+                        Button {
+                            QuranHaptics.selection()
+                            withAnimation(QuranLiquidSpring.dropletPop) {
+                                draft.tint = color
+                            }
+                        } label: {
+                            HStack {
+                                Text(color.title(for: lang))
+                                if draft.tint == color { Image(systemName: "checkmark") }
+                            }
+                        }
+                    }
+                } label: {
+                    Circle()
+                        .fill(draft.tint == .none ? t.secondaryInk.opacity(0.35) : draft.tint.swatchColor)
+                        .frame(width: 17, height: 17)
+                        .overlay(Circle().strokeBorder(t.strongHairline, lineWidth: 0.7))
+                        .frame(width: 40, height: 42)
+                        .contentShape(Rectangle())
+                }
+
+                Divider().frame(height: 18).overlay(t.hairline)
+
+                // Tags Menu
+                Menu {
+                    ForEach(ReflectionTag.allCases) { tag in
+                        let key = tag.rawValue
+                        let active = draft.tags.contains(key)
+                        Button {
+                            QuranHaptics.selection()
+                            withAnimation(QuranLiquidSpring.morph) {
+                                if active { draft.tags.removeAll { $0 == key } } else { draft.tags.append(key) }
+                            }
+                        } label: {
+                            HStack {
+                                Text(tag.title(for: lang))
+                                if active { Image(systemName: "checkmark") }
+                            }
+                        }
+                    }
+                } label: {
+                    Image(systemName: draft.tags.isEmpty ? "tag" : "tag.fill")
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundStyle(draft.tags.isEmpty ? t.primaryInk : accent)
+                        .frame(width: 40, height: 42)
+                        .contentShape(Rectangle())
+                }
+            }
+            .padding(.horizontal, 4)
+            .quranGlassCapsule(interactive: true)
+
+            Spacer()
+
+            if focusedField != nil {
+                Button {
+                    QuranHaptics.light()
+                    focusedField = nil
+                    quranDismissKeyboard()
+                } label: {
+                    Image(systemName: "keyboard.chevron.compact.down")
+                        .font(.system(size: 15.5, weight: .medium))
+                        .foregroundStyle(t.primaryInk)
+                        .frame(width: 42, height: 42)
+                        .contentShape(Circle())
+                        .quranGlassOrb(interactive: true)
+                }
+                .buttonStyle(.plain)
+                .transition(QuranTransition.microPop)
+            }
+        }
+        .animation(QuranLiquidSpring.morph, value: focusedField != nil)
+    }
+
+    private func embeddedQuoteCard(_ quote: QuotedVerse, accent: Color, tokens t: QuranThemeTokens, lang: AppLanguage) -> some View {
+        VStack(alignment: .leading, spacing: 7) {
+            HStack {
+                Text("QS. \(quote.surahName) · \(quote.surahNumber):\(quote.ayahNumber)")
+                    .font(.system(size: 11.5, weight: .semibold).monospacedDigit())
+                    .foregroundStyle(accent)
+                Spacer()
+                Button {
+                    QuranHaptics.light()
+                    withAnimation(QuranLiquidSpring.morph) {
+                        draft.quotedVerses.removeAll { $0.id == quote.id }
+                    }
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 9.5, weight: .bold))
+                        .foregroundStyle(t.secondaryInk)
+                        .frame(width: 22, height: 22)
+                        .background(t.insetSurface, in: Circle())
+                }
+                .buttonStyle(.plain)
+            }
+
+            QuranArabicText(
+                text: quote.arabic,
+                font: store.arabicFontChoice.swiftUIFont(size: 21),
+                color: t.primaryInk,
+                lineSpacing: store.arabicFontChoice.lineSpacingAdjustment(for: 8)
+            )
+
+            Text("“\(quote.translation(for: lang))”")
+                .font(.system(size: 12.5))
+                .foregroundStyle(t.secondaryInk)
+                .lineSpacing(3)
+        }
+        .padding(14)
+        .background(accent.opacity(isDarkResolved ? 0.14 : 0.08), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay(alignment: .leading) {
+            RoundedRectangle(cornerRadius: 2)
+                .fill(accent)
+                .frame(width: 3)
+                .padding(.vertical, 12)
+                .padding(.leading, 1)
+        }
+    }
+
+    private func saveOrDismissKeyboard() {
+        focusedField = nil
+        quranDismissKeyboard()
+        if draft.isMeaningful {
+            didSaveExplicitly = true
+            store.saveJournalNote(draft)
+            dismiss()
+        } else {
+            dismiss()
+        }
+    }
+
+    private func saveAndClose() {
+        focusedField = nil
+        quranDismissKeyboard()
+        if draft.isMeaningful && draft != initialNote {
+            didSaveExplicitly = true
+            store.saveJournalNote(draft)
+        }
+        dismiss()
     }
 }
 
