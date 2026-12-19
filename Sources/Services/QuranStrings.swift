@@ -102,7 +102,7 @@ enum L {
     static func readingMode(_ l: AppLanguage) -> String { t(l, "Default View", "Mode Baca Utama") }
     static func showTranslation(_ l: AppLanguage) -> String { t(l, "Show Translation", "Tampilkan Terjemahan") }
     static func showTranslationSub(_ l: AppLanguage) -> String {
-        t(l, "Sahih International (English)", "Bahasa Indonesia (Kemenag RI)")
+        t(l, "Sahih International · Flowing Arabic when off", "Kemenag RI · Ayat menyambung saat dimatikan")
     }
     static func showTranslit(_ l: AppLanguage) -> String { t(l, "Show Transliteration", "Tampilkan Transliterasi") }
     static func showTranslitSub(_ l: AppLanguage) -> String {
@@ -187,3 +187,4 @@ enum L {
         t(l, "Check your connection to play audio.", "Periksa koneksi internet untuk memutar audio.")
     }
 }
+

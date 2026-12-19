@@ -71,18 +71,18 @@ struct QuranHomeView: View {
 
             Spacer()
 
-            HStack(spacing: 8) {
-                QuranHeaderOrb(glyph: .compassJump, accessibilityTitle: L.sheetJump(lang)) {
+            QuranHeaderPillGroup {
+                QuranHeaderGroupButton(glyph: .compassJump, accessibilityTitle: L.sheetJump(lang)) {
                     QuranHaptics.selection()
                     store.showQuickJumpSheet = true
                 }
 
-                QuranHeaderOrb(glyph: .typeAa, accessibilityTitle: L.sheetDisplay(lang)) {
+                QuranHeaderGroupButton(glyph: .typeAa, accessibilityTitle: L.sheetDisplay(lang)) {
                     QuranHaptics.selection()
                     showQuickSettings = true
                 }
 
-                QuranHeaderOrb(glyph: .searchLens, accessibilityTitle: L.searchTitle(lang)) {
+                QuranHeaderGroupButton(glyph: .searchLens, accessibilityTitle: L.searchTitle(lang)) {
                     QuranHaptics.selection()
                     store.selectedTab = .search
                 }

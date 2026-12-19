@@ -175,41 +175,44 @@ struct SurahReaderView: View {
                         .lineLimit(1)
                 }
                 .padding(.horizontal, 14)
-                .frame(height: 38)
+                .frame(height: 40)
                 .quranGlassCapsule()
             }
-            .quranLiquidPress(intensity: 1.12)
+            .quranLiquidPress(intensity: 0.9)
 
             Spacer(minLength: 2)
 
-            QuranHeaderOrb(
-                glyph: displayMode == .ayahList ? .pagesMode : .listMode,
-                accessibilityTitle: L.readingMode(lang)
-            ) {
-                QuranHaptics.selection()
-                let next: ReaderDisplayMode = (displayMode == .ayahList) ? .mushafPage : .ayahList
-                withAnimation(QuranLiquidSpring.viscous) {
-                    displayMode = next
-                    store.readerDisplayMode = next
+            QuranHeaderPillGroup {
+                QuranHeaderGroupButton(
+                    glyph: displayMode == .ayahList ? .pagesMode : .listMode,
+                    accessibilityTitle: L.readingMode(lang)
+                ) {
+                    QuranHaptics.selection()
+                    let next: ReaderDisplayMode = (displayMode == .ayahList) ? .mushafPage : .ayahList
+                    withAnimation(QuranLiquidSpring.viscous) {
+                        displayMode = next
+                        store.readerDisplayMode = next
+                    }
+                    store.showToast(next == .mushafPage ? L.modeMushafToast(lang) : L.modeVerseToast(lang))
                 }
-                store.showToast(next == .mushafPage ? L.modeMushafToast(lang) : L.modeVerseToast(lang))
-            }
 
-            QuranHeaderOrb(glyph: .typeAa, accessibilityTitle: L.sheetDisplay(lang)) {
-                QuranHaptics.selection()
-                showReadingSettings = true
-            }
+                QuranHeaderGroupButton(glyph: .typeAa, accessibilityTitle: L.sheetDisplay(lang)) {
+                    QuranHaptics.selection()
+                    showReadingSettings = true
+                }
 
-            QuranHeaderOrb(
-                glyph: isPlayingHere ? .pauseBars : .playTriangle,
-                isActive: isPlayingHere,
-                accessibilityTitle: L.playRecitation(lang)
-            ) {
-                QuranHaptics.soft()
-                if isPlayingHere {
-                    audio.pause()
-                } else {
-                    audio.play(surah: currentSurahNumber, ayah: route.targetAyahNumber ?? 1)
+                QuranHeaderGroupButton(
+                    glyph: isPlayingHere ? .pauseBars : .playTriangle,
+                    isActive: isPlayingHere,
+                    iconSize: 14.5,
+                    accessibilityTitle: L.playRecitation(lang)
+                ) {
+                    QuranHaptics.soft()
+                    if isPlayingHere {
+                        audio.pause()
+                    } else {
+                        audio.play(surah: currentSurahNumber, ayah: route.targetAyahNumber ?? 1)
+                    }
                 }
             }
         }
@@ -220,7 +223,14 @@ struct SurahReaderView: View {
     }
 }
 
-// MARK: - Mode 1: Vertical Verse List Reader (Guaranteed Physically Right-Aligned Arabic!)
+// MARK: - Mode 1: Vertical Reader (Row-by-Row with Translation, Continuous Mushaf Flow without!)
+
+private struct SurahPageGroup: Identifiable {
+    let page: Int
+    let juz: Int
+    let ayahs: [Ayah]
+    var id: Int { page }
+}
 
 private struct AyahListReaderView: View {
     @EnvironmentObject private var repository: QuranRepository
@@ -236,53 +246,135 @@ private struct AyahListReaderView: View {
 
     @State private var didAutoScroll: Bool = false
 
+    private var isContinuousFlow: Bool {
+        !store.showTranslation && !store.showTransliteration
+    }
+
+    private var pageGroups: [SurahPageGroup] {
+        var groups: [SurahPageGroup] = []
+        var currentPage: Int? = nil
+        var currentJuz: Int = 1
+        var buffer: [Ayah] = []
+
+        func flush() {
+            guard let cp = currentPage, !buffer.isEmpty else { return }
+            groups.append(SurahPageGroup(page: cp, juz: currentJuz, ayahs: buffer))
+            buffer.removeAll()
+        }
+
+        for ayah in surah.ayahs {
+            if currentPage != ayah.page {
+                flush()
+                currentPage = ayah.page
+                currentJuz = ayah.juz
+            }
+            buffer.append(ayah)
+        }
+        flush()
+        return groups
+    }
+
+    private var bookmarkedNumbersInSurah: Set<Int> {
+        Set(store.bookmarks.filter { $0.surahNumber == surah.number }.map(\.ayahNumber))
+    }
+
     var body: some View {
+        let t = theme.tokens
+        let lang = store.language
+        let activeAyahInSurah = (audio.currentSurahNumber == surah.number) ? audio.currentAyahNumber : nil
+
         ScrollViewReader { proxy in
             ScrollView(showsIndicators: false) {
                 VStack(spacing: 0) {
                     surahHeaderBanner
-                        .padding(.top, 60)
+                        .padding(.top, 64)
                         .padding(.bottom, 12)
                         .onTapGesture(perform: onTapCanvas)
 
-                    LazyVStack(spacing: 0) {
-                        ForEach(surah.ayahs) { ayah in
-                            let isAudioActive = (audio.currentSurahNumber == surah.number && audio.currentAyahNumber == ayah.number)
-                            let isBookmarked = store.isBookmarked(surah: surah.number, ayah: ayah.number)
-                            let hasNote = !(store.bookmark(surah: surah.number, ayah: ayah.number)?.note.isEmpty ?? true)
-                            let isLastRead = (store.lastRead?.surahNumber == surah.number && store.lastRead?.ayahNumber == ayah.number)
+                    if isContinuousFlow {
+                        // Pure Arabic reading: continuous flowing paragraphs with tappable inline ornate verse markers
+                        LazyVStack(spacing: 22) {
+                            ForEach(Array(pageGroups.enumerated()), id: \.element.id) { idx, group in
+                                VStack(spacing: 16) {
+                                    if idx > 0 {
+                                        HStack(spacing: 12) {
+                                            Rectangle().fill(t.hairline).frame(height: 0.75)
+                                            Text("\(L.page(lang)) \(group.page) · Juz \(group.juz)")
+                                                .font(.system(size: 11, weight: .medium).monospacedDigit())
+                                                .foregroundStyle(t.secondaryInk.opacity(0.75))
+                                                .fixedSize()
+                                            Rectangle().fill(t.hairline).frame(height: 0.75)
+                                        }
+                                        .padding(.top, 4)
+                                    }
 
-                            AyahRowView(
-                                ayah: ayah,
-                                language: store.language,
-                                isAudioActive: isAudioActive,
-                                isBookmarked: isBookmarked,
-                                hasNote: hasNote,
-                                isLastRead: isLastRead
-                            )
-                            .id(ayah.number)
-                            .contentShape(Rectangle())
-                            .onTapGesture(count: 2) {
-                                store.toggleBookmark(surah: surah.number, ayah: ayah.number)
-                            }
-                            .onTapGesture(count: 1) {
-                                onSelectAyah(ayah)
-                            }
-                            .onAppear {
-                                if ayah.number == 1 || ayah.number % 5 == 0 {
-                                    store.markRead(surahNumber: surah.number, ayahNumber: ayah.number, page: ayah.page, juz: ayah.juz)
+                                    QuranContinuousArabicFlow(
+                                        surahNumber: surah.number,
+                                        ayahs: group.ayahs,
+                                        font: store.arabicFontChoice.swiftUIFont(size: store.arabicFontSize),
+                                        markerFont: store.arabicFontChoice.swiftUIFont(size: max(20, store.arabicFontSize - 4)),
+                                        textColor: t.primaryInk,
+                                        markerColor: t.softGold,
+                                        bookmarkColor: t.accent,
+                                        activeHighlightColor: t.accent.opacity(0.16),
+                                        lineSpacing: store.arabicLineSpacing,
+                                        activeAyahNumber: activeAyahInSurah,
+                                        bookmarkedAyahNumbers: bookmarkedNumbersInSurah,
+                                        onSelectAyah: onSelectAyah
+                                    )
+                                    .onAppear {
+                                        if let first = group.ayahs.first {
+                                            store.markRead(surahNumber: surah.number, ayahNumber: first.number, page: group.page, juz: group.juz)
+                                        }
+                                    }
                                 }
+                                .id("page-\(group.page)")
                             }
+                        }
+                        .padding(.horizontal, 22)
+                        .padding(.top, 14)
+                        .contentShape(Rectangle())
+                        .onTapGesture(perform: onTapCanvas)
+                    } else {
+                        LazyVStack(spacing: 0) {
+                            ForEach(surah.ayahs) { ayah in
+                                let isAudioActive = (activeAyahInSurah == ayah.number)
+                                let isBookmarked = store.isBookmarked(surah: surah.number, ayah: ayah.number)
+                                let hasNote = !(store.bookmark(surah: surah.number, ayah: ayah.number)?.note.isEmpty ?? true)
+                                let isLastRead = (store.lastRead?.surahNumber == surah.number && store.lastRead?.ayahNumber == ayah.number)
 
-                            Divider()
-                                .overlay(theme.tokens.hairline)
-                                .padding(.horizontal, 20)
+                                AyahRowView(
+                                    ayah: ayah,
+                                    language: store.language,
+                                    isAudioActive: isAudioActive,
+                                    isBookmarked: isBookmarked,
+                                    hasNote: hasNote,
+                                    isLastRead: isLastRead
+                                )
+                                .id(ayah.number)
+                                .contentShape(Rectangle())
+                                .onTapGesture(count: 2) {
+                                    store.toggleBookmark(surah: surah.number, ayah: ayah.number)
+                                }
+                                .onTapGesture(count: 1) {
+                                    onSelectAyah(ayah)
+                                }
+                                .onAppear {
+                                    if ayah.number == 1 || ayah.number % 5 == 0 {
+                                        store.markRead(surahNumber: surah.number, ayahNumber: ayah.number, page: ayah.page, juz: ayah.juz)
+                                    }
+                                }
+
+                                Divider()
+                                    .overlay(t.hairline)
+                                    .padding(.horizontal, 20)
+                            }
                         }
                     }
 
                     surahFooterNavigation
                         .padding(.horizontal, 18)
-                        .padding(.top, 24)
+                        .padding(.top, 28)
                         .padding(.bottom, audio.hasActiveTrack ? 110 : 48)
                 }
                 .frame(maxWidth: .infinity)
@@ -294,7 +386,11 @@ private struct AyahListReaderView: View {
                     didAutoScroll = true
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) {
                         withAnimation(QuranLiquidSpring.viscous) {
-                            proxy.scrollTo(target, anchor: .center)
+                            if isContinuousFlow, let aObj = repository.ayah(surah: surah.number, ayah: target) {
+                                proxy.scrollTo("page-\(aObj.page)", anchor: .top)
+                            } else {
+                                proxy.scrollTo(target, anchor: .center)
+                            }
                         }
                     }
                 } else if let first = surah.ayahs.first {
@@ -304,12 +400,20 @@ private struct AyahListReaderView: View {
             .onChange(of: audio.currentAyahNumber) { _, activeAyah in
                 guard audio.currentSurahNumber == surah.number, let activeAyah else { return }
                 withAnimation(QuranLiquidSpring.viscous) {
-                    proxy.scrollTo(activeAyah, anchor: .center)
+                    if isContinuousFlow, let aObj = repository.ayah(surah: surah.number, ayah: activeAyah) {
+                        proxy.scrollTo("page-\(aObj.page)", anchor: .center)
+                    } else {
+                        proxy.scrollTo(activeAyah, anchor: .center)
+                    }
                 }
             }
             .onChange(of: surah.number) { _, _ in
                 withAnimation(QuranLiquidSpring.viscous) {
-                    proxy.scrollTo(surah.ayahs.first?.number ?? 1, anchor: .top)
+                    if isContinuousFlow, let firstPage = pageGroups.first?.page {
+                        proxy.scrollTo("page-\(firstPage)", anchor: .top)
+                    } else {
+                        proxy.scrollTo(surah.ayahs.first?.number ?? 1, anchor: .top)
+                    }
                 }
             }
         }
@@ -494,6 +598,7 @@ private struct MushafPagedReaderView: View {
 private struct MushafSinglePageView: View {
     @EnvironmentObject private var repository: QuranRepository
     @EnvironmentObject private var store: QuranStore
+    @EnvironmentObject private var audio: QuranAudioPlayer
     @Environment(\.quranTheme) private var theme
 
     let pageData: MushafPageData
@@ -513,13 +618,17 @@ private struct MushafSinglePageView: View {
                         .font(.system(size: 11.5, weight: .medium).monospacedDigit())
                         .foregroundStyle(t.secondaryInk)
                 }
-                .padding(.top, 56)
+                .padding(.top, 60)
                 .padding(.horizontal, 4)
 
                 Rectangle().fill(t.hairline).frame(height: 0.75)
 
                 VStack(spacing: 18) {
                     ForEach(pageData.segments) { segment in
+                        let segBookmarks = Set(store.bookmarks.filter { $0.surahNumber == segment.surahNumber }.map(\.ayahNumber))
+                        let activeInSeg = (audio.currentSurahNumber == segment.surahNumber) ? audio.currentAyahNumber : nil
+                        let pageArabSize = max(22, store.arabicFontSize - 3)
+
                         VStack(spacing: 12) {
                             if segment.startsSurah {
                                 VStack(spacing: 6) {
@@ -545,23 +654,24 @@ private struct MushafSinglePageView: View {
                                     .environment(\.layoutDirection, .rightToLeft)
                             }
 
-                            QuranArabicText(
-                                text: joinedArabicParagraph(for: segment.ayahs),
-                                font: store.arabicFontChoice.swiftUIFont(size: max(22, store.arabicFontSize - 3)),
-                                color: t.primaryInk,
-                                lineSpacing: store.arabicLineSpacing
-                            )
-                            .onTapGesture(perform: onTapCanvas)
-                            .contextMenu {
-                                if let surahObj = repository.surah(segment.surahNumber),
-                                   let first = segment.ayahs.first {
-                                    Button {
-                                        onSelectAyah(surahObj, first)
-                                    } label: {
-                                        Label("\(surahObj.name) · \(first.number)", systemImage: "bookmark")
+                            QuranContinuousArabicFlow(
+                                surahNumber: segment.surahNumber,
+                                ayahs: segment.ayahs,
+                                font: store.arabicFontChoice.swiftUIFont(size: pageArabSize),
+                                markerFont: store.arabicFontChoice.swiftUIFont(size: max(19, pageArabSize - 3)),
+                                textColor: t.primaryInk,
+                                markerColor: t.softGold,
+                                bookmarkColor: t.accent,
+                                activeHighlightColor: t.accent.opacity(0.16),
+                                lineSpacing: store.arabicLineSpacing,
+                                activeAyahNumber: activeInSeg,
+                                bookmarkedAyahNumbers: segBookmarks,
+                                onSelectAyah: { tapped in
+                                    if let sObj = repository.surah(segment.surahNumber) {
+                                        onSelectAyah(sObj, tapped)
                                     }
                                 }
-                            }
+                            )
                         }
                     }
                 }
@@ -579,9 +689,5 @@ private struct MushafSinglePageView: View {
         }
         .contentShape(Rectangle())
         .onTapGesture(perform: onTapCanvas)
-    }
-
-    private func joinedArabicParagraph(for ayahs: [Ayah]) -> String {
-        ayahs.map { "\($0.arabic) \($0.ornateMarker)" }.joined(separator: " ")
     }
 }

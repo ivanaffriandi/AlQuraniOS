@@ -134,41 +134,25 @@ private struct AlQuranRootView: View {
         let baseTabView = TabView(selection: $store.selectedTab) {
             QuranHomeView()
                 .tabItem {
-                    Label {
-                        Text(L.tabRead(lang))
-                    } icon: {
-                        Image(uiImage: QuranRoundedTabIcon.image(for: .mushafBook))
-                    }
+                    Label(L.tabRead(lang), systemImage: "book")
                 }
                 .tag(QuranTab.read)
 
             QuranSearchView()
                 .tabItem {
-                    Label {
-                        Text(L.tabSearch(lang))
-                    } icon: {
-                        Image(uiImage: QuranRoundedTabIcon.image(for: .searchLens))
-                    }
+                    Label(L.tabSearch(lang), systemImage: "magnifyingglass")
                 }
                 .tag(QuranTab.search)
 
             BookmarksView()
                 .tabItem {
-                    Label {
-                        Text(L.tabSaved(lang))
-                    } icon: {
-                        Image(uiImage: QuranRoundedTabIcon.image(for: .bookmarkRibbon))
-                    }
+                    Label(L.tabSaved(lang), systemImage: "bookmark")
                 }
                 .tag(QuranTab.bookmarks)
 
             SettingsView()
                 .tabItem {
-                    Label {
-                        Text(L.tabSettings(lang))
-                    } icon: {
-                        Image(uiImage: QuranRoundedTabIcon.image(for: .settingsSliders))
-                    }
+                    Label(L.tabSettings(lang), systemImage: "slider.horizontal.3")
                 }
                 .tag(QuranTab.settings)
         }

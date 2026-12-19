@@ -41,15 +41,13 @@ struct QuranLiquidButtonStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         let pressed = configuration.isPressed
-        let squashX = pressed ? (1.0 + 0.022 * scaleIntensity) : 1.0
-        let squashY = pressed ? (1.0 - 0.056 * scaleIntensity) : 1.0
+        let delta = min(0.05, 0.032 * scaleIntensity)
 
         configuration.label
             .contentShape(Rectangle())
-            .scaleEffect(x: squashX, y: squashY, anchor: .center)
-            .brightness(pressed ? 0.04 : 0.0)
-            .opacity(pressed ? 0.92 : 1.0)
-            .animation(QuranLiquidSpring.jellyPress, value: pressed)
+            .scaleEffect(pressed ? (1.0 - delta) : 1.0)
+            .opacity(pressed ? 0.86 : 1.0)
+            .animation(QuranLiquidSpring.morph, value: pressed)
     }
 }
 
@@ -58,9 +56,9 @@ struct QuranElasticCardButtonStyle: ButtonStyle {
         let pressed = configuration.isPressed
         configuration.label
             .contentShape(Rectangle())
-            .scaleEffect(x: pressed ? 0.986 : 1.0, y: pressed ? 0.972 : 1.0, anchor: .center)
-            .opacity(pressed ? 0.94 : 1.0)
-            .animation(QuranLiquidSpring.cardSquish, value: pressed)
+            .scaleEffect(pressed ? 0.985 : 1.0)
+            .opacity(pressed ? 0.92 : 1.0)
+            .animation(QuranLiquidSpring.morph, value: pressed)
     }
 }
 
@@ -546,21 +544,56 @@ struct QuranHeaderOrb: View {
     @Environment(\.quranTheme) private var theme
     let glyph: QuranGlyph
     var isActive: Bool = false
+    var size: CGFloat = 40
+    var iconSize: CGFloat = 16
     var accessibilityTitle: String = ""
     let action: () -> Void
 
     var body: some View {
         let t = theme.tokens
         Button(action: action) {
-            QuranRoundedIcon(glyph: glyph, size: 15.5, strokeWidth: 1.8)
+            QuranRoundedIcon(glyph: glyph, size: iconSize, weight: .medium)
                 .foregroundStyle(isActive ? t.accent : t.primaryInk)
-                .frame(width: 38, height: 38)
-                .background(Color.primary.opacity(0.001), in: Circle())
+                .frame(width: size, height: size)
                 .contentShape(Circle())
         }
-        .quranLiquidPress(intensity: 1.12)
+        .quranLiquidPress(intensity: 0.9)
         .quranGlassOrb()
         .accessibilityLabel(accessibilityTitle.isEmpty ? "Action" : accessibilityTitle)
+    }
+}
+
+struct QuranHeaderGroupButton: View {
+    @Environment(\.quranTheme) private var theme
+    let glyph: QuranGlyph
+    var isActive: Bool = false
+    var iconSize: CGFloat = 15.5
+    var accessibilityTitle: String = ""
+    let action: () -> Void
+
+    var body: some View {
+        let t = theme.tokens
+        Button(action: action) {
+            QuranRoundedIcon(glyph: glyph, size: iconSize, weight: .medium)
+                .foregroundStyle(isActive ? t.accent : t.primaryInk)
+                .frame(width: 38, height: 40)
+                .contentShape(Rectangle())
+        }
+        .quranLiquidPress(intensity: 0.85)
+        .accessibilityLabel(accessibilityTitle.isEmpty ? "Action" : accessibilityTitle)
+    }
+}
+
+struct QuranHeaderPillGroup<Content: View>: View {
+    @ViewBuilder var content: () -> Content
+
+    var body: some View {
+        HStack(spacing: 0) {
+            content()
+        }
+        .padding(.horizontal, 4)
+        .frame(height: 40)
+        .quranGlassCapsule()
     }
 }
 
@@ -574,45 +607,21 @@ struct QuranPrimaryPill: View {
     var body: some View {
         let t = theme.tokens
         Button(action: action) {
-            HStack(spacing: 6.5) {
+            HStack(spacing: 6) {
                 if let glyph {
-                    QuranRoundedIcon(glyph: glyph, size: 12.5, strokeWidth: 1.85)
+                    QuranRoundedIcon(glyph: glyph, size: 12.5, weight: .semibold)
                 }
                 Text(title)
                     .font(.system(size: 13.5, weight: .semibold))
                     .lineLimit(1)
             }
             .foregroundStyle(t.primaryButtonLabel)
-            .padding(.horizontal, 18)
-            .frame(height: 42)
-            .background(
-                ZStack {
-                    Capsule(style: .continuous).fill(t.primaryButtonFill)
-                    Capsule(style: .continuous).fill(
-                        LinearGradient(
-                            colors: [Color.white.opacity(0.22), Color.clear],
-                            startPoint: .top,
-                            endPoint: .center
-                        )
-                    )
-                }
-            )
-            .overlay(
-                Capsule(style: .continuous)
-                    .strokeBorder(
-                        LinearGradient(
-                            colors: [Color.white.opacity(0.36), Color.clear],
-                            startPoint: .top,
-                            endPoint: .bottom
-                        ),
-                        lineWidth: 0.9
-                    )
-            )
-            .shadow(color: t.primaryButtonFill.opacity(0.28), radius: 10, x: 0, y: 4)
-            .padding(.vertical, 2)
-            .contentShape(Rectangle())
+            .padding(.horizontal, 17)
+            .frame(height: 40)
+            .background(t.primaryButtonFill, in: Capsule(style: .continuous))
+            .contentShape(Capsule(style: .continuous))
         }
-        .quranLiquidPress(intensity: 1.15)
+        .quranLiquidPress(intensity: 0.9)
         .fixedSize(horizontal: true, vertical: false)
         .disabled(isDisabled)
         .opacity(isDisabled ? 0.38 : 1.0)
@@ -621,7 +630,6 @@ struct QuranPrimaryPill: View {
 
 struct QuranSecondaryPill: View {
     @Environment(\.quranTheme) private var theme
-    @Environment(\.colorScheme) private var systemScheme
     let title: String
     var glyph: QuranGlyph? = nil
     var isActive: Bool = false
@@ -630,11 +638,10 @@ struct QuranSecondaryPill: View {
 
     var body: some View {
         let t = theme.tokens
-        let isDark = (theme.preferredColorScheme ?? systemScheme) == .dark
         Button(action: action) {
-            HStack(spacing: 6.5) {
+            HStack(spacing: 6) {
                 if let glyph {
-                    QuranRoundedIcon(glyph: glyph, size: 12.5, strokeWidth: 1.8)
+                    QuranRoundedIcon(glyph: glyph, size: 12.5, weight: .medium)
                 }
                 Text(title)
                     .font(.system(size: 13.5, weight: isActive ? .semibold : .medium))
@@ -642,33 +649,18 @@ struct QuranSecondaryPill: View {
             }
             .foregroundStyle(isActive ? t.primaryButtonLabel : t.primaryInk)
             .padding(.horizontal, 16)
-            .frame(height: 42)
-            .background {
-                if isActive {
-                    Capsule(style: .continuous).fill(t.primaryButtonFill)
-                } else {
-                    Capsule(style: .continuous).fill(t.insetSurface.opacity(0.55))
-                }
-            }
+            .frame(height: 40)
+            .background(
+                isActive ? t.primaryButtonFill : t.insetSurface,
+                in: Capsule(style: .continuous)
+            )
             .overlay(
                 Capsule(style: .continuous)
-                    .strokeBorder(
-                        LinearGradient(
-                            colors: [
-                                isActive ? Color.white.opacity(0.32) : (isDark ? Color.white.opacity(0.26) : Color.white.opacity(0.84)),
-                                t.strongHairline
-                            ],
-                            startPoint: .top,
-                            endPoint: .bottom
-                        ),
-                        lineWidth: 0.85
-                    )
+                    .strokeBorder(isActive ? Color.clear : t.hairline, lineWidth: 0.8)
             )
-            .padding(.vertical, 2)
-            .contentShape(Rectangle())
+            .contentShape(Capsule(style: .continuous))
         }
-        .quranLiquidPress(intensity: 1.15)
-        .quranGlassCapsule(prominentTint: isActive ? t.accent.opacity(0.18) : nil)
+        .quranLiquidPress(intensity: 0.9)
         .fixedSize(horizontal: true, vertical: false)
         .disabled(isDisabled)
         .opacity(isDisabled ? 0.38 : 1.0)
@@ -677,7 +669,6 @@ struct QuranSecondaryPill: View {
 
 struct QuranMicroPill: View {
     @Environment(\.quranTheme) private var theme
-    @Environment(\.colorScheme) private var systemScheme
     let title: String
     var glyph: QuranGlyph? = nil
     var isProminent: Bool = false
@@ -686,41 +677,30 @@ struct QuranMicroPill: View {
 
     var body: some View {
         let t = theme.tokens
-        let isDark = (theme.preferredColorScheme ?? systemScheme) == .dark
         Button(action: action) {
-            HStack(spacing: 5.5) {
+            HStack(spacing: 5) {
                 if let glyph {
-                    QuranRoundedIcon(glyph: glyph, size: 11.5, strokeWidth: 1.8)
+                    QuranRoundedIcon(glyph: glyph, size: 11.5, weight: .medium)
                 }
                 Text(title)
                     .font(.system(size: 12.5, weight: isProminent ? .semibold : .medium))
                     .lineLimit(1)
             }
             .foregroundStyle(isProminent ? t.primaryInk : t.secondaryInk)
-            .padding(.horizontal, 13.5)
-            .frame(height: 33)
-            .background {
-                Capsule(style: .continuous)
-                    .fill(isProminent ? t.accent.opacity(0.14) : t.insetSurface.opacity(0.75))
-            }
+            .padding(.horizontal, 13)
+            .frame(height: 32)
+            .background(
+                isProminent ? t.accent.opacity(0.14) : t.insetSurface,
+                in: Capsule(style: .continuous)
+            )
             .overlay(
                 Capsule(style: .continuous)
-                    .strokeBorder(
-                        LinearGradient(
-                            colors: [
-                                isDark ? Color.white.opacity(0.22) : Color.white.opacity(0.76),
-                                isProminent ? t.accent.opacity(0.45) : t.hairline
-                            ],
-                            startPoint: .top,
-                            endPoint: .bottom
-                        ),
-                        lineWidth: 0.85
-                    )
+                    .strokeBorder(isProminent ? t.accent.opacity(0.40) : t.hairline, lineWidth: 0.8)
             )
-            .padding(.vertical, 4)
+            .padding(.vertical, 3)
             .contentShape(Rectangle())
         }
-        .quranLiquidPress(intensity: 1.18)
+        .quranLiquidPress(intensity: 0.9)
         .fixedSize(horizontal: true, vertical: false)
         .disabled(isDisabled)
         .opacity(isDisabled ? 0.38 : 1.0)

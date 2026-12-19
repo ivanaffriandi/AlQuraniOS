@@ -168,41 +168,20 @@ struct QuranStartView: View {
                         QuranHaptics.soft()
                         onContinue()
                     } label: {
-                        HStack(spacing: 8) {
+                        HStack(spacing: 7) {
                             Text(L.startButton(lang))
                                 .font(.system(size: 15, weight: .semibold))
-                            QuranRoundedIcon(glyph: .chevronRight, size: 13, strokeWidth: 2.1)
+                            Image(systemName: "arrow.right")
+                                .font(.system(size: 13.5, weight: .semibold))
                         }
                         .foregroundStyle(t.primaryButtonLabel)
                         .frame(maxWidth: .infinity)
-                        .frame(height: 52)
-                        .background {
-                            ZStack {
-                                Capsule(style: .continuous).fill(t.primaryButtonFill)
-                                Capsule(style: .continuous).fill(
-                                    LinearGradient(
-                                        colors: [Color.white.opacity(0.24), .clear],
-                                        startPoint: .top,
-                                        endPoint: .center
-                                    )
-                                )
-                            }
-                        }
-                        .overlay(
-                            Capsule(style: .continuous)
-                                .strokeBorder(
-                                    LinearGradient(
-                                        colors: [Color.white.opacity(0.42), .clear],
-                                        startPoint: .top,
-                                        endPoint: .bottom
-                                    ),
-                                    lineWidth: 1.0
-                                )
-                        )
-                        .shadow(color: t.primaryButtonFill.opacity(0.32), radius: 16, x: 0, y: 8)
+                        .frame(height: 50)
+                        .background(t.primaryButtonFill, in: Capsule(style: .continuous))
+                        .contentShape(Capsule(style: .continuous))
                     }
-                    .quranLiquidPress(intensity: 1.16)
-                    .frame(maxWidth: 320)
+                    .quranLiquidPress(intensity: 0.85)
+                    .frame(maxWidth: 300)
 
                     Text(L.copyrightLine)
                         .font(.system(size: 11, weight: .medium))
@@ -224,3 +203,4 @@ struct QuranStartView: View {
         }
     }
 }
+

@@ -985,12 +985,12 @@ struct AudioPlayerSheet: View {
                             QuranHaptics.light()
                             audio.previousAyah()
                         } label: {
-                            QuranRoundedIcon(glyph: .skipPrev, size: 22, strokeWidth: 1.9)
+                            QuranRoundedIcon(glyph: .skipPrev, size: 19, weight: .regular)
                                 .foregroundStyle(t.primaryInk)
-                                .frame(width: 50, height: 50)
-                                .quranGlassOrb()
+                                .frame(width: 48, height: 48)
+                                .background(t.insetSurface, in: Circle())
                         }
-                        .quranLiquidPress(intensity: 1.18)
+                        .quranLiquidPress(intensity: 0.9)
 
                         Button {
                             QuranHaptics.soft()
@@ -1004,29 +1004,28 @@ struct AudioPlayerSheet: View {
                             ZStack {
                                 Circle()
                                     .fill(t.primaryButtonFill)
-                                    .frame(width: 68, height: 68)
-                                    .shadow(color: t.primaryButtonFill.opacity(0.32), radius: 14, x: 0, y: 6)
+                                    .frame(width: 64, height: 64)
                                 if audio.isBuffering {
                                     ProgressView().tint(t.primaryButtonLabel)
                                 } else {
-                                    QuranRoundedIcon(glyph: audio.isPlaying ? .pauseBars : .playTriangle, size: 24)
+                                    QuranRoundedIcon(glyph: audio.isPlaying ? .pauseBars : .playTriangle, size: 22, weight: .regular)
                                         .foregroundStyle(t.primaryButtonLabel)
                                         .offset(x: audio.isPlaying ? 0 : 1.5)
                                 }
                             }
                         }
-                        .quranLiquidPress(intensity: 1.16)
+                        .quranLiquidPress(intensity: 0.9)
 
                         Button {
                             QuranHaptics.light()
                             audio.nextAyah()
                         } label: {
-                            QuranRoundedIcon(glyph: .skipNext, size: 22, strokeWidth: 1.9)
+                            QuranRoundedIcon(glyph: .skipNext, size: 19, weight: .regular)
                                 .foregroundStyle(t.primaryInk)
-                                .frame(width: 50, height: 50)
-                                .quranGlassOrb()
+                                .frame(width: 48, height: 48)
+                                .background(t.insetSurface, in: Circle())
                         }
-                        .quranLiquidPress(intensity: 1.18)
+                        .quranLiquidPress(intensity: 0.9)
                     }
                     .padding(.top, 10)
                 }
