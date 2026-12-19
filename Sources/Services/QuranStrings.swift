@@ -17,26 +17,24 @@ enum L {
     static func startSubtitle(_ l: AppLanguage) -> String {
         t(l, "Read calmly. Reflect deeply.", "Baca dengan tenang. Tadabbur lebih dalam.")
     }
-    static func firstNamePlaceholder(_ l: AppLanguage) -> String { t(l, "First name", "Nama depan") }
-    static func lastNamePlaceholder(_ l: AppLanguage) -> String { t(l, "Last name", "Nama belakang") }
-    static func nameRequiredHint(_ l: AppLanguage) -> String {
-        t(l, "Enter your first and last name to begin.", "Isi nama depan dan belakang untuk mulai.")
-    }
     static func startButton(_ l: AppLanguage) -> String { t(l, "Start Reading", "Mulai Membaca") }
     static func chooseAtmosphere(_ l: AppLanguage) -> String { t(l, "Atmosphere", "Suasana") }
 
-    // Home Greetings
-    static func greeting(_ l: AppLanguage, firstName: String, date: Date = Date()) -> String {
-        let hour = Calendar.current.component(.hour, from: date)
-        let prefix: String
-        switch hour {
-        case 5..<12: prefix = t(l, "Good Morning", "Selamat Pagi")
-        case 12..<17: prefix = t(l, "Good Afternoon", "Selamat Siang")
-        case 17..<21: prefix = t(l, "Good Evening", "Selamat Sore")
-        default: prefix = t(l, "Good Night", "Selamat Malam")
-        }
-        let clean = firstName.trimmingCharacters(in: .whitespacesAndNewlines)
-        return clean.isEmpty ? prefix : "\(prefix), \(clean)"
+    // Prayer Times
+    static func prayerTimesTitle(_ l: AppLanguage) -> String { t(l, "Prayer Times", "Jadwal Sholat") }
+    static func nextPrayerLabel(_ l: AppLanguage) -> String { t(l, "Next Prayer", "Sholat Berikutnya") }
+    static func prayerLeft(_ l: AppLanguage) -> String { t(l, "left", "lagi") }
+    static func prayerZoneAuto(_ l: AppLanguage) -> String { t(l, "Auto · Device Time Zone", "Otomatis · Zona Waktu") }
+    static func prayerCityLabel(_ l: AppLanguage) -> String { t(l, "Location", "Lokasi") }
+    static func prayerMethodNote(_ l: AppLanguage, _ name: String) -> String {
+        t(l, "Calculated offline · \(name)", "Dihitung offline · \(name)")
+    }
+    static func prayerTodayLabel(_ l: AppLanguage) -> String { t(l, "Today's Schedule", "Jadwal Hari Ini") }
+    static func prayerUpNext(_ l: AppLanguage) -> String { t(l, "Up Next", "Berikutnya") }
+    static func prayerPassed(_ l: AppLanguage) -> String { t(l, "Passed", "Lewat") }
+    static func translationLabel(_ l: AppLanguage) -> String { t(l, "Translation", "Terjemahan") }
+    static func mushafTranslationEmpty(_ l: AppLanguage) -> String {
+        t(l, "No verses on this page.", "Tidak ada ayat di halaman ini.")
     }
 
     // Home
@@ -69,6 +67,14 @@ enum L {
     static func searchPlaceholder(_ l: AppLanguage) -> String {
         t(l, "Surah, meaning, Arabic, or 2:255…", "Surah, arti, Arab, atau 2:255…")
     }
+    static func scopeAll(_ l: AppLanguage) -> String { t(l, "All", "Semua") }
+    static func scopeSurah(_ l: AppLanguage) -> String { t(l, "Surah", "Surah") }
+    static func scopeVerses(_ l: AppLanguage) -> String { t(l, "Verses", "Ayat") }
+    static func recentSearches(_ l: AppLanguage) -> String { t(l, "Recent Searches", "Pencarian Terakhir") }
+    static func quickRefTitle(_ l: AppLanguage) -> String { t(l, "Jump by Reference", "Lompat dengan Nomor Ayat") }
+    static func quickRefSub(_ l: AppLanguage) -> String { t(l, "Type 2:255 or 18:10 to open directly", "Ketik 2:255 atau 18:10 untuk membuka langsung") }
+    static func searchingLabel(_ l: AppLanguage) -> String { t(l, "Searching…", "Mencari…") }
+    static func cancelLabelShort(_ l: AppLanguage) -> String { t(l, "Cancel", "Batal") }
     static func frequentlyRead(_ l: AppLanguage) -> String { t(l, "Frequently Read", "Sering Dibaca") }
     static func searchByTopic(_ l: AppLanguage) -> String { t(l, "Explore Topics", "Cari Berdasarkan Tema") }
     static func topicSuggestions(_ l: AppLanguage) -> [String] {
@@ -101,7 +107,7 @@ enum L {
     static func emptyHighlights(_ l: AppLanguage) -> String { t(l, "No highlights yet", "Belum ada sorotan") }
     static func emptyMarks(_ l: AppLanguage) -> String { t(l, "Nothing saved yet", "Belum ada yang disimpan") }
     static func emptyBookmarksHint(_ l: AppLanguage) -> String {
-        t(l, "Tap any verse while reading to bookmark, highlight, read tafsir, or write a note.", "Ketuk ayat saat membaca untuk menandai, menyorot, membaca tafsir, atau menulis catatan.")
+        t(l, "Tap any verse while reading to bookmark, highlight, or write a reflection note.", "Ketuk ayat saat membaca untuk menandai, menyorot, atau menulis catatan.")
     }
     static func highlightLabel(_ l: AppLanguage) -> String { t(l, "Highlight Color", "Warna Sorotan") }
     static func tagsLabel(_ l: AppLanguage) -> String { t(l, "Tags", "Tag") }
@@ -109,23 +115,15 @@ enum L {
         t(l, "Write your reflection, takeaway, or personal prayer…", "Tulis refleksi, pelajaran, atau doa pribadi…")
     }
 
-    // Tafsir
+    // Ayah Drawer Tabs
     static func tabActions(_ l: AppLanguage) -> String { t(l, "Actions", "Aksi") }
     static func tabNote(_ l: AppLanguage) -> String { t(l, "Note", "Catatan") }
-    static func tabTafsir(_ l: AppLanguage) -> String { t(l, "Tafsir", "Tafsir") }
-    static func tafsirLoading(_ l: AppLanguage) -> String { t(l, "Loading tafsir…", "Memuat tafsir…") }
-    static func tafsirError(_ l: AppLanguage) -> String {
-        t(l, "Couldn't load tafsir. Check your internet connection.", "Gagal memuat tafsir. Periksa koneksi internet.")
-    }
-    static func retryLabel(_ l: AppLanguage) -> String { t(l, "Try Again", "Coba Lagi") }
-    static func readTafsir(_ l: AppLanguage) -> String { t(l, "Read Tafsir", "Baca Tafsir") }
-    static func readTafsirSub(_ l: AppLanguage) -> String {
-        t(l, "Ibn Kathir explanation for this verse", "Penjelasan Kemenag RI untuk ayat ini")
-    }
 
-    // Settings & Profile
+    // Settings
     static func settingsTitle(_ l: AppLanguage) -> String { t(l, "Settings", "Pengaturan") }
-    static func secProfile(_ l: AppLanguage) -> String { t(l, "Profile", "Profil") }
+    static func secPrayer(_ l: AppLanguage) -> String { t(l, "Prayer Times", "Jadwal Sholat") }
+    static func firstNamePlaceholder(_ l: AppLanguage) -> String { t(l, "First name", "Nama depan") }
+    static func lastNamePlaceholder(_ l: AppLanguage) -> String { t(l, "Last name", "Nama belakang") }
     static func secAppearance(_ l: AppLanguage) -> String { t(l, "Appearance & Theme", "Tampilan & Tema") }
     static func appearanceModeLabel(_ l: AppLanguage) -> String { t(l, "Mode", "Mode") }
     static func secLanguage(_ l: AppLanguage) -> String { t(l, "Language", "Bahasa") }

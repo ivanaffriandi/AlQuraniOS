@@ -456,7 +456,7 @@ struct ReadingSettingsSheet: View {
                 VStack(alignment: .leading, spacing: 14) {
                     sliderRow(title: L.arabicSize(lang), valueText: "\(Int(store.arabicFontSize))", value: $store.arabicFontSize, range: 22...46, step: 1)
                     Divider().overlay(t.hairline)
-                    sliderRow(title: L.arabicSpacing(lang), valueText: "\(Int(store.arabicLineSpacing))", value: $store.arabicLineSpacing, range: 8...28, step: 1)
+                    sliderRow(title: L.arabicSpacing(lang), valueText: "\(Int(store.arabicLineSpacing))", value: $store.arabicLineSpacing, range: 4...22, step: 1)
                     Divider().overlay(t.hairline)
                     sliderRow(title: L.translationSize(lang), valueText: String(format: "%.1f", store.translationFontSize), value: $store.translationFontSize, range: 12...20, step: 0.5)
                 }
@@ -607,12 +607,11 @@ struct ReadingSettingsSheet: View {
     }
 }
 
-// MARK: - 4. Upgraded Ayah Drawer (3 Tabs: Actions · Note Studio · Tafsir Reader)
+// MARK: - 4. Ayah Drawer (2 Tabs: Actions · Note Studio)
 
 struct AyahActionSheet: View {
     @EnvironmentObject private var store: QuranStore
     @EnvironmentObject private var audio: QuranAudioPlayer
-    @EnvironmentObject private var tafsir: QuranTafsirService
     @Environment(\.quranTheme) private var theme
     @Environment(\.quranAppearance) private var appearance
     @Environment(\.colorScheme) private var systemScheme
@@ -625,7 +624,6 @@ struct AyahActionSheet: View {
     @State private var noteDraft: String = ""
     @State private var selectedHighlight: VerseHighlightColor = .none
     @State private var selectedTags: Set<String> = []
-    @State private var tafsirResult: TafsirResult? = nil
     @State private var shareImage: UIImage? = nil
     @State private var didSeedState: Bool = false
 
@@ -653,14 +651,13 @@ struct AyahActionSheet: View {
             )
         } content: {
             VStack(alignment: .leading, spacing: 15) {
-                // Smooth 3-Tab Segmented Switcher
+                // Clean 2-Tab Segmented Switcher
                 QuranSegmentedPillTrack {
                     sheetTabButton(.actions, title: L.tabActions(lang), icon: "sparkles")
                     sheetTabButton(.note, title: L.tabNote(lang), icon: "square.and.pencil")
-                    sheetTabButton(.tafsir, title: L.tabTafsir(lang), icon: "text.book.closed")
                 }
 
-                // Verse Preview Card (tinted softly with active highlight color!)
+                // Verse Preview Card (tinted softly with active highlight color)
                 versePreviewCard(tokens: t, lang: lang)
 
                 // Tab Body
@@ -669,8 +666,6 @@ struct AyahActionSheet: View {
                     actionsTabContent(tokens: t, lang: lang)
                 case .note:
                     noteStudioTabContent(tokens: t, lang: lang)
-                case .tafsir:
-                    tafsirTabContent(tokens: t, lang: lang)
                 }
             }
             .padding(.horizontal, 20)
@@ -695,20 +690,6 @@ struct AyahActionSheet: View {
                 fontChoice: store.arabicFontChoice,
                 language: store.language
             )
-            if activeTab == .tafsir {
-                Task { await loadTafsirIfNeeded() }
-            }
-        }
-        .onChange(of: activeTab) { _, next in
-            if next == .tafsir {
-                Task { await loadTafsirIfNeeded() }
-            }
-        }
-        .onChange(of: store.language) { _, _ in
-            tafsirResult = nil
-            if activeTab == .tafsir {
-                Task { await loadTafsirIfNeeded() }
-            }
         }
     }
 
@@ -745,8 +726,8 @@ struct AyahActionSheet: View {
                 text: target.ayah.arabic + " " + target.ayah.ornateMarker,
                 font: store.arabicFontChoice.swiftUIFont(size: activeTab == .actions ? 25 : 22),
                 color: t.primaryInk,
-                lineSpacing: 11,
-                lineLimit: activeTab == .tafsir ? 3 : nil
+                lineSpacing: store.arabicFontChoice.lineSpacingAdjustment(for: store.arabicLineSpacing),
+                lineLimit: nil
             )
 
             Text(target.ayah.translation(for: lang))
@@ -800,16 +781,6 @@ struct AyahActionSheet: View {
             }
 
             VStack(spacing: 0) {
-                actionRow(
-                    glyph: .mushafBook,
-                    title: L.readTafsir(lang),
-                    subtitle: L.readTafsirSub(lang)
-                ) {
-                    withAnimation(QuranLiquidSpring.morph) { activeTab = .tafsir }
-                }
-
-                Divider().overlay(t.hairline).padding(.leading, 50)
-
                 actionRow(
                     glyph: .notePen,
                     title: noteDraft.isEmpty ? L.tabNote(lang) : "\(L.tabNote(lang)) · \(noteDraft.prefix(18))",
@@ -961,93 +932,6 @@ struct AyahActionSheet: View {
                 .padding(.top, 2)
             }
         }
-    }
-
-    // MARK: Tafsir Reader Tab (Ibn Kathir EN / Kemenag RI ID)
-
-    private func tafsirTabContent(tokens t: QuranThemeTokens, lang: AppLanguage) -> some View {
-        let key = tafsir.key(surah: target.surah.number, ayah: target.ayah.number, language: lang)
-        let isLoading = (tafsir.loadingKey == key)
-        let err = tafsir.errorByKey[key]
-
-        return VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Text(tafsir.sourceName(for: lang))
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(t.accent)
-                Spacer()
-                if let text = tafsirResult?.text {
-                    Button {
-                        UIPasteboard.general.string = "\(tafsir.sourceName(for: lang)) — QS. \(target.surah.name):\(target.ayah.number)\n\n\(text)"
-                        QuranHaptics.light()
-                        store.showToast(L.toastCopied(lang))
-                    } label: {
-                        HStack(spacing: 4) {
-                            Image(systemName: "doc.on.doc")
-                                .font(.system(size: 11.5, weight: .medium))
-                            Text(lang == .english ? "Copy" : "Salin")
-                                .font(.system(size: 12, weight: .medium))
-                        }
-                        .foregroundStyle(t.secondaryInk)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 5)
-                        .background(t.insetSurface, in: Capsule())
-                    }
-                    .quranLiquidPress()
-                }
-            }
-
-            if isLoading {
-                VStack(spacing: 12) {
-                    ProgressView().tint(t.accent)
-                    Text(L.tafsirLoading(lang))
-                        .font(.system(size: 13))
-                        .foregroundStyle(t.secondaryInk)
-                }
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 42)
-                .quranEditorialSurface(cornerRadius: 18)
-            } else if let err {
-                VStack(spacing: 12) {
-                    Image(systemName: "wifi.exclamationmark")
-                        .font(.system(size: 22, weight: .regular))
-                        .foregroundStyle(t.secondaryInk.opacity(0.7))
-                    Text(err)
-                        .font(.system(size: 13))
-                        .foregroundStyle(t.secondaryInk)
-                        .multilineTextAlignment(.center)
-                    QuranSecondaryPill(title: L.retryLabel(lang)) {
-                        Task { await loadTafsirIfNeeded(force: true) }
-                    }
-                }
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 34)
-                .padding(.horizontal, 16)
-                .quranEditorialSurface(cornerRadius: 18)
-            } else if let result = tafsirResult {
-                Text(result.text)
-                    .font(.system(size: max(13.5, store.translationFontSize), weight: .regular))
-                    .foregroundStyle(t.primaryInk.opacity(0.92))
-                    .lineSpacing(6.5)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .textSelection(.enabled)
-                    .padding(16)
-                    .quranEditorialSurface(cornerRadius: 18)
-            }
-        }
-    }
-
-    private func loadTafsirIfNeeded(force: Bool = false) async {
-        if !force, tafsirResult != nil { return }
-        if !force, let cached = tafsir.cachedTafsir(surah: target.surah.number, ayah: target.ayah.number, language: store.language) {
-            tafsirResult = cached
-            return
-        }
-        tafsirResult = await tafsir.fetchTafsir(
-            surah: target.surah.number,
-            ayah: target.ayah.number,
-            language: store.language
-        )
     }
 
     private func highlightPickerStrip(applyImmediately: Bool) -> some View {
@@ -1501,7 +1385,7 @@ struct AudioPlayerSheet: View {
                                 .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
-                            if idx < QuranReciter.allCases.count - 1 {
+                        if idx < QuranReciter.allCases.count - 1 {
                                 Divider().overlay(t.hairline).padding(.leading, 15)
                             }
                         }
@@ -1512,6 +1396,196 @@ struct AudioPlayerSheet: View {
             .padding(.horizontal, 20)
             .padding(.top, 4)
             .padding(.bottom, 16)
+        }
+    }
+}
+
+// MARK: - 7. Prayer Times Drawer (Offline, Live Countdown, Device Time Zone Synced)
+
+struct PrayerTimesSheet: View {
+    @EnvironmentObject private var store: QuranStore
+    @Environment(\.quranTheme) private var theme
+    @Environment(\.quranDismiss) private var dismiss
+
+    @State private var currentTimeZone: TimeZone = .current
+
+    var body: some View {
+        let t = theme.tokens
+        let lang = store.language
+
+        QuranAutosizingSheet(prefersFullWhenRich: true) {
+            QuranSheetHeader(
+                title: L.prayerTimesTitle(lang),
+                subtitle: store.hijriDateString(),
+                onClose: { dismiss() }
+            )
+        } content: {
+            TimelineView(.periodic(from: .now, by: 1.0)) { context in
+                let snap = QuranPrayerCalculator.snapshot(
+                    now: context.date,
+                    presetID: store.prayerCityPresetID,
+                    deviceTimeZone: currentTimeZone
+                )
+
+                VStack(alignment: .leading, spacing: 16) {
+                    // Live Countdown Hero Card
+                    VStack(alignment: .leading, spacing: 14) {
+                        HStack(alignment: .top) {
+                            VStack(alignment: .leading, spacing: 4) {
+                                HStack(spacing: 6) {
+                                    Circle()
+                                        .fill(t.accent)
+                                        .frame(width: 7, height: 7)
+                                    Text(L.nextPrayerLabel(lang))
+                                        .font(.system(size: 11.5, weight: .semibold))
+                                        .foregroundStyle(t.secondaryInk)
+                                }
+
+                                Text(snap.nextPrayer.kind.title(for: lang))
+                                    .font(.system(size: 26, weight: .semibold))
+                                    .tracking(-0.5)
+                                    .foregroundStyle(t.primaryInk)
+
+                                Text("\(snap.preset.cityName) · \(snap.timeZoneBadge)")
+                                    .font(.system(size: 12))
+                                    .foregroundStyle(t.secondaryInk)
+                            }
+
+                            Spacer()
+
+                            VStack(alignment: .trailing, spacing: 3) {
+                                Text(snap.formattedTime(snap.nextPrayer.time))
+                                    .font(.system(size: 24, weight: .semibold).monospacedDigit())
+                                    .foregroundStyle(t.accent)
+
+                                HStack(spacing: 4) {
+                                    Text(snap.formattedCountdown)
+                                        .font(.system(size: 13, weight: .semibold).monospacedDigit())
+                                        .contentTransition(.numericText(countsDown: true))
+                                        .foregroundStyle(t.primaryInk)
+                                    Text(L.prayerLeft(lang))
+                                        .font(.system(size: 11.5))
+                                        .foregroundStyle(t.secondaryInk)
+                                }
+                            }
+                        }
+
+                        GeometryReader { geo in
+                            ZStack(alignment: .leading) {
+                                Capsule().fill(t.insetSurface)
+                                Capsule()
+                                    .fill(
+                                        LinearGradient(
+                                            colors: [t.accent, t.softGold],
+                                            startPoint: .leading,
+                                            endPoint: .trailing
+                                        )
+                                    )
+                                    .frame(width: max(8, geo.size.width * snap.progress))
+                                    .animation(.easeInOut(duration: 0.45), value: snap.progress)
+                            }
+                        }
+                        .frame(height: 5)
+                    }
+                    .padding(18)
+                    .quranEditorialSurface(cornerRadius: 20)
+
+                    // Location Selector Row
+                    QuranSettingsMenuRow(
+                        title: L.prayerCityLabel(lang),
+                        subtitle: L.prayerMethodNote(lang, snap.preset.method.name),
+                        valueText: store.prayerCityPresetID == PrayerCityPreset.autoID
+                            ? "Auto (\(snap.preset.cityName))"
+                            : snap.preset.cityName
+                    ) {
+                        Button {
+                            QuranHaptics.selection()
+                            store.prayerCityPresetID = PrayerCityPreset.autoID
+                        } label: {
+                            HStack {
+                                Text(L.prayerZoneAuto(lang))
+                                if store.prayerCityPresetID == PrayerCityPreset.autoID {
+                                    Image(systemName: "checkmark")
+                                }
+                            }
+                        }
+                        Divider()
+                        ForEach(PrayerCityPreset.allPresets) { preset in
+                            Button {
+                                QuranHaptics.selection()
+                                store.prayerCityPresetID = preset.id
+                            } label: {
+                                HStack {
+                                    Text(preset.cityName)
+                                    if store.prayerCityPresetID == preset.id {
+                                        Image(systemName: "checkmark")
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    .padding(15)
+                    .quranEditorialSurface(cornerRadius: 18)
+
+                    // Full Daily Schedule
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(L.prayerTodayLabel(lang))
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(t.secondaryInk)
+                            .padding(.leading, 2)
+
+                        VStack(spacing: 0) {
+                            ForEach(Array(snap.todayEntries.enumerated()), id: \.element.id) { idx, entry in
+                                let isNext = (entry.kind == snap.nextPrayer.kind && abs(entry.time.timeIntervalSince(snap.nextPrayer.time)) < 120)
+                                let hasPassed = entry.time <= context.date
+
+                                HStack(spacing: 12) {
+                                    Image(systemName: entry.kind.systemIcon)
+                                        .font(.system(size: 14, weight: .medium))
+                                        .foregroundStyle(isNext ? t.accent : (hasPassed ? t.secondaryInk.opacity(0.6) : t.primaryInk))
+                                        .frame(width: 28, height: 28)
+                                        .background(isNext ? t.accent.opacity(0.14) : t.insetSurface, in: Circle())
+
+                                    VStack(alignment: .leading, spacing: 1.5) {
+                                        Text(entry.kind.title(for: lang))
+                                            .font(.system(size: 14, weight: isNext ? .semibold : .medium))
+                                            .foregroundStyle(hasPassed && !isNext ? t.secondaryInk : t.primaryInk)
+                                    }
+
+                                    Spacer()
+
+                                    if isNext {
+                                        Text(L.prayerUpNext(lang))
+                                            .font(.system(size: 10.5, weight: .semibold))
+                                            .foregroundStyle(t.accent)
+                                            .padding(.horizontal, 8)
+                                            .padding(.vertical, 3)
+                                            .background(t.accent.opacity(0.12), in: Capsule())
+                                    }
+
+                                    Text(snap.formattedTime(entry.time))
+                                        .font(.system(size: 14, weight: isNext ? .semibold : .regular).monospacedDigit())
+                                        .foregroundStyle(isNext ? t.accent : (hasPassed ? t.secondaryInk.opacity(0.75) : t.primaryInk))
+                                }
+                                .padding(.horizontal, 14)
+                                .padding(.vertical, 12)
+                                .background(isNext ? t.accent.opacity(0.06) : Color.clear)
+
+                                if idx < snap.todayEntries.count - 1 {
+                                    Divider().overlay(t.hairline).padding(.leading, 54)
+                                }
+                            }
+                        }
+                        .quranEditorialSurface(cornerRadius: 18)
+                    }
+                }
+                .padding(.horizontal, 20)
+                .padding(.top, 4)
+                .padding(.bottom, 16)
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .NSSystemTimeZoneDidChange)) { _ in
+            currentTimeZone = .current
         }
     }
 }

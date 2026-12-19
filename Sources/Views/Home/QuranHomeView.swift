@@ -11,6 +11,8 @@ struct QuranHomeView: View {
     @State private var browseMode: BrowseMode = .surah
     @State private var surahFilter: SurahFilter = .all
     @State private var showQuickSettings: Bool = false
+    @State private var currentTimeZone: TimeZone = .current
+    @State private var prayerPulse: Bool = false
 
     private var displayedSurahs: [Surah] {
         switch surahFilter {
@@ -44,10 +46,11 @@ struct QuranHomeView: View {
                     }
                     .padding(.horizontal, 18)
                     .padding(.top, 8)
-                    .padding(.bottom, audio.hasActiveTrack ? 104 : 28)
+                    .padding(.bottom, audio.hasActiveTrack ? 168 : 112)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .containerRelativeFrame(.horizontal)
                 }
+                .quranTracksTabBarMinimize(tab: .read)
                 .quranStatusBarScrollBlur()
             }
             .toolbar(.hidden, for: .navigationBar)
@@ -61,28 +64,98 @@ struct QuranHomeView: View {
                 ReadingSettingsSheet()
                     .environmentObject(store)
             }
+            .onAppear {
+                withAnimation(.easeInOut(duration: 1.45).repeatForever(autoreverses: true)) {
+                    prayerPulse = true
+                }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .NSSystemTimeZoneDidChange)) { _ in
+                currentTimeZone = .current
+            }
         }
     }
 
     private var headerBar: some View {
         let t = theme.tokens
         let lang = store.language
-        return HStack(alignment: .center, spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(store.greetingLine())
-                    .font(.system(size: 20, weight: .semibold))
-                    .tracking(-0.35)
-                    .foregroundStyle(t.primaryInk)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.82)
+        return HStack(alignment: .center, spacing: 10) {
+            TimelineView(.periodic(from: .now, by: 1.0)) { context in
+                let snap = QuranPrayerCalculator.snapshot(
+                    now: context.date,
+                    presetID: store.prayerCityPresetID,
+                    deviceTimeZone: currentTimeZone
+                )
 
-                Text(store.hijriDateString())
-                    .font(.system(size: 12, weight: .regular))
-                    .foregroundStyle(t.secondaryInk)
-                    .lineLimit(1)
+                Button {
+                    QuranHaptics.selection()
+                    store.showPrayerSheet = true
+                } label: {
+                    VStack(alignment: .leading, spacing: 5) {
+                        HStack(spacing: 6) {
+                            ZStack {
+                                Circle()
+                                    .fill(t.accent.opacity(prayerPulse ? 0.28 : 0.10))
+                                    .frame(width: 14, height: 14)
+                                    .scaleEffect(prayerPulse ? 1.18 : 0.85)
+                                Circle()
+                                    .fill(t.accent)
+                                    .frame(width: 6.5, height: 6.5)
+                            }
+
+                            Text(snap.nextPrayer.kind.title(for: lang))
+                                .font(.system(size: 16.5, weight: .semibold))
+                                .tracking(-0.3)
+                                .foregroundStyle(t.primaryInk)
+
+                            Text(snap.formattedTime(snap.nextPrayer.time))
+                                .font(.system(size: 15, weight: .medium).monospacedDigit())
+                                .foregroundStyle(t.accent)
+
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 10, weight: .semibold))
+                                .foregroundStyle(t.secondaryInk.opacity(0.65))
+                        }
+
+                        HStack(spacing: 7) {
+                            Text(snap.formattedCountdown)
+                                .font(.system(size: 12, weight: .semibold).monospacedDigit())
+                                .foregroundStyle(t.primaryInk.opacity(0.86))
+                                .contentTransition(.numericText(countsDown: true))
+                                .padding(.horizontal, 7.5)
+                                .padding(.vertical, 2)
+                                .background(t.accent.opacity(0.11), in: Capsule(style: .continuous))
+
+                            Text("\(L.prayerLeft(lang)) · \(snap.timeZoneBadge)")
+                                .font(.system(size: 11.5, weight: .medium))
+                                .foregroundStyle(t.secondaryInk)
+                                .lineLimit(1)
+
+                            // Subtle live progress pill between previous & next prayer
+                            GeometryReader { geo in
+                                ZStack(alignment: .leading) {
+                                    Capsule().fill(t.insetSurface)
+                                    Capsule()
+                                        .fill(
+                                            LinearGradient(
+                                                colors: [t.accent, t.softGold],
+                                                startPoint: .leading,
+                                                endPoint: .trailing
+                                            )
+                                        )
+                                        .frame(width: max(4, geo.size.width * snap.progress))
+                                }
+                            }
+                            .frame(width: 34, height: 3.5)
+                        }
+                    }
+                    .padding(.vertical, 2)
+                    .contentShape(Rectangle())
+                }
+                .quranLiquidPress(intensity: 0.7)
+                .accessibilityLabel("\(snap.nextPrayer.kind.title(for: lang)) \(snap.formattedTime(snap.nextPrayer.time)), \(snap.formattedCountdown) \(L.prayerLeft(lang))")
             }
 
-            Spacer(minLength: 6)
+            Spacer(minLength: 4)
 
             QuranHeaderPillGroup {
                 QuranHeaderGroupButton(glyph: .compassJump, accessibilityTitle: L.sheetJump(lang)) {

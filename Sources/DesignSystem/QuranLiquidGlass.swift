@@ -1597,6 +1597,97 @@ extension View {
     func quranStatusBarScrollBlur() -> some View {
         modifier(QuranStatusBarScrollBlurModifier())
     }
+
+    func quranTracksTabBarMinimize(tab: QuranTab) -> some View {
+        modifier(QuranTabBarMinimizeScrollModifier(tab: tab))
+    }
+}
+
+// MARK: - Responsive Bidirectional Scroll Tracker (Expands Immediately on Scroll UP Mid-List!)
+
+private struct QuranTabBarMinimizeScrollModifier: ViewModifier {
+    @EnvironmentObject private var store: QuranStore
+    let tab: QuranTab
+
+    @State private var lastOffsetY: CGFloat = 0
+    @State private var accumulatedDelta: CGFloat = 0
+    @State private var hasSeededOffset: Bool = false
+
+    func body(content: Content) -> some View {
+        content
+            .onScrollGeometryChange(for: QuranTabScrollSample.self) { geo in
+                let offsetY = geo.contentOffset.y + geo.contentInsets.top
+                let maxOffset = max(0, geo.contentSize.height - geo.containerSize.height + geo.contentInsets.top + geo.contentInsets.bottom)
+                return QuranTabScrollSample(
+                    offsetY: (offsetY * 2.0).rounded() / 2.0,
+                    maxOffset: max(0, maxOffset)
+                )
+            } action: { _, sample in
+                guard store.selectedTab == tab, store.navigationPath.isEmpty else {
+                    hasSeededOffset = false
+                    accumulatedDelta = 0
+                    return
+                }
+
+                if !hasSeededOffset {
+                    hasSeededOffset = true
+                    lastOffsetY = sample.offsetY
+                    accumulatedDelta = 0
+                    return
+                }
+
+                // Always keep expanded near the very top edge.
+                if sample.offsetY <= 18 {
+                    lastOffsetY = sample.offsetY
+                    accumulatedDelta = 0
+                    if store.isTabBarMinimized {
+                        withAnimation(QuranLiquidSpring.islandMorph) {
+                            store.isTabBarMinimized = false
+                        }
+                    }
+                    return
+                }
+
+                // Ignore bottom rubber-band bounce so bouncing never falsely toggles the dock.
+                if sample.maxOffset > 20 && sample.offsetY >= sample.maxOffset - 6 {
+                    lastOffsetY = sample.offsetY
+                    return
+                }
+
+                let delta = sample.offsetY - lastOffsetY
+                lastOffsetY = sample.offsetY
+
+                // Ignore tiny sub-pixel jitter.
+                guard abs(delta) >= 0.5 else { return }
+
+                // Reset accumulator immediately when scroll direction reverses.
+                if (delta > 0 && accumulatedDelta < 0) || (delta < 0 && accumulatedDelta > 0) {
+                    accumulatedDelta = 0
+                }
+                accumulatedDelta += delta
+
+                if accumulatedDelta > 20 && sample.offsetY > 44 && !store.isTabBarMinimized {
+                    accumulatedDelta = 0
+                    withAnimation(QuranLiquidSpring.islandMorph) {
+                        store.isTabBarMinimized = true
+                    }
+                } else if accumulatedDelta < -10 && store.isTabBarMinimized {
+                    accumulatedDelta = 0
+                    withAnimation(QuranLiquidSpring.islandMorph) {
+                        store.isTabBarMinimized = false
+                    }
+                }
+            }
+            .onChange(of: store.selectedTab) { _, _ in
+                hasSeededOffset = false
+                accumulatedDelta = 0
+            }
+    }
+}
+
+private struct QuranTabScrollSample: Equatable, Sendable {
+    let offsetY: CGFloat
+    let maxOffset: CGFloat
 }
 
 // MARK: - Progressive Untinted Optical Status Bar Scroll Blur

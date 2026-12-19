@@ -376,7 +376,6 @@ struct AyahActionTarget: Identifiable, Equatable, Sendable {
     enum InitialTab: String, Equatable, Sendable {
         case actions
         case note
-        case tafsir
     }
     let surah: Surah
     let ayah: Ayah
@@ -477,6 +476,18 @@ enum ArabicFontChoice: String, CaseIterable, Identifiable, Codable, Sendable {
         case (.scheherazade, .indonesian): return "Lembut dan lega untuk baca lama"
         case (.systemNaskh, .english): return "Built-in iOS Arabic typeface"
         case (.systemNaskh, .indonesian): return "Huruf Arab bawaan iOS"
+        }
+    }
+
+    func lineSpacingAdjustment(for baseSpacing: CGFloat) -> CGFloat {
+        switch self {
+        case .amiriQuran:
+            // Amiri Quran already ships generous vertical metrics for diacritics.
+            return max(2, (baseSpacing * 0.52).rounded())
+        case .scheherazade:
+            return max(4, (baseSpacing * 0.72).rounded())
+        case .systemNaskh:
+            return max(6, baseSpacing)
         }
     }
 

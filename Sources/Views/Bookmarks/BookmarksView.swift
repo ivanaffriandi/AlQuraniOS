@@ -4,7 +4,6 @@ struct BookmarksView: View {
     @EnvironmentObject private var repository: QuranRepository
     @EnvironmentObject private var store: QuranStore
     @EnvironmentObject private var audio: QuranAudioPlayer
-    @EnvironmentObject private var tafsir: QuranTafsirService
     @Environment(\.quranTheme) private var theme
     @Environment(\.quranAppearance) private var appearance
     @Environment(\.colorScheme) private var systemScheme
@@ -97,17 +96,17 @@ struct BookmarksView: View {
                 }
                 .padding(.horizontal, 18)
                 .padding(.top, 8)
-                .padding(.bottom, audio.hasActiveTrack ? 104 : 28)
+                .padding(.bottom, audio.hasActiveTrack ? 168 : 112)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .containerRelativeFrame(.horizontal)
             }
+            .quranTracksTabBarMinimize(tab: .bookmarks)
             .quranStatusBarScrollBlur()
         }
         .quranDrawer(item: $editTarget) { item in
             AyahActionSheet(target: item)
                 .environmentObject(store)
                 .environmentObject(audio)
-                .environmentObject(tafsir)
         }
     }
 

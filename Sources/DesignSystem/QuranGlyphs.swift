@@ -32,6 +32,8 @@ enum QuranGlyph: Sendable {
     case pagesMode
     case listMode
     case globeLang
+    case translateBubble
+    case translateBubbleFilled
 
     var systemName: String {
         switch self {
@@ -63,6 +65,8 @@ enum QuranGlyph: Sendable {
         case .pagesMode: return "book.pages"
         case .listMode: return "list.bullet"
         case .globeLang: return "globe"
+        case .translateBubble: return "captions.bubble"
+        case .translateBubbleFilled: return "captions.bubble.fill"
         }
     }
 

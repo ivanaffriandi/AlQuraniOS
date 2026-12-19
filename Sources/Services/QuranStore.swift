@@ -7,22 +7,17 @@ import Foundation
 final class QuranStore: ObservableObject {
     @Published var selectedTab: QuranTab = .read
     @Published var navigationPath: [ReaderRoute] = []
+    @Published var isTabBarMinimized: Bool = false
 
-    // Start Page & User Profile
+    // Start Page & Prayer Times Preference
     @Published var hasCompletedOnboarding: Bool {
         didSet { UserDefaults.standard.set(hasCompletedOnboarding, forKey: Keys.onboarding) }
     }
-    @Published var userFirstName: String {
-        didSet { UserDefaults.standard.set(userFirstName, forKey: Keys.firstName) }
+    @Published var prayerCityPresetID: String {
+        didSet { UserDefaults.standard.set(prayerCityPresetID, forKey: Keys.prayerCity) }
     }
-    @Published var userLastName: String {
-        didSet { UserDefaults.standard.set(userLastName, forKey: Keys.lastName) }
-    }
-
-    var fullName: String {
-        [userFirstName.trimmingCharacters(in: .whitespaces), userLastName.trimmingCharacters(in: .whitespaces)]
-            .filter { !$0.isEmpty }
-            .joined(separator: " ")
+    @Published var recentSearchQueries: [String] {
+        didSet { persistCodable(recentSearchQueries, key: Keys.recentSearches) }
     }
 
     // Language (Default: English)
@@ -101,13 +96,14 @@ final class QuranStore: ObservableObject {
     @Published var showAudioPlayerSheet: Bool = false
     @Published var showThemeSheet: Bool = false
     @Published var showQuickJumpSheet: Bool = false
+    @Published var showPrayerSheet: Bool = false
 
     private var toastTask: Task<Void, Never>? = nil
 
     private enum Keys {
         static let onboarding = "alquran.hasCompletedOnboarding"
-        static let firstName = "alquran.userFirstName"
-        static let lastName = "alquran.userLastName"
+        static let prayerCity = "alquran.prayerCityPresetID"
+        static let recentSearches = "alquran.recentSearches"
         static let language = "alquran.language"
         static let arabicFont = "alquran.arabicFont"
         static let arabicSize = "alquran.arabicSize"
@@ -131,13 +127,9 @@ final class QuranStore: ObservableObject {
 
     init() {
         let ud = UserDefaults.standard
-        let savedFirst = ud.string(forKey: Keys.firstName) ?? ""
-        let savedLast = ud.string(forKey: Keys.lastName) ?? ""
-        self.userFirstName = savedFirst
-        self.userLastName = savedLast
-        // Ensure returning users without a saved name get prompted on the Start Page once.
-        let done = ud.bool(forKey: Keys.onboarding)
-        self.hasCompletedOnboarding = done && !savedFirst.trimmingCharacters(in: .whitespaces).isEmpty
+        self.hasCompletedOnboarding = ud.bool(forKey: Keys.onboarding)
+        self.prayerCityPresetID = ud.string(forKey: Keys.prayerCity) ?? PrayerCityPreset.autoID
+        self.recentSearchQueries = Self.loadCodable([String].self, key: Keys.recentSearches) ?? []
 
         self.language = AppLanguage(rawValue: ud.string(forKey: Keys.language) ?? "") ?? .english
         self.selectedTheme = QuranAppTheme.persisted
@@ -148,7 +140,7 @@ final class QuranStore: ObservableObject {
         let savedTransSize = ud.double(forKey: Keys.translationSize)
         self.translationFontSize = savedTransSize >= 11 ? savedTransSize : 14.5
         let savedLine = ud.double(forKey: Keys.arabicLineSpacing)
-        self.arabicLineSpacing = savedLine >= 6 ? savedLine : 16
+        self.arabicLineSpacing = savedLine >= 4 ? savedLine : 10
         self.showTransliteration = ud.object(forKey: Keys.showTransliteration) as? Bool ?? false
         self.showTranslation = ud.object(forKey: Keys.showTranslation) as? Bool ?? true
         self.readerDisplayMode = ReaderDisplayMode(rawValue: ud.string(forKey: Keys.displayMode) ?? "") ?? .ayahList
@@ -174,10 +166,23 @@ final class QuranStore: ObservableObject {
         self.streakDays = ud.integer(forKey: Keys.streakDays)
     }
 
-    // MARK: - Greeting & Hijri Date
+    // MARK: - Hijri Date & Recent Searches
 
-    func greetingLine(date: Date = Date()) -> String {
-        L.greeting(language, firstName: userFirstName, date: date)
+    func recordRecentSearch(_ raw: String) {
+        let clean = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard clean.count >= 2 else { return }
+        var next = recentSearchQueries.filter { $0.caseInsensitiveCompare(clean) != .orderedSame }
+        next.insert(clean, at: 0)
+        if next.count > 6 { next = Array(next.prefix(6)) }
+        recentSearchQueries = next
+    }
+
+    func removeRecentSearch(_ value: String) {
+        recentSearchQueries.removeAll { $0 == value }
+    }
+
+    func clearRecentSearches() {
+        recentSearchQueries = []
     }
 
     func hijriDateString(date: Date = Date()) -> String {

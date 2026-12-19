@@ -27,7 +27,7 @@ struct SettingsView: View {
                         .tracking(-0.45)
                         .foregroundStyle(t.primaryInk)
 
-                    profileCard
+                    prayerCard
                     appearanceCard
                     languageCard
                     typographyCard
@@ -37,10 +37,11 @@ struct SettingsView: View {
                 }
                 .padding(.horizontal, 18)
                 .padding(.top, 8)
-                .padding(.bottom, audio.hasActiveTrack ? 104 : 32)
+                .padding(.bottom, audio.hasActiveTrack ? 168 : 112)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .containerRelativeFrame(.horizontal)
             }
+            .quranTracksTabBarMinimize(tab: .settings)
             .quranStatusBarScrollBlur()
         }
         .confirmationDialog(
@@ -55,39 +56,46 @@ struct SettingsView: View {
         }
     }
 
-    // MARK: Profile (First & Last Name used for Greeting)
+    // MARK: Prayer Times (Offline & Device Time Zone Synced)
 
-    private var profileCard: some View {
-        let t = theme.tokens
+    private var prayerCard: some View {
         let lang = store.language
+        let resolved = PrayerCityPreset.resolve(presetID: store.prayerCityPresetID)
+        let valueLabel = store.prayerCityPresetID == PrayerCityPreset.autoID
+            ? "Auto (\(resolved.cityName))"
+            : resolved.cityName
         return VStack(alignment: .leading, spacing: 8) {
-            sectionTitle(L.secProfile(lang))
+            sectionTitle(L.secPrayer(lang))
 
-            VStack(spacing: 12) {
-                HStack(spacing: 12) {
-                    Text(L.firstNamePlaceholder(lang))
-                        .font(.system(size: 14, weight: .medium))
-                        .foregroundStyle(t.primaryInk)
-                        .frame(width: 100, alignment: .leading)
-                    TextField(L.firstNamePlaceholder(lang), text: $store.userFirstName)
-                        .font(.system(size: 14))
-                        .foregroundStyle(t.primaryInk)
-                        .multilineTextAlignment(.trailing)
-                        .textInputAutocapitalization(.words)
-                        .autocorrectionDisabled()
+            QuranSettingsMenuRow(
+                title: L.prayerCityLabel(lang),
+                subtitle: L.prayerMethodNote(lang, resolved.method.name),
+                valueText: valueLabel
+            ) {
+                Button {
+                    QuranHaptics.selection()
+                    store.prayerCityPresetID = PrayerCityPreset.autoID
+                } label: {
+                    HStack {
+                        Text(L.prayerZoneAuto(lang))
+                        if store.prayerCityPresetID == PrayerCityPreset.autoID {
+                            Image(systemName: "checkmark")
+                        }
+                    }
                 }
-                Divider().overlay(t.hairline)
-                HStack(spacing: 12) {
-                    Text(L.lastNamePlaceholder(lang))
-                        .font(.system(size: 14, weight: .medium))
-                        .foregroundStyle(t.primaryInk)
-                        .frame(width: 100, alignment: .leading)
-                    TextField(L.lastNamePlaceholder(lang), text: $store.userLastName)
-                        .font(.system(size: 14))
-                        .foregroundStyle(t.primaryInk)
-                        .multilineTextAlignment(.trailing)
-                        .textInputAutocapitalization(.words)
-                        .autocorrectionDisabled()
+                Divider()
+                ForEach(PrayerCityPreset.allPresets) { preset in
+                    Button {
+                        QuranHaptics.selection()
+                        store.prayerCityPresetID = preset.id
+                    } label: {
+                        HStack {
+                            Text(preset.cityName)
+                            if store.prayerCityPresetID == preset.id {
+                                Image(systemName: "checkmark")
+                            }
+                        }
+                    }
                 }
             }
             .padding(16)
@@ -432,7 +440,7 @@ struct SettingsView: View {
             sectionTitle(L.secAbout(lang))
 
             VStack(alignment: .leading, spacing: 12) {
-                infoRow(label: L.versionLabel(lang), value: "1.3.0")
+                infoRow(label: L.versionLabel(lang), value: "1.4.0")
                 Divider().overlay(t.hairline)
                 infoRow(label: L.createdByLabel(lang), value: L.authorName)
                 Divider().overlay(t.hairline)
