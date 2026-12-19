@@ -37,7 +37,7 @@ struct SettingsView: View {
                 }
                 .padding(.horizontal, 18)
                 .padding(.top, 8)
-                .padding(.bottom, audio.hasActiveTrack ? 168 : 112)
+                .padding(.bottom, QuranDeviceMetrics.scrollBottomPadding(hasAudio: audio.hasActiveTrack))
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .containerRelativeFrame(.horizontal)
             }
@@ -440,7 +440,7 @@ struct SettingsView: View {
             sectionTitle(L.secAbout(lang))
 
             VStack(alignment: .leading, spacing: 12) {
-                infoRow(label: L.versionLabel(lang), value: "1.4.0")
+                infoRow(label: L.versionLabel(lang), value: "1.5.0")
                 Divider().overlay(t.hairline)
                 infoRow(label: L.createdByLabel(lang), value: L.authorName)
                 Divider().overlay(t.hairline)

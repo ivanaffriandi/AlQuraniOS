@@ -6,15 +6,15 @@ import CoreImage.CIFilterBuiltins
 // MARK: - Viscous Liquid Spring Physics ("Liquid Kenyal" Adapted from noonios)
 
 enum QuranLiquidSpring {
-    static let viscous = Animation.spring(response: 0.34, dampingFraction: 0.78, blendDuration: 0.05)
-    static let drawerPresent = Animation.spring(response: 0.36, dampingFraction: 0.79, blendDuration: 0.05)
-    static let drawerExit = Animation.spring(response: 0.26, dampingFraction: 0.90, blendDuration: 0.02)
-    static let sheetMorph = Animation.spring(response: 0.30, dampingFraction: 0.80, blendDuration: 0.05)
-    static let jellyPress = Animation.interpolatingSpring(mass: 0.48, stiffness: 390, damping: 17.5)
-    static let cardSquish = Animation.interpolatingSpring(mass: 0.52, stiffness: 380, damping: 19.5)
-    static let morph = Animation.spring(response: 0.28, dampingFraction: 0.76, blendDuration: 0.05)
-    static let islandMorph = Animation.spring(response: 0.33, dampingFraction: 0.77, blendDuration: 0.05)
-    static let dropletPop = Animation.spring(response: 0.32, dampingFraction: 0.68, blendDuration: 0.04)
+    static let viscous = Animation.spring(response: 0.36, dampingFraction: 0.74, blendDuration: 0.05)
+    static let drawerPresent = Animation.spring(response: 0.38, dampingFraction: 0.76, blendDuration: 0.05)
+    static let drawerExit = Animation.spring(response: 0.27, dampingFraction: 0.88, blendDuration: 0.02)
+    static let sheetMorph = Animation.spring(response: 0.32, dampingFraction: 0.76, blendDuration: 0.05)
+    static let jellyPress = Animation.interpolatingSpring(mass: 0.46, stiffness: 360, damping: 16.0)
+    static let cardSquish = Animation.interpolatingSpring(mass: 0.50, stiffness: 360, damping: 18.0)
+    static let morph = Animation.spring(response: 0.30, dampingFraction: 0.72, blendDuration: 0.05)
+    static let islandMorph = Animation.spring(response: 0.44, dampingFraction: 0.68, blendDuration: 0.06)
+    static let dropletPop = Animation.spring(response: 0.34, dampingFraction: 0.64, blendDuration: 0.04)
     static let breathe = Animation.easeInOut(duration: 1.8).repeatForever(autoreverses: true)
 }
 
@@ -490,13 +490,13 @@ extension View {
     }
 
     @ViewBuilder
-    func quranGlassCapsule(prominentTint: Color? = nil) -> some View {
+    func quranGlassCapsule(prominentTint: Color? = nil, interactive: Bool = false) -> some View {
         #if compiler(>=6.2)
         if #available(iOS 26.0, *) {
             if let prominentTint {
-                self.glassEffect(.regular.tint(prominentTint), in: .capsule)
+                self.glassEffect(interactive ? .regular.tint(prominentTint).interactive() : .regular.tint(prominentTint), in: .capsule)
             } else {
-                self.glassEffect(.regular, in: .capsule)
+                self.glassEffect(interactive ? .regular.interactive() : .regular, in: .capsule)
             }
         } else {
             fallbackGlassCapsule(prominentTint: prominentTint)
@@ -521,10 +521,10 @@ extension View {
     }
 
     @ViewBuilder
-    func quranGlassOrb() -> some View {
+    func quranGlassOrb(interactive: Bool = false) -> some View {
         #if compiler(>=6.2)
         if #available(iOS 26.0, *) {
-            self.glassEffect(.regular, in: .circle)
+            self.glassEffect(interactive ? .regular.interactive() : .regular, in: .circle)
         } else {
             fallbackGlassOrb()
         }
@@ -638,6 +638,7 @@ struct QuranHeaderGroupButton: View {
 }
 
 struct QuranHeaderPillGroup<Content: View>: View {
+    var height: CGFloat = 40
     @ViewBuilder var content: () -> Content
 
     var body: some View {
@@ -645,8 +646,8 @@ struct QuranHeaderPillGroup<Content: View>: View {
             content()
         }
         .padding(.horizontal, 4)
-        .frame(height: 40)
-        .quranGlassCapsule()
+        .frame(height: height)
+        .quranGlassCapsule(interactive: true)
     }
 }
 
@@ -1042,8 +1043,20 @@ private struct QuranObservedAutosizingSheetBody<Header: View, Content: View>: Vi
                 Color.black
                     .opacity(isVisuallyOpen ? baseScrimAlpha * (1.0 - dismissDragProgress * 0.82) : 0.0)
                     .ignoresSafeArea()
-                    .contentShape(Rectangle())
-                    .onTapGesture { triggerClose() }
+                    .allowsHitTesting(false)
+
+                // Dedicated full-screen tap catcher behind the card so tapping anywhere outside ALWAYS closes reliably.
+                Button {
+                    triggerClose()
+                } label: {
+                    Color.clear
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .ignoresSafeArea()
+                .accessibilityLabel("Dismiss")
+                .allowsHitTesting(isVisuallyOpen)
 
                 VStack(spacing: 0) {
                     header()
@@ -1146,10 +1159,15 @@ private struct QuranObservedAutosizingSheetBody<Header: View, Content: View>: Vi
                             startPoint: .top,
                             endPoint: .center
                         )
+                        // Swallow unhandled taps inside the card so they never leak to the backdrop dismiss button.
+                        Color.clear
+                            .contentShape(cardShape)
+                            .onTapGesture {}
                     }
                     .clipShape(cardShape)
                 }
                 .clipShape(cardShape)
+                .contentShape(cardShape)
                 .quranGlassCard(cornerRadius: cardRadius)
                 .overlay(
                     cardShape
@@ -1637,7 +1655,7 @@ private struct QuranTabBarMinimizeScrollModifier: ViewModifier {
                 }
 
                 // Always keep expanded near the very top edge.
-                if sample.offsetY <= 18 {
+                if sample.offsetY <= 14 {
                     lastOffsetY = sample.offsetY
                     accumulatedDelta = 0
                     if store.isTabBarMinimized {
@@ -1666,12 +1684,12 @@ private struct QuranTabBarMinimizeScrollModifier: ViewModifier {
                 }
                 accumulatedDelta += delta
 
-                if accumulatedDelta > 20 && sample.offsetY > 44 && !store.isTabBarMinimized {
+                if accumulatedDelta > 16 && sample.offsetY > 36 && !store.isTabBarMinimized {
                     accumulatedDelta = 0
                     withAnimation(QuranLiquidSpring.islandMorph) {
                         store.isTabBarMinimized = true
                     }
-                } else if accumulatedDelta < -10 && store.isTabBarMinimized {
+                } else if accumulatedDelta < -8 && store.isTabBarMinimized {
                     accumulatedDelta = 0
                     withAnimation(QuranLiquidSpring.islandMorph) {
                         store.isTabBarMinimized = false

@@ -29,6 +29,7 @@ private struct AlQuranRootView: View {
     @EnvironmentObject private var store: QuranStore
     @EnvironmentObject private var audio: QuranAudioPlayer
     @Namespace private var tabIndicatorNamespace
+    @Namespace private var tabDockGlassNamespace
 
     private var isInsideReader: Bool {
         store.selectedTab == .read && !store.navigationPath.isEmpty
@@ -54,7 +55,7 @@ private struct AlQuranRootView: View {
                     )
                 )
             } else {
-                mainShell(tokens: t)
+                mainShell
                     .transition(.opacity.combined(with: .scale(scale: 0.985)))
             }
         }
@@ -78,35 +79,7 @@ private struct AlQuranRootView: View {
         }
         .overlay(alignment: .bottom) {
             if repository.isLoaded && store.hasCompletedOnboarding {
-                VStack(spacing: 10) {
-                    if let toast = store.toastMessage {
-                        Text(toast)
-                            .font(.system(size: 13, weight: .medium))
-                            .foregroundStyle(t.primaryInk)
-                            .padding(.horizontal, 18)
-                            .padding(.vertical, 10)
-                            .quranGlassCapsule()
-                            .allowsHitTesting(false)
-                            .transition(QuranTransition.glassFloatBottom)
-                    }
-
-                    if !isInsideReader {
-                        // Expanded audio bar floats cleanly above expanded dock; when minimized, audio sits SIDE-BY-SIDE!
-                        if audio.hasActiveTrack && !store.isTabBarMinimized {
-                            MiniAudioPlayerBar()
-                                .padding(.horizontal, 16)
-                                .transition(QuranTransition.glassFloatBottom)
-                        }
-
-                        floatingTabDock(tokens: t)
-                            .transition(QuranTransition.glassFloatBottom)
-                    }
-                }
-                .padding(.bottom, isInsideReader ? 88 : 8)
-                .animation(QuranLiquidSpring.dropletPop, value: store.toastMessage)
-                .animation(QuranLiquidSpring.islandMorph, value: store.isTabBarMinimized)
-                .animation(QuranLiquidSpring.viscous, value: audio.hasActiveTrack)
-                .animation(QuranLiquidSpring.viscous, value: isInsideReader)
+                bottomOverlay(tokens: t)
             }
         }
         .quranDrawer(isPresented: $store.showThemeSheet) {
@@ -132,8 +105,47 @@ private struct AlQuranRootView: View {
         .animation(QuranLiquidSpring.viscous, value: store.hasCompletedOnboarding)
     }
 
+    // Concentric bottom overlay hugging the iPhone Home Indicator & rounded corners cleanly.
+    private func bottomOverlay(tokens t: QuranThemeTokens) -> some View {
+        VStack(spacing: 8) {
+            if let toast = store.toastMessage {
+                Text(toast)
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(t.primaryInk)
+                    .padding(.horizontal, 18)
+                    .padding(.vertical, 10)
+                    .quranGlassCapsule()
+                    .allowsHitTesting(false)
+                    .transition(QuranTransition.glassFloatBottom)
+            }
+
+            if !isInsideReader {
+                if audio.hasActiveTrack && !store.isTabBarMinimized {
+                    MiniAudioPlayerBar()
+                        .padding(.horizontal, QuranDeviceMetrics.dockHorizontalMargin)
+                        .transition(
+                            .asymmetric(
+                                insertion: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.90, anchor: .bottom)).combined(with: .move(edge: .bottom)),
+                                removal: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.88, anchor: .bottom))
+                            )
+                        )
+                }
+
+                liquidMorphingTabDock(tokens: t)
+                    .padding(.horizontal, QuranDeviceMetrics.dockHorizontalMargin)
+                    .transition(QuranTransition.glassFloatBottom)
+            }
+        }
+        .padding(.bottom, isInsideReader ? 84 : QuranDeviceMetrics.dockBottomMargin)
+        .ignoresSafeArea(.container, edges: .bottom)
+        .animation(QuranLiquidSpring.dropletPop, value: store.toastMessage)
+        .animation(QuranLiquidSpring.islandMorph, value: store.isTabBarMinimized)
+        .animation(QuranLiquidSpring.islandMorph, value: audio.hasActiveTrack)
+        .animation(QuranLiquidSpring.viscous, value: isInsideReader)
+    }
+
     // Keep all 4 root views mounted so scroll positions & NavigationStack state survive tab switches instantaneously.
-    private func mainShell(tokens t: QuranThemeTokens) -> some View {
+    private var mainShell: some View {
         ZStack {
             QuranHomeView()
                 .opacity(store.selectedTab == .read ? 1 : 0)
@@ -158,19 +170,39 @@ private struct AlQuranRootView: View {
         .ignoresSafeArea(.keyboard, edges: .bottom)
     }
 
-    // Custom Liquid Glass Floating Tab Dock:
+    // MARK: - True Liquid Glass Morphing Floating Tab Dock
     // - Keeps exact restored @3x custom rounded tab bar icons
-    // - Minimizes on scroll DOWN into a compact glass orb (side-by-side with inline audio pillbar!)
-    // - Expands IMMEDIATELY on scroll UP mid-list (never waits for scroll offset 0!)
-    private func floatingTabDock(tokens t: QuranThemeTokens) -> some View {
+    // - Uses native iOS 26 GlassEffectContainer + glassEffectID for true melting/stretchy capsule <-> orb morph!
+    // - Minimizes on scroll DOWN into orb + side-by-side inline audio pillbar; expands IMMEDIATELY on scroll UP mid-list!
+
+    @ViewBuilder
+    private func liquidMorphingTabDock(tokens t: QuranThemeTokens) -> some View {
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            GlassEffectContainer(spacing: 24) {
+                dockMorphContentiOS26(tokens: t)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        } else {
+            dockMorphContentLegacy(tokens: t)
+        }
+        #else
+        dockMorphContentLegacy(tokens: t)
+        #endif
+    }
+
+    #if compiler(>=6.2)
+    @available(iOS 26.0, *)
+    @ViewBuilder
+    private func dockMorphContentiOS26(tokens t: QuranThemeTokens) -> some View {
         let lang = store.language
         let isMin = store.isTabBarMinimized
+        let orbSize = QuranDeviceMetrics.tabDockMinOrbSize
 
-        return HStack(spacing: 10) {
+        HStack(spacing: 10) {
             if isMin {
-                // Minimized active tab orb (tap to expand smoothly)
                 Button {
-                    QuranHaptics.light()
+                    QuranHaptics.soft()
                     withAnimation(QuranLiquidSpring.islandMorph) {
                         store.isTabBarMinimized = false
                     }
@@ -179,25 +211,26 @@ private struct AlQuranRootView: View {
                         .renderingMode(.template)
                         .resizable()
                         .scaledToFit()
-                        .frame(width: 23, height: 23)
+                        .frame(width: 22, height: 22)
                         .foregroundStyle(t.accent)
-                        .frame(width: 54, height: 54)
+                        .frame(width: orbSize, height: orbSize)
                         .contentShape(Circle())
                 }
-                .quranLiquidPress(intensity: 1.05)
-                .quranGlassOrb()
-                .shadow(color: Color.black.opacity(0.11), radius: 14, x: 0, y: 5)
+                .quranLiquidPress(intensity: 1.08)
+                .glassEffect(.regular.interactive(), in: .circle)
+                .glassEffectID("tabdock-capsule", in: tabDockGlassNamespace)
+                .transition(.scale(scale: 0.78, anchor: .leading).combined(with: .opacity))
                 .accessibilityLabel("Expand navigation bar")
 
-                // Inline audio pillbar right beside the minimized tab orb!
                 if audio.hasActiveTrack {
-                    inlineMiniAudioPill(tokens: t)
-                        .transition(.asymmetric(insertion: .move(edge: .trailing).combined(with: .opacity), removal: .opacity))
+                    inlineMiniAudioPill(tokens: t, height: orbSize)
+                        .glassEffect(.regular.interactive(), in: .capsule)
+                        .glassEffectID("tabdock-audio-bud", in: tabDockGlassNamespace)
+                        .transition(.scale(scale: 0.82, anchor: .leading).combined(with: .opacity))
                 } else {
                     Spacer(minLength: 0)
                 }
             } else {
-                // Full 4-tab floating Liquid Glass capsule
                 HStack(spacing: 4) {
                     tabDockButton(.read, title: L.tabRead(lang), tokens: t)
                     tabDockButton(.search, title: L.tabSearch(lang), tokens: t)
@@ -205,14 +238,73 @@ private struct AlQuranRootView: View {
                     tabDockButton(.settings, title: L.tabSettings(lang), tokens: t)
                 }
                 .padding(.horizontal, 6)
-                .padding(.vertical, 6)
-                .frame(height: 62)
-                .quranGlassCapsule()
-                .shadow(color: Color.black.opacity(0.10), radius: 18, x: 0, y: 6)
+                .padding(.vertical, 5)
+                .frame(maxWidth: .infinity)
+                .frame(height: QuranDeviceMetrics.tabDockHeight)
+                .glassEffect(.regular.interactive(), in: .capsule)
+                .glassEffectID("tabdock-capsule", in: tabDockGlassNamespace)
+                .transition(.scale(scale: 0.90, anchor: .leading).combined(with: .opacity))
             }
         }
-        .padding(.horizontal, isMin ? 18 : 20)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .animation(QuranLiquidSpring.islandMorph, value: isMin)
+        .animation(QuranLiquidSpring.islandMorph, value: audio.hasActiveTrack)
+    }
+    #endif
+
+    // Smooth single-capsule spring morph fallback for iOS 18–25
+    private func dockMorphContentLegacy(tokens t: QuranThemeTokens) -> some View {
+        let lang = store.language
+        let isMin = store.isTabBarMinimized
+        let orbSize = QuranDeviceMetrics.tabDockMinOrbSize
+
+        return HStack(spacing: 10) {
+            ZStack {
+                if isMin {
+                    Button {
+                        QuranHaptics.soft()
+                        withAnimation(QuranLiquidSpring.islandMorph) {
+                            store.isTabBarMinimized = false
+                        }
+                    } label: {
+                        Image(uiImage: QuranRoundedTabIcon.image(for: glyph(for: store.selectedTab)))
+                            .renderingMode(.template)
+                            .resizable()
+                            .scaledToFit()
+                            .frame(width: 22, height: 22)
+                            .foregroundStyle(t.accent)
+                            .frame(width: orbSize, height: orbSize)
+                            .contentShape(Circle())
+                    }
+                    .quranLiquidPress(intensity: 1.08)
+                    .transition(.scale(scale: 0.72).combined(with: .opacity))
+                } else {
+                    HStack(spacing: 4) {
+                        tabDockButton(.read, title: L.tabRead(lang), tokens: t)
+                        tabDockButton(.search, title: L.tabSearch(lang), tokens: t)
+                        tabDockButton(.bookmarks, title: L.tabSaved(lang), tokens: t)
+                        tabDockButton(.settings, title: L.tabSettings(lang), tokens: t)
+                    }
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 5)
+                    .transition(.scale(scale: 0.90, anchor: .leading).combined(with: .opacity))
+                }
+            }
+            .frame(maxWidth: isMin ? orbSize : .infinity)
+            .frame(height: isMin ? orbSize : QuranDeviceMetrics.tabDockHeight)
+            .quranGlassCapsule(interactive: true)
+            .shadow(color: Color.black.opacity(0.10), radius: 16, x: 0, y: 6)
+
+            if isMin && audio.hasActiveTrack {
+                inlineMiniAudioPill(tokens: t, height: orbSize)
+                    .quranGlassCapsule(interactive: true)
+                    .shadow(color: Color.black.opacity(0.11), radius: 14, x: 0, y: 5)
+                    .transition(.scale(scale: 0.78, anchor: .leading).combined(with: .opacity))
+            } else if isMin {
+                Spacer(minLength: 0)
+            }
+        }
+        .animation(QuranLiquidSpring.islandMorph, value: isMin)
+        .animation(QuranLiquidSpring.islandMorph, value: audio.hasActiveTrack)
     }
 
     private func tabDockButton(_ tab: QuranTab, title: String, tokens t: QuranThemeTokens) -> some View {
@@ -224,19 +316,19 @@ private struct AlQuranRootView: View {
                 store.selectedTab = tab
             }
         } label: {
-            VStack(spacing: 2.5) {
+            VStack(spacing: 2) {
                 Image(uiImage: QuranRoundedTabIcon.image(for: glyph(for: tab)))
                     .renderingMode(.template)
                     .resizable()
                     .scaledToFit()
-                    .frame(width: 21, height: 21)
+                    .frame(width: 20, height: 20)
                 Text(title)
                     .font(.system(size: 10, weight: isSelected ? .semibold : .medium))
                     .lineLimit(1)
             }
             .foregroundStyle(isSelected ? t.accent : t.secondaryInk)
             .frame(maxWidth: .infinity)
-            .frame(height: 50)
+            .frame(height: 46)
             .background {
                 if isSelected {
                     Capsule(style: .continuous)
@@ -249,7 +341,7 @@ private struct AlQuranRootView: View {
         .quranLiquidPress(intensity: 0.85)
     }
 
-    private func inlineMiniAudioPill(tokens t: QuranThemeTokens) -> some View {
+    private func inlineMiniAudioPill(tokens t: QuranThemeTokens, height: CGFloat) -> some View {
         let sNum = audio.currentSurahNumber ?? 1
         let aNum = audio.currentAyahNumber ?? 1
         let surahName = repository.surah(sNum)?.name ?? "Surah \(sNum)"
@@ -310,9 +402,7 @@ private struct AlQuranRootView: View {
         .padding(.leading, 14)
         .padding(.trailing, 9)
         .frame(maxWidth: .infinity)
-        .frame(height: 54)
-        .quranGlassCapsule()
-        .shadow(color: Color.black.opacity(0.11), radius: 14, x: 0, y: 5)
+        .frame(height: height)
     }
 
     private func glyph(for tab: QuranTab) -> QuranGlyph {

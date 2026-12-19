@@ -17,8 +17,11 @@ enum L {
     static func startSubtitle(_ l: AppLanguage) -> String {
         t(l, "Read calmly. Reflect deeply.", "Baca dengan tenang. Tadabbur lebih dalam.")
     }
+    static func startPreviewVerse(_ l: AppLanguage) -> String {
+        t(l, "Guide us to the straight path.", "Tunjukilah kami jalan yang lurus.")
+    }
     static func startButton(_ l: AppLanguage) -> String { t(l, "Start Reading", "Mulai Membaca") }
-    static func chooseAtmosphere(_ l: AppLanguage) -> String { t(l, "Atmosphere", "Suasana") }
+    static func chooseAtmosphere(_ l: AppLanguage) -> String { t(l, "Choose Atmosphere", "Pilih Suasana") }
 
     // Prayer Times
     static func prayerTimesTitle(_ l: AppLanguage) -> String { t(l, "Prayer Times", "Jadwal Sholat") }
@@ -34,7 +37,7 @@ enum L {
     static func prayerPassed(_ l: AppLanguage) -> String { t(l, "Passed", "Lewat") }
     static func translationLabel(_ l: AppLanguage) -> String { t(l, "Translation", "Terjemahan") }
     static func mushafTranslationEmpty(_ l: AppLanguage) -> String {
-        t(l, "No verses on this page.", "Tidak ada ayat di halaman ini.")
+        t(l, "No verses found for this surah.", "Tidak ada ayat untuk surah ini.")
     }
 
     // Home

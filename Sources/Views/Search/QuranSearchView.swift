@@ -91,7 +91,7 @@ struct QuranSearchView: View {
                 }
                 .padding(.horizontal, 18)
                 .padding(.top, 8)
-                .padding(.bottom, audio.hasActiveTrack ? 168 : 112)
+                .padding(.bottom, QuranDeviceMetrics.scrollBottomPadding(hasAudio: audio.hasActiveTrack))
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .containerRelativeFrame(.horizontal)
             }
