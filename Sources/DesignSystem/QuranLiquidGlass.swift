@@ -1,0 +1,1630 @@
+import SwiftUI
+import UIKit
+import CoreImage
+import CoreImage.CIFilterBuiltins
+
+// MARK: - Viscous Liquid Spring Physics ("Liquid Kenyal" Adapted from noonios)
+
+enum QuranLiquidSpring {
+    static let viscous = Animation.spring(response: 0.30, dampingFraction: 0.86, blendDuration: 0.04)
+    static let drawerPresent = Animation.spring(response: 0.31, dampingFraction: 0.87, blendDuration: 0.04)
+    static let drawerExit = Animation.spring(response: 0.25, dampingFraction: 0.93, blendDuration: 0.02)
+    static let sheetMorph = Animation.spring(response: 0.27, dampingFraction: 0.88, blendDuration: 0.04)
+    static let jellyPress = Animation.interpolatingSpring(mass: 0.50, stiffness: 450, damping: 20.5)
+    static let cardSquish = Animation.interpolatingSpring(mass: 0.56, stiffness: 420, damping: 22.5)
+    static let morph = Animation.spring(response: 0.24, dampingFraction: 0.86, blendDuration: 0.04)
+    static let islandMorph = Animation.spring(response: 0.29, dampingFraction: 0.85, blendDuration: 0.05)
+    static let dropletPop = Animation.spring(response: 0.28, dampingFraction: 0.76, blendDuration: 0.04)
+    static let breathe = Animation.easeInOut(duration: 1.8).repeatForever(autoreverses: true)
+}
+
+enum QuranTransition {
+    static var glassExpandTop: AnyTransition {
+        AnyTransition(.blurReplace).combined(with: .scale(scale: 0.955, anchor: .top))
+    }
+
+    static var glassFloatTop: AnyTransition {
+        AnyTransition(.blurReplace).combined(with: .move(edge: .top)).combined(with: .scale(scale: 0.94, anchor: .top))
+    }
+
+    static var glassFloatBottom: AnyTransition {
+        AnyTransition(.blurReplace).combined(with: .move(edge: .bottom)).combined(with: .scale(scale: 0.94, anchor: .bottom))
+    }
+
+    static var microPop: AnyTransition {
+        AnyTransition(.blurReplace).combined(with: .scale(scale: 0.72))
+    }
+}
+
+struct QuranLiquidButtonStyle: ButtonStyle {
+    var scaleIntensity: CGFloat = 1.0
+
+    func makeBody(configuration: Configuration) -> some View {
+        let pressed = configuration.isPressed
+        let delta = min(0.058, 0.042 * scaleIntensity)
+        let s = pressed ? (1.0 - delta) : 1.0
+
+        configuration.label
+            .contentShape(Rectangle())
+            .scaleEffect(s)
+            .opacity(pressed ? 0.90 : 1.0)
+            .animation(QuranLiquidSpring.jellyPress, value: pressed)
+    }
+}
+
+struct QuranElasticCardButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        let pressed = configuration.isPressed
+        configuration.label
+            .contentShape(Rectangle())
+            .scaleEffect(pressed ? 0.978 : 1.0)
+            .opacity(pressed ? 0.93 : 1.0)
+            .animation(QuranLiquidSpring.cardSquish, value: pressed)
+    }
+}
+
+// MARK: - Strict @MainActor Tactile Haptics
+
+@MainActor
+enum QuranHaptics {
+    static func light() {
+        UIImpactFeedbackGenerator(style: .light).impactOccurred(intensity: 0.72)
+    }
+
+    static func soft() {
+        UIImpactFeedbackGenerator(style: .soft).impactOccurred(intensity: 0.85)
+    }
+
+    static func selection() {
+        UISelectionFeedbackGenerator().selectionChanged()
+    }
+
+    static func success() {
+        UINotificationFeedbackGenerator().notificationOccurred(.success)
+    }
+
+    static func warning() {
+        UINotificationFeedbackGenerator().notificationOccurred(.warning)
+    }
+}
+
+// MARK: - Clean Morphing Filter Pill Modifier
+
+struct ActiveGlassPillModifier: ViewModifier {
+    @Environment(\.quranTheme) private var theme
+    let isActive: Bool
+    let id: String
+    let namespace: Namespace.ID
+    var showInactiveChipFill: Bool = false
+
+    func body(content: Content) -> some View {
+        let t = theme.tokens
+        content
+            .background {
+                if isActive {
+                    Capsule(style: .continuous)
+                        .fill(t.elevatedSurface)
+                        .overlay(
+                            Capsule(style: .continuous)
+                                .strokeBorder(t.strongHairline, lineWidth: 0.85)
+                        )
+                        .shadow(color: Color.black.opacity(0.05), radius: 5, x: 0, y: 2)
+                        .matchedGeometryEffect(id: id, in: namespace)
+                } else if showInactiveChipFill {
+                    Capsule(style: .continuous)
+                        .fill(t.insetSurface)
+                        .overlay(
+                            Capsule(style: .continuous)
+                                .strokeBorder(t.hairline, lineWidth: 0.65)
+                        )
+                } else {
+                    Capsule(style: .continuous)
+                        .fill(Color.primary.opacity(0.001))
+                }
+            }
+            .contentShape(Capsule(style: .continuous))
+    }
+}
+
+// MARK: - Serene Atmospheric Canvas
+
+struct QuranLiquidCanvas: View {
+    @Environment(\.quranTheme) private var theme
+    var ignoresSafeAreaEdges: Bool = true
+
+    var body: some View {
+        if ignoresSafeAreaEdges {
+            canvasBody.ignoresSafeArea()
+        } else {
+            canvasBody
+        }
+    }
+
+    private var canvasBody: some View {
+        let t = theme.tokens
+        return ZStack {
+            t.canvas
+
+            if let scenic = theme.scenicKind {
+                GeometryReader { proxy in
+                    if let img = QuranScenicBackdropCache.canvasImage(for: scenic) {
+                        Image(uiImage: img)
+                            .resizable()
+                            .scaledToFill()
+                            .frame(width: proxy.size.width, height: proxy.size.height)
+                            .clipped()
+                    }
+                }
+                .allowsHitTesting(false)
+
+                LinearGradient(
+                    colors: QuranScenicBackdropCache.veilColors(for: scenic),
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+                .allowsHitTesting(false)
+            } else {
+                GeometryReader { proxy in
+                    let w = proxy.size.width
+                    let h = proxy.size.height
+
+                    ZStack {
+                        Circle()
+                            .fill(
+                                RadialGradient(
+                                    colors: [t.ambientGlow, Color.clear],
+                                    center: .center,
+                                    startRadius: 0,
+                                    endRadius: w * 0.78
+                                )
+                            )
+                            .frame(width: w * 1.25, height: w * 1.25)
+                            .offset(x: -w * 0.22, y: -h * 0.16)
+
+                        Circle()
+                            .fill(
+                                RadialGradient(
+                                    colors: [t.ambientGlow.opacity(0.65), Color.clear],
+                                    center: .center,
+                                    startRadius: 0,
+                                    endRadius: w * 0.70
+                                )
+                            )
+                            .frame(width: w * 1.1, height: w * 1.1)
+                            .offset(x: w * 0.28, y: h * 0.34)
+                    }
+                    .blur(radius: 36)
+                    .frame(width: w, height: h)
+                    .clipped()
+                }
+                .allowsHitTesting(false)
+            }
+        }
+    }
+}
+
+// MARK: - Editorial Card Surface & Feathered Horizontal Pill Track
+
+private struct QuranEditorialSurfaceModifier: ViewModifier {
+    @Environment(\.quranTheme) private var theme
+    let cornerRadius: CGFloat
+
+    func body(content: Content) -> some View {
+        let t = theme.tokens
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        content
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .clipShape(shape)
+            .background(t.elevatedSurface, in: shape)
+            .overlay(
+                shape.strokeBorder(t.hairline, lineWidth: 0.8)
+            )
+            .shadow(color: Color.black.opacity(0.022), radius: 3, x: 0, y: 1.5)
+    }
+}
+
+private struct QuranHorizontalFadeSnapshot: Equatable, Sendable {
+    var leadingFade: Double = 0
+    var trailingFade: Double = 0
+
+    static func quantized(_ value: Double) -> Double {
+        let clamped = max(0.0, min(1.0, value))
+        return (clamped * 20.0).rounded() / 20.0
+    }
+}
+
+private struct QuranHorizontalEdgeFadeMask: View {
+    let containerWidth: CGFloat
+    let featherWidth: CGFloat
+    let snapshot: QuranHorizontalFadeSnapshot
+
+    var body: some View {
+        let w = max(60.0, containerWidth)
+        let f = min(0.24, Double(featherWidth / w))
+        let lFade = snapshot.leadingFade
+        let rFade = snapshot.trailingFade
+
+        LinearGradient(
+            stops: [
+                .init(color: .black.opacity(1.0 - lFade), location: 0.0),
+                .init(color: .black.opacity(1.0 - lFade * 0.62), location: f * 0.35),
+                .init(color: .black, location: f),
+                .init(color: .black, location: max(f + 0.01, 1.0 - f)),
+                .init(color: .black.opacity(1.0 - rFade * 0.62), location: 1.0 - f * 0.35),
+                .init(color: .black.opacity(1.0 - rFade), location: 1.0)
+            ],
+            startPoint: .leading,
+            endPoint: .trailing
+        )
+    }
+}
+
+struct QuranScrollablePillTrack<Content: View>: View {
+    var bleedLeading: CGFloat = 0
+    var bleedTrailing: CGFloat = 0
+    var featherWidth: CGFloat = 26
+    @ViewBuilder var content: () -> Content
+
+    @State private var viewportWidth: CGFloat = 320
+    @State private var fadeSnapshot = QuranHorizontalFadeSnapshot()
+
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            content()
+                .padding(.leading, 3 + bleedLeading)
+                .padding(.trailing, 3 + bleedTrailing)
+                .padding(.vertical, 5)
+        }
+        .scrollClipDisabled(false)
+        .onGeometryChange(for: CGFloat.self) { proxy in
+            proxy.size.width
+        } action: { nextW in
+            if abs(nextW - viewportWidth) >= 1 {
+                viewportWidth = nextW
+            }
+        }
+        .onScrollGeometryChange(for: QuranHorizontalFadeSnapshot.self) { geo in
+            let offsetX = geo.contentOffset.x + geo.contentInsets.leading
+            let maxOffset = max(0, geo.contentSize.width - geo.containerSize.width)
+            let remaining = maxOffset - offsetX
+            let ramp: CGFloat = 22.0
+            let lFade = offsetX <= 1.5 ? 0.0 : Double(min(1.0, (offsetX - 1.5) / ramp))
+            let rFade = remaining <= 1.5 ? 0.0 : Double(min(1.0, (remaining - 1.5) / ramp))
+            return QuranHorizontalFadeSnapshot(
+                leadingFade: QuranHorizontalFadeSnapshot.quantized(lFade),
+                trailingFade: QuranHorizontalFadeSnapshot.quantized(rFade)
+            )
+        } action: { _, next in
+            if fadeSnapshot != next {
+                fadeSnapshot = next
+            }
+        }
+        .mask(
+            QuranHorizontalEdgeFadeMask(
+                containerWidth: viewportWidth,
+                featherWidth: featherWidth,
+                snapshot: fadeSnapshot
+            )
+        )
+        .padding(.leading, -bleedLeading)
+        .padding(.trailing, -bleedTrailing)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.vertical, -3)
+    }
+}
+
+struct QuranSegmentedPillTrack<Content: View>: View {
+    @Environment(\.quranTheme) private var theme
+    @ViewBuilder var content: () -> Content
+
+    var body: some View {
+        let t = theme.tokens
+        HStack(spacing: 4) {
+            content()
+        }
+        .padding(3)
+        .frame(maxWidth: .infinity)
+        .background(t.insetSurface)
+        .compositingGroup()
+        .clipShape(Capsule(style: .continuous))
+        .overlay(
+            Capsule(style: .continuous)
+                .strokeBorder(t.hairline, lineWidth: 0.65)
+        )
+    }
+}
+
+struct QuranUniformGrid<Item: Identifiable, Cell: View>: View {
+    let items: [Item]
+    let columns: Int
+    var columnSpacing: CGFloat = 10
+    var rowSpacing: CGFloat = 10
+    @ViewBuilder let cell: (Item) -> Cell
+
+    var body: some View {
+        let colCount = max(1, columns)
+        let rowCount = items.isEmpty ? 0 : ((items.count + colCount - 1) / colCount)
+        VStack(spacing: rowSpacing) {
+            ForEach(0..<rowCount, id: \.self) { rowIdx in
+                HStack(alignment: .top, spacing: columnSpacing) {
+                    ForEach(0..<colCount, id: \.self) { colIdx in
+                        let itemIdx = rowIdx * colCount + colIdx
+                        if itemIdx < items.count {
+                            cell(items[itemIdx])
+                                .frame(maxWidth: .infinity, alignment: .topLeading)
+                        } else {
+                            Color.clear
+                                .frame(maxWidth: .infinity, maxHeight: 1)
+                                .accessibilityHidden(true)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+struct QuranToggleRow: View {
+    @Environment(\.quranTheme) private var theme
+    let title: String
+    let subtitle: String?
+    @Binding var isOn: Bool
+
+    @MainActor
+    init(title: String, subtitle: String? = nil, isOn: Binding<Bool>) {
+        self.title = title
+        self.subtitle = subtitle
+        self._isOn = isOn
+    }
+
+    var body: some View {
+        let t = theme.tokens
+        HStack(alignment: .center, spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.system(size: 13.5, weight: .medium))
+                    .foregroundStyle(t.primaryInk)
+                    .fixedSize(horizontal: false, vertical: true)
+                if let subtitle, !subtitle.isEmpty {
+                    Text(subtitle)
+                        .font(.system(size: 11.5, weight: .regular))
+                        .foregroundStyle(t.secondaryInk)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            Toggle("", isOn: $isOn)
+                .labelsHidden()
+                .tint(t.accent)
+                .padding(.trailing, 4)
+                .fixedSize()
+        }
+    }
+}
+
+// MARK: - Native iOS 26 / 27 Liquid Glass View Extensions
+
+extension View {
+    func quranLiquidPress(intensity: CGFloat = 1.0) -> some View {
+        buttonStyle(QuranLiquidButtonStyle(scaleIntensity: intensity))
+    }
+
+    func quranElasticCardPress() -> some View {
+        buttonStyle(QuranElasticCardButtonStyle())
+    }
+
+    func quranNumericRoll() -> some View {
+        contentTransition(.numericText())
+    }
+
+    @ViewBuilder
+    func quranGlassCapsule(prominentTint: Color? = nil) -> some View {
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            if let prominentTint {
+                self.glassEffect(.regular.tint(prominentTint), in: .capsule)
+            } else {
+                self.glassEffect(.regular, in: .capsule)
+            }
+        } else {
+            fallbackGlassCapsule(prominentTint: prominentTint)
+        }
+        #else
+        fallbackGlassCapsule(prominentTint: prominentTint)
+        #endif
+    }
+
+    @ViewBuilder
+    func quranGlassCard(cornerRadius: CGFloat = 22) -> some View {
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            self.glassEffect(.regular, in: shape)
+        } else {
+            fallbackGlassCard(cornerRadius: cornerRadius)
+        }
+        #else
+        fallbackGlassCard(cornerRadius: cornerRadius)
+        #endif
+    }
+
+    @ViewBuilder
+    func quranGlassOrb() -> some View {
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            self.glassEffect(.regular, in: .circle)
+        } else {
+            fallbackGlassOrb()
+        }
+        #else
+        fallbackGlassOrb()
+        #endif
+    }
+
+    @ViewBuilder
+    func quranAdaptiveTabChrome() -> some View {
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            self.tabBarMinimizeBehavior(.onScrollDown)
+        } else {
+            self
+        }
+        #else
+        self
+        #endif
+    }
+
+    func quranEditorialSurface(cornerRadius: CGFloat = 20) -> some View {
+        modifier(QuranEditorialSurfaceModifier(cornerRadius: cornerRadius))
+    }
+
+    @ViewBuilder
+    private func fallbackGlassCapsule(prominentTint: Color?) -> some View {
+        self
+            .background {
+                ZStack {
+                    Capsule().fill(.ultraThinMaterial)
+                    if let prominentTint {
+                        Capsule().fill(prominentTint.opacity(0.18))
+                    }
+                }
+            }
+            .overlay(
+                Capsule()
+                    .strokeBorder(Color.primary.opacity(0.12), lineWidth: 0.8)
+            )
+            .shadow(color: Color.black.opacity(0.05), radius: 8, x: 0, y: 3)
+    }
+
+    @ViewBuilder
+    private func fallbackGlassCard(cornerRadius: CGFloat) -> some View {
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        self
+            .background(.ultraThinMaterial, in: shape)
+            .overlay(
+                shape.strokeBorder(Color.primary.opacity(0.12), lineWidth: 0.8)
+            )
+            .shadow(color: Color.black.opacity(0.07), radius: 14, x: 0, y: 6)
+    }
+
+    @ViewBuilder
+    private func fallbackGlassOrb() -> some View {
+        self
+            .background(.ultraThinMaterial, in: Circle())
+            .overlay(
+                Circle()
+                    .strokeBorder(Color.primary.opacity(0.12), lineWidth: 0.8)
+            )
+            .shadow(color: Color.black.opacity(0.05), radius: 7, x: 0, y: 3)
+    }
+}
+
+// MARK: - Unified Minimalist Controls
+
+struct QuranHeaderOrb: View {
+    @Environment(\.quranTheme) private var theme
+    let glyph: QuranGlyph
+    var isActive: Bool = false
+    var accessibilityTitle: String = ""
+    let action: () -> Void
+
+    var body: some View {
+        let t = theme.tokens
+        Button(action: action) {
+            QuranRoundedIcon(glyph: glyph, size: 15.5, strokeWidth: 1.8)
+                .foregroundStyle(isActive ? t.accent : t.primaryInk)
+                .frame(width: 38, height: 38)
+                .background(Color.primary.opacity(0.001), in: Circle())
+                .contentShape(Circle())
+        }
+        .quranLiquidPress(intensity: 1.12)
+        .quranGlassOrb()
+        .accessibilityLabel(accessibilityTitle.isEmpty ? "aksi" : accessibilityTitle)
+    }
+}
+
+struct QuranPrimaryPill: View {
+    @Environment(\.quranTheme) private var theme
+    let title: String
+    var glyph: QuranGlyph? = nil
+    var isDisabled: Bool = false
+    let action: () -> Void
+
+    var body: some View {
+        let t = theme.tokens
+        Button(action: action) {
+            HStack(spacing: 6) {
+                if let glyph {
+                    QuranRoundedIcon(glyph: glyph, size: 12.5, strokeWidth: 1.85)
+                }
+                Text(title)
+                    .font(.system(size: 13, weight: .semibold))
+                    .lineLimit(1)
+            }
+            .foregroundStyle(t.primaryButtonLabel)
+            .padding(.horizontal, 16)
+            .frame(height: 38)
+            .background(t.primaryButtonFill, in: Capsule(style: .continuous))
+            .padding(.vertical, 3)
+            .contentShape(Rectangle())
+        }
+        .quranLiquidPress()
+        .fixedSize(horizontal: true, vertical: false)
+        .disabled(isDisabled)
+        .opacity(isDisabled ? 0.38 : 1.0)
+    }
+}
+
+struct QuranSecondaryPill: View {
+    @Environment(\.quranTheme) private var theme
+    let title: String
+    var glyph: QuranGlyph? = nil
+    var isActive: Bool = false
+    var isDisabled: Bool = false
+    let action: () -> Void
+
+    var body: some View {
+        let t = theme.tokens
+        Button(action: action) {
+            HStack(spacing: 6) {
+                if let glyph {
+                    QuranRoundedIcon(glyph: glyph, size: 12.5, strokeWidth: 1.8)
+                }
+                Text(title)
+                    .font(.system(size: 13, weight: isActive ? .semibold : .medium))
+                    .lineLimit(1)
+            }
+            .foregroundStyle(isActive ? t.primaryButtonLabel : t.primaryInk)
+            .padding(.horizontal, 15)
+            .frame(height: 38)
+            .background(
+                isActive ? t.primaryButtonFill : t.insetSurface,
+                in: Capsule(style: .continuous)
+            )
+            .overlay(
+                Capsule(style: .continuous)
+                    .strokeBorder(isActive ? Color.clear : t.strongHairline, lineWidth: 0.85)
+            )
+            .padding(.vertical, 3)
+            .contentShape(Rectangle())
+        }
+        .quranLiquidPress()
+        .fixedSize(horizontal: true, vertical: false)
+        .disabled(isDisabled)
+        .opacity(isDisabled ? 0.38 : 1.0)
+    }
+}
+
+struct QuranMicroPill: View {
+    @Environment(\.quranTheme) private var theme
+    let title: String
+    var glyph: QuranGlyph? = nil
+    var isProminent: Bool = false
+    var isDisabled: Bool = false
+    let action: () -> Void
+
+    var body: some View {
+        let t = theme.tokens
+        Button(action: action) {
+            HStack(spacing: 5) {
+                if let glyph {
+                    QuranRoundedIcon(glyph: glyph, size: 11.5, strokeWidth: 1.75)
+                }
+                Text(title)
+                    .font(.system(size: 12, weight: isProminent ? .semibold : .medium))
+                    .lineLimit(1)
+            }
+            .foregroundStyle(isProminent ? t.primaryInk : t.secondaryInk)
+            .padding(.horizontal, 12.5)
+            .frame(height: 31)
+            .background(t.insetSurface, in: Capsule(style: .continuous))
+            .overlay(
+                Capsule(style: .continuous)
+                    .strokeBorder(isProminent ? t.strongHairline : t.hairline, lineWidth: 0.8)
+            )
+            .padding(.vertical, 5)
+            .contentShape(Rectangle())
+        }
+        .quranLiquidPress(intensity: 1.14)
+        .fixedSize(horizontal: true, vertical: false)
+        .disabled(isDisabled)
+        .opacity(isDisabled ? 0.38 : 1.0)
+    }
+}
+
+// MARK: - Handle-Free Minimalist Sheet Header
+
+struct QuranSheetHeader<Trailing: View>: View {
+    @Environment(\.quranTheme) private var theme
+    @Environment(\.quranDrawerController) private var drawerController
+    let title: String
+    var subtitle: String? = nil
+    let onClose: () -> Void
+    @ViewBuilder var trailing: () -> Trailing
+
+    init(
+        title: String,
+        subtitle: String? = nil,
+        onClose: @escaping () -> Void,
+        @ViewBuilder trailing: @escaping () -> Trailing
+    ) {
+        self.title = title
+        self.subtitle = subtitle
+        self.onClose = onClose
+        self.trailing = trailing
+    }
+
+    var body: some View {
+        let t = theme.tokens
+        HStack(spacing: 8) {
+            HStack(spacing: 5) {
+                Text(title)
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(t.primaryInk)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
+
+                if let subtitle, !subtitle.isEmpty {
+                    Text("·")
+                        .foregroundStyle(t.secondaryInk.opacity(0.6))
+                    Text(subtitle)
+                        .font(.system(size: 12, weight: .regular))
+                        .foregroundStyle(t.secondaryInk)
+                        .lineLimit(1)
+                }
+            }
+            .frame(maxWidth: .infinity, minHeight: 40, alignment: .leading)
+            .background(Color.primary.opacity(0.001))
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 10, coordinateSpace: .global)
+                    .onChanged { value in
+                        drawerController?.onHeaderDragChanged?(value.translation.height)
+                    }
+                    .onEnded { value in
+                        drawerController?.onHeaderDragEnded?(
+                            value.translation.height,
+                            value.predictedEndTranslation.height
+                        )
+                    }
+            )
+
+            trailing()
+                .fixedSize(horizontal: true, vertical: false)
+
+            Button {
+                QuranHaptics.light()
+                if let drawerController {
+                    drawerController.requestClose()
+                } else {
+                    onClose()
+                }
+            } label: {
+                QuranRoundedIcon(glyph: .closeCross, size: 11.5, strokeWidth: 1.75)
+                    .foregroundStyle(t.primaryInk.opacity(0.76))
+                    .frame(width: 30, height: 30)
+                    .background(t.subtleFill, in: Circle())
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .quranLiquidPress(intensity: 1.08)
+            .padding(.trailing, -7)
+            .accessibilityLabel("tutup")
+        }
+        .padding(.horizontal, 20)
+        .padding(.top, 13)
+        .padding(.bottom, 8)
+    }
+}
+
+extension QuranSheetHeader where Trailing == EmptyView {
+    init(
+        title: String,
+        subtitle: String? = nil,
+        onClose: @escaping () -> Void
+    ) {
+        self.init(title: title, subtitle: subtitle, onClose: onClose) {
+            EmptyView()
+        }
+    }
+}
+
+// MARK: - Single-Layer Symmetrical Floating Concentric Drawer Engine
+
+@MainActor
+final class QuranDrawerDismissController: ObservableObject, @unchecked Sendable {
+    @Published var isPresentedVisually: Bool = false
+    @Published var activeTheme: QuranAppTheme
+    var requestClose: () -> Void = {}
+    var onHeaderDragChanged: ((CGFloat) -> Void)?
+    var onHeaderDragEnded: ((CGFloat, CGFloat) -> Void)?
+
+    init(activeTheme: QuranAppTheme = .system) {
+        self.activeTheme = activeTheme
+    }
+
+    func animateIn() {
+        guard !isPresentedVisually else { return }
+        withAnimation(QuranLiquidSpring.drawerPresent) {
+            isPresentedVisually = true
+        }
+    }
+
+    func animateOut() {
+        guard isPresentedVisually else { return }
+        withAnimation(QuranLiquidSpring.drawerExit) {
+            isPresentedVisually = false
+        }
+    }
+}
+
+private struct QuranDrawerControllerKey: EnvironmentKey {
+    static let defaultValue: QuranDrawerDismissController? = nil
+}
+
+struct QuranDismissAction: Sendable {
+    private let handler: (@MainActor @Sendable () -> Void)?
+
+    init(handler: (@MainActor @Sendable () -> Void)? = nil) {
+        self.handler = handler
+    }
+
+    @MainActor
+    func callAsFunction() {
+        handler?()
+    }
+}
+
+private struct QuranDismissActionKey: EnvironmentKey {
+    static let defaultValue: QuranDismissAction = QuranDismissAction()
+}
+
+extension EnvironmentValues {
+    var quranDrawerController: QuranDrawerDismissController? {
+        get { self[QuranDrawerControllerKey.self] }
+        set { self[QuranDrawerControllerKey.self] = newValue }
+    }
+
+    var quranDismiss: QuranDismissAction {
+        get { self[QuranDismissActionKey.self] }
+        set { self[QuranDismissActionKey.self] = newValue }
+    }
+}
+
+struct QuranAutosizingSheet<Header: View, Content: View>: View {
+    @Environment(\.quranDrawerController) private var envController
+    @StateObject private var standaloneController = QuranDrawerDismissController()
+
+    let prefersFullWhenRich: Bool
+    let header: () -> Header
+    let content: () -> Content
+
+    @MainActor
+    init(
+        prefersFullWhenRich: Bool = false,
+        @ViewBuilder header: @escaping () -> Header,
+        @ViewBuilder content: @escaping () -> Content
+    ) {
+        self.prefersFullWhenRich = prefersFullWhenRich
+        self.header = header
+        self.content = content
+    }
+
+    var body: some View {
+        QuranObservedAutosizingSheetBody(
+            controller: envController ?? standaloneController,
+            isStandalone: envController == nil,
+            prefersFullWhenRich: prefersFullWhenRich,
+            header: header,
+            content: content
+        )
+    }
+}
+
+private struct QuranDrawerScrollSnapshot: Equatable, Sendable {
+    var isScrolledFromTop: Bool = false
+    var hasMoreBelow: Bool = false
+    var pastExpandThreshold: Bool = false
+    var pullDownBand: Int = 0
+}
+
+private struct QuranObservedAutosizingSheetBody<Header: View, Content: View>: View {
+    @ObservedObject var controller: QuranDrawerDismissController
+    @Environment(\.quranTheme) private var theme
+    @Environment(\.colorScheme) private var systemColorScheme
+    @Environment(\.dismiss) private var fallbackDismiss
+
+    let isStandalone: Bool
+    let prefersFullWhenRich: Bool
+    let header: () -> Header
+    let content: () -> Content
+
+    @State private var headerHeight: CGFloat = 62
+    @State private var bodyHeight: CGFloat = 0
+    @State private var dragOffset: CGFloat = 0
+    @State private var isExpandedToFull: Bool = false
+    @State private var scrollPhase: ScrollPhase = .idle
+    @State private var scrollSnapshot = QuranDrawerScrollSnapshot()
+    @State private var lastDetentChangeDate: Date = .distantPast
+
+    var body: some View {
+        let isVisuallyOpen = controller.isPresentedVisually
+        let t = theme.tokens
+        let isDarkPalette = (theme.preferredColorScheme ?? systemColorScheme) == .dark
+        let screenBounds = QuranDeviceMetrics.screenBounds
+        let outerGap = QuranDeviceMetrics.drawerOuterGap
+        let cardRadius = QuranDeviceMetrics.drawerCornerRadius
+        let topClearance = QuranDeviceMetrics.topSafeInset + 8.0
+        let bottomViewportInset: CGFloat = max(12, round(cardRadius * 0.28))
+        let cardShape = RoundedRectangle(cornerRadius: cardRadius, style: .continuous)
+
+        GeometryReader { screenGeo in
+            let isKeyboardUp = (screenBounds.height - screenGeo.size.height) > 70
+            let bottomGap: CGFloat = isKeyboardUp ? 6.0 : outerGap
+            let cardWidth = max(260, screenGeo.size.width - outerGap * 2)
+            let maxCardHeight = max(220, floor(screenGeo.size.height - topClearance - bottomGap))
+            let halfDetentHeight = min(maxCardHeight, max(350, floor(screenGeo.size.height * 0.56)))
+
+            let fullTargetHeight: CGFloat = {
+                if bodyHeight > 1 {
+                    return min(maxCardHeight, max(192, ceil(headerHeight + bodyHeight + bottomViewportInset + 2)))
+                }
+                return prefersFullWhenRich ? maxCardHeight : halfDetentHeight
+            }()
+
+            let canExpandToFull = (!isKeyboardUp) && (fullTargetHeight > halfDetentHeight + 24)
+            let baseCardHeight: CGFloat = {
+                if isKeyboardUp { return fullTargetHeight }
+                if canExpandToFull && !isExpandedToFull { return halfDetentHeight }
+                return fullTargetHeight
+            }()
+
+            let dragGeometry: (height: CGFloat, offsetY: CGFloat) = {
+                if canExpandToFull && !isExpandedToFull {
+                    if dragOffset < 0 {
+                        let room = max(0, fullTargetHeight - halfDetentHeight)
+                        let grow = min(room, -dragOffset)
+                        let extra = max(0, -dragOffset - room)
+                        return (halfDetentHeight + grow, -pow(extra, 0.66))
+                    }
+                    return (halfDetentHeight, dragOffset)
+                } else if canExpandToFull && isExpandedToFull {
+                    if dragOffset > 0 {
+                        let room = max(0, fullTargetHeight - halfDetentHeight)
+                        let shrink = min(room, dragOffset)
+                        let extra = max(0, dragOffset - room)
+                        return (fullTargetHeight - shrink, extra)
+                    }
+                    return (fullTargetHeight, -pow(abs(dragOffset), 0.66))
+                } else {
+                    if dragOffset >= 0 { return (baseCardHeight, dragOffset) }
+                    return (baseCardHeight, -pow(abs(dragOffset), 0.66))
+                }
+            }()
+
+            let liveCardHeight = dragGeometry.height
+            let liveTranslationY = dragGeometry.offsetY
+            let dismissDragProgress = min(1.0, max(0.0, liveTranslationY / max(200, baseCardHeight * 0.70)))
+            let baseScrimAlpha = isDarkPalette ? 0.54 : 0.28
+
+            ZStack(alignment: .bottom) {
+                Color.black
+                    .opacity(isVisuallyOpen ? baseScrimAlpha * (1.0 - dismissDragProgress * 0.82) : 0.0)
+                    .ignoresSafeArea()
+                    .contentShape(Rectangle())
+                    .onTapGesture { triggerClose() }
+
+                VStack(spacing: 0) {
+                    header()
+                        .frame(width: cardWidth)
+                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { nextH in
+                            if nextH > 0 && abs(nextH - headerHeight) >= 1 {
+                                headerHeight = nextH
+                            }
+                        }
+
+                    Rectangle()
+                        .fill(t.hairline)
+                        .frame(width: cardWidth, height: 0.65)
+                        .opacity(scrollSnapshot.isScrolledFromTop ? 1.0 : 0.0)
+                        .animation(.easeInOut(duration: 0.16), value: scrollSnapshot.isScrolledFromTop)
+
+                    ScrollView(showsIndicators: false) {
+                        content()
+                            .padding(.bottom, 10)
+                            .frame(width: cardWidth, alignment: .leading)
+                            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { nextBodyH in
+                                if nextBodyH > 1 && abs(nextBodyH - bodyHeight) >= 1.5 {
+                                    let skip = (bodyHeight == 0 || scrollPhase != .idle)
+                                    withAnimation(skip ? nil : QuranLiquidSpring.sheetMorph) {
+                                        bodyHeight = nextBodyH
+                                    }
+                                }
+                            }
+                    }
+                    .scrollClipDisabled(false)
+                    .scrollBounceBehavior(.basedOnSize)
+                    .scrollDismissesKeyboard(.interactively)
+                    .mask(
+                        LinearGradient(
+                            stops: [
+                                .init(color: scrollSnapshot.isScrolledFromTop ? .clear : .black, location: 0.0),
+                                .init(color: .black, location: 0.028),
+                                .init(color: .black, location: 0.955),
+                                .init(color: scrollSnapshot.hasMoreBelow ? .clear : .black, location: 1.0)
+                            ],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                    )
+                    .padding(.bottom, bottomViewportInset)
+                    .onScrollPhaseChange { _, newPhase in
+                        scrollPhase = newPhase
+                    }
+                    .onScrollGeometryChange(for: QuranDrawerScrollSnapshot.self) { geo in
+                        let offsetY = geo.contentOffset.y + geo.contentInsets.top
+                        let maxOffset = max(0, geo.contentSize.height - geo.containerSize.height)
+                        let remaining = maxOffset - offsetY
+                        let band: Int = offsetY < -76 ? 2 : (offsetY < -64 ? 1 : 0)
+                        return QuranDrawerScrollSnapshot(
+                            isScrolledFromTop: offsetY > 3,
+                            hasMoreBelow: remaining > 5,
+                            pastExpandThreshold: offsetY > 10,
+                            pullDownBand: band
+                        )
+                    } action: { _, snap in
+                        if scrollSnapshot != snap {
+                            scrollSnapshot = snap
+                        }
+                        let now = Date()
+                        guard now.timeIntervalSince(lastDetentChangeDate) > 0.38 else { return }
+                        let moving = (scrollPhase == .interacting || scrollPhase == .decelerating || scrollPhase == .tracking)
+                        if canExpandToFull && !isExpandedToFull && snap.pastExpandThreshold && moving {
+                            lastDetentChangeDate = now
+                            QuranHaptics.selection()
+                            withAnimation(QuranLiquidSpring.drawerPresent) {
+                                isExpandedToFull = true
+                            }
+                        } else if scrollPhase == .interacting {
+                            if canExpandToFull && isExpandedToFull && snap.pullDownBand >= 1 {
+                                lastDetentChangeDate = now
+                                QuranHaptics.selection()
+                                withAnimation(QuranLiquidSpring.drawerPresent) {
+                                    isExpandedToFull = false
+                                }
+                            } else if !isExpandedToFull && snap.pullDownBand >= 2 {
+                                lastDetentChangeDate = now
+                                QuranHaptics.light()
+                                triggerClose()
+                            }
+                        }
+                    }
+                }
+                .frame(width: cardWidth, height: liveCardHeight, alignment: .top)
+                .animation(QuranLiquidSpring.sheetMorph, value: isKeyboardUp)
+                .background {
+                    QuranLiquidCanvas(ignoresSafeAreaEdges: false)
+                }
+                .clipShape(cardShape)
+                .overlay(
+                    cardShape
+                        .strokeBorder(
+                            LinearGradient(
+                                colors: [
+                                    isDarkPalette ? Color.white.opacity(0.24) : Color.white.opacity(0.84),
+                                    t.strongHairline
+                                ],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            ),
+                            lineWidth: 0.95
+                        )
+                )
+                .shadow(
+                    color: Color.black.opacity(isDarkPalette ? 0.44 : 0.17),
+                    radius: 28,
+                    x: 0,
+                    y: 10
+                )
+                .padding(.horizontal, outerGap)
+                .padding(.bottom, bottomGap)
+                .scaleEffect(
+                    x: isVisuallyOpen ? (1.0 - dismissDragProgress * 0.018) : 0.948,
+                    y: isVisuallyOpen ? (1.0 - dismissDragProgress * 0.018) : 0.925,
+                    anchor: .bottom
+                )
+                .opacity(isVisuallyOpen ? 1.0 : 0.0)
+                .offset(y: isVisuallyOpen ? liveTranslationY : (liveCardHeight + bottomGap + 56))
+            }
+            .frame(width: screenGeo.size.width, height: screenGeo.size.height, alignment: .bottom)
+            .animation(
+                isVisuallyOpen ? QuranLiquidSpring.drawerPresent : QuranLiquidSpring.drawerExit,
+                value: isVisuallyOpen
+            )
+            .onAppear {
+                wireHeaderDragCallbacks(
+                    canExpandToFull: canExpandToFull,
+                    halfHeight: halfDetentHeight,
+                    fullHeight: fullTargetHeight,
+                    baseHeight: baseCardHeight
+                )
+            }
+            .onChange(of: bodyHeight) { _, _ in
+                wireHeaderDragCallbacks(
+                    canExpandToFull: canExpandToFull,
+                    halfHeight: halfDetentHeight,
+                    fullHeight: fullTargetHeight,
+                    baseHeight: baseCardHeight
+                )
+            }
+            .onChange(of: isExpandedToFull) { _, _ in
+                wireHeaderDragCallbacks(
+                    canExpandToFull: canExpandToFull,
+                    halfHeight: halfDetentHeight,
+                    fullHeight: fullTargetHeight,
+                    baseHeight: baseCardHeight
+                )
+            }
+        }
+        .ignoresSafeArea(.container)
+        .onAppear {
+            DispatchQueue.main.async {
+                controller.animateIn()
+            }
+        }
+    }
+
+    private func wireHeaderDragCallbacks(
+        canExpandToFull: Bool,
+        halfHeight: CGFloat,
+        fullHeight: CGFloat,
+        baseHeight: CGFloat
+    ) {
+        controller.onHeaderDragChanged = { dy in
+            dragOffset = dy
+        }
+        controller.onHeaderDragEnded = { dy, projected in
+            let flickVelocity = min(14.0, max(-14.0, (projected - dy) / 240.0))
+            let flickSpring = Animation.interpolatingSpring(stiffness: 380, damping: 31, initialVelocity: flickVelocity)
+            if canExpandToFull && !isExpandedToFull {
+                if dy < -34 || projected < -95 {
+                    QuranHaptics.selection()
+                    lastDetentChangeDate = Date()
+                    withAnimation(flickSpring) {
+                        isExpandedToFull = true
+                        dragOffset = 0
+                    }
+                } else if dy > min(96, baseHeight * 0.24) || projected > 220 {
+                    QuranHaptics.light()
+                    triggerClose()
+                } else {
+                    withAnimation(flickSpring) { dragOffset = 0 }
+                }
+            } else if canExpandToFull && isExpandedToFull {
+                let collapseSpan = max(80, fullHeight - halfHeight)
+                if dy > collapseSpan + 85 || projected > collapseSpan + 240 {
+                    QuranHaptics.light()
+                    triggerClose()
+                } else if dy > 44 || projected > 135 {
+                    QuranHaptics.selection()
+                    lastDetentChangeDate = Date()
+                    withAnimation(flickSpring) {
+                        isExpandedToFull = false
+                        dragOffset = 0
+                    }
+                } else {
+                    withAnimation(flickSpring) { dragOffset = 0 }
+                }
+            } else {
+                if dy > min(96, baseHeight * 0.25) || projected > 215 {
+                    QuranHaptics.light()
+                    triggerClose()
+                } else {
+                    withAnimation(flickSpring) { dragOffset = 0 }
+                }
+            }
+        }
+    }
+
+    private func triggerClose() {
+        if !isStandalone {
+            controller.requestClose()
+        } else {
+            controller.animateOut()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+                fallbackDismiss()
+            }
+        }
+    }
+}
+
+// MARK: - Transparent Over-FullScreen UIKit Host
+
+@MainActor
+private protocol QuranAnyClosingDrawerController: AnyObject {
+    var isClosingDrawer: Bool { get }
+    func beginAnimatedClose(completion: (() -> Void)?)
+}
+
+@MainActor
+private final class QuranDrawerHostingController<Root: View>: UIHostingController<Root>, QuranAnyClosingDrawerController {
+    var isClosingDrawer: Bool = false
+    private var didResetBinding: Bool = false
+    var statusBarStyleOverride: UIStatusBarStyle = .default {
+        didSet {
+            if oldValue != statusBarStyleOverride {
+                setNeedsStatusBarAppearanceUpdate()
+            }
+        }
+    }
+    var onBeginCloseAnimation: (() -> Void)?
+    var onBindingReset: (() -> Void)?
+    private var pendingCloseCompletions: [() -> Void] = []
+
+    override var preferredStatusBarStyle: UIStatusBarStyle {
+        statusBarStyleOverride
+    }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        view.backgroundColor = .clear
+    }
+
+    override func viewDidDisappear(_ animated: Bool) {
+        super.viewDidDisappear(animated)
+        if isBeingDismissed || presentingViewController == nil {
+            fireBindingResetOnce()
+        }
+    }
+
+    override func dismiss(animated flag: Bool, completion: (() -> Void)? = nil) {
+        if let childDrawer = presentedViewController as? QuranAnyClosingDrawerController {
+            childDrawer.beginAnimatedClose(completion: completion)
+            return
+        }
+        if presentedViewController != nil {
+            super.dismiss(animated: flag, completion: completion)
+            return
+        }
+        beginAnimatedClose(completion: completion)
+    }
+
+    func beginAnimatedClose(completion: (() -> Void)? = nil) {
+        if let completion {
+            pendingCloseCompletions.append(completion)
+        }
+        guard !isClosingDrawer else { return }
+        isClosingDrawer = true
+        view.isUserInteractionEnabled = false
+        view.endEditing(true)
+        onBeginCloseAnimation?()
+
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.26) { [weak self] in
+            self?.finishSuperDismiss()
+        }
+    }
+
+    private func fireBindingResetOnce() {
+        guard !didResetBinding else { return }
+        didResetBinding = true
+        onBindingReset?()
+    }
+
+    private func finishSuperDismiss() {
+        let callbacks = pendingCloseCompletions
+        pendingCloseCompletions.removeAll()
+        if presentingViewController != nil {
+            super.dismiss(animated: false) { [weak self] in
+                self?.fireBindingResetOnce()
+                callbacks.forEach { $0() }
+            }
+        } else {
+            fireBindingResetOnce()
+            callbacks.forEach { $0() }
+        }
+    }
+}
+
+private struct QuranHostedDrawerRoot<Content: View>: View {
+    @ObservedObject var controller: QuranDrawerDismissController
+    let content: Content
+
+    var body: some View {
+        let closeAction = QuranDismissAction { [weak controller] in
+            controller?.requestClose()
+        }
+        content
+            .environment(\.quranDrawerController, controller)
+            .environment(\.quranDismiss, closeAction)
+            .quranThemeRoot(controller.activeTheme)
+    }
+}
+
+private struct QuranDrawerItemPresenter<Item: Identifiable, DrawerContent: View>: UIViewControllerRepresentable {
+    @Binding var item: Item?
+    let theme: QuranAppTheme
+    let content: (Item) -> DrawerContent
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeUIViewController(context: Context) -> UIViewController {
+        let vc = UIViewController()
+        vc.view.backgroundColor = .clear
+        vc.view.isUserInteractionEnabled = false
+        return vc
+    }
+
+    func updateUIViewController(_ anchorVC: UIViewController, context: Context) {
+        let coordinator = context.coordinator
+        coordinator.latestBindingReset = {
+            if self.item != nil { self.item = nil }
+        }
+
+        let resolvedStatusBar: UIStatusBarStyle = {
+            guard let scheme = theme.preferredColorScheme else { return .default }
+            return scheme == .dark ? .lightContent : .darkContent
+        }()
+        let targetInterfaceStyle = theme.uiInterfaceStyle
+
+        if let activeItem = item {
+            if let existing = coordinator.presentedHost,
+               !existing.isClosingDrawer,
+               existing.presentingViewController != nil,
+               let ctrl = coordinator.dismissController {
+                existing.statusBarStyleOverride = resolvedStatusBar
+                if existing.overrideUserInterfaceStyle != targetInterfaceStyle {
+                    existing.overrideUserInterfaceStyle = targetInterfaceStyle
+                }
+                if ctrl.activeTheme != theme {
+                    ctrl.activeTheme = theme
+                }
+                let nextID = AnyHashable(activeItem.id)
+                if coordinator.presentedItemID != nextID {
+                    coordinator.presentedItemID = nextID
+                    existing.rootView = QuranHostedDrawerRoot(controller: ctrl, content: content(activeItem))
+                }
+                return
+            }
+
+            presentDrawer(
+                from: anchorVC,
+                activeItem: activeItem,
+                statusBar: resolvedStatusBar,
+                interfaceStyle: targetInterfaceStyle,
+                coordinator: coordinator
+            )
+        } else if let existing = coordinator.presentedHost, !existing.isClosingDrawer {
+            existing.beginAnimatedClose(completion: nil)
+        }
+    }
+
+    static func dismantleUIViewController(_ uiViewController: UIViewController, coordinator: Coordinator) {
+        if let existing = coordinator.presentedHost,
+           !existing.isClosingDrawer,
+           existing.presentingViewController != nil {
+            existing.beginAnimatedClose(completion: nil)
+        }
+    }
+
+    @MainActor
+    private func presentDrawer(
+        from anchorVC: UIViewController,
+        activeItem: Item,
+        statusBar: UIStatusBarStyle,
+        interfaceStyle: UIUserInterfaceStyle,
+        coordinator: Coordinator
+    ) {
+        guard !coordinator.isPendingWindowAttach else { return }
+        guard anchorVC.view.window != nil else {
+            coordinator.isPendingWindowAttach = true
+            DispatchQueue.main.async {
+                coordinator.isPendingWindowAttach = false
+                if let current = self.item {
+                    self.presentDrawer(
+                        from: anchorVC,
+                        activeItem: current,
+                        statusBar: statusBar,
+                        interfaceStyle: interfaceStyle,
+                        coordinator: coordinator
+                    )
+                }
+            }
+            return
+        }
+
+        var top: UIViewController = anchorVC
+        while let next = top.presentedViewController {
+            if next.isBeingDismissed {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
+                    if let current = self.item {
+                        self.presentDrawer(
+                            from: anchorVC,
+                            activeItem: current,
+                            statusBar: statusBar,
+                            interfaceStyle: interfaceStyle,
+                            coordinator: coordinator
+                        )
+                    }
+                }
+                return
+            }
+            if let closing = next as? QuranAnyClosingDrawerController, closing.isClosingDrawer {
+                closing.beginAnimatedClose {
+                    if let current = self.item {
+                        self.presentDrawer(
+                            from: anchorVC,
+                            activeItem: current,
+                            statusBar: statusBar,
+                            interfaceStyle: interfaceStyle,
+                            coordinator: coordinator
+                        )
+                    }
+                }
+                return
+            }
+            top = next
+        }
+
+        let ctrl = QuranDrawerDismissController(activeTheme: theme)
+        let root = QuranHostedDrawerRoot(controller: ctrl, content: content(activeItem))
+        let host = QuranDrawerHostingController(rootView: root)
+        host.modalPresentationStyle = .overFullScreen
+        host.overrideUserInterfaceStyle = interfaceStyle
+        host.statusBarStyleOverride = statusBar
+
+        ctrl.requestClose = { [weak host] in host?.beginAnimatedClose(completion: nil) }
+        host.onBeginCloseAnimation = { [weak ctrl] in ctrl?.animateOut() }
+        host.onBindingReset = { [weak coordinator] in
+            coordinator?.presentedItemID = nil
+            coordinator?.latestBindingReset?()
+        }
+
+        coordinator.presentedItemID = AnyHashable(activeItem.id)
+        coordinator.dismissController = ctrl
+        coordinator.presentedHost = host
+        top.present(host, animated: false)
+    }
+
+    @MainActor
+    final class Coordinator {
+        weak var presentedHost: QuranDrawerHostingController<QuranHostedDrawerRoot<DrawerContent>>?
+        var dismissController: QuranDrawerDismissController?
+        var presentedItemID: AnyHashable?
+        var latestBindingReset: (() -> Void)?
+        var isPendingWindowAttach: Bool = false
+    }
+}
+
+private struct QuranBoolDrawerItem: Identifiable {
+    let id: String = "presented"
+}
+
+private struct QuranItemDrawerModifier<Item: Identifiable, DrawerContent: View>: ViewModifier {
+    @Environment(\.quranTheme) private var theme
+    @Binding var item: Item?
+    @ViewBuilder let drawerContent: (Item) -> DrawerContent
+
+    func body(content: Content) -> some View {
+        content
+            .background(
+                QuranDrawerItemPresenter(item: $item, theme: theme, content: drawerContent)
+                    .frame(width: 0, height: 0)
+            )
+    }
+}
+
+extension View {
+    func quranDrawer<Item: Identifiable, Content: View>(
+        item: Binding<Item?>,
+        @ViewBuilder content: @escaping (Item) -> Content
+    ) -> some View {
+        modifier(QuranItemDrawerModifier(item: item, drawerContent: content))
+    }
+
+    func quranDrawer<Content: View>(
+        isPresented: Binding<Bool>,
+        @ViewBuilder content: @escaping () -> Content
+    ) -> some View {
+        let mapped = Binding<QuranBoolDrawerItem?>(
+            get: { isPresented.wrappedValue ? QuranBoolDrawerItem() : nil },
+            set: { next in
+                if next == nil && isPresented.wrappedValue {
+                    isPresented.wrappedValue = false
+                }
+            }
+        )
+        return modifier(QuranItemDrawerModifier(item: mapped) { _ in content() })
+    }
+
+    func quranStatusBarScrollBlur() -> some View {
+        modifier(QuranStatusBarScrollBlurModifier())
+    }
+}
+
+// MARK: - Progressive Untinted Optical Status Bar Scroll Blur
+
+private final class QuranProgressiveStatusBarBlurUIView: UIVisualEffectView {
+    private static let maskWidth: CGFloat = 64
+    private static let maskHeight: CGFloat = 128
+
+    private static let sharedTopDownMaskImage: CGImage? = {
+        let filter = CIFilter.smoothLinearGradient()
+        filter.color0 = CIColor.black
+        filter.color1 = CIColor.clear
+        filter.point0 = CGPoint(x: 0, y: maskHeight * 0.48)
+        filter.point1 = CGPoint(x: 0, y: 0)
+        guard let output = filter.outputImage else { return nil }
+        return CIContext(options: nil).createCGImage(output, from: CGRect(x: 0, y: 0, width: maskWidth, height: maskHeight))
+    }()
+
+    private typealias FilterWithTypeIMP = @convention(c) (AnyClass, Selector, NSString) -> AnyObject?
+
+    private static func makeVariableBlurFilter() -> NSObject? {
+        guard let filterClass = NSClassFromString("CAFilter") as? NSObject.Type else { return nil }
+        let selector = NSSelectorFromString("filterWithType:")
+        guard let method = class_getClassMethod(filterClass, selector) else { return nil }
+        let fn = unsafeBitCast(method_getImplementation(method), to: FilterWithTypeIMP.self)
+        return fn(filterClass, selector, "variableBlur" as NSString) as? NSObject
+    }
+
+    private lazy var variableBlurFilter: NSObject? = Self.makeVariableBlurFilter()
+    private var fallbackAnimator: UIViewPropertyAnimator?
+    private var currentBlurRadius: CGFloat = 0
+
+    init() {
+        super.init(effect: UIBlurEffect(style: .regular))
+        isUserInteractionEnabled = false
+        backgroundColor = .clear
+        isOpaque = false
+        isHidden = true
+
+        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (view: Self, _) in
+            view.applyBackdropBlur()
+        }
+        applyBackdropBlur()
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    deinit {
+        fallbackAnimator?.stopAnimation(true)
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        applyBackdropBlur()
+    }
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        applyBackdropBlur()
+    }
+
+    func setBlurRadius(_ radius: CGFloat) {
+        let clamped = max(0, radius)
+        let shouldHide = clamped <= 0.05
+        guard abs(clamped - currentBlurRadius) > 0.04 || isHidden != shouldHide else { return }
+        currentBlurRadius = clamped
+        applyBackdropBlur()
+    }
+
+    private func hideTintSubviews() {
+        for sub in subviews.dropFirst() {
+            sub.alpha = 0
+            sub.isHidden = true
+        }
+    }
+
+    private func applyBackdropBlur() {
+        hideTintSubviews()
+        if currentBlurRadius <= 0.05 {
+            isHidden = true
+            return
+        }
+        isHidden = false
+
+        if let filter = variableBlurFilter,
+           let maskImage = Self.sharedTopDownMaskImage,
+           let backdropLayer = subviews.first?.layer {
+            filter.setValue(Double(currentBlurRadius), forKey: "inputRadius")
+            filter.setValue(maskImage, forKey: "inputMaskImage")
+            filter.setValue(true, forKey: "inputNormalizeEdges")
+            backdropLayer.filters = [filter]
+            hideTintSubviews()
+            return
+        }
+
+        if fallbackAnimator == nil {
+            effect = nil
+            let animator = UIViewPropertyAnimator(duration: 1.0, curve: .linear) { [weak self] in
+                self?.effect = UIBlurEffect(style: .regular)
+            }
+            animator.pausesOnCompletion = true
+            fallbackAnimator = animator
+        }
+        fallbackAnimator?.fractionComplete = min(0.18, max(0.0, currentBlurRadius / 30.0))
+        hideTintSubviews()
+    }
+}
+
+private struct QuranProgressiveStatusBarBlurRepresentable: UIViewRepresentable {
+    let blurRadius: CGFloat
+
+    func makeUIView(context: Context) -> QuranProgressiveStatusBarBlurUIView {
+        let view = QuranProgressiveStatusBarBlurUIView()
+        view.setBlurRadius(blurRadius)
+        return view
+    }
+
+    func updateUIView(_ uiView: QuranProgressiveStatusBarBlurUIView, context: Context) {
+        uiView.setBlurRadius(blurRadius)
+    }
+}
+
+private struct QuranStatusBarScrollBlurModifier: ViewModifier {
+    private let maxBlurRadius: CGFloat = 5.5
+    @State private var blurProgress: CGFloat = 0
+
+    @ViewBuilder
+    private func applyScrollEdgeConfiguration<V: View>(_ view: V) -> some View {
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            view.scrollEdgeEffectHidden(true, for: .top)
+        } else {
+            view
+        }
+        #else
+        view
+        #endif
+    }
+
+    func body(content: Content) -> some View {
+        let topInset = QuranDeviceMetrics.topSafeInset
+        let overlayHeight = max(48, topInset + 16)
+
+        applyScrollEdgeConfiguration(content)
+            .onScrollGeometryChange(for: CGFloat.self) { geo in
+                let rawY = max(0, geo.contentOffset.y + geo.contentInsets.top)
+                let p = min(1.0, max(0.0, rawY / 18.0))
+                return (p * 30.0).rounded() / 30.0
+            } action: { _, nextProgress in
+                if abs(nextProgress - blurProgress) > 0.001 {
+                    blurProgress = nextProgress
+                }
+            }
+            .overlay {
+                Color.clear
+                    .overlay(alignment: .top) {
+                        QuranProgressiveStatusBarBlurRepresentable(blurRadius: maxBlurRadius * blurProgress)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: overlayHeight)
+                    }
+                    .ignoresSafeArea(edges: .top)
+                    .allowsHitTesting(false)
+            }
+    }
+}
