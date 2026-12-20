@@ -445,14 +445,29 @@ struct ReadingSettingsSheet: View {
                     sectionLabel(L.readingMode(lang))
                     QuranSegmentedPillTrack {
                         ForEach(ReaderDisplayMode.allCases) { mode in
+                            let glyph: QuranGlyph = {
+                                switch mode {
+                                case .ayahList: return .listMode
+                                case .mushafPage: return .pagesMode
+                                case .translationOnly: return .translateBubble
+                                }
+                            }()
                             Button {
                                 QuranHaptics.selection()
-                                withAnimation(QuranLiquidSpring.morph) { store.readerDisplayMode = mode }
+                                withAnimation(QuranLiquidSpring.morph) {
+                                    store.readerDisplayMode = mode
+                                    if mode == .translationOnly {
+                                        store.showTranslation = true
+                                    } else if !store.showArabic {
+                                        store.showArabic = true
+                                    }
+                                }
                             } label: {
-                                HStack(spacing: 6) {
-                                    QuranRoundedIcon(glyph: mode == .ayahList ? .listMode : .pagesMode, size: 12.5, weight: .medium)
+                                HStack(spacing: 5) {
+                                    QuranRoundedIcon(glyph: glyph, size: 12, weight: .medium)
                                     Text(mode.title(for: lang))
-                                        .font(.system(size: 13, weight: store.readerDisplayMode == mode ? .semibold : .medium))
+                                        .font(.system(size: 12.5, weight: store.readerDisplayMode == mode ? .semibold : .medium))
+                                        .lineLimit(1)
                                 }
                                 .foregroundStyle(store.readerDisplayMode == mode ? t.primaryInk : t.secondaryInk)
                                 .frame(maxWidth: .infinity)
@@ -514,6 +529,25 @@ struct ReadingSettingsSheet: View {
                 }
 
                 VStack(spacing: 12) {
+                    QuranToggleRow(
+                        title: L.showArabic(lang),
+                        subtitle: L.showArabicSub(lang),
+                        isOn: Binding(
+                            get: { store.readerDisplayMode != .translationOnly && store.showArabic },
+                            set: { newVal in
+                                withAnimation(QuranLiquidSpring.morph) {
+                                    store.showArabic = newVal
+                                    if !newVal {
+                                        store.showTranslation = true
+                                        store.readerDisplayMode = .translationOnly
+                                    } else if store.readerDisplayMode == .translationOnly {
+                                        store.readerDisplayMode = .ayahList
+                                    }
+                                }
+                            }
+                        )
+                    )
+                    Divider().overlay(t.hairline)
                     QuranToggleRow(
                         title: L.showTajwid(lang),
                         subtitle: L.showTajwidSub(lang),
@@ -600,13 +634,16 @@ struct ReadingSettingsSheet: View {
     private var previewCard: some View {
         let t = theme.tokens
         let lang = store.language
+        let translationOnly = (store.readerDisplayMode == .translationOnly || !store.showArabic)
         return VStack(alignment: .leading, spacing: 10) {
-            QuranArabicText(
-                text: "ٱلْحَمْدُ لِلَّهِ رَبِّ ٱلْعَٰلَمِينَ \u{FD3F}٢\u{FD3E}",
-                font: store.arabicFontChoice.swiftUIFont(size: store.arabicFontSize),
-                color: t.primaryInk,
-                lineSpacing: store.arabicLineSpacing
-            )
+            if !translationOnly {
+                QuranArabicText(
+                    text: "ٱلْحَمْدُ لِلَّهِ رَبِّ ٱلْعَٰلَمِينَ \u{FD3F}٢\u{FD3E}",
+                    font: store.arabicFontChoice.swiftUIFont(size: store.arabicFontSize),
+                    color: t.primaryInk,
+                    lineSpacing: store.arabicLineSpacing
+                )
+            }
 
             if store.showTransliteration {
                 Text("Al-hamdu lillaahi rabbil 'aalamiin")
@@ -616,12 +653,13 @@ struct ReadingSettingsSheet: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
 
-            if store.showTranslation {
+            if store.showTranslation || translationOnly {
                 Text(lang == .english
                      ? "[All] praise is [due] to Allah, Lord of the worlds."
                      : "Segala puji bagi Allah, Tuhan seluruh alam.")
-                    .font(.system(size: store.translationFontSize))
-                    .foregroundStyle(t.secondaryInk)
+                    .font(.system(size: translationOnly ? max(15.5, store.translationFontSize + 1.0) : store.translationFontSize))
+                    .foregroundStyle(translationOnly ? t.primaryInk.opacity(0.93) : t.secondaryInk)
+                    .lineSpacing(translationOnly ? 5.2 : 3.5)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
         }

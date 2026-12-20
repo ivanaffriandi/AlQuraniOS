@@ -336,6 +336,11 @@ struct SettingsView: View {
                         Button {
                             QuranHaptics.selection()
                             store.readerDisplayMode = m
+                            if m == .translationOnly {
+                                store.showTranslation = true
+                            } else if !store.showArabic {
+                                store.showArabic = true
+                            }
                         } label: {
                             HStack {
                                 Text(m.title(for: lang))
@@ -344,6 +349,27 @@ struct SettingsView: View {
                         }
                     }
                 }
+
+                Divider().overlay(t.hairline)
+
+                QuranToggleRow(
+                    title: L.showArabic(lang),
+                    subtitle: L.showArabicSub(lang),
+                    isOn: Binding(
+                        get: { store.readerDisplayMode != .translationOnly && store.showArabic },
+                        set: { newVal in
+                            withAnimation(QuranLiquidSpring.morph) {
+                                store.showArabic = newVal
+                                if !newVal {
+                                    store.showTranslation = true
+                                    store.readerDisplayMode = .translationOnly
+                                } else if store.readerDisplayMode == .translationOnly {
+                                    store.readerDisplayMode = .ayahList
+                                }
+                            }
+                        }
+                    )
+                )
 
                 Divider().overlay(t.hairline)
 
@@ -640,7 +666,7 @@ struct SettingsView: View {
                 .buttonStyle(.plain)
 
                 Divider().overlay(t.hairline)
-                infoRow(label: L.versionLabel(lang), value: "2.6.0")
+                infoRow(label: L.versionLabel(lang), value: "2.7.0")
                 Divider().overlay(t.hairline)
                 infoRow(label: L.createdByLabel(lang), value: L.authorName)
                 Divider().overlay(t.hairline)

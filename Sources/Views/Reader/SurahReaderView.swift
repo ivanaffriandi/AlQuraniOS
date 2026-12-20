@@ -89,7 +89,7 @@ struct SurahReaderView: View {
 
             if let surah {
                 Group {
-                    if displayMode == .mushafPage {
+                    if displayMode == .mushafPage && store.showArabic {
                         MushafSurahScrollReaderView(
                             surah: surah,
                             targetAyahNumber: route.surahNumber == surah.number ? route.targetAyahNumber : nil,
@@ -115,6 +115,7 @@ struct SurahReaderView: View {
                     } else {
                         AyahListReaderView(
                             surah: surah,
+                            forceTranslationOnly: displayMode == .translationOnly,
                             targetAyahNumber: route.surahNumber == surah.number ? route.targetAyahNumber : nil,
                             pendingJumpAyahNumber: $pendingJumpAyahNumber,
                             visibleAyahNumber: $visibleAyahNumber,
@@ -175,7 +176,7 @@ struct SurahReaderView: View {
                                 .transition(QuranTransition.glassFloatBottom)
                         }
 
-                        if displayMode == .mushafPage {
+                        if displayMode == .mushafPage && store.showArabic {
                             mushafBottomBar(lang: lang, tokens: t)
                                 .padding(.horizontal, 18)
                                 .transition(QuranTransition.glassFloatBottom)
@@ -491,20 +492,36 @@ struct SurahReaderView: View {
 
             QuranHeaderPillGroup {
                 QuranHeaderGroupButton(
-                    glyph: displayMode == .ayahList ? .pagesMode : .listMode,
+                    glyph: {
+                        switch displayMode.nextMode {
+                        case .mushafPage: return .pagesMode
+                        case .translationOnly: return .translateBubble
+                        case .ayahList: return .listMode
+                        }
+                    }(),
                     width: 34,
                     accessibilityTitle: L.readingMode(lang)
                 ) {
                     QuranHaptics.selection()
-                    let next: ReaderDisplayMode = (displayMode == .ayahList) ? .mushafPage : .ayahList
+                    let next = displayMode.nextMode
                     withAnimation(QuranLiquidSpring.viscous) {
                         displayMode = next
                         store.readerDisplayMode = next
+                        if next == .mushafPage || next == .ayahList {
+                            if !store.showArabic { store.showArabic = true }
+                        }
                         if next != .mushafPage {
                             showMushafTranslation = false
                         }
                     }
-                    store.showToast(next == .mushafPage ? L.modeMushafToast(lang) : L.modeVerseToast(lang))
+                    let toast: String = {
+                        switch next {
+                        case .mushafPage: return L.modeMushafToast(lang)
+                        case .translationOnly: return L.modeTranslationToast(lang)
+                        case .ayahList: return L.modeVerseToast(lang)
+                        }
+                    }()
+                    store.showToast(toast)
                 }
 
                 Button {
@@ -625,6 +642,7 @@ private struct AyahListReaderView: View {
     @Environment(\.colorScheme) private var systemScheme
 
     let surah: Surah
+    let forceTranslationOnly: Bool
     let targetAyahNumber: Int?
     @Binding var pendingJumpAyahNumber: Int?
     @Binding var visibleAyahNumber: Int
@@ -641,8 +659,12 @@ private struct AyahListReaderView: View {
         (appearance.preferredColorScheme ?? systemScheme) == .dark
     }
 
+    private var isTranslationOnly: Bool {
+        forceTranslationOnly || !store.showArabic
+    }
+
     private var isContinuousFlow: Bool {
-        !store.showTranslation && !store.showTransliteration
+        !isTranslationOnly && !store.showTranslation && !store.showTransliteration
     }
 
     private var pageGroups: [SurahPageGroup] { SurahPageGroupCache.groups(for: surah) }
@@ -665,6 +687,7 @@ private struct AyahListReaderView: View {
                 VStack(spacing: 0) {
                     SurahHeroHeaderBanner(
                         surah: surah,
+                        showArabicScript: !isTranslationOnly,
                         onOpenSurahInfo: onOpenSurahInfo,
                         onTapCanvas: onTapCanvas
                     )
@@ -737,7 +760,8 @@ private struct AyahListReaderView: View {
                                     arabicFont: arabicFont,
                                     markerFont: markerFont,
                                     translationFontSize: transSize,
-                                    showTranslation: showTrans,
+                                    showArabic: !isTranslationOnly,
+                                    showTranslation: isTranslationOnly ? true : showTrans,
                                     showTransliteration: showTranslit,
                                     showTajwid: showTajwid,
                                     isAudioActive: isAudioActive,
@@ -906,6 +930,7 @@ private struct MushafSurahScrollReaderView: View {
                 VStack(spacing: 0) {
                     SurahHeroHeaderBanner(
                         surah: surah,
+                        showArabicScript: true,
                         onOpenSurahInfo: onOpenSurahInfo,
                         onTapCanvas: onTapCanvas
                     )
@@ -1039,6 +1064,7 @@ private struct SurahHeroHeaderBanner: View {
     @EnvironmentObject private var store: QuranStore
     @Environment(\.quranTheme) private var theme
     let surah: Surah
+    var showArabicScript: Bool = true
     let onOpenSurahInfo: () -> Void
     let onTapCanvas: () -> Void
 
@@ -1046,72 +1072,92 @@ private struct SurahHeroHeaderBanner: View {
         let t = theme.tokens
         let lang = store.language
 
-        VStack(spacing: 8) {
+        VStack(spacing: 10) {
             Button(action: onOpenSurahInfo) {
-                HStack(alignment: .center, spacing: 12) {
-                    Text("\(surah.number)")
-                        .font(.system(size: 12, weight: .bold).monospacedDigit())
-                        .foregroundStyle(t.accent)
-                        .frame(width: 32, height: 32)
-                        .background(t.accent.opacity(0.13), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                VStack(alignment: .leading, spacing: 10) {
+                    // Top Row: Number Badge + Full Surah Name & Meaning + Crisp Arabic Name (Zero Truncation!)
+                    HStack(alignment: .center, spacing: 11) {
+                        Text("\(surah.number)")
+                            .font(.system(size: 12, weight: .bold).monospacedDigit())
+                            .foregroundStyle(t.accent)
+                            .frame(width: 32, height: 32)
+                            .background(t.accent.opacity(0.13), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
 
-                    VStack(alignment: .leading, spacing: 3) {
-                        HStack(spacing: 6) {
+                        VStack(alignment: .leading, spacing: 2) {
                             Text(surah.name)
-                                .font(.system(size: 16, weight: .semibold))
-                                .tracking(-0.2)
+                                .font(.system(size: 17, weight: .semibold))
+                                .tracking(-0.25)
                                 .foregroundStyle(t.primaryInk)
-                            Text("·")
-                                .foregroundStyle(t.secondaryInk.opacity(0.45))
+                                .lineLimit(1)
+
                             Text(surah.meaning(for: lang))
                                 .font(.system(size: 12.5))
                                 .foregroundStyle(t.secondaryInk)
                                 .lineLimit(1)
                         }
 
-                        HStack(spacing: 6) {
-                            Text("\(surah.revelationLabel(for: lang)) · \(surah.ayahCount) \(L.versesLabel(lang))")
-                                .font(.system(size: 11.5, weight: .medium).monospacedDigit())
-                                .foregroundStyle(t.secondaryInk)
+                        Spacer(minLength: 8)
 
-                            Text("·")
-                                .foregroundStyle(t.secondaryInk.opacity(0.45))
-
-                            HStack(spacing: 2.5) {
-                                Text("Asbabun Nuzul")
-                                    .font(.system(size: 11.5, weight: .semibold))
-                                Image(systemName: "chevron.right")
-                                    .font(.system(size: 9, weight: .bold))
-                            }
-                            .foregroundStyle(t.accent)
+                        if showArabicScript {
+                            Text(surah.arabicName)
+                                .font(store.arabicFontChoice.swiftUIFont(size: 25))
+                                .foregroundStyle(t.primaryInk)
+                                .fixedSize(horizontal: true, vertical: false)
+                                .environment(\.layoutDirection, .rightToLeft)
                         }
-                        .lineLimit(1)
                     }
 
-                    Spacer(minLength: 6)
+                    Divider().overlay(t.hairline.opacity(0.75))
 
-                    Text("سورة \(surah.arabicName)")
-                        .font(store.arabicFontChoice.swiftUIFont(size: 24))
-                        .foregroundStyle(t.primaryInk)
-                        .environment(\.layoutDirection, .rightToLeft)
+                    // Bottom Metadata Strip: Revelation & Verses on Left · Full Unclipped Asbabun Nuzul Link on Right
+                    HStack(spacing: 8) {
+                        Text("\(surah.revelationLabel(for: lang)) · \(surah.ayahCount) \(L.verses(lang)) · Juz \(surah.startJuz)")
+                            .font(.system(size: 11.5, weight: .medium).monospacedDigit())
+                            .foregroundStyle(t.secondaryInk)
+                            .lineLimit(1)
+
+                        Spacer(minLength: 8)
+
+                        HStack(spacing: 3.5) {
+                            Text("Asbabun Nuzul")
+                                .font(.system(size: 11.5, weight: .semibold))
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 9.5, weight: .bold))
+                        }
+                        .foregroundStyle(t.accent)
+                        .fixedSize()
+                    }
                 }
-                .padding(.horizontal, 15)
-                .padding(.vertical, 12)
-                .frame(maxWidth: .infinity)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 13)
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .quranEditorialSurface(cornerRadius: 18)
             }
             .quranElasticCardPress()
             .padding(.horizontal, 18)
 
             if surah.showHeaderBismillah {
-                Text(QuranRepository.bismillahArabic)
-                    .font(store.arabicFontChoice.swiftUIFont(size: min(31, store.arabicFontSize)))
-                    .foregroundStyle(t.primaryInk.opacity(0.95))
-                    .padding(.top, 8)
-                    .padding(.bottom, 2)
-                    .environment(\.layoutDirection, .rightToLeft)
-                    .contentShape(Rectangle())
-                    .onTapGesture(perform: onTapCanvas)
+                if showArabicScript {
+                    Text(QuranRepository.bismillahArabic)
+                        .font(store.arabicFontChoice.swiftUIFont(size: min(31, store.arabicFontSize)))
+                        .foregroundStyle(t.primaryInk.opacity(0.95))
+                        .padding(.top, 6)
+                        .padding(.bottom, 2)
+                        .environment(\.layoutDirection, .rightToLeft)
+                        .contentShape(Rectangle())
+                        .onTapGesture(perform: onTapCanvas)
+                } else {
+                    Text(L.startBismillahTranslated(lang))
+                        .font(.system(size: max(13.5, store.translationFontSize - 0.5), weight: .regular))
+                        .italic()
+                        .foregroundStyle(t.secondaryInk)
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal, 28)
+                        .padding(.top, 4)
+                        .padding(.bottom, 2)
+                        .contentShape(Rectangle())
+                        .onTapGesture(perform: onTapCanvas)
+                }
             }
         }
     }
@@ -1186,6 +1232,7 @@ private struct AyahRowView: View {
     let arabicFont: Font
     let markerFont: Font
     let translationFontSize: Double
+    let showArabic: Bool
     let showTranslation: Bool
     let showTransliteration: Bool
     let showTajwid: Bool
@@ -1260,23 +1307,25 @@ private struct AyahRowView: View {
                     .padding(.leading, 2)
             }
 
-            // Physically RIGHT-aligned Arabic with interactive Tajwid colors + tap-to-explain!
-            QuranInteractiveAyahText(
-                surahNumber: surahNumber,
-                ayah: ayah,
-                font: arabicFont,
-                markerFont: markerFont,
-                baseColor: t.primaryInk,
-                markerColor: isBookmarked ? t.accent : t.softGold,
-                lineSpacing: effectiveArabicLineSpacing,
-                isDark: isDark,
-                showTajwid: showTajwid,
-                onSelectAyah: onSelectAyah,
-                onSelectTajwid: onSelectTajwid
-            )
+            if showArabic {
+                // Physically RIGHT-aligned Arabic with interactive Tajwid colors + tap-to-explain!
+                QuranInteractiveAyahText(
+                    surahNumber: surahNumber,
+                    ayah: ayah,
+                    font: arabicFont,
+                    markerFont: markerFont,
+                    baseColor: t.primaryInk,
+                    markerColor: isBookmarked ? t.accent : t.softGold,
+                    lineSpacing: effectiveArabicLineSpacing,
+                    isDark: isDark,
+                    showTajwid: showTajwid,
+                    onSelectAyah: onSelectAyah,
+                    onSelectTajwid: onSelectTajwid
+                )
+            }
 
             if showTransliteration || showTranslation {
-                VStack(alignment: .leading, spacing: 5) {
+                VStack(alignment: .leading, spacing: showArabic ? 5 : 6) {
                     if showTransliteration {
                         Text(ayah.transliteration)
                             .font(.system(size: max(12, translationFontSize - 1)))
@@ -1288,9 +1337,9 @@ private struct AyahRowView: View {
 
                     if showTranslation {
                         Text(ayah.translation(for: language))
-                            .font(.system(size: translationFontSize))
-                            .foregroundStyle(t.secondaryInk)
-                            .lineSpacing(4.2)
+                            .font(.system(size: showArabic ? translationFontSize : max(15.5, translationFontSize + 1.0)))
+                            .foregroundStyle(showArabic ? t.secondaryInk : t.primaryInk.opacity(0.93))
+                            .lineSpacing(showArabic ? 4.2 : 5.6)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }

@@ -200,6 +200,7 @@ private struct AlQuranRootView: View {
         }
         .quranDrawer(isPresented: $store.showStackCustomizerSheet) {
             HomeStackCustomizerSheet()
+                .environmentObject(repository)
                 .environmentObject(store)
         }
         .quranDrawer(isPresented: $store.showWidgetGuideSheet) {

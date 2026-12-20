@@ -56,11 +56,24 @@ final class QuranStore: ObservableObject {
     @Published var arabicLineSpacing: Double {
         didSet { UserDefaults.standard.set(arabicLineSpacing, forKey: Keys.arabicLineSpacing) }
     }
+    @Published var showArabic: Bool {
+        didSet {
+            UserDefaults.standard.set(showArabic, forKey: Keys.showArabic)
+            if !showArabic && !showTranslation {
+                showTranslation = true
+            }
+        }
+    }
     @Published var showTransliteration: Bool {
         didSet { UserDefaults.standard.set(showTransliteration, forKey: Keys.showTransliteration) }
     }
     @Published var showTranslation: Bool {
-        didSet { UserDefaults.standard.set(showTranslation, forKey: Keys.showTranslation) }
+        didSet {
+            UserDefaults.standard.set(showTranslation, forKey: Keys.showTranslation)
+            if !showTranslation && !showArabic {
+                showArabic = true
+            }
+        }
     }
     @Published var showTajwid: Bool {
         didSet { UserDefaults.standard.set(showTajwid, forKey: Keys.showTajwid) }
@@ -223,6 +236,7 @@ final class QuranStore: ObservableObject {
         static let arabicSize = "alquran.arabicSize"
         static let translationSize = "alquran.translationSize"
         static let arabicLineSpacing = "alquran.arabicLineSpacing"
+        static let showArabic = "alquran.showArabic"
         static let showTransliteration = "alquran.showTransliteration"
         static let showTranslation = "alquran.showTranslation"
         static let showTajwid = "alquran.showTajwid"
@@ -284,6 +298,7 @@ final class QuranStore: ObservableObject {
         self.translationFontSize = savedTransSize >= 11 ? savedTransSize : 14.5
         let savedLine = ud.double(forKey: Keys.arabicLineSpacing)
         self.arabicLineSpacing = savedLine >= 4 ? savedLine : 10
+        self.showArabic = ud.object(forKey: Keys.showArabic) as? Bool ?? true
         self.showTransliteration = ud.object(forKey: Keys.showTransliteration) as? Bool ?? false
         self.showTranslation = ud.object(forKey: Keys.showTranslation) as? Bool ?? true
         self.showTajwid = ud.object(forKey: Keys.showTajwid) as? Bool ?? true
@@ -346,7 +361,10 @@ final class QuranStore: ObservableObject {
             self.homeWidgetOrder = HomeSmartWidgetKind.allCases
         }
         self.disabledHomeWidgets = Set(Self.loadCodable([HomeSmartWidgetKind].self, key: Keys.disabledHomeWidgets) ?? [])
-        self.homeWidgetSlots = Self.loadCodable([HomeWidgetSlot].self, key: Keys.homeWidgetSlots) ?? HomeWidgetSlot.defaultSlots
+        let rawSlots = Self.loadCodable([HomeWidgetSlot].self, key: Keys.homeWidgetSlots) ?? HomeWidgetSlot.defaultSlots
+        var seenKinds = Set<HomeSmartWidgetKind>()
+        let cleanSlots = rawSlots.filter { seenKinds.insert($0.kind).inserted }
+        self.homeWidgetSlots = cleanSlots.isEmpty && rawSlots.isEmpty ? [] : (cleanSlots.isEmpty ? HomeWidgetSlot.defaultSlots : cleanSlots)
         self.agendaTasksByDate = Self.loadCodable([String: [AgendaTaskItem]].self, key: Keys.agendaTasksByDate) ?? [:]
         self.lastWelcomedRamadanYear = ud.integer(forKey: Keys.lastWelcomedRamadanYear)
         syncWidgetSharedDefaults()
@@ -729,13 +747,32 @@ final class QuranStore: ObservableObject {
         QuranHaptics.light()
     }
 
-    func stepWidgetSlotCard(slotID: UUID, delta: Int) {
-        guard let idx = homeWidgetSlots.firstIndex(where: { $0.id == slotID }) else { return }
-        let count = homeWidgetSlots[idx].cards.count
-        guard count > 1 else { return }
-        let current = homeWidgetSlots[idx].activeIndex
-        let next = (current + delta % count + count) % count
-        homeWidgetSlots[idx].activeIndex = next
+    func addHomeWidget(kind: HomeSmartWidgetKind, size: HomeWidgetSize) {
+        if let existingIdx = homeWidgetSlots.firstIndex(where: { $0.kind == kind }) {
+            homeWidgetSlots[existingIdx].size = size
+        } else {
+            homeWidgetSlots.append(HomeWidgetSlot(size: size, kind: kind))
+        }
+        QuranHaptics.success()
+    }
+
+    func removeHomeWidget(id: UUID) {
+        homeWidgetSlots.removeAll { $0.id == id }
+        QuranHaptics.light()
+    }
+
+    func toggleHomeWidgetSize(id: UUID) {
+        guard let idx = homeWidgetSlots.firstIndex(where: { $0.id == id }) else { return }
+        homeWidgetSlots[idx].size = (homeWidgetSlots[idx].size == .small) ? .medium : .small
+        QuranHaptics.selection()
+    }
+
+    func moveHomeWidget(id: UUID, direction: Int) {
+        guard let idx = homeWidgetSlots.firstIndex(where: { $0.id == id }) else { return }
+        let target = idx + direction
+        guard target >= 0 && target < homeWidgetSlots.count else { return }
+        homeWidgetSlots.swapAt(idx, target)
+        QuranHaptics.selection()
     }
 
     func openLastRead() {

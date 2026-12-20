@@ -895,15 +895,26 @@ enum SurahFilter: String, CaseIterable, Identifiable, Sendable {
 enum ReaderDisplayMode: String, CaseIterable, Identifiable, Codable, Sendable {
     case ayahList
     case mushafPage
+    case translationOnly
 
     var id: String { rawValue }
 
     func title(for language: AppLanguage) -> String {
         switch (self, language) {
-        case (.ayahList, .english): return "Verse List"
+        case (.ayahList, .english): return "Verses"
         case (.ayahList, .indonesian): return "Per Ayat"
-        case (.mushafPage, .english): return "Mushaf Page"
-        case (.mushafPage, .indonesian): return "Mushaf Halaman"
+        case (.mushafPage, .english): return "Mushaf"
+        case (.mushafPage, .indonesian): return "Mushaf"
+        case (.translationOnly, .english): return "Translation"
+        case (.translationOnly, .indonesian): return "Terjemahan"
+        }
+    }
+
+    var nextMode: ReaderDisplayMode {
+        switch self {
+        case .ayahList: return .mushafPage
+        case .mushafPage: return .translationOnly
+        case .translationOnly: return .ayahList
         }
     }
 }
@@ -1210,32 +1221,54 @@ enum HomeWidgetSize: String, CaseIterable, Identifiable, Codable, Sendable {
 struct HomeWidgetSlot: Codable, Identifiable, Equatable, Sendable {
     var id: UUID
     var size: HomeWidgetSize
-    var cards: [HomeSmartWidgetKind]
-    var activeIndex: Int
+    var kind: HomeSmartWidgetKind
 
     init(
         id: UUID = UUID(),
         size: HomeWidgetSize,
-        cards: [HomeSmartWidgetKind],
-        activeIndex: Int = 0
+        kind: HomeSmartWidgetKind
     ) {
         self.id = id
         self.size = size
-        self.cards = cards
-        self.activeIndex = max(0, min(activeIndex, max(0, cards.count - 1)))
+        self.kind = kind
     }
 
-    var currentCard: HomeSmartWidgetKind? {
-        guard !cards.isEmpty else { return nil }
-        let idx = max(0, min(activeIndex, cards.count - 1))
-        return cards[idx]
+    // Backward-compatible decoder so v2.6.0 stacked slots cleanly migrate to single crisp widgets
+    private enum CodingKeys: String, CodingKey {
+        case id
+        case size
+        case kind
+        case cards
+        case activeIndex
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.id = (try? c.decode(UUID.self, forKey: .id)) ?? UUID()
+        self.size = (try? c.decode(HomeWidgetSize.self, forKey: .size)) ?? .small
+        if let directKind = try? c.decode(HomeSmartWidgetKind.self, forKey: .kind) {
+            self.kind = directKind
+        } else if let legacyCards = try? c.decode([HomeSmartWidgetKind].self, forKey: .cards),
+                  !legacyCards.isEmpty {
+            let idx = (try? c.decode(Int.self, forKey: .activeIndex)) ?? 0
+            self.kind = legacyCards[max(0, min(idx, legacyCards.count - 1))]
+        } else {
+            self.kind = .adhkar
+        }
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(id, forKey: .id)
+        try c.encode(size, forKey: .size)
+        try c.encode(kind, forKey: .kind)
     }
 
     static var defaultSlots: [HomeWidgetSlot] {
         [
-            HomeWidgetSlot(size: .small, cards: [.adhkar, .qibla], activeIndex: 0),
-            HomeWidgetSlot(size: .small, cards: [.khatam, .fasting], activeIndex: 0),
-            HomeWidgetSlot(size: .medium, cards: [.dailyVerse, .fasting], activeIndex: 0)
+            HomeWidgetSlot(size: .small, kind: .adhkar),
+            HomeWidgetSlot(size: .small, kind: .fasting),
+            HomeWidgetSlot(size: .medium, kind: .dailyVerse)
         ]
     }
 }

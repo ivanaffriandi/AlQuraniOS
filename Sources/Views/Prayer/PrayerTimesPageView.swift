@@ -395,3 +395,4 @@ struct PrayerTimesPageView: View {
         .quranEditorialSurface(cornerRadius: 16)
     }
 }
+

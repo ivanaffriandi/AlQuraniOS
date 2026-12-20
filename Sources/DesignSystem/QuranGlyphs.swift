@@ -35,6 +35,7 @@ enum QuranGlyph: Sendable {
     case translateBubble
     case translateBubbleFilled
     case calendarAgenda
+    case plusSign
 
     var systemName: String {
         switch self {
@@ -69,6 +70,7 @@ enum QuranGlyph: Sendable {
         case .translateBubble: return "captions.bubble"
         case .translateBubbleFilled: return "captions.bubble.fill"
         case .calendarAgenda: return "calendar"
+        case .plusSign: return "plus"
         }
     }
 

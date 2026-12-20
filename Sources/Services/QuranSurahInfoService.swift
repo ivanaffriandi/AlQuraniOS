@@ -993,3 +993,4 @@ struct SurahAsbabunNuzulSheet: View {
         .background(accent ? t.accent.opacity(0.13) : t.insetSurface, in: Capsule())
     }
 }
+

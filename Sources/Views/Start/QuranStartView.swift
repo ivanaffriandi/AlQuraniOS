@@ -252,7 +252,7 @@ struct QuranStartView: View {
     }
 }
 
-// MARK: - Full Native iOS 26 / 27 Liquid Glass Slider & Liquid Droplet Arrow Orb
+// MARK: - Clean Native iOS Slide-to-Read Control (Understated, Tactile, Zero Artificial Gimmicks)
 
 private struct LiquidSlideToStartControl: View {
     let title: String
@@ -260,14 +260,14 @@ private struct LiquidSlideToStartControl: View {
     let tokens: QuranThemeTokens
     let onUnlocked: () -> Void
 
-    private let trackHeight: CGFloat = 60
-    private let inset: CGFloat = 5
+    private let trackHeight: CGFloat = 56
+    private let inset: CGFloat = 4
     private var thumbSize: CGFloat { trackHeight - inset * 2 }
 
     @State private var dragX: CGFloat = 0
     @State private var isDragging: Bool = false
     @State private var didComplete: Bool = false
-    @State private var hapticBand: Int = 0
+    @State private var passedMidpoint: Bool = false
 
     var body: some View {
         GeometryReader { geo in
@@ -276,129 +276,77 @@ private struct LiquidSlideToStartControl: View {
             let progress = min(1.0, max(0.0, clampedX / maxTravel))
 
             ZStack(alignment: .leading) {
-                // 1. Native Liquid Glass Outer Track Capsule with Specular Rim
+                // 1. Clean Native iOS Translucent Track Capsule
                 Capsule(style: .continuous)
                     .fill(Color.clear)
                     .quranGlassCapsule()
-                    .overlay(
-                        Capsule(style: .continuous)
-                            .strokeBorder(
-                                LinearGradient(
-                                    colors: [
-                                        Color.white.opacity(isDark ? 0.24 : 0.65),
-                                        tokens.hairline.opacity(0.5),
-                                        Color.white.opacity(isDark ? 0.12 : 0.35)
-                                    ],
-                                    startPoint: .topLeading,
-                                    endPoint: .bottomTrailing
-                                ),
-                                lineWidth: 0.9
-                            )
-                    )
 
-                // 2. Viscous Translucent Refraction Trail Following the Droplet
-                Capsule(style: .continuous)
-                    .fill(
-                        LinearGradient(
-                            colors: [
-                                tokens.accent.opacity(0.06),
-                                tokens.accent.opacity(0.18 + 0.18 * progress)
-                            ],
-                            startPoint: .leading,
-                            endPoint: .trailing
-                        )
-                    )
-                    .frame(width: thumbSize + inset * 2 + clampedX, height: trackHeight)
+                // 2. Subtle Track Fill Follow
+                if clampedX > 2 {
+                    Capsule(style: .continuous)
+                        .fill(tokens.primaryInk.opacity(isDark ? 0.10 : 0.06))
+                        .frame(width: thumbSize + inset * 2 + clampedX, height: trackHeight)
+                }
 
-                // 3. Living Shimmering Prompt Label
+                // 3. Classic Native iOS Shimmer Prompt Label
                 TimelineView(.animation) { timeline in
                     let t = timeline.date.timeIntervalSinceReferenceDate
-                    let shimmerPos = CGFloat((t * 0.42).truncatingRemainder(dividingBy: 1.6)) - 0.3
+                    let shimmerPos = CGFloat((t * 0.36).truncatingRemainder(dividingBy: 1.7)) - 0.35
 
-                    HStack(spacing: 6) {
-                        Text(title)
-                            .id(title)
-                            .font(.system(size: 14.5, weight: .medium))
-                            .tracking(0.2)
-                            .transition(.blurReplace)
-
-                        Image(systemName: "chevron.right.2")
-                            .font(.system(size: 10.5, weight: .semibold))
-                            .offset(x: CGFloat(sin(t * 2.4)) * 2.2)
-                    }
-                    .foregroundStyle(tokens.primaryInk.opacity(0.76))
-                    .overlay {
-                        LinearGradient(
-                            stops: [
-                                .init(color: .clear, location: max(0, min(1, shimmerPos - 0.18))),
-                                .init(color: Color.white.opacity(isDark ? 0.55 : 0.85), location: max(0, min(1, shimmerPos))),
-                                .init(color: .clear, location: max(0, min(1, shimmerPos + 0.18)))
-                            ],
-                            startPoint: .leading,
-                            endPoint: .trailing
-                        )
-                        .mask {
-                            HStack(spacing: 6) {
+                    Text(title)
+                        .id(title)
+                        .font(.system(size: 14.5, weight: .medium))
+                        .tracking(-0.1)
+                        .foregroundStyle(tokens.secondaryInk.opacity(0.85))
+                        .overlay {
+                            LinearGradient(
+                                stops: [
+                                    .init(color: .clear, location: max(0, min(1, shimmerPos - 0.20))),
+                                    .init(color: tokens.primaryInk.opacity(isDark ? 0.85 : 0.72), location: max(0, min(1, shimmerPos))),
+                                    .init(color: .clear, location: max(0, min(1, shimmerPos + 0.20)))
+                                ],
+                                startPoint: .leading,
+                                endPoint: .trailing
+                            )
+                            .mask {
                                 Text(title)
                                     .font(.system(size: 14.5, weight: .medium))
-                                    .tracking(0.2)
-                                Image(systemName: "chevron.right.2")
-                                    .font(.system(size: 10.5, weight: .semibold))
-                                    .offset(x: CGFloat(sin(t * 2.4)) * 2.2)
+                                    .tracking(-0.1)
                             }
                         }
-                    }
-                    .padding(.leading, thumbSize * 0.54)
-                    .frame(maxWidth: .infinity)
-                    .opacity(max(0, 1.0 - progress * 1.65))
+                        .padding(.leading, thumbSize * 0.45)
+                        .frame(maxWidth: .infinity)
+                        .opacity(max(0, 1.0 - progress * 1.75))
                 }
                 .allowsHitTesting(false)
 
-                // 4. Translucent Liquid Glass Droplet Arrow Thumb (Native Lensing + Specular Highlight + Elastic Stretch)
+                // 4. Crisp Minimalist Native Circular Knob (Clean Surface + Subtle Elevation, Zero Overdone Effects)
                 ZStack {
                     Circle()
-                        .fill(
-                            RadialGradient(
-                                colors: [
-                                    Color.white.opacity(isDark ? 0.16 : 0.52),
-                                    tokens.accent.opacity(didComplete ? 0.34 : (0.12 + 0.18 * progress))
-                                ],
-                                center: .topLeading,
-                                startRadius: 2,
-                                endRadius: thumbSize * 0.85
-                            )
+                        .fill(isDark ? Color.white.opacity(0.94) : Color.white)
+                        .shadow(
+                            color: Color.black.opacity(isDark ? 0.28 : 0.10),
+                            radius: 6,
+                            x: 0,
+                            y: 2
+                        )
+                        .overlay(
+                            Circle()
+                                .strokeBorder(
+                                    Color.black.opacity(isDark ? 0.0 : 0.04),
+                                    lineWidth: 0.5
+                                )
                         )
 
                     Image(systemName: didComplete ? "checkmark" : "arrow.right")
-                        .font(.system(size: 15.5, weight: .semibold))
-                        .foregroundStyle(didComplete ? tokens.accent : tokens.primaryInk)
-                        .offset(x: (!didComplete && isDragging) ? 1.5 : 0)
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(isDark ? Color(white: 0.10) : tokens.primaryInk)
                         .contentTransition(.symbolEffect(.replace))
                 }
                 .frame(width: thumbSize, height: thumbSize)
+                .scaleEffect(isDragging ? 0.97 : 1.0)
+                .animation(.spring(duration: 0.20, bounce: 0.0), value: isDragging)
                 .contentShape(Circle())
-                .quranGlassOrb(interactive: true)
-                .overlay(
-                    Circle()
-                        .strokeBorder(
-                            LinearGradient(
-                                colors: [
-                                    Color.white.opacity(isDark ? 0.45 : 0.88),
-                                    tokens.accent.opacity(0.25),
-                                    Color.white.opacity(isDark ? 0.12 : 0.30)
-                                ],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            ),
-                            lineWidth: 1.05
-                        )
-                )
-                .shadow(color: tokens.accent.opacity(isDragging ? 0.22 : 0.10), radius: isDragging ? 12 : 6, x: 0, y: 3)
-                .scaleEffect(
-                    x: isDragging ? 1.08 : 1.0,
-                    y: isDragging ? 0.94 : 1.0
-                )
-                .animation(QuranLiquidSpring.jellyPress, value: isDragging)
                 .offset(x: inset + clampedX)
                 .gesture(
                     DragGesture(minimumDistance: 2)
@@ -412,15 +360,14 @@ private struct LiquidSlideToStartControl: View {
                             dragX = nextX
 
                             let nextPct = nextX / maxTravel
-                            let band = nextPct >= 0.72 ? 2 : (nextPct >= 0.36 ? 1 : 0)
-                            if band > hapticBand {
-                                hapticBand = band
+                            if nextPct >= 0.50 && !passedMidpoint {
+                                passedMidpoint = true
                                 QuranHaptics.selection()
-                            } else if band < hapticBand {
-                                hapticBand = band
+                            } else if nextPct < 0.45 && passedMidpoint {
+                                passedMidpoint = false
                             }
 
-                            if nextPct >= 0.88 {
+                            if nextPct >= 0.89 {
                                 completeSlide(maxTravel: maxTravel)
                             }
                         }
@@ -429,11 +376,11 @@ private struct LiquidSlideToStartControl: View {
                             isDragging = false
                             let projected = value.predictedEndTranslation.width
                             let currentPct = dragX / maxTravel
-                            if currentPct >= 0.75 || (currentPct >= 0.52 && projected >= maxTravel * 0.90) {
+                            if currentPct >= 0.76 || (currentPct >= 0.52 && projected >= maxTravel * 0.92) {
                                 completeSlide(maxTravel: maxTravel)
                             } else {
-                                hapticBand = 0
-                                withAnimation(.spring(duration: 0.46, bounce: 0.14)) {
+                                passedMidpoint = false
+                                withAnimation(.spring(duration: 0.42, bounce: 0.08)) {
                                     dragX = 0
                                 }
                             }
@@ -441,7 +388,7 @@ private struct LiquidSlideToStartControl: View {
                 )
             }
         }
-        .frame(maxWidth: 308)
+        .frame(maxWidth: 296)
         .frame(height: trackHeight)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(title)
@@ -456,10 +403,10 @@ private struct LiquidSlideToStartControl: View {
         didComplete = true
         isDragging = false
         QuranHaptics.success()
-        withAnimation(.spring(duration: 0.28, bounce: 0.06)) {
+        withAnimation(.spring(duration: 0.26, bounce: 0.0)) {
             dragX = maxTravel
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.16) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.14) {
             onUnlocked()
         }
     }

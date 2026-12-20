@@ -69,6 +69,9 @@ enum L {
     static func lastMarker(_ l: AppLanguage) -> String { t(l, "Last Read", "Terakhir") }
     static func modeMushafToast(_ l: AppLanguage) -> String { t(l, "Mushaf Page Mode", "Mode Mushaf Halaman") }
     static func modeVerseToast(_ l: AppLanguage) -> String { t(l, "Verse List Mode", "Mode Per Ayat") }
+    static func modeTranslationToast(_ l: AppLanguage) -> String { t(l, "Full Translation Mode", "Mode Full Terjemahan") }
+    static func showArabic(_ l: AppLanguage) -> String { t(l, "Arabic Script", "Teks Arab") }
+    static func showArabicSub(_ l: AppLanguage) -> String { t(l, "Turn off to read pure translation only", "Matikan untuk baca full terjemahan saja") }
 
     // Search
     static func searchTitle(_ l: AppLanguage) -> String { t(l, "Search", "Cari") }

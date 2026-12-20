@@ -368,213 +368,36 @@ struct RamadanWelcomeCelebrationView: View {
     }
 }
 
-// MARK: - 3. iOS Widget Slot & Vertical Stack-Card Customizer Drawer (Square 2-Up or Full-Width + Multi-Card Stacking!)
+// MARK: - 3. Authentic Apple iOS "Add Widgets" Gallery Drawer (Live 1:1 Widget Showcase + Small/Wide Morph!)
 
 struct HomeStackCustomizerSheet: View {
+    @EnvironmentObject private var repository: QuranRepository
     @EnvironmentObject private var store: QuranStore
     @Environment(\.quranTheme) private var theme
+    @Environment(\.quranAppearance) private var appearance
+    @Environment(\.colorScheme) private var systemScheme
     @Environment(\.quranDismiss) private var dismiss
+    @Namespace private var sizeNamespace
+
+    @State private var selectedKind: HomeSmartWidgetKind = .adhkar
+    @State private var selectedSize: HomeWidgetSize = .small
+
+    private var existingSlot: HomeWidgetSlot? {
+        store.homeWidgetSlots.first(where: { $0.kind == selectedKind })
+    }
 
     var body: some View {
         let t = theme.tokens
         let lang = store.language
         let isEN = (lang == .english)
+        let isDark = (appearance.preferredColorScheme ?? systemScheme) == .dark
         let inRamadan = store.isHijriRamadan()
 
         QuranAutosizingSheet(prefersFullWhenRich: true) {
             QuranSheetHeader(
-                title: isEN ? "Edit Widgets" : "Atur Widget",
+                title: isEN ? "Add Widgets" : "Tambah Widget",
                 onClose: { dismiss() }
             ) {
-                Button {
-                    QuranHaptics.selection()
-                    withAnimation(QuranLiquidSpring.morph) {
-                        store.homeWidgetSlots = HomeWidgetSlot.defaultSlots
-                    }
-                } label: {
-                    Text(L.resetLabel(lang))
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(t.secondaryInk)
-                        .padding(.horizontal, 10)
-                        .frame(height: 28)
-                        .background(t.insetSurface, in: Capsule())
-                }
-                .buttonStyle(.plain)
-            }
-        } content: {
-            VStack(alignment: .leading, spacing: 14) {
-                ForEach(Array(store.homeWidgetSlots.enumerated()), id: \.element.id) { idx, slot in
-                    VStack(alignment: .leading, spacing: 11) {
-                        // Slot Header: Slot Index + Square/Wide Toggle + Reorder + Remove
-                        HStack(spacing: 8) {
-                            Text(isEN ? "Widget \(idx + 1)" : "Widget \(idx + 1)")
-                                .font(.system(size: 13.5, weight: .bold))
-                                .foregroundStyle(t.primaryInk)
-
-                            // Size Toggle Pill: Square (2 per row) vs Wide (Full row)
-                            HStack(spacing: 2) {
-                                ForEach(HomeWidgetSize.allCases) { sz in
-                                    let active = (slot.size == sz)
-                                    Button {
-                                        QuranHaptics.selection()
-                                        withAnimation(QuranLiquidSpring.morph) {
-                                            store.homeWidgetSlots[idx].size = sz
-                                        }
-                                    } label: {
-                                        HStack(spacing: 3.5) {
-                                            Image(systemName: sz == .small ? "square.split.2x1" : "rectangle")
-                                                .font(.system(size: 10, weight: .semibold))
-                                            Text(sz.shortTitle(for: lang))
-                                                .font(.system(size: 11, weight: active ? .semibold : .medium))
-                                        }
-                                        .foregroundStyle(active ? t.primaryButtonLabel : t.secondaryInk)
-                                        .padding(.horizontal, 9)
-                                        .frame(height: 25)
-                                        .background(active ? t.accent : Color.clear, in: Capsule())
-                                    }
-                                    .buttonStyle(.plain)
-                                }
-                            }
-                            .padding(2)
-                            .background(t.insetSurface, in: Capsule())
-
-                            Spacer()
-
-                            if idx > 0 {
-                                Button {
-                                    QuranHaptics.selection()
-                                    withAnimation(QuranLiquidSpring.morph) {
-                                        store.homeWidgetSlots.swapAt(idx, idx - 1)
-                                    }
-                                } label: {
-                                    Image(systemName: "chevron.up")
-                                        .font(.system(size: 10.5, weight: .bold))
-                                        .foregroundStyle(t.primaryInk)
-                                        .frame(width: 26, height: 26)
-                                        .background(t.insetSurface, in: Circle())
-                                }
-                                .buttonStyle(.plain)
-                            }
-
-                            if idx < store.homeWidgetSlots.count - 1 {
-                                Button {
-                                    QuranHaptics.selection()
-                                    withAnimation(QuranLiquidSpring.morph) {
-                                        store.homeWidgetSlots.swapAt(idx, idx + 1)
-                                    }
-                                } label: {
-                                    Image(systemName: "chevron.down")
-                                        .font(.system(size: 10.5, weight: .bold))
-                                        .foregroundStyle(t.primaryInk)
-                                        .frame(width: 26, height: 26)
-                                        .background(t.insetSurface, in: Circle())
-                                }
-                                .buttonStyle(.plain)
-                            }
-
-                            Button {
-                                QuranHaptics.light()
-                                withAnimation(QuranLiquidSpring.morph) {
-                                    _ = store.homeWidgetSlots.remove(at: idx)
-                                }
-                            } label: {
-                                Image(systemName: "trash")
-                                    .font(.system(size: 11, weight: .semibold))
-                                    .foregroundStyle(Color.red.opacity(0.85))
-                                    .frame(width: 26, height: 26)
-                                    .background(t.insetSurface, in: Circle())
-                            }
-                            .buttonStyle(.plain)
-                        }
-
-                        // Stacked Cards Selector inside this Widget Slot (Pick 1 for single widget, 2+ for vertical Smart Stack!)
-                        Text(
-                            slot.cards.count > 1
-                                ? (isEN ? "Smart Stack (\(slot.cards.count) cards · swipe up/down)" : "Tumpukan Pintar (\(slot.cards.count) kartu · geser atas/bawah)")
-                                : (isEN ? "Single Widget (select more to stack)" : "Widget Tunggal (pilih lebih untuk ditumpuk)")
-                        )
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(t.secondaryInk)
-
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            HStack(spacing: 6) {
-                                ForEach(HomeSmartWidgetKind.allCases) { kind in
-                                    let included = slot.cards.contains(kind)
-                                    Button {
-                                        QuranHaptics.selection()
-                                        withAnimation(QuranLiquidSpring.morph) {
-                                            if included {
-                                                if store.homeWidgetSlots[idx].cards.count > 1 {
-                                                    store.homeWidgetSlots[idx].cards.removeAll { $0 == kind }
-                                                    store.homeWidgetSlots[idx].activeIndex = 0
-                                                }
-                                            } else {
-                                                store.homeWidgetSlots[idx].cards.append(kind)
-                                            }
-                                        }
-                                    } label: {
-                                        HStack(spacing: 4.5) {
-                                            Image(systemName: kind.systemIcon)
-                                                .font(.system(size: 10.5, weight: .semibold))
-                                            Text(kind.title(for: lang, isRamadan: inRamadan))
-                                                .font(.system(size: 11.5, weight: included ? .semibold : .medium))
-                                        }
-                                        .foregroundStyle(included ? t.primaryButtonLabel : t.primaryInk)
-                                        .padding(.horizontal, 10.5)
-                                        .frame(height: 29)
-                                        .background(included ? t.accent : t.insetSurface, in: Capsule())
-                                    }
-                                    .buttonStyle(.plain)
-                                }
-                            }
-                        }
-                    }
-                    .padding(14)
-                    .quranEditorialSurface(cornerRadius: 18)
-                }
-
-                // Add New Square or Wide Widget Slot Buttons
-                HStack(spacing: 10) {
-                    Button {
-                        QuranHaptics.selection()
-                        withAnimation(QuranLiquidSpring.morph) {
-                            store.homeWidgetSlots.append(HomeWidgetSlot(size: .small, cards: [.qibla, .adhkar]))
-                        }
-                    } label: {
-                        HStack(spacing: 6) {
-                            Image(systemName: "plus.square")
-                                .font(.system(size: 13, weight: .semibold))
-                            Text(isEN ? "Add Square" : "Tambah Kotak")
-                                .font(.system(size: 12.5, weight: .semibold))
-                        }
-                        .foregroundStyle(t.accent)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 40)
-                        .quranEditorialSurface(cornerRadius: 14)
-                    }
-                    .buttonStyle(.plain)
-
-                    Button {
-                        QuranHaptics.selection()
-                        withAnimation(QuranLiquidSpring.morph) {
-                            store.homeWidgetSlots.append(HomeWidgetSlot(size: .medium, cards: [.dailyVerse]))
-                        }
-                    } label: {
-                        HStack(spacing: 6) {
-                            Image(systemName: "plus.rectangle")
-                                .font(.system(size: 13, weight: .semibold))
-                            Text(isEN ? "Add Wide" : "Tambah Lebar")
-                                .font(.system(size: 12.5, weight: .semibold))
-                        }
-                        .foregroundStyle(t.accent)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 40)
-                        .quranEditorialSurface(cornerRadius: 14)
-                    }
-                    .buttonStyle(.plain)
-                }
-
-                // Link to iPhone Home Screen Widgets Guide
                 Button {
                     QuranHaptics.selection()
                     dismiss()
@@ -582,25 +405,358 @@ struct HomeStackCustomizerSheet: View {
                         store.showWidgetGuideSheet = true
                     }
                 } label: {
-                    HStack(spacing: 10) {
+                    HStack(spacing: 4.5) {
                         Image(systemName: "apps.iphone")
-                            .font(.system(size: 15, weight: .semibold))
-                            .foregroundStyle(t.accent)
-                        Text(isEN ? "iPhone Home Screen Widgets" : "Widget Layar Utama iPhone")
-                            .font(.system(size: 13.5, weight: .semibold))
-                            .foregroundStyle(t.primaryInk)
-                        Spacer()
-                        Image(systemName: "chevron.right")
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(t.secondaryInk)
+                            .font(.system(size: 11.5, weight: .semibold))
+                        Text("iPhone")
+                            .font(.system(size: 12, weight: .semibold))
                     }
-                    .padding(14)
-                    .quranEditorialSurface(cornerRadius: 16)
+                    .foregroundStyle(t.accent)
+                    .padding(.horizontal, 11)
+                    .frame(height: 29)
+                    .background(t.accent.opacity(0.12), in: Capsule())
                 }
                 .buttonStyle(.plain)
             }
+        } content: {
+            VStack(alignment: .leading, spacing: 18) {
+                // 1. Horizontal Widget Kind Pill Strip
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(HomeSmartWidgetKind.allCases) { kind in
+                            let active = (selectedKind == kind)
+                            let isPlaced = store.homeWidgetSlots.contains(where: { $0.kind == kind })
+                            Button {
+                                QuranHaptics.selection()
+                                withAnimation(QuranLiquidSpring.morph) {
+                                    selectedKind = kind
+                                    if let placed = store.homeWidgetSlots.first(where: { $0.kind == kind }) {
+                                        selectedSize = placed.size
+                                    } else {
+                                        selectedSize = (kind == .dailyVerse) ? .medium : .small
+                                    }
+                                }
+                            } label: {
+                                HStack(spacing: 6) {
+                                    Image(systemName: kind.systemIcon)
+                                        .font(.system(size: 11.5, weight: .semibold))
+                                    Text(kind.title(for: lang, isRamadan: inRamadan))
+                                        .font(.system(size: 13, weight: active ? .semibold : .medium))
+                                    if isPlaced {
+                                        Circle()
+                                            .fill(active ? t.primaryButtonLabel : t.accent)
+                                            .frame(width: 5, height: 5)
+                                    }
+                                }
+                                .foregroundStyle(active ? t.primaryButtonLabel : t.primaryInk)
+                                .padding(.horizontal, 14)
+                                .frame(height: 35)
+                                .background(active ? t.accent : t.insetSurface, in: Capsule())
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .padding(.horizontal, 2)
+                }
+
+                // 2. Native iOS Frosted Gallery Stage with Live 1:1 Widget Preview
+                VStack(spacing: 14) {
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 28, style: .continuous)
+                            .fill(t.insetSurface.opacity(isDark ? 0.55 : 0.72))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 28, style: .continuous)
+                                    .strokeBorder(t.hairline, lineWidth: 0.75)
+                            )
+
+                        liveWidgetPreview(kind: selectedKind, isSquare: selectedSize == .small, tokens: t, lang: lang, isEN: isEN)
+                            .padding(selectedSize == .small ? 14 : 15)
+                            .frame(width: selectedSize == .small ? 156 : nil)
+                            .frame(maxWidth: selectedSize == .small ? nil : .infinity, alignment: .leading)
+                            .frame(height: selectedSize == .small ? 152 : 128)
+                            .quranEditorialSurface(cornerRadius: 22)
+                            .shadow(color: Color.black.opacity(isDark ? 0.36 : 0.09), radius: 16, x: 0, y: 8)
+                            .padding(.horizontal, selectedSize == .small ? 0 : 18)
+                            .id("gallery-\(selectedKind.rawValue)-\(selectedSize.rawValue)")
+                            .transition(.blurReplace)
+                    }
+                    .frame(height: 196)
+                    .animation(QuranLiquidSpring.morph, value: selectedKind)
+                    .animation(QuranLiquidSpring.morph, value: selectedSize)
+
+                    // Widget Name & Editorial Caption
+                    VStack(spacing: 4) {
+                        Text(selectedKind.title(for: lang, isRamadan: inRamadan))
+                            .font(.system(size: 17, weight: .bold))
+                            .tracking(-0.3)
+                            .foregroundStyle(t.primaryInk)
+
+                        Text(galleryDescription(for: selectedKind, isEN: isEN, inRamadan: inRamadan))
+                            .font(.system(size: 13))
+                            .foregroundStyle(t.secondaryInk)
+                            .multilineTextAlignment(.center)
+                            .padding(.horizontal, 12)
+                    }
+
+                    // Size Switcher: Small (Square) vs Wide
+                    QuranSegmentedPillTrack {
+                        ForEach(HomeWidgetSize.allCases) { sz in
+                            let active = (selectedSize == sz)
+                            Button {
+                                QuranHaptics.selection()
+                                withAnimation(QuranLiquidSpring.morph) {
+                                    selectedSize = sz
+                                }
+                            } label: {
+                                HStack(spacing: 5.5) {
+                                    Image(systemName: sz == .small ? "square.grid.2x2" : "rectangle.grid.1x2")
+                                        .font(.system(size: 11.5, weight: .medium))
+                                    Text(sz.shortTitle(for: lang))
+                                        .font(.system(size: 13, weight: active ? .semibold : .medium))
+                                }
+                                .foregroundStyle(active ? t.primaryInk : t.secondaryInk)
+                                .frame(maxWidth: .infinity)
+                                .frame(height: 34)
+                                .modifier(ActiveGlassPillModifier(isActive: active, id: "widgetGallerySize", namespace: sizeNamespace))
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .frame(maxWidth: 230)
+                }
+
+                // 3. Primary Add / Update / Remove Action
+                VStack(spacing: 10) {
+                    if let placed = existingSlot {
+                        if placed.size != selectedSize {
+                            QuranPrimaryPill(
+                                title: isEN ? "Update to \(selectedSize.shortTitle(for: lang))" : "Ubah ke Ukuran \(selectedSize.shortTitle(for: lang))",
+                                glyph: .checkMark
+                            ) {
+                                withAnimation(QuranLiquidSpring.morph) {
+                                    store.addHomeWidget(kind: selectedKind, size: selectedSize)
+                                }
+                                dismiss()
+                            }
+                            .frame(maxWidth: .infinity)
+                        } else {
+                            Button {
+                                withAnimation(QuranLiquidSpring.morph) {
+                                    store.removeHomeWidget(id: placed.id)
+                                }
+                            } label: {
+                                HStack(spacing: 6) {
+                                    Image(systemName: "minus.circle.fill")
+                                        .font(.system(size: 14, weight: .semibold))
+                                    Text(isEN ? "Remove from Read" : "Hapus dari Halaman Baca")
+                                        .font(.system(size: 14, weight: .semibold))
+                                }
+                                .foregroundStyle(Color.red.opacity(0.88))
+                                .frame(maxWidth: .infinity)
+                                .frame(height: 48)
+                                .background(Color.red.opacity(0.10), in: Capsule(style: .continuous))
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    } else {
+                        QuranPrimaryPill(
+                            title: isEN ? "Add Widget" : "Tambah Widget",
+                            glyph: .plusSign
+                        ) {
+                            withAnimation(QuranLiquidSpring.morph) {
+                                store.addHomeWidget(kind: selectedKind, size: selectedSize)
+                            }
+                            dismiss()
+                        }
+                        .frame(maxWidth: .infinity)
+                    }
+
+                    Text(
+                        isEN
+                            ? "Tip: Touch and hold any widget on Read to rearrange or remove it."
+                            : "Tip: Tekan dan tahan widget di halaman Baca untuk mengubah ukuran atau menghapusnya."
+                    )
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(t.secondaryInk.opacity(0.8))
+                    .multilineTextAlignment(.center)
+                    .frame(maxWidth: .infinity)
+                }
+            }
             .padding(.horizontal, 20)
-            .padding(.bottom, 6)
+            .padding(.top, 4)
+            .padding(.bottom, 12)
+        }
+        .onAppear {
+            if let firstUnplaced = HomeSmartWidgetKind.allCases.first(where: { k in !store.homeWidgetSlots.contains(where: { $0.kind == k }) }) {
+                selectedKind = firstUnplaced
+                selectedSize = (firstUnplaced == .dailyVerse) ? .medium : .small
+            } else if let first = store.homeWidgetSlots.first {
+                selectedKind = first.kind
+                selectedSize = first.size
+            }
+        }
+    }
+
+    private func galleryDescription(for kind: HomeSmartWidgetKind, isEN: Bool, inRamadan: Bool) -> String {
+        switch kind {
+        case .dailyVerse:
+            return isEN
+                ? "A curated daily Qur'anic verse with Arabic script and translation."
+                : "Ayat pilihan harian lengkap dengan teks Arab dan terjemahan."
+        case .adhkar:
+            return isEN
+                ? "Time-aware Morning, Evening, and Post-Prayer Adhkar with Tasbih."
+                : "Dzikir Pagi, Petang, dan Ba'da Sholat sesuai waktu beserta Tasbih."
+        case .fasting:
+            return inRamadan
+                ? (isEN ? "Live Imsak & Maghrib progress for Ramadan fasting." : "Progres waktu Imsak & Maghrib harian selama Ramadhan.")
+                : (isEN ? "Sunnah fasting reminders with daily Imsak and Maghrib times." : "Pengingat puasa Sunnah lengkap dengan jam Imsak dan Maghrib.")
+        case .qibla:
+            return isEN
+                ? "Instant Qibla compass bearing and direction from your city."
+                : "Arah kompas Kiblat akurat langsung dari kota kamu."
+        case .khatam:
+            return isEN
+                ? "Track today's reading goal toward completing 604 Mushaf pages."
+                : "Pantau target halaman harian menuju khatam 604 halaman Mushaf."
+        }
+    }
+
+    @ViewBuilder
+    private func liveWidgetPreview(
+        kind: HomeSmartWidgetKind,
+        isSquare: Bool,
+        tokens t: QuranThemeTokens,
+        lang: AppLanguage,
+        isEN: Bool
+    ) -> some View {
+        let snap = QuranPrayerCalculator.snapshot(presetID: store.prayerCityPresetID)
+        switch kind {
+        case .dailyVerse:
+            let ref = QuranDailyMuslimLibrary.verseOfTheDay()
+            let s = repository.surah(ref.surah)
+            let a = repository.ayah(surah: ref.surah, ayah: ref.ayah)
+            VStack(alignment: .leading, spacing: 6) {
+                HStack {
+                    Image(systemName: "quote.opening")
+                        .font(.system(size: 10.5, weight: .bold))
+                        .foregroundStyle(t.accent)
+                    if !isSquare {
+                        Text(L.dailyVerseTitle(lang))
+                            .font(.system(size: 11.5, weight: .semibold))
+                            .foregroundStyle(t.secondaryInk)
+                    }
+                    Spacer()
+                    Text("\(s?.number ?? 1):\(a?.number ?? 1)")
+                        .font(.system(size: 11, weight: .semibold).monospacedDigit())
+                        .foregroundStyle(t.accent)
+                }
+                Spacer(minLength: 0)
+                if let a {
+                    QuranArabicText(
+                        text: a.arabic,
+                        font: store.arabicFontChoice.swiftUIFont(size: isSquare ? 17 : 19),
+                        color: t.primaryInk,
+                        lineSpacing: 3,
+                        lineLimit: 2
+                    )
+                    Text(a.translation(for: lang))
+                        .font(.system(size: isSquare ? 11 : 12))
+                        .foregroundStyle(t.secondaryInk)
+                        .lineLimit(2)
+                }
+            }
+
+        case .adhkar:
+            let rec = AdhkarCategory.recommendedForCurrentHour()
+            let items = QuranDailyMuslimLibrary.entries(for: rec)
+            let done = items.filter { (store.adhkarCountsToday[$0.id] ?? 0) >= $0.targetCount }.count
+            VStack(alignment: .leading, spacing: 6) {
+                HStack {
+                    Image(systemName: rec == .morning ? "sun.horizon.fill" : (rec == .evening ? "sunset.fill" : "circle.dotted"))
+                        .font(.system(size: 12.5, weight: .semibold))
+                        .foregroundStyle(t.accent)
+                    Spacer()
+                    Text("\(done)/\(items.count)")
+                        .font(.system(size: 11, weight: .bold).monospacedDigit())
+                        .foregroundStyle(t.accent)
+                }
+                Spacer(minLength: 0)
+                Text("سُبْحَانَ اللَّهِ وَبِحَمْدِهِ")
+                    .font(store.arabicFontChoice.swiftUIFont(size: 15.5))
+                    .foregroundStyle(t.primaryInk.opacity(0.84))
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+                    .environment(\.layoutDirection, .rightToLeft)
+                Text(rec.title(for: lang))
+                    .font(.system(size: 16, weight: .bold))
+                    .foregroundStyle(t.primaryInk)
+                Text("\(L.adhkarTitle(lang)) · Tasbih \(store.tasbihCount)")
+                    .font(.system(size: 11).monospacedDigit())
+                    .foregroundStyle(t.secondaryInk)
+            }
+
+        case .fasting:
+            VStack(alignment: .leading, spacing: 6) {
+                HStack {
+                    Image(systemName: "moon.stars.fill")
+                        .font(.system(size: 12.5, weight: .semibold))
+                        .foregroundStyle(t.softGold)
+                    Spacer()
+                    Text("Imsak \(snap.formattedTime(snap.imsakTime))")
+                        .font(.system(size: 10.5, weight: .semibold).monospacedDigit())
+                        .foregroundStyle(t.secondaryInk)
+                }
+                Spacer(minLength: 0)
+                Text(store.isHijriRamadan() ? L.ramadanTitle(lang) : (isEN ? "Sunnah Fast" : "Puasa Sunnah"))
+                    .font(.system(size: 16, weight: .bold))
+                    .foregroundStyle(t.primaryInk)
+                Text("Maghrib \(snap.formattedTime(snap.maghribTime))")
+                    .font(.system(size: 11.5, weight: .semibold).monospacedDigit())
+                    .foregroundStyle(t.accent)
+            }
+
+        case .qibla:
+            VStack(alignment: .leading, spacing: 6) {
+                Text(L.qiblaTitle(lang))
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(t.secondaryInk)
+                Text("\(Int(snap.qiblaBearingDegrees.rounded()))° \(snap.qiblaCardinalLabel)")
+                    .font(.system(size: 18, weight: .bold).monospacedDigit())
+                    .foregroundStyle(t.primaryInk)
+                Spacer(minLength: 0)
+                HStack {
+                    Text(snap.preset.cityName)
+                        .font(.system(size: 11.5, weight: .medium))
+                        .foregroundStyle(t.secondaryInk)
+                    Spacer()
+                    Image(systemName: "location.north.circle.fill")
+                        .font(.system(size: 26))
+                        .foregroundStyle(t.accent)
+                        .rotationEffect(.degrees(snap.qiblaBearingDegrees))
+                }
+            }
+
+        case .khatam:
+            let todayDone = store.readPagesToday.count
+            let goal = max(1, store.dailyPageGoal)
+            VStack(alignment: .leading, spacing: 6) {
+                HStack {
+                    Image(systemName: "chart.pie")
+                        .font(.system(size: 12.5, weight: .semibold))
+                        .foregroundStyle(t.accent)
+                    Spacer()
+                    Text(store.khatamPercentText)
+                        .font(.system(size: 11, weight: .bold).monospacedDigit())
+                        .foregroundStyle(t.accent)
+                }
+                Spacer(minLength: 0)
+                Text("\(todayDone) / \(goal) \(L.pagesUnit(lang))")
+                    .font(.system(size: 18, weight: .bold).monospacedDigit())
+                    .foregroundStyle(t.primaryInk)
+                Text("\(store.readPagesAllTime.count) / 604 \(L.pagesUnit(lang))")
+                    .font(.system(size: 11).monospacedDigit())
+                    .foregroundStyle(t.secondaryInk)
+            }
         }
     }
 }
