@@ -233,16 +233,12 @@ struct SpecialOccasionWelcomeView: View {
             VStack(spacing: 20) {
                 Spacer(minLength: 48)
 
-                // Pure Minimalist Calligraphy Centerpiece (No SF Symbol Icons, No Top Theme Label, No X Button!)
-                VStack(spacing: 14) {
-                    Text(occasion.arabicCalligraphy)
-                        .font(ArabicFontChoice.amiriQuran.swiftUIFont(size: 44))
-                        .foregroundStyle(t.primaryInk)
+                // Authentic Diwan Thuluth Vector Calligraphy Centerpiece (Zero Separate Surah Button!)
+                VStack(spacing: 16) {
+                    QuranOccasionCalligraphyView(occasion: occasion, color: t.primaryInk)
+                        .frame(maxWidth: 288, maxHeight: 96)
                         .shadow(color: t.softGold.opacity(isDark ? 0.16 : 0.08), radius: 14, x: 0, y: 2)
-                        .multilineTextAlignment(.center)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.76)
-                        .environment(\.layoutDirection, .rightToLeft)
+                        .accessibilityLabel(occasion.arabicCalligraphy)
                         .opacity(revealTitle ? 1 : 0)
                         .scaleEffect(revealTitle ? 1.0 : 0.94)
                         .blur(radius: revealTitle ? 0 : 8)
@@ -262,35 +258,6 @@ struct SpecialOccasionWelcomeView: View {
                 }
                 .opacity(revealDetails ? 1 : 0)
                 .offset(y: revealDetails ? 0 : 10)
-
-                if let suggested = occasion.suggestedReading, occasion != .jumuah {
-                    Button {
-                        QuranHaptics.selection()
-                        let p = repository.ayah(surah: suggested.surah, ayah: suggested.ayah)?.page
-                        onDismiss()
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.16) {
-                            store.openSurah(suggested.surah, ayah: suggested.ayah, page: p)
-                        }
-                    } label: {
-                        HStack(spacing: 7) {
-                            Image(systemName: "book")
-                                .font(.system(size: 12.5, weight: .semibold))
-                                .foregroundStyle(t.accent)
-                            Text(isEN ? suggested.labelEN : suggested.labelID)
-                                .font(.system(size: 13, weight: .semibold))
-                                .foregroundStyle(t.primaryInk)
-                            Image(systemName: "arrow.up.right")
-                                .font(.system(size: 10, weight: .bold))
-                                .foregroundStyle(t.accent)
-                        }
-                        .padding(.horizontal, 16)
-                        .frame(height: 38)
-                        .contentShape(Capsule(style: .continuous))
-                        .quranGlassCapsule(interactive: true)
-                    }
-                    .buttonStyle(.plain)
-                    .opacity(revealDetails ? 1 : 0)
-                }
 
                 Spacer()
 
@@ -339,7 +306,7 @@ struct SpecialOccasionWelcomeView: View {
                         .quranGlassCapsule()
                     }
 
-                    // Native Liquid Glass Slide-to-Begin Control (On Jumu'ah, slides straight into Surah Al-Kahf!)
+                    // Native Liquid Glass Slide Control (Slides directly into any occasion's suggested Surah/Ayah!)
                     QuranLiquidSlideControl(
                         title: occasion.slideTitle(for: lang),
                         labelColor: t.secondaryInk,
@@ -349,11 +316,16 @@ struct SpecialOccasionWelcomeView: View {
                         progressFill: t.accent.opacity(0.12)
                     ) {
                         onDismiss()
-                        if occasion == .jumuah {
-                            let savedAyah = store.recentPositions.first(where: { $0.surahNumber == 18 })?.ayahNumber ?? 1
-                            let page = repository.ayah(surah: 18, ayah: savedAyah)?.page ?? 293
+                        if let suggested = occasion.suggestedReading {
+                            let targetAyah: Int
+                            if occasion == .jumuah {
+                                targetAyah = store.recentPositions.first(where: { $0.surahNumber == suggested.surah })?.ayahNumber ?? suggested.ayah
+                            } else {
+                                targetAyah = suggested.ayah
+                            }
+                            let page = repository.ayah(surah: suggested.surah, ayah: targetAyah)?.page
                             DispatchQueue.main.asyncAfter(deadline: .now() + 0.14) {
-                                store.openSurah(18, ayah: savedAyah, page: page)
+                                store.openSurah(suggested.surah, ayah: targetAyah, page: page)
                             }
                         }
                     }

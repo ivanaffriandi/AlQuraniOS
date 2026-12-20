@@ -633,32 +633,72 @@ enum QuranRoundedTabIcon {
                 handle.stroke()
 
             case .bookmarkRibbon:
-                // Minimalist rounded journal / note page icon (matching the original hand-crafted tab set)
-                let doc = UIBezierPath(roundedRect: CGRect(x: 5.0, y: 3.8, width: 14.0, height: 16.4), cornerRadius: 3.2)
-                doc.lineWidth = 1.75
-                doc.lineJoinStyle = .round
-                doc.stroke()
+                // Bound Journal notebook icon matching exact 1.75pt rounded tab family
+                let cover = UIBezierPath(roundedRect: CGRect(x: 4.8, y: 3.8, width: 14.4, height: 16.4), cornerRadius: 3.2)
+                cover.lineWidth = 1.75
+                cover.lineJoinStyle = .round
+                cover.stroke()
 
-                let l1 = UIBezierPath()
-                l1.move(to: CGPoint(x: 8.6, y: 9.0))
-                l1.addLine(to: CGPoint(x: 15.4, y: 9.0))
-                l1.lineWidth = 1.65
-                l1.lineCapStyle = .round
-                l1.stroke()
+                let spine = UIBezierPath()
+                spine.move(to: CGPoint(x: 8.3, y: 4.1))
+                spine.addLine(to: CGPoint(x: 8.3, y: 19.9))
+                spine.lineWidth = 1.55
+                spine.lineCapStyle = .round
+                spine.stroke()
 
-                let l2 = UIBezierPath()
-                l2.move(to: CGPoint(x: 8.6, y: 12.6))
-                l2.addLine(to: CGPoint(x: 15.4, y: 12.6))
-                l2.lineWidth = 1.65
-                l2.lineCapStyle = .round
-                l2.stroke()
+                for (y, endX) in [(9.2, 16.0), (12.8, 16.0), (16.2, 14.2)] {
+                    let rule = UIBezierPath()
+                    rule.move(to: CGPoint(x: 11.2, y: y))
+                    rule.addLine(to: CGPoint(x: endX, y: y))
+                    rule.lineWidth = 1.60
+                    rule.lineCapStyle = .round
+                    rule.stroke()
+                }
 
-                let l3 = UIBezierPath()
-                l3.move(to: CGPoint(x: 8.6, y: 16.1))
-                l3.addLine(to: CGPoint(x: 12.8, y: 16.1))
-                l3.lineWidth = 1.65
-                l3.lineCapStyle = .round
-                l3.stroke()
+            case .settingsSliders:
+                // Authentic iPhone iOS Settings 8-tooth precision cogwheel in exact 1.70pt rounded line family
+                let cx: CGFloat = 12.0
+                let cy: CGFloat = 12.0
+                let teeth = 8
+                let rOuter: CGFloat = 8.45
+                let rRoot: CGFloat = 6.55
+                let rHub: CGFloat = 2.85
+                let step = (2.0 * Double.pi) / Double(teeth)
+                let halfTip = step * 0.17
+                let halfBase = step * 0.26
+
+                let gear = UIBezierPath()
+                for i in 0..<teeth {
+                    let centerA = Double(i) * step - Double.pi / 2.0
+                    let a0 = centerA - halfBase
+                    let a1 = centerA - halfTip
+                    let a2 = centerA + halfTip
+                    let a3 = centerA + halfBase
+                    let nextA0 = (Double(i + 1) * step - Double.pi / 2.0) - halfBase
+
+                    let p0 = CGPoint(x: cx + CGFloat(cos(a0)) * rRoot, y: cy + CGFloat(sin(a0)) * rRoot)
+                    let p1 = CGPoint(x: cx + CGFloat(cos(a1)) * rOuter, y: cy + CGFloat(sin(a1)) * rOuter)
+                    let p3 = CGPoint(x: cx + CGFloat(cos(a3)) * rRoot, y: cy + CGFloat(sin(a3)) * rRoot)
+
+                    if i == 0 {
+                        gear.move(to: p0)
+                    } else {
+                        gear.addLine(to: p0)
+                    }
+                    gear.addLine(to: p1)
+                    gear.addArc(withCenter: CGPoint(x: cx, y: cy), radius: rOuter, startAngle: CGFloat(a1), endAngle: CGFloat(a2), clockwise: true)
+                    gear.addLine(to: p3)
+                    gear.addArc(withCenter: CGPoint(x: cx, y: cy), radius: rRoot, startAngle: CGFloat(a3), endAngle: CGFloat(nextA0), clockwise: true)
+                }
+                gear.close()
+                gear.lineWidth = 1.70
+                gear.lineCapStyle = .round
+                gear.lineJoinStyle = .round
+                gear.stroke()
+
+                let hub = UIBezierPath(ovalIn: CGRect(x: cx - rHub, y: cy - rHub, width: rHub * 2, height: rHub * 2))
+                hub.lineWidth = 1.70
+                hub.stroke()
 
             default:
                 let tl = UIBezierPath(roundedRect: CGRect(x: 4.1, y: 4.1, width: 6.6, height: 6.6), cornerRadius: 2.3)

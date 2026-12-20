@@ -48,6 +48,11 @@ struct BookmarksView: View {
     @State private var showSearchBar: Bool = false
     @State private var editingHighlight: QuranTextHighlight? = nil
     @State private var fullTafsirTarget: TafsirSheetTarget? = nil
+    @State private var isScrollingJournal: Bool = false
+    @State private var scrollHideTask: Task<Void, Never>? = nil
+    @State private var journalScrollProgress: CGFloat = 0
+    @State private var journalViewportHeight: CGFloat = 680
+    @State private var noteMidYByID: [UUID: CGFloat] = [:]
     @FocusState private var isSearchFocused: Bool
 
     private var isDarkResolved: Bool {
@@ -132,11 +137,47 @@ struct BookmarksView: View {
                         }
                         .padding(.horizontal, 18)
                         .padding(.top, 60)
-                        .padding(.bottom, 18)
+                        .padding(.bottom, 96)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .containerRelativeFrame(.horizontal)
                     }
+                    .coordinateSpace(name: "journalScrollViewport")
                     .scrollDismissesKeyboard(.interactively)
+                    .onScrollPhaseChange { _, newPhase in
+                        let unpinnedCount = filteredJournalNotes.filter { !$0.isPinned }.count
+                        guard unpinnedCount > 0 else {
+                            if isScrollingJournal {
+                                withAnimation(QuranLiquidSpring.viscous) {
+                                    isScrollingJournal = false
+                                }
+                            }
+                            return
+                        }
+                        if newPhase == .interacting || newPhase == .decelerating || newPhase == .animating {
+                            scrollHideTask?.cancel()
+                            if !isScrollingJournal {
+                                withAnimation(QuranLiquidSpring.viscous) {
+                                    isScrollingJournal = true
+                                }
+                            }
+                        } else if newPhase == .idle {
+                            scheduleTimelineAutoHide()
+                        }
+                    }
+                    .onScrollGeometryChange(for: JournalScrollMetrics.self) { geo in
+                        let y = max(0, geo.contentOffset.y + geo.contentInsets.top)
+                        let maxScroll = max(1, geo.contentSize.height - geo.containerSize.height)
+                        let progress = geo.contentSize.height > geo.containerSize.height + 6
+                            ? min(1, max(0, y / maxScroll))
+                            : 0
+                        return JournalScrollMetrics(
+                            progress: progress,
+                            viewportHeight: max(320, geo.containerSize.height)
+                        )
+                    } action: { _, metrics in
+                        journalScrollProgress = metrics.progress
+                        journalViewportHeight = metrics.viewportHeight
+                    }
                     .quranStatusBarScrollBlur()
                     .transition(
                         .asymmetric(
@@ -144,6 +185,29 @@ struct BookmarksView: View {
                             removal: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.985))
                         )
                     )
+                }
+
+                if isScrollingJournal && !showSearchBar,
+                   let activeDate = activeScrollingTimelineDate {
+                    HStack {
+                        Spacer(minLength: 16)
+                        JournalPathFloatingClockBadge(
+                            date: activeDate,
+                            language: lang,
+                            tokens: t,
+                            isDark: isDarkResolved
+                        )
+                    }
+                    .padding(.trailing, 18)
+                    .offset(y: max(62, floatingTimelineTrackY - 17))
+                    .transition(
+                        .asymmetric(
+                            insertion: .opacity.combined(with: .scale(scale: 0.88, anchor: .trailing)),
+                            removal: .opacity.combined(with: .scale(scale: 0.92, anchor: .trailing))
+                        )
+                    )
+                    .allowsHitTesting(false)
+                    .zIndex(19)
                 }
 
                 headerBar(tokens: t, lang: lang)
@@ -237,14 +301,21 @@ struct BookmarksView: View {
                     return false
                 }
             }
+            store.isInsideHighlightsSubpage = notesNavPath.contains(.highlights)
         }
         .onChange(of: notesNavPath) { _, newPath in
             let editing = newPath.contains {
                 if case .editor = $0 { return true }
                 return false
             }
+            let inHighlights = newPath.contains(.highlights)
+            if editing || inHighlights {
+                scrollHideTask?.cancel()
+                isScrollingJournal = false
+            }
             withAnimation(QuranLiquidSpring.viscous) {
                 store.isEditingJournalNote = editing
+                store.isInsideHighlightsSubpage = inHighlights
             }
         }
         .onChange(of: store.selectedTab) { _, tab in
@@ -548,10 +619,24 @@ struct BookmarksView: View {
                 }
             } else {
                 if !pinned.isEmpty {
-                    Text(L.pinnedLabel(lang))
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(t.secondaryInk)
-                        .padding(.leading, 2)
+                    HStack(spacing: 6) {
+                        Image(systemName: "pin.fill")
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(t.accent)
+                            .rotationEffect(.degrees(36))
+
+                        Text(L.pinnedLabel(lang))
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(t.secondaryInk)
+
+                        Text("\(pinned.count)")
+                            .font(.system(size: 10.5, weight: .semibold).monospacedDigit())
+                            .foregroundStyle(t.accent)
+                            .padding(.horizontal, 6.5)
+                            .frame(height: 17)
+                            .background(t.accent.opacity(isDarkResolved ? 0.18 : 0.10), in: Capsule())
+                    }
+                    .padding(.leading, 2)
 
                     LazyVStack(spacing: 10) {
                         ForEach(pinned) { note in
@@ -566,32 +651,70 @@ struct BookmarksView: View {
                             .font(.system(size: 12, weight: .semibold))
                             .foregroundStyle(t.secondaryInk)
                             .padding(.leading, 2)
-                            .padding(.top, 6)
+                            .padding(.top, 4)
                     }
 
-                    journalTimelineSection(others, tokens: t, lang: lang)
+                    journalScrollRevealList(others, tokens: t, lang: lang)
                 }
             }
         }
     }
 
-    private func journalTimelineSection(
+    private struct JournalScrollMetrics: Equatable {
+        let progress: CGFloat
+        let viewportHeight: CGFloat
+    }
+
+    private var floatingTimelineTrackY: CGFloat {
+        let minY: CGFloat = 94
+        let maxY: CGFloat = max(minY + 40, journalViewportHeight - 126)
+        return minY + journalScrollProgress * (maxY - minY)
+    }
+
+    private var activeScrollingTimelineDate: Date? {
+        let others = filteredJournalNotes.filter { !$0.isPinned }
+        guard !others.isEmpty else { return nil }
+        let targetY = floatingTimelineTrackY
+        var closestNote: QuranJournalNote? = nil
+        var bestDist = CGFloat.greatestFiniteMagnitude
+        for note in others {
+            if let midY = noteMidYByID[note.id],
+               midY > -120 && midY < journalViewportHeight + 120 {
+                let dist = abs(midY - targetY)
+                if dist < bestDist {
+                    bestDist = dist
+                    closestNote = note
+                }
+            }
+        }
+        if let closestNote {
+            return closestNote.updatedAt
+        }
+        let fallbackIdx = min(
+            others.count - 1,
+            max(0, Int((journalScrollProgress * CGFloat(max(0, others.count - 1))).rounded()))
+        )
+        return others[fallbackIdx].updatedAt
+    }
+
+    private func scheduleTimelineAutoHide() {
+        scrollHideTask?.cancel()
+        scrollHideTask = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 650_000_000)
+            guard !Task.isCancelled else { return }
+            withAnimation(QuranLiquidSpring.viscous) {
+                isScrollingJournal = false
+            }
+        }
+    }
+
+    private func journalScrollRevealList(
         _ notes: [QuranJournalNote],
         tokens t: QuranThemeTokens,
         lang: AppLanguage
     ) -> some View {
         let cal = Calendar.current
-        let monthFormatter: DateFormatter = {
-            let f = DateFormatter()
-            f.locale = Locale(identifier: lang == .english ? "en_US" : "id_ID")
-            f.dateFormat = "MMM"
-            return f
-        }()
-        let timeFormatter: DateFormatter = {
-            let f = DateFormatter()
-            f.dateFormat = "HH:mm"
-            return f
-        }()
+        let activeDate = activeScrollingTimelineDate
 
         return LazyVStack(spacing: 0) {
             ForEach(Array(notes.enumerated()), id: \.element.id) { index, note in
@@ -601,51 +724,51 @@ struct BookmarksView: View {
                 }()
                 let isLastItem = (index == notes.count - 1)
                 let dotColor = note.tint != .none ? note.tint.swatchColor : t.accent
+                let isActiveNode: Bool = {
+                    guard let activeDate else { return false }
+                    return abs(note.updatedAt.timeIntervalSince(activeDate)) < 1.0
+                }()
 
-                HStack(alignment: .top, spacing: 10) {
-                    // Left Date / Time Column
-                    VStack(alignment: .trailing, spacing: 1) {
-                        if isFirstOfDay {
-                            Text("\(cal.component(.day, from: note.updatedAt))")
-                                .font(.system(size: 15, weight: .bold).monospacedDigit())
-                                .foregroundStyle(t.primaryInk)
-                            Text(monthFormatter.string(from: note.updatedAt).uppercased())
-                                .font(.system(size: 9.5, weight: .semibold))
-                                .foregroundStyle(t.secondaryInk)
-                        } else {
-                            Text(timeFormatter.string(from: note.updatedAt))
-                                .font(.system(size: 10.5, weight: .medium).monospacedDigit())
-                                .foregroundStyle(t.secondaryInk.opacity(0.78))
-                                .padding(.top, 2)
+                HStack(alignment: .stretch, spacing: isScrollingJournal ? 8 : 0) {
+                    // Ultra-thin connected Path timeline thread — revealed ONLY while scrolling!
+                    ZStack(alignment: .top) {
+                        VStack(spacing: 0) {
+                            Rectangle()
+                                .fill(index == 0 ? Color.clear : t.accent.opacity(isDarkResolved ? 0.32 : 0.24))
+                                .frame(width: 1, height: 22)
+
+                            Circle()
+                                .fill(isActiveNode || isFirstOfDay ? dotColor : t.elevatedSurface)
+                                .frame(width: isActiveNode ? 7 : 5.5, height: isActiveNode ? 7 : 5.5)
+                                .overlay(
+                                    Circle()
+                                        .strokeBorder(dotColor, lineWidth: isActiveNode || isFirstOfDay ? 0 : 1.25)
+                                )
+                                .shadow(
+                                    color: isActiveNode ? dotColor.opacity(0.45) : .clear,
+                                    radius: 4,
+                                    x: 0,
+                                    y: 0
+                                )
+
+                            Rectangle()
+                                .fill(isLastItem ? Color.clear : t.accent.opacity(isDarkResolved ? 0.32 : 0.24))
+                                .frame(width: 1)
+                                .frame(maxHeight: .infinity)
                         }
                     }
-                    .frame(width: 44, alignment: .trailing)
-                    .padding(.top, 14)
+                    .frame(width: isScrollingJournal ? 10 : 0)
+                    .opacity(isScrollingJournal ? 1 : 0)
+                    .clipped()
+                    .allowsHitTesting(false)
 
-                    // Center Vertical Hairline + Node Dot
-                    VStack(spacing: 0) {
-                        Rectangle()
-                            .fill(index == 0 ? Color.clear : t.strongHairline.opacity(0.75))
-                            .frame(width: 1, height: 18)
-
-                        Circle()
-                            .fill(isFirstOfDay ? dotColor : t.elevatedSurface)
-                            .frame(width: 7, height: 7)
-                            .overlay(
-                                Circle()
-                                    .strokeBorder(dotColor, lineWidth: isFirstOfDay ? 0 : 1.4)
-                            )
-
-                        Rectangle()
-                            .fill(isLastItem ? Color.clear : t.strongHairline.opacity(0.75))
-                            .frame(width: 1)
-                            .frame(maxHeight: .infinity)
-                    }
-                    .frame(width: 10)
-
-                    // Right Swipeable Journal Card
                     swipeableNoteRow(note, tokens: t, lang: lang)
-                        .padding(.bottom, isLastItem ? 0 : 12)
+                        .padding(.bottom, isLastItem ? 0 : 10)
+                        .onGeometryChange(for: CGFloat.self) { proxy in
+                            proxy.frame(in: .named("journalScrollViewport")).midY
+                        } action: { midY in
+                            noteMidYByID[note.id] = midY
+                        }
                 }
             }
         }
@@ -808,17 +931,23 @@ struct BookmarksView: View {
         tokens t: QuranThemeTokens,
         lang: AppLanguage
     ) -> some View {
-        let previewSlices = orderedPreviewSlices(for: note)
+        let allPreviewSlices = orderedPreviewSlices(for: note)
+        let previewSlices = note.isPinned ? Array(allPreviewSlices.prefix(2)) : allPreviewSlices
 
         return VStack(alignment: .leading, spacing: 9) {
-            // Card Header: Pin / Tint + Full Title (Never Truncated When Pinned!) + Date
-            HStack(alignment: note.isPinned ? .top : .center, spacing: 7) {
+            // Card Header: Elevated Pin Orb / Tint + Full Title (Never Truncated When Pinned!) + Date
+            HStack(alignment: note.isPinned ? .top : .center, spacing: 8) {
                 if note.isPinned {
-                    Image(systemName: "pin.fill")
-                        .font(.system(size: 10.5, weight: .semibold))
-                        .foregroundStyle(accent)
-                        .rotationEffect(.degrees(38))
-                        .padding(.top, 4)
+                    ZStack {
+                        Circle()
+                            .fill(accent.opacity(isDark ? 0.20 : 0.12))
+                        Image(systemName: "pin.fill")
+                            .font(.system(size: 9.5, weight: .semibold))
+                            .foregroundStyle(accent)
+                            .rotationEffect(.degrees(38))
+                    }
+                    .frame(width: 22, height: 22)
+                    .padding(.top, 1)
                 } else if note.tint != .none {
                     Circle()
                         .fill(accent)
@@ -826,7 +955,7 @@ struct BookmarksView: View {
                 }
 
                 Text(note.displayTitle)
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(.system(size: note.isPinned ? 15.5 : 15, weight: .semibold))
                     .foregroundStyle(t.primaryInk)
                     .lineLimit(note.isPinned ? nil : 1)
                     .fixedSize(horizontal: false, vertical: note.isPinned)
@@ -845,6 +974,7 @@ struct BookmarksView: View {
                 Text(note.updatedAt, style: .date)
                     .font(.system(size: 11).monospacedDigit())
                     .foregroundStyle(t.secondaryInk.opacity(0.82))
+                    .padding(.top, note.isPinned ? 2 : 0)
             }
 
             // Exact Block-Order Preview Slices (Matches Order Authored Inside Note!)
@@ -941,13 +1071,30 @@ struct BookmarksView: View {
         .padding(14)
         .background {
             ZStack {
-                wash
+                if note.tint != .none {
+                    wash
+                } else if note.isPinned {
+                    LinearGradient(
+                        colors: [
+                            accent.opacity(isDark ? 0.11 : 0.055),
+                            Color.clear
+                        ],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                }
                 if note.paperStyle != .plain {
                     JournalCardPaperMotif(style: note.paperStyle, isDark: isDark, ink: t.primaryInk)
                 }
             }
         }
         .quranEditorialSurface(cornerRadius: 18)
+        .overlay {
+            if note.isPinned {
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .strokeBorder(accent.opacity(isDark ? 0.28 : 0.18), lineWidth: 0.85)
+            }
+        }
         .overlay(alignment: .leading) {
             if note.tint != .none {
                 RoundedRectangle(cornerRadius: 2)
@@ -3900,10 +4047,11 @@ private struct HighlightsSubpageView: View {
                 }
                 .padding(.horizontal, 18)
                 .padding(.top, 64)
-                .padding(.bottom, 26)
+                .padding(.bottom, max(54, QuranDeviceMetrics.rawBottomInset + 32))
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .containerRelativeFrame(.horizontal)
             }
+            .ignoresSafeArea(.container, edges: .bottom)
             .quranStatusBarScrollBlur()
 
             // Floating Liquid Glass Header (Back Orb + Title Pill)
@@ -4124,26 +4272,42 @@ private struct TextHighlightRowCard: View {
 
             VStack(alignment: .leading, spacing: 9) {
                 if highlight.layer.isArabic {
-                    QuranArabicText(
-                        text: passageText,
-                        font: store.arabicFontChoice.swiftUIFont(size: 22),
-                        color: t.primaryInk,
-                        lineSpacing: store.arabicFontChoice.lineSpacingAdjustment(for: 9),
-                        lineLimit: 3
-                    )
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 6)
-                    .background(wash.opacity(0.72), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    Text(passageText)
+                        .font(store.arabicFontChoice.swiftUIFont(size: 22))
+                        .foregroundStyle(t.primaryInk)
+                        .lineSpacing(store.arabicFontChoice.lineSpacingAdjustment(for: 10))
+                        .multilineTextAlignment(.leading)
+                        .environment(\.layoutDirection, .rightToLeft)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.horizontal, 11)
+                        .padding(.vertical, 8)
+                        .background(
+                            wash.opacity(isDark ? 0.84 : 0.78),
+                            in: RoundedRectangle(cornerRadius: 11, style: .continuous)
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 11, style: .continuous)
+                                .strokeBorder(swatch.opacity(isDark ? 0.30 : 0.20), lineWidth: 0.65)
+                        )
+                        .frame(maxWidth: .infinity, alignment: .trailing)
                 } else {
                     Text(passageText)
-                        .font(.system(size: 13.5))
-                        .foregroundStyle(t.primaryInk.opacity(0.92))
-                        .lineSpacing(3.6)
-                        .lineLimit(4)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .font(.system(size: 14))
+                        .foregroundStyle(t.primaryInk.opacity(0.94))
+                        .lineSpacing(4)
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
                         .padding(.horizontal, 10)
                         .padding(.vertical, 7)
-                        .background(wash.opacity(0.72), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        .background(
+                            wash.opacity(isDark ? 0.84 : 0.78),
+                            in: RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                .strokeBorder(swatch.opacity(isDark ? 0.30 : 0.20), lineWidth: 0.65)
+                        )
+                        .frame(maxWidth: .infinity, alignment: .leading)
                 }
 
                 if highlight.hasNote {
@@ -4154,6 +4318,7 @@ private struct TextHighlightRowCard: View {
                         Text(highlight.note)
                             .font(.system(size: 12.5))
                             .foregroundStyle(t.primaryInk.opacity(0.90))
+                            .fixedSize(horizontal: false, vertical: true)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
                     .padding(.vertical, 7)
@@ -4234,27 +4399,39 @@ private struct HighlightQuickEditSheet: View {
             )
         } content: {
             VStack(alignment: .leading, spacing: 12) {
-                // Highlighted Passage Preview
+                // Highlighted Passage Preview (Content-Hugging Size)
                 Group {
                     if highlight.layer.isArabic {
-                        QuranArabicText(
-                            text: passageText,
-                            font: store.arabicFontChoice.swiftUIFont(size: 22),
-                            color: t.primaryInk,
-                            lineSpacing: store.arabicFontChoice.lineSpacingAdjustment(for: 8),
-                            lineLimit: 4
-                        )
+                        Text(passageText)
+                            .font(store.arabicFontChoice.swiftUIFont(size: 22))
+                            .foregroundStyle(t.primaryInk)
+                            .lineSpacing(store.arabicFontChoice.lineSpacingAdjustment(for: 10))
+                            .multilineTextAlignment(.leading)
+                            .environment(\.layoutDirection, .rightToLeft)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 9)
+                            .background(
+                                selectedColor.washColor(isDark: isDarkResolved),
+                                in: RoundedRectangle(cornerRadius: 13, style: .continuous)
+                            )
+                            .frame(maxWidth: .infinity, alignment: .trailing)
                     } else {
                         Text(passageText)
-                            .font(.system(size: 13.5))
-                            .foregroundStyle(t.primaryInk.opacity(0.92))
-                            .lineSpacing(3.8)
-                            .lineLimit(5)
+                            .font(.system(size: 14))
+                            .foregroundStyle(t.primaryInk.opacity(0.94))
+                            .lineSpacing(4)
+                            .multilineTextAlignment(.leading)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .padding(.horizontal, 11)
+                            .padding(.vertical, 8)
+                            .background(
+                                selectedColor.washColor(isDark: isDarkResolved),
+                                in: RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            )
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }
-                .padding(12)
-                .background(selectedColor.washColor(isDark: isDarkResolved), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                 .animation(QuranLiquidSpring.morph, value: selectedColor)
 
                 // Color Swatches + Delete
@@ -4638,5 +4815,102 @@ private struct JournalCardPaperMotif: View {
             }
         }
         .allowsHitTesting(false)
+    }
+}
+
+// MARK: - Path-Inspired Scroll-Only Liquid Glass Clock & Month/Year Indicator
+
+private struct JournalPathFloatingClockBadge: View {
+    let date: Date
+    let language: AppLanguage
+    let tokens: QuranThemeTokens
+    let isDark: Bool
+
+    private var monthYearText: String {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: language == .english ? "en_US" : "id_ID")
+        f.dateFormat = "MMMM yyyy"
+        return f.string(from: date)
+    }
+
+    private var dayTimeText: String {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: language == .english ? "en_US" : "id_ID")
+        f.dateFormat = "d MMM · HH:mm"
+        return f.string(from: date)
+    }
+
+    var body: some View {
+        let cal = Calendar.current
+        let hour = Double(cal.component(.hour, from: date) % 12)
+        let minute = Double(cal.component(.minute, from: date))
+        let hourAngle = ((hour + minute / 60.0) / 12.0) * 2.0 * .pi - (.pi / 2.0)
+        let minuteAngle = (minute / 60.0) * 2.0 * .pi - (.pi / 2.0)
+
+        HStack(spacing: 7.5) {
+            Canvas { ctx, size in
+                let center = CGPoint(x: size.width * 0.5, y: size.height * 0.5)
+                let radius = min(size.width, size.height) * 0.5 - 1.0
+                let ringRect = CGRect(
+                    x: center.x - radius,
+                    y: center.y - radius,
+                    width: radius * 2,
+                    height: radius * 2
+                )
+                ctx.stroke(
+                    Path(ellipseIn: ringRect),
+                    with: .color(tokens.accent),
+                    lineWidth: 1.25
+                )
+
+                var hands = Path()
+                let hourLen = radius * 0.50
+                hands.move(to: center)
+                hands.addLine(
+                    to: CGPoint(
+                        x: center.x + CGFloat(cos(hourAngle)) * hourLen,
+                        y: center.y + CGFloat(sin(hourAngle)) * hourLen
+                    )
+                )
+
+                let minLen = radius * 0.74
+                hands.move(to: center)
+                hands.addLine(
+                    to: CGPoint(
+                        x: center.x + CGFloat(cos(minuteAngle)) * minLen,
+                        y: center.y + CGFloat(sin(minuteAngle)) * minLen
+                    )
+                )
+
+                ctx.stroke(
+                    hands,
+                    with: .color(tokens.accent),
+                    style: StrokeStyle(lineWidth: 1.25, lineCap: .round)
+                )
+            }
+            .frame(width: 15, height: 15)
+
+            HStack(spacing: 5) {
+                Text(monthYearText)
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(tokens.primaryInk)
+                    .contentTransition(.numericText())
+
+                Text("· \(dayTimeText)")
+                    .font(.system(size: 11, weight: .medium).monospacedDigit())
+                    .foregroundStyle(tokens.secondaryInk)
+                    .contentTransition(.numericText())
+            }
+            .animation(QuranLiquidSpring.morph, value: monthYearText)
+        }
+        .padding(.horizontal, 12)
+        .frame(height: 33)
+        .quranGlassCapsule(interactive: false)
+        .shadow(
+            color: Color.black.opacity(isDark ? 0.28 : 0.10),
+            radius: 10,
+            x: 0,
+            y: 4
+        )
     }
 }

@@ -43,38 +43,42 @@ struct QuranAgendaView: View {
         let lang = store.language
         let isEN = (lang == .english)
 
-        ZStack(alignment: .top) {
-            QuranLiquidCanvas()
+        NavigationStack {
+            ZStack(alignment: .top) {
+                QuranLiquidCanvas()
 
-            ScrollView(showsIndicators: false) {
-                VStack(alignment: .leading, spacing: 18) {
-                    // 1. Weekly-Default Expandable Dual Hijri-Gregorian Calendar
-                    expandableCalendarCard(tokens: t, lang: lang, isEN: isEN)
+                ScrollView(showsIndicators: false) {
+                    VStack(alignment: .leading, spacing: 18) {
+                        // 1. Weekly-Default Expandable Dual Hijri-Gregorian Calendar
+                        expandableCalendarCard(tokens: t, lang: lang, isEN: isEN)
 
-                    // 2. Focused Selected-Day Event & Personal Reminders (No Duplicate Worship/Notes Cards!)
-                    selectedDayAgendaSection(tokens: t, lang: lang, isEN: isEN)
+                        // 2. Focused Selected-Day Event & Personal Reminders (No Duplicate Worship/Notes Cards!)
+                        selectedDayAgendaSection(tokens: t, lang: lang, isEN: isEN)
 
-                    // 3. Upcoming Islamic Landmarks
-                    upcomingEventsSection(tokens: t, isEN: isEN)
-                }
-                .padding(.horizontal, 18)
-                .padding(.top, measuredHeaderHeight + 12)
-                .padding(.bottom, 28)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .containerRelativeFrame(.horizontal)
-            }
-            .scrollDismissesKeyboard(.interactively)
-            .quranStatusBarScrollBlur()
-
-            headerBar(tokens: t, lang: lang, isEN: isEN)
-                .padding(.horizontal, 18)
-                .padding(.top, 6)
-                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { h in
-                    if h > 20 && abs(h - measuredHeaderHeight) > 1 {
-                        measuredHeaderHeight = h
+                        // 3. Upcoming Islamic Landmarks
+                        upcomingEventsSection(tokens: t, isEN: isEN)
                     }
+                    .padding(.horizontal, 18)
+                    .padding(.top, measuredHeaderHeight + 12)
+                    .padding(.bottom, 96)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .containerRelativeFrame(.horizontal)
                 }
-                .zIndex(20)
+                .scrollDismissesKeyboard(.interactively)
+                .quranStatusBarScrollBlur()
+
+                headerBar(tokens: t, lang: lang, isEN: isEN)
+                    .padding(.horizontal, 18)
+                    .padding(.top, 6)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { h in
+                        if h > 20 && abs(h - measuredHeaderHeight) > 1 {
+                            measuredHeaderHeight = h
+                        }
+                    }
+                    .zIndex(20)
+            }
+            .quranRootTabBarVisibility()
+            .toolbar(.hidden, for: .navigationBar)
         }
         .onChange(of: store.selectedTab) { _, tab in
             if tab != .search {
@@ -321,23 +325,16 @@ struct QuranAgendaView: View {
                     )
             }
 
-            // Truly Interactive Draggable Handle Zone (highPriorityGesture prevents ScrollView theft!)
-            ZStack {
-                Capsule(style: .continuous)
-                    .fill(isDraggingCalendarHandle ? t.accent : t.strongHairline.opacity(0.82))
-                    .frame(
-                        width: isDraggingCalendarHandle ? 46 : 36,
-                        height: isDraggingCalendarHandle ? 5 : 4
-                    )
-                    .animation(QuranLiquidSpring.morph, value: isDraggingCalendarHandle)
-
-                HStack {
+            // Two-Tier Interactive Draggable Handle Zone (Date + Mode Row Above, Dedicated Handle Bar Below — Zero Overlap!)
+            VStack(spacing: 7) {
+                HStack(spacing: 8) {
                     Text(selectedDualDateFooterLabel(isEN: isEN))
                         .font(.system(size: 11, weight: .medium).monospacedDigit())
                         .foregroundStyle(t.secondaryInk.opacity(0.86))
                         .lineLimit(1)
+                        .minimumScaleFactor(0.82)
 
-                    Spacer()
+                    Spacer(minLength: 8)
 
                     HStack(spacing: 3.5) {
                         Text(
@@ -351,11 +348,21 @@ struct QuranAgendaView: View {
                             .rotationEffect(.degrees(displayProgress * 180))
                     }
                     .foregroundStyle(t.accent)
+                    .fixedSize()
                 }
+
+                Capsule(style: .continuous)
+                    .fill(isDraggingCalendarHandle ? t.accent : t.strongHairline.opacity(0.82))
+                    .frame(
+                        width: isDraggingCalendarHandle ? 46 : 36,
+                        height: isDraggingCalendarHandle ? 5 : 4
+                    )
+                    .animation(QuranLiquidSpring.morph, value: isDraggingCalendarHandle)
             }
             .padding(.horizontal, 4)
+            .padding(.top, 2)
+            .padding(.bottom, 2)
             .frame(maxWidth: .infinity)
-            .frame(height: 32)
             .contentShape(Rectangle())
             .onTapGesture {
                 QuranHaptics.selection()

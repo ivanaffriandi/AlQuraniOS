@@ -48,8 +48,7 @@ struct SettingsView: View {
                         // Group 1: Visual, Reading & Audio
                         VStack(spacing: 0) {
                             settingsNavRow(
-                                icon: "paintpalette.fill",
-                                badgeColor: t.accent,
+                                icon: "swatchpalette",
                                 title: isEN ? "Appearance & Language" : "Tampilan & Bahasa",
                                 value: store.effectiveTheme.title(for: lang)
                             ) {
@@ -60,7 +59,6 @@ struct SettingsView: View {
 
                             settingsNavRow(
                                 icon: "textformat.size",
-                                badgeColor: Color(red: 0.16, green: 0.56, blue: 0.52),
                                 title: isEN ? "Reading & Typography" : "Bacaan & Tipografi",
                                 value: "\(Int(store.arabicFontSize))pt · \(store.readerDisplayMode.title(for: lang))"
                             ) {
@@ -71,7 +69,6 @@ struct SettingsView: View {
 
                             settingsNavRow(
                                 icon: "waveform",
-                                badgeColor: Color(red: 0.20, green: 0.48, blue: 0.78),
                                 title: isEN ? "Audio & Recitation" : "Audio & Murottal",
                                 value: store.selectedReciter.shortName
                             ) {
@@ -83,8 +80,7 @@ struct SettingsView: View {
                         // Group 2: Prayer, Alerts, Hijri & Widgets
                         VStack(spacing: 0) {
                             settingsNavRow(
-                                icon: "bell.badge.fill",
-                                badgeColor: Color(red: 0.76, green: 0.52, blue: 0.18),
+                                icon: "bell",
                                 title: isEN ? "Prayer, Alerts & Hijri" : "Sholat, Notifikasi & Hijriah",
                                 value: resolvedCity.cityName
                             ) {
@@ -94,8 +90,7 @@ struct SettingsView: View {
                             rowDivider
 
                             settingsNavRow(
-                                icon: "square.grid.2x2.fill",
-                                badgeColor: Color(red: 0.24, green: 0.54, blue: 0.36),
+                                icon: "square.grid.2x2",
                                 title: isEN ? "Widgets & Reading Goals" : "Widget & Target Baca",
                                 value: isEN ? "\(store.dailyPageGoal) p/day" : "\(store.dailyPageGoal) hal/hr"
                             ) {
@@ -107,10 +102,9 @@ struct SettingsView: View {
                         // Group 3: About & Sources
                         VStack(spacing: 0) {
                             settingsNavRow(
-                                icon: "info.circle.fill",
-                                badgeColor: t.secondaryInk,
+                                icon: "info.circle",
                                 title: isEN ? "About & Sources" : "Tentang & Sumber",
-                                value: "v3.3.0"
+                                value: "v3.4.0"
                             ) {
                                 settingsPath.append(.about)
                             }
@@ -125,7 +119,7 @@ struct SettingsView: View {
                     }
                     .padding(.horizontal, 18)
                     .padding(.top, 8)
-                    .padding(.bottom, 22)
+                    .padding(.bottom, 96)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .containerRelativeFrame(.horizontal)
                 }
@@ -137,6 +131,14 @@ struct SettingsView: View {
                 subpageView(subpage, lang: lang, isEN: isEN)
                     .toolbar(.hidden, for: .navigationBar)
                     .quranEnableNativeSwipeBack()
+            }
+        }
+        .onAppear {
+            store.isInsideSettingsSubpage = !settingsPath.isEmpty
+        }
+        .onChange(of: settingsPath) { _, newPath in
+            withAnimation(QuranLiquidSpring.viscous) {
+                store.isInsideSettingsSubpage = !newPath.isEmpty
             }
         }
         .confirmationDialog(
@@ -200,10 +202,11 @@ struct SettingsView: View {
                 }
                 .padding(.horizontal, 18)
                 .padding(.top, 64)
-                .padding(.bottom, 28)
+                .padding(.bottom, max(52, QuranDeviceMetrics.rawBottomInset + 32))
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .containerRelativeFrame(.horizontal)
             }
+            .ignoresSafeArea(.container, edges: .bottom)
             .quranStatusBarScrollBlur()
 
             // Floating Liquid Glass Back Orb + Title Capsule
@@ -244,12 +247,11 @@ struct SettingsView: View {
     private var rowDivider: some View {
         Divider()
             .overlay(theme.tokens.hairline)
-            .padding(.leading, 58)
+            .padding(.leading, 59)
     }
 
     private func settingsNavRow(
         icon: String,
-        badgeColor: Color,
         title: String,
         value: String,
         action: @escaping () -> Void
@@ -261,10 +263,15 @@ struct SettingsView: View {
         } label: {
             HStack(spacing: 12) {
                 Image(systemName: icon)
-                    .font(.system(size: 13.5, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .frame(width: 30, height: 30)
-                    .background(badgeColor.gradient, in: RoundedRectangle(cornerRadius: 8.5, style: .continuous))
+                    .font(.system(size: 14.5, weight: .medium))
+                    .symbolRenderingMode(.monochrome)
+                    .foregroundStyle(t.primaryInk.opacity(0.86))
+                    .frame(width: 32, height: 32)
+                    .background(t.insetSurface, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 9, style: .continuous)
+                            .strokeBorder(t.hairline, lineWidth: 0.75)
+                    )
 
                 Text(title)
                     .font(.system(size: 14.5, weight: .medium))
@@ -1090,66 +1097,150 @@ struct SettingsView: View {
         }
     }
 
-    // MARK: Simple About & Credits
+    // MARK: Inline About, Verified Text Sources & Scholarly Note (Zero Separate Drawer!)
 
     private var aboutCard: some View {
         let t = theme.tokens
         let lang = store.language
-        return VStack(alignment: .leading, spacing: 8) {
-            sectionTitle(L.secAbout(lang))
+        let isEN = (lang == .english)
 
-            VStack(alignment: .leading, spacing: 12) {
-                Button {
-                    QuranHaptics.selection()
-                    store.showSourcesSheet = true
-                } label: {
-                    HStack(spacing: 8) {
-                        Text(L.sourcesDisclaimerRow(lang))
-                            .font(.system(size: 14, weight: .medium))
-                            .foregroundStyle(t.primaryInk)
-                        Spacer()
-                        Text(L.sourcesDisclaimerValue(lang))
-                            .font(.system(size: 13.5, weight: .regular))
-                            .foregroundStyle(t.secondaryInk)
-                        QuranRoundedIcon(glyph: .chevronRight, size: 12)
-                            .foregroundStyle(t.secondaryInk.opacity(0.7))
-                    }
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
+        return VStack(alignment: .leading, spacing: 18) {
+            // 1. Verified Text, Tafsir & Audio Sources Inline Section
+            VStack(alignment: .leading, spacing: 8) {
+                sectionTitle(L.sourcesDisclaimerRow(lang))
 
-                Divider().overlay(t.hairline)
-                infoRow(label: L.versionLabel(lang), value: "3.3.0")
-                Divider().overlay(t.hairline)
-                infoRow(label: L.createdByLabel(lang), value: L.authorName)
-                Divider().overlay(t.hairline)
-                Button {
-                    QuranHaptics.selection()
-                    withAnimation(QuranLiquidSpring.viscous) {
-                        store.hasCompletedOnboarding = false
-                    }
-                } label: {
-                    HStack {
-                        Text(L.viewWelcome(lang))
-                            .font(.system(size: 14, weight: .medium))
-                            .foregroundStyle(t.primaryInk)
-                        Spacer()
-                        QuranRoundedIcon(glyph: .chevronRight, size: 12)
-                            .foregroundStyle(t.secondaryInk.opacity(0.7))
-                    }
-                    .contentShape(Rectangle())
+                VStack(spacing: 0) {
+                    inlineSourceColophonRow(
+                        label: isEN ? "Mushaf Script" : "Teks Mushaf",
+                        edition: "Rasm Uthmani · 114 Surahs · 6,236 Ayahs",
+                        archive: "Tanzil Project · AlQuran Cloud",
+                        tokens: t
+                    )
+
+                    Divider().overlay(t.hairline).padding(.horizontal, 16)
+
+                    inlineSourceColophonRow(
+                        label: isEN ? "Indonesian" : "Terjemahan ID",
+                        edition: "Terjemahan & Tafsir Tahlili",
+                        archive: "Kementerian Agama RI (EQuran.id)",
+                        tokens: t
+                    )
+
+                    Divider().overlay(t.hairline).padding(.horizontal, 16)
+
+                    inlineSourceColophonRow(
+                        label: isEN ? "English" : "Terjemahan EN",
+                        edition: "Saheeh International",
+                        archive: "AlQuran Cloud Archive",
+                        tokens: t
+                    )
+
+                    Divider().overlay(t.hairline).padding(.horizontal, 16)
+
+                    inlineSourceColophonRow(
+                        label: isEN ? "Classical Tafsir" : "Kitab Tafsir",
+                        edition: "Ibn Kathir · Al-Jalalayn · Ma'ariful Qur'an",
+                        archive: "Quran.com v4 · Open Tafsir Library",
+                        tokens: t
+                    )
+
+                    Divider().overlay(t.hairline).padding(.horizontal, 16)
+
+                    inlineSourceColophonRow(
+                        label: isEN ? "Adhkar & Audio" : "Dzikir & Audio",
+                        edition: "Hisnul Muslim · Murattal Recitations",
+                        archive: "EveryAyah.com · Kemenag / MWL",
+                        tokens: t
+                    )
                 }
-                .buttonStyle(.plain)
+                .quranEditorialSurface(cornerRadius: 18)
+
+                VStack(alignment: .leading, spacing: 7) {
+                    Text(isEN ? "Reader Note" : "Catatan Pembaca")
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .foregroundStyle(t.secondaryInk)
+
+                    Text(
+                        isEN
+                            ? "All Qur'an script, translations, tafsir, and adhkar are displayed verbatim from their original scholarly sources without alteration. As an independent reading tool rather than an official tashih or fatwa body, we encourage consulting a certified printed Mushaf and qualified teachers (ulama / ustadz) for recitation (talaqqi) and religious rulings (fiqh)."
+                            : "Seluruh teks Arab Al-Qur'an, terjemahan, tafsir, dan dzikir ditampilkan sesuai naskah sumbernya tanpa pengubahan. Aplikasi ini dibuat sebagai pendamping baca harian independen, bukan lembaga fatwa atau instansi tashih resmi. Untuk bimbingan bacaan (talaqqi) dan hukum fikih, silakan merujuk pada mushaf cetak bertashih resmi serta guru atau ustadz/ulama."
+                    )
+                    .font(.system(size: 12.5))
+                    .foregroundStyle(t.secondaryInk)
+                    .lineSpacing(3.8)
+                    .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 14)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .quranEditorialSurface(cornerRadius: 16)
+                .padding(.top, 4)
             }
-            .padding(16)
-            .quranEditorialSurface(cornerRadius: 18)
 
-            Text(L.copyrightLine)
-                .font(.system(size: 11.5, weight: .medium))
-                .foregroundStyle(t.secondaryInk.opacity(0.72))
-                .frame(maxWidth: .infinity, alignment: .center)
-                .padding(.top, 8)
+            // 2. Application Credits & Version
+            VStack(alignment: .leading, spacing: 8) {
+                sectionTitle(L.secAbout(lang))
+
+                VStack(alignment: .leading, spacing: 12) {
+                    infoRow(label: L.versionLabel(lang), value: "3.4.0")
+                    Divider().overlay(t.hairline)
+                    infoRow(label: L.createdByLabel(lang), value: L.authorName)
+                    Divider().overlay(t.hairline)
+                    Button {
+                        QuranHaptics.selection()
+                        withAnimation(QuranLiquidSpring.viscous) {
+                            store.hasCompletedOnboarding = false
+                        }
+                    } label: {
+                        HStack {
+                            Text(L.viewWelcome(lang))
+                                .font(.system(size: 14, weight: .medium))
+                                .foregroundStyle(t.primaryInk)
+                            Spacer()
+                            QuranRoundedIcon(glyph: .chevronRight, size: 12)
+                                .foregroundStyle(t.secondaryInk.opacity(0.7))
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+                .padding(16)
+                .quranEditorialSurface(cornerRadius: 18)
+
+                Text(L.copyrightLine)
+                    .font(.system(size: 11.5, weight: .medium))
+                    .foregroundStyle(t.secondaryInk.opacity(0.72))
+                    .frame(maxWidth: .infinity, alignment: .center)
+                    .padding(.top, 8)
+            }
         }
+    }
+
+    private func inlineSourceColophonRow(
+        label: String,
+        edition: String,
+        archive: String,
+        tokens t: QuranThemeTokens
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(label)
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(t.secondaryInk)
+                Spacer(minLength: 8)
+                Text(archive)
+                    .font(.system(size: 11).monospacedDigit())
+                    .foregroundStyle(t.secondaryInk.opacity(0.72))
+                    .lineLimit(1)
+            }
+
+            Text(edition)
+                .font(.system(size: 13.5, weight: .semibold))
+                .foregroundStyle(t.primaryInk)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12.5)
     }
 
     private func infoRow(label: String, value: String) -> some View {

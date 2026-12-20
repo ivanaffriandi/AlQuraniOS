@@ -1049,20 +1049,20 @@ enum ArabicFontChoice: String, CaseIterable, Identifiable, Codable, Sendable {
 
     func title(for language: AppLanguage) -> String {
         switch self {
-        case .amiriQuran: return "Amiri Quran"
-        case .scheherazade: return "Scheherazade New"
-        case .systemNaskh: return language == .english ? "System Naskh" : "Naskh Sistem"
+        case .amiriQuran: return "Amiri Mushaf"
+        case .scheherazade: return "Scheherazade Naskh"
+        case .systemNaskh: return "Damascus Naskh"
         }
     }
 
     func subtitle(for language: AppLanguage) -> String {
         switch (self, language) {
-        case (.amiriQuran, .english): return "Classic Uthmani calligraphy"
-        case (.amiriQuran, .indonesian): return "Kaligrafi mushaf Uthmani klasik"
-        case (.scheherazade, .english): return "Soft, open, gentle for long reading"
-        case (.scheherazade, .indonesian): return "Lembut dan lega untuk baca lama"
-        case (.systemNaskh, .english): return "Built-in iOS Arabic typeface"
-        case (.systemNaskh, .indonesian): return "Huruf Arab bawaan iOS"
+        case (.amiriQuran, .english): return "Classical Cairo & Uthmani Mushaf script"
+        case (.amiriQuran, .indonesian): return "Khat Mushaf Uthmani klasik"
+        case (.scheherazade, .english): return "Clear extended Uthmani Naskh for long reading"
+        case (.scheherazade, .indonesian): return "Naskh Uthmani jelas & nyaman untuk baca lama"
+        case (.systemNaskh, .english): return "Traditional Apple Damascus Arabic Naskh"
+        case (.systemNaskh, .indonesian): return "Khat Naskh Damascus Arab klasik iOS"
         }
     }
 
@@ -1074,7 +1074,7 @@ enum ArabicFontChoice: String, CaseIterable, Identifiable, Codable, Sendable {
         case .scheherazade:
             return max(4, (baseSpacing * 0.72).rounded())
         case .systemNaskh:
-            return max(6, baseSpacing)
+            return max(7, (baseSpacing * 0.90).rounded())
         }
     }
 
@@ -1085,7 +1085,7 @@ enum ArabicFontChoice: String, CaseIterable, Identifiable, Codable, Sendable {
         case .scheherazade:
             return .custom("ScheherazadeNew-Regular", size: size)
         case .systemNaskh:
-            return .system(size: size, weight: .regular, design: .serif)
+            return .custom("Damascus", size: size)
         }
     }
 
@@ -1098,11 +1098,8 @@ enum ArabicFontChoice: String, CaseIterable, Identifiable, Codable, Sendable {
             return UIFont(name: "ScheherazadeNew-Regular", size: size)
                 ?? UIFont.systemFont(ofSize: size, weight: .regular)
         case .systemNaskh:
-            let base = UIFont.systemFont(ofSize: size, weight: .regular)
-            if let serifDesc = base.fontDescriptor.withDesign(.serif) {
-                return UIFont(descriptor: serifDesc, size: size)
-            }
-            return base
+            return UIFont(name: "Damascus", size: size)
+                ?? UIFont.systemFont(ofSize: size, weight: .regular)
         }
     }
 }
@@ -1498,17 +1495,17 @@ enum IslamicSpecialOccasion: String, CaseIterable, Identifiable, Codable, Sendab
 
     var arabicCalligraphy: String {
         switch self {
-        case .jumuah: return "جُمُعَة مُبَارَكَة"
-        case .ramadan: return "رَمَضَان مُبَارَك"
-        case .laylatulQadr: return "لَيْلَةُ الْقَدْرِ"
-        case .nuzululQuran: return "نُزُولُ الْقُرْآنِ"
-        case .eidAlFitr: return "عِيدُ فِطْرٍ مُبَارَك"
-        case .dayOfArafah: return "يَوْمُ عَرَفَة"
-        case .eidAlAdha: return "عِيدُ أَضْحًى مُبَارَك"
-        case .islamicNewYear: return "عَامٌ هِجْرِيٌّ مُبَارَك"
-        case .dayOfAshura: return "يَوْمُ عَاشُورَاء"
-        case .mawlidNabi: return "رَبِيعُ الْأَنْوَارِ"
-        case .israMiraj: return "الْإِسْرَاءُ وَالْمِعْرَاجُ"
+        case .jumuah: return "جمعة مباركة"
+        case .ramadan: return "رمضان كريم"
+        case .laylatulQadr: return "ليلة القدر"
+        case .nuzululQuran: return "نزول القرآن"
+        case .eidAlFitr: return "عيد الفطر المبارك"
+        case .dayOfArafah: return "يوم عرفة"
+        case .eidAlAdha: return "عيد الأضحى المبارك"
+        case .islamicNewYear: return "عام هجري مبارك"
+        case .dayOfAshura: return "يوم عاشوراء"
+        case .mawlidNabi: return "المولد النبوي"
+        case .israMiraj: return "الإسراء والمعراج"
         }
     }
 
@@ -1612,9 +1609,12 @@ enum IslamicSpecialOccasion: String, CaseIterable, Identifiable, Codable, Sendab
         let isEN = (lang == .english)
         switch self {
         case .jumuah: return isEN ? "Slide to Read Al-Kahf" : "Geser Baca Al-Kahfi"
+        case .laylatulQadr: return isEN ? "Slide to Read Al-Qadr" : "Geser Baca Al-Qadr"
+        case .nuzululQuran: return isEN ? "Slide to Read Al-Baqarah 185" : "Geser Baca Al-Baqarah 185"
+        case .eidAlAdha: return isEN ? "Slide to Read Al-Kawthar" : "Geser Baca Al-Kautsar"
+        case .israMiraj: return isEN ? "Slide to Read Al-Isra'" : "Geser Baca Al-Isra'"
         case .ramadan: return isEN ? "Slide to Begin Ramadan" : "Geser Mulai Ramadhan"
-        case .laylatulQadr: return isEN ? "Slide into Night Worship" : "Geser Mulai Ibadah"
-        case .eidAlFitr, .eidAlAdha: return isEN ? "Slide to Celebrate" : "Geser Masuk Aplikasi"
+        case .eidAlFitr: return isEN ? "Slide to Celebrate" : "Geser Masuk Aplikasi"
         default: return isEN ? "Slide to Continue" : "Geser untuk Masuk"
         }
     }

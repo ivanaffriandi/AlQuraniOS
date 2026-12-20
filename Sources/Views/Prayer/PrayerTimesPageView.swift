@@ -359,10 +359,11 @@ struct PrayerTimesPageView: View {
                     }
                     .padding(.horizontal, 18)
                     .padding(.top, 60)
-                    .padding(.bottom, 28)
+                    .padding(.bottom, max(48, QuranDeviceMetrics.rawBottomInset + 28))
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .containerRelativeFrame(.horizontal)
                 }
+                .ignoresSafeArea(.container, edges: .bottom)
                 .quranStatusBarScrollBlur()
             }
 

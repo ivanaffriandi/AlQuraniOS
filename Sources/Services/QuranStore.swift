@@ -9,11 +9,14 @@ final class QuranStore: ObservableObject {
     @Published var selectedTab: QuranTab = .read
     @Published var navigationPath: [HomeRoute] = []
     @Published var isEditingJournalNote: Bool = false
+    @Published var isInsideHighlightsSubpage: Bool = false
+    @Published var isInsideSettingsSubpage: Bool = false
 
-    /// True whenever a full-screen subpage (Reader, Prayer Times Page, or Journal Note Editor) is active, so root audio pillbars never double or intrude!
+    /// True whenever a full-screen subpage (Reader, Prayer Times Page, Journal Editor, Highlights, or Settings Subpage) is active, so root audio pillbars never double or intrude!
     var isInsideFullSubscreen: Bool {
         (selectedTab == .read && !navigationPath.isEmpty)
-            || (selectedTab == .bookmarks && isEditingJournalNote)
+            || (selectedTab == .bookmarks && (isEditingJournalNote || isInsideHighlightsSubpage))
+            || (selectedTab == .settings && isInsideSettingsSubpage)
     }
 
     // Start Page & Prayer Times Preference

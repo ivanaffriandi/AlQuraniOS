@@ -2077,8 +2077,8 @@ private final class QuranProgressiveStatusBarBlurUIView: UIVisualEffectView {
         let filter = CIFilter.smoothLinearGradient()
         filter.color0 = CIColor.black
         filter.color1 = CIColor.clear
-        // CoreImage origin is bottom-left: even light blur behind device status bar, feathering smoothly right at its bottom edge.
-        filter.point0 = CGPoint(x: 0, y: maskHeight * 0.20)
+        // CoreImage origin is bottom-left: gentle blur strictly behind device status bar, feathering smoothly to zero at its bottom edge.
+        filter.point0 = CGPoint(x: 0, y: maskHeight * 0.30)
         filter.point1 = CGPoint(x: 0, y: 0)
         guard let output = filter.outputImage else { return nil }
         return CIContext(options: nil).createCGImage(output, from: CGRect(x: 0, y: 0, width: maskWidth, height: maskHeight))
@@ -2132,8 +2132,8 @@ private final class QuranProgressiveStatusBarBlurUIView: UIVisualEffectView {
 
     func setBlurRadius(_ radius: CGFloat) {
         let clamped = max(0, radius)
-        let shouldHide = clamped <= 0.05
-        guard abs(clamped - currentBlurRadius) > 0.04 || isHidden != shouldHide else { return }
+        let shouldHide = clamped <= 0.015
+        guard abs(clamped - currentBlurRadius) > 0.015 || isHidden != shouldHide else { return }
         currentBlurRadius = clamped
         applyBackdropBlur()
     }
@@ -2147,7 +2147,7 @@ private final class QuranProgressiveStatusBarBlurUIView: UIVisualEffectView {
 
     private func applyBackdropBlur() {
         hideTintSubviews()
-        if currentBlurRadius <= 0.05 {
+        if currentBlurRadius <= 0.015 {
             isHidden = true
             return
         }
@@ -2194,8 +2194,8 @@ private struct QuranProgressiveStatusBarBlurRepresentable: UIViewRepresentable {
 }
 
 private struct QuranStatusBarScrollBlurModifier: ViewModifier {
-    var extraHeight: CGFloat = 6
-    private let maxBlurRadius: CGFloat = 5.5
+    var extraHeight: CGFloat = 2
+    private let maxBlurRadius: CGFloat = 2.35
     @Environment(\.quranTheme) private var theme
     @State private var blurProgress: CGFloat = 0
 
@@ -2214,17 +2214,21 @@ private struct QuranStatusBarScrollBlurModifier: ViewModifier {
 
     func body(content: Content) -> some View {
         let topInset = QuranDeviceMetrics.topSafeInset
-        let clampedExtra = min(8.0, max(4.0, extraHeight))
-        let overlayHeight = max(28.0, topInset + clampedExtra)
+        let clampedExtra = min(4.0, max(1.0, extraHeight))
+        let overlayHeight = max(24.0, topInset + clampedExtra)
 
         applyScrollEdgeConfiguration(content)
             .onScrollGeometryChange(for: CGFloat.self) { geo in
                 let rawY = max(0, geo.contentOffset.y + geo.contentInsets.top)
-                let p = min(1.0, max(0.0, rawY / 16.0))
-                return (p * 30.0).rounded() / 30.0
+                // Gradual 56pt cubic smoothstep ramp so blur never snaps on suddenly
+                let u = min(1.0, max(0.0, rawY / 56.0))
+                let smooth = u * u * (3.0 - 2.0 * u)
+                return (smooth * 60.0).rounded() / 60.0
             } action: { _, nextProgress in
                 if abs(nextProgress - blurProgress) > 0.001 {
-                    blurProgress = nextProgress
+                    withAnimation(.interpolatingSpring(duration: 0.22, bounce: 0.0)) {
+                        blurProgress = nextProgress
+                    }
                 }
             }
             .overlay {
@@ -2237,8 +2241,8 @@ private struct QuranStatusBarScrollBlurModifier: ViewModifier {
 
                             LinearGradient(
                                 stops: [
-                                    .init(color: theme.tokens.canvas.opacity(0.11 * blurProgress), location: 0.0),
-                                    .init(color: theme.tokens.canvas.opacity(0.04 * blurProgress), location: 0.65),
+                                    .init(color: theme.tokens.canvas.opacity(0.038 * blurProgress), location: 0.0),
+                                    .init(color: theme.tokens.canvas.opacity(0.014 * blurProgress), location: 0.65),
                                     .init(color: .clear, location: 1.0)
                                 ],
                                 startPoint: .top,
@@ -2247,6 +2251,7 @@ private struct QuranStatusBarScrollBlurModifier: ViewModifier {
                             .frame(maxWidth: .infinity)
                             .frame(height: overlayHeight)
                         }
+                        .opacity(Double(min(1.0, blurProgress * 1.15)))
                     }
                     .ignoresSafeArea(edges: .top)
                     .allowsHitTesting(false)
@@ -2273,6 +2278,8 @@ struct QuranSwipeActionRow<Content: View>: View {
     @State private var settledSide: Int = 0 // -1 = trailing open, 0 = closed, +1 = leading open
     @State private var isHorizontalLock: Bool? = nil
     @State private var firedFullSwipe: Bool = false
+    @State private var suppressContentTouches: Bool = false
+    @State private var touchGuardToken: Int = 0
 
     private let buttonWidth: CGFloat = 76
     private let revealOffset: CGFloat = 84
@@ -2342,10 +2349,10 @@ struct QuranSwipeActionRow<Content: View>: View {
                 .padding(.vertical, 1)
             }
 
-            // Row Foreground Content
+            // Row Foreground Content (disables inner Button hit-testing immediately on horizontal swipe so releasing never opens the card!)
             content()
                 .offset(x: offsetX)
-                .allowsHitTesting(settledSide == 0)
+                .allowsHitTesting(settledSide == 0 && !suppressContentTouches && abs(offsetX) < 1.5)
                 .overlay {
                     if settledSide != 0 {
                         Color.clear
@@ -2357,7 +2364,7 @@ struct QuranSwipeActionRow<Content: View>: View {
                 }
         }
         .simultaneousGesture(
-            DragGesture(minimumDistance: 12, coordinateSpace: .local)
+            DragGesture(minimumDistance: 10, coordinateSpace: .local)
                 .onChanged { val in
                     // Never hijack NavigationStack left-edge interactive pop back swipe!
                     if isHorizontalLock == nil {
@@ -2367,8 +2374,10 @@ struct QuranSwipeActionRow<Content: View>: View {
                         }
                         let dx = abs(val.translation.width)
                         let dy = abs(val.translation.height)
-                        if dx > dy * 1.25 && dx > 12 {
+                        if dx > dy * 1.20 && dx > 10 {
                             isHorizontalLock = true
+                            touchGuardToken &+= 1
+                            suppressContentTouches = true
                         } else if dy > dx {
                             isHorizontalLock = false
                             return
@@ -2377,6 +2386,9 @@ struct QuranSwipeActionRow<Content: View>: View {
                         }
                     }
                     guard isHorizontalLock == true else { return }
+                    if !suppressContentTouches {
+                        suppressContentTouches = true
+                    }
 
                     let baseOffset: CGFloat = settledSide == 1 ? revealOffset : (settledSide == -1 ? -revealOffset : 0)
                     let proposed = baseOffset + val.translation.width
@@ -2411,11 +2423,17 @@ struct QuranSwipeActionRow<Content: View>: View {
                     }
                 }
                 .onEnded { _ in
-                    defer {
-                        isHorizontalLock = nil
-                        firedFullSwipe = false
+                    let wasHorizontal = (isHorizontalLock == true)
+                    isHorizontalLock = nil
+                    firedFullSwipe = false
+                    guard wasHorizontal else { return }
+
+                    let tokenAtEnd = touchGuardToken
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.24) {
+                        if touchGuardToken == tokenAtEnd {
+                            suppressContentTouches = false
+                        }
                     }
-                    guard isHorizontalLock == true else { return }
 
                     if offsetX >= fullSwipeThreshold, let leading = leadingAction {
                         let fn = leading.action

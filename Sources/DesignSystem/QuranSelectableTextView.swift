@@ -869,3 +869,4 @@ struct QuranSelectableTextView: UIViewRepresentable {
         }
     }
 }
+

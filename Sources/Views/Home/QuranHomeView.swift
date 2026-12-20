@@ -141,7 +141,7 @@ struct QuranHomeView: View {
                         }
                         .padding(.horizontal, 18)
                         .padding(.top, 62)
-                        .padding(.bottom, 18)
+                        .padding(.bottom, 92)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .containerRelativeFrame(.horizontal)
                     }
@@ -866,85 +866,51 @@ struct QuranHomeView: View {
         let last = store.lastRead
         let surah = repository.surah(last?.surahNumber ?? 1)
         let targetAyahNum = last?.ayahNumber ?? 1
-        let targetAyah = repository.ayah(surah: surah?.number ?? 1, ayah: targetAyahNum)
         let targetPage = last?.page ?? 1
         let targetJuz = last?.juz ?? 1
         let totalAyahs = max(1, surah?.ayahCount ?? 7)
-        let surahProgress = last == nil ? 0.0 : min(1.0, Double(targetAyahNum) / Double(totalAyahs))
         let isFinishedSurah = (last != nil && targetAyahNum >= totalAyahs)
         let nextSurahAfterFinished = isFinishedSurah ? repository.nextSurah(after: surah?.number ?? 1) : nil
-        let versesRemaining = max(0, totalAyahs - targetAyahNum)
-        let estMinutesLeft = max(1, Int(ceil(Double(versesRemaining) / 14.0)))
         let isPlayingThisSpot = (audio.isPlaying && audio.currentSurahNumber == (surah?.number ?? 1))
         let displayTitle = isTranslationOnly
             ? (surah?.meaning(for: lang) ?? "The Opening")
             : (surah?.name ?? "Al-Fatihah")
-        let suggestion = currentSmartSuggestion(isEN: isEN, activeSurahNum: surah?.number ?? 1)
-        let snippetPreview: String = {
-            if let a = targetAyah {
-                let raw = a.translation(for: lang).trimmingCharacters(in: .whitespacesAndNewlines)
-                if !raw.isEmpty { return raw }
-            }
-            return surah?.meaning(for: lang) ?? "The Opening"
-        }()
+        let surahMeaning = surah?.meaning(for: lang) ?? "The Opening"
 
-        let compactMetaLine: String = {
+        let verseProgressSubtitle: String = {
             if last == nil {
-                return "\(surah?.meaning(for: lang) ?? "The Opening") · \(totalAyahs) \(L.verses(lang))"
+                return "\(surahMeaning) · \(totalAyahs) \(L.verses(lang))"
             }
             if let nextS = nextSurahAfterFinished {
                 let nextTitle = isTranslationOnly ? nextS.meaning(for: lang) : nextS.name
-                return isEN ? "Completed · Next: \(nextTitle)" : "Selesai · Lanjut: \(nextTitle)"
+                return isEN ? "Completed · Next \(nextTitle)" : "Selesai · Lanjut \(nextTitle)"
             }
-            let pct = Int((surahProgress * 100.0).rounded())
-            if versesRemaining <= 10 && versesRemaining > 0 {
-                return isEN
-                    ? "\(versesRemaining) \(L.verses(lang)) left · \(pct)% · Juz \(targetJuz) · \(L.pageShort(lang)) \(targetPage)"
-                    : "Sisa \(versesRemaining) ayat · \(pct)% · Juz \(targetJuz) · \(L.pageShort(lang)) \(targetPage)"
-            }
-            return "\(targetAyahNum)/\(totalAyahs) · \(pct)% · ~\(estMinutesLeft)m · Juz \(targetJuz) · \(L.pageShort(lang)) \(targetPage)"
+            return isEN
+                ? "Verse \(targetAyahNum) of \(totalAyahs)"
+                : "Ayat \(targetAyahNum) dari \(totalAyahs)"
         }()
 
-        let cardShape = RoundedRectangle(cornerRadius: 24, style: .continuous)
+        let bottomQuietDetail: String = {
+            if isTranslationOnly {
+                return surah?.name ?? "Al-Fatihah"
+            }
+            return last == nil
+                ? (surah?.revelationLabel(for: lang) ?? "")
+                : surahMeaning
+        }()
 
-        return VStack(alignment: .leading, spacing: 12) {
-            // Row 1: Pure Text Label (No Pulse Dot!) + Relative Time | Smart Suggestion Glass Pill + Recent Glass Orb
-            HStack(alignment: .center, spacing: 6) {
+        return VStack(alignment: .leading, spacing: 11) {
+            // Row 1: Quiet Minimalist Eyebrow & Location
+            HStack(alignment: .center, spacing: 8) {
                 Text(last == nil ? L.beginReadingTitle(lang) : L.lastRead(lang))
-                    .font(.system(size: 11.5, weight: .bold))
-                    .tracking(0.15)
+                    .font(.system(size: 11.5, weight: .semibold))
                     .foregroundStyle(t.accent)
 
-                if let last {
-                    Text("· \(store.relativeTimeShort(from: last.updatedAt))")
-                        .font(.system(size: 10.5, weight: .medium).monospacedDigit())
-                        .foregroundStyle(t.secondaryInk.opacity(0.84))
-                }
+                Spacer(minLength: 6)
 
-                Spacer(minLength: 4)
-
-                if let suggestion {
-                    Button {
-                        QuranHaptics.selection()
-                        let p = repository.ayah(surah: suggestion.surahNumber, ayah: suggestion.ayahNumber)?.page
-                        store.openSurah(suggestion.surahNumber, ayah: suggestion.ayahNumber, page: p)
-                    } label: {
-                        HStack(spacing: 4.5) {
-                            Image(systemName: suggestion.icon)
-                                .font(.system(size: 9.5, weight: .semibold))
-                                .foregroundStyle(t.softGold)
-                            Text(suggestion.label)
-                                .font(.system(size: 10.5, weight: .semibold))
-                                .foregroundStyle(t.primaryInk.opacity(0.90))
-                                .lineLimit(1)
-                        }
-                        .padding(.horizontal, 9.5)
-                        .frame(height: 26)
-                        .contentShape(Capsule())
-                        .quranGlassCapsule(interactive: true)
-                    }
-                    .buttonStyle(.plain)
-                }
+                Text("Juz \(targetJuz) · \(L.pageShort(lang)) \(targetPage)")
+                    .font(.system(size: 11.5, weight: .medium).monospacedDigit())
+                    .foregroundStyle(t.secondaryInk)
 
                 if store.recentPositions.count > 1 {
                     Menu {
@@ -962,8 +928,8 @@ struct QuranHomeView: View {
                         }
                     } label: {
                         Image(systemName: "clock.arrow.circlepath")
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(t.primaryInk.opacity(0.80))
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(t.secondaryInk)
                             .frame(width: 26, height: 26)
                             .contentShape(Circle())
                             .quranGlassOrb(interactive: true)
@@ -972,7 +938,7 @@ struct QuranHomeView: View {
                 }
             }
 
-            // Row 2: Sculpted Surah Showcase (Full-Width Title + Frosted Verse Pill + 1-Line Translation | Luminous Calligraphy)
+            // Row 2: Uncluttered Surah Title, Verse Position & Arabic Calligraphy
             Button {
                 QuranHaptics.soft()
                 if let nextS = nextSurahAfterFinished {
@@ -981,42 +947,28 @@ struct QuranHomeView: View {
                     store.openLastRead()
                 }
             } label: {
-                HStack(alignment: .center, spacing: 12) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        HStack(alignment: .center, spacing: 8) {
-                            Text(displayTitle)
-                                .font(.system(size: 21, weight: .bold))
-                                .tracking(-0.45)
-                                .foregroundStyle(t.primaryInk)
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.82)
+                HStack(alignment: .center, spacing: 14) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(displayTitle)
+                            .font(.system(size: 20.5, weight: .semibold))
+                            .tracking(-0.35)
+                            .foregroundStyle(t.primaryInk)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.85)
 
-                            if last != nil {
-                                Text("\(L.verse(lang)) \(targetAyahNum)")
-                                    .font(.system(size: 10.5, weight: .bold).monospacedDigit())
-                                    .foregroundStyle(t.accent)
-                                    .padding(.horizontal, 8.5)
-                                    .frame(height: 21)
-                                    .background(t.accent.opacity(isDark ? 0.22 : 0.14), in: Capsule())
-                                    .overlay(
-                                        Capsule().strokeBorder(t.accent.opacity(isDark ? 0.34 : 0.22), lineWidth: 0.65)
-                                    )
-                                    .fixedSize()
-                            }
-                        }
-
-                        Text(snippetPreview)
-                            .font(.system(size: 12.5, weight: .regular))
-                            .foregroundStyle(t.secondaryInk.opacity(0.92))
+                        Text(verseProgressSubtitle)
+                            .font(.system(size: 13, weight: .medium).monospacedDigit())
+                            .foregroundStyle(t.secondaryInk)
                             .lineLimit(1)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
 
                     if !isTranslationOnly {
                         Text(surah?.arabicName ?? "الفاتحة")
-                            .font(store.arabicFontChoice.swiftUIFont(size: 27))
-                            .foregroundStyle(t.primaryInk.opacity(isDark ? 0.94 : 0.88))
+                            .font(store.arabicFontChoice.swiftUIFont(size: 26))
+                            .foregroundStyle(t.primaryInk.opacity(isDark ? 0.92 : 0.86))
                             .lineLimit(1)
+                            .padding(.vertical, 2)
                             .fixedSize(horizontal: true, vertical: false)
                             .environment(\.layoutDirection, .rightToLeft)
                     }
@@ -1025,13 +977,12 @@ struct QuranHomeView: View {
             }
             .buttonStyle(.plain)
 
-            // Row 3: Clean Editorial Meta Line on Left | Interactive Liquid Glass Play Orb + Continue Capsule (Zero Loading Bar!)
+            // Row 3: Calm Meaning & Minimalist Liquid Glass Actions
             HStack(alignment: .center, spacing: 10) {
-                Text(compactMetaLine)
-                    .font(.system(size: 11.5, weight: .medium).monospacedDigit())
-                    .foregroundStyle(t.secondaryInk)
+                Text(bottomQuietDetail)
+                    .font(.system(size: 12, weight: .regular))
+                    .foregroundStyle(t.secondaryInk.opacity(0.82))
                     .lineLimit(1)
-                    .minimumScaleFactor(0.82)
                     .frame(maxWidth: .infinity, alignment: .leading)
 
                 HStack(spacing: 8) {
@@ -1047,14 +998,14 @@ struct QuranHomeView: View {
                         Group {
                             if isPlayingThisSpot {
                                 AnimatedRecitationEqualizer(isPlaying: true, tint: t.accent)
-                                    .scaleEffect(0.76)
+                                    .scaleEffect(0.74)
                             } else {
-                                QuranRoundedIcon(glyph: .playTriangle, size: 12, weight: .semibold)
-                                    .foregroundStyle(t.primaryInk)
+                                QuranRoundedIcon(glyph: .playTriangle, size: 11.5, weight: .semibold)
+                                    .foregroundStyle(t.primaryInk.opacity(0.88))
                                     .offset(x: 1)
                             }
                         }
-                        .frame(width: 36, height: 36)
+                        .frame(width: 34, height: 34)
                         .contentShape(Circle())
                         .quranGlassOrb(interactive: true)
                     }
@@ -1075,77 +1026,25 @@ struct QuranHomeView: View {
                                     : (last == nil ? L.openLabel(lang) : L.continueLabel(lang))
                             )
                             .font(.system(size: 12.5, weight: .semibold))
-                            QuranRoundedIcon(glyph: .chevronRight, size: 9.5, strokeWidth: 2.15)
+                            QuranRoundedIcon(glyph: .chevronRight, size: 9, strokeWidth: 2.0)
                         }
-                        .foregroundStyle(t.primaryButtonLabel)
-                        .padding(.horizontal, 14)
-                        .frame(height: 36)
+                        .foregroundStyle(t.accent)
+                        .padding(.horizontal, 13.5)
+                        .frame(height: 34)
                         .background(
-                            LinearGradient(
-                                colors: [t.accent, t.accent.opacity(0.86)],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            ),
+                            t.accent.opacity(isDark ? 0.16 : 0.09),
                             in: Capsule(style: .continuous)
                         )
-                        .overlay(
-                            Capsule(style: .continuous)
-                                .strokeBorder(Color.white.opacity(isDark ? 0.28 : 0.34), lineWidth: 0.7)
-                        )
-                        .shadow(color: t.accent.opacity(isDark ? 0.32 : 0.22), radius: 8, x: 0, y: 3)
                         .contentShape(Capsule())
+                        .quranGlassCapsule(interactive: true)
                     }
-                    .quranLiquidPress(intensity: 0.96)
+                    .buttonStyle(.plain)
                 }
             }
         }
         .padding(.horizontal, 16)
-        .padding(.top, 13)
-        .padding(.bottom, 14)
-        .background {
-            ZStack {
-                cardShape.fill(t.elevatedSurface.opacity(isDark ? 0.56 : 0.62))
-                cardShape.fill(
-                    RadialGradient(
-                        colors: [
-                            t.accent.opacity(isDark ? 0.20 : 0.11),
-                            t.softGold.opacity(isDark ? 0.08 : 0.05),
-                            Color.clear
-                        ],
-                        center: .topLeading,
-                        startRadius: 8,
-                        endRadius: 240
-                    )
-                )
-                cardShape.fill(
-                    LinearGradient(
-                        colors: [
-                            Color.white.opacity(isDark ? 0.08 : 0.35),
-                            Color.clear
-                        ],
-                        startPoint: .top,
-                        endPoint: .center
-                    )
-                )
-            }
-        }
-        .clipShape(cardShape)
-        .quranGlassCard(cornerRadius: 24)
-        .overlay(
-            cardShape.strokeBorder(
-                LinearGradient(
-                    stops: [
-                        .init(color: Color.white.opacity(isDark ? 0.26 : 0.85), location: 0.0),
-                        .init(color: t.accent.opacity(isDark ? 0.28 : 0.18), location: 0.35),
-                        .init(color: t.hairline, location: 1.0)
-                    ],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                ),
-                lineWidth: 0.95
-            )
-        )
-        .shadow(color: t.accent.opacity(isDark ? 0.16 : 0.08), radius: 16, x: 0, y: 6)
+        .padding(.vertical, 14)
+        .quranGlassCard(cornerRadius: 22)
     }
 
     // MARK: - Native iOS Home Screen Widgets (Touch & Hold Jiggle Mode with `−` Delete & `+` Add Gallery!)
