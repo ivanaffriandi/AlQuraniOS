@@ -46,7 +46,7 @@ struct BookmarksView: View {
     @State private var notesNavPath: [JournalNavRoute] = []
     @State private var searchText: String = ""
     @State private var showSearchBar: Bool = false
-    @State private var editVerseTarget: AyahActionTarget? = nil
+    @State private var editingHighlight: QuranTextHighlight? = nil
     @State private var fullTafsirTarget: TafsirSheetTarget? = nil
     @FocusState private var isSearchFocused: Bool
 
@@ -75,11 +75,28 @@ struct BookmarksView: View {
         }
     }
 
+    private var filteredHighlights: [QuranTextHighlight] {
+        let q = trimmedSearch.lowercased()
+        let base = store.textHighlights
+        let matching = q.isEmpty ? base : base.filter { h in
+            if h.note.lowercased().contains(q) { return true }
+            if h.selectedText.lowercased().contains(q) { return true }
+            if let s = repository.surah(h.surahNumber), s.name.lowercased().contains(q) { return true }
+            if let a = repository.ayah(surah: h.surahNumber, ayah: h.ayahNumber) {
+                return a.translationEN.lowercased().contains(q) || a.translationID.lowercased().contains(q)
+            }
+            return false
+        }
+        return matching.sorted { a, b in
+            if a.isPinned != b.isPinned { return a.isPinned && !b.isPinned }
+            return a.updatedAt > b.updatedAt
+        }
+    }
+
     private var filteredBookmarks: [QuranBookmark] {
         let q = trimmedSearch.lowercased()
-        let base = store.bookmarks.filter(\.hasAnyContent)
+        let base = store.bookmarks.filter(\.isBookmarked)
         let matching = q.isEmpty ? base : base.filter { bm in
-            if bm.note.lowercased().contains(q) { return true }
             if let s = repository.surah(bm.surahNumber), s.name.lowercased().contains(q) { return true }
             if let a = repository.ayah(surah: bm.surahNumber, ayah: bm.ayahNumber) {
                 return a.translationEN.lowercased().contains(q) || a.translationID.lowercased().contains(q)
@@ -160,8 +177,8 @@ struct BookmarksView: View {
                                 notesNavPath.removeLast()
                             }
                         },
-                        onEditVerse: { target in
-                            editVerseTarget = target
+                        onEditHighlight: { h in
+                            editingHighlight = h
                         },
                         onOpenTafsir: { target in
                             fullTafsirTarget = target
@@ -235,16 +252,10 @@ struct BookmarksView: View {
                 isSearchFocused = false
             }
         }
-        .quranDrawer(item: $editVerseTarget) { item in
-            AyahActionSheet(
-                target: item,
-                onOpenFullTafsir: {
-                    fullTafsirTarget = TafsirSheetTarget(surah: item.surah, initialAyahNumber: item.ayah.number)
-                }
-            )
-            .environmentObject(store)
-            .environmentObject(audio)
-            .environmentObject(tafsir)
+        .quranDrawer(item: $editingHighlight) { item in
+            HighlightQuickEditSheet(highlight: item)
+                .environmentObject(repository)
+                .environmentObject(store)
         }
         .quranDrawer(item: $fullTafsirTarget) { item in
             TafsirReaderSheet(surah: item.surah, initialAyahNumber: item.initialAyahNumber)
@@ -386,6 +397,7 @@ struct BookmarksView: View {
 
     private func notesInlineSearchWorkspace(tokens t: QuranThemeTokens, lang: AppLanguage) -> some View {
         let notes = filteredJournalNotes
+        let highlights = filteredHighlights
         let bms = filteredBookmarks
         let isEN = (lang == .english)
 
@@ -405,8 +417,21 @@ struct BookmarksView: View {
                         }
                     }
 
-                    if !bms.isEmpty {
+                    if !highlights.isEmpty {
                         Text(L.filterAll(lang))
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(t.secondaryInk)
+                            .padding(.leading, 2)
+
+                        LazyVStack(spacing: 10) {
+                            ForEach(highlights.prefix(6)) { h in
+                                textHighlightCardItem(h, lang: lang)
+                            }
+                        }
+                    }
+
+                    if !bms.isEmpty {
+                        Text(L.bookmarkedSectionLabel(lang))
                             .font(.system(size: 12, weight: .semibold))
                             .foregroundStyle(t.secondaryInk)
                             .padding(.leading, 2)
@@ -418,7 +443,7 @@ struct BookmarksView: View {
                         }
                     }
 
-                    if notes.isEmpty && bms.isEmpty {
+                    if notes.isEmpty && highlights.isEmpty && bms.isEmpty {
                         VStack(spacing: 8) {
                             QuranRoundedIcon(glyph: .searchLens, size: 22, strokeWidth: 1.6)
                                 .foregroundStyle(t.secondaryInk.opacity(0.6))
@@ -431,7 +456,7 @@ struct BookmarksView: View {
                         .quranEditorialSurface(cornerRadius: 18)
                     }
                 } else {
-                    if notes.isEmpty && bms.isEmpty {
+                    if notes.isEmpty && highlights.isEmpty && bms.isEmpty {
                         emptySearchCard(tokens: t, lang: lang)
                     } else {
                         if !notes.isEmpty {
@@ -447,8 +472,21 @@ struct BookmarksView: View {
                             }
                         }
 
+                        if !highlights.isEmpty {
+                            Text("\(L.filterAll(lang)) (\(highlights.count))")
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(t.secondaryInk)
+                                .padding(.leading, 2)
+
+                            LazyVStack(spacing: 10) {
+                                ForEach(highlights) { h in
+                                    textHighlightCardItem(h, lang: lang)
+                                }
+                            }
+                        }
+
                         if !bms.isEmpty {
-                            Text("\(L.filterAll(lang)) (\(bms.count))")
+                            Text("\(L.bookmarkedSectionLabel(lang)) (\(bms.count))")
                                 .font(.system(size: 12, weight: .semibold))
                                 .foregroundStyle(t.secondaryInk)
                                 .padding(.leading, 2)
@@ -949,6 +987,67 @@ struct BookmarksView: View {
     }
 
     @ViewBuilder
+    private func textHighlightCardItem(_ h: QuranTextHighlight, lang: AppLanguage) -> some View {
+        let t = theme.tokens
+        if let s = repository.surah(h.surahNumber),
+           let a = repository.ayah(surah: h.surahNumber, ayah: h.ayahNumber) {
+            QuranSwipeActionRow(
+                cornerRadius: 18,
+                leadingAction: QuranSwipeActionSpec(
+                    title: h.isPinned ? L.unpinLabel(lang) : L.pinLabel(lang),
+                    systemIcon: h.isPinned ? "pin.slash.fill" : "pin.fill",
+                    tint: t.accent,
+                    action: {
+                        withAnimation(QuranLiquidSpring.viscous) {
+                            store.togglePinTextHighlight(id: h.id)
+                        }
+                    }
+                ),
+                trailingAction: QuranSwipeActionSpec(
+                    title: L.deleteLabel(lang),
+                    systemIcon: "trash.fill",
+                    tint: Color(red: 0.86, green: 0.27, blue: 0.25),
+                    action: {
+                        withAnimation(QuranLiquidSpring.viscous) {
+                            store.removeTextHighlight(id: h.id)
+                        }
+                    }
+                )
+            ) {
+                TextHighlightRowCard(
+                    surah: s,
+                    ayah: a,
+                    highlight: h,
+                    language: lang,
+                    isDark: isDarkResolved,
+                    onOpen: {
+                        QuranHaptics.light()
+                        store.openSurah(s.number, ayah: a.number, page: a.page)
+                    },
+                    onEdit: {
+                        QuranHaptics.selection()
+                        editingHighlight = h
+                    },
+                    onOpenTafsir: {
+                        QuranHaptics.selection()
+                        fullTafsirTarget = TafsirSheetTarget(surah: s, initialAyahNumber: a.number)
+                    },
+                    onTogglePin: {
+                        withAnimation(QuranLiquidSpring.viscous) {
+                            store.togglePinTextHighlight(id: h.id)
+                        }
+                    },
+                    onDelete: {
+                        withAnimation(QuranLiquidSpring.viscous) {
+                            store.removeTextHighlight(id: h.id)
+                        }
+                    }
+                )
+            }
+        }
+    }
+
+    @ViewBuilder
     private func bookmarkCardItem(_ bm: QuranBookmark, lang: AppLanguage) -> some View {
         let t = theme.tokens
         if let s = repository.surah(bm.surahNumber),
@@ -989,10 +1088,6 @@ struct BookmarksView: View {
                     onOpenTafsir: {
                         QuranHaptics.selection()
                         fullTafsirTarget = TafsirSheetTarget(surah: s, initialAyahNumber: a.number)
-                    },
-                    onEditNote: {
-                        QuranHaptics.selection()
-                        editVerseTarget = AyahActionTarget(surah: s, ayah: a, initialTab: .note)
                     },
                     onTogglePin: {
                         withAnimation(QuranLiquidSpring.viscous) {
@@ -3698,16 +3793,23 @@ private struct HighlightsSubpageView: View {
     @Environment(\.colorScheme) private var systemScheme
 
     let onBack: () -> Void
-    let onEditVerse: (AyahActionTarget) -> Void
+    let onEditHighlight: (QuranTextHighlight) -> Void
     let onOpenTafsir: (TafsirSheetTarget) -> Void
 
     private var isDarkResolved: Bool {
         (appearance.preferredColorScheme ?? systemScheme) == .dark
     }
 
+    private var sortedHighlights: [QuranTextHighlight] {
+        store.textHighlights.sorted { a, b in
+            if a.isPinned != b.isPinned { return a.isPinned && !b.isPinned }
+            return a.updatedAt > b.updatedAt
+        }
+    }
+
     private var sortedBookmarks: [QuranBookmark] {
         store.bookmarks
-            .filter(\.hasAnyContent)
+            .filter(\.isBookmarked)
             .sorted { a, b in
                 if a.isPinned != b.isPinned { return a.isPinned && !b.isPinned }
                 return a.updatedAt > b.updatedAt
@@ -3717,18 +3819,18 @@ private struct HighlightsSubpageView: View {
     var body: some View {
         let t = theme.tokens
         let lang = store.language
-        let entries = sortedBookmarks
-        let pinned = entries.filter(\.isPinned)
-        let others = entries.filter { !$0.isPinned }
-        let highlighted = others.filter(\.hasHighlight)
-        let bookmarkedOnly = others.filter { !$0.hasHighlight }
+        let allHighlights = sortedHighlights
+        let pinnedHighlights = allHighlights.filter(\.isPinned)
+        let otherHighlights = allHighlights.filter { !$0.isPinned }
+        let bookmarkedEntries = sortedBookmarks
+        let isEmptyAll = allHighlights.isEmpty && bookmarkedEntries.isEmpty
 
         ZStack(alignment: .top) {
             QuranLiquidCanvas()
 
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 14) {
-                    if entries.isEmpty {
+                    if isEmptyAll {
                         VStack(spacing: 10) {
                             Image(systemName: "highlighter")
                                 .font(.system(size: 26, weight: .regular))
@@ -3736,31 +3838,35 @@ private struct HighlightsSubpageView: View {
                             Text(L.emptyHighlights(lang))
                                 .font(.system(size: 14.5, weight: .semibold))
                                 .foregroundStyle(t.primaryInk)
-                            Text(L.emptyBookmarksHint(lang))
-                                .font(.system(size: 12.5))
-                                .foregroundStyle(t.secondaryInk)
-                                .multilineTextAlignment(.center)
-                                .padding(.horizontal, 24)
+                            Text(
+                                lang == .english
+                                    ? "Hold and drag directly on Arabic or translation text in the reader to highlight phrases and add notes."
+                                    : "Tahan dan seret langsung pada teks Arab atau terjemahan di halaman baca untuk menyorot kata dan menambahkan catatan."
+                            )
+                            .font(.system(size: 12.5))
+                            .foregroundStyle(t.secondaryInk)
+                            .multilineTextAlignment(.center)
+                            .padding(.horizontal, 24)
                         }
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 48)
                         .quranEditorialSurface(cornerRadius: 18)
                     } else {
-                        if !pinned.isEmpty {
+                        if !pinnedHighlights.isEmpty {
                             Text(L.pinnedLabel(lang))
                                 .font(.system(size: 12, weight: .semibold))
                                 .foregroundStyle(t.secondaryInk)
                                 .padding(.leading, 2)
 
                             LazyVStack(spacing: 10) {
-                                ForEach(pinned) { bm in
-                                    bookmarkRow(bm, tokens: t, lang: lang)
+                                ForEach(pinnedHighlights) { h in
+                                    highlightRow(h, tokens: t, lang: lang)
                                 }
                             }
                         }
 
-                        if !highlighted.isEmpty {
-                            if !pinned.isEmpty {
+                        if !otherHighlights.isEmpty {
+                            if !pinnedHighlights.isEmpty {
                                 Text(L.filterAll(lang))
                                     .font(.system(size: 12, weight: .semibold))
                                     .foregroundStyle(t.secondaryInk)
@@ -3769,14 +3875,14 @@ private struct HighlightsSubpageView: View {
                             }
 
                             LazyVStack(spacing: 10) {
-                                ForEach(highlighted) { bm in
-                                    bookmarkRow(bm, tokens: t, lang: lang)
+                                ForEach(otherHighlights) { h in
+                                    highlightRow(h, tokens: t, lang: lang)
                                 }
                             }
                         }
 
-                        if !bookmarkedOnly.isEmpty {
-                            if !pinned.isEmpty || !highlighted.isEmpty {
+                        if !bookmarkedEntries.isEmpty {
+                            if !allHighlights.isEmpty {
                                 Text(L.bookmarkedSectionLabel(lang))
                                     .font(.system(size: 12, weight: .semibold))
                                     .foregroundStyle(t.secondaryInk)
@@ -3785,7 +3891,7 @@ private struct HighlightsSubpageView: View {
                             }
 
                             LazyVStack(spacing: 10) {
-                                ForEach(bookmarkedOnly) { bm in
+                                ForEach(bookmarkedEntries) { bm in
                                     bookmarkRow(bm, tokens: t, lang: lang)
                                 }
                             }
@@ -3836,6 +3942,66 @@ private struct HighlightsSubpageView: View {
     }
 
     @ViewBuilder
+    private func highlightRow(_ h: QuranTextHighlight, tokens t: QuranThemeTokens, lang: AppLanguage) -> some View {
+        if let s = repository.surah(h.surahNumber),
+           let a = repository.ayah(surah: h.surahNumber, ayah: h.ayahNumber) {
+            QuranSwipeActionRow(
+                cornerRadius: 18,
+                leadingAction: QuranSwipeActionSpec(
+                    title: h.isPinned ? L.unpinLabel(lang) : L.pinLabel(lang),
+                    systemIcon: h.isPinned ? "pin.slash.fill" : "pin.fill",
+                    tint: t.accent,
+                    action: {
+                        withAnimation(QuranLiquidSpring.viscous) {
+                            store.togglePinTextHighlight(id: h.id)
+                        }
+                    }
+                ),
+                trailingAction: QuranSwipeActionSpec(
+                    title: L.deleteLabel(lang),
+                    systemIcon: "trash.fill",
+                    tint: Color(red: 0.86, green: 0.27, blue: 0.25),
+                    action: {
+                        withAnimation(QuranLiquidSpring.viscous) {
+                            store.removeTextHighlight(id: h.id)
+                        }
+                    }
+                )
+            ) {
+                TextHighlightRowCard(
+                    surah: s,
+                    ayah: a,
+                    highlight: h,
+                    language: lang,
+                    isDark: isDarkResolved,
+                    onOpen: {
+                        QuranHaptics.light()
+                        store.openSurah(s.number, ayah: a.number, page: a.page)
+                    },
+                    onEdit: {
+                        QuranHaptics.selection()
+                        onEditHighlight(h)
+                    },
+                    onOpenTafsir: {
+                        QuranHaptics.selection()
+                        onOpenTafsir(TafsirSheetTarget(surah: s, initialAyahNumber: a.number))
+                    },
+                    onTogglePin: {
+                        withAnimation(QuranLiquidSpring.viscous) {
+                            store.togglePinTextHighlight(id: h.id)
+                        }
+                    },
+                    onDelete: {
+                        withAnimation(QuranLiquidSpring.viscous) {
+                            store.removeTextHighlight(id: h.id)
+                        }
+                    }
+                )
+            }
+        }
+    }
+
+    @ViewBuilder
     private func bookmarkRow(_ bm: QuranBookmark, tokens t: QuranThemeTokens, lang: AppLanguage) -> some View {
         if let s = repository.surah(bm.surahNumber),
            let a = repository.ayah(surah: bm.surahNumber, ayah: bm.ayahNumber) {
@@ -3876,10 +4042,6 @@ private struct HighlightsSubpageView: View {
                         QuranHaptics.selection()
                         onOpenTafsir(TafsirSheetTarget(surah: s, initialAyahNumber: a.number))
                     },
-                    onEditNote: {
-                        QuranHaptics.selection()
-                        onEditVerse(AyahActionTarget(surah: s, ayah: a, initialTab: .note))
-                    },
                     onTogglePin: {
                         withAnimation(QuranLiquidSpring.viscous) {
                             store.togglePinBookmark(id: bm.id)
@@ -3896,6 +4058,303 @@ private struct HighlightsSubpageView: View {
     }
 }
 
+private struct TextHighlightRowCard: View {
+    @EnvironmentObject private var store: QuranStore
+    @Environment(\.quranTheme) private var theme
+
+    let surah: Surah
+    let ayah: Ayah
+    let highlight: QuranTextHighlight
+    let language: AppLanguage
+    let isDark: Bool
+    let onOpen: () -> Void
+    let onEdit: () -> Void
+    let onOpenTafsir: () -> Void
+    let onTogglePin: () -> Void
+    let onDelete: () -> Void
+
+    private var passageText: String {
+        let trimmed = highlight.selectedText.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmed.isEmpty { return trimmed }
+        return highlight.layer.isArabic ? ayah.arabic : ayah.translation(for: language)
+    }
+
+    var body: some View {
+        let t = theme.tokens
+        let swatch = highlight.color.swatchColor
+        let wash = highlight.color.washColor(isDark: isDark)
+
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                HStack(spacing: 7) {
+                    if highlight.isPinned {
+                        Image(systemName: "pin.fill")
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(t.accent)
+                            .rotationEffect(.degrees(38))
+                    }
+                    Circle()
+                        .fill(swatch)
+                        .frame(width: 9, height: 9)
+
+                    Text("\(surah.name) · \(highlight.referenceBadge)")
+                        .font(.system(size: 12.5, weight: .semibold).monospacedDigit())
+                        .foregroundStyle(t.primaryInk)
+
+                    Text(highlight.layer.badgeTitle(for: language))
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(swatch)
+                        .padding(.horizontal, 7.5)
+                        .frame(height: 19)
+                        .background(swatch.opacity(0.14), in: Capsule())
+
+                    Spacer()
+                }
+                .contentShape(Rectangle())
+                .onTapGesture(perform: onOpen)
+
+                Button(action: onEdit) {
+                    QuranRoundedIcon(glyph: .notePen, size: 13, weight: .medium)
+                        .foregroundStyle(t.secondaryInk)
+                        .frame(width: 30, height: 30)
+                        .background(t.insetSurface, in: Circle())
+                }
+                .quranLiquidPress(intensity: 1.05)
+            }
+
+            VStack(alignment: .leading, spacing: 9) {
+                if highlight.layer.isArabic {
+                    QuranArabicText(
+                        text: passageText,
+                        font: store.arabicFontChoice.swiftUIFont(size: 22),
+                        color: t.primaryInk,
+                        lineSpacing: store.arabicFontChoice.lineSpacingAdjustment(for: 9),
+                        lineLimit: 3
+                    )
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    .background(wash.opacity(0.72), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                } else {
+                    Text(passageText)
+                        .font(.system(size: 13.5))
+                        .foregroundStyle(t.primaryInk.opacity(0.92))
+                        .lineSpacing(3.6)
+                        .lineLimit(4)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 7)
+                        .background(wash.opacity(0.72), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                }
+
+                if highlight.hasNote {
+                    HStack(alignment: .top, spacing: 7) {
+                        RoundedRectangle(cornerRadius: 2)
+                            .fill(swatch)
+                            .frame(width: 2.5)
+                        Text(highlight.note)
+                            .font(.system(size: 12.5))
+                            .foregroundStyle(t.primaryInk.opacity(0.90))
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .padding(.vertical, 7)
+                    .padding(.horizontal, 10)
+                    .background(swatch.opacity(0.10), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                }
+            }
+            .contentShape(Rectangle())
+            .onTapGesture(perform: onOpen)
+        }
+        .padding(14)
+        .quranEditorialSurface(cornerRadius: 18)
+        .overlay(alignment: .leading) {
+            RoundedRectangle(cornerRadius: 2)
+                .fill(swatch)
+                .frame(width: 3)
+                .padding(.vertical, 14)
+                .padding(.leading, 1)
+        }
+        .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .contextMenu {
+            Button(action: onTogglePin) {
+                Label(highlight.isPinned ? L.unpinLabel(language) : L.pinLabel(language), systemImage: highlight.isPinned ? "pin.slash" : "pin")
+            }
+            Button(action: onEdit) {
+                Label(language == .english ? "Edit Note" : "Edit Catatan", systemImage: "pencil.line")
+            }
+            Button(action: onOpen) {
+                Label(L.openVerse(language), systemImage: "book")
+            }
+            Button(action: onOpenTafsir) {
+                Label(L.tafsirTitle(language), systemImage: "text.book.closed")
+            }
+            Button(role: .destructive, action: onDelete) {
+                Label(L.deleteLabel(language), systemImage: "trash")
+            }
+        }
+    }
+}
+
+private struct HighlightQuickEditSheet: View {
+    @EnvironmentObject private var repository: QuranRepository
+    @EnvironmentObject private var store: QuranStore
+    @Environment(\.quranTheme) private var theme
+    @Environment(\.quranAppearance) private var appearance
+    @Environment(\.colorScheme) private var systemScheme
+    @Environment(\.quranDismiss) private var dismiss
+
+    let highlight: QuranTextHighlight
+    @State private var selectedColor: VerseHighlightColor = .amber
+    @State private var noteDraft: String = ""
+    @State private var didSeed: Bool = false
+    @FocusState private var isFocused: Bool
+
+    private var isDarkResolved: Bool {
+        (appearance.preferredColorScheme ?? systemScheme) == .dark
+    }
+
+    private var passageText: String {
+        let trimmed = highlight.selectedText.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmed.isEmpty { return trimmed }
+        if let a = repository.ayah(surah: highlight.surahNumber, ayah: highlight.ayahNumber) {
+            return highlight.layer.isArabic ? a.arabic : a.translation(for: store.language)
+        }
+        return ""
+    }
+
+    var body: some View {
+        let t = theme.tokens
+        let lang = store.language
+        let surahName = repository.surah(highlight.surahNumber)?.name ?? "Surah \(highlight.surahNumber)"
+        let paletteColors: [VerseHighlightColor] = [.amber, .sage, .sky, .rose, .lavender]
+
+        QuranAutosizingSheet(prefersFullWhenRich: false) {
+            QuranSheetHeader(
+                title: "\(surahName) · \(highlight.referenceBadge)",
+                onClose: { dismiss() }
+            )
+        } content: {
+            VStack(alignment: .leading, spacing: 12) {
+                // Highlighted Passage Preview
+                Group {
+                    if highlight.layer.isArabic {
+                        QuranArabicText(
+                            text: passageText,
+                            font: store.arabicFontChoice.swiftUIFont(size: 22),
+                            color: t.primaryInk,
+                            lineSpacing: store.arabicFontChoice.lineSpacingAdjustment(for: 8),
+                            lineLimit: 4
+                        )
+                    } else {
+                        Text(passageText)
+                            .font(.system(size: 13.5))
+                            .foregroundStyle(t.primaryInk.opacity(0.92))
+                            .lineSpacing(3.8)
+                            .lineLimit(5)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                }
+                .padding(12)
+                .background(selectedColor.washColor(isDark: isDarkResolved), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .animation(QuranLiquidSpring.morph, value: selectedColor)
+
+                // Color Swatches + Delete
+                HStack(spacing: 8) {
+                    Text(highlight.layer.badgeTitle(for: lang))
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .foregroundStyle(selectedColor.swatchColor)
+                        .padding(.horizontal, 10)
+                        .frame(height: 26)
+                        .background(selectedColor.swatchColor.opacity(0.14), in: Capsule())
+
+                    Spacer(minLength: 4)
+
+                    ForEach(paletteColors) { color in
+                        let selected = (selectedColor == color)
+                        Button {
+                            QuranHaptics.selection()
+                            withAnimation(QuranLiquidSpring.morph) { selectedColor = color }
+                        } label: {
+                            ZStack {
+                                Circle()
+                                    .fill(color.swatchColor)
+                                    .frame(width: 24, height: 24)
+                                if selected {
+                                    Circle()
+                                        .strokeBorder(t.primaryInk.opacity(0.85), lineWidth: 1.8)
+                                        .frame(width: 30, height: 30)
+                                }
+                            }
+                            .frame(width: 30, height: 30)
+                        }
+                        .buttonStyle(.plain)
+                    }
+
+                    Button {
+                        store.removeTextHighlight(id: highlight.id)
+                        dismiss()
+                    } label: {
+                        Image(systemName: "trash")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(Color(red: 0.86, green: 0.27, blue: 0.25))
+                            .frame(width: 32, height: 32)
+                            .background(t.insetSurface, in: Circle())
+                    }
+                    .buttonStyle(.plain)
+                }
+
+                // Matched 42pt Liquid Glass Note Pillbar + 42×42 Checkmark Orb
+                HStack(spacing: 8) {
+                    HStack(spacing: 8) {
+                        Image(systemName: "pencil.line")
+                            .font(.system(size: 13.5, weight: .semibold))
+                            .foregroundStyle(selectedColor.swatchColor)
+
+                        TextField(
+                            lang == .english ? "Add a note to highlight" : "Tambah catatan sorotan",
+                            text: $noteDraft
+                        )
+                        .font(.system(size: 14))
+                        .foregroundStyle(t.primaryInk)
+                        .focused($isFocused)
+                        .submitLabel(.done)
+                        .onSubmit(saveAndClose)
+                    }
+                    .padding(.horizontal, 14)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 42)
+                    .quranGlassCapsule(interactive: true)
+
+                    Button(action: saveAndClose) {
+                        Image(systemName: "checkmark")
+                            .font(.system(size: 15, weight: .bold))
+                            .foregroundStyle(t.accent)
+                            .frame(width: 42, height: 42)
+                            .contentShape(Circle())
+                            .quranGlassOrb(interactive: true)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, 18)
+            .padding(.top, 2)
+            .padding(.bottom, 14)
+        }
+        .onAppear {
+            guard !didSeed else { return }
+            didSeed = true
+            selectedColor = highlight.color == .none ? .amber : highlight.color
+            noteDraft = highlight.note
+        }
+    }
+
+    private func saveAndClose() {
+        isFocused = false
+        quranDismissKeyboard()
+        store.updateTextHighlight(id: highlight.id, color: selectedColor, note: noteDraft)
+        dismiss()
+    }
+}
+
 private struct BookmarkRowCard: View {
     @EnvironmentObject private var store: QuranStore
     @Environment(\.quranTheme) private var theme
@@ -3907,95 +4366,48 @@ private struct BookmarkRowCard: View {
     let isDark: Bool
     let onOpen: () -> Void
     let onOpenTafsir: () -> Void
-    let onEditNote: () -> Void
     let onTogglePin: () -> Void
     let onDelete: () -> Void
 
     var body: some View {
         let t = theme.tokens
         VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) {
-                HStack(spacing: 7) {
-                    if bookmark.isPinned {
-                        Image(systemName: "pin.fill")
-                            .font(.system(size: 10, weight: .semibold))
-                            .foregroundStyle(t.accent)
-                            .rotationEffect(.degrees(38))
-                    }
-                    if bookmark.hasHighlight {
-                        Circle()
-                            .fill(bookmark.highlight.swatchColor)
-                            .frame(width: 9, height: 9)
-                    } else {
-                        QuranRoundedIcon(glyph: .bookmarkFilled, size: 12)
-                            .foregroundStyle(t.accent)
-                    }
-                    Text("\(surah.name) · \(surah.number):\(ayah.number)")
-                        .font(.system(size: 12.5, weight: .semibold).monospacedDigit())
-                        .foregroundStyle(t.primaryInk)
-                    Text("· \(L.pageShort(language)) \(ayah.page)")
-                        .font(.system(size: 11.5).monospacedDigit())
-                        .foregroundStyle(t.secondaryInk)
-                    Spacer()
+            HStack(spacing: 7) {
+                if bookmark.isPinned {
+                    Image(systemName: "pin.fill")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(t.accent)
+                        .rotationEffect(.degrees(38))
                 }
-                .contentShape(Rectangle())
-                .onTapGesture(perform: onOpen)
-
-                Button(action: onEditNote) {
-                    QuranRoundedIcon(glyph: .notePen, size: 13, weight: .medium)
-                        .foregroundStyle(t.secondaryInk)
-                        .frame(width: 30, height: 30)
-                        .background(t.insetSurface, in: Circle())
-                }
-                .quranLiquidPress(intensity: 1.05)
-            }
-
-            VStack(alignment: .leading, spacing: 10) {
-                QuranArabicText(
-                    text: ayah.arabic,
-                    font: store.arabicFontChoice.swiftUIFont(size: 22),
-                    color: t.primaryInk,
-                    lineSpacing: store.arabicFontChoice.lineSpacingAdjustment(for: 10),
-                    lineLimit: 2
-                )
-
-                Text(ayah.translation(for: language))
-                    .font(.system(size: 12.5))
+                QuranRoundedIcon(glyph: .bookmarkFilled, size: 12)
+                    .foregroundStyle(t.accent)
+                Text("\(surah.name) · \(surah.number):\(ayah.number)")
+                    .font(.system(size: 12.5, weight: .semibold).monospacedDigit())
+                    .foregroundStyle(t.primaryInk)
+                Text("· \(L.pageShort(language)) \(ayah.page)")
+                    .font(.system(size: 11.5).monospacedDigit())
                     .foregroundStyle(t.secondaryInk)
-                    .lineLimit(2)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-
-                if bookmark.hasNote {
-                    HStack(alignment: .top, spacing: 7) {
-                        Rectangle()
-                            .fill(bookmark.hasHighlight ? bookmark.highlight.swatchColor : t.softGold)
-                            .frame(width: 2.5)
-                            .clipShape(Capsule())
-                        Text(bookmark.note)
-                            .font(.system(size: 12.5))
-                            .foregroundStyle(t.primaryInk.opacity(0.90))
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                    .padding(.vertical, 7)
-                    .padding(.horizontal, 10)
-                    .background((bookmark.hasHighlight ? bookmark.highlight.swatchColor : t.softGold).opacity(0.10), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                }
+                Spacer()
             }
-            .contentShape(Rectangle())
-            .onTapGesture(perform: onOpen)
+
+            QuranArabicText(
+                text: ayah.arabic,
+                font: store.arabicFontChoice.swiftUIFont(size: 22),
+                color: t.primaryInk,
+                lineSpacing: store.arabicFontChoice.lineSpacingAdjustment(for: 10),
+                lineLimit: 2
+            )
+
+            Text(ayah.translation(for: language))
+                .font(.system(size: 12.5))
+                .foregroundStyle(t.secondaryInk)
+                .lineLimit(2)
+                .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(15)
-        .background(bookmark.hasHighlight ? bookmark.highlight.washColor(isDark: isDark).opacity(0.55) : Color.clear)
         .quranEditorialSurface(cornerRadius: 18)
-        .overlay(alignment: .leading) {
-            if bookmark.hasHighlight {
-                RoundedRectangle(cornerRadius: 2)
-                    .fill(bookmark.highlight.swatchColor)
-                    .frame(width: 3)
-                    .padding(.vertical, 14)
-                    .padding(.leading, 1)
-            }
-        }
+        .contentShape(Rectangle())
+        .onTapGesture(perform: onOpen)
         .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 18, style: .continuous))
         .contextMenu {
             Button(action: onTogglePin) {
@@ -4006,9 +4418,6 @@ private struct BookmarkRowCard: View {
             }
             Button(action: onOpenTafsir) {
                 Label(L.tafsirTitle(language), systemImage: "text.book.closed")
-            }
-            Button(action: onEditNote) {
-                Label(L.tabNote(language), systemImage: "pencil.line")
             }
             Button(role: .destructive, action: onDelete) {
                 Label(L.deleteLabel(language), systemImage: "trash")

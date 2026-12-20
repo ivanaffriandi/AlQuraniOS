@@ -775,6 +775,89 @@ struct QuranBookmark: Codable, Identifiable, Equatable, Sendable {
     }
 }
 
+// MARK: - Freeform Character/Phrase Highlight Model (Arabic or Translation + Note)
+
+enum HighlightTextLayer: String, Codable, Equatable, Hashable, Sendable {
+    case arabic
+    case translationEN
+    case translationID
+
+    var isArabic: Bool { self == .arabic }
+
+    static func translation(for language: AppLanguage) -> HighlightTextLayer {
+        language == .english ? .translationEN : .translationID
+    }
+
+    func badgeTitle(for uiLanguage: AppLanguage) -> String {
+        switch self {
+        case .arabic:
+            return uiLanguage == .english ? "Arabic" : "Arab"
+        case .translationEN:
+            return uiLanguage == .english ? "Translation" : "Terjemahan EN"
+        case .translationID:
+            return uiLanguage == .english ? "Indonesian" : "Terjemahan"
+        }
+    }
+}
+
+struct QuranTextHighlight: Codable, Identifiable, Equatable, Sendable {
+    var id: UUID
+    var surahNumber: Int
+    var ayahNumber: Int
+    var endAyahNumber: Int
+    var layer: HighlightTextLayer
+    var startUTF16Offset: Int
+    var endUTF16Offset: Int
+    var selectedText: String
+    var color: VerseHighlightColor
+    var note: String
+    var isPinned: Bool
+    var createdAt: Date
+    var updatedAt: Date
+
+    init(
+        id: UUID = UUID(),
+        surahNumber: Int,
+        ayahNumber: Int,
+        endAyahNumber: Int? = nil,
+        layer: HighlightTextLayer,
+        startUTF16Offset: Int,
+        endUTF16Offset: Int,
+        selectedText: String,
+        color: VerseHighlightColor = .amber,
+        note: String = "",
+        isPinned: Bool = false,
+        createdAt: Date = Date(),
+        updatedAt: Date = Date()
+    ) {
+        self.id = id
+        self.surahNumber = surahNumber
+        self.ayahNumber = ayahNumber
+        self.endAyahNumber = max(ayahNumber, endAyahNumber ?? ayahNumber)
+        self.layer = layer
+        self.startUTF16Offset = max(0, startUTF16Offset)
+        self.endUTF16Offset = max(self.startUTF16Offset, endUTF16Offset)
+        self.selectedText = selectedText
+        self.color = color
+        self.note = note
+        self.isPinned = isPinned
+        self.createdAt = createdAt
+        self.updatedAt = updatedAt
+    }
+
+    var hasNote: Bool {
+        !note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    var isRange: Bool {
+        endAyahNumber > ayahNumber
+    }
+
+    var referenceBadge: String {
+        isRange ? "\(surahNumber):\(ayahNumber)–\(endAyahNumber)" : "\(surahNumber):\(ayahNumber)"
+    }
+}
+
 struct ReaderRoute: Identifiable, Hashable, Sendable {
     let id: String
     let surahNumber: Int
@@ -812,7 +895,6 @@ struct AyahActionTarget: Identifiable, Equatable, Sendable {
     enum InitialTab: String, Equatable, Sendable {
         case actions
         case tafsir
-        case note
     }
     let surah: Surah
     let ayah: Ayah
@@ -1004,6 +1086,23 @@ enum ArabicFontChoice: String, CaseIterable, Identifiable, Codable, Sendable {
             return .custom("ScheherazadeNew-Regular", size: size)
         case .systemNaskh:
             return .system(size: size, weight: .regular, design: .serif)
+        }
+    }
+
+    func uiFont(size: CGFloat) -> UIFont {
+        switch self {
+        case .amiriQuran:
+            return UIFont(name: "AmiriQuran-Regular", size: size)
+                ?? UIFont.systemFont(ofSize: size, weight: .regular)
+        case .scheherazade:
+            return UIFont(name: "ScheherazadeNew-Regular", size: size)
+                ?? UIFont.systemFont(ofSize: size, weight: .regular)
+        case .systemNaskh:
+            let base = UIFont.systemFont(ofSize: size, weight: .regular)
+            if let serifDesc = base.fontDescriptor.withDesign(.serif) {
+                return UIFont(descriptor: serifDesc, size: size)
+            }
+            return base
         }
     }
 }

@@ -139,6 +139,9 @@ final class QuranStore: ObservableObject {
     @Published var bookmarks: [QuranBookmark] {
         didSet { persistCodable(bookmarks, key: Keys.bookmarks) }
     }
+    @Published var textHighlights: [QuranTextHighlight] {
+        didSet { persistCodable(textHighlights, key: Keys.textHighlights) }
+    }
     @Published var readPagesAllTime: Set<Int> {
         didSet { persistCodable(Array(readPagesAllTime).sorted(), key: Keys.readPagesAll) }
     }
@@ -303,6 +306,8 @@ final class QuranStore: ObservableObject {
         static let lastRead = "alquran.lastRead"
         static let recentPositions = "alquran.recentPositions"
         static let bookmarks = "alquran.bookmarks"
+        static let textHighlights = "alquran.textHighlights"
+        static let didMigrateTextHighlights = "alquran.didMigrateBookmarksToTextHighlights_v33"
         static let readPagesAll = "alquran.readPagesAll"
         static let readPagesToday = "alquran.readPagesToday"
         static let readPagesTodayDate = "alquran.readPagesTodayDate"
@@ -384,6 +389,49 @@ final class QuranStore: ObservableObject {
         self.lastRead = Self.loadCodable(QuranReadingPosition.self, key: Keys.lastRead)
         self.recentPositions = Self.loadCodable([QuranReadingPosition].self, key: Keys.recentPositions) ?? []
         self.bookmarks = Self.loadCodable([QuranBookmark].self, key: Keys.bookmarks) ?? []
+        var loadedHighlights = Self.loadCodable([QuranTextHighlight].self, key: Keys.textHighlights) ?? []
+        if !ud.bool(forKey: Keys.didMigrateTextHighlights) {
+            var remainingBookmarks: [QuranBookmark] = []
+            for var bm in self.bookmarks {
+                if bm.highlight != .none || bm.hasNote {
+                    let alreadyExists = loadedHighlights.contains {
+                        $0.surahNumber == bm.surahNumber &&
+                        $0.ayahNumber == bm.ayahNumber &&
+                        $0.endAyahNumber == bm.ayahNumber &&
+                        $0.layer == .arabic
+                    }
+                    if !alreadyExists {
+                        loadedHighlights.append(
+                            QuranTextHighlight(
+                                surahNumber: bm.surahNumber,
+                                ayahNumber: bm.ayahNumber,
+                                endAyahNumber: bm.ayahNumber,
+                                layer: .arabic,
+                                startUTF16Offset: 0,
+                                endUTF16Offset: 999_999,
+                                selectedText: "",
+                                color: bm.highlight == .none ? .amber : bm.highlight,
+                                note: bm.note,
+                                isPinned: bm.isPinned,
+                                createdAt: bm.createdAt,
+                                updatedAt: bm.updatedAt
+                            )
+                        )
+                    }
+                    bm.highlight = .none
+                    bm.note = ""
+                }
+                if bm.isBookmarked {
+                    remainingBookmarks.append(bm)
+                }
+            }
+            self.bookmarks = remainingBookmarks
+            ud.set(true, forKey: Keys.didMigrateTextHighlights)
+            if let data = try? JSONEncoder().encode(loadedHighlights) {
+                ud.set(data, forKey: Keys.textHighlights)
+            }
+        }
+        self.textHighlights = loadedHighlights
         let allPages = Self.loadCodable([Int].self, key: Keys.readPagesAll) ?? []
         self.readPagesAllTime = Set(allPages)
 
@@ -1342,6 +1390,84 @@ final class QuranStore: ObservableObject {
         guard let idx = bookmarks.firstIndex(where: { $0.id == id }) else { return }
         bookmarks[idx].isPinned.toggle()
         bookmarks[idx].updatedAt = Date()
+        QuranHaptics.selection()
+    }
+
+    // MARK: - Freeform Character/Phrase Text Highlights & Notes
+
+    func highlights(surah: Int, ayah: Int, layer: HighlightTextLayer) -> [QuranTextHighlight] {
+        textHighlights.filter {
+            $0.surahNumber == surah &&
+            $0.layer == layer &&
+            $0.ayahNumber <= ayah &&
+            ayah <= $0.endAyahNumber
+        }
+    }
+
+    func highlightsInSurah(_ surah: Int, layer: HighlightTextLayer) -> [QuranTextHighlight] {
+        textHighlights.filter { $0.surahNumber == surah && $0.layer == layer }
+    }
+
+    func allHighlightsForAyah(surah: Int, ayah: Int) -> [QuranTextHighlight] {
+        textHighlights
+            .filter { $0.surahNumber == surah && $0.ayahNumber <= ayah && ayah <= $0.endAyahNumber }
+            .sorted { $0.updatedAt > $1.updatedAt }
+    }
+
+    @discardableResult
+    func upsertTextHighlight(_ draft: QuranTextHighlight, showFeedback: Bool = true) -> QuranTextHighlight {
+        let now = Date()
+        var clean = draft
+        clean.note = draft.note.trimmingCharacters(in: .whitespacesAndNewlines)
+        clean.updatedAt = now
+
+        if let idx = textHighlights.firstIndex(where: { $0.id == clean.id }) {
+            clean.createdAt = textHighlights[idx].createdAt
+            clean.isPinned = textHighlights[idx].isPinned
+            textHighlights[idx] = clean
+        } else if let dupIdx = textHighlights.firstIndex(where: {
+            $0.surahNumber == clean.surahNumber &&
+            $0.ayahNumber == clean.ayahNumber &&
+            $0.endAyahNumber == clean.endAyahNumber &&
+            $0.layer == clean.layer &&
+            $0.startUTF16Offset == clean.startUTF16Offset &&
+            $0.endUTF16Offset == clean.endUTF16Offset
+        }) {
+            clean.id = textHighlights[dupIdx].id
+            clean.createdAt = textHighlights[dupIdx].createdAt
+            clean.isPinned = textHighlights[dupIdx].isPinned
+            textHighlights[dupIdx] = clean
+        } else {
+            clean.createdAt = now
+            textHighlights.insert(clean, at: 0)
+        }
+
+        QuranHaptics.success()
+        if showFeedback {
+            showSavedFeedback(language == .english ? "Saved to Highlights" : "Tersimpan di Sorotan")
+        }
+        return clean
+    }
+
+    func updateTextHighlight(id: UUID, color: VerseHighlightColor, note: String) {
+        guard let idx = textHighlights.firstIndex(where: { $0.id == id }) else { return }
+        textHighlights[idx].color = color
+        textHighlights[idx].note = note.trimmingCharacters(in: .whitespacesAndNewlines)
+        textHighlights[idx].updatedAt = Date()
+        QuranHaptics.success()
+        showSavedFeedback(language == .english ? "Highlight updated" : "Sorotan diperbarui")
+    }
+
+    func removeTextHighlight(id: UUID) {
+        textHighlights.removeAll { $0.id == id }
+        QuranHaptics.light()
+        showToast(language == .english ? "Highlight removed" : "Sorotan dihapus")
+    }
+
+    func togglePinTextHighlight(id: UUID) {
+        guard let idx = textHighlights.firstIndex(where: { $0.id == id }) else { return }
+        textHighlights[idx].isPinned.toggle()
+        textHighlights[idx].updatedAt = Date()
         QuranHaptics.selection()
     }
 

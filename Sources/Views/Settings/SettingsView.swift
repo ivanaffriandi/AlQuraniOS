@@ -110,7 +110,7 @@ struct SettingsView: View {
                                 icon: "info.circle.fill",
                                 badgeColor: t.secondaryInk,
                                 title: isEN ? "About & Sources" : "Tentang & Sumber",
-                                value: "v3.2.0"
+                                value: "v3.3.0"
                             ) {
                                 settingsPath.append(.about)
                             }
@@ -1119,7 +1119,7 @@ struct SettingsView: View {
                 .buttonStyle(.plain)
 
                 Divider().overlay(t.hairline)
-                infoRow(label: L.versionLabel(lang), value: "3.2.0")
+                infoRow(label: L.versionLabel(lang), value: "3.3.0")
                 Divider().overlay(t.hairline)
                 infoRow(label: L.createdByLabel(lang), value: L.authorName)
                 Divider().overlay(t.hairline)

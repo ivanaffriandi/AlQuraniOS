@@ -840,7 +840,7 @@ struct ReadingSettingsSheet: View {
     }
 }
 
-// MARK: - 4. Ayah Drawer (2 Tabs: Actions · Note Studio)
+// MARK: - 4. Compact Ayah Drawer (2 Tabs: Actions · Tafsir — Highlights Live Directly on Text!)
 
 struct AyahActionSheet: View {
     @EnvironmentObject private var store: QuranStore
@@ -858,11 +858,8 @@ struct AyahActionSheet: View {
     @State private var activeTab: AyahActionTarget.InitialTab = .actions
     @State private var activeEdition: TafsirEdition = .ibnKathir
     @State private var loadedTafsir: TafsirPayload? = nil
-    @State private var noteDraft: String = ""
-    @State private var selectedHighlight: VerseHighlightColor = .none
     @State private var storyImage: UIImage? = nil
     @State private var didSeedState: Bool = false
-    @FocusState private var isNoteFocused: Bool
 
     private var isDarkResolved: Bool {
         (appearance.preferredColorScheme ?? systemScheme) == .dark
@@ -890,12 +887,11 @@ struct AyahActionSheet: View {
                 onClose: { dismiss() }
             )
         } content: {
-            VStack(alignment: .leading, spacing: 14) {
-                // Clean Native 3-Tab Switcher
+            VStack(alignment: .leading, spacing: 10) {
+                // Clean Native 2-Tab Switcher (Actions · Tafsir)
                 QuranSegmentedPillTrack {
                     sheetTabButton(.actions, title: L.tabActions(lang), icon: "circle.grid.2x2")
                     sheetTabButton(.tafsir, title: L.tabTafsir(lang), icon: "book.pages")
-                    sheetTabButton(.note, title: L.tabNote(lang), icon: "pencil.line")
                 }
 
                 // Compact Verse Reference Preview
@@ -908,15 +904,13 @@ struct AyahActionSheet: View {
                         actionsTabContent(tokens: t, lang: lang)
                     case .tafsir:
                         tafsirTabContent(tokens: t, lang: lang)
-                    case .note:
-                        noteStudioTabContent(tokens: t, lang: lang)
                     }
                 }
                 .transition(.opacity)
             }
-            .padding(.horizontal, 20)
+            .padding(.horizontal, 18)
             .padding(.top, 2)
-            .padding(.bottom, 14)
+            .padding(.bottom, 10)
         }
         .onAppear {
             guard !didSeedState else { return }
@@ -929,10 +923,6 @@ struct AyahActionSheet: View {
                 surah: target.surah.number,
                 ayah: target.ayah.number
             )
-            if let existing = store.entry(surah: target.surah.number, ayah: target.ayah.number) {
-                noteDraft = existing.note
-                selectedHighlight = existing.highlight
-            }
             storyImage = QuranShareCardRenderer.renderStoryImage(
                 surah: target.surah,
                 ayah: target.ayah,
@@ -950,16 +940,6 @@ struct AyahActionSheet: View {
                 requestTafsirLoad()
             }
         }
-        .toolbar {
-            ToolbarItemGroup(placement: .keyboard) {
-                Spacer()
-                Button(L.doneLabel(lang)) {
-                    isNoteFocused = false
-                    quranDismissKeyboard()
-                }
-                .fontWeight(.semibold)
-            }
-        }
     }
 
     private func sheetTabButton(_ tab: AyahActionTarget.InitialTab, title: String, icon: String) -> some View {
@@ -967,68 +947,51 @@ struct AyahActionSheet: View {
         let selected = activeTab == tab
         return Button {
             QuranHaptics.selection()
-            isNoteFocused = false
-            quranDismissKeyboard()
             withAnimation(QuranLiquidSpring.sheetMorph) {
                 activeTab = tab
             }
         } label: {
             HStack(spacing: 5) {
                 Image(systemName: icon)
-                    .font(.system(size: 11.5, weight: .medium))
+                    .font(.system(size: 11, weight: .medium))
                 Text(title)
-                    .font(.system(size: 12.5, weight: selected ? .semibold : .medium))
+                    .font(.system(size: 12, weight: selected ? .semibold : .medium))
             }
             .foregroundStyle(selected ? t.primaryInk : t.secondaryInk)
             .frame(maxWidth: .infinity)
-            .frame(height: 32)
+            .frame(height: 30)
             .modifier(ActiveGlassPillModifier(isActive: selected, id: "ayahDrawerTab", namespace: sheetTabNamespace))
         }
         .buttonStyle(.plain)
     }
 
     private func versePreviewCard(tokens t: QuranThemeTokens, lang: AppLanguage) -> some View {
-        let wash: Color = selectedHighlight == .none
-            ? Color.clear
-            : selectedHighlight.washColor(isDark: isDarkResolved)
-
-        return VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 5) {
             QuranArabicText(
                 text: target.ayah.arabic + " " + target.ayah.ornateMarker,
-                font: store.arabicFontChoice.swiftUIFont(size: 21),
+                font: store.arabicFontChoice.swiftUIFont(size: 19.5),
                 color: t.primaryInk,
-                lineSpacing: store.arabicFontChoice.lineSpacingAdjustment(for: 6),
+                lineSpacing: store.arabicFontChoice.lineSpacingAdjustment(for: 5),
                 lineLimit: activeTab == .tafsir ? nil : 2
             )
 
             Text(target.ayah.translation(for: lang))
-                .font(.system(size: 12.5))
+                .font(.system(size: 12))
                 .foregroundStyle(t.secondaryInk)
                 .lineLimit(activeTab == .tafsir ? 4 : 2)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(.horizontal, 13)
-        .padding(.vertical, 11)
-        .background(wash)
-        .quranEditorialSurface(cornerRadius: 15)
-        .overlay(alignment: .leading) {
-            if selectedHighlight != .none {
-                RoundedRectangle(cornerRadius: 2)
-                    .fill(selectedHighlight.swatchColor)
-                    .frame(width: 3)
-                    .padding(.vertical, 10)
-                    .padding(.leading, 1)
-            }
-        }
-        .animation(QuranLiquidSpring.morph, value: selectedHighlight)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 9)
+        .quranEditorialSurface(cornerRadius: 14)
     }
 
-    // MARK: Compact Native Actions Tab
+    // MARK: Compact Native Actions Tab (Zero Highlight Bar, Zero Inline Note Editor)
 
     private func actionsTabContent(tokens t: QuranThemeTokens, lang: AppLanguage) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 10) {
             // 1. Compact 4-Tile Native Quick Action Grid
-            HStack(spacing: 8) {
+            HStack(spacing: 7) {
                 compactActionTile(
                     icon: isPlayingThisVerse ? "pause.fill" : "play.fill",
                     title: isPlayingThisVerse ? (lang == .english ? "Pause" : "Jeda") : (lang == .english ? "Play" : "Putar"),
@@ -1085,10 +1048,7 @@ struct AyahActionSheet: View {
                 }
             }
 
-            // 2. Single-Row Compact Highlight Swatch Bar
-            compactHighlightBar(applyImmediately: true, tokens: t, lang: lang)
-
-            // 3. Compact Single-Line Secondary List (44pt rows, crisp native icons)
+            // 2. Compact Single-Line Secondary List (41pt rows, crisp native icons)
             VStack(spacing: 0) {
                 compactListRow(
                     systemIcon: "bookmark.square",
@@ -1106,7 +1066,7 @@ struct AyahActionSheet: View {
                     dismiss()
                 }
 
-                Divider().overlay(t.hairline).padding(.leading, 42)
+                Divider().overlay(t.hairline).padding(.leading, 40)
 
                 compactListRow(
                     systemIcon: "doc.on.doc",
@@ -1120,7 +1080,7 @@ struct AyahActionSheet: View {
                     dismiss()
                 }
 
-                Divider().overlay(t.hairline).padding(.leading, 42)
+                Divider().overlay(t.hairline).padding(.leading, 40)
 
                 compactListRow(
                     systemIcon: "character.textbox",
@@ -1134,7 +1094,7 @@ struct AyahActionSheet: View {
                     dismiss()
                 }
 
-                Divider().overlay(t.hairline).padding(.leading, 42)
+                Divider().overlay(t.hairline).padding(.leading, 40)
 
                 compactListRow(
                     systemIcon: "arrow.up.forward.app",
@@ -1162,7 +1122,7 @@ struct AyahActionSheet: View {
                     }
                 }
             }
-            .quranEditorialSurface(cornerRadius: 16)
+            .quranEditorialSurface(cornerRadius: 15)
         }
     }
 
@@ -1174,27 +1134,27 @@ struct AyahActionSheet: View {
         action: @escaping () -> Void
     ) -> some View {
         Button(action: action) {
-            VStack(spacing: 6) {
+            VStack(spacing: 4) {
                 Image(systemName: icon)
-                    .font(.system(size: 15.5, weight: .semibold))
+                    .font(.system(size: 14.5, weight: .semibold))
                     .foregroundStyle(isActive ? t.primaryButtonLabel : t.accent)
                 Text(title)
-                    .font(.system(size: 11, weight: .semibold))
+                    .font(.system(size: 10.5, weight: .semibold))
                     .foregroundStyle(isActive ? t.primaryButtonLabel : t.primaryInk)
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
             }
             .frame(maxWidth: .infinity)
-            .frame(height: 58)
+            .frame(height: 50)
             .background(
                 isActive ? t.accent : t.elevatedSurface,
-                in: RoundedRectangle(cornerRadius: 15, style: .continuous)
+                in: RoundedRectangle(cornerRadius: 14, style: .continuous)
             )
             .overlay(
-                RoundedRectangle(cornerRadius: 15, style: .continuous)
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
                     .strokeBorder(isActive ? Color.clear : t.hairline, lineWidth: 0.75)
             )
-            .contentShape(RoundedRectangle(cornerRadius: 15, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
         }
         .quranLiquidPress(intensity: 0.95)
     }
@@ -1207,14 +1167,14 @@ struct AyahActionSheet: View {
         action: @escaping () -> Void
     ) -> some View {
         Button(action: action) {
-            HStack(spacing: 11) {
+            HStack(spacing: 10) {
                 Image(systemName: systemIcon)
-                    .font(.system(size: 14.5, weight: .medium))
+                    .font(.system(size: 14, weight: .medium))
                     .foregroundStyle(t.accent)
-                    .frame(width: 22)
+                    .frame(width: 20)
 
                 Text(title)
-                    .font(.system(size: 13.5, weight: .medium))
+                    .font(.system(size: 13, weight: .medium))
                     .foregroundStyle(t.primaryInk)
                     .lineLimit(1)
 
@@ -1222,16 +1182,16 @@ struct AyahActionSheet: View {
 
                 if let trailingBadge {
                     Text(trailingBadge)
-                        .font(.system(size: 11, weight: .medium).monospacedDigit())
+                        .font(.system(size: 10.5, weight: .medium).monospacedDigit())
                         .foregroundStyle(t.secondaryInk)
                 }
 
                 Image(systemName: "chevron.right")
-                    .font(.system(size: 10.5, weight: .semibold))
+                    .font(.system(size: 10, weight: .semibold))
                     .foregroundStyle(t.secondaryInk.opacity(0.55))
             }
-            .padding(.horizontal, 14)
-            .frame(height: 46)
+            .padding(.horizontal, 13)
+            .frame(height: 41)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -1374,124 +1334,6 @@ struct AyahActionSheet: View {
                 .quranEditorialSurface(cornerRadius: 16)
             }
         }
-    }
-
-    // MARK: Note-Taking Studio Tab (Clean & Tag-Free!)
-
-    private func noteStudioTabContent(tokens t: QuranThemeTokens, lang: AppLanguage) -> some View {
-        VStack(alignment: .leading, spacing: 11) {
-            compactHighlightBar(applyImmediately: false, tokens: t, lang: lang)
-
-            VStack(alignment: .leading, spacing: 8) {
-                ZStack(alignment: .topLeading) {
-                    if noteDraft.isEmpty {
-                        Text(L.notePlaceholder(lang))
-                            .font(.system(size: 14))
-                            .foregroundStyle(t.secondaryInk.opacity(0.62))
-                            .padding(.horizontal, 14)
-                            .padding(.vertical, 13)
-                            .allowsHitTesting(false)
-                    }
-
-                    TextEditor(text: $noteDraft)
-                        .font(.system(size: 14))
-                        .foregroundStyle(t.primaryInk)
-                        .scrollContentBackground(.hidden)
-                        .focused($isNoteFocused)
-                        .frame(minHeight: 116, maxHeight: 190)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 7)
-                }
-                .background(t.elevatedSurface, in: RoundedRectangle(cornerRadius: 15, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 15, style: .continuous)
-                        .strokeBorder(selectedHighlight != .none ? selectedHighlight.swatchColor.opacity(0.55) : t.hairline, lineWidth: 0.9)
-                )
-
-                HStack {
-                    Text("\(noteDraft.count)")
-                        .font(.system(size: 11).monospacedDigit())
-                        .foregroundStyle(t.secondaryInk.opacity(0.75))
-                    Spacer()
-                    QuranPrimaryPill(title: L.saveNote(lang), glyph: .checkMark) {
-                        isNoteFocused = false
-                        quranDismissKeyboard()
-                        store.saveBookmarkNote(
-                            surah: target.surah.number,
-                            ayah: target.ayah.number,
-                            note: noteDraft,
-                            highlight: selectedHighlight
-                        )
-                        dismiss()
-                    }
-                }
-            }
-        }
-    }
-
-    private func compactHighlightBar(applyImmediately: Bool, tokens t: QuranThemeTokens, lang: AppLanguage) -> some View {
-        HStack(spacing: 8) {
-            Image(systemName: "highlighter")
-                .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(t.secondaryInk)
-            Text(L.highlightLabel(lang))
-                .font(.system(size: 12.5, weight: .medium))
-                .foregroundStyle(t.secondaryInk)
-                .lineLimit(1)
-
-            Spacer(minLength: 4)
-
-            HStack(spacing: 8) {
-                ForEach(VerseHighlightColor.allCases) { color in
-                    let isSelected = selectedHighlight == color
-                    Button {
-                        QuranHaptics.selection()
-                        withAnimation(QuranLiquidSpring.dropletPop) {
-                            selectedHighlight = color
-                        }
-                        if applyImmediately {
-                            store.setHighlight(surah: target.surah.number, ayah: target.ayah.number, color: color)
-                        }
-                    } label: {
-                        ZStack {
-                            if color == .none {
-                                Circle()
-                                    .fill(t.insetSurface)
-                                    .frame(width: 22, height: 22)
-                                    .overlay(
-                                        Image(systemName: "nosign")
-                                            .font(.system(size: 10, weight: .semibold))
-                                            .foregroundStyle(t.secondaryInk)
-                                    )
-                            } else {
-                                Circle()
-                                    .fill(color.swatchColor)
-                                    .frame(width: 22, height: 22)
-                                    .overlay {
-                                        if isSelected {
-                                            Image(systemName: "checkmark")
-                                                .font(.system(size: 9.5, weight: .bold))
-                                                .foregroundStyle(.white)
-                                        }
-                                    }
-                            }
-
-                            if isSelected {
-                                Circle()
-                                    .strokeBorder(color == .none ? t.accent : color.swatchColor, lineWidth: 1.7)
-                                    .frame(width: 28, height: 28)
-                            }
-                        }
-                        .frame(width: 28, height: 28)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(color.title(for: lang))
-                }
-            }
-        }
-        .padding(.horizontal, 13)
-        .frame(height: 44)
-        .quranEditorialSurface(cornerRadius: 15)
     }
 }
 
@@ -1700,9 +1542,9 @@ struct QuickJumpSheet: View {
             .frame(height: 274)
             .quranEditorialSurface(cornerRadius: 18)
 
-            // Selected Surah Verse Picker Bar + Open CTA (Clean Slider + Native Stepper, Zero Cluttered Chips!)
+            // Selected Surah Verse Picker Bar + Equal-Height 42pt Native Liquid Glass Controls
             VStack(spacing: 10) {
-                HStack(spacing: 10) {
+                HStack(spacing: 8) {
                     VStack(alignment: .leading, spacing: 1.5) {
                         Text(store.isTranslationOnlyActive ? (sObj?.meaning(for: lang) ?? "The Opening") : (sObj?.name ?? "Al-Fatihah"))
                             .font(.system(size: 14.5, weight: .semibold))
@@ -1711,19 +1553,28 @@ struct QuickJumpSheet: View {
                         Text("\(L.verse(lang)) \(selectedAyah) / \(maxAyah)")
                             .font(.system(size: 11.5, weight: .medium).monospacedDigit())
                             .foregroundStyle(t.accent)
+                            .contentTransition(.numericText())
                     }
 
-                    Spacer()
+                    Spacer(minLength: 4)
 
-                    if maxAyah > 1 {
-                        Stepper("", value: $selectedAyah, in: 1...maxAyah)
-                            .labelsHidden()
-                            .fixedSize()
-                    }
-
-                    QuranPrimaryPill(title: L.openSurahLabel(lang), glyph: .chevronRight) {
-                        QuranHaptics.selection()
-                        jumpTo(surah: selectedSurah, ayah: selectedAyah)
+                    quickJumpGlassRow {
+                        if maxAyah > 1 {
+                            quickJumpStepOrb(systemIcon: "minus", isEnabled: selectedAyah > 1) {
+                                withAnimation(QuranLiquidSpring.morph) {
+                                    selectedAyah = max(1, selectedAyah - 1)
+                                }
+                            }
+                            quickJumpStepOrb(systemIcon: "plus", isEnabled: selectedAyah < maxAyah) {
+                                withAnimation(QuranLiquidSpring.morph) {
+                                    selectedAyah = min(maxAyah, selectedAyah + 1)
+                                }
+                            }
+                        }
+                        quickJumpOpenGlassButton(title: L.openSurahLabel(lang), expand: false) {
+                            QuranHaptics.selection()
+                            jumpTo(surah: selectedSurah, ayah: selectedAyah)
+                        }
                     }
                 }
 
@@ -1787,9 +1638,11 @@ struct QuickJumpSheet: View {
                     }
                 }
                 Spacer()
-                QuranPrimaryPill(title: L.openNow(lang), glyph: .compassJump) {
-                    QuranHaptics.selection()
-                    performJump()
+                quickJumpGlassRow {
+                    quickJumpOpenGlassButton(title: L.openNow(lang), expand: false) {
+                        QuranHaptics.selection()
+                        performJump()
+                    }
                 }
             }
             .padding(14)
@@ -1832,10 +1685,6 @@ struct QuickJumpSheet: View {
                         .font(.system(size: 11.5, weight: .medium).monospacedDigit())
                         .foregroundStyle(t.secondaryInk)
                     Spacer()
-                    Stepper("", value: $selectedPage, in: 1...604)
-                        .labelsHidden()
-                        .fixedSize()
-                    Spacer()
                     Text("604")
                         .font(.system(size: 11.5, weight: .medium).monospacedDigit())
                         .foregroundStyle(t.secondaryInk)
@@ -1844,12 +1693,110 @@ struct QuickJumpSheet: View {
             .padding(18)
             .quranEditorialSurface(cornerRadius: 18)
 
-            QuranPrimaryPill(title: L.openNow(lang), glyph: .compassJump) {
-                QuranHaptics.selection()
-                performJump()
+            quickJumpGlassRow {
+                quickJumpStepOrb(systemIcon: "minus", isEnabled: selectedPage > 1) {
+                    withAnimation(QuranLiquidSpring.morph) {
+                        selectedPage = max(1, selectedPage - 1)
+                    }
+                }
+                quickJumpStepOrb(systemIcon: "plus", isEnabled: selectedPage < 604) {
+                    withAnimation(QuranLiquidSpring.morph) {
+                        selectedPage = min(604, selectedPage + 1)
+                    }
+                }
+                quickJumpOpenGlassButton(title: L.openNow(lang), expand: true) {
+                    QuranHaptics.selection()
+                    performJump()
+                }
             }
             .frame(maxWidth: .infinity)
         }
+    }
+
+    @ViewBuilder
+    private func quickJumpGlassRow<Content: View>(@ViewBuilder content: () -> Content) -> some View {
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            GlassEffectContainer(spacing: 8) {
+                HStack(spacing: 8) {
+                    content()
+                }
+            }
+        } else {
+            HStack(spacing: 8) {
+                content()
+            }
+        }
+        #else
+        HStack(spacing: 8) {
+            content()
+        }
+        #endif
+    }
+
+    private func quickJumpStepOrb(
+        systemIcon: String,
+        isEnabled: Bool,
+        action: @escaping () -> Void
+    ) -> some View {
+        let t = theme.tokens
+        return Button {
+            guard isEnabled else { return }
+            QuranHaptics.light()
+            action()
+        } label: {
+            Image(systemName: systemIcon)
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(isEnabled ? t.primaryInk : t.secondaryInk.opacity(0.32))
+                .frame(width: 42, height: 42)
+                .contentShape(Circle())
+                .quranGlassOrb(interactive: true)
+        }
+        .buttonStyle(.plain)
+        .disabled(!isEnabled)
+    }
+
+    @ViewBuilder
+    private func quickJumpOpenGlassButton(
+        title: String,
+        expand: Bool,
+        action: @escaping () -> Void
+    ) -> some View {
+        let t = theme.tokens
+        let label = HStack(spacing: 6) {
+            Text(title)
+                .font(.system(size: 13.5, weight: .semibold))
+                .foregroundStyle(t.accent)
+                .lineLimit(1)
+            QuranRoundedIcon(glyph: .chevronRight, size: 11.5, strokeWidth: 2.1)
+                .foregroundStyle(t.accent)
+        }
+        .padding(.horizontal, 18)
+        .frame(maxWidth: expand ? .infinity : nil)
+        .frame(height: 42)
+        .contentShape(Capsule(style: .continuous))
+
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            Button(action: action) {
+                label
+                    .glassEffect(.regular.tint(t.accent.opacity(0.20)).interactive(), in: .capsule)
+            }
+            .buttonStyle(.plain)
+        } else {
+            Button(action: action) {
+                label
+                    .quranGlassCapsule(interactive: true)
+            }
+            .buttonStyle(.plain)
+        }
+        #else
+        Button(action: action) {
+            label
+                .quranGlassCapsule(interactive: true)
+        }
+        .buttonStyle(.plain)
+        #endif
     }
 
     private func jumpTo(surah: Int, ayah: Int) {
