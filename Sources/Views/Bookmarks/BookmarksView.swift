@@ -454,7 +454,7 @@ struct BookmarksView: View {
                     .padding(.horizontal, 15)
                     .frame(height: 40)
                     .modifier(JournalHeaderMorphGlassModifier(glassID: "journal-title-pill-glass", namespace: journalHeaderMorphNamespace))
-                    .animation(.spring(response: 0.42, dampingRatio: 0.74), value: showTimelineHeader)
+                    .animation(.spring(response: 0.42, dampingFraction: 0.74), value: showTimelineHeader)
                     .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .leading)))
 
                     Spacer()
@@ -737,7 +737,7 @@ struct BookmarksView: View {
         scrollHideTask = Task { @MainActor in
             try? await Task.sleep(nanoseconds: 1_150_000_000)
             guard !Task.isCancelled else { return }
-            withAnimation(.spring(response: 0.44, dampingRatio: 0.76)) {
+            withAnimation(.spring(response: 0.44, dampingFraction: 0.76)) {
                 isScrollingJournal = false
             }
         }
@@ -5020,7 +5020,7 @@ private struct DailyMoodLiquidGlassBar: View {
     @Namespace private var moodLiquidNamespace
 
     private var kenyalMoodSpring: Animation {
-        .spring(response: 0.42, dampingRatio: 0.68, blendDuration: 0.12)
+        .spring(response: 0.42, dampingFraction: 0.68, blendDuration: 0.12)
     }
 
     @ViewBuilder
