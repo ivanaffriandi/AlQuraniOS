@@ -42,6 +42,7 @@ struct AcousticEnvelope: Sendable {
 private struct QuranComRecitationSegmentsResponse: Decodable {
     struct AudioFileObj: Decodable {
         let verse_key: String
+        let url: String?
         let segments: [[Double]]?
     }
     struct PaginationObj: Decodable {
@@ -52,15 +53,21 @@ private struct QuranComRecitationSegmentsResponse: Decodable {
     let pagination: PaginationObj?
 }
 
+private struct PersistedChapterSyncBundle: Codable, Sendable {
+    var segmentsByAyah: [Int: [WordTimingSegment]]
+    var audioURLByAyah: [Int: String]
+}
+
 @MainActor
 final class QuranWordSyncEngine: ObservableObject {
     static let shared = QuranWordSyncEngine()
 
     @Published private(set) var revision: Int = 0
 
-    // Key: "{reciterFolder}-{surah}" -> [ayahNumber: [WordTimingSegment]]
+    // Key: "{reciterRaw}-{surah}" -> [ayahNumber: [WordTimingSegment]]
     private var memorySegments: [String: [Int: [WordTimingSegment]]] = [:]
-    private var loadingKeys: Set<String> = []
+    private var memoryAudioURLs: [String: [Int: String]] = [:]
+    private var inFlightPrefetches: [String: Task<Void, Never>] = [:]
     private var envelopeCache: [String: AcousticEnvelope] = [:]
 
     private let storageDirectory: URL = {
@@ -87,16 +94,47 @@ final class QuranWordSyncEngine: ObservableObject {
         "\(reciter.rawValue)-\(surah)"
     }
 
-    // MARK: - Tier 1: Prefetch & Disk-Cache Forced-Alignment Segments
+    // MARK: - Tier 1: Prefetch & Disk-Cache Forced-Alignment Segments + 1:1 Master Audio URLs
+
+    private nonisolated static func resolveQuranComAudioURL(_ rawPath: String?) -> String? {
+        guard let rawPath = rawPath?.trimmingCharacters(in: .whitespacesAndNewlines), !rawPath.isEmpty else {
+            return nil
+        }
+        if rawPath.hasPrefix("http://") || rawPath.hasPrefix("https://") {
+            return rawPath
+        }
+        if rawPath.hasPrefix("//") {
+            return "https:\(rawPath)"
+        }
+        let clean = rawPath.hasPrefix("/") ? String(rawPath.dropFirst()) : rawPath
+        return "https://verses.quran.com/\(clean)"
+    }
+
+    /// Returns the exact master MP3 URL from which Quran.com's millisecond forced-alignment segments were extracted.
+    func alignedRemoteAudioURL(reciter: QuranReciter, surah: Int, ayah: Int) -> URL? {
+        let key = cacheKey(reciter: reciter, surah: surah)
+        if let map = memoryAudioURLs[key], let s = map[ayah], let u = URL(string: s) {
+            return u
+        }
+        if let bundle = loadBundleFromDisk(key: key) {
+            memorySegments[key] = bundle.segmentsByAyah
+            memoryAudioURLs[key] = bundle.audioURLByAyah
+            if let s = bundle.audioURLByAyah[ayah], let u = URL(string: s) {
+                return u
+            }
+        }
+        return reciter.audioURL(surah: surah, ayah: ayah)
+    }
 
     func cachedRemoteSegments(reciter: QuranReciter, surah: Int, ayah: Int) -> [WordTimingSegment]? {
         let key = cacheKey(reciter: reciter, surah: surah)
         if let chapter = memorySegments[key] {
             return chapter[ayah]
         }
-        if let disk = loadDisk(key: key) {
-            memorySegments[key] = disk
-            return disk[ayah]
+        if let bundle = loadBundleFromDisk(key: key) {
+            memorySegments[key] = bundle.segmentsByAyah
+            memoryAudioURLs[key] = bundle.audioURLByAyah
+            return bundle.segmentsByAyah[ayah]
         }
         return nil
     }
@@ -104,53 +142,72 @@ final class QuranWordSyncEngine: ObservableObject {
     func prefetchChapterSegments(reciter: QuranReciter, surah: Int) async {
         guard let recitationID = Self.quranComRecitationID(for: reciter) else { return }
         let key = cacheKey(reciter: reciter, surah: surah)
-        if let mem = memorySegments[key], !mem.isEmpty { return }
-        if let disk = loadDisk(key: key), !disk.isEmpty {
-            memorySegments[key] = disk
+        if let mem = memorySegments[key], !mem.isEmpty, memoryAudioURLs[key] != nil { return }
+        if let bundle = loadBundleFromDisk(key: key), !bundle.segmentsByAyah.isEmpty {
+            memorySegments[key] = bundle.segmentsByAyah
+            memoryAudioURLs[key] = bundle.audioURLByAyah
             revision &+= 1
             return
         }
-        guard !loadingKeys.contains(key) else { return }
-        loadingKeys.insert(key)
-        defer { loadingKeys.remove(key) }
+        if let existingTask = inFlightPrefetches[key] {
+            await existingTask.value
+            return
+        }
 
-        do {
-            var combined: [Int: [WordTimingSegment]] = [:]
-            var page = 1
+        let task = Task { @MainActor in
+            defer { inFlightPrefetches.removeValue(forKey: key) }
+            do {
+                var combinedSegs: [Int: [WordTimingSegment]] = [:]
+                var combinedURLs: [Int: String] = [:]
+                var page = 1
 
-            while page <= 4 {
-                guard let url = URL(
-                    string: "https://api.quran.com/api/v4/recitations/\(recitationID)/by_chapter/\(surah)?fields=segments&per_page=300&page=\(page)"
-                ) else { break }
+                while page <= 4 {
+                    guard let url = URL(
+                        string: "https://api.quran.com/api/v4/recitations/\(recitationID)/by_chapter/\(surah)?fields=segments&per_page=300&page=\(page)"
+                    ) else { break }
 
-                let (data, resp) = try await URLSession.shared.data(from: url)
-                guard let http = resp as? HTTPURLResponse, (200..<300).contains(http.statusCode) else { break }
-                let decoded = try JSONDecoder().decode(QuranComRecitationSegmentsResponse.self, from: data)
+                    var req = URLRequest(url: url)
+                    req.timeoutInterval = 4.0
+                    let (data, resp) = try await URLSession.shared.data(for: req)
+                    guard let http = resp as? HTTPURLResponse, (200..<300).contains(http.statusCode) else { break }
+                    let decoded = try JSONDecoder().decode(QuranComRecitationSegmentsResponse.self, from: data)
 
-                for file in decoded.audio_files {
-                    let parts = file.verse_key.split(separator: ":")
-                    guard parts.count == 2, let aNum = Int(parts[1]), let rawSegs = file.segments else { continue }
-                    let parsed = Self.normalizeRawSegments(rawSegs)
-                    if !parsed.isEmpty {
-                        combined[aNum] = parsed
+                    for file in decoded.audio_files {
+                        let parts = file.verse_key.split(separator: ":")
+                        guard parts.count == 2, let aNum = Int(parts[1]) else { continue }
+                        if let resolvedURL = Self.resolveQuranComAudioURL(file.url) {
+                            combinedURLs[aNum] = resolvedURL
+                        }
+                        if let rawSegs = file.segments {
+                            let parsed = Self.normalizeRawSegments(rawSegs)
+                            if !parsed.isEmpty {
+                                combinedSegs[aNum] = parsed
+                            }
+                        }
+                    }
+
+                    if let next = decoded.pagination?.next_page, next > page {
+                        page = next
+                    } else {
+                        break
                     }
                 }
 
-                if let next = decoded.pagination?.next_page, next > page {
-                    page = next
-                } else {
-                    break
+                if !combinedSegs.isEmpty {
+                    memorySegments[key] = combinedSegs
+                    memoryAudioURLs[key] = combinedURLs
+                    saveBundleToDisk(
+                        key: key,
+                        bundle: PersistedChapterSyncBundle(segmentsByAyah: combinedSegs, audioURLByAyah: combinedURLs)
+                    )
+                    revision &+= 1
                 }
+            } catch {
+                // Gracefully falls back to Tier-2 acoustic DSP + Tier-3 Tajwid prosody when offline
             }
-
-            if !combined.isEmpty {
-                memorySegments[key] = combined
-                saveDisk(key: key, map: combined)
-                revision &+= 1
-            }
-        } catch {
-            // Gracefully falls back to Tier-2 acoustic DSP + Tier-3 Tajwid prosody when offline
         }
+        inFlightPrefetches[key] = task
+        await task.value
     }
 
     private nonisolated static func normalizeRawSegments(_ raw: [[Double]]) -> [WordTimingSegment] {
@@ -184,16 +241,19 @@ final class QuranWordSyncEngine: ObservableObject {
         }
     }
 
-    private func loadDisk(key: String) -> [Int: [WordTimingSegment]]? {
-        let url = storageDirectory.appendingPathComponent("seg-\(key).json")
-        guard let data = try? Data(contentsOf: url) else { return nil }
-        return try? JSONDecoder().decode([Int: [WordTimingSegment]].self, from: data)
+    private func loadBundleFromDisk(key: String) -> PersistedChapterSyncBundle? {
+        let v2URL = storageDirectory.appendingPathComponent("seg-v2-\(key).json")
+        if let data = try? Data(contentsOf: v2URL),
+           let bundle = try? JSONDecoder().decode(PersistedChapterSyncBundle.self, from: data) {
+            return bundle
+        }
+        return nil
     }
 
-    private func saveDisk(key: String, map: [Int: [WordTimingSegment]]) {
-        let url = storageDirectory.appendingPathComponent("seg-\(key).json")
-        if let data = try? JSONEncoder().encode(map) {
-            try? data.write(to: url, options: .atomic)
+    private func saveBundleToDisk(key: String, bundle: PersistedChapterSyncBundle) {
+        let v2URL = storageDirectory.appendingPathComponent("seg-v2-\(key).json")
+        if let data = try? JSONEncoder().encode(bundle) {
+            try? data.write(to: v2URL, options: .atomic)
         }
     }
 
@@ -476,25 +536,45 @@ final class QuranWordSyncEngine: ObservableObject {
     ) -> [WordTimingSegment] {
         guard !segs.isEmpty, targetCount > 0 else { return segs }
         let sorted = segs.sorted { $0.position < $1.position }
-        if sorted.count == targetCount {
-            var out: [WordTimingSegment] = []
-            for (idx, s) in sorted.enumerated() {
-                out.append(WordTimingSegment(position: idx + 1, startMs: s.startMs, endMs: max(s.startMs + 60, s.endMs)))
+        let rawLastEnd = max(200, sorted.last!.endMs)
+
+        // Only scale timestamps proportionally if actual AVPlayerItem duration differs materially from segment track
+        let scale: Double = {
+            if totalDurationMs > 300 && rawLastEnd > totalDurationMs + 120 {
+                return totalDurationMs / rawLastEnd
             }
-            return out
+            return 1.0
+        }()
+
+        if sorted.count == targetCount {
+            return sorted.enumerated().map { idx, s in
+                let t0 = s.startMs * scale
+                let t1 = max(t0 + 50, s.endMs * scale)
+                return WordTimingSegment(position: idx + 1, startMs: t0, endMs: t1)
+            }
         }
 
-        // Affine map segment indices onto 1...targetCount while preserving exact timing span
-        let firstStart = sorted.first!.startMs
-        let lastEnd = max(firstStart + 400, min(totalDurationMs, sorted.last!.endMs))
-        let totalSpan = max(300, lastEnd - firstStart)
-        let denom = Double(max(1, targetCount))
+        // Piecewise-monotonic interpolation through the ACTUAL forced-aligned timestamps (preserves Madd, Ghunnah & breath pauses!)
+        let srcCount = Double(sorted.count)
+        let dstCount = Double(targetCount)
+
+        func timeAtFractionalWord(_ u: Double) -> Double {
+            let clamped = min(srcCount, max(0.0, u))
+            if clamped <= 0.0 { return sorted[0].startMs * scale }
+            if clamped >= srcCount { return sorted[sorted.count - 1].endMs * scale }
+            let k = min(sorted.count - 1, Int(clamped.rounded(.down)))
+            let frac = clamped - Double(k)
+            let s0 = sorted[k].startMs * scale
+            let e0 = sorted[k].endMs * scale
+            let nextStart = (k + 1 < sorted.count) ? (sorted[k + 1].startMs * scale) : e0
+            let boundaryEnd = max(e0, (e0 + nextStart) * 0.5)
+            return s0 + frac * (boundaryEnd - s0)
+        }
+
         return (0..<targetCount).map { idx in
-            let sFrac = Double(idx) / denom
-            let eFrac = Double(idx + 1) / denom
-            let t0 = firstStart + sFrac * totalSpan
-            let t1 = firstStart + eFrac * totalSpan
-            return WordTimingSegment(position: idx + 1, startMs: t0, endMs: max(t0 + 60, t1))
+            let t0 = timeAtFractionalWord(Double(idx) * srcCount / dstCount)
+            let t1 = timeAtFractionalWord(Double(idx + 1) * srcCount / dstCount)
+            return WordTimingSegment(position: idx + 1, startMs: t0, endMs: max(t0 + 55, t1))
         }
     }
 

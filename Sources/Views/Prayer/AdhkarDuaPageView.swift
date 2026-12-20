@@ -68,10 +68,10 @@ struct AdhkarDuaPageView: View {
                 }
                 .padding(.horizontal, 18)
                 .padding(.top, 64)
-                .padding(.bottom, max(58, QuranDeviceMetrics.rawBottomInset + 36))
+                .padding(.bottom, max(68, QuranDeviceMetrics.rawBottomInset + 40))
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .ignoresSafeArea(.container, edges: .bottom)
+            .ignoresSafeArea(edges: .bottom)
             .quranStatusBarScrollBlur()
 
             // Floating Native iOS 26 / 27 Liquid Glass Header Bar
@@ -145,6 +145,7 @@ struct AdhkarDuaPageView: View {
             .padding(.top, 6)
             .zIndex(20)
         }
+        .ignoresSafeArea(edges: .bottom)
         .onAppear {
             guard !didSeedInitialCategory else { return }
             didSeedInitialCategory = true

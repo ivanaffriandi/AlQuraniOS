@@ -21,10 +21,7 @@ struct AlQuranApp: App {
                     QuranPrayerNotifier.shared.onNotificationRoute = { kind in
                         switch kind {
                         case "fasting":
-                            store.openPrayerTimesPage()
-                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.16) {
-                                store.showFastingSheet = true
-                            }
+                            store.openPrayerTimesPage(focusFasting: true)
                         case "kahf":
                             store.openSurah(18, ayah: 1, page: 293)
                         case "mulk":
@@ -237,12 +234,6 @@ private struct AlQuranRootView: View {
                     .environmentObject(repository)
                     .environmentObject(store)
             }
-            .quranDrawer(isPresented: $store.showAudioPlayerSheet) {
-                AudioPlayerSheet()
-                    .environmentObject(repository)
-                    .environmentObject(store)
-                    .environmentObject(audio)
-            }
             .quranDrawer(isPresented: $store.showTajwidGuideSheet) {
                 TajwidGuideSheet()
                     .environmentObject(store)
@@ -260,11 +251,6 @@ private struct AlQuranRootView: View {
             }
             .quranDrawer(isPresented: $store.showKhatamSheet) {
                 KhatamPlannerSheet()
-                    .environmentObject(repository)
-                    .environmentObject(store)
-            }
-            .quranDrawer(isPresented: $store.showFastingSheet) {
-                FastingAndRamadanSheet()
                     .environmentObject(repository)
                     .environmentObject(store)
             }

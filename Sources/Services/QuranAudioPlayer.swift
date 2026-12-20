@@ -25,7 +25,14 @@ final class QuranAudioScrubberState: ObservableObject {
     }
 }
 
-// MARK: - Native Background Murattal Audio Engine (Streaming + Offline Cache + Real-Time Word Sync + Lock Screen Controls)
+struct ReciterOfflineDownloadState: Equatable, Sendable {
+    var isDownloading: Bool
+    var completedSurahs: Int
+    var currentSurahNumber: Int
+    var fraction: Double
+}
+
+// MARK: - Native Background Murattal Audio Engine (Online Streaming by Default + Explicit Offline Downloads + Millisecond Word Sync)
 
 @MainActor
 final class QuranAudioPlayer: ObservableObject {
@@ -38,11 +45,16 @@ final class QuranAudioPlayer: ObservableObject {
     @Published private(set) var playbackRate: Float = 1.0
     @Published private(set) var sleepTimerOption: SleepTimerOption = .off
     @Published private(set) var sleepRemainingSeconds: Int = 0
-    @Published private(set) var downloadedSurahProgress: [Int: Double] = [:]
-    @Published private(set) var cacheSizeBytes: Int64 = 0
     @Published private(set) var reciter: QuranReciter = .alafasy
     @Published private(set) var activeWordPosition: Int? = nil
     @Published private(set) var activeTimeline: AyahWordTimeline? = nil
+
+    // Explicit Offline Download Manager State (Per-Surah & Per-Reciter)
+    @Published private(set) var reciterDownloads: [QuranReciter: ReciterOfflineDownloadState] = [:]
+    @Published private(set) var surahDownloadProgress: [String: Double] = [:]
+    @Published private(set) var downloadedSurahsByReciter: [QuranReciter: Set<Int>] = [:]
+    @Published private(set) var bytesByReciter: [QuranReciter: Int64] = [:]
+    @Published private(set) var cacheSizeBytes: Int64 = 0
 
     let scrubber = QuranAudioScrubberState()
 
@@ -55,20 +67,38 @@ final class QuranAudioPlayer: ObservableObject {
     private var statusObservation: NSKeyValueObservation?
     private var timeObserverToken: Any?
     private var sleepTask: Task<Void, Never>?
-    private var prefetchTask: Task<Void, Never>?
+    private var playSetupTask: Task<Void, Never>?
     private var syncCalibrationTask: Task<Void, Never>?
+    private var reciterDownloadTasks: [QuranReciter: Task<Void, Never>] = [:]
+    private var surahDownloadTasks: [String: Task<Void, Never>] = [:]
+    private var playGeneration: UInt64 = 0
     private weak var repository: QuranRepository?
     private var autoAdvanceSurah: Bool = true
     private var activeLanguage: AppLanguage = .english
     private var commandsConfigured: Bool = false
 
-    private let cacheRootURL: URL = {
+    // Persistent Offline Audio Vault in Application Support (Never silently filled during online streaming; never randomly purged by OS!)
+    private let offlineVaultRootURL: URL = {
+        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+            ?? FileManager.default.urls(for: .documentsDirectory, in: .userDomainMask).first!
+        let dir = base.appendingPathComponent("OfflineMurattal", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir
+    }()
+
+    // Legacy cache folder (cleaned up once so old implicit cache doesn't waste user storage)
+    private let legacyImplicitCacheURL: URL = {
         let base = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first!
         return base.appendingPathComponent("MurattalCache", isDirectory: true)
     }()
 
     init() {
-        Task { await refreshCacheSize() }
+        let legacy = legacyImplicitCacheURL
+        Task.detached(priority: .utility) {
+            if FileManager.default.fileExists(atPath: legacy.path) {
+                try? FileManager.default.removeItem(at: legacy)
+            }
+        }
     }
 
     func attach(repository: QuranRepository, reciter: QuranReciter, autoAdvance: Bool, language: AppLanguage = .english) {
@@ -77,6 +107,7 @@ final class QuranAudioPlayer: ObservableObject {
         self.autoAdvanceSurah = autoAdvance
         self.activeLanguage = language
         configureRemoteCommandsIfNeeded()
+        Task { await refreshOfflineInventory() }
     }
 
     func updatePreferences(reciter newReciter: QuranReciter, autoAdvance: Bool, language: AppLanguage? = nil) {
@@ -89,7 +120,7 @@ final class QuranAudioPlayer: ObservableObject {
         }
     }
 
-    // MARK: - Playback Controls
+    // MARK: - Playback Controls (Online Streaming by Default; Offline Instant Playback When Downloaded!)
 
     func play(surah: Int, ayah: Int) {
         guard let repo = repository,
@@ -98,6 +129,11 @@ final class QuranAudioPlayer: ObservableObject {
               let aObj = repo.ayah(surah: surah, ayah: ayah) else {
             return
         }
+
+        playSetupTask?.cancel()
+        syncCalibrationTask?.cancel()
+        playGeneration &+= 1
+        let gen = playGeneration
 
         configureAudioSession()
         configureRemoteCommandsIfNeeded()
@@ -108,63 +144,85 @@ final class QuranAudioPlayer: ObservableObject {
         isBuffering = true
         scrubber.reset()
 
-        // Tier-3 instant phonological timeline so word highlighting begins at millisecond 0!
-        let instant = QuranWordSyncEngine.shared.instantTimeline(
+        // Seed immediate timeline (uses cached forced-alignment segments if already fetched, else Tajwid prosody)
+        let seed = QuranWordSyncEngine.shared.instantTimeline(
             reciter: reciter,
             surah: surah,
             ayah: ayah,
             arabicText: aObj.arabic
         )
-        activeTimeline = instant
-        activeWordPosition = instant.segments.first?.position
-        scrubber.activeWordPosition = instant.segments.first?.position
+        activeTimeline = seed
+        activeWordPosition = seed.segments.first?.position
+        scrubber.activeWordPosition = seed.segments.first?.position
         scrubber.activeWordFill = 0
-        scrubber.durationMs = instant.durationMs
+        scrubber.durationMs = seed.durationMs
 
         let currentLang = activeLanguage
         let currentReciter = reciter
         Task {
             await QuranWordByWordService.shared.ensureChapterLoaded(surah: surah, language: currentLang)
         }
-        Task {
-            await QuranWordSyncEngine.shared.prefetchChapterSegments(reciter: currentReciter, surah: surah)
-            guard self.currentSurahNumber == surah, self.currentAyahNumber == ayah, self.reciter == currentReciter else { return }
-            let local = self.localCacheURL(reciter: currentReciter, surah: surah, ayah: ayah)
-            if FileManager.default.fileExists(atPath: local.path) {
+
+        let offlineURL = localOfflineURL(reciter: currentReciter, surah: surah, ayah: ayah)
+        if FileManager.default.fileExists(atPath: offlineURL.path) {
+            // 1. Explicitly Downloaded Offline Playback (0 network needed!)
+            startPlayer(with: offlineURL, surah: sObj, ayah: ayah)
+            scheduleAcousticCalibration(surah: surah, ayah: ayah, arabic: aObj.arabic, localURL: offlineURL)
+            Task {
+                await QuranWordSyncEngine.shared.prefetchChapterSegments(reciter: currentReciter, surah: surah)
+                guard self.playGeneration == gen,
+                      self.currentSurahNumber == surah,
+                      self.currentAyahNumber == ayah,
+                      self.reciter == currentReciter else { return }
                 let upgraded = await QuranWordSyncEngine.shared.buildCalibratedTimeline(
                     reciter: currentReciter,
                     surah: surah,
                     ayah: ayah,
                     arabicText: aObj.arabic,
-                    localMP3URL: local,
-                    fallbackDurationMs: self.scrubber.durationMs > 200 ? self.scrubber.durationMs : instant.durationMs
+                    localMP3URL: offlineURL,
+                    fallbackDurationMs: max(1200, self.scrubber.durationMs)
                 )
-                guard self.currentSurahNumber == surah, self.currentAyahNumber == ayah else { return }
+                guard self.playGeneration == gen else { return }
                 self.activeTimeline = upgraded
                 self.updateActiveWordForCurrentTime(self.scrubber.currentTimeMs)
             }
+            return
         }
 
-        let localURL = localCacheURL(reciter: reciter, surah: surah, ayah: ayah)
-        if FileManager.default.fileExists(atPath: localURL.path) {
-            startPlayer(with: localURL, surah: sObj, ayah: ayah)
-            scheduleAcousticCalibration(surah: surah, ayah: ayah, arabic: aObj.arabic, localURL: localURL)
-        } else if let remoteURL = reciter.audioURL(surah: surah, ayah: ayah) {
-            startPlayer(with: remoteURL, surah: sObj, ayah: ayah)
-            cacheAndCalibrateInBackground(
-                remoteURL: remoteURL,
-                localURL: localURL,
+        // 2. Pure Online Streaming (Zero silent MP3 disk caching!)
+        // Ensure chapter forced-alignment timestamps + 1:1 matching master audio URL are loaded first (3KB JSON, cached once per chapter!)
+        playSetupTask = Task { @MainActor in
+            await QuranWordSyncEngine.shared.prefetchChapterSegments(reciter: currentReciter, surah: surah)
+            guard !Task.isCancelled,
+                  self.playGeneration == gen,
+                  self.currentSurahNumber == surah,
+                  self.currentAyahNumber == ayah,
+                  self.reciter == currentReciter else { return }
+
+            let exactTimeline = QuranWordSyncEngine.shared.instantTimeline(
+                reciter: currentReciter,
                 surah: surah,
                 ayah: ayah,
-                arabic: aObj.arabic
+                arabicText: aObj.arabic
             )
-        } else {
-            isBuffering = false
-            isPlaying = false
-            errorText = "Audio URL unavailable."
-        }
+            self.activeTimeline = exactTimeline
+            self.activeWordPosition = exactTimeline.segments.first?.position
+            self.scrubber.activeWordPosition = exactTimeline.segments.first?.position
+            self.scrubber.activeWordFill = 0
+            self.scrubber.durationMs = exactTimeline.durationMs
 
-        prefetchNextAyah(afterSurah: surah, ayah: ayah)
+            if let streamURL = QuranWordSyncEngine.shared.alignedRemoteAudioURL(
+                reciter: currentReciter,
+                surah: surah,
+                ayah: ayah
+            ) {
+                self.startPlayer(with: streamURL, surah: sObj, ayah: ayah)
+            } else {
+                self.isBuffering = false
+                self.isPlaying = false
+                self.errorText = "Audio stream unavailable."
+            }
+        }
     }
 
     func seek(to fraction: Double) {
@@ -200,8 +258,10 @@ final class QuranAudioPlayer: ObservableObject {
     }
 
     func pause() {
+        playSetupTask?.cancel()
         player?.pause()
         isPlaying = false
+        isBuffering = false
         updateNowPlayingInfo()
     }
 
@@ -219,6 +279,9 @@ final class QuranAudioPlayer: ObservableObject {
     }
 
     func stop() {
+        playSetupTask?.cancel()
+        playSetupTask = nil
+        playGeneration &+= 1
         tearDownPlayer()
         currentSurahNumber = nil
         currentAyahNumber = nil
@@ -266,6 +329,10 @@ final class QuranAudioPlayer: ObservableObject {
         repeatMode = repeatMode.next
     }
 
+    func setRepeatMode(_ mode: AudioRepeatMode) {
+        repeatMode = mode
+    }
+
     func setPlaybackRate(_ rate: Float) {
         playbackRate = rate
         if isPlaying {
@@ -303,87 +370,354 @@ final class QuranAudioPlayer: ObservableObject {
         sleepRemainingSeconds = 0
     }
 
-    // MARK: - Offline Surah Download & Cache Management
+    // MARK: - Explicit Offline Download Manager (Per-Surah from Pillbar Hold Menu & Per-Reciter All-114 in Settings)
 
-    func isSurahCached(_ surah: Surah, for selectedReciter: QuranReciter? = nil) -> Bool {
+    private func surahDownloadKey(reciter r: QuranReciter, surahNumber: Int) -> String {
+        "\(r.rawValue)-\(surahNumber)"
+    }
+
+    func isSurahDownloaded(_ surahNumber: Int, for selectedReciter: QuranReciter? = nil) -> Bool {
         let r = selectedReciter ?? reciter
-        guard surah.ayahCount > 0 else { return false }
+        if let set = downloadedSurahsByReciter[r], set.contains(surahNumber) {
+            return true
+        }
+        guard let sObj = repository?.surah(surahNumber), sObj.ayahCount > 0 else { return false }
         let fm = FileManager.default
-        let first = localCacheURL(reciter: r, surah: surah.number, ayah: 1)
-        let last = localCacheURL(reciter: r, surah: surah.number, ayah: surah.ayahCount)
+        let first = localOfflineURL(reciter: r, surah: surahNumber, ayah: 1)
+        let last = localOfflineURL(reciter: r, surah: surahNumber, ayah: sObj.ayahCount)
         return fm.fileExists(atPath: first.path) && fm.fileExists(atPath: last.path)
     }
 
-    func downloadSurah(_ surah: Surah) async {
-        let targetReciter = reciter
-        let total = surah.ayahCount
-        guard total > 0 else { return }
-        downloadedSurahProgress[surah.number] = 0.01
-
-        let fm = FileManager.default
-        var done = 0
-        for ayahNum in 1...total {
-            let local = localCacheURL(reciter: targetReciter, surah: surah.number, ayah: ayahNum)
-            if fm.fileExists(atPath: local.path) {
-                done += 1
-                downloadedSurahProgress[surah.number] = Double(done) / Double(total)
-                continue
-            }
-            guard let remote = targetReciter.audioURL(surah: surah.number, ayah: ayahNum) else { continue }
-            do {
-                let (data, response) = try await URLSession.shared.data(from: remote)
-                if let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode), data.count > 512 {
-                    try fm.createDirectory(at: local.deletingLastPathComponent(), withIntermediateDirectories: true)
-                    try data.write(to: local, options: .atomic)
-                }
-            } catch {
-                // Stop gracefully if offline
-                break
-            }
-            done += 1
-            downloadedSurahProgress[surah.number] = Double(done) / Double(total)
-        }
-        await refreshCacheSize()
+    func isSurahCached(_ surah: Surah, for selectedReciter: QuranReciter? = nil) -> Bool {
+        isSurahDownloaded(surah.number, for: selectedReciter)
     }
 
-    func refreshCacheSize() async {
-        let root = cacheRootURL
-        let size = await Task.detached(priority: .utility) { () -> Int64 in
-            let fm = FileManager.default
-            guard let enumerator = fm.enumerator(
-                at: root,
-                includingPropertiesForKeys: [.fileSizeKey],
-                options: [.skipsHiddenFiles]
-            ) else { return 0 }
-            var total: Int64 = 0
-            for case let fileURL as URL in enumerator {
-                let vals = try? fileURL.resourceValues(forKeys: [.fileSizeKey])
-                total += Int64(vals?.fileSize ?? 0)
-            }
-            return total
-        }.value
-        cacheSizeBytes = size
+    func surahActiveDownloadProgress(_ surahNumber: Int, for selectedReciter: QuranReciter? = nil) -> Double? {
+        let r = selectedReciter ?? reciter
+        return surahDownloadProgress[surahDownloadKey(reciter: r, surahNumber: surahNumber)]
     }
 
-    func clearAudioCache() async {
-        let root = cacheRootURL
-        await Task.detached(priority: .utility) {
-            try? FileManager.default.removeItem(at: root)
-        }.value
-        downloadedSurahProgress.removeAll()
-        cacheSizeBytes = 0
+    func downloadedSurahCount(for targetReciter: QuranReciter) -> Int {
+        downloadedSurahsByReciter[targetReciter]?.count ?? 0
+    }
+
+    func formattedSize(for targetReciter: QuranReciter) -> String {
+        Self.formatBytes(bytesByReciter[targetReciter] ?? 0)
     }
 
     var formattedCacheSize: String {
-        if cacheSizeBytes <= 0 { return "0 MB" }
-        let mb = Double(cacheSizeBytes) / (1024.0 * 1024.0)
+        Self.formatBytes(cacheSizeBytes)
+    }
+
+    private static func formatBytes(_ bytes: Int64) -> String {
+        if bytes <= 0 { return "0 MB" }
+        let mb = Double(bytes) / (1024.0 * 1024.0)
         if mb < 1.0 {
-            return String(format: "%.0f KB", Double(cacheSizeBytes) / 1024.0)
+            return String(format: "%.0f KB", Double(bytes) / 1024.0)
+        }
+        if mb >= 1024.0 {
+            return String(format: "%.2f GB", mb / 1024.0)
         }
         return String(format: "%.1f MB", mb)
     }
 
-    // MARK: - Internal AVPlayer Setup
+    func startSurahDownload(_ surah: Surah, for selectedReciter: QuranReciter? = nil) {
+        let targetReciter = selectedReciter ?? reciter
+        let key = surahDownloadKey(reciter: targetReciter, surahNumber: surah.number)
+        guard surahDownloadTasks[key] == nil else { return }
+
+        surahDownloadProgress[key] = 0.01
+        let task = Task { @MainActor in
+            defer {
+                surahDownloadTasks.removeValue(forKey: key)
+                surahDownloadProgress.removeValue(forKey: key)
+            }
+            let ok = await performSurahDownload(surah: surah, reciter: targetReciter) { prog in
+                self.surahDownloadProgress[key] = prog
+            }
+            if ok {
+                var set = downloadedSurahsByReciter[targetReciter] ?? []
+                set.insert(surah.number)
+                downloadedSurahsByReciter[targetReciter] = set
+            }
+            await refreshOfflineInventory()
+        }
+        surahDownloadTasks[key] = task
+    }
+
+    func cancelSurahDownload(_ surahNumber: Int, for selectedReciter: QuranReciter? = nil) {
+        let targetReciter = selectedReciter ?? reciter
+        let key = surahDownloadKey(reciter: targetReciter, surahNumber: surahNumber)
+        surahDownloadTasks[key]?.cancel()
+        surahDownloadTasks.removeValue(forKey: key)
+        surahDownloadProgress.removeValue(forKey: key)
+    }
+
+    func downloadAllSurahs(for targetReciter: QuranReciter) {
+        guard reciterDownloadTasks[targetReciter] == nil,
+              let allSurahs = repository?.surahs,
+              !allSurahs.isEmpty else { return }
+
+        let initialDone = downloadedSurahCount(for: targetReciter)
+        reciterDownloads[targetReciter] = ReciterOfflineDownloadState(
+            isDownloading: true,
+            completedSurahs: initialDone,
+            currentSurahNumber: 1,
+            fraction: Double(initialDone) / 114.0
+        )
+
+        let task = Task { @MainActor in
+            defer {
+                reciterDownloadTasks.removeValue(forKey: targetReciter)
+                reciterDownloads.removeValue(forKey: targetReciter)
+            }
+
+            var completedCount = 0
+            for surah in allSurahs {
+                if Task.isCancelled { break }
+                if isSurahDownloaded(surah.number, for: targetReciter) {
+                    completedCount += 1
+                    reciterDownloads[targetReciter] = ReciterOfflineDownloadState(
+                        isDownloading: true,
+                        completedSurahs: completedCount,
+                        currentSurahNumber: surah.number,
+                        fraction: Double(completedCount) / Double(allSurahs.count)
+                    )
+                    continue
+                }
+
+                reciterDownloads[targetReciter] = ReciterOfflineDownloadState(
+                    isDownloading: true,
+                    completedSurahs: completedCount,
+                    currentSurahNumber: surah.number,
+                    fraction: Double(completedCount) / Double(allSurahs.count)
+                )
+
+                let ok = await performSurahDownload(surah: surah, reciter: targetReciter) { intraProg in
+                    let overall = (Double(completedCount) + intraProg) / Double(allSurahs.count)
+                    self.reciterDownloads[targetReciter] = ReciterOfflineDownloadState(
+                        isDownloading: true,
+                        completedSurahs: completedCount,
+                        currentSurahNumber: surah.number,
+                        fraction: min(1.0, overall)
+                    )
+                }
+
+                if Task.isCancelled { break }
+                if ok {
+                    completedCount += 1
+                    var set = downloadedSurahsByReciter[targetReciter] ?? []
+                    set.insert(surah.number)
+                    downloadedSurahsByReciter[targetReciter] = set
+                    if completedCount % 3 == 0 {
+                        await refreshOfflineInventory()
+                    }
+                } else {
+                    // Network unreachable — stop gracefully without corrupting partial state
+                    break
+                }
+            }
+            await refreshOfflineInventory()
+        }
+        reciterDownloadTasks[targetReciter] = task
+    }
+
+    func cancelReciterDownload(_ targetReciter: QuranReciter) {
+        reciterDownloadTasks[targetReciter]?.cancel()
+        reciterDownloadTasks.removeValue(forKey: targetReciter)
+        reciterDownloads.removeValue(forKey: targetReciter)
+    }
+
+    private func performSurahDownload(
+        surah: Surah,
+        reciter targetReciter: QuranReciter,
+        onProgress: @escaping @MainActor (Double) -> Void
+    ) async -> Bool {
+        let total = surah.ayahCount
+        guard total > 0 else { return false }
+
+        // Prefetch & persist word-sync timeline JSON for offline word-by-word accuracy!
+        await QuranWordSyncEngine.shared.prefetchChapterSegments(reciter: targetReciter, surah: surah.number)
+        if Task.isCancelled { return false }
+
+        var targets: [(ayah: Int, remote: URL, local: URL)] = []
+        targets.reserveCapacity(total)
+        let fm = FileManager.default
+        var alreadyHave = 0
+
+        for ayahNum in 1...total {
+            let local = localOfflineURL(reciter: targetReciter, surah: surah.number, ayah: ayahNum)
+            if fm.fileExists(atPath: local.path) {
+                alreadyHave += 1
+            } else if let remote = QuranWordSyncEngine.shared.alignedRemoteAudioURL(
+                reciter: targetReciter,
+                surah: surah.number,
+                ayah: ayahNum
+            ) {
+                targets.append((ayahNum, remote, local))
+            }
+        }
+
+        if targets.isEmpty {
+            onProgress(1.0)
+            return true
+        }
+
+        let folderURL = localSurahFolderURL(reciter: targetReciter, surah: surah.number)
+        try? fm.createDirectory(at: folderURL, withIntermediateDirectories: true)
+
+        var done = alreadyHave
+        onProgress(Double(done) / Double(total))
+
+        // Download in clean concurrent batches of 6 verses for fast, polite throughput
+        let batchSize = 6
+        var cursor = 0
+        while cursor < targets.count {
+            if Task.isCancelled { return false }
+            let slice = Array(targets[cursor..<min(targets.count, cursor + batchSize)])
+            let batchSucceeded = await withTaskGroup(of: Bool.self) { group -> Int in
+                for item in slice {
+                    group.addTask {
+                        if Task.isCancelled { return false }
+                        var req = URLRequest(url: item.remote)
+                        req.timeoutInterval = 20.0
+                        guard let (data, resp) = try? await URLSession.shared.data(for: req),
+                              let http = resp as? HTTPURLResponse,
+                              (200...299).contains(http.statusCode),
+                              data.count > 400 else {
+                            return false
+                        }
+                        do {
+                            try data.write(to: item.local, options: .atomic)
+                            return true
+                        } catch {
+                            return false
+                        }
+                    }
+                }
+                var okCount = 0
+                for await ok in group where ok {
+                    okCount += 1
+                }
+                return okCount
+            }
+
+            if batchSucceeded == 0 && !Task.isCancelled {
+                return false
+            }
+            done += batchSucceeded
+            onProgress(min(1.0, Double(done) / Double(total)))
+            cursor += batchSize
+        }
+
+        return done >= total
+    }
+
+    func removeOfflineSurah(_ surahNumber: Int, for selectedReciter: QuranReciter? = nil) async {
+        let targetReciter = selectedReciter ?? reciter
+        cancelSurahDownload(surahNumber, for: targetReciter)
+        let folder = localSurahFolderURL(reciter: targetReciter, surah: surahNumber)
+        let legacyFlatPrefix = String(format: "%03d", surahNumber)
+        let reciterRoot = offlineVaultRootURL.appendingPathComponent(targetReciter.folderName, isDirectory: true)
+
+        await Task.detached(priority: .utility) {
+            let fm = FileManager.default
+            try? fm.removeItem(at: folder)
+            if let items = try? fm.contentsOfDirectory(at: reciterRoot, includingPropertiesForKeys: nil) {
+                for url in items where url.lastPathComponent.hasPrefix(legacyFlatPrefix) && url.pathExtension == "mp3" {
+                    try? fm.removeItem(at: url)
+                }
+            }
+        }.value
+
+        downloadedSurahsByReciter[targetReciter]?.remove(surahNumber)
+        await refreshOfflineInventory()
+    }
+
+    func removeOfflineReciter(_ targetReciter: QuranReciter) async {
+        cancelReciterDownload(targetReciter)
+        let folder = offlineVaultRootURL.appendingPathComponent(targetReciter.folderName, isDirectory: true)
+        await Task.detached(priority: .utility) {
+            try? FileManager.default.removeItem(at: folder)
+        }.value
+        downloadedSurahsByReciter[targetReciter] = []
+        bytesByReciter[targetReciter] = 0
+        await refreshOfflineInventory()
+    }
+
+    func clearAudioCache() async {
+        for r in QuranReciter.allCases {
+            cancelReciterDownload(r)
+        }
+        for key in Array(surahDownloadTasks.keys) {
+            surahDownloadTasks[key]?.cancel()
+        }
+        surahDownloadTasks.removeAll()
+        surahDownloadProgress.removeAll()
+
+        let root = offlineVaultRootURL
+        await Task.detached(priority: .utility) {
+            try? FileManager.default.removeItem(at: root)
+            try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        }.value
+
+        downloadedSurahsByReciter.removeAll()
+        bytesByReciter.removeAll()
+        cacheSizeBytes = 0
+    }
+
+    func refreshOfflineInventory() async {
+        let root = offlineVaultRootURL
+        let surahCounts: [Int: Int] = Dictionary(
+            uniqueKeysWithValues: (repository?.surahs ?? []).map { ($0.number, $0.ayahCount) }
+        )
+
+        let snapshot = await Task.detached(priority: .utility) { () -> (byReciterBytes: [QuranReciter: Int64], byReciterSurahs: [QuranReciter: Set<Int>], total: Int64) in
+            let fm = FileManager.default
+            var bytesMap: [QuranReciter: Int64] = [:]
+            var surahMap: [QuranReciter: Set<Int>] = [:]
+            var grandTotal: Int64 = 0
+
+            for rec in QuranReciter.allCases {
+                let recDir = root.appendingPathComponent(rec.folderName, isDirectory: true)
+                guard fm.fileExists(atPath: recDir.path) else { continue }
+
+                var recBytes: Int64 = 0
+                var completedSet: Set<Int> = []
+
+                for (sNum, expectedAyahs) in surahCounts where expectedAyahs > 0 {
+                    let sDir = recDir.appendingPathComponent(String(format: "%03d", sNum), isDirectory: true)
+                    let firstFile = sDir.appendingPathComponent(String(format: "%03d%03d.mp3", sNum, 1))
+                    let lastFile = sDir.appendingPathComponent(String(format: "%03d%03d.mp3", sNum, expectedAyahs))
+                    if fm.fileExists(atPath: firstFile.path) && fm.fileExists(atPath: lastFile.path) {
+                        completedSet.insert(sNum)
+                    }
+                }
+
+                if let enumerator = fm.enumerator(
+                    at: recDir,
+                    includingPropertiesForKeys: [.fileSizeKey],
+                    options: [.skipsHiddenFiles]
+                ) {
+                    for case let fileURL as URL in enumerator {
+                        let vals = try? fileURL.resourceValues(forKeys: [.fileSizeKey])
+                        recBytes += Int64(vals?.fileSize ?? 0)
+                    }
+                }
+
+                bytesMap[rec] = recBytes
+                surahMap[rec] = completedSet
+                grandTotal += recBytes
+            }
+            return (bytesMap, surahMap, grandTotal)
+        }.value
+
+        bytesByReciter = snapshot.byReciterBytes
+        downloadedSurahsByReciter = snapshot.byReciterSurahs
+        cacheSizeBytes = snapshot.total
+    }
+
+    // MARK: - Internal AVPlayer Setup & High-Precision 60Hz Word Sync
 
     private func startPlayer(with url: URL, surah: Surah, ayah: Int) {
         tearDownPlayer()
@@ -404,8 +738,7 @@ final class QuranAudioPlayer: ObservableObject {
                     if secs.isFinite && secs > 0.2 {
                         let durMs = secs * 1000.0
                         self.scrubber.durationMs = durMs
-                        if let tl = self.activeTimeline, tl.source == .phonologicalInstant,
-                           let aObj = self.repository?.ayah(surah: surah.number, ayah: ayah) {
+                        if let aObj = self.repository?.ayah(surah: surah.number, ayah: ayah) {
                             let refreshed = QuranWordSyncEngine.shared.instantTimeline(
                                 reciter: self.reciter,
                                 surah: surah.number,
@@ -413,7 +746,9 @@ final class QuranAudioPlayer: ObservableObject {
                                 arabicText: aObj.arabic,
                                 durationMs: durMs
                             )
-                            self.activeTimeline = refreshed
+                            if self.activeTimeline?.source != .acousticProsodicDSP {
+                                self.activeTimeline = refreshed
+                            }
                         }
                     }
                 case .failed:
@@ -436,8 +771,6 @@ final class QuranAudioPlayer: ObservableObject {
             }
         }
 
-        // High-precision 60Hz periodic observer: writes continuous ms into isolated scrubber state,
-        // and ONLY publishes `activeWordPosition` when the active integer word index actually changes!
         let interval = CMTime(value: 1, timescale: 60)
         timeObserverToken = newPlayer.addPeriodicTimeObserver(forInterval: interval, queue: .main) { [weak self] cmTime in
             Task { @MainActor [weak self] in
@@ -449,7 +782,20 @@ final class QuranAudioPlayer: ObservableObject {
                 if let itemDur = self.player?.currentItem?.duration {
                     let durSecs = CMTimeGetSeconds(itemDur)
                     if durSecs.isFinite && durSecs > 0.2 && abs(durSecs * 1000.0 - self.scrubber.durationMs) > 60 {
-                        self.scrubber.durationMs = durSecs * 1000.0
+                        let durMs = durSecs * 1000.0
+                        self.scrubber.durationMs = durMs
+                        if self.activeTimeline?.source == .phonologicalInstant,
+                           let sNum = self.currentSurahNumber,
+                           let aNum = self.currentAyahNumber,
+                           let aObj = self.repository?.ayah(surah: sNum, ayah: aNum) {
+                            self.activeTimeline = QuranWordSyncEngine.shared.instantTimeline(
+                                reciter: self.reciter,
+                                surah: sNum,
+                                ayah: aNum,
+                                arabicText: aObj.arabic,
+                                durationMs: durMs
+                            )
+                        }
                     }
                 }
                 self.updateActiveWordForCurrentTime(ms)
@@ -467,7 +813,7 @@ final class QuranAudioPlayer: ObservableObject {
         if activeWordPosition != nextPos {
             activeWordPosition = nextPos
         }
-        if scrubber.activeWordPosition != nextPos || abs(scrubber.activeWordFill - nextFill) >= 0.012 {
+        if scrubber.activeWordPosition != nextPos || abs(scrubber.activeWordFill - nextFill) >= 0.010 {
             scrubber.activeWordPosition = nextPos
             scrubber.activeWordFill = nextFill
         }
@@ -525,61 +871,15 @@ final class QuranAudioPlayer: ObservableObject {
         player = nil
     }
 
-    private func localCacheURL(reciter: QuranReciter, surah: Int, ayah: Int) -> URL {
-        cacheRootURL
+    private func localSurahFolderURL(reciter: QuranReciter, surah: Int) -> URL {
+        offlineVaultRootURL
             .appendingPathComponent(reciter.folderName, isDirectory: true)
+            .appendingPathComponent(String(format: "%03d", surah), isDirectory: true)
+    }
+
+    private func localOfflineURL(reciter: QuranReciter, surah: Int, ayah: Int) -> URL {
+        localSurahFolderURL(reciter: reciter, surah: surah)
             .appendingPathComponent(reciter.cacheFileName(surah: surah, ayah: ayah))
-    }
-
-    private func cacheAndCalibrateInBackground(
-        remoteURL: URL,
-        localURL: URL,
-        surah: Int,
-        ayah: Int,
-        arabic: String
-    ) {
-        let fm = FileManager.default
-        if fm.fileExists(atPath: localURL.path) {
-            scheduleAcousticCalibration(surah: surah, ayah: ayah, arabic: arabic, localURL: localURL)
-            return
-        }
-        Task.detached(priority: .userInitiated) { [weak self] in
-            guard let (data, response) = try? await URLSession.shared.data(from: remoteURL),
-                  let http = response as? HTTPURLResponse,
-                  (200...299).contains(http.statusCode),
-                  data.count > 512 else { return }
-            try? fm.createDirectory(at: localURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try? data.write(to: localURL, options: .atomic)
-            await self?.refreshCacheSize()
-            await MainActor.run {
-                guard let self,
-                      self.currentSurahNumber == surah,
-                      self.currentAyahNumber == ayah else { return }
-                self.scheduleAcousticCalibration(surah: surah, ayah: ayah, arabic: arabic, localURL: localURL)
-            }
-        }
-    }
-
-    private func prefetchNextAyah(afterSurah s: Int, ayah a: Int) {
-        prefetchTask?.cancel()
-        guard let repo = repository, let surahObj = repo.surah(s) else { return }
-        let nextPair: (Int, Int)? = {
-            if a < surahObj.ayahCount { return (s, a + 1) }
-            if autoAdvanceSurah, let next = repo.nextSurah(after: s) { return (next.number, 1) }
-            return nil
-        }()
-        guard let (ns, na) = nextPair else { return }
-        let local = localCacheURL(reciter: reciter, surah: ns, ayah: na)
-        guard !FileManager.default.fileExists(atPath: local.path),
-              let remote = reciter.audioURL(surah: ns, ayah: na) else { return }
-        prefetchTask = Task.detached(priority: .background) {
-            guard let (data, response) = try? await URLSession.shared.data(from: remote),
-                  let http = response as? HTTPURLResponse,
-                  (200...299).contains(http.statusCode),
-                  data.count > 512 else { return }
-            try? FileManager.default.createDirectory(at: local.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try? data.write(to: local, options: .atomic)
-        }
     }
 
     private func configureAudioSession() {

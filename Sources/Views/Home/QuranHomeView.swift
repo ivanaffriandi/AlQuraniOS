@@ -203,15 +203,18 @@ struct QuranHomeView: View {
                         .id(readerRoute.id)
                         .quranEnableNativeSwipeBack()
                         .toolbar(.hidden, for: .navigationBar)
+                        .toolbar(.hidden, for: .tabBar)
                         .onAppear {
                             quranDismissKeyboard()
                         }
                 case .prayerTimes:
                     PrayerTimesPageView()
+                        .environmentObject(repository)
                         .environmentObject(store)
                         .environmentObject(qibla)
                         .quranEnableNativeSwipeBack()
                         .toolbar(.hidden, for: .navigationBar)
+                        .toolbar(.hidden, for: .tabBar)
                         .onAppear {
                             quranDismissKeyboard()
                         }
@@ -221,6 +224,7 @@ struct QuranHomeView: View {
                         .environmentObject(store)
                         .quranEnableNativeSwipeBack()
                         .toolbar(.hidden, for: .navigationBar)
+                        .toolbar(.hidden, for: .tabBar)
                         .onAppear {
                             quranDismissKeyboard()
                         }
@@ -1359,7 +1363,7 @@ struct QuranHomeView: View {
 
         return Button {
             QuranHaptics.selection()
-            store.showFastingSheet = true
+            store.openPrayerTimesPage(focusFasting: true)
         } label: {
             ZStack {
                 LinearGradient(
@@ -1902,7 +1906,7 @@ struct QuranHomeView: View {
             store.openAdhkar(category: AdhkarCategory.recommendedForCurrentHour())
         case .fasting:
             QuranHaptics.selection()
-            store.showFastingSheet = true
+            store.openPrayerTimesPage(focusFasting: true)
         case .qibla:
             QuranHaptics.selection()
             store.showQiblaSheet = true

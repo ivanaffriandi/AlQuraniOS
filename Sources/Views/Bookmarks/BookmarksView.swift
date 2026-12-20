@@ -231,6 +231,7 @@ struct BookmarksView: View {
                         }
                     )
                     .toolbar(.hidden, for: .navigationBar)
+                    .toolbar(.hidden, for: .tabBar)
                     .quranEnableNativeSwipeBack()
 
                 case .highlights:
@@ -250,6 +251,7 @@ struct BookmarksView: View {
                     .environmentObject(repository)
                     .environmentObject(store)
                     .toolbar(.hidden, for: .navigationBar)
+                    .toolbar(.hidden, for: .tabBar)
                     .quranEnableNativeSwipeBack()
                 }
             }
@@ -592,6 +594,8 @@ struct BookmarksView: View {
                 if !trimmedSearch.isEmpty {
                     emptySearchCard(tokens: t, lang: lang)
                 } else {
+                    DailyMoodLiquidGlassBar(tokens: t, lang: lang, isDark: isDarkResolved)
+
                     VStack(spacing: 12) {
                         QuranFeatherQuillIcon(size: 27, strokeWidth: 1.65)
                             .foregroundStyle(t.accent.opacity(0.80))
@@ -641,13 +645,20 @@ struct BookmarksView: View {
                     }
                 }
 
+                // Native iOS 26 / 27 Liquid Glass Daily Mood Pillbar + Mood Trail:
+                // Placed right below Pinned (when pinned exists) and directly above unpinned Journal entries!
+                if trimmedSearch.isEmpty {
+                    DailyMoodLiquidGlassBar(tokens: t, lang: lang, isDark: isDarkResolved)
+                        .padding(.top, pinned.isEmpty ? 0 : 2)
+                }
+
                 if !others.isEmpty {
                     if !pinned.isEmpty {
                         Text(L.allNotesLabel(lang))
                             .font(.system(size: 12, weight: .semibold))
                             .foregroundStyle(t.secondaryInk)
                             .padding(.leading, 2)
-                            .padding(.top, 4)
+                            .padding(.top, 2)
                     }
 
                     journalScrollRevealList(others, tokens: t, lang: lang)
@@ -794,7 +805,13 @@ struct BookmarksView: View {
                         store.deleteJournalNote(id: note.id)
                     }
                 }
-            )
+            ),
+            onTap: {
+                QuranHaptics.light()
+                isSearchFocused = false
+                store.isEditingJournalNote = true
+                notesNavPath.append(.editor(NoteEditorRoute(note: note)))
+            }
         ) {
             noteCard(note, tokens: t, lang: lang)
         }
@@ -820,19 +837,11 @@ struct BookmarksView: View {
         let accent = note.tint != .none ? note.tint.swatchColor : t.accent
         let wash = note.tint != .none ? note.tint.washColor(isDark: isDark).opacity(0.42) : Color.clear
 
-        return Button {
-            QuranHaptics.light()
-            isSearchFocused = false
-            store.isEditingJournalNote = true
-            notesNavPath.append(.editor(NoteEditorRoute(note: note)))
-        } label: {
-            noteCardBody(note, accent: accent, wash: wash, isDark: isDark, tokens: t, lang: lang)
-        }
-        .quranElasticCardPress()
-        .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .contextMenu {
-            noteContextMenu(note, isDark: isDark, lang: lang)
-        }
+        return noteCardBody(note, accent: accent, wash: wash, isDark: isDark, tokens: t, lang: lang)
+            .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .contextMenu {
+                noteContextMenu(note, isDark: isDark, lang: lang)
+            }
     }
 
     @ViewBuilder
@@ -965,10 +974,6 @@ struct BookmarksView: View {
                     .font(.system(size: 11).monospacedDigit())
                     .foregroundStyle(t.secondaryInk.opacity(0.82))
                     .padding(.top, note.isPinned ? 2 : 0)
-            }
-
-            if let emotion = note.emotionLog {
-                JournalEmotionCompactPill(emotion: emotion, language: lang, tokens: t, isDark: isDark)
             }
 
             // Exact Block-Order Preview Slices (Matches Order Authored Inside Note!)
@@ -1209,7 +1214,11 @@ struct BookmarksView: View {
                             store.removeBookmark(id: bm.id)
                         }
                     }
-                )
+                ),
+                onTap: {
+                    QuranHaptics.light()
+                    store.openSurah(s.number, ayah: a.number, page: a.page)
+                }
             ) {
                 BookmarkRowCard(
                     surah: s,
@@ -2191,7 +2200,6 @@ private struct NativeJournalEditorView: View {
     @State private var lastPersistedSnapshot: QuranJournalNote
     @StateObject private var richCoordinator = RichEditorCoordinator()
     @State private var showVersePicker: Bool = false
-    @State private var showEmotionLogger: Bool = false
     @State private var showFormatBar: Bool = false
     @State private var showDeleteConfirm: Bool = false
     @State private var pickedPhotoItems: [PhotosPickerItem] = []
@@ -2277,7 +2285,7 @@ private struct NativeJournalEditorView: View {
 
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 0) {
-                    // Editorial Header Margin (Date, Word Count, State of Mind Emotion Pill & Title — NO Top-Right Paper Button!)
+                    // Editorial Header Margin (Date, Word Count & Title — Clean & Minimal)
                     VStack(alignment: .leading, spacing: 10) {
                         HStack(spacing: 8) {
                             Text(draft.updatedAt.formatted(date: .abbreviated, time: .shortened))
@@ -2291,24 +2299,6 @@ private struct NativeJournalEditorView: View {
                                     .font(.system(size: 11.5).monospacedDigit())
                                     .foregroundStyle(t.secondaryInk.opacity(0.68))
                             }
-                        }
-
-                        if let emotion = draft.emotionLog {
-                            Button {
-                                QuranHaptics.selection()
-                                dismissAllKeyboards()
-                                showEmotionLogger = true
-                            } label: {
-                                JournalEmotionCompactPill(
-                                    emotion: emotion,
-                                    language: lang,
-                                    tokens: t,
-                                    isDark: isDark,
-                                    showChevron: true
-                                )
-                            }
-                            .buttonStyle(.plain)
-                            .transition(QuranTransition.glassReveal)
                         }
 
                         TextField(L.noteTitlePlaceholder(lang), text: $draft.title, axis: .vertical)
@@ -2474,22 +2464,6 @@ private struct NativeJournalEditorView: View {
                 }
             }
             .environmentObject(repository)
-            .environmentObject(store)
-        }
-        .quranDrawer(isPresented: $showEmotionLogger) {
-            JournalEmotionLoggerSheet(
-                initialEmotion: draft.emotionLog,
-                onSave: { logged in
-                    withAnimation(QuranLiquidSpring.morph) {
-                        draft.emotionLog = logged
-                    }
-                },
-                onRemove: draft.emotionLog != nil ? {
-                    withAnimation(QuranLiquidSpring.morph) {
-                        draft.emotionLog = nil
-                    }
-                } : nil
-            )
             .environmentObject(store)
         }
         .fullScreenCover(item: $fullscreenPhoto) { item in
@@ -3096,29 +3070,6 @@ private struct NativeJournalEditorView: View {
                         .contentShape(Rectangle())
                 }
                 .accessibilityLabel(L.addPhotoLabel(lang))
-
-                Divider().frame(height: 16).overlay(t.hairline)
-
-                // Apple Journal-Style State of Mind / Emotion Log
-                Button {
-                    QuranHaptics.selection()
-                    dismissAllKeyboards()
-                    showEmotionLogger = true
-                } label: {
-                    Group {
-                        if let emotion = draft.emotionLog {
-                            AppleStateOfMindOrbView(valence: emotion.valence, animated: false, size: 17)
-                        } else {
-                            Image(systemName: "circle.hexagongrid")
-                                .font(.system(size: 13.5, weight: .medium))
-                                .foregroundStyle(t.primaryInk)
-                        }
-                    }
-                    .frame(width: 34, height: 42)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(lang == .english ? "Log Emotion" : "Catat Emosi")
 
                 Divider().frame(height: 16).overlay(t.hairline)
 
@@ -4126,6 +4077,7 @@ private struct HighlightsSubpageView: View {
             .padding(.top, 6)
             .zIndex(20)
         }
+        .ignoresSafeArea(edges: .bottom)
     }
 
     @ViewBuilder
@@ -4228,7 +4180,11 @@ private struct HighlightsSubpageView: View {
                             store.removeBookmark(id: bm.id)
                         }
                     }
-                )
+                ),
+                onTap: {
+                    QuranHaptics.light()
+                    store.openSurah(s.number, ayah: a.number, page: a.page)
+                }
             ) {
                 BookmarkRowCard(
                     surah: s,
@@ -4633,8 +4589,6 @@ private struct BookmarkRowCard: View {
         }
         .padding(15)
         .quranEditorialSurface(cornerRadius: 18)
-        .contentShape(Rectangle())
-        .onTapGesture(perform: onOpen)
         .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 18, style: .continuous))
         .contextMenu {
             Button(action: onTogglePin) {
@@ -4934,346 +4888,209 @@ private struct JournalCardPaperMotif: View {
     }
 }
 
-// MARK: - Apple iOS Journal-Style State of Mind / Emotion Harmonic Bloom & Logger
+// MARK: - Native iOS 26 / 27 Liquid Glass Daily Mood Pillbar & Logged Mood Trail
 
-private struct AppleStateOfMindOrbView: View {
-    let valence: Double
-    var animated: Bool = true
-    var size: CGFloat = 120
-
-    var body: some View {
-        let model = JournalEmotionLog(valence: valence)
-        if animated {
-            TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { timeline in
-                let phase = timeline.date.timeIntervalSinceReferenceDate
-                orbCanvas(model: model, phase: phase)
-            }
-            .frame(width: size, height: size)
-        } else {
-            orbCanvas(model: model, phase: 0.8)
-                .frame(width: size, height: size)
-        }
-    }
-
-    private func orbCanvas(model: JournalEmotionLog, phase: Double) -> some View {
-        Canvas { ctx, sz in
-            let cx = sz.width * 0.5
-            let cy = sz.height * 0.5
-            let baseR = min(sz.width, sz.height) * 0.43
-            let v = min(1.0, max(-1.0, valence))
-
-            // Continuous polar harmonic parameters matching Apple State of Mind:
-            // Negative valence -> 7–8 sharper faceted/wave ridges
-            // Neutral (0) -> pure calm concentric circles (amplitude ~ 0.025)
-            // Positive valence -> 5–6 lush rounded flower petals
-            let lobes: Double = v < -0.1 ? 8.0 : (v > 0.1 ? 6.0 : 5.0)
-            let ampMag: Double = abs(v) < 0.12 ? 0.028 : (0.045 + abs(v) * 0.135)
-            let sharpness: Double = v < 0 ? (1.0 + abs(v) * 0.85) : 0.72
-
-            let layers: [(scale: CGFloat, alpha: Double, rotSpeed: Double, useSecondary: Bool)] = [
-                (1.00, 0.24, 0.22, true),
-                (0.80, 0.36, -0.30, false),
-                (0.60, 0.56, 0.38, true),
-                (0.38, 0.88, -0.25, false)
-            ]
-
-            for (idx, layer) in layers.enumerated() {
-                let r0 = Double(baseR * layer.scale) * (1.0 + 0.018 * sin(phase * 1.4 + Double(idx)))
-                let rot = phase * layer.rotSpeed + Double(idx) * 0.42
-                let steps = 96
-                var p = Path()
-
-                for step in 0...steps {
-                    let theta = (Double(step) / Double(steps)) * 2.0 * Double.pi
-                    let rawWave = cos(lobes * (theta + rot))
-                    let shaped: Double
-                    if v < -0.15 {
-                        // Slightly crisper inner valleys for unpleasant states
-                        shaped = -pow(abs(min(0, rawWave)), sharpness) + max(0, rawWave) * 0.65
-                    } else {
-                        // Lush rounded petals for neutral/pleasant states
-                        shaped = sin((rawWave + 1.0) * 0.5 * Double.pi) * 2.0 - 1.0
-                    }
-                    let r = r0 * (1.0 + ampMag * shaped * (1.0 - Double(idx) * 0.12))
-                    let pt = CGPoint(
-                        x: cx + CGFloat(cos(theta) * r),
-                        y: cy + CGFloat(sin(theta) * r)
-                    )
-                    if step == 0 {
-                        p.move(to: pt)
-                    } else {
-                        p.addLine(to: pt)
-                    }
-                }
-                p.closeSubpath()
-
-                let c1 = layer.useSecondary ? model.secondaryColor : model.primaryColor
-                let c2 = layer.useSecondary ? model.primaryColor : model.secondaryColor
-                ctx.fill(
-                    p,
-                    with: .radialGradient(
-                        Gradient(colors: [c1.opacity(layer.alpha * 1.1), c2.opacity(layer.alpha * 0.82)]),
-                        center: CGPoint(x: cx, y: cy),
-                        startRadius: 1,
-                        endRadius: baseR * layer.scale * 1.15
-                    )
-                )
-                ctx.stroke(
-                    p,
-                    with: .color(Color.white.opacity(0.22 * layer.alpha + 0.06)),
-                    lineWidth: size > 40 ? 0.85 : 0.45
-                )
-            }
-        }
-    }
-}
-
-private struct JournalEmotionCompactPill: View {
-    let emotion: JournalEmotionLog
-    let language: AppLanguage
-    let tokens: QuranThemeTokens
-    let isDark: Bool
-    var showChevron: Bool = false
-
-    var body: some View {
-        let feelingLabels = emotion.feelings
-            .prefix(2)
-            .map { JournalEmotionLog.localizedFeelingLabel($0, lang: language) }
-            .joined(separator: ", ")
-
-        HStack(spacing: 6.5) {
-            AppleStateOfMindOrbView(valence: emotion.valence, animated: false, size: 17)
-
-            Text(emotion.valenceTitle(for: language))
-                .font(.system(size: 11.5, weight: .semibold))
-                .foregroundStyle(tokens.primaryInk)
-
-            if !feelingLabels.isEmpty {
-                Text("· \(feelingLabels)")
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(tokens.secondaryInk)
-                    .lineLimit(1)
-            }
-
-            if showChevron {
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 9, weight: .bold))
-                    .foregroundStyle(tokens.secondaryInk.opacity(0.6))
-            }
-        }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 5)
-        .background(
-            emotion.primaryColor.opacity(isDark ? 0.18 : 0.11),
-            in: Capsule(style: .continuous)
-        )
-        .overlay(
-            Capsule(style: .continuous)
-                .strokeBorder(emotion.primaryColor.opacity(isDark ? 0.30 : 0.20), lineWidth: 0.65)
-        )
-    }
-}
-
-private struct JournalEmotionLoggerSheet: View {
+private struct DailyMoodLiquidGlassBar: View {
     @EnvironmentObject private var store: QuranStore
-    @Environment(\.quranTheme) private var theme
-    @Environment(\.quranAppearance) private var appearance
-    @Environment(\.colorScheme) private var systemScheme
-    @Environment(\.quranDismiss) private var dismiss
+    let tokens: QuranThemeTokens
+    let lang: AppLanguage
+    let isDark: Bool
 
-    let initialEmotion: JournalEmotionLog?
-    let onSave: (JournalEmotionLog) -> Void
-    let onRemove: (() -> Void)?
+    @State private var focusedDate: Date = Date()
 
-    @State private var valence: Double
-    @State private var selectedFeelings: [String]
-    @State private var lastTierHaptic: Int
-
-    init(
-        initialEmotion: JournalEmotionLog?,
-        onSave: @escaping (JournalEmotionLog) -> Void,
-        onRemove: (() -> Void)?
-    ) {
-        let seededValence = initialEmotion?.valence ?? 0.32
-        self.initialEmotion = initialEmotion
-        self.onSave = onSave
-        self.onRemove = onRemove
-        _valence = State(initialValue: seededValence)
-        _selectedFeelings = State(initialValue: initialEmotion?.feelings ?? [])
-        _lastTierHaptic = State(initialValue: JournalEmotionLog(valence: seededValence).tierIndex)
+    private var isFocusedToday: Bool {
+        Calendar.current.isDateInToday(focusedDate)
     }
 
-    private var isDarkResolved: Bool {
-        (appearance.preferredColorScheme ?? systemScheme) == .dark
+    private func dayChipLabel(for date: Date) -> String {
+        let cal = Calendar.current
+        let isEN = (lang == .english)
+        if cal.isDateInToday(date) {
+            return isEN ? "Today" : "Hari Ini"
+        } else if cal.isDateInYesterday(date) {
+            return isEN ? "Yesterday" : "Kemarin"
+        }
+        let fmt = DateFormatter()
+        fmt.locale = Locale(identifier: isEN ? "en_US" : "id_ID")
+        fmt.dateFormat = "d MMM"
+        return fmt.string(from: date)
+    }
+
+    @ViewBuilder
+    private func moodGlassContainer<Content: View>(@ViewBuilder content: () -> Content) -> some View {
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            GlassEffectContainer(spacing: 6) {
+                content()
+            }
+        } else {
+            content()
+        }
+        #else
+        content()
+        #endif
     }
 
     var body: some View {
-        let t = theme.tokens
-        let lang = store.language
         let isEN = (lang == .english)
-        let isDark = isDarkResolved
-        let liveModel = JournalEmotionLog(valence: valence, feelings: selectedFeelings)
-        let suggestions = JournalEmotionLog.suggestedFeelings(for: valence, lang: lang)
+        let activeMood = store.dailyMood(for: focusedDate)
+        let trail = store.sortedDailyMoodTrail
 
-        QuranAutosizingSheet(prefersFullWhenRich: false) {
-            QuranSheetHeader(
-                title: isEN ? "State of Mind" : "Suasana Hati",
-                onClose: { dismiss() }
-            ) {
-                if let onRemove {
+        VStack(alignment: .leading, spacing: 8) {
+            // 1. Primary Native Liquid Glass Daily Mood Selector Pillbar
+            moodGlassContainer {
+                HStack(spacing: 8) {
                     Button {
-                        QuranHaptics.light()
-                        onRemove()
-                        dismiss()
+                        if !isFocusedToday {
+                            QuranHaptics.selection()
+                            withAnimation(QuranLiquidSpring.morph) {
+                                focusedDate = Date()
+                            }
+                        }
                     } label: {
-                        Image(systemName: "trash")
-                            .font(.system(size: 12.5, weight: .semibold))
-                            .foregroundStyle(Color(red: 0.86, green: 0.27, blue: 0.25))
-                            .frame(width: 30, height: 30)
-                            .background(t.insetSurface, in: Circle())
+                        HStack(spacing: 4.5) {
+                            if !isFocusedToday {
+                                Image(systemName: "arrow.uturn.backward")
+                                    .font(.system(size: 9.5, weight: .bold))
+                                    .foregroundStyle(tokens.accent)
+                            }
+                            Text(dayChipLabel(for: focusedDate))
+                                .font(.system(size: 11.5, weight: .semibold))
+                                .foregroundStyle(isFocusedToday ? tokens.secondaryInk : tokens.accent)
+                                .lineLimit(1)
+                        }
+                        .padding(.leading, 8)
+                        .padding(.trailing, 2)
                     }
                     .buttonStyle(.plain)
-                }
-            }
-        } content: {
-            VStack(spacing: 18) {
-                // 1. Living Apple State-of-Mind Multi-Petal Harmonic Bloom
-                VStack(spacing: 10) {
-                    ZStack {
-                        Circle()
-                            .fill(
-                                RadialGradient(
-                                    colors: [
-                                        liveModel.primaryColor.opacity(isDark ? 0.26 : 0.18),
-                                        Color.clear
-                                    ],
-                                    center: .center,
-                                    startRadius: 6,
-                                    endRadius: 88
-                                )
-                            )
-                            .frame(width: 168, height: 168)
 
-                        AppleStateOfMindOrbView(valence: valence, animated: true, size: 132)
-                    }
+                    Rectangle()
+                        .fill(tokens.hairline)
+                        .frame(width: 0.8, height: 18)
 
-                    Text(liveModel.valenceTitle(for: lang))
-                        .id("som-tier-\(liveModel.tierIndex)-\(lang.rawValue)")
-                        .font(.system(size: 20, weight: .bold))
-                        .tracking(-0.3)
-                        .foregroundStyle(t.primaryInk)
-                        .transition(.blurReplace)
-                }
-                .animation(QuranLiquidSpring.morph, value: liveModel.tierIndex)
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 5) {
+                            ForEach(DailyJournalMood.allCases) { mood in
+                                let isSelected = (activeMood == mood)
+                                let tint = mood.tintColor
 
-                // 2. Smooth Continuous Valence Slider
-                VStack(spacing: 7) {
-                    Slider(
-                        value: Binding(
-                            get: { valence },
-                            set: { nextVal in
-                                valence = nextVal
-                                let nextTier = JournalEmotionLog(valence: nextVal).tierIndex
-                                if nextTier != lastTierHaptic {
-                                    lastTierHaptic = nextTier
-                                    QuranHaptics.selection()
-                                }
-                            }
-                        ),
-                        in: -1.0...1.0
-                    )
-                    .tint(liveModel.primaryColor)
-
-                    HStack {
-                        Text(isEN ? "VERY UNPLEASANT" : "SANGAT BERAT")
-                            .font(.system(size: 9.5, weight: .semibold))
-                            .tracking(0.3)
-                            .foregroundStyle(t.secondaryInk)
-                        Spacer()
-                        Text(isEN ? "VERY PLEASANT" : "SANGAT BERSYUKUR")
-                            .font(.system(size: 9.5, weight: .semibold))
-                            .tracking(0.3)
-                            .foregroundStyle(t.secondaryInk)
-                    }
-                }
-                .padding(.horizontal, 14)
-                .padding(.vertical, 12)
-                .quranEditorialSurface(cornerRadius: 16)
-
-                // 3. Adaptive Feeling Descriptors (Up to 3)
-                VStack(alignment: .leading, spacing: 9) {
-                    Text(isEN ? "What best describes this feeling?" : "Apa yang paling menggambarkan perasaanmu?")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(t.secondaryInk)
-                        .padding(.leading, 2)
-
-                    let cols = [GridItem(.adaptive(minimum: 94), spacing: 8)]
-                    LazyVGrid(columns: cols, alignment: .leading, spacing: 8) {
-                        ForEach(suggestions, id: \.id) { item in
-                            let isSelected = selectedFeelings.contains(item.id)
-                            Button {
-                                QuranHaptics.selection()
-                                withAnimation(QuranLiquidSpring.morph) {
-                                    if let idx = selectedFeelings.firstIndex(of: item.id) {
-                                        selectedFeelings.remove(at: idx)
-                                    } else {
-                                        if selectedFeelings.count >= 3 {
-                                            selectedFeelings.removeFirst()
-                                        }
-                                        selectedFeelings.append(item.id)
+                                Button {
+                                    withAnimation(QuranLiquidSpring.dropletPop) {
+                                        store.toggleDailyMood(mood, for: focusedDate)
                                     }
-                                }
-                            } label: {
-                                Text(item.label)
-                                    .font(.system(size: 12.5, weight: isSelected ? .semibold : .medium))
-                                    .foregroundStyle(isSelected ? .white : t.primaryInk)
-                                    .lineLimit(1)
-                                    .minimumScaleFactor(0.82)
-                                    .frame(maxWidth: .infinity)
-                                    .frame(height: 34)
+                                } label: {
+                                    HStack(spacing: 5) {
+                                        Image(systemName: isSelected ? "\(mood.systemIcon).fill" : mood.systemIcon)
+                                            .font(.system(size: 11.5, weight: isSelected ? .semibold : .medium))
+                                            .foregroundStyle(isSelected ? tint : tokens.secondaryInk)
+                                            .symbolRenderingMode(.hierarchical)
+
+                                        Text(mood.title(for: lang))
+                                            .font(.system(size: 12, weight: isSelected ? .semibold : .medium))
+                                            .foregroundStyle(isSelected ? tokens.primaryInk : tokens.primaryInk.opacity(0.80))
+                                            .lineLimit(1)
+                                    }
+                                    .padding(.horizontal, 10)
+                                    .frame(height: 31)
                                     .background(
-                                        isSelected ? liveModel.primaryColor : t.elevatedSurface,
-                                        in: Capsule(style: .continuous)
+                                        Capsule(style: .continuous)
+                                            .fill(isSelected ? tint.opacity(isDark ? 0.24 : 0.15) : Color.clear)
                                     )
                                     .overlay(
                                         Capsule(style: .continuous)
-                                            .strokeBorder(isSelected ? Color.clear : t.hairline, lineWidth: 0.75)
+                                            .strokeBorder(
+                                                isSelected ? tint.opacity(isDark ? 0.44 : 0.30) : tokens.hairline.opacity(0.55),
+                                                lineWidth: isSelected ? 0.9 : 0.6
+                                            )
                                     )
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                        .padding(.trailing, 6)
+                    }
+                }
+                .padding(.horizontal, 6)
+                .frame(height: 44)
+                .quranGlassCapsule(interactive: true)
+            }
+
+            // 2. Daily Mood Trail ("Jejak Mood") — Every Day With a Logged Mood Leaves a Trace!
+            if !trail.isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        if !isFocusedToday && store.dailyMood(for: Date()) == nil {
+                            Button {
+                                QuranHaptics.selection()
+                                withAnimation(QuranLiquidSpring.morph) {
+                                    focusedDate = Date()
+                                }
+                            } label: {
+                                HStack(spacing: 4) {
+                                    Image(systemName: "plus")
+                                        .font(.system(size: 9.5, weight: .bold))
+                                    Text(isEN ? "Today" : "Hari Ini")
+                                        .font(.system(size: 11, weight: .semibold))
+                                }
+                                .foregroundStyle(tokens.accent)
+                                .padding(.horizontal, 9.5)
+                                .frame(height: 27)
+                                .quranGlassCapsule(interactive: true)
+                            }
+                            .buttonStyle(.plain)
+                        }
+
+                        ForEach(trail.prefix(30), id: \.key) { entry in
+                            let isFocusedEntry = Calendar.current.isDate(entry.date, inSameDayAs: focusedDate)
+                            let tint = entry.mood.tintColor
+
+                            Button {
+                                QuranHaptics.selection()
+                                withAnimation(QuranLiquidSpring.morph) {
+                                    if isFocusedEntry && !Calendar.current.isDateInToday(entry.date) {
+                                        focusedDate = Date()
+                                    } else {
+                                        focusedDate = entry.date
+                                    }
+                                }
+                            } label: {
+                                HStack(spacing: 5) {
+                                    Circle()
+                                        .fill(tint)
+                                        .frame(width: 6, height: 6)
+
+                                    Text(dayChipLabel(for: entry.date))
+                                        .font(.system(size: 11, weight: isFocusedEntry ? .semibold : .medium).monospacedDigit())
+                                        .foregroundStyle(tokens.primaryInk.opacity(isFocusedEntry ? 0.96 : 0.78))
+
+                                    Text("· \(entry.mood.title(for: lang))")
+                                        .font(.system(size: 11, weight: .medium))
+                                        .foregroundStyle(isFocusedEntry ? tint : tokens.secondaryInk)
+                                }
+                                .padding(.horizontal, 10)
+                                .frame(height: 27)
+                                .background(
+                                    Capsule(style: .continuous)
+                                        .fill(isFocusedEntry ? tint.opacity(isDark ? 0.20 : 0.12) : Color.clear)
+                                )
+                                .quranGlassCapsule(interactive: true)
+                                .overlay(
+                                    Capsule(style: .continuous)
+                                        .strokeBorder(
+                                            isFocusedEntry ? tint.opacity(isDark ? 0.45 : 0.30) : Color.clear,
+                                            lineWidth: 0.85
+                                        )
+                                )
                             }
                             .buttonStyle(.plain)
                         }
                     }
+                    .padding(.horizontal, 1)
                 }
-
-                // 4. Save State of Mind CTA
-                Button {
-                    QuranHaptics.success()
-                    onSave(
-                        JournalEmotionLog(
-                            valence: valence,
-                            feelings: selectedFeelings,
-                            loggedAt: Date()
-                        )
-                    )
-                    dismiss()
-                } label: {
-                    HStack(spacing: 6) {
-                        Image(systemName: "checkmark")
-                            .font(.system(size: 13.5, weight: .bold))
-                        Text(isEN ? "Log State of Mind" : "Simpan Suasana Hati")
-                            .font(.system(size: 14, weight: .semibold))
-                    }
-                    .foregroundStyle(.white)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 46)
-                    .background(liveModel.primaryColor, in: Capsule(style: .continuous))
-                }
-                .buttonStyle(.plain)
+                .transition(QuranTransition.glassReveal)
             }
-            .padding(.horizontal, 20)
-            .padding(.top, 4)
-            .padding(.bottom, 18)
         }
+        .animation(QuranLiquidSpring.morph, value: trail.count)
     }
 }
 

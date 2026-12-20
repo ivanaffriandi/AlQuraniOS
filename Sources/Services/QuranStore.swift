@@ -268,8 +268,8 @@ final class QuranStore: ObservableObject {
 
     // Transient UI Overlays
     @Published var pendingInReaderJump: InReaderJumpRequest? = nil
+    @Published var initialPrayerPageFocusFasting: Bool = false
     @Published var toastMessage: String? = nil
-    @Published var showAudioPlayerSheet: Bool = false
     @Published var showThemeSheet: Bool = false
     @Published var showQuickJumpSheet: Bool = false
     @Published var showTajwidGuideSheet: Bool = false
@@ -278,7 +278,6 @@ final class QuranStore: ObservableObject {
     @Published var showAdhkarSheet: Bool = false
     @Published var initialAdhkarCategory: AdhkarCategory? = nil
     @Published var showKhatamSheet: Bool = false
-    @Published var showFastingSheet: Bool = false
     @Published var showHilalSettingsSheet: Bool = false
     @Published var showStackCustomizerSheet: Bool = false
     @Published var showWidgetGuideSheet: Bool = false
@@ -310,9 +309,12 @@ final class QuranStore: ObservableObject {
     }
     @Published var activeReaderLiveSpot: QuranReadingPosition? = nil
 
-    // Personal Notes & Journaling (with embedded quoted verses)
+    // Personal Notes, Daily Mood Trail & Journaling (with embedded quoted verses)
     @Published var journalNotes: [QuranJournalNote] {
         didSet { persistCodable(journalNotes, key: Keys.journalNotes) }
+    }
+    @Published var dailyMoodByDate: [String: DailyJournalMood] {
+        didSet { persistCodable(dailyMoodByDate, key: Keys.dailyMoodByDate) }
     }
 
     private var toastTask: Task<Void, Never>? = nil
@@ -353,6 +355,7 @@ final class QuranStore: ObservableObject {
         static let streakDays = "alquran.streakDays"
         static let lastStreakDate = "alquran.lastStreakDate"
         static let journalNotes = "alquran.journalNotes"
+        static let dailyMoodByDate = "alquran.dailyMoodByDate"
         static let prayerNotifEnabled = "alquran.prayerNotifEnabled"
         static let notifyPrayerTimes = "alquran.notifyPrayerTimes"
         static let notifyDailyReadingAndAdhkar = "alquran.notifyDailyReadingAndAdhkar"
@@ -397,6 +400,7 @@ final class QuranStore: ObservableObject {
         self.prayerAlertSound = PrayerAlertSound(rawValue: ud.string(forKey: Keys.prayerAlertSound) ?? "") ?? .glassDew
         self.recentSearchQueries = Self.loadCodable([String].self, key: Keys.recentSearches) ?? []
         self.journalNotes = Self.loadCodable([QuranJournalNote].self, key: Keys.journalNotes) ?? []
+        self.dailyMoodByDate = Self.loadCodable([String: DailyJournalMood].self, key: Keys.dailyMoodByDate) ?? [:]
 
         self.language = AppLanguage(rawValue: ud.string(forKey: Keys.language) ?? "") ?? .english
         self.selectedTheme = QuranAppTheme.persisted
@@ -552,6 +556,34 @@ final class QuranStore: ObservableObject {
 
     func clearRecentSearches() {
         recentSearchQueries = []
+    }
+
+    // MARK: - Daily Journal Mood & Mood Trail Helpers
+
+    func dailyMood(for date: Date = Date()) -> DailyJournalMood? {
+        dailyMoodByDate[Self.dateKey(for: date)]
+    }
+
+    func toggleDailyMood(_ mood: DailyJournalMood, for date: Date = Date()) {
+        let key = Self.dateKey(for: date)
+        if dailyMoodByDate[key] == mood {
+            dailyMoodByDate.removeValue(forKey: key)
+            QuranHaptics.light()
+        } else {
+            dailyMoodByDate[key] = mood
+            QuranHaptics.selection()
+        }
+    }
+
+    var sortedDailyMoodTrail: [(key: String, date: Date, mood: DailyJournalMood)] {
+        let parser = DateFormatter()
+        parser.dateFormat = "yyyy-MM-dd"
+        return dailyMoodByDate
+            .sorted { $0.key > $1.key }
+            .compactMap { key, mood in
+                guard let d = parser.date(from: key) else { return nil }
+                return (key, d, mood)
+            }
     }
 
     func hijriCalendar() -> Calendar {
@@ -1077,7 +1109,8 @@ final class QuranStore: ObservableObject {
     // MARK: - Navigation Helpers
 
     func openSurah(_ surahNumber: Int, ayah: Int? = nil, page: Int? = nil, mode: ReaderDisplayMode? = nil) {
-        if selectedTab == .read, case .reader = navigationPath.last {
+        if case .reader = navigationPath.last {
+            selectedTab = .read
             pendingInReaderJump = InReaderJumpRequest(
                 surahNumber: surahNumber,
                 ayahNumber: max(1, ayah ?? 1),
@@ -1101,7 +1134,8 @@ final class QuranStore: ObservableObject {
         }
     }
 
-    func openPrayerTimesPage() {
+    func openPrayerTimesPage(focusFasting: Bool = false) {
+        initialPrayerPageFocusFasting = focusFasting
         selectedTab = .read
         if navigationPath.last != .prayerTimes {
             if navigationPath.isEmpty {
@@ -1110,6 +1144,10 @@ final class QuranStore: ObservableObject {
                 navigationPath = [.prayerTimes]
             }
         }
+    }
+
+    func jumpToActiveAudioVerse(surah: Int, ayah: Int, page: Int? = nil) {
+        openSurah(surah, ayah: ayah, page: page)
     }
 
     // MARK: - Agenda Tasks & Widget Stack Slot Helpers

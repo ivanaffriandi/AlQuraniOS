@@ -217,6 +217,9 @@ enum QuranAttributedPassageBuilder {
         markerFont: UIFont,
         baseColor: UIColor,
         markerColor: UIColor,
+        audioAccentColor: UIColor,
+        isAudioActive: Bool,
+        hasOtherActiveAyahInPassage: Bool,
         activeWordPosition: Int?,
         isDark: Bool,
         showTajwid: Bool,
@@ -253,7 +256,10 @@ enum QuranAttributedPassageBuilder {
             }
         }
 
-        // Progressive word-by-word base ink (spoken words stay vivid; active + upcoming words soften so glyph fill flows cleanly!)
+        // Distinct, easy-to-find progressive word-by-word ink (zero rectangular background blocks!):
+        // 1) Surrounding non-active verses in multi-verse passages gently calm so the reciting verse stands out immediately.
+        // 2) Already-spoken words (0..<uStart) light up in vivid `audioAccentColor` trail ink.
+        // 3) Active + upcoming words (uStart..<rawLen) soften to low-contrast outline so `draw(_:)` sweeps vivid accent ink cleanly across the active word glyphs!
         var activeWordGlobalRange: NSRange? = nil
         if let pos = activeWordPosition,
            let wRange = QuranTajwidEngine.wordCharacterRange(in: rawText, wordPosition: pos) {
@@ -261,13 +267,28 @@ enum QuranAttributedPassageBuilder {
             let uEnd = charIndexToUTF16Offset(chars, charIndex: wRange.upperBound)
             let len = uEnd - uStart
             if len > 0 && uEnd <= rawLen {
+                if uStart > 0 {
+                    ayahAttr.addAttribute(
+                        .foregroundColor,
+                        value: audioAccentColor,
+                        range: NSRange(location: 0, length: uStart)
+                    )
+                }
                 softenForegroundAlpha(
                     in: ayahAttr,
                     range: NSRange(location: uStart, length: rawLen - uStart),
-                    alphaFactor: isDark ? 0.36 : 0.34
+                    alphaFactor: isDark ? 0.28 : 0.26
                 )
                 activeWordGlobalRange = NSRange(location: textStart + uStart, length: len)
             }
+        } else if isAudioActive && rawLen > 0 {
+            ayahAttr.addAttribute(.foregroundColor, value: audioAccentColor, range: NSRange(location: 0, length: rawLen))
+        } else if hasOtherActiveAyahInPassage && rawLen > 0 {
+            softenForegroundAlpha(
+                in: ayahAttr,
+                range: NSRange(location: 0, length: rawLen),
+                alphaFactor: isDark ? 0.56 : 0.54
+            )
         }
 
         out.append(ayahAttr)
@@ -275,7 +296,14 @@ enum QuranAttributedPassageBuilder {
         // Ornate verse-end marker (zero audio block background!)
         let markerStr = "\u{00A0}\(ayah.ornateMarker)"
         let markerStart = out.length
-        let resolvedMarkerColor = activeWordPosition != nil ? markerColor.withAlphaComponent(0.42) : markerColor
+        let resolvedMarkerColor: UIColor = {
+            if isAudioActive {
+                return audioAccentColor
+            } else if hasOtherActiveAyahInPassage {
+                return markerColor.withAlphaComponent(0.45)
+            }
+            return markerColor
+        }()
         let markerAttrs: [NSAttributedString.Key: Any] = [
             .font: markerFont,
             .foregroundColor: resolvedMarkerColor,
@@ -308,7 +336,9 @@ enum QuranAttributedPassageBuilder {
         markerFont: UIFont,
         baseColor: UIColor,
         markerColor: UIColor,
+        audioAccentColor: UIColor,
         isAudioActive: Bool,
+        hasOtherActiveAyahInPassage: Bool,
         activeWordPosition: Int?,
         isDark: Bool,
         paragraphStyle: NSParagraphStyle,
@@ -339,12 +369,27 @@ enum QuranAttributedPassageBuilder {
            ),
            NSMaxRange(localSpan) <= rawLen {
             let tailStart = localSpan.location
+            if tailStart > 0 {
+                ayahAttr.addAttribute(
+                    .foregroundColor,
+                    value: audioAccentColor,
+                    range: NSRange(location: 0, length: tailStart)
+                )
+            }
             softenForegroundAlpha(
                 in: ayahAttr,
                 range: NSRange(location: tailStart, length: rawLen - tailStart),
-                alphaFactor: isDark ? 0.38 : 0.35
+                alphaFactor: isDark ? 0.30 : 0.28
             )
             activeWordGlobalRange = NSRange(location: textStart + localSpan.location, length: localSpan.length)
+        } else if isAudioActive && rawLen > 0 {
+            ayahAttr.addAttribute(.foregroundColor, value: audioAccentColor, range: NSRange(location: 0, length: rawLen))
+        } else if hasOtherActiveAyahInPassage && rawLen > 0 {
+            softenForegroundAlpha(
+                in: ayahAttr,
+                range: NSRange(location: 0, length: rawLen),
+                alphaFactor: isDark ? 0.56 : 0.54
+            )
         }
 
         out.append(ayahAttr)
@@ -353,7 +398,7 @@ enum QuranAttributedPassageBuilder {
         if includeInlineMarker {
             let markerStr = "  ﴿\(ayah.number)﴾"
             let mStart = out.length
-            let resolvedMarker = isAudioActive ? markerColor.withAlphaComponent(0.42) : markerColor
+            let resolvedMarker: UIColor = isAudioActive ? audioAccentColor : (hasOtherActiveAyahInPassage ? markerColor.withAlphaComponent(0.45) : markerColor)
             let markerAttrs: [NSAttributedString.Key: Any] = [
                 .font: markerFont,
                 .foregroundColor: resolvedMarker,
@@ -398,6 +443,7 @@ enum QuranAttributedPassageBuilder {
         var segments: [ComposedAyahSegment] = []
         var activeWordRange: NSRange? = nil
 
+        let hasActiveInGroup = (activeAyahNumber != nil && ayahs.contains(where: { $0.number == activeAyahNumber }))
         for (idx, ayah) in ayahs.enumerated() {
             let isAudioActive = (activeAyahNumber == ayah.number)
             let isMarked = bookmarkedAyahNumbers.contains(ayah.number)
@@ -409,6 +455,9 @@ enum QuranAttributedPassageBuilder {
                 markerFont: markerFont,
                 baseColor: baseColor,
                 markerColor: isMarked ? bookmarkColor : markerColor,
+                audioAccentColor: bookmarkColor,
+                isAudioActive: isAudioActive,
+                hasOtherActiveAyahInPassage: hasActiveInGroup && !isAudioActive && ayahs.count > 1,
                 activeWordPosition: isAudioActive ? activeWordPosition : nil,
                 isDark: isDark,
                 showTajwid: showTajwid,
@@ -486,6 +535,7 @@ enum QuranAttributedPassageBuilder {
         var segments: [ComposedAyahSegment] = []
         var activeWordRange: NSRange? = nil
 
+        let hasActiveInGroup = (activeAyahNumber != nil && ayahs.contains(where: { $0.number == activeAyahNumber }))
         for (idx, ayah) in ayahs.enumerated() {
             let isAudioActive = (activeAyahNumber == ayah.number)
             let isMarked = bookmarkedAyahNumbers.contains(ayah.number)
@@ -499,7 +549,9 @@ enum QuranAttributedPassageBuilder {
                 markerFont: markerFont,
                 baseColor: baseColor,
                 markerColor: isMarked ? bookmarkColor : markerColor,
+                audioAccentColor: bookmarkColor,
                 isAudioActive: isAudioActive,
+                hasOtherActiveAyahInPassage: hasActiveInGroup && !isAudioActive && ayahs.count > 1,
                 activeWordPosition: isAudioActive ? activeWordPosition : nil,
                 isDark: isDark,
                 paragraphStyle: pStyle,
@@ -740,6 +792,11 @@ final class SelectablePassageTextView: UITextView {
         guard !unionRect.isNull, unionRect.intersects(rect) else { return }
 
         ctx.saveGState()
+        ctx.setShadow(
+            offset: .zero,
+            blur: isPassageRTL ? 5.5 : 4.0,
+            color: progressiveFillColor.withAlphaComponent(0.30).cgColor
+        )
         ctx.addPath(clipPath)
         ctx.clip()
         ctx.beginTransparencyLayer(in: unionRect, auxiliaryInfo: nil)

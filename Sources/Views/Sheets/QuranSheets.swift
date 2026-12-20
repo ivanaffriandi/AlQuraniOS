@@ -15,13 +15,17 @@ struct AdaptiveTabAudioAccessory: View {
     var body: some View {
         let t = theme.tokens
         if let sNum = audio.currentSurahNumber, let aNum = audio.currentAyahNumber {
-            let surahName = repository.surah(sNum)?.name ?? "Surah \(sNum)"
+            let surahObj = repository.surah(sNum)
+            let surahName = surahObj?.name ?? "Surah \(sNum)"
+            let dlProg = audio.surahActiveDownloadProgress(sNum)
+            let isOffline = audio.isSurahDownloaded(sNum)
 
             if placement == .inline {
                 HStack(spacing: 8) {
                     Button {
                         QuranHaptics.selection()
-                        store.showAudioPlayerSheet = true
+                        let p = repository.ayah(surah: sNum, ayah: aNum)?.page
+                        store.jumpToActiveAudioVerse(surah: sNum, ayah: aNum, page: p)
                     } label: {
                         HStack(spacing: 7) {
                             if audio.isBuffering {
@@ -38,6 +42,12 @@ struct AdaptiveTabAudioAccessory: View {
                                 .font(.system(size: 12.5, weight: .semibold).monospacedDigit())
                                 .foregroundStyle(t.primaryInk)
                                 .lineLimit(1)
+
+                            if isOffline {
+                                Image(systemName: "arrow.down.circle.fill")
+                                    .font(.system(size: 10))
+                                    .foregroundStyle(t.accent.opacity(0.85))
+                            }
                         }
                         .contentShape(Rectangle())
                     }
@@ -58,17 +68,38 @@ struct AdaptiveTabAudioAccessory: View {
                 }
                 .padding(.horizontal, 12)
                 .padding(.vertical, 6)
+                .contentShape(.contextMenuPreview, Capsule(style: .continuous))
+                .contextMenu {
+                    AudioPillbarContextMenuItems(surahNumber: sNum, ayahNumber: aNum, surah: surahObj)
+                }
             } else {
-                expandedAccessoryContent(surahName: surahName, ayahNumber: aNum, tokens: t)
+                expandedAccessoryContent(
+                    surahNumber: sNum,
+                    surahName: surahName,
+                    surahObj: surahObj,
+                    ayahNumber: aNum,
+                    dlProg: dlProg,
+                    isOffline: isOffline,
+                    tokens: t
+                )
             }
         }
     }
 
-    private func expandedAccessoryContent(surahName: String, ayahNumber: Int, tokens t: QuranThemeTokens) -> some View {
+    private func expandedAccessoryContent(
+        surahNumber: Int,
+        surahName: String,
+        surahObj: Surah?,
+        ayahNumber: Int,
+        dlProg: Double?,
+        isOffline: Bool,
+        tokens t: QuranThemeTokens
+    ) -> some View {
         HStack(spacing: 11) {
             Button {
                 QuranHaptics.selection()
-                store.showAudioPlayerSheet = true
+                let p = repository.ayah(surah: surahNumber, ayah: ayahNumber)?.page
+                store.jumpToActiveAudioVerse(surah: surahNumber, ayah: ayahNumber, page: p)
             } label: {
                 HStack(spacing: 10) {
                     ZStack {
@@ -89,10 +120,21 @@ struct AdaptiveTabAudioAccessory: View {
                             .font(.system(size: 13, weight: .semibold))
                             .foregroundStyle(t.primaryInk)
                             .lineLimit(1)
-                        Text(audio.reciter.shortName)
-                            .font(.system(size: 11))
-                            .foregroundStyle(t.secondaryInk)
-                            .lineLimit(1)
+                        HStack(spacing: 5) {
+                            Text(audio.reciter.shortName)
+                                .font(.system(size: 11))
+                                .foregroundStyle(t.secondaryInk)
+                                .lineLimit(1)
+                            if let dlProg {
+                                Text("· \(Int(dlProg * 100))%")
+                                    .font(.system(size: 10.5, weight: .semibold).monospacedDigit())
+                                    .foregroundStyle(t.accent)
+                            } else if isOffline {
+                                Image(systemName: "arrow.down.circle.fill")
+                                    .font(.system(size: 10))
+                                    .foregroundStyle(t.accent.opacity(0.85))
+                            }
+                        }
                     }
                     Spacer(minLength: 4)
                 }
@@ -136,11 +178,15 @@ struct AdaptiveTabAudioAccessory: View {
         .padding(.leading, 10)
         .padding(.trailing, 8)
         .padding(.vertical, 6)
+        .contentShape(.contextMenuPreview, Capsule(style: .continuous))
+        .contextMenu {
+            AudioPillbarContextMenuItems(surahNumber: surahNumber, ayahNumber: ayahNumber, surah: surahObj)
+        }
     }
 }
 #endif
 
-// MARK: - 1B. Standalone Floating Liquid Glass Mini-Player (Inside Reader & Legacy OS)
+// MARK: - 1B. Standalone Floating Liquid Glass Mini-Player (Inside Reader & Legacy OS — Tap Jumps to Active Verse, Hold Opens Compact Menu!)
 
 struct MiniAudioPlayerBar: View {
     @EnvironmentObject private var repository: QuranRepository
@@ -151,12 +197,16 @@ struct MiniAudioPlayerBar: View {
     var body: some View {
         let t = theme.tokens
         if let sNum = audio.currentSurahNumber, let aNum = audio.currentAyahNumber {
-            let surahName = repository.surah(sNum)?.name ?? "Surah \(sNum)"
+            let surahObj = repository.surah(sNum)
+            let surahName = surahObj?.name ?? "Surah \(sNum)"
+            let dlProg = audio.surahActiveDownloadProgress(sNum)
+            let isOffline = audio.isSurahDownloaded(sNum)
 
             HStack(spacing: 12) {
                 Button {
                     QuranHaptics.selection()
-                    store.showAudioPlayerSheet = true
+                    let p = repository.ayah(surah: sNum, ayah: aNum)?.page
+                    store.jumpToActiveAudioVerse(surah: sNum, ayah: aNum, page: p)
                 } label: {
                     HStack(spacing: 11) {
                         ZStack {
@@ -177,10 +227,21 @@ struct MiniAudioPlayerBar: View {
                                 .font(.system(size: 13, weight: .semibold))
                                 .foregroundStyle(t.primaryInk)
                                 .lineLimit(1)
-                            Text(audio.reciter.shortName)
-                                .font(.system(size: 11))
-                                .foregroundStyle(t.secondaryInk)
-                                .lineLimit(1)
+                            HStack(spacing: 5) {
+                                Text(audio.reciter.shortName)
+                                    .font(.system(size: 11))
+                                    .foregroundStyle(t.secondaryInk)
+                                    .lineLimit(1)
+                                if let dlProg {
+                                    Text("· \(Int(dlProg * 100))%")
+                                        .font(.system(size: 10.5, weight: .semibold).monospacedDigit())
+                                        .foregroundStyle(t.accent)
+                                } else if isOffline {
+                                    Image(systemName: "arrow.down.circle.fill")
+                                        .font(.system(size: 10))
+                                        .foregroundStyle(t.accent.opacity(0.85))
+                                }
+                            }
                         }
                         Spacer(minLength: 4)
                     }
@@ -226,6 +287,166 @@ struct MiniAudioPlayerBar: View {
             .padding(.vertical, 8)
             .quranGlassCapsule()
             .shadow(color: Color.black.opacity(0.11), radius: 16, x: 0, y: 6)
+            .contentShape(.contextMenuPreview, Capsule(style: .continuous))
+            .contextMenu {
+                AudioPillbarContextMenuItems(surahNumber: sNum, ayahNumber: aNum, surah: surahObj)
+            }
+        }
+    }
+}
+
+// MARK: - 1C. Compact Native iOS 26 / 27 Liquid Glass Context Menu on Audio Pillbar Hold
+
+private struct AudioPillbarContextMenuItems: View {
+    @EnvironmentObject private var repository: QuranRepository
+    @EnvironmentObject private var store: QuranStore
+    @EnvironmentObject private var audio: QuranAudioPlayer
+
+    let surahNumber: Int
+    let ayahNumber: Int
+    let surah: Surah?
+
+    private let rates: [Float] = [0.75, 1.0, 1.25, 1.5]
+
+    var body: some View {
+        let lang = store.language
+        let isEN = (lang == .english)
+        let sName = surah?.name ?? "Surah \(surahNumber)"
+
+        Button {
+            QuranHaptics.selection()
+            let p = repository.ayah(surah: surahNumber, ayah: ayahNumber)?.page
+            store.jumpToActiveAudioVerse(surah: surahNumber, ayah: ayahNumber, page: p)
+        } label: {
+            Label(
+                isEN ? "Go to \(sName) · \(surahNumber):\(ayahNumber)" : "Ke Ayat \(sName) · \(surahNumber):\(ayahNumber)",
+                systemImage: "text.magnifyingglass"
+            )
+        }
+
+        if let prog = audio.surahActiveDownloadProgress(surahNumber) {
+            Button(role: .destructive) {
+                QuranHaptics.light()
+                audio.cancelSurahDownload(surahNumber)
+            } label: {
+                Label(
+                    isEN ? "Cancel Download (\(Int(prog * 100))%)" : "Batalkan Unduhan (\(Int(prog * 100))%)",
+                    systemImage: "xmark.circle"
+                )
+            }
+        } else if audio.isSurahDownloaded(surahNumber) {
+            Button(role: .destructive) {
+                QuranHaptics.light()
+                Task { await audio.removeOfflineSurah(surahNumber) }
+            } label: {
+                Label(
+                    isEN ? "Remove Offline Audio (\(sName))" : "Hapus Audio Offline (\(sName))",
+                    systemImage: "trash"
+                )
+            }
+        } else if let surah {
+            Button {
+                QuranHaptics.selection()
+                audio.startSurahDownload(surah)
+            } label: {
+                Label(
+                    isEN ? "Download \(sName) Offline" : "Unduh \(sName) Offline",
+                    systemImage: "arrow.down.circle"
+                )
+            }
+        }
+
+        Divider()
+
+        Menu {
+            ForEach(QuranReciter.allCases) { qari in
+                Button {
+                    QuranHaptics.selection()
+                    store.selectedReciter = qari
+                    audio.updatePreferences(reciter: qari, autoAdvance: store.autoAdvanceSurah, language: lang)
+                } label: {
+                    if store.selectedReciter == qari {
+                        Label(qari.name, systemImage: "checkmark")
+                    } else {
+                        Text(qari.name)
+                    }
+                }
+            }
+        } label: {
+            Label("\(L.reciterLabel(lang)) · \(audio.reciter.shortName)", systemImage: "person.wave.2")
+        }
+
+        Menu {
+            ForEach(rates, id: \.self) { rate in
+                Button {
+                    QuranHaptics.selection()
+                    audio.setPlaybackRate(rate)
+                } label: {
+                    if audio.playbackRate == rate {
+                        Label(String(format: "%.2g×", rate), systemImage: "checkmark")
+                    } else {
+                        Text(String(format: "%.2g×", rate))
+                    }
+                }
+            }
+        } label: {
+            Label(
+                isEN ? "Speed · \(String(format: "%.2g×", audio.playbackRate))" : "Kecepatan · \(String(format: "%.2g×", audio.playbackRate))",
+                systemImage: "gauge.with.dots.needle.50percent"
+            )
+        }
+
+        Menu {
+            ForEach(AudioRepeatMode.allCases) { mode in
+                Button {
+                    QuranHaptics.selection()
+                    audio.setRepeatMode(mode)
+                } label: {
+                    if audio.repeatMode == mode {
+                        Label(mode.title(for: lang), systemImage: "checkmark")
+                    } else {
+                        Text(mode.title(for: lang))
+                    }
+                }
+            }
+        } label: {
+            Label(audio.repeatMode.title(for: lang), systemImage: audio.repeatMode == .ayah ? "repeat.1" : "repeat")
+        }
+
+        Menu {
+            ForEach(SleepTimerOption.allCases) { opt in
+                Button {
+                    QuranHaptics.selection()
+                    audio.setSleepTimer(opt)
+                } label: {
+                    if audio.sleepTimerOption == opt {
+                        Label(opt.title(for: lang), systemImage: "checkmark")
+                    } else {
+                        Text(opt.title(for: lang))
+                    }
+                }
+            }
+        } label: {
+            Label(L.sleepTimer(lang), systemImage: "moon.zzz")
+        }
+
+        Button {
+            QuranHaptics.selection()
+            store.audioWordSyncEnabled.toggle()
+        } label: {
+            Label(
+                isEN ? "Word-by-Word Follow" : "Teks Jalan Perkata",
+                systemImage: store.audioWordSyncEnabled ? "checkmark.circle.fill" : "circle"
+            )
+        }
+
+        Divider()
+
+        Button(role: .destructive) {
+            QuranHaptics.light()
+            audio.stop()
+        } label: {
+            Label(isEN ? "Stop Recitation" : "Hentikan Audio", systemImage: "stop.circle")
         }
     }
 }
@@ -1871,570 +2092,6 @@ struct QuickJumpSheet: View {
                     store.openSurah(info.startSurahNumber, ayah: info.startAyahNumber, page: info.startPage)
                 }
             }
-        }
-    }
-}
-
-// MARK: - 6. Redesigned Liquid Glass Murattal Recitation Drawer (Live Karaoke + Interactive Scrubber + Qari Atelier)
-
-struct AudioPlayerSheet: View {
-    @EnvironmentObject private var repository: QuranRepository
-    @EnvironmentObject private var store: QuranStore
-    @EnvironmentObject private var audio: QuranAudioPlayer
-    @ObservedObject private var wbwService = QuranWordByWordService.shared
-    @Environment(\.quranTheme) private var theme
-    @Environment(\.quranAppearance) private var appearance
-    @Environment(\.colorScheme) private var systemScheme
-    @Environment(\.quranDismiss) private var dismiss
-
-    private let rates: [Float] = [0.75, 1.0, 1.25, 1.5]
-
-    private var isDarkResolved: Bool {
-        (appearance.preferredColorScheme ?? systemScheme) == .dark
-    }
-
-    var body: some View {
-        let t = theme.tokens
-        let lang = store.language
-        let isEN = (lang == .english)
-        let isDark = isDarkResolved
-        let surah = audio.currentSurahNumber.flatMap { repository.surah($0) }
-        let ayahNum = audio.currentAyahNumber ?? 1
-        let activeAyah = (surah != nil) ? repository.ayah(surah: surah!.number, ayah: ayahNum) : nil
-        let _ = wbwService.revision
-        let activeWords = (surah != nil && activeAyah != nil)
-            ? wbwService.words(surah: surah!.number, ayah: activeAyah!, language: lang)
-            : []
-        let activeWordIdx = max(0, min(max(0, activeWords.count - 1), (audio.activeWordPosition ?? 1) - 1))
-        let currentWord = activeWords.isEmpty ? nil : activeWords[activeWordIdx]
-
-        QuranAutosizingSheet(prefersFullWhenRich: true) {
-            QuranSheetHeader(
-                title: L.sheetRecitation(lang),
-                onClose: { dismiss() }
-            )
-        } content: {
-            VStack(alignment: .leading, spacing: 16) {
-                // 1. Live Karaoke Stage Card (Atmospheric Glass)
-                VStack(spacing: 12) {
-                    // Top Reference Pill Strip
-                    HStack(spacing: 8) {
-                        if let s = surah {
-                            Text("\(s.name) · \(s.number):\(ayahNum)")
-                                .font(.system(size: 12, weight: .bold).monospacedDigit())
-                                .foregroundStyle(t.accent)
-                                .padding(.horizontal, 10)
-                                .frame(height: 24)
-                                .background(t.accent.opacity(isDark ? 0.20 : 0.12), in: Capsule())
-                        } else {
-                            Text(isEN ? "Ready to Recite" : "Siap Memutar")
-                                .font(.system(size: 12, weight: .semibold))
-                                .foregroundStyle(t.secondaryInk)
-                        }
-
-                        Spacer(minLength: 4)
-
-                        if let s = surah {
-                            Text("\(ayahNum) / \(s.ayahCount)")
-                                .font(.system(size: 11.5, weight: .semibold).monospacedDigit())
-                                .foregroundStyle(t.secondaryInk)
-                        }
-                    }
-
-                    // Live Word-by-Word Highlighted Arabic Verse (or Surah Title if idle)
-                    if let s = surah, let a = activeAyah {
-                        let syncPos = store.audioWordSyncEnabled ? audio.activeWordPosition : nil
-                        let arabicRun = QuranTajwidEngine.attributedAyahWithWordSync(
-                            surahNumber: s.number,
-                            ayah: a,
-                            font: store.arabicFontChoice.swiftUIFont(size: a.arabic.count > 160 ? 22 : 27),
-                            baseColor: t.primaryInk,
-                            isDark: isDark,
-                            showTajwid: store.showTajwid,
-                            activeWordPosition: syncPos,
-                            activeWordHighlight: t.accent.opacity(isDark ? 0.34 : 0.22),
-                            fallbackLink: nil
-                        )
-
-                        ScrollView(showsIndicators: false) {
-                            Text(arabicRun)
-                                .lineSpacing(store.arabicFontChoice.lineSpacingAdjustment(for: 8))
-                                .multilineTextAlignment(.center)
-                                .frame(maxWidth: .infinity)
-                                .environment(\.layoutDirection, .rightToLeft)
-                                .padding(.vertical, 2)
-                        }
-                        .frame(minHeight: 54, maxHeight: 132)
-
-                        // Active Word Meaning Callout Pill
-                        if store.audioWordSyncEnabled, let w = currentWord {
-                            HStack(spacing: 8) {
-                                Text(w.arabic)
-                                    .font(store.arabicFontChoice.swiftUIFont(size: 18))
-                                    .foregroundStyle(t.accent)
-                                    .environment(\.layoutDirection, .rightToLeft)
-                                    .id("sheet-wbw-ar-\(w.position)")
-                                    .transition(.opacity)
-
-                                if !w.translation.isEmpty {
-                                    Text("·")
-                                        .foregroundStyle(t.secondaryInk.opacity(0.6))
-                                    Text(w.translation)
-                                        .font(.system(size: 12.5, weight: .semibold))
-                                        .foregroundStyle(t.primaryInk)
-                                        .lineLimit(1)
-                                } else if !w.transliteration.isEmpty {
-                                    Text("·")
-                                        .foregroundStyle(t.secondaryInk.opacity(0.6))
-                                    Text(w.transliteration)
-                                        .font(.system(size: 12, weight: .medium))
-                                        .italic()
-                                        .foregroundStyle(t.primaryInk)
-                                        .lineLimit(1)
-                                }
-                            }
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 5)
-                            .background(t.accent.opacity(isDark ? 0.16 : 0.10), in: Capsule())
-                            .animation(.easeInOut(duration: 0.16), value: w.position)
-                        }
-
-                        // Synchronized Karaoke Verse Translation
-                        let karaokeTrans = QuranWordSyncEngine.alignedTranslationAttributedString(
-                            fullTranslation: a.translation(for: lang),
-                            words: activeWords,
-                            activeWordPosition: store.audioWordSyncEnabled ? audio.activeWordPosition : nil,
-                            primaryInk: t.primaryInk,
-                            secondaryInk: t.secondaryInk,
-                            accent: t.accent,
-                            isDark: isDark,
-                            fontSize: 12.5
-                        )
-                        Text(karaokeTrans)
-                            .lineSpacing(3.2)
-                            .multilineTextAlignment(.center)
-                            .lineLimit(3)
-                            .frame(maxWidth: .infinity)
-                    } else {
-                        VStack(spacing: 8) {
-                            Text("ٱلْقُرْءَانُ")
-                                .font(store.arabicFontChoice.swiftUIFont(size: 40))
-                                .foregroundStyle(t.primaryInk)
-                                .environment(\.layoutDirection, .rightToLeft)
-
-                            Text(isEN ? "Tap Play to begin recitation" : "Tekan Putar untuk mulai tilawah")
-                                .font(.system(size: 13.5, weight: .medium))
-                                .foregroundStyle(t.secondaryInk)
-                        }
-                        .padding(.vertical, 16)
-                    }
-
-                    if audio.errorText != nil {
-                        Text(L.audioError(lang))
-                            .font(.system(size: 11.5, weight: .medium))
-                            .foregroundStyle(Color.orange)
-                            .multilineTextAlignment(.center)
-                    }
-
-                    // Isolated 60Hz Interactive Intra-Ayah Audio Scrubber
-                    AudioScrubberTrackView(scrubber: audio.scrubber, tokens: t) { frac in
-                        audio.seek(to: frac)
-                    }
-                    .padding(.top, 2)
-
-                    // Symmetrical Liquid Glass Transport Dock
-                    HStack(spacing: 0) {
-                        Button {
-                            QuranHaptics.selection()
-                            audio.cycleRepeatMode()
-                        } label: {
-                            Image(systemName: audio.repeatMode == .ayah ? "repeat.1" : "repeat")
-                                .font(.system(size: 15, weight: .semibold))
-                                .foregroundStyle(audio.repeatMode != .off ? t.accent : t.secondaryInk)
-                                .frame(width: 40, height: 40)
-                                .background(
-                                    audio.repeatMode != .off ? t.accent.opacity(isDark ? 0.22 : 0.14) : Color.clear,
-                                    in: Circle()
-                                )
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(audio.repeatMode.title(for: lang))
-
-                        Spacer(minLength: 4)
-
-                        Button {
-                            QuranHaptics.light()
-                            audio.previousAyah()
-                        } label: {
-                            QuranRoundedIcon(glyph: .skipPrev, size: 18, weight: .regular)
-                                .foregroundStyle(t.primaryInk)
-                                .frame(width: 46, height: 46)
-                                .contentShape(Circle())
-                                .quranGlassOrb(interactive: true)
-                        }
-                        .buttonStyle(.plain)
-
-                        Spacer(minLength: 8)
-
-                        Button {
-                            QuranHaptics.soft()
-                            if audio.hasActiveTrack {
-                                audio.togglePlayPause()
-                            } else {
-                                let lr = store.lastRead
-                                audio.play(surah: lr?.surahNumber ?? 1, ayah: lr?.ayahNumber ?? 1)
-                            }
-                        } label: {
-                            ZStack {
-                                Circle()
-                                    .fill(
-                                        LinearGradient(
-                                            colors: [t.accent, t.accent.opacity(0.84)],
-                                            startPoint: .topLeading,
-                                            endPoint: .bottomTrailing
-                                        )
-                                    )
-                                    .frame(width: 64, height: 64)
-                                    .overlay(
-                                        Circle()
-                                            .strokeBorder(Color.white.opacity(isDark ? 0.26 : 0.36), lineWidth: 0.9)
-                                    )
-                                    .shadow(color: t.accent.opacity(isDark ? 0.42 : 0.28), radius: 14, x: 0, y: 5)
-
-                                if audio.isBuffering {
-                                    ProgressView().tint(t.primaryButtonLabel)
-                                } else {
-                                    QuranRoundedIcon(glyph: audio.isPlaying ? .pauseBars : .playTriangle, size: 22, weight: .regular)
-                                        .foregroundStyle(t.primaryButtonLabel)
-                                        .offset(x: audio.isPlaying ? 0 : 1.5)
-                                }
-                            }
-                        }
-                        .quranLiquidPress(intensity: 1.06)
-
-                        Spacer(minLength: 8)
-
-                        Button {
-                            QuranHaptics.light()
-                            audio.nextAyah()
-                        } label: {
-                            QuranRoundedIcon(glyph: .skipNext, size: 18, weight: .regular)
-                                .foregroundStyle(t.primaryInk)
-                                .frame(width: 46, height: 46)
-                                .contentShape(Circle())
-                                .quranGlassOrb(interactive: true)
-                        }
-                        .buttonStyle(.plain)
-
-                        Spacer(minLength: 4)
-
-                        Menu {
-                            ForEach(rates, id: \.self) { rate in
-                                Button {
-                                    QuranHaptics.selection()
-                                    audio.setPlaybackRate(rate)
-                                } label: {
-                                    HStack {
-                                        Text(String(format: "%.2gx", rate))
-                                        if audio.playbackRate == rate {
-                                            Image(systemName: "checkmark")
-                                        }
-                                    }
-                                }
-                            }
-                        } label: {
-                            Text(String(format: "%.2gx", audio.playbackRate))
-                                .font(.system(size: 12.5, weight: .bold).monospacedDigit())
-                                .foregroundStyle(audio.playbackRate != 1.0 ? t.accent : t.secondaryInk)
-                                .frame(width: 44, height: 34)
-                                .background(
-                                    audio.playbackRate != 1.0 ? t.accent.opacity(isDark ? 0.20 : 0.12) : t.insetSurface,
-                                    in: Capsule()
-                                )
-                        }
-                    }
-                    .padding(.top, 4)
-                }
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 18)
-                .padding(.horizontal, 16)
-                .background {
-                    let shape = RoundedRectangle(cornerRadius: 24, style: .continuous)
-                    ZStack {
-                        shape.fill(t.elevatedSurface.opacity(isDark ? 0.72 : 0.88))
-                        shape.fill(
-                            RadialGradient(
-                                colors: [t.accent.opacity(isDark ? 0.18 : 0.10), Color.clear],
-                                center: .topLeading,
-                                startRadius: 0,
-                                endRadius: 240
-                            )
-                        )
-                    }
-                }
-                .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 24, style: .continuous)
-                        .strokeBorder(
-                            LinearGradient(
-                                colors: [Color.white.opacity(isDark ? 0.22 : 0.78), t.hairline],
-                                startPoint: .top,
-                                endPoint: .bottom
-                            ),
-                            lineWidth: 0.9
-                        )
-                )
-
-                // 2. Quick Mode Controls Strip (Live Word Sync Toggle + Offline Surah Cache)
-                HStack(spacing: 8) {
-                    Button {
-                        QuranHaptics.selection()
-                        withAnimation(QuranLiquidSpring.morph) {
-                            store.audioWordSyncEnabled.toggle()
-                        }
-                    } label: {
-                        HStack(spacing: 6) {
-                            Image(systemName: store.audioWordSyncEnabled ? "text.word.spacing" : "text.alignright")
-                                .font(.system(size: 12, weight: .semibold))
-                            Text(isEN ? "Word Sync" : "Perkata Live")
-                                .font(.system(size: 12.5, weight: .semibold))
-                        }
-                        .foregroundStyle(store.audioWordSyncEnabled ? t.accent : t.secondaryInk)
-                        .padding(.horizontal, 13)
-                        .frame(height: 36)
-                        .background(
-                            store.audioWordSyncEnabled ? t.accent.opacity(isDark ? 0.20 : 0.12) : t.insetSurface,
-                            in: Capsule()
-                        )
-                        .overlay(
-                            Capsule()
-                                .strokeBorder(store.audioWordSyncEnabled ? t.accent.opacity(0.42) : t.hairline, lineWidth: 0.75)
-                        )
-                    }
-                    .buttonStyle(.plain)
-
-                    Spacer(minLength: 4)
-
-                    if let s = surah {
-                        let cached = audio.isSurahCached(s)
-                        let progress = audio.downloadedSurahProgress[s.number]
-                        if let progress, progress < 1.0 {
-                            HStack(spacing: 6) {
-                                ProgressView(value: progress)
-                                    .frame(width: 34)
-                                    .tint(t.accent)
-                                Text("\(Int(progress * 100))%")
-                                    .font(.system(size: 12, weight: .semibold).monospacedDigit())
-                                    .foregroundStyle(t.accent)
-                            }
-                            .padding(.horizontal, 12)
-                            .frame(height: 36)
-                            .background(t.insetSurface, in: Capsule())
-                        } else {
-                            Button {
-                                guard !cached else { return }
-                                QuranHaptics.light()
-                                Task { await audio.downloadSurah(s) }
-                            } label: {
-                                HStack(spacing: 6) {
-                                    Image(systemName: cached ? "checkmark.circle.fill" : "arrow.down.circle")
-                                        .font(.system(size: 13, weight: .semibold))
-                                    Text(cached ? L.downloadedLabel(lang) : L.downloadSurah(lang))
-                                        .font(.system(size: 12.5, weight: .semibold))
-                                }
-                                .foregroundStyle(cached ? t.accent : t.primaryInk)
-                                .padding(.horizontal, 13)
-                                .frame(height: 36)
-                                .background(cached ? t.accent.opacity(0.14) : t.insetSurface, in: Capsule())
-                                .overlay(
-                                    Capsule()
-                                        .strokeBorder(cached ? t.accent.opacity(0.35) : t.hairline, lineWidth: 0.75)
-                                )
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
-                }
-
-                // 3. Sleep Timer Segmented Row
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack {
-                        Text(L.sleepTimer(lang))
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(t.secondaryInk)
-                        Spacer()
-                        if audio.sleepRemainingSeconds > 0 {
-                            let mins = audio.sleepRemainingSeconds / 60
-                            let secs = audio.sleepRemainingSeconds % 60
-                            Text(String(format: "%02d:%02d", mins, secs))
-                                .font(.system(size: 11.5, weight: .bold).monospacedDigit())
-                                .foregroundStyle(t.accent)
-                        }
-                    }
-                    HStack(spacing: 7) {
-                        ForEach(SleepTimerOption.allCases) { opt in
-                            let active = audio.sleepTimerOption == opt
-                            Button {
-                                QuranHaptics.selection()
-                                audio.setSleepTimer(opt)
-                            } label: {
-                                Text(opt.title(for: lang))
-                                    .font(.system(size: 12.5, weight: active ? .semibold : .medium))
-                                    .foregroundStyle(active ? t.primaryButtonLabel : t.primaryInk)
-                                    .frame(maxWidth: .infinity)
-                                    .frame(height: 35)
-                                    .background(active ? t.accent : t.insetSurface, in: Capsule())
-                            }
-                            .quranLiquidPress(intensity: 1.04)
-                        }
-                    }
-                }
-
-                // 4. Qari Atelier List (Monogram Badge + Active Equalizer + Cached Indicator)
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(L.chooseReciter(lang))
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(t.secondaryInk)
-
-                    VStack(spacing: 0) {
-                        ForEach(Array(QuranReciter.allCases.enumerated()), id: \.element.id) { idx, qari in
-                            let selected = (store.selectedReciter == qari)
-                            let isCached = surah.map { audio.isSurahCached($0, for: qari) } ?? false
-                            let initials = qari.shortName.split(separator: " ").prefix(2).compactMap { $0.first.map(String.init) }.joined()
-
-                            Button {
-                                QuranHaptics.selection()
-                                store.selectedReciter = qari
-                                audio.updatePreferences(reciter: qari, autoAdvance: store.autoAdvanceSurah, language: lang)
-                            } label: {
-                                HStack(spacing: 12) {
-                                    ZStack {
-                                        Circle()
-                                            .fill(selected ? t.accent.opacity(isDark ? 0.26 : 0.16) : t.insetSurface)
-                                            .frame(width: 38, height: 38)
-                                        if selected && audio.isPlaying {
-                                            AnimatedRecitationEqualizer(isPlaying: true, tint: t.accent)
-                                                .scaleEffect(0.75)
-                                        } else {
-                                            Text(initials.isEmpty ? "Q" : initials)
-                                                .font(.system(size: 12, weight: .bold))
-                                                .foregroundStyle(selected ? t.accent : t.secondaryInk)
-                                        }
-                                    }
-
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        HStack(spacing: 6) {
-                                            Text(qari.name)
-                                                .font(.system(size: 14, weight: selected ? .semibold : .medium))
-                                                .foregroundStyle(t.primaryInk)
-                                                .lineLimit(1)
-                                            if isCached {
-                                                Image(systemName: "arrow.down.circle.fill")
-                                                    .font(.system(size: 11))
-                                                    .foregroundStyle(t.accent.opacity(0.85))
-                                            }
-                                        }
-                                        Text(qari.styleNote(for: lang))
-                                            .font(.system(size: 11.5))
-                                            .foregroundStyle(t.secondaryInk)
-                                            .lineLimit(1)
-                                    }
-
-                                    Spacer(minLength: 4)
-
-                                    if selected {
-                                        QuranRoundedIcon(glyph: .checkMark, size: 13, weight: .bold)
-                                            .foregroundStyle(t.accent)
-                                    }
-                                }
-                                .padding(.horizontal, 14)
-                                .padding(.vertical, 11)
-                                .background(selected ? t.accent.opacity(isDark ? 0.08 : 0.05) : Color.clear)
-                                .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-
-                            if idx < QuranReciter.allCases.count - 1 {
-                                Divider().overlay(t.hairline).padding(.leading, 64)
-                            }
-                        }
-                    }
-                    .quranEditorialSurface(cornerRadius: 18)
-                }
-            }
-            .padding(.horizontal, 20)
-            .padding(.top, 4)
-            .padding(.bottom, 16)
-        }
-    }
-}
-
-private struct AudioScrubberTrackView: View {
-    @ObservedObject var scrubber: QuranAudioScrubberState
-    let tokens: QuranThemeTokens
-    let onSeekFraction: (Double) -> Void
-
-    @State private var isDragging: Bool = false
-    @State private var dragFraction: Double = 0
-
-    private func formatMs(_ ms: Double) -> String {
-        let totalSecs = max(0, Int((ms / 1000.0).rounded(.down)))
-        return String(format: "%d:%02d", totalSecs / 60, totalSecs % 60)
-    }
-
-    var body: some View {
-        let shownFraction = isDragging ? dragFraction : scrubber.progress
-        let elapsedMs = shownFraction * max(0, scrubber.durationMs)
-        let remainingMs = max(0, scrubber.durationMs - elapsedMs)
-
-        VStack(spacing: 5) {
-            GeometryReader { geo in
-                let w = max(1, geo.size.width)
-                let thumbX = min(w, max(0, w * shownFraction))
-
-                ZStack(alignment: .leading) {
-                    Capsule()
-                        .fill(tokens.primaryInk.opacity(0.11))
-                        .frame(height: isDragging ? 6.5 : 4.5)
-
-                    Capsule()
-                        .fill(tokens.accent)
-                        .frame(width: max(isDragging ? 6 : 4, thumbX), height: isDragging ? 6.5 : 4.5)
-
-                    Circle()
-                        .fill(Color.white)
-                        .frame(width: isDragging ? 15 : 11, height: isDragging ? 15 : 11)
-                        .shadow(color: Color.black.opacity(0.24), radius: 4, x: 0, y: 1.5)
-                        .offset(x: min(w - (isDragging ? 15 : 11), max(0, thumbX - (isDragging ? 7.5 : 5.5))))
-                }
-                .frame(maxHeight: .infinity)
-                .contentShape(Rectangle())
-                .gesture(
-                    DragGesture(minimumDistance: 0)
-                        .onChanged { val in
-                            if !isDragging {
-                                isDragging = true
-                                QuranHaptics.light()
-                            }
-                            dragFraction = min(1.0, max(0.0, val.location.x / w))
-                        }
-                        .onEnded { val in
-                            let target = min(1.0, max(0.0, val.location.x / w))
-                            onSeekFraction(target)
-                            isDragging = false
-                        }
-                )
-            }
-            .frame(height: 20)
-            .animation(.easeOut(duration: 0.14), value: isDragging)
-
-            HStack {
-                Text(formatMs(elapsedMs))
-                Spacer()
-                Text("-\(formatMs(remainingMs))")
-            }
-            .font(.system(size: 10.5, weight: .medium).monospacedDigit())
-            .foregroundStyle(tokens.secondaryInk.opacity(0.85))
         }
     }
 }

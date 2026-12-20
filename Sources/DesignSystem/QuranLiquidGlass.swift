@@ -1974,22 +1974,39 @@ enum QuranTabBarAnimator {
     private static func applyHidden(_ hidden: Bool, on tbc: UITabBarController, animated: Bool) {
         if #available(iOS 18.0, *) {
             guard tbc.isTabBarHidden != hidden else { return }
-            if animated {
-                UIView.animate(
-                    springDuration: hidden ? 0.32 : 0.46,
-                    bounce: hidden ? 0.0 : 0.07,
-                    initialSpringVelocity: 0.12,
-                    delay: 0,
-                    options: [.allowUserInteraction, .beginFromCurrentState]
-                ) {
-                    tbc.setTabBarHidden(hidden, animated: true)
-                }
-            } else {
-                tbc.setTabBarHidden(hidden, animated: false)
-            }
+            tbc.setTabBarHidden(hidden, animated: animated)
         } else {
             tbc.tabBar.isHidden = hidden
         }
+    }
+}
+
+private var quranNavPopProxyAssocKey: UInt8 = 0
+
+private final class QuranInteractivePopDelegateProxy: NSObject, UIGestureRecognizerDelegate {
+    weak var navController: UINavigationController?
+    weak var originalDelegate: UIGestureRecognizerDelegate?
+
+    func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+        guard let nav = navController else { return false }
+        return nav.viewControllers.count > 1 && nav.transitionCoordinator == nil
+    }
+
+    func gestureRecognizer(
+        _ gestureRecognizer: UIGestureRecognizer,
+        shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer
+    ) -> Bool {
+        originalDelegate?.gestureRecognizer?(gestureRecognizer, shouldRecognizeSimultaneouslyWith: otherGestureRecognizer) ?? false
+    }
+
+    func gestureRecognizer(
+        _ gestureRecognizer: UIGestureRecognizer,
+        shouldBeRequiredToFailBy otherGestureRecognizer: UIGestureRecognizer
+    ) -> Bool {
+        if let orig = originalDelegate?.gestureRecognizer?(gestureRecognizer, shouldBeRequiredToFailBy: otherGestureRecognizer) {
+            return orig
+        }
+        return otherGestureRecognizer is UIPanGestureRecognizer
     }
 }
 
@@ -2001,31 +2018,15 @@ private struct QuranRootTabBarVisibilityCoordinator: UIViewControllerRepresentab
     func updateUIViewController(_ uiViewController: RootTabAnchorController, context: Context) {}
 
     final class RootTabAnchorController: UIViewController {
-        private var revealWorkItem: DispatchWorkItem?
-
         override func viewWillAppear(_ animated: Bool) {
             super.viewWillAppear(animated)
-            revealWorkItem?.cancel()
-
             if let tc = transitionCoordinator, tc.isInteractive {
                 tc.notifyWhenInteractionChanges { [weak self] ctx in
-                    guard let self else { return }
-                    if !ctx.isCancelled {
-                        QuranTabBarAnimator.setHidden(false, from: self, animated: true)
-                    }
+                    guard let self, !ctx.isCancelled else { return }
+                    QuranTabBarAnimator.setHidden(false, from: self, animated: true)
                 }
-            } else {
-                let item = DispatchWorkItem { [weak self] in
-                    guard let self else { return }
-                    guard (self.navigationController?.viewControllers.count ?? 1) <= 1 else { return }
-                    QuranTabBarAnimator.setHidden(false, from: self, animated: animated)
-                }
-                revealWorkItem = item
-                if animated {
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.035, execute: item)
-                } else {
-                    item.perform()
-                }
+            } else if (navigationController?.viewControllers.count ?? 1) <= 1 {
+                QuranTabBarAnimator.setHidden(false, from: self, animated: animated)
             }
         }
 
@@ -2039,12 +2040,8 @@ private struct QuranRootTabBarVisibilityCoordinator: UIViewControllerRepresentab
 }
 
 private struct QuranPushedSubscreenCoordinator: UIViewControllerRepresentable {
-    func makeCoordinator() -> Coordinator { Coordinator() }
-
     func makeUIViewController(context: Context) -> AnchorViewController {
-        let vc = AnchorViewController()
-        vc.coordinator = context.coordinator
-        return vc
+        AnchorViewController()
     }
 
     func updateUIViewController(_ uiViewController: AnchorViewController, context: Context) {
@@ -2052,8 +2049,6 @@ private struct QuranPushedSubscreenCoordinator: UIViewControllerRepresentable {
     }
 
     final class AnchorViewController: UIViewController {
-        weak var coordinator: Coordinator?
-
         override func didMove(toParent parent: UIViewController?) {
             super.didMove(toParent: parent)
             attachIfNeeded()
@@ -2078,20 +2073,23 @@ private struct QuranPushedSubscreenCoordinator: UIViewControllerRepresentable {
         func attachIfNeeded() {
             guard let nav = navigationController,
                   let pop = nav.interactivePopGestureRecognizer else { return }
-            coordinator?.navController = nav
             pop.isEnabled = true
-            if pop.delegate !== coordinator {
-                pop.delegate = coordinator
+
+            if let existingProxy = objc_getAssociatedObject(nav, &quranNavPopProxyAssocKey) as? QuranInteractivePopDelegateProxy {
+                existingProxy.navController = nav
+                if pop.delegate !== existingProxy {
+                    existingProxy.originalDelegate = pop.delegate
+                    pop.delegate = existingProxy
+                }
+            } else {
+                let proxy = QuranInteractivePopDelegateProxy()
+                proxy.navController = nav
+                if !(pop.delegate is QuranInteractivePopDelegateProxy) {
+                    proxy.originalDelegate = pop.delegate
+                }
+                objc_setAssociatedObject(nav, &quranNavPopProxyAssocKey, proxy, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+                pop.delegate = proxy
             }
-        }
-    }
-
-    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
-        weak var navController: UINavigationController?
-
-        func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
-            guard let nav = navController else { return false }
-            return nav.viewControllers.count > 1 && nav.transitionCoordinator == nil
         }
     }
 }
@@ -2301,6 +2299,7 @@ struct QuranSwipeActionRow<Content: View>: View {
     var cornerRadius: CGFloat = 18
     var leadingAction: QuranSwipeActionSpec? = nil
     var trailingAction: QuranSwipeActionSpec? = nil
+    var onTap: (() -> Void)? = nil
     @ViewBuilder var content: () -> Content
 
     @State private var offsetX: CGFloat = 0
@@ -2309,10 +2308,19 @@ struct QuranSwipeActionRow<Content: View>: View {
     @State private var firedFullSwipe: Bool = false
     @State private var suppressContentTouches: Bool = false
     @State private var touchGuardToken: Int = 0
+    @State private var lastSwipeUptime: TimeInterval = 0
 
     private let buttonWidth: CGFloat = 76
     private let revealOffset: CGFloat = 84
     private let fullSwipeThreshold: CGFloat = 132
+
+    private var isSwipeBusy: Bool {
+        settledSide != 0 || suppressContentTouches || isHorizontalLock == true || abs(offsetX) > 1.0
+    }
+
+    private func stampSwipeActivity() {
+        lastSwipeUptime = ProcessInfo.processInfo.systemUptime
+    }
 
     var body: some View {
         ZStack {
@@ -2320,6 +2328,7 @@ struct QuranSwipeActionRow<Content: View>: View {
             if let leading = leadingAction, offsetX > 1 {
                 HStack {
                     Button {
+                        stampSwipeActivity()
                         QuranHaptics.selection()
                         let fn = leading.action
                         closeSwipe()
@@ -2364,6 +2373,7 @@ struct QuranSwipeActionRow<Content: View>: View {
                     Spacer(minLength: 0)
 
                     Button {
+                        stampSwipeActivity()
                         QuranHaptics.light()
                         let fn = trailing.action
                         closeSwipe()
@@ -2392,10 +2402,9 @@ struct QuranSwipeActionRow<Content: View>: View {
                 .zIndex(settledSide == -1 ? 2 : 0)
             }
 
-            // Row Foreground Content — CRITICAL: `.offset(x: offsetX)` MUST sit AFTER `.overlay`
-            // so the tap-to-close overlay shifts aside with the card and NEVER blocks tapping the revealed buttons!
-            content()
-                .allowsHitTesting(settledSide == 0 && !suppressContentTouches && abs(offsetX) < 1.5)
+            // Row Foreground Content — `.disabled(isSwipeBusy)` cancels any in-flight inner Button press immediately,
+            // and when `onTap` is supplied, tap recognition is strictly gated by `settledSide == 0` + 500ms post-swipe mutex!
+            swipeForegroundContent
                 .overlay {
                     if settledSide != 0 {
                         Color.clear
@@ -2409,21 +2418,21 @@ struct QuranSwipeActionRow<Content: View>: View {
                 .zIndex(1)
         }
         .simultaneousGesture(
-            DragGesture(minimumDistance: 10, coordinateSpace: .local)
+            DragGesture(minimumDistance: 5, coordinateSpace: .local)
                 .onChanged { val in
-                    // Never hijack NavigationStack left-edge interactive pop back swipe!
+                    let dx = abs(val.translation.width)
+                    let dy = abs(val.translation.height)
+                    if dx > 4 {
+                        // Any horizontal movement stamps swipe activity immediately so a flick never opens the row!
+                        stampSwipeActivity()
+                    }
                     if isHorizontalLock == nil {
-                        if val.startLocation.x < 22 && val.translation.width > 0 && settledSide == 0 {
-                            isHorizontalLock = false
-                            return
-                        }
-                        let dx = abs(val.translation.width)
-                        let dy = abs(val.translation.height)
-                        if dx > dy * 1.20 && dx > 10 {
+                        if dx > max(5, dy * 0.95) {
                             isHorizontalLock = true
                             touchGuardToken &+= 1
                             suppressContentTouches = true
-                        } else if dy > dx {
+                            stampSwipeActivity()
+                        } else if dy > max(12, dx * 1.35) {
                             isHorizontalLock = false
                             return
                         } else {
@@ -2431,6 +2440,7 @@ struct QuranSwipeActionRow<Content: View>: View {
                         }
                     }
                     guard isHorizontalLock == true else { return }
+                    stampSwipeActivity()
                     if !suppressContentTouches {
                         suppressContentTouches = true
                     }
@@ -2439,6 +2449,11 @@ struct QuranSwipeActionRow<Content: View>: View {
                     let proposed = baseOffset + val.translation.width
 
                     if proposed > 0 {
+                        if settledSide == -1 {
+                            // Dragging back right to cancel an open Delete button!
+                            offsetX = min(0, proposed)
+                            return
+                        }
                         guard leadingAction != nil else { offsetX = 0; return }
                         if proposed <= revealOffset {
                             offsetX = proposed
@@ -2452,6 +2467,11 @@ struct QuranSwipeActionRow<Content: View>: View {
                             firedFullSwipe = false
                         }
                     } else {
+                        if settledSide == 1 {
+                            // Dragging back left to cancel an open Pin button!
+                            offsetX = max(0, proposed)
+                            return
+                        }
                         guard trailingAction != nil else { offsetX = 0; return }
                         let mag = -proposed
                         if mag <= revealOffset {
@@ -2467,17 +2487,37 @@ struct QuranSwipeActionRow<Content: View>: View {
                         }
                     }
                 }
-                .onEnded { _ in
+                .onEnded { val in
                     let wasHorizontal = (isHorizontalLock == true)
+                    let priorSettled = settledSide
                     isHorizontalLock = nil
                     firedFullSwipe = false
-                    guard wasHorizontal else { return }
+                    if abs(val.translation.width) > 5 || abs(val.predictedEndTranslation.width) > 20 || priorSettled != 0 {
+                        stampSwipeActivity()
+                    }
+                    guard wasHorizontal else {
+                        if priorSettled != 0 && abs(val.translation.width) < 4 && abs(val.translation.height) < 4 {
+                            closeSwipe()
+                        }
+                        return
+                    }
 
+                    stampSwipeActivity()
                     let tokenAtEnd = touchGuardToken
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.24) {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.50) {
                         if touchGuardToken == tokenAtEnd {
                             suppressContentTouches = false
                         }
+                    }
+
+                    // If user was closing an already-open action ("batal hapus" / "batal pin"), settle cleanly back to 0!
+                    if priorSettled == -1 && offsetX > -revealOffset * 0.65 {
+                        closeSwipe()
+                        return
+                    }
+                    if priorSettled == 1 && offsetX < revealOffset * 0.65 {
+                        closeSwipe()
+                        return
                     }
 
                     if offsetX >= fullSwipeThreshold, let leading = leadingAction {
@@ -2492,12 +2532,12 @@ struct QuranSwipeActionRow<Content: View>: View {
                         DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
                             fn()
                         }
-                    } else if offsetX > revealOffset * 0.48 && leadingAction != nil {
+                    } else if offsetX > revealOffset * 0.42 && leadingAction != nil {
                         withAnimation(QuranLiquidSpring.morph) {
                             offsetX = revealOffset
                             settledSide = 1
                         }
-                    } else if -offsetX > revealOffset * 0.48 && trailingAction != nil {
+                    } else if -offsetX > revealOffset * 0.42 && trailingAction != nil {
                         withAnimation(QuranLiquidSpring.morph) {
                             offsetX = -revealOffset
                             settledSide = -1
@@ -2509,10 +2549,46 @@ struct QuranSwipeActionRow<Content: View>: View {
         )
     }
 
+    @ViewBuilder
+    private var swipeForegroundContent: some View {
+        if let onTap {
+            content()
+                .disabled(isSwipeBusy)
+                .allowsHitTesting(!isSwipeBusy)
+                .contentShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+                .onTapGesture {
+                    guard settledSide == 0,
+                          !suppressContentTouches,
+                          isHorizontalLock != true,
+                          abs(offsetX) < 1.0,
+                          (ProcessInfo.processInfo.systemUptime - lastSwipeUptime) > 0.50 else {
+                        if settledSide != 0 {
+                            closeSwipe()
+                        }
+                        return
+                    }
+                    onTap()
+                }
+        } else {
+            content()
+                .disabled(isSwipeBusy)
+                .allowsHitTesting(!isSwipeBusy)
+        }
+    }
+
     private func closeSwipe() {
+        stampSwipeActivity()
+        touchGuardToken &+= 1
+        suppressContentTouches = true
+        let token = touchGuardToken
         withAnimation(QuranLiquidSpring.morph) {
             offsetX = 0
             settledSide = 0
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.50) {
+            if touchGuardToken == token {
+                suppressContentTouches = false
+            }
         }
     }
 }

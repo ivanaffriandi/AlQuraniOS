@@ -1089,6 +1089,16 @@ private struct AyahListReaderView: View {
                     }
                 }
             }
+            .onChange(of: audio.isPlaying) { _, playing in
+                guard playing, audio.currentSurahNumber == surah.number, let activeAyah = audio.currentAyahNumber else { return }
+                withAnimation(QuranLiquidSpring.viscous) {
+                    if isContinuousFlow, let aObj = repository.ayah(surah: surah.number, ayah: activeAyah) {
+                        proxy.scrollTo("page-\(aObj.page)", anchor: .center)
+                    } else {
+                        proxy.scrollTo(activeAyah, anchor: .center)
+                    }
+                }
+            }
             .onChange(of: surah.number) { _, _ in
                 withAnimation(QuranLiquidSpring.viscous) {
                     if isContinuousFlow, let firstPage = pageGroups.first?.page {
@@ -1103,7 +1113,7 @@ private struct AyahListReaderView: View {
                 pendingJumpAyahNumber = nil
                 withAnimation(QuranLiquidSpring.viscous) {
                     if isContinuousFlow, let aObj = repository.ayah(surah: surah.number, ayah: targetAyah) {
-                        proxy.scrollTo("page-\(aObj.page)", anchor: .top)
+                        proxy.scrollTo("page-\(aObj.page)", anchor: .center)
                     } else {
                         proxy.scrollTo(targetAyah, anchor: .center)
                     }
@@ -1299,6 +1309,15 @@ private struct MushafSurahScrollReaderView: View {
                     proxy.scrollTo("mushaf-page-\(aObj.page)", anchor: .center)
                 }
             }
+            .onChange(of: audio.isPlaying) { _, playing in
+                guard playing,
+                      audio.currentSurahNumber == surah.number,
+                      let activeAyah = audio.currentAyahNumber,
+                      let aObj = repository.ayah(surah: surah.number, ayah: activeAyah) else { return }
+                withAnimation(QuranLiquidSpring.viscous) {
+                    proxy.scrollTo("mushaf-page-\(aObj.page)", anchor: .center)
+                }
+            }
             .onChange(of: surah.number) { _, _ in
                 if let first = pageGroups.first {
                     visiblePageNumber = first.page
@@ -1318,7 +1337,7 @@ private struct MushafSurahScrollReaderView: View {
                 visiblePageNumber = aObj.page
                 visibleJuzNumber = aObj.juz
                 withAnimation(QuranLiquidSpring.viscous) {
-                    proxy.scrollTo("mushaf-page-\(aObj.page)", anchor: .top)
+                    proxy.scrollTo("mushaf-page-\(aObj.page)", anchor: .center)
                 }
             }
         }
@@ -1512,6 +1531,15 @@ private struct MushafTranslationFlowReaderView: View {
                     proxy.scrollTo("trans-page-\(aObj.page)", anchor: .center)
                 }
             }
+            .onChange(of: audio.isPlaying) { _, playing in
+                guard playing,
+                      audio.currentSurahNumber == surah.number,
+                      let activeAyah = audio.currentAyahNumber,
+                      let aObj = repository.ayah(surah: surah.number, ayah: activeAyah) else { return }
+                withAnimation(QuranLiquidSpring.viscous) {
+                    proxy.scrollTo("trans-page-\(aObj.page)", anchor: .center)
+                }
+            }
             .onChange(of: surah.number) { _, _ in
                 if let first = pageGroups.first {
                     visiblePageNumber = first.page
@@ -1532,7 +1560,7 @@ private struct MushafTranslationFlowReaderView: View {
                 visibleJuzNumber = aObj.juz
                 visibleAyahNumber = aObj.number
                 withAnimation(QuranLiquidSpring.viscous) {
-                    proxy.scrollTo("trans-page-\(aObj.page)", anchor: .top)
+                    proxy.scrollTo("trans-page-\(aObj.page)", anchor: .center)
                 }
             }
         }
@@ -2046,6 +2074,16 @@ private struct AyahRowView: View {
         }
         .padding(.horizontal, 20)
         .padding(.vertical, 15)
+        .overlay(alignment: .leading) {
+            if isAudioActive {
+                Capsule(style: .continuous)
+                    .fill(t.accent)
+                    .frame(width: 2.8)
+                    .padding(.vertical, 12)
+                    .padding(.leading, 7)
+                    .transition(.opacity.combined(with: .scale(scale: 0.85)))
+            }
+        }
         .animation(QuranLiquidSpring.viscous, value: isAudioActive)
     }
 }

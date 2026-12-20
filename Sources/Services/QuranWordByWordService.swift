@@ -397,16 +397,16 @@ struct QuranWordByWordAyahView: View {
                 }()
                 let baseWordAlpha: Double = {
                     guard isAyahReciting else { return 1.0 }
-                    return isSpokenWord ? 1.0 : 0.35
+                    return isSpokenWord ? 1.0 : 0.28
                 }()
                 let coloredWord = QuranTajwidEngine.attributedSingleWord(
                     surahNumber: surahNumber,
                     ayahNumber: ayah.number,
                     wordText: item.arabic,
                     font: arabicFont,
-                    baseColor: t.primaryInk,
+                    baseColor: (isAyahReciting && isSpokenWord) ? t.accent : t.primaryInk,
                     isDark: isDark,
-                    showTajwid: showTajwid
+                    showTajwid: showTajwid && !(isAyahReciting && isSpokenWord)
                 )
 
                 VStack(spacing: 3.5) {
@@ -470,7 +470,7 @@ struct QuranWordByWordAyahView: View {
                             .font(.system(size: 11, weight: .medium))
                             .foregroundStyle(
                                 isAyahReciting
-                                    ? (isSpokenWord ? t.primaryInk.opacity(0.90) : t.secondaryInk.opacity(0.40))
+                                    ? (isSpokenWord ? t.accent : t.secondaryInk.opacity(0.35))
                                     : t.secondaryInk
                             )
                             .multilineTextAlignment(.center)
@@ -501,7 +501,10 @@ struct QuranWordByWordAyahView: View {
                 )
                 .overlay(
                     RoundedRectangle(cornerRadius: 11, style: .continuous)
-                        .strokeBorder(t.hairline.opacity(0.65), lineWidth: 0.65)
+                        .strokeBorder(
+                            isCurrentWord ? t.accent.opacity(isDark ? 0.48 : 0.36) : t.hairline.opacity(0.65),
+                            lineWidth: isCurrentWord ? 1.0 : 0.65
+                        )
                 )
                 .contentShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
                 .onTapGesture {
