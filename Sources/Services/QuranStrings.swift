@@ -9,6 +9,7 @@ enum L {
 
     // Tabs
     static func tabRead(_ l: AppLanguage) -> String { t(l, "Read", "Baca") }
+    static func tabAgenda(_ l: AppLanguage) -> String { t(l, "Agenda", "Agenda") }
     static func tabSearch(_ l: AppLanguage) -> String { t(l, "Search", "Cari") }
     static func tabSaved(_ l: AppLanguage) -> String { t(l, "Notes", "Catatan") }
     static func tabSettings(_ l: AppLanguage) -> String { t(l, "Settings", "Atur") }

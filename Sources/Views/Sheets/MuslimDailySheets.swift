@@ -21,7 +21,6 @@ struct QiblaCompassSheet: View {
         QuranAutosizingSheet(prefersFullWhenRich: false) {
             QuranSheetHeader(
                 title: L.qiblaTitle(lang),
-                subtitle: "\(snap.preset.cityName) · \(snap.distanceToMakkahKm.formatted()) km",
                 onClose: { dismiss() }
             )
         } content: {
@@ -244,19 +243,10 @@ struct MuslimAdhkarSheet: View {
         let isEN = (lang == .english)
 
         QuranAutosizingSheet(prefersFullWhenRich: true) {
-            HStack(spacing: 10) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(showTasbihMode ? L.tasbihTitle(lang) : (isEN ? "Adhkar & Du'a" : "Dzikir & Doa"))
-                        .font(.system(size: 17, weight: .semibold))
-                        .foregroundStyle(t.primaryInk)
-                    Text(showTasbihMode ? (isEN ? "Tactile haptic counter" : "Penghitung dzikir sentuh") : "Hisnul Muslim · Al-Qur'an")
-                        .font(.system(size: 11.5))
-                        .foregroundStyle(t.secondaryInk)
-                }
-
-                Spacer()
-
-                // Toggle Haptic Tasbih Mode
+            QuranSheetHeader(
+                title: showTasbihMode ? L.tasbihTitle(lang) : (isEN ? "Adhkar & Du'a" : "Dzikir & Doa"),
+                onClose: { dismiss() }
+            ) {
                 Button {
                     QuranHaptics.selection()
                     withAnimation(QuranLiquidSpring.sheetMorph) {
@@ -271,27 +261,13 @@ struct MuslimAdhkarSheet: View {
                     }
                     .foregroundStyle(t.accent)
                     .padding(.horizontal, 11)
-                    .frame(height: 32)
+                    .frame(height: 30)
                     .background(t.accent.opacity(0.12), in: Capsule())
                 }
                 .buttonStyle(.plain)
-
-                Button {
-                    QuranHaptics.light()
-                    dismiss()
-                } label: {
-                    QuranRoundedIcon(glyph: .closeCross, size: 12, strokeWidth: 2.1)
-                        .foregroundStyle(t.secondaryInk)
-                        .frame(width: 30, height: 30)
-                        .background(t.insetSurface, in: Circle())
-                }
-                .buttonStyle(.plain)
             }
-            .padding(.horizontal, 20)
-            .padding(.top, 14)
-            .padding(.bottom, 8)
         } content: {
-            VStack(spacing: 12) {
+            VStack(spacing: 15) {
                 if showTasbihMode {
                     tasbihCounterBody(tokens: t, lang: lang, isEN: isEN)
                 } else {
@@ -610,11 +586,10 @@ struct KhatamPlannerSheet: View {
         QuranAutosizingSheet(prefersFullWhenRich: false) {
             QuranSheetHeader(
                 title: isEN ? "Khatam Planner" : "Rencana Khatam",
-                subtitle: "\(readCount) / 604 \(L.pagesFull(lang)) · \(store.khatamPercentText)",
                 onClose: { dismiss() }
             )
         } content: {
-            VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: 15) {
                 // Today's Quiet Progress Card
                 VStack(alignment: .leading, spacing: 10) {
                     HStack(alignment: .firstTextBaseline) {
@@ -763,33 +738,21 @@ struct FastingAndRamadanSheet: View {
         let inRamadan = store.isHijriRamadan()
 
         QuranAutosizingSheet(prefersFullWhenRich: true) {
-            HStack(spacing: 10) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(inRamadan ? (isEN ? "Ramadan" : "Ramadhan") : (isEN ? "Fasting" : "Puasa"))
-                        .font(.system(size: 17, weight: .semibold))
-                        .foregroundStyle(t.primaryInk)
-                    Text(
-                        inRamadan
-                            ? "\(L.ramadanTitle(lang)) \(store.hijriDayNumber()) · \(store.hijriDateString())"
-                            : store.hijriDateString()
-                    )
-                    .font(.system(size: 11.5))
-                    .foregroundStyle(t.secondaryInk)
-                }
-
-                Spacer()
-
+            QuranSheetHeader(
+                title: inRamadan ? (isEN ? "Ramadan" : "Ramadhan") : (isEN ? "Fasting" : "Puasa"),
+                onClose: { dismiss() }
+            ) {
                 Button {
                     QuranHaptics.selection()
                     dismiss()
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.20) {
-                        store.showCalendarSheet = true
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) {
+                        store.selectedTab = .search
                     }
                 } label: {
                     HStack(spacing: 5) {
                         Image(systemName: "calendar")
                             .font(.system(size: 12, weight: .semibold))
-                        Text(isEN ? "Calendar" : "Kalender")
+                        Text(L.tabAgenda(lang))
                             .font(.system(size: 12, weight: .semibold))
                     }
                     .foregroundStyle(t.accent)
@@ -798,27 +761,13 @@ struct FastingAndRamadanSheet: View {
                     .background(t.accent.opacity(0.12), in: Capsule())
                 }
                 .buttonStyle(.plain)
-
-                Button {
-                    QuranHaptics.light()
-                    dismiss()
-                } label: {
-                    QuranRoundedIcon(glyph: .closeCross, size: 12, strokeWidth: 2.1)
-                        .foregroundStyle(t.secondaryInk)
-                        .frame(width: 30, height: 30)
-                        .background(t.insetSurface, in: Circle())
-                }
-                .buttonStyle(.plain)
             }
-            .padding(.horizontal, 20)
-            .padding(.top, 14)
-            .padding(.bottom, 8)
         } content: {
             TimelineView(.periodic(from: .now, by: 1.0)) { context in
                 let now = context.date
                 let snap = QuranPrayerCalculator.snapshot(now: now, presetID: store.prayerCityPresetID)
 
-                VStack(alignment: .leading, spacing: 13) {
+                VStack(alignment: .leading, spacing: 15) {
                     // Live Sahur (Imsak / Fajr) & Iftar (Maghrib) Card
                     VStack(spacing: 11) {
                         HStack(spacing: 0) {

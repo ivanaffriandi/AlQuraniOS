@@ -7,7 +7,14 @@ import WidgetKit
 @MainActor
 final class QuranStore: ObservableObject {
     @Published var selectedTab: QuranTab = .read
-    @Published var navigationPath: [ReaderRoute] = []
+    @Published var navigationPath: [HomeRoute] = []
+    @Published var isEditingJournalNote: Bool = false
+
+    /// True whenever a full-screen subpage (Reader, Prayer Times Page, or Journal Note Editor) is active, so root audio pillbars never double or intrude!
+    var isInsideFullSubscreen: Bool {
+        (selectedTab == .read && !navigationPath.isEmpty)
+            || (selectedTab == .bookmarks && isEditingJournalNote)
+    }
 
     // Start Page & Prayer Times Preference
     @Published var hasCompletedOnboarding: Bool {
@@ -128,6 +135,12 @@ final class QuranStore: ObservableObject {
     @Published var disabledHomeWidgets: Set<HomeSmartWidgetKind> {
         didSet { persistCodable(Array(disabledHomeWidgets), key: Keys.disabledHomeWidgets) }
     }
+    @Published var homeWidgetSlots: [HomeWidgetSlot] {
+        didSet { persistCodable(homeWidgetSlots, key: Keys.homeWidgetSlots) }
+    }
+    @Published var agendaTasksByDate: [String: [AgendaTaskItem]] {
+        didSet { persistCodable(agendaTasksByDate, key: Keys.agendaTasksByDate) }
+    }
     @Published var lastWelcomedRamadanYear: Int {
         didSet { UserDefaults.standard.set(lastWelcomedRamadanYear, forKey: Keys.lastWelcomedRamadanYear) }
     }
@@ -167,7 +180,6 @@ final class QuranStore: ObservableObject {
     @Published var showAudioPlayerSheet: Bool = false
     @Published var showThemeSheet: Bool = false
     @Published var showQuickJumpSheet: Bool = false
-    @Published var showPrayerSheet: Bool = false
     @Published var showTajwidGuideSheet: Bool = false
     @Published var showSourcesSheet: Bool = false
     @Published var showQiblaSheet: Bool = false
@@ -175,7 +187,7 @@ final class QuranStore: ObservableObject {
     @Published var initialAdhkarCategory: AdhkarCategory? = nil
     @Published var showKhatamSheet: Bool = false
     @Published var showFastingSheet: Bool = false
-    @Published var showCalendarSheet: Bool = false
+    @Published var showHilalSettingsSheet: Bool = false
     @Published var showStackCustomizerSheet: Bool = false
     @Published var showWidgetGuideSheet: Bool = false
     @Published var showRamadanWelcomeOverlay: Bool = false
@@ -248,6 +260,8 @@ final class QuranStore: ObservableObject {
         static let qadhaCompletedDays = "alquran.qadhaCompletedDays"
         static let homeWidgetOrder = "alquran.homeWidgetOrder"
         static let disabledHomeWidgets = "alquran.disabledHomeWidgets"
+        static let homeWidgetSlots = "alquran.homeWidgetSlots"
+        static let agendaTasksByDate = "alquran.agendaTasksByDate"
         static let lastWelcomedRamadanYear = "alquran.lastWelcomedRamadanYear"
     }
 
@@ -332,6 +346,8 @@ final class QuranStore: ObservableObject {
             self.homeWidgetOrder = HomeSmartWidgetKind.allCases
         }
         self.disabledHomeWidgets = Set(Self.loadCodable([HomeSmartWidgetKind].self, key: Keys.disabledHomeWidgets) ?? [])
+        self.homeWidgetSlots = Self.loadCodable([HomeWidgetSlot].self, key: Keys.homeWidgetSlots) ?? HomeWidgetSlot.defaultSlots
+        self.agendaTasksByDate = Self.loadCodable([String: [AgendaTaskItem]].self, key: Keys.agendaTasksByDate) ?? [:]
         self.lastWelcomedRamadanYear = ud.integer(forKey: Keys.lastWelcomedRamadanYear)
         syncWidgetSharedDefaults()
     }
@@ -654,17 +670,72 @@ final class QuranStore: ObservableObject {
 
     func openSurah(_ surahNumber: Int, ayah: Int? = nil, page: Int? = nil, mode: ReaderDisplayMode? = nil) {
         selectedTab = .read
-        let route = ReaderRoute(
-            surahNumber: surahNumber,
-            targetAyahNumber: ayah,
-            initialPage: page,
-            preferredMode: mode
+        let route = HomeRoute.reader(
+            ReaderRoute(
+                surahNumber: surahNumber,
+                targetAyahNumber: ayah,
+                initialPage: page,
+                preferredMode: mode
+            )
         )
         if navigationPath.isEmpty {
             navigationPath.append(route)
         } else {
             navigationPath = [route]
         }
+    }
+
+    func openPrayerTimesPage() {
+        selectedTab = .read
+        if navigationPath.last != .prayerTimes {
+            if navigationPath.isEmpty {
+                navigationPath.append(.prayerTimes)
+            } else {
+                navigationPath = [.prayerTimes]
+            }
+        }
+    }
+
+    // MARK: - Agenda Tasks & Widget Stack Slot Helpers
+
+    func agendaTasks(for date: Date) -> [AgendaTaskItem] {
+        agendaTasksByDate[Self.dateKey(for: date)] ?? []
+    }
+
+    func addAgendaTask(title: String, for date: Date) {
+        let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        let key = Self.dateKey(for: date)
+        var list = agendaTasksByDate[key] ?? []
+        list.append(AgendaTaskItem(title: trimmed))
+        agendaTasksByDate[key] = list
+        QuranHaptics.success()
+    }
+
+    func toggleAgendaTask(id: UUID, for date: Date) {
+        let key = Self.dateKey(for: date)
+        guard var list = agendaTasksByDate[key],
+              let idx = list.firstIndex(where: { $0.id == id }) else { return }
+        list[idx].isCompleted.toggle()
+        agendaTasksByDate[key] = list
+        QuranHaptics.selection()
+    }
+
+    func deleteAgendaTask(id: UUID, for date: Date) {
+        let key = Self.dateKey(for: date)
+        guard var list = agendaTasksByDate[key] else { return }
+        list.removeAll { $0.id == id }
+        agendaTasksByDate[key] = list.isEmpty ? nil : list
+        QuranHaptics.light()
+    }
+
+    func stepWidgetSlotCard(slotID: UUID, delta: Int) {
+        guard let idx = homeWidgetSlots.firstIndex(where: { $0.id == slotID }) else { return }
+        let count = homeWidgetSlots[idx].cards.count
+        guard count > 1 else { return }
+        let current = homeWidgetSlots[idx].activeIndex
+        let next = (current + delta % count + count) % count
+        homeWidgetSlots[idx].activeIndex = next
     }
 
     func openLastRead() {
@@ -891,6 +962,7 @@ final class QuranStore: ObservableObject {
     func startNoteWithQuote(surah: Surah, ayah: Ayah, tafsirExcerpt: String? = nil) {
         pendingQuoteDraft = QuotedVerse(surah: surah, ayah: ayah)
         pendingTafsirExcerpt = tafsirExcerpt
+        isEditingJournalNote = true
         selectedTab = .bookmarks
         navigationPath.removeAll()
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.14) {

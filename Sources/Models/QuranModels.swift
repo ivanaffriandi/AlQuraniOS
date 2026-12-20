@@ -757,6 +757,18 @@ struct ReaderRoute: Identifiable, Hashable, Sendable {
     }
 }
 
+enum HomeRoute: Hashable, Identifiable, Sendable {
+    case reader(ReaderRoute)
+    case prayerTimes
+
+    var id: String {
+        switch self {
+        case .reader(let r): return "reader-\(r.id)"
+        case .prayerTimes: return "prayer-times-page"
+        }
+    }
+}
+
 struct AyahActionTarget: Identifiable, Equatable, Sendable {
     enum InitialTab: String, Equatable, Sendable {
         case actions
@@ -1167,5 +1179,77 @@ enum HomeSmartWidgetKind: String, CaseIterable, Identifiable, Codable, Sendable 
         case (.khatam, .english): return "Khatam Pace"
         case (.khatam, .indonesian): return "Progres Khatam"
         }
+    }
+}
+
+enum HomeWidgetSize: String, CaseIterable, Identifiable, Codable, Sendable {
+    case small  // Square iOS widget (2 side-by-side in one row)
+    case medium // Wide iOS widget (full row width)
+
+    var id: String { rawValue }
+
+    func title(for lang: AppLanguage) -> String {
+        switch (self, lang) {
+        case (.small, .english): return "Square (2 per row)"
+        case (.small, .indonesian): return "Kotak (2 sebaris)"
+        case (.medium, .english): return "Wide (Full row)"
+        case (.medium, .indonesian): return "Lebar (Penuh)"
+        }
+    }
+
+    func shortTitle(for lang: AppLanguage) -> String {
+        switch (self, lang) {
+        case (.small, .english): return "Square"
+        case (.small, .indonesian): return "Kotak"
+        case (.medium, .english): return "Wide"
+        case (.medium, .indonesian): return "Lebar"
+        }
+    }
+}
+
+struct HomeWidgetSlot: Codable, Identifiable, Equatable, Sendable {
+    var id: UUID
+    var size: HomeWidgetSize
+    var cards: [HomeSmartWidgetKind]
+    var activeIndex: Int
+
+    init(
+        id: UUID = UUID(),
+        size: HomeWidgetSize,
+        cards: [HomeSmartWidgetKind],
+        activeIndex: Int = 0
+    ) {
+        self.id = id
+        self.size = size
+        self.cards = cards
+        self.activeIndex = max(0, min(activeIndex, max(0, cards.count - 1)))
+    }
+
+    var currentCard: HomeSmartWidgetKind? {
+        guard !cards.isEmpty else { return nil }
+        let idx = max(0, min(activeIndex, cards.count - 1))
+        return cards[idx]
+    }
+
+    static var defaultSlots: [HomeWidgetSlot] {
+        [
+            HomeWidgetSlot(size: .small, cards: [.adhkar, .qibla], activeIndex: 0),
+            HomeWidgetSlot(size: .small, cards: [.khatam, .fasting], activeIndex: 0),
+            HomeWidgetSlot(size: .medium, cards: [.dailyVerse, .fasting], activeIndex: 0)
+        ]
+    }
+}
+
+struct AgendaTaskItem: Codable, Identifiable, Equatable, Sendable {
+    var id: UUID
+    var title: String
+    var isCompleted: Bool
+    var createdAt: Date
+
+    init(id: UUID = UUID(), title: String, isCompleted: Bool = false, createdAt: Date = Date()) {
+        self.id = id
+        self.title = title
+        self.isCompleted = isCompleted
+        self.createdAt = createdAt
     }
 }

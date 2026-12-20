@@ -571,3 +571,4 @@ struct AlQuranWidgetBundle: WidgetBundle {
         AlQuranReadingWidget()
     }
 }
+

@@ -19,7 +19,7 @@ struct AlQuranApp: App {
                 .task {
                     QuranPrayerNotifier.shared.configure()
                     QuranPrayerNotifier.shared.onNotificationTapped = {
-                        store.showPrayerSheet = true
+                        store.openPrayerTimesPage()
                     }
                     await repository.loadIfNeeded()
                     audio.attach(
@@ -39,8 +39,8 @@ private struct AlQuranRootView: View {
     @EnvironmentObject private var audio: QuranAudioPlayer
     @EnvironmentObject private var qibla: QuranQiblaService
 
-    private var isInsideReader: Bool {
-        store.selectedTab == .read && !store.navigationPath.isEmpty
+    private var showRootAudioAccessory: Bool {
+        audio.hasActiveTrack && !store.isInsideFullSubscreen
     }
 
     var body: some View {
@@ -144,11 +144,11 @@ private struct AlQuranRootView: View {
                             .transition(QuranTransition.glassFloatBottom)
                     }
                 }
-                .padding(.bottom, isInsideReader ? (audio.hasActiveTrack ? 118 : 72) : (audio.hasActiveTrack ? 118 : 66))
+                .padding(.bottom, store.isInsideFullSubscreen ? 72 : (showRootAudioAccessory ? 118 : 66))
                 .animation(QuranLiquidSpring.dropletPop, value: store.savedFeedbackText)
                 .animation(QuranLiquidSpring.dropletPop, value: store.toastMessage)
-                .animation(QuranLiquidSpring.viscous, value: audio.hasActiveTrack)
-                .animation(QuranLiquidSpring.viscous, value: isInsideReader)
+                .animation(QuranLiquidSpring.viscous, value: showRootAudioAccessory)
+                .animation(QuranLiquidSpring.viscous, value: store.isInsideFullSubscreen)
             }
         }
         .quranDrawer(isPresented: $store.showThemeSheet) {
@@ -165,11 +165,6 @@ private struct AlQuranRootView: View {
                 .environmentObject(repository)
                 .environmentObject(store)
                 .environmentObject(audio)
-        }
-        .quranDrawer(isPresented: $store.showPrayerSheet) {
-            PrayerTimesSheet()
-                .environmentObject(store)
-                .environmentObject(qibla)
         }
         .quranDrawer(isPresented: $store.showTajwidGuideSheet) {
             TajwidGuideSheet()
@@ -199,8 +194,8 @@ private struct AlQuranRootView: View {
                 .environmentObject(repository)
                 .environmentObject(store)
         }
-        .quranDrawer(isPresented: $store.showCalendarSheet) {
-            IslamicCalendarSheet()
+        .quranDrawer(isPresented: $store.showHilalSettingsSheet) {
+            HilalSettingsSheet()
                 .environmentObject(store)
         }
         .quranDrawer(isPresented: $store.showStackCustomizerSheet) {
@@ -217,7 +212,7 @@ private struct AlQuranRootView: View {
     }
 
     private var shouldShowLegacyMiniPlayer: Bool {
-        guard audio.hasActiveTrack && !isInsideReader else { return false }
+        guard showRootAudioAccessory else { return false }
         #if compiler(>=6.2)
         if #available(iOS 26.1, *) { return false }
         return true
@@ -244,12 +239,12 @@ private struct AlQuranRootView: View {
                 }
                 .tag(QuranTab.read)
 
-            QuranSearchView()
+            QuranAgendaView()
                 .tabItem {
                     Label {
-                        Text(L.tabSearch(lang))
+                        Text(L.tabAgenda(lang))
                     } icon: {
-                        Image(uiImage: QuranRoundedTabIcon.image(for: .searchLens))
+                        Image(uiImage: QuranRoundedTabIcon.image(for: .calendarAgenda))
                     }
                 }
                 .tag(QuranTab.search)
@@ -280,7 +275,7 @@ private struct AlQuranRootView: View {
         #if compiler(>=6.2)
         if #available(iOS 26.1, *) {
             baseTabView
-                .tabViewBottomAccessory(isEnabled: audio.hasActiveTrack) {
+                .tabViewBottomAccessory(isEnabled: showRootAudioAccessory) {
                     AdaptiveTabAudioAccessory()
                         .environmentObject(repository)
                         .environmentObject(store)

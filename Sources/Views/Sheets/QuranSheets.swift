@@ -252,7 +252,6 @@ struct ThemeAtelierSheet: View {
         QuranAutosizingSheet(prefersFullWhenRich: true) {
             QuranSheetHeader(
                 title: L.sheetThemes(lang),
-                subtitle: L.sheetEditions(lang, QuranAppTheme.allCases.count),
                 onClose: { dismiss() }
             )
         } content: {
@@ -436,7 +435,6 @@ struct ReadingSettingsSheet: View {
         QuranAutosizingSheet(prefersFullWhenRich: true) {
             QuranSheetHeader(
                 title: L.sheetDisplay(lang),
-                subtitle: "AA",
                 onClose: { dismiss() }
             )
         } content: {
@@ -700,14 +698,13 @@ struct AyahActionSheet: View {
         let t = theme.tokens
         let lang = store.language
 
-        QuranAutosizingSheet(prefersFullWhenRich: activeTab == .tafsir) {
+        QuranAutosizingSheet(prefersFullWhenRich: activeTab != .actions) {
             QuranSheetHeader(
-                title: target.surah.name,
-                subtitle: "\(L.verse(lang)) \(target.ayah.number) · Juz \(target.ayah.juz)",
+                title: "\(target.surah.name) · \(target.surah.number):\(target.ayah.number)",
                 onClose: { dismiss() }
             )
         } content: {
-            VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 14) {
                 // Clean Native 3-Tab Switcher
                 QuranSegmentedPillTrack {
                     sheetTabButton(.actions, title: L.tabActions(lang), icon: "circle.grid.2x2")
@@ -843,7 +840,7 @@ struct AyahActionSheet: View {
     // MARK: Compact Native Actions Tab
 
     private func actionsTabContent(tokens t: QuranThemeTokens, lang: AppLanguage) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 12) {
             // 1. Compact 4-Tile Native Quick Action Grid
             HStack(spacing: 8) {
                 compactActionTile(
@@ -1047,8 +1044,8 @@ struct AyahActionSheet: View {
                     .font(.system(size: 10.5, weight: .semibold))
                     .foregroundStyle(t.secondaryInk.opacity(0.55))
             }
-            .padding(.horizontal, 13)
-            .frame(height: 43)
+            .padding(.horizontal, 14)
+            .frame(height: 46)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -1522,7 +1519,7 @@ struct QuickJumpSheet: View {
                 }
                 .padding(6)
             }
-            .frame(height: 232)
+            .frame(height: 274)
             .quranEditorialSurface(cornerRadius: 18)
 
             // Selected Surah Verse Picker Bar + Open CTA
@@ -1763,7 +1760,6 @@ struct AudioPlayerSheet: View {
         QuranAutosizingSheet(prefersFullWhenRich: true) {
             QuranSheetHeader(
                 title: L.sheetRecitation(lang),
-                subtitle: audio.reciter.shortName,
                 onClose: { dismiss() }
             )
         } content: {
@@ -1992,331 +1988,6 @@ struct AudioPlayerSheet: View {
     }
 }
 
-// MARK: - 7. Prayer Times Drawer (Offline, Live Countdown, Device Time Zone Synced)
-
-struct PrayerTimesSheet: View {
-    @EnvironmentObject private var store: QuranStore
-    @EnvironmentObject private var qiblaService: QuranQiblaService
-    @Environment(\.quranTheme) private var theme
-    @Environment(\.quranDismiss) private var dismiss
-
-    @State private var currentTimeZone: TimeZone = .current
-
-    var body: some View {
-        let t = theme.tokens
-        let lang = store.language
-
-        QuranAutosizingSheet(prefersFullWhenRich: true) {
-            QuranSheetHeader(
-                title: L.prayerTimesTitle(lang),
-                subtitle: store.hijriDateString(),
-                onClose: { dismiss() }
-            )
-        } content: {
-            TimelineView(.periodic(from: .now, by: 1.0)) { context in
-                let snap = QuranPrayerCalculator.snapshot(
-                    now: context.date,
-                    presetID: store.prayerCityPresetID,
-                    deviceTimeZone: currentTimeZone
-                )
-
-                VStack(alignment: .leading, spacing: 16) {
-                    // Live Countdown Hero Card
-                    VStack(alignment: .leading, spacing: 14) {
-                        HStack(alignment: .top) {
-                            VStack(alignment: .leading, spacing: 4) {
-                                HStack(spacing: 6) {
-                                    Circle()
-                                        .fill(t.accent)
-                                        .frame(width: 7, height: 7)
-                                    Text(L.nextPrayerLabel(lang))
-                                        .font(.system(size: 11.5, weight: .semibold))
-                                        .foregroundStyle(t.secondaryInk)
-                                }
-
-                                Text(snap.nextPrayer.kind.title(for: lang))
-                                    .font(.system(size: 26, weight: .semibold))
-                                    .tracking(-0.5)
-                                    .foregroundStyle(t.primaryInk)
-
-                                Text("\(snap.preset.cityName) · \(snap.timeZoneBadge)")
-                                    .font(.system(size: 12))
-                                    .foregroundStyle(t.secondaryInk)
-                            }
-
-                            Spacer()
-
-                            VStack(alignment: .trailing, spacing: 3) {
-                                Text(snap.formattedTime(snap.nextPrayer.time))
-                                    .font(.system(size: 24, weight: .semibold).monospacedDigit())
-                                    .foregroundStyle(t.accent)
-
-                                HStack(spacing: 4) {
-                                    Text(snap.formattedCountdown)
-                                        .font(.system(size: 13, weight: .semibold).monospacedDigit())
-                                        .contentTransition(.numericText(countsDown: true))
-                                        .foregroundStyle(t.primaryInk)
-                                    Text(L.prayerLeft(lang))
-                                        .font(.system(size: 11.5))
-                                        .foregroundStyle(t.secondaryInk)
-                                }
-                            }
-                        }
-
-                        GeometryReader { geo in
-                            ZStack(alignment: .leading) {
-                                Capsule().fill(t.insetSurface)
-                                Capsule()
-                                    .fill(
-                                        LinearGradient(
-                                            colors: [t.accent, t.softGold],
-                                            startPoint: .leading,
-                                            endPoint: .trailing
-                                        )
-                                    )
-                                    .frame(width: max(8, geo.size.width * snap.progress))
-                                    .animation(.easeInOut(duration: 0.45), value: snap.progress)
-                            }
-                        }
-                        .frame(height: 5)
-                    }
-                    .padding(18)
-                    .quranEditorialSurface(cornerRadius: 20)
-
-                    // Quick Qibla Compass & Ramadan Companion Row
-                    HStack(spacing: 10) {
-                        Button {
-                            QuranHaptics.selection()
-                            dismiss()
-                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.22) {
-                                store.showQiblaSheet = true
-                            }
-                        } label: {
-                            HStack(spacing: 8) {
-                                Image(systemName: "location.north.line")
-                                    .font(.system(size: 13.5, weight: .semibold))
-                                    .foregroundStyle(t.accent)
-                                Text("\(L.qiblaTitle(lang)) · \(Int(snap.qiblaBearingDegrees.rounded()))° \(snap.qiblaCardinalLabel)")
-                                    .font(.system(size: 13, weight: .semibold).monospacedDigit())
-                                    .foregroundStyle(t.primaryInk)
-                                    .lineLimit(1)
-                            }
-                            .frame(maxWidth: .infinity)
-                            .frame(height: 42)
-                            .quranEditorialSurface(cornerRadius: 14)
-                        }
-                        .quranLiquidPress(intensity: 1.05)
-
-                        Button {
-                            QuranHaptics.selection()
-                            dismiss()
-                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.22) {
-                                store.showFastingSheet = true
-                            }
-                        } label: {
-                            HStack(spacing: 7) {
-                                Image(systemName: "moon.stars")
-                                    .font(.system(size: 13.5, weight: .semibold))
-                                    .foregroundStyle(t.softGold)
-                                Text(store.isHijriRamadan() ? L.ramadanTitle(lang) : (lang == .english ? "Fasting" : "Puasa"))
-                                    .font(.system(size: 13, weight: .semibold))
-                                    .foregroundStyle(t.primaryInk)
-                                    .lineLimit(1)
-                            }
-                            .frame(maxWidth: .infinity)
-                            .frame(height: 42)
-                            .quranEditorialSurface(cornerRadius: 14)
-                        }
-                        .quranLiquidPress(intensity: 1.05)
-                    }
-
-                    // Location & Soft Chime Reminder Card
-                    VStack(spacing: 12) {
-                        HStack(spacing: 10) {
-                            QuranSettingsMenuRow(
-                                title: L.prayerCityLabel(lang),
-                                subtitle: L.prayerMethodNote(lang, snap.preset.method.name),
-                                valueText: store.prayerCityPresetID == PrayerCityPreset.autoID
-                                    ? "Auto (\(snap.preset.cityName))"
-                                    : (store.prayerCityPresetID == PrayerCityPreset.gpsID ? "GPS · \(snap.preset.cityName)" : snap.preset.cityName)
-                            ) {
-                                Button {
-                                    QuranHaptics.selection()
-                                    qiblaService.requestGPSForPrayerTimes { city in
-                                        store.prayerCityPresetID = PrayerCityPreset.gpsID
-                                        store.showToast(lang == .english ? "Location set to \(city)" : "Lokasi disetel ke \(city)")
-                                    }
-                                } label: {
-                                    Label(lang == .english ? "Use Current GPS" : "Gunakan GPS Saat Ini", systemImage: "location")
-                                }
-                                Button {
-                                    QuranHaptics.selection()
-                                    store.prayerCityPresetID = PrayerCityPreset.autoID
-                                } label: {
-                                    HStack {
-                                        Text(L.prayerZoneAuto(lang))
-                                        if store.prayerCityPresetID == PrayerCityPreset.autoID {
-                                            Image(systemName: "checkmark")
-                                        }
-                                    }
-                                }
-                                Divider()
-                                ForEach(PrayerCityPreset.allPresets) { preset in
-                                    Button {
-                                        QuranHaptics.selection()
-                                        store.prayerCityPresetID = preset.id
-                                    } label: {
-                                        HStack {
-                                            Text(preset.cityName)
-                                            if store.prayerCityPresetID == preset.id {
-                                                Image(systemName: "checkmark")
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-
-                        Divider().overlay(t.hairline)
-
-                        QuranToggleRow(
-                            title: L.prayerAlertToggle(lang),
-                            subtitle: L.prayerAlertSub(lang),
-                            isOn: $store.prayerNotificationsEnabled
-                        )
-
-                        if store.prayerNotificationsEnabled {
-                            Divider().overlay(t.hairline)
-
-                            QuranSettingsMenuRow(
-                                title: L.alertToneLabel(lang),
-                                valueText: store.prayerAlertSound.title(for: lang)
-                            ) {
-                                ForEach(PrayerAlertSound.allCases) { tone in
-                                    Button {
-                                        QuranHaptics.selection()
-                                        store.prayerAlertSound = tone
-                                        QuranPrayerNotifier.shared.previewSound(tone)
-                                    } label: {
-                                        HStack {
-                                            Text(tone.title(for: lang))
-                                            if store.prayerAlertSound == tone {
-                                                Image(systemName: "checkmark")
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    .padding(15)
-                    .quranEditorialSurface(cornerRadius: 18)
-
-                    // Full Daily Schedule
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text(L.prayerTodayLabel(lang))
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(t.secondaryInk)
-                            .padding(.leading, 2)
-
-                        VStack(spacing: 0) {
-                            ForEach(Array(snap.todayEntries.enumerated()), id: \.element.id) { idx, entry in
-                                let isNext = (entry.kind == snap.nextPrayer.kind && abs(entry.time.timeIntervalSince(snap.nextPrayer.time)) < 120)
-                                let hasPassed = entry.time <= context.date
-
-                                HStack(spacing: 12) {
-                                    Image(systemName: entry.kind.systemIcon)
-                                        .font(.system(size: 14, weight: .medium))
-                                        .foregroundStyle(isNext ? t.accent : (hasPassed ? t.secondaryInk.opacity(0.6) : t.primaryInk))
-                                        .frame(width: 28, height: 28)
-                                        .background(isNext ? t.accent.opacity(0.14) : t.insetSurface, in: Circle())
-
-                                    VStack(alignment: .leading, spacing: 1.5) {
-                                        Text(entry.kind.title(for: lang))
-                                            .font(.system(size: 14, weight: isNext ? .semibold : .medium))
-                                            .foregroundStyle(hasPassed && !isNext ? t.secondaryInk : t.primaryInk)
-                                    }
-
-                                    Spacer()
-
-                                    if isNext {
-                                        Text(L.prayerUpNext(lang))
-                                            .font(.system(size: 10.5, weight: .semibold))
-                                            .foregroundStyle(t.accent)
-                                            .padding(.horizontal, 8)
-                                            .padding(.vertical, 3)
-                                            .background(t.accent.opacity(0.12), in: Capsule())
-                                    }
-
-                                    Text(snap.formattedTime(entry.time))
-                                        .font(.system(size: 14, weight: isNext ? .semibold : .regular).monospacedDigit())
-                                        .foregroundStyle(isNext ? t.accent : (hasPassed ? t.secondaryInk.opacity(0.75) : t.primaryInk))
-                                }
-                                .padding(.horizontal, 14)
-                                .padding(.vertical, 12)
-                                .background(isNext ? t.accent.opacity(0.06) : Color.clear)
-
-                                if idx < snap.todayEntries.count - 1 {
-                                    Divider().overlay(t.hairline).padding(.leading, 54)
-                                }
-                            }
-                        }
-                        .quranEditorialSurface(cornerRadius: 18)
-                    }
-
-                    // Daily Sunnah & Fasting Astronomical Windows
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text(lang == .english ? "Sunnah & Daily Windows" : "Waktu Sunnah Harian")
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(t.secondaryInk)
-                            .padding(.leading, 2)
-
-                        HStack(spacing: 8) {
-                            sunnahTimeTile(
-                                title: lang == .english ? "Tahajjud" : "Sepertiga Malam",
-                                timeText: snap.formattedTime(snap.lastThirdNightTime),
-                                tokens: t
-                            )
-                            sunnahTimeTile(
-                                title: "Imsak",
-                                timeText: snap.formattedTime(snap.imsakTime),
-                                tokens: t
-                            )
-                            sunnahTimeTile(
-                                title: "Dhuha",
-                                timeText: snap.formattedTime(snap.dhuhaTime),
-                                tokens: t
-                            )
-                        }
-                    }
-                }
-                .padding(.horizontal, 20)
-                .padding(.top, 4)
-                .padding(.bottom, 16)
-            }
-        }
-        .onReceive(NotificationCenter.default.publisher(for: .NSSystemTimeZoneDidChange)) { _ in
-            currentTimeZone = .current
-        }
-    }
-
-    private func sunnahTimeTile(title: String, timeText: String, tokens t: QuranThemeTokens) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
-            Text(title)
-                .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(t.secondaryInk)
-                .lineLimit(1)
-            Text(timeText)
-                .font(.system(size: 14.5, weight: .semibold).monospacedDigit())
-                .foregroundStyle(t.primaryInk)
-        }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 10)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .quranEditorialSurface(cornerRadius: 14)
-    }
-}
-
 // MARK: - 8. Mushaf Translation Drawer (Authentic Concentric Liquid Glass Sheet)
 
 struct MushafTranslationSheet: View {
@@ -2334,8 +2005,7 @@ struct MushafTranslationSheet: View {
 
         QuranAutosizingSheet(prefersFullWhenRich: true) {
             QuranSheetHeader(
-                title: L.translationLabel(lang),
-                subtitle: "\(surah.name) · \(surah.ayahCount) \(L.verses(lang))",
+                title: "\(L.translationLabel(lang)) · \(surah.name)",
                 onClose: { dismiss() }
             )
         } content: {
@@ -2433,11 +2103,10 @@ struct TajwidGuideSheet: View {
         QuranAutosizingSheet(prefersFullWhenRich: true) {
             QuranSheetHeader(
                 title: L.tajwidGuideTitle(lang),
-                subtitle: L.tajwidGuideSub(lang),
                 onClose: { dismiss() }
             )
         } content: {
-            VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: 15) {
                 QuranToggleRow(
                     title: L.showTajwid(lang),
                     subtitle: L.showTajwidSub(lang),
@@ -2770,8 +2439,7 @@ struct TafsirReaderSheet: View {
 
         QuranAutosizingSheet(prefersFullWhenRich: true) {
             QuranSheetHeader(
-                title: "\(L.tafsirTitle(lang)) · \(surah.name)",
-                subtitle: "\(surah.number):\(currentAyahNumber)",
+                title: "\(L.tafsirTitle(lang)) · \(surah.name) \(surah.number):\(currentAyahNumber)",
                 onClose: { dismiss() }
             ) {
                 HStack(spacing: 5) {

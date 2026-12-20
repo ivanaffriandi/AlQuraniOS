@@ -34,6 +34,7 @@ enum QuranGlyph: Sendable {
     case globeLang
     case translateBubble
     case translateBubbleFilled
+    case calendarAgenda
 
     var systemName: String {
         switch self {
@@ -67,6 +68,7 @@ enum QuranGlyph: Sendable {
         case .globeLang: return "globe"
         case .translateBubble: return "captions.bubble"
         case .translateBubbleFilled: return "captions.bubble.fill"
+        case .calendarAgenda: return "calendar"
         }
     }
 
@@ -474,6 +476,40 @@ enum QuranRoundedTabIcon {
                 p.lineCapStyle = .round
                 p.lineJoinStyle = .round
                 p.stroke()
+
+            case .calendarAgenda:
+                // Hand-crafted @3x rounded calendar agenda icon matching original tab stroke weight (1.75pt)
+                let frameRect = UIBezierPath(roundedRect: CGRect(x: 4.2, y: 5.2, width: 15.6, height: 14.8), cornerRadius: 3.4)
+                frameRect.lineWidth = 1.75
+                frameRect.lineJoinStyle = .round
+                frameRect.stroke()
+
+                let ringL = UIBezierPath()
+                ringL.move(to: CGPoint(x: 8.4, y: 3.6))
+                ringL.addLine(to: CGPoint(x: 8.4, y: 6.6))
+                ringL.lineWidth = 1.75
+                ringL.lineCapStyle = .round
+                ringL.stroke()
+
+                let ringR = UIBezierPath()
+                ringR.move(to: CGPoint(x: 15.6, y: 3.6))
+                ringR.addLine(to: CGPoint(x: 15.6, y: 6.6))
+                ringR.lineWidth = 1.75
+                ringR.lineCapStyle = .round
+                ringR.stroke()
+
+                let sep = UIBezierPath()
+                sep.move(to: CGPoint(x: 4.5, y: 9.7))
+                sep.addLine(to: CGPoint(x: 19.5, y: 9.7))
+                sep.lineWidth = 1.55
+                sep.stroke()
+
+                UIColor.black.setFill()
+                UIBezierPath(ovalIn: CGRect(x: 7.7, y: 12.3, width: 2.2, height: 2.2)).fill()
+                UIBezierPath(ovalIn: CGRect(x: 11.0, y: 12.3, width: 2.2, height: 2.2)).fill()
+                UIBezierPath(ovalIn: CGRect(x: 14.3, y: 12.3, width: 2.2, height: 2.2)).fill()
+                UIBezierPath(ovalIn: CGRect(x: 7.7, y: 15.5, width: 2.2, height: 2.2)).fill()
+                UIBezierPath(ovalIn: CGRect(x: 11.0, y: 15.5, width: 2.2, height: 2.2)).fill()
 
             case .searchLens:
                 let circle = UIBezierPath(ovalIn: CGRect(x: 4.4, y: 4.4, width: 11.4, height: 11.4))

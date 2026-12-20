@@ -794,38 +794,28 @@ struct QuranSheetHeader<Trailing: View>: View {
 
     var body: some View {
         let t = theme.tokens
-        HStack(spacing: 8) {
-            HStack(spacing: 5) {
-                Text(title)
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(t.primaryInk)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.85)
-
-                if let subtitle, !subtitle.isEmpty {
-                    Text("·")
-                        .foregroundStyle(t.secondaryInk.opacity(0.6))
-                    Text(subtitle)
-                        .font(.system(size: 12, weight: .regular))
-                        .foregroundStyle(t.secondaryInk)
-                        .lineLimit(1)
-                }
-            }
-            .frame(maxWidth: .infinity, minHeight: 40, alignment: .leading)
-            .background(Color.primary.opacity(0.001))
-            .contentShape(Rectangle())
-            .gesture(
-                DragGesture(minimumDistance: 10, coordinateSpace: .global)
-                    .onChanged { value in
-                        drawerController?.onHeaderDragChanged?(value.translation.height)
-                    }
-                    .onEnded { value in
-                        drawerController?.onHeaderDragEnded?(
-                            value.translation.height,
-                            value.predictedEndTranslation.height
-                        )
-                    }
-            )
+        HStack(spacing: 10) {
+            Text(title)
+                .font(.system(size: 17, weight: .semibold))
+                .tracking(-0.25)
+                .foregroundStyle(t.primaryInk)
+                .lineLimit(1)
+                .minimumScaleFactor(0.85)
+                .frame(maxWidth: .infinity, minHeight: 40, alignment: .leading)
+                .background(Color.primary.opacity(0.001))
+                .contentShape(Rectangle())
+                .gesture(
+                    DragGesture(minimumDistance: 10, coordinateSpace: .global)
+                        .onChanged { value in
+                            drawerController?.onHeaderDragChanged?(value.translation.height)
+                        }
+                        .onEnded { value in
+                            drawerController?.onHeaderDragEnded?(
+                                value.translation.height,
+                                value.predictedEndTranslation.height
+                            )
+                        }
+                )
 
             trailing()
                 .fixedSize(horizontal: true, vertical: false)
@@ -838,20 +828,20 @@ struct QuranSheetHeader<Trailing: View>: View {
                     onClose()
                 }
             } label: {
-                QuranRoundedIcon(glyph: .closeCross, size: 11.5, strokeWidth: 1.75)
+                QuranRoundedIcon(glyph: .closeCross, size: 11.5, strokeWidth: 1.9)
                     .foregroundStyle(t.primaryInk.opacity(0.76))
                     .frame(width: 30, height: 30)
                     .background(t.subtleFill, in: Circle())
-                    .frame(width: 44, height: 44)
+                    .frame(width: 42, height: 42)
                     .contentShape(Rectangle())
             }
             .quranLiquidPress(intensity: 1.08)
-            .padding(.trailing, -7)
+            .padding(.trailing, -6)
             .accessibilityLabel("Close")
         }
         .padding(.horizontal, 20)
-        .padding(.top, 13)
-        .padding(.bottom, 8)
+        .padding(.top, 8)
+        .padding(.bottom, 10)
     }
 }
 
@@ -1016,8 +1006,8 @@ private struct QuranObservedAutosizingSheetBody<Header: View, Content: View>: Vi
         let screenBounds = QuranDeviceMetrics.screenBounds
         let outerGap = QuranDeviceMetrics.drawerOuterGap
         let cardRadius = QuranDeviceMetrics.drawerCornerRadius
-        let topClearance = QuranDeviceMetrics.topSafeInset + 8.0
-        let bottomViewportInset: CGFloat = max(16, round(cardRadius * 0.34))
+        let topClearance = QuranDeviceMetrics.topSafeInset + 44.0
+        let bottomViewportInset: CGFloat = max(18, round(cardRadius * 0.38))
         let cardShape = RoundedRectangle(cornerRadius: cardRadius, style: .continuous)
 
         GeometryReader { screenGeo in
@@ -1026,7 +1016,7 @@ private struct QuranObservedAutosizingSheetBody<Header: View, Content: View>: Vi
             let bottomGap: CGFloat = isClosing ? (frozenCloseGap ?? computedBottomGap) : computedBottomGap
             let cardWidth = max(260, screenGeo.size.width - outerGap * 2)
             let maxCardHeight = max(220, floor(screenGeo.size.height - topClearance - bottomGap))
-            let halfDetentHeight = min(maxCardHeight, max(340, floor(screenGeo.size.height * 0.56)))
+            let halfDetentHeight = min(maxCardHeight, max(360, floor(screenGeo.size.height * 0.60)))
 
             let fullTargetHeight: CGFloat = {
                 if bodyHeight > 1 {
@@ -1091,13 +1081,20 @@ private struct QuranObservedAutosizingSheetBody<Header: View, Content: View>: Vi
                 .allowsHitTesting(isVisuallyOpen)
 
                 VStack(spacing: 0) {
-                    header()
-                        .frame(width: cardWidth)
-                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { nextH in
-                            if nextH > 0 && abs(nextH - headerHeight) >= 1 {
-                                headerHeight = nextH
-                            }
+                    VStack(spacing: 0) {
+                        Capsule(style: .continuous)
+                            .fill(t.strongHairline.opacity(0.75))
+                            .frame(width: 36, height: 4.5)
+                            .padding(.top, 9)
+
+                        header()
+                    }
+                    .frame(width: cardWidth)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { nextH in
+                        if nextH > 0 && abs(nextH - headerHeight) >= 1 {
+                            headerHeight = nextH
                         }
+                    }
 
                     Rectangle()
                         .fill(t.hairline)
@@ -1107,7 +1104,8 @@ private struct QuranObservedAutosizingSheetBody<Header: View, Content: View>: Vi
 
                     ScrollView(showsIndicators: false) {
                         content()
-                            .padding(.bottom, 10)
+                            .padding(.top, 4)
+                            .padding(.bottom, 16)
                             .frame(width: cardWidth, alignment: .leading)
                             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { nextBodyH in
                                 guard !controller.isClosingVisually else { return }
@@ -1224,13 +1222,6 @@ private struct QuranObservedAutosizingSheetBody<Header: View, Content: View>: Vi
                             lineWidth: 1.05
                         )
                 )
-                .overlay(alignment: .top) {
-                    Capsule(style: .continuous)
-                        .fill(isDarkPalette ? Color.white.opacity(0.24) : Color.black.opacity(0.14))
-                        .frame(width: 34, height: 4)
-                        .padding(.top, 7)
-                        .allowsHitTesting(false)
-                }
                 .shadow(
                     color: Color.black.opacity(isDarkPalette ? 0.48 : 0.18),
                     radius: 30,

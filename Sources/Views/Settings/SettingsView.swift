@@ -562,7 +562,7 @@ struct SettingsView: View {
 
                 Button {
                     QuranHaptics.selection()
-                    store.showCalendarSheet = true
+                    store.showHilalSettingsSheet = true
                 } label: {
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
@@ -640,7 +640,7 @@ struct SettingsView: View {
                 .buttonStyle(.plain)
 
                 Divider().overlay(t.hairline)
-                infoRow(label: L.versionLabel(lang), value: "2.5.0")
+                infoRow(label: L.versionLabel(lang), value: "2.6.0")
                 Divider().overlay(t.hairline)
                 infoRow(label: L.createdByLabel(lang), value: L.authorName)
                 Divider().overlay(t.hairline)

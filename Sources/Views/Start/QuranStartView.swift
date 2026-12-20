@@ -1,6 +1,6 @@
 import SwiftUI
 
-// MARK: - Editorial Minimalist Start Page (Circle Language Orb + Native Liquid Glass Slide-to-Read)
+// MARK: - Pure Animated Minimalist Start Page (Calligraphy Only + Living Light Field + Full Liquid Glass Slider & Arrow)
 
 struct QuranStartView: View {
     @EnvironmentObject private var store: QuranStore
@@ -11,12 +11,8 @@ struct QuranStartView: View {
     @Namespace private var themeRingNamespace
 
     @State private var showTopBar: Bool = false
-    @State private var showBismillah: Bool = false
     @State private var showCalligraphy: Bool = false
-    @State private var drawRuleLines: Bool = false
-    @State private var showSubtitle: Bool = false
     @State private var showBottomControls: Bool = false
-    @State private var ambientPhase: Bool = false
     @State private var isLaunching: Bool = false
 
     let onContinue: () -> Void
@@ -32,121 +28,86 @@ struct QuranStartView: View {
 
         ZStack {
             QuranLiquidCanvas(readingFocus: true)
-                .animation(.easeInOut(duration: 0.42), value: store.selectedTheme)
-                .animation(.easeInOut(duration: 0.34), value: isDark)
+                .animation(.easeInOut(duration: 0.45), value: store.selectedTheme)
+                .animation(.easeInOut(duration: 0.36), value: isDark)
 
-            // Whisper-subtle ambient paper light drift
-            GeometryReader { geo in
-                Circle()
-                    .fill(
-                        RadialGradient(
-                            colors: [
-                                t.accent.opacity(isDark ? 0.055 : 0.042),
-                                t.softGold.opacity(isDark ? 0.025 : 0.022),
-                                Color.clear
-                            ],
-                            center: .center,
-                            startRadius: 8,
-                            endRadius: min(geo.size.width, geo.size.height) * 0.58
+            // Living Organic Liquid Light Field (60fps soft-focus Lissajous light pools)
+            TimelineView(.animation) { timeline in
+                let time = timeline.date.timeIntervalSinceReferenceDate
+                Canvas { ctx, size in
+                    let w = size.width
+                    let h = size.height
+                    let minDim = min(w, h)
+
+                    let p1 = CGPoint(
+                        x: w * (0.50 + 0.16 * CGFloat(sin(time * 0.55))),
+                        y: h * (0.40 + 0.08 * CGFloat(cos(time * 0.42)))
+                    )
+                    let p2 = CGPoint(
+                        x: w * (0.48 + 0.18 * CGFloat(cos(time * 0.47 + 1.3))),
+                        y: h * (0.46 + 0.09 * CGFloat(sin(time * 0.61 + 0.8)))
+                    )
+                    let r1 = minDim * 0.62
+                    let r2 = minDim * 0.52
+
+                    ctx.fill(
+                        Path(ellipseIn: CGRect(x: p1.x - r1, y: p1.y - r1, width: r1 * 2, height: r1 * 2)),
+                        with: .radialGradient(
+                            Gradient(colors: [t.accent.opacity(isDark ? 0.11 : 0.085), Color.clear]),
+                            center: p1,
+                            startRadius: 6,
+                            endRadius: r1
                         )
                     )
-                    .frame(width: geo.size.width * 0.92, height: geo.size.width * 0.92)
-                    .position(
-                        x: geo.size.width * (ambientPhase ? 0.53 : 0.47),
-                        y: geo.size.height * (ambientPhase ? 0.41 : 0.44)
+
+                    ctx.fill(
+                        Path(ellipseIn: CGRect(x: p2.x - r2, y: p2.y - r2, width: r2 * 2, height: r2 * 2)),
+                        with: .radialGradient(
+                            Gradient(colors: [t.softGold.opacity(isDark ? 0.085 : 0.068), Color.clear]),
+                            center: p2,
+                            startRadius: 6,
+                            endRadius: r2
+                        )
                     )
-                    .blur(radius: 28)
+                }
             }
+            .ignoresSafeArea()
             .allowsHitTesting(false)
 
             VStack(spacing: 0) {
-                // Stage 1: Symmetrical Top Bar — [ Sun/Moon Circle ] · Hijri Date · [ EN/ID Circle ]
+                // Symmetrical Minimal Top Bar: [ Sun/Moon Small Circle ] ··· [ EN/ID Small Circle ]
                 topUtilityBar(tokens: t, isDark: isDark, lang: lang)
                     .padding(.top, 10)
-                    .opacity(showTopBar ? 1 : 0)
-                    .offset(y: showTopBar ? 0 : -6)
+                    .opacity(showTopBar && !isLaunching ? 1 : 0)
+                    .offset(y: showTopBar ? 0 : -8)
 
-                Spacer(minLength: 32)
+                Spacer(minLength: 40)
 
-                // Stages 2–5: Centered Minimalist Arabic Hero (Zero App Icon, Translated Bismillah Only)
-                VStack(spacing: 0) {
-                    Text(L.startBismillahTranslated(lang))
-                        .id("bismillah-\(lang.rawValue)")
-                        .font(.system(size: 12, weight: .regular))
-                        .foregroundStyle(t.secondaryInk.opacity(0.80))
-                        .multilineTextAlignment(.center)
-                        .lineSpacing(3.6)
-                        .frame(maxWidth: 276)
-                        .transition(.blurReplace)
-                        .opacity(showBismillah ? 1 : 0)
-                        .blur(radius: showBismillah ? 0 : 5)
-                        .offset(y: showBismillah ? 0 : 7)
+                // Pure Animated Centerpiece Calligraphy (Zero Bismillah, Zero Dot/Rule, Zero Subtitle!)
+                TimelineView(.animation) { timeline in
+                    let phase = timeline.date.timeIntervalSinceReferenceDate
+                    let floatY = CGFloat(sin(phase * 1.15)) * 2.8
+                    let breathScale = 1.0 + CGFloat(sin(phase * 0.95)) * 0.008
 
                     Text("القرآن الكريم")
-                        .font(ArabicFontChoice.amiriQuran.swiftUIFont(size: 58))
+                        .font(ArabicFontChoice.amiriQuran.swiftUIFont(size: 64))
                         .foregroundStyle(t.primaryInk)
                         .multilineTextAlignment(.center)
-                        .padding(.top, 18)
-                        .padding(.bottom, 16)
                         .environment(\.layoutDirection, .rightToLeft)
-                        .opacity(showCalligraphy ? 1 : 0)
-                        .scaleEffect(showCalligraphy ? 1.0 : 0.968)
-                        .blur(radius: showCalligraphy ? 0 : 7)
-                        .offset(y: showCalligraphy ? 0 : 10)
-
-                    // Precision Animated Editorial Rule
-                    HStack(spacing: 11) {
-                        Rectangle()
-                            .fill(
-                                LinearGradient(
-                                    colors: [Color.clear, t.strongHairline.opacity(0.85)],
-                                    startPoint: .leading,
-                                    endPoint: .trailing
-                                )
-                            )
-                            .frame(width: drawRuleLines ? 36 : 0, height: 0.75)
-
-                        Rectangle()
-                            .fill(t.softGold.opacity(0.92))
-                            .frame(width: 4.2, height: 4.2)
-                            .rotationEffect(.degrees(drawRuleLines ? 45 : 0))
-                            .scaleEffect(drawRuleLines ? 1.0 : 0.2)
-
-                        Rectangle()
-                            .fill(
-                                LinearGradient(
-                                    colors: [t.strongHairline.opacity(0.85), Color.clear],
-                                    startPoint: .leading,
-                                    endPoint: .trailing
-                                )
-                            )
-                            .frame(width: drawRuleLines ? 36 : 0, height: 0.75)
-                    }
-                    .opacity(drawRuleLines ? 1 : 0)
-                    .padding(.bottom, 18)
-
-                    Text(L.startSubtitle(lang))
-                        .id("subtitle-\(lang.rawValue)")
-                        .font(.system(size: 14.5, weight: .medium))
-                        .tracking(0.55)
-                        .foregroundStyle(t.secondaryInk)
-                        .multilineTextAlignment(.center)
-                        .transition(.blurReplace)
-                        .opacity(showSubtitle ? 1 : 0)
-                        .blur(radius: showSubtitle ? 0 : 4)
-                        .offset(y: showSubtitle ? 0 : 6)
+                        .offset(y: showCalligraphy ? floatY : 16)
+                        .scaleEffect(showCalligraphy ? (isLaunching ? 1.04 : breathScale) : 0.91)
+                        .blur(radius: showCalligraphy ? (isLaunching ? 4 : 0) : 14)
+                        .opacity(showCalligraphy ? (isLaunching ? 0 : 1) : 0)
                 }
                 .frame(maxWidth: .infinity)
-                .scaleEffect(isLaunching ? 1.018 : 1.0)
-                .opacity(isLaunching ? 0 : 1)
 
-                Spacer(minLength: 36)
+                Spacer(minLength: 44)
 
-                // Stage 6: Sliding Paper-Swatch Strip + Native Liquid Glass Slide-to-Read Track
+                // Bottom Controls: Sliding Paper-Swatch Strip + Full Liquid Glass Slider & Liquid Glass Arrow
                 bottomControlsSection(tokens: t, isDark: isDark, lang: lang)
                     .padding(.bottom, 16)
                     .opacity(showBottomControls && !isLaunching ? 1 : 0)
-                    .offset(y: showBottomControls ? 0 : 14)
+                    .offset(y: showBottomControls ? 0 : 16)
             }
             .padding(.horizontal, 26)
         }
@@ -174,17 +135,7 @@ struct QuranStartView: View {
 
             Spacer()
 
-            Text(store.hijriDateString())
-                .id("hijri-\(lang.rawValue)")
-                .font(.system(size: 11, weight: .medium).monospacedDigit())
-                .tracking(0.25)
-                .foregroundStyle(t.secondaryInk.opacity(0.68))
-                .lineLimit(1)
-                .transition(.blurReplace)
-
-            Spacer()
-
-            // Small Circular Language Toggle Orb (Symmetrical with Top-Left Appearance Orb!)
+            // Small Circular Language Orb
             Button {
                 QuranHaptics.selection()
                 withAnimation(QuranLiquidSpring.morph) {
@@ -255,7 +206,7 @@ struct QuranStartView: View {
                                         Circle()
                                             .strokeBorder(t.strongHairline.opacity(0.72), lineWidth: 0.75)
                                     }
-                                    .scaleEffect(selected ? 1.03 : 0.96)
+                                    .scaleEffect(selected ? 1.04 : 0.96)
                             }
                             .frame(width: 35, height: 35)
                             .contentShape(Circle())
@@ -266,16 +217,17 @@ struct QuranStartView: View {
                 }
             }
 
-            // Native iOS 26 / 27 Liquid Glass Slide-to-Read Track
+            // Full Liquid Glass Track + Liquid Glass Droplet Arrow Thumb
             LiquidSlideToStartControl(
                 title: lang == .english ? "Slide to Read" : "Geser untuk Mulai",
+                isDark: isDark,
                 tokens: t
             ) {
                 guard !isLaunching else { return }
-                withAnimation(.spring(duration: 0.24, bounce: 0.0)) {
+                withAnimation(.spring(duration: 0.28, bounce: 0.0)) {
                     isLaunching = true
                 }
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.14) {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.16) {
                     onContinue()
                 }
             }
@@ -283,43 +235,32 @@ struct QuranStartView: View {
             Text(L.copyrightLine)
                 .font(.system(size: 10.5, weight: .medium))
                 .tracking(0.15)
-                .foregroundStyle(t.secondaryInk.opacity(0.58))
+                .foregroundStyle(t.secondaryInk.opacity(0.56))
         }
     }
 
     private func runEntranceChoreography() {
-        withAnimation(QuranLiquidSpring.startReveal.delay(0.03)) {
+        withAnimation(QuranLiquidSpring.startReveal.delay(0.04)) {
             showTopBar = true
         }
-        withAnimation(QuranLiquidSpring.startReveal.delay(0.11)) {
-            showBismillah = true
-        }
-        withAnimation(.spring(duration: 0.72, bounce: 0.0).delay(0.19)) {
+        withAnimation(.spring(duration: 0.85, bounce: 0.04).delay(0.12)) {
             showCalligraphy = true
         }
-        withAnimation(.spring(duration: 0.64, bounce: 0.0).delay(0.32)) {
-            drawRuleLines = true
-        }
-        withAnimation(QuranLiquidSpring.startReveal.delay(0.40)) {
-            showSubtitle = true
-        }
-        withAnimation(QuranLiquidSpring.startReveal.delay(0.48)) {
+        withAnimation(QuranLiquidSpring.startReveal.delay(0.32)) {
             showBottomControls = true
-        }
-        withAnimation(.easeInOut(duration: 7.5).repeatForever(autoreverses: true)) {
-            ambientPhase = true
         }
     }
 }
 
-// MARK: - Native iOS 26 / 27 Viscous Liquid Glass Slide-to-Read Control
+// MARK: - Full Native iOS 26 / 27 Liquid Glass Slider & Liquid Droplet Arrow Orb
 
 private struct LiquidSlideToStartControl: View {
     let title: String
+    let isDark: Bool
     let tokens: QuranThemeTokens
     let onUnlocked: () -> Void
 
-    private let trackHeight: CGFloat = 58
+    private let trackHeight: CGFloat = 60
     private let inset: CGFloat = 5
     private var thumbSize: CGFloat { trackHeight - inset * 2 }
 
@@ -327,7 +268,6 @@ private struct LiquidSlideToStartControl: View {
     @State private var isDragging: Bool = false
     @State private var didComplete: Bool = false
     @State private var hapticBand: Int = 0
-    @State private var chevronDrift: Bool = false
 
     var body: some View {
         GeometryReader { geo in
@@ -336,48 +276,129 @@ private struct LiquidSlideToStartControl: View {
             let progress = min(1.0, max(0.0, clampedX / maxTravel))
 
             ZStack(alignment: .leading) {
-                // Concentric Liquid Glass Capsule Track
+                // 1. Native Liquid Glass Outer Track Capsule with Specular Rim
                 Capsule(style: .continuous)
                     .fill(Color.clear)
                     .quranGlassCapsule()
+                    .overlay(
+                        Capsule(style: .continuous)
+                            .strokeBorder(
+                                LinearGradient(
+                                    colors: [
+                                        Color.white.opacity(isDark ? 0.24 : 0.65),
+                                        tokens.hairline.opacity(0.5),
+                                        Color.white.opacity(isDark ? 0.12 : 0.35)
+                                    ],
+                                    startPoint: .topLeading,
+                                    endPoint: .bottomTrailing
+                                ),
+                                lineWidth: 0.9
+                            )
+                    )
 
-                // Progressive Liquid Trail Behind Thumb
+                // 2. Viscous Translucent Refraction Trail Following the Droplet
                 Capsule(style: .continuous)
-                    .fill(tokens.accent.opacity(0.08 + 0.16 * progress))
+                    .fill(
+                        LinearGradient(
+                            colors: [
+                                tokens.accent.opacity(0.06),
+                                tokens.accent.opacity(0.18 + 0.18 * progress)
+                            ],
+                            startPoint: .leading,
+                            endPoint: .trailing
+                        )
+                    )
                     .frame(width: thumbSize + inset * 2 + clampedX, height: trackHeight)
 
-                // Centered Prompt Label (Fades smoothly as thumb crosses)
-                HStack(spacing: 6) {
-                    Text(title)
-                        .id(title)
-                        .font(.system(size: 14.5, weight: .medium))
-                        .tracking(0.15)
-                        .foregroundStyle(tokens.primaryInk.opacity(0.84))
-                        .transition(.blurReplace)
+                // 3. Living Shimmering Prompt Label
+                TimelineView(.animation) { timeline in
+                    let t = timeline.date.timeIntervalSinceReferenceDate
+                    let shimmerPos = CGFloat((t * 0.42).truncatingRemainder(dividingBy: 1.6)) - 0.3
 
-                    Image(systemName: "chevron.right.2")
-                        .font(.system(size: 10.5, weight: .semibold))
-                        .foregroundStyle(tokens.secondaryInk.opacity(0.55))
-                        .offset(x: chevronDrift ? 2.5 : -1.0)
+                    HStack(spacing: 6) {
+                        Text(title)
+                            .id(title)
+                            .font(.system(size: 14.5, weight: .medium))
+                            .tracking(0.2)
+                            .transition(.blurReplace)
+
+                        Image(systemName: "chevron.right.2")
+                            .font(.system(size: 10.5, weight: .semibold))
+                            .offset(x: CGFloat(sin(t * 2.4)) * 2.2)
+                    }
+                    .foregroundStyle(tokens.primaryInk.opacity(0.76))
+                    .overlay {
+                        LinearGradient(
+                            stops: [
+                                .init(color: .clear, location: max(0, min(1, shimmerPos - 0.18))),
+                                .init(color: Color.white.opacity(isDark ? 0.55 : 0.85), location: max(0, min(1, shimmerPos))),
+                                .init(color: .clear, location: max(0, min(1, shimmerPos + 0.18)))
+                            ],
+                            startPoint: .leading,
+                            endPoint: .trailing
+                        )
+                        .mask {
+                            HStack(spacing: 6) {
+                                Text(title)
+                                    .font(.system(size: 14.5, weight: .medium))
+                                    .tracking(0.2)
+                                Image(systemName: "chevron.right.2")
+                                    .font(.system(size: 10.5, weight: .semibold))
+                                    .offset(x: CGFloat(sin(t * 2.4)) * 2.2)
+                            }
+                        }
+                    }
+                    .padding(.leading, thumbSize * 0.54)
+                    .frame(maxWidth: .infinity)
+                    .opacity(max(0, 1.0 - progress * 1.65))
                 }
-                .padding(.leading, thumbSize * 0.52)
-                .frame(maxWidth: .infinity)
-                .opacity(max(0, 1.0 - progress * 1.65))
                 .allowsHitTesting(false)
 
-                // Draggable Liquid Orb Thumb
+                // 4. Translucent Liquid Glass Droplet Arrow Thumb (Native Lensing + Specular Highlight + Elastic Stretch)
                 ZStack {
                     Circle()
-                        .fill(didComplete ? tokens.accent : tokens.primaryButtonFill)
-                        .shadow(color: Color.black.opacity(isDragging ? 0.18 : 0.10), radius: isDragging ? 10 : 6, x: 0, y: 3)
+                        .fill(
+                            RadialGradient(
+                                colors: [
+                                    Color.white.opacity(isDark ? 0.16 : 0.52),
+                                    tokens.accent.opacity(didComplete ? 0.34 : (0.12 + 0.18 * progress))
+                                ],
+                                center: .topLeading,
+                                startRadius: 2,
+                                endRadius: thumbSize * 0.85
+                            )
+                        )
 
                     Image(systemName: didComplete ? "checkmark" : "arrow.right")
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(tokens.primaryButtonLabel)
+                        .font(.system(size: 15.5, weight: .semibold))
+                        .foregroundStyle(didComplete ? tokens.accent : tokens.primaryInk)
+                        .offset(x: (!didComplete && isDragging) ? 1.5 : 0)
                         .contentTransition(.symbolEffect(.replace))
                 }
                 .frame(width: thumbSize, height: thumbSize)
-                .scaleEffect(isDragging ? 1.05 : 1.0)
+                .contentShape(Circle())
+                .quranGlassOrb(interactive: true)
+                .overlay(
+                    Circle()
+                        .strokeBorder(
+                            LinearGradient(
+                                colors: [
+                                    Color.white.opacity(isDark ? 0.45 : 0.88),
+                                    tokens.accent.opacity(0.25),
+                                    Color.white.opacity(isDark ? 0.12 : 0.30)
+                                ],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            ),
+                            lineWidth: 1.05
+                        )
+                )
+                .shadow(color: tokens.accent.opacity(isDragging ? 0.22 : 0.10), radius: isDragging ? 12 : 6, x: 0, y: 3)
+                .scaleEffect(
+                    x: isDragging ? 1.08 : 1.0,
+                    y: isDragging ? 0.94 : 1.0
+                )
+                .animation(QuranLiquidSpring.jellyPress, value: isDragging)
                 .offset(x: inset + clampedX)
                 .gesture(
                     DragGesture(minimumDistance: 2)
@@ -408,11 +429,11 @@ private struct LiquidSlideToStartControl: View {
                             isDragging = false
                             let projected = value.predictedEndTranslation.width
                             let currentPct = dragX / maxTravel
-                            if currentPct >= 0.76 || (currentPct >= 0.55 && projected >= maxTravel * 0.92) {
+                            if currentPct >= 0.75 || (currentPct >= 0.52 && projected >= maxTravel * 0.90) {
                                 completeSlide(maxTravel: maxTravel)
                             } else {
                                 hapticBand = 0
-                                withAnimation(.spring(duration: 0.44, bounce: 0.12)) {
+                                withAnimation(.spring(duration: 0.46, bounce: 0.14)) {
                                     dragX = 0
                                 }
                             }
@@ -420,13 +441,8 @@ private struct LiquidSlideToStartControl: View {
                 )
             }
         }
-        .frame(maxWidth: 304)
+        .frame(maxWidth: 308)
         .frame(height: trackHeight)
-        .onAppear {
-            withAnimation(.easeInOut(duration: 1.45).repeatForever(autoreverses: true)) {
-                chevronDrift = true
-            }
-        }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(title)
         .accessibilityAddTraits(.isButton)
@@ -440,7 +456,7 @@ private struct LiquidSlideToStartControl: View {
         didComplete = true
         isDragging = false
         QuranHaptics.success()
-        withAnimation(.spring(duration: 0.26, bounce: 0.05)) {
+        withAnimation(.spring(duration: 0.28, bounce: 0.06)) {
             dragX = maxTravel
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.16) {
