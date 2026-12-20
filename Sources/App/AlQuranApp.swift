@@ -56,6 +56,7 @@ private struct AlQuranRootView: View {
                     withAnimation(QuranLiquidSpring.viscous) {
                         store.hasCompletedOnboarding = true
                     }
+                    store.checkRamadanArrivalOnOpen()
                 }
                 .transition(
                     .asymmetric(
@@ -66,11 +67,31 @@ private struct AlQuranRootView: View {
             } else {
                 mainTabShell(lang: lang, accent: t.accent)
                     .transition(.opacity.combined(with: .scale(scale: 0.985)))
+                    .onAppear {
+                        store.checkRamadanArrivalOnOpen()
+                    }
+            }
+
+            if store.showRamadanWelcomeOverlay {
+                RamadanWelcomeCelebrationView {
+                    withAnimation(QuranLiquidSpring.viscous) {
+                        store.showRamadanWelcomeOverlay = false
+                    }
+                }
+                .environmentObject(store)
+                .transition(.opacity.combined(with: .scale(scale: 1.02)))
+                .zIndex(90)
             }
         }
         .quranThemeRoot(store.selectedTheme, appearance: store.appearanceMode)
         .onAppear {
             AppearanceMode.applyWindowInterfaceStyle(store.appearanceMode)
+        }
+        .onChange(of: store.hijriDayOffset) { _, _ in
+            store.checkRamadanArrivalOnOpen()
+        }
+        .onChange(of: store.hijriMethod) { _, _ in
+            store.checkRamadanArrivalOnOpen()
         }
         .onChange(of: store.selectedTab) { _, _ in
             quranDismissKeyboard()
@@ -173,8 +194,21 @@ private struct AlQuranRootView: View {
                 .environmentObject(repository)
                 .environmentObject(store)
         }
-        .quranDrawer(isPresented: $store.showRamadanSheet) {
-            RamadanCompanionSheet()
+        .quranDrawer(isPresented: $store.showFastingSheet) {
+            FastingAndRamadanSheet()
+                .environmentObject(repository)
+                .environmentObject(store)
+        }
+        .quranDrawer(isPresented: $store.showCalendarSheet) {
+            IslamicCalendarSheet()
+                .environmentObject(store)
+        }
+        .quranDrawer(isPresented: $store.showStackCustomizerSheet) {
+            HomeStackCustomizerSheet()
+                .environmentObject(store)
+        }
+        .quranDrawer(isPresented: $store.showWidgetGuideSheet) {
+            HomeScreenWidgetsGuideSheet()
                 .environmentObject(repository)
                 .environmentObject(store)
         }

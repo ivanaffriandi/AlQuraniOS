@@ -10,8 +10,8 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "2.4.0"
-    CURRENT_PROJECT_VERSION: "15"
+    MARKETING_VERSION: "2.5.0"
+    CURRENT_PROJECT_VERSION: "16"
     DEVELOPMENT_TEAM: ""
     TARGETED_DEVICE_FAMILY: "1,2"
     IPHONEOS_DEPLOYMENT_TARGET: "18.0"
@@ -34,6 +34,9 @@ targets:
       - path: Resources
         excludes:
           - Info.plist
+    dependencies:
+      - target: AlQuranWidgets
+        embed: true
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.ivanaffriandi.alquran
@@ -66,4 +69,32 @@ targets:
         NSPhotoLibraryUsageDescription: "Allow Al-Qur'an to access photos you choose to attach to your personal notes."
         NSLocationWhenInUseUsageDescription: "Allow Al-Qur'an to find accurate Qibla direction and local prayer times."
         ITSAppUsesNonExemptEncryption: false
+
+  AlQuranWidgets:
+    type: app-extension
+    platform: iOS
+    deploymentTarget: "18.0"
+    sources:
+      - path: Widgets
+        excludes:
+          - Info.plist
+      - path: Sources/Services/QuranPrayerTimes.swift
+      - path: Resources/AmiriQuran-Regular.ttf
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.ivanaffriandi.alquran.widgets
+        PRODUCT_NAME: AlQuranWidgets
+        SWIFT_STRICT_CONCURRENCY: minimal
+        SKIP_INSTALL: YES
+        APPLICATION_EXTENSION_API_ONLY: YES
+    info:
+      path: Widgets/Info.plist
+      properties:
+        CFBundleDisplayName: "Al-Qur'an"
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        UIAppFonts:
+          - AmiriQuran-Regular.ttf
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
 

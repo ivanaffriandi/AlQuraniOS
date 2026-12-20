@@ -514,19 +514,97 @@ struct SettingsView: View {
 
                 Divider().overlay(t.hairline)
 
-                QuranToggleRow(
-                    title: L.dailyVerseTitle(lang),
-                    subtitle: lang == .english ? "Show reflective verse card on Read" : "Tampilkan kartu ayat harian di Beranda",
-                    isOn: $store.showDailyVerseOnHome
-                )
+                Button {
+                    QuranHaptics.selection()
+                    store.showStackCustomizerSheet = true
+                } label: {
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(lang == .english ? "Home Widget Stack" : "Tumpukan Widget Beranda")
+                                .font(.system(size: 14, weight: .medium))
+                                .foregroundStyle(t.primaryInk)
+                            Text(lang == .english ? "Choose & reorder daily cards on Read" : "Pilih & urutkan kartu harian di halaman Baca")
+                                .font(.system(size: 12))
+                                .foregroundStyle(t.secondaryInk)
+                        }
+                        Spacer()
+                        QuranRoundedIcon(glyph: .chevronRight, size: 12)
+                            .foregroundStyle(t.secondaryInk.opacity(0.7))
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
 
                 Divider().overlay(t.hairline)
 
-                QuranToggleRow(
-                    title: lang == .english ? "Ramadan Companion Card" : "Kartu Pendamping Ramadhan",
-                    subtitle: lang == .english ? "Auto-shows during Ramadan" : "Otomatis tampil saat bulan Ramadhan",
-                    isOn: $store.showRamadanOnHome
-                )
+                Button {
+                    QuranHaptics.selection()
+                    store.showWidgetGuideSheet = true
+                } label: {
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(lang == .english ? "iPhone Home Screen Widgets" : "Widget Layar Utama iPhone")
+                                .font(.system(size: 14, weight: .medium))
+                                .foregroundStyle(t.primaryInk)
+                            Text(lang == .english ? "Add Prayer Times, Daily Verse & Khatam to iOS" : "Pasang Jadwal Sholat, Ayat Harian & Khatam di iOS")
+                                .font(.system(size: 12))
+                                .foregroundStyle(t.secondaryInk)
+                        }
+                        Spacer()
+                        QuranRoundedIcon(glyph: .chevronRight, size: 12)
+                            .foregroundStyle(t.secondaryInk.opacity(0.7))
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+
+                Divider().overlay(t.hairline)
+
+                Button {
+                    QuranHaptics.selection()
+                    store.showCalendarSheet = true
+                } label: {
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(lang == .english ? "Islamic Calendar & Hilal Offset" : "Kalender Hijriah & Penyesuaian Hilal")
+                                .font(.system(size: 14, weight: .medium))
+                                .foregroundStyle(t.primaryInk)
+                            Text("\(store.hijriMethod.shortTitle(for: lang)) · \(store.hijriDayOffset >= 0 ? "+\(store.hijriDayOffset)" : "\(store.hijriDayOffset)") \(L.daysUnit(lang))")
+                                .font(.system(size: 12).monospacedDigit())
+                                .foregroundStyle(t.secondaryInk)
+                        }
+                        Spacer()
+                        QuranRoundedIcon(glyph: .chevronRight, size: 12)
+                            .foregroundStyle(t.secondaryInk.opacity(0.7))
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+
+                Divider().overlay(t.hairline)
+
+                Button {
+                    QuranHaptics.selection()
+                    withAnimation(QuranLiquidSpring.viscous) {
+                        store.showRamadanWelcomeOverlay = true
+                    }
+                } label: {
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(lang == .english ? "Preview Ramadan Arrival" : "Pratinjau Sambutan Ramadhan")
+                                .font(.system(size: 14, weight: .medium))
+                                .foregroundStyle(t.primaryInk)
+                            Text(lang == .english ? "Auto-plays on 1 Ramadan" : "Otomatis muncul saat masuk 1 Ramadhan")
+                                .font(.system(size: 12))
+                                .foregroundStyle(t.secondaryInk)
+                        }
+                        Spacer()
+                        QuranRoundedIcon(glyph: .chevronRight, size: 12)
+                            .foregroundStyle(t.secondaryInk.opacity(0.7))
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
             }
             .padding(16)
             .quranEditorialSurface(cornerRadius: 18)
@@ -562,7 +640,7 @@ struct SettingsView: View {
                 .buttonStyle(.plain)
 
                 Divider().overlay(t.hairline)
-                infoRow(label: L.versionLabel(lang), value: "2.4.0")
+                infoRow(label: L.versionLabel(lang), value: "2.5.0")
                 Divider().overlay(t.hairline)
                 infoRow(label: L.createdByLabel(lang), value: L.authorName)
                 Divider().overlay(t.hairline)

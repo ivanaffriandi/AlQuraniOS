@@ -178,3 +178,4 @@ extension QuranQiblaService: CLLocationManagerDelegate {
         }
     }
 }
+

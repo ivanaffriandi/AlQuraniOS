@@ -456,7 +456,7 @@ private struct ShareNoteCardView: View {
                             .foregroundStyle(t.secondaryInk)
                             .lineSpacing(3)
 
-                        Text("QS. \(quote.surahName) · \(quote.surahNumber):\(quote.ayahNumber)")
+                        Text("QS. \(quote.surahName) · \(quote.referenceBadge)")
                             .font(.system(size: 10.5, weight: .semibold))
                             .foregroundStyle(accent)
                     }

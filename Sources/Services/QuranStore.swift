@@ -1,5 +1,6 @@
 import SwiftUI
 import Foundation
+import WidgetKit
 
 // MARK: - App State, Profile, Dual-Mode Themes, Highlights, Notes & Bookmarks
 
@@ -99,7 +100,37 @@ final class QuranStore: ObservableObject {
         didSet { UserDefaults.standard.set(streakDays, forKey: Keys.streakDays) }
     }
 
-    // Muslim Daily, Khatam Planner & Ramadan State
+    // Muslim Daily, Hijri/Hilal, Fasting, Khatam, Smart Widget Stack & Ramadan State
+    @Published var hijriMethod: HijriCalendarMethod {
+        didSet {
+            UserDefaults.standard.set(hijriMethod.rawValue, forKey: Keys.hijriMethod)
+            syncWidgetSharedDefaults()
+        }
+    }
+    @Published var hijriDayOffset: Int {
+        didSet {
+            UserDefaults.standard.set(hijriDayOffset, forKey: Keys.hijriDayOffset)
+            syncWidgetSharedDefaults()
+        }
+    }
+    @Published var fastedDateKeys: Set<String> {
+        didSet { persistCodable(Array(fastedDateKeys).sorted(), key: Keys.fastedDateKeys) }
+    }
+    @Published var qadhaTargetDays: Int {
+        didSet { UserDefaults.standard.set(qadhaTargetDays, forKey: Keys.qadhaTargetDays) }
+    }
+    @Published var qadhaCompletedDays: Int {
+        didSet { UserDefaults.standard.set(qadhaCompletedDays, forKey: Keys.qadhaCompletedDays) }
+    }
+    @Published var homeWidgetOrder: [HomeSmartWidgetKind] {
+        didSet { persistCodable(homeWidgetOrder, key: Keys.homeWidgetOrder) }
+    }
+    @Published var disabledHomeWidgets: Set<HomeSmartWidgetKind> {
+        didSet { persistCodable(Array(disabledHomeWidgets), key: Keys.disabledHomeWidgets) }
+    }
+    @Published var lastWelcomedRamadanYear: Int {
+        didSet { UserDefaults.standard.set(lastWelcomedRamadanYear, forKey: Keys.lastWelcomedRamadanYear) }
+    }
     @Published var khatamTargetDays: Int {
         didSet { UserDefaults.standard.set(khatamTargetDays, forKey: Keys.khatamTargetDays) }
     }
@@ -143,7 +174,11 @@ final class QuranStore: ObservableObject {
     @Published var showAdhkarSheet: Bool = false
     @Published var initialAdhkarCategory: AdhkarCategory? = nil
     @Published var showKhatamSheet: Bool = false
-    @Published var showRamadanSheet: Bool = false
+    @Published var showFastingSheet: Bool = false
+    @Published var showCalendarSheet: Bool = false
+    @Published var showStackCustomizerSheet: Bool = false
+    @Published var showWidgetGuideSheet: Bool = false
+    @Published var showRamadanWelcomeOverlay: Bool = false
     @Published var savedFeedbackText: String? = nil
     @Published var pendingQuoteDraft: QuotedVerse? = nil
     @Published var pendingTafsirExcerpt: String? = nil
@@ -206,6 +241,14 @@ final class QuranStore: ObservableObject {
         static let adhkarCountsDate = "alquran.adhkarCountsDate"
         static let tasbihCount = "alquran.tasbihCount"
         static let tasbihCycle = "alquran.tasbihCycle"
+        static let hijriMethod = "alquran.hijriMethod"
+        static let hijriDayOffset = "alquran.hijriDayOffset"
+        static let fastedDateKeys = "alquran.fastedDateKeys"
+        static let qadhaTargetDays = "alquran.qadhaTargetDays"
+        static let qadhaCompletedDays = "alquran.qadhaCompletedDays"
+        static let homeWidgetOrder = "alquran.homeWidgetOrder"
+        static let disabledHomeWidgets = "alquran.disabledHomeWidgets"
+        static let lastWelcomedRamadanYear = "alquran.lastWelcomedRamadanYear"
     }
 
     init() {
@@ -272,6 +315,25 @@ final class QuranStore: ObservableObject {
         self.tasbihCount = ud.integer(forKey: Keys.tasbihCount)
         let savedCycle = ud.integer(forKey: Keys.tasbihCycle)
         self.tasbihCycle = [33, 99, 100].contains(savedCycle) ? savedCycle : 33
+
+        self.hijriMethod = HijriCalendarMethod(rawValue: ud.string(forKey: Keys.hijriMethod) ?? "") ?? .kemenagMabims
+        self.hijriDayOffset = max(-2, min(2, ud.integer(forKey: Keys.hijriDayOffset)))
+        self.fastedDateKeys = Set(Self.loadCodable([String].self, key: Keys.fastedDateKeys) ?? [])
+        self.qadhaTargetDays = max(0, ud.integer(forKey: Keys.qadhaTargetDays))
+        self.qadhaCompletedDays = max(0, ud.integer(forKey: Keys.qadhaCompletedDays))
+
+        if let savedOrder = Self.loadCodable([HomeSmartWidgetKind].self, key: Keys.homeWidgetOrder), !savedOrder.isEmpty {
+            var complete = savedOrder
+            for kind in HomeSmartWidgetKind.allCases where !complete.contains(kind) {
+                complete.append(kind)
+            }
+            self.homeWidgetOrder = complete
+        } else {
+            self.homeWidgetOrder = HomeSmartWidgetKind.allCases
+        }
+        self.disabledHomeWidgets = Set(Self.loadCodable([HomeSmartWidgetKind].self, key: Keys.disabledHomeWidgets) ?? [])
+        self.lastWelcomedRamadanYear = ud.integer(forKey: Keys.lastWelcomedRamadanYear)
+        syncWidgetSharedDefaults()
     }
 
     // MARK: - Hijri Date & Recent Searches
@@ -293,35 +355,259 @@ final class QuranStore: ObservableObject {
         recentSearchQueries = []
     }
 
+    func hijriCalendar() -> Calendar {
+        Calendar(identifier: hijriMethod.calendarIdentifier)
+    }
+
+    func adjustedDateForHijri(_ date: Date = Date()) -> Date {
+        guard hijriDayOffset != 0 else { return date }
+        return Calendar.current.date(byAdding: .day, value: hijriDayOffset, to: date) ?? date
+    }
+
+    func hijriComponents(for date: Date = Date()) -> DateComponents {
+        let cal = hijriCalendar()
+        return cal.dateComponents([.year, .month, .day], from: adjustedDateForHijri(date))
+    }
+
     func hijriDateString(date: Date = Date()) -> String {
-        Self.hijriFormatterCacheLock.lock()
-        let formatter: DateFormatter
-        if let cached = Self.hijriFormatters[language] {
-            formatter = cached
-        } else {
-            let f = DateFormatter()
-            f.calendar = Calendar(identifier: .islamicUmmAlQura)
-            f.locale = Locale(identifier: language == .english ? "en_US" : "id_ID")
-            f.dateFormat = "d MMMM yyyy 'AH'"
-            Self.hijriFormatters[language] = f
-            formatter = f
-        }
-        Self.hijriFormatterCacheLock.unlock()
-        return formatter.string(from: date)
+        let f = DateFormatter()
+        f.calendar = hijriCalendar()
+        f.locale = Locale(identifier: language == .english ? "en_US" : "id_ID")
+        f.dateFormat = "d MMMM yyyy 'AH'"
+        return f.string(from: adjustedDateForHijri(date))
+    }
+
+    func hijriMonthYearString(for date: Date) -> String {
+        let f = DateFormatter()
+        f.calendar = hijriCalendar()
+        f.locale = Locale(identifier: language == .english ? "en_US" : "id_ID")
+        f.dateFormat = "MMMM yyyy 'AH'"
+        return f.string(from: adjustedDateForHijri(date))
     }
 
     func isHijriRamadan(date: Date = Date()) -> Bool {
-        let cal = Calendar(identifier: .islamicUmmAlQura)
-        return cal.component(.month, from: date) == 9
+        hijriComponents(for: date).month == 9
     }
 
     func hijriDayNumber(date: Date = Date()) -> Int {
-        let cal = Calendar(identifier: .islamicUmmAlQura)
-        return max(1, min(30, cal.component(.day, from: date)))
+        max(1, min(30, hijriComponents(for: date).day ?? 1))
     }
 
-    var isRamadanActiveOnHome: Bool {
-        isHijriRamadan() || showRamadanOnHome
+    func hijriYearNumber(date: Date = Date()) -> Int {
+        hijriComponents(for: date).year ?? 1448
+    }
+
+    var activeHomeWidgets: [HomeSmartWidgetKind] {
+        var ordered = homeWidgetOrder.filter { !disabledHomeWidgets.contains($0) }
+        // During Ramadan, promote the Fasting/Ramadan card to the front of the Smart Stack automatically!
+        if isHijriRamadan(), let idx = ordered.firstIndex(of: .fasting), idx > 0 {
+            ordered.remove(at: idx)
+            ordered.insert(.fasting, at: 0)
+        }
+        return ordered
+    }
+
+    func checkRamadanArrivalOnOpen() {
+        guard hasCompletedOnboarding, isHijriRamadan() else { return }
+        let hYear = hijriYearNumber()
+        if lastWelcomedRamadanYear != hYear {
+            lastWelcomedRamadanYear = hYear
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
+                withAnimation(QuranLiquidSpring.viscous) {
+                    self.showRamadanWelcomeOverlay = true
+                }
+            }
+        }
+    }
+
+    // MARK: - Year-Round Fasting & Islamic Calendar Helpers
+
+    static func dateKey(for date: Date) -> String {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "yyyy-MM-dd"
+        return f.string(from: date)
+    }
+
+    func isDateFasted(_ date: Date) -> Bool {
+        let key = Self.dateKey(for: date)
+        if fastedDateKeys.contains(key) { return true }
+        if isHijriRamadan(date: date) {
+            return ramadanFastedDays.contains(hijriDayNumber(date: date))
+        }
+        return false
+    }
+
+    func toggleFastLogged(for date: Date) {
+        let key = Self.dateKey(for: date)
+        let inRamadan = isHijriRamadan(date: date)
+        let hDay = hijriDayNumber(date: date)
+
+        if fastedDateKeys.contains(key) || (inRamadan && ramadanFastedDays.contains(hDay)) {
+            fastedDateKeys.remove(key)
+            if inRamadan { ramadanFastedDays.remove(hDay) }
+            QuranHaptics.light()
+        } else {
+            fastedDateKeys.insert(key)
+            if inRamadan { ramadanFastedDays.insert(hDay) }
+            QuranHaptics.success()
+        }
+    }
+
+    struct IslamicDayContext: Sendable {
+        let label: String
+        let isMajorEvent: Bool
+        let isSunnahFast: Bool
+        let isFastingForbidden: Bool
+    }
+
+    func islamicDayContext(for date: Date) -> IslamicDayContext? {
+        let isEN = (language == .english)
+        let comps = hijriComponents(for: date)
+        let hMonth = comps.month ?? 1
+        let hDay = comps.day ?? 1
+        let weekday = Calendar.current.component(.weekday, from: date) // 2 = Mon, 5 = Thu
+
+        // Days where fasting is prohibited in fiqh (Eid al-Fitr, Eid al-Adha, Days of Tashreeq)
+        if hMonth == 10 && hDay == 1 {
+            return IslamicDayContext(
+                label: isEN ? "Eid al-Fitr (No Fasting)" : "Idul Fitri (Haram Berpuasa)",
+                isMajorEvent: true,
+                isSunnahFast: false,
+                isFastingForbidden: true
+            )
+        }
+        if hMonth == 12 && hDay == 10 {
+            return IslamicDayContext(
+                label: isEN ? "Eid al-Adha (No Fasting)" : "Idul Adha (Haram Berpuasa)",
+                isMajorEvent: true,
+                isSunnahFast: false,
+                isFastingForbidden: true
+            )
+        }
+        if hMonth == 12 && (11...13).contains(hDay) {
+            return IslamicDayContext(
+                label: isEN ? "Days of Tashreeq (No Fasting)" : "Hari Tasyrik (Tidak Berpuasa)",
+                isMajorEvent: true,
+                isSunnahFast: false,
+                isFastingForbidden: true
+            )
+        }
+
+        // Obligatory Month of Ramadan
+        if hMonth == 9 {
+            let qadrNote = hDay >= 21 && hDay % 2 == 1
+                ? (isEN ? " · Odd Night" : " · Malam Ganjil")
+                : ""
+            return IslamicDayContext(
+                label: "\(isEN ? "Ramadan Day" : "Puasa Ramadhan Hari") \(hDay)\(qadrNote)",
+                isMajorEvent: true,
+                isSunnahFast: false,
+                isFastingForbidden: false
+            )
+        }
+
+        // Special Annual Sunnah Fasts & Islamic Landmarks
+        if hMonth == 12 && hDay == 9 {
+            return IslamicDayContext(
+                label: isEN ? "Fast of 'Arafah (9 Dhu al-Hijjah)" : "Puasa Sunnah Arafah (9 Dzulhijjah)",
+                isMajorEvent: true,
+                isSunnahFast: true,
+                isFastingForbidden: false
+            )
+        }
+        if hMonth == 1 && hDay == 1 {
+            return IslamicDayContext(
+                label: isEN ? "Islamic New Year (1 Muharram)" : "Tahun Baru Hijriah (1 Muharram)",
+                isMajorEvent: true,
+                isSunnahFast: false,
+                isFastingForbidden: false
+            )
+        }
+        if hMonth == 1 && hDay == 9 {
+            return IslamicDayContext(
+                label: isEN ? "Fast of Tasu'a (9 Muharram)" : "Puasa Sunnah Tasu'a (9 Muharram)",
+                isMajorEvent: true,
+                isSunnahFast: true,
+                isFastingForbidden: false
+            )
+        }
+        if hMonth == 1 && hDay == 10 {
+            return IslamicDayContext(
+                label: isEN ? "Fast of 'Ashura (10 Muharram)" : "Puasa Sunnah 'Asyura (10 Muharram)",
+                isMajorEvent: true,
+                isSunnahFast: true,
+                isFastingForbidden: false
+            )
+        }
+        if hMonth == 7 && hDay == 27 {
+            return IslamicDayContext(
+                label: isEN ? "Isra' & Mi'raj (27 Rajab)" : "Isra Mi'raj (27 Rajab)",
+                isMajorEvent: true,
+                isSunnahFast: false,
+                isFastingForbidden: false
+            )
+        }
+
+        // Monthly Ayyamul Bidh (13, 14, 15 Hijriah)
+        if (13...15).contains(hDay) {
+            return IslamicDayContext(
+                label: isEN ? "Ayyamul Bidh (\(hDay)th Hijri)" : "Puasa Ayyamul Bidh (Tgl \(hDay) Hijriah)",
+                isMajorEvent: false,
+                isSunnahFast: true,
+                isFastingForbidden: false
+            )
+        }
+
+        // Weekly Sunnah Monday / Thursday
+        if weekday == 2 {
+            return IslamicDayContext(
+                label: isEN ? "Monday Sunnah Fast" : "Puasa Sunnah Senin",
+                isMajorEvent: false,
+                isSunnahFast: true,
+                isFastingForbidden: false
+            )
+        }
+        if weekday == 5 {
+            return IslamicDayContext(
+                label: isEN ? "Thursday Sunnah Fast" : "Puasa Sunnah Kamis",
+                isMajorEvent: false,
+                isSunnahFast: true,
+                isFastingForbidden: false
+            )
+        }
+
+        if hMonth == 10 && hDay >= 2 {
+            return IslamicDayContext(
+                label: isEN ? "Month of Shawwal (6-Day Sunnah Window)" : "Bulan Syawal (Waktu Puasa 6 Hari Syawal)",
+                isMajorEvent: false,
+                isSunnahFast: true,
+                isFastingForbidden: false
+            )
+        }
+
+        return nil
+    }
+
+    func syncWidgetSharedDefaults(surahName: String? = nil, surahArabic: String? = nil) {
+        let shared = UserDefaults(suiteName: "group.com.ivanaffriandi.alquran") ?? UserDefaults.standard
+        shared.set(language.rawValue, forKey: "widget.language")
+        shared.set(prayerCityPresetID, forKey: "widget.prayerCityPresetID")
+        shared.set(hijriMethod.rawValue, forKey: "widget.hijriMethod")
+        shared.set(hijriDayOffset, forKey: "widget.hijriDayOffset")
+        shared.set(dailyPageGoal, forKey: "widget.dailyPageGoal")
+        shared.set(readPagesToday.count, forKey: "widget.readPagesTodayCount")
+        shared.set(readPagesAllTime.count, forKey: "widget.readPagesAllCount")
+        shared.set(streakDays, forKey: "widget.streakDays")
+        if let lr = lastRead {
+            shared.set(lr.surahNumber, forKey: "widget.lastSurahNumber")
+            shared.set(lr.ayahNumber, forKey: "widget.lastAyahNumber")
+            shared.set(lr.page, forKey: "widget.lastPage")
+            shared.set(lr.juz, forKey: "widget.lastJuz")
+        }
+        if let surahName { shared.set(surahName, forKey: "widget.lastSurahName") }
+        if let surahArabic { shared.set(surahArabic, forKey: "widget.lastSurahArabic") }
+        WidgetCenter.shared.reloadAllTimelines()
     }
 
     func relativeTimeShort(from date: Date, now: Date = Date()) -> String {

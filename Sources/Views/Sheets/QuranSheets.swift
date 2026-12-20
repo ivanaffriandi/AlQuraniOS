@@ -2111,14 +2111,14 @@ struct PrayerTimesSheet: View {
                             QuranHaptics.selection()
                             dismiss()
                             DispatchQueue.main.asyncAfter(deadline: .now() + 0.22) {
-                                store.showRamadanSheet = true
+                                store.showFastingSheet = true
                             }
                         } label: {
                             HStack(spacing: 7) {
                                 Image(systemName: "moon.stars")
                                     .font(.system(size: 13.5, weight: .semibold))
                                     .foregroundStyle(t.softGold)
-                                Text(L.ramadanTitle(lang))
+                                Text(store.isHijriRamadan() ? L.ramadanTitle(lang) : (lang == .english ? "Fasting" : "Puasa"))
                                     .font(.system(size: 13, weight: .semibold))
                                     .foregroundStyle(t.primaryInk)
                                     .lineLimit(1)

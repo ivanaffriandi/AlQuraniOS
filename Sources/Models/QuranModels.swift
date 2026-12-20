@@ -291,6 +291,7 @@ enum ReflectionTag: String, CaseIterable, Identifiable, Sendable {
 struct QuotedVerse: Codable, Identifiable, Equatable, Hashable, Sendable {
     let surahNumber: Int
     let ayahNumber: Int
+    let endAyahNumber: Int?
     let surahName: String
     let arabic: String
     let translationEN: String
@@ -298,7 +299,27 @@ struct QuotedVerse: Codable, Identifiable, Equatable, Hashable, Sendable {
     let page: Int
     let juz: Int
 
-    var id: String { "\(surahNumber):\(ayahNumber)" }
+    var resolvedEndAyah: Int {
+        max(ayahNumber, endAyahNumber ?? ayahNumber)
+    }
+
+    var isRange: Bool {
+        resolvedEndAyah > ayahNumber
+    }
+
+    var verseCount: Int {
+        max(1, resolvedEndAyah - ayahNumber + 1)
+    }
+
+    var verseRangeLabel: String {
+        isRange ? "\(ayahNumber)–\(resolvedEndAyah)" : "\(ayahNumber)"
+    }
+
+    var referenceBadge: String {
+        "\(surahNumber):\(verseRangeLabel)"
+    }
+
+    var id: String { referenceBadge }
 
     func translation(for language: AppLanguage) -> String {
         switch language {
@@ -310,12 +331,68 @@ struct QuotedVerse: Codable, Identifiable, Equatable, Hashable, Sendable {
     init(surah: Surah, ayah: Ayah) {
         self.surahNumber = surah.number
         self.ayahNumber = ayah.number
+        self.endAyahNumber = nil
         self.surahName = surah.name
         self.arabic = ayah.arabic
         self.translationEN = ayah.translationEN
         self.translationID = ayah.translationID
         self.page = ayah.page
         self.juz = ayah.juz
+    }
+
+    init(surah: Surah, startAyah: Int, endAyah: Int) {
+        let lo = max(1, min(startAyah, endAyah))
+        let hi = min(surah.ayahCount, max(startAyah, endAyah))
+        let slice = surah.ayahs.filter { $0.number >= lo && $0.number <= hi }
+        let first = slice.first ?? surah.ayahs.first
+
+        self.surahNumber = surah.number
+        self.ayahNumber = first?.number ?? lo
+        self.endAyahNumber = (hi > lo) ? hi : nil
+        self.surahName = surah.name
+        self.page = first?.page ?? surah.startPage
+        self.juz = first?.juz ?? surah.startJuz
+
+        if slice.count <= 1, let single = first {
+            self.arabic = single.arabic
+            self.translationEN = single.translationEN
+            self.translationID = single.translationID
+        } else {
+            self.arabic = slice.map { a in
+                "\(a.arabic) ﴿\(Self.arabicIndic(a.number))﴾"
+            }.joined(separator: " ")
+            self.translationEN = slice.map { a in
+                "(\(a.number)) \(a.translationEN)"
+            }.joined(separator: " ")
+            self.translationID = slice.map { a in
+                "(\(a.number)) \(a.translationID)"
+            }.joined(separator: " ")
+        }
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case surahNumber, ayahNumber, endAyahNumber, surahName, arabic, translationEN, translationID, page, juz
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.surahNumber = try c.decode(Int.self, forKey: .surahNumber)
+        self.ayahNumber = try c.decode(Int.self, forKey: .ayahNumber)
+        self.endAyahNumber = try? c.decodeIfPresent(Int.self, forKey: .endAyahNumber)
+        self.surahName = try c.decode(String.self, forKey: .surahName)
+        self.arabic = try c.decode(String.self, forKey: .arabic)
+        self.translationEN = (try? c.decode(String.self, forKey: .translationEN)) ?? ""
+        self.translationID = (try? c.decode(String.self, forKey: .translationID)) ?? ""
+        self.page = (try? c.decode(Int.self, forKey: .page)) ?? 1
+        self.juz = (try? c.decode(Int.self, forKey: .juz)) ?? 1
+    }
+
+    private static func arabicIndic(_ number: Int) -> String {
+        let digits: [Character] = ["٠", "١", "٢", "٣", "٤", "٥", "٦", "٧", "٨", "٩"]
+        return String(number).map { ch -> Character in
+            if let v = ch.wholeNumberValue, v >= 0 && v <= 9 { return digits[v] }
+            return ch
+        }.reduce(into: "") { $0.append($1) }
     }
 }
 
@@ -562,7 +639,7 @@ struct QuranJournalNote: Codable, Identifiable, Equatable, Sendable {
             .first(where: { !$0.isEmpty })
         if let firstLine, !firstLine.isEmpty { return firstLine }
         if let firstQuote = quotedVerses.first {
-            return "\(firstQuote.surahName) · \(firstQuote.surahNumber):\(firstQuote.ayahNumber)"
+            return "\(firstQuote.surahName) · \(firstQuote.referenceBadge)"
         }
         if hasPhotos { return "Photo Note" }
         return "Untitled Note"
@@ -1017,5 +1094,78 @@ enum QuranTextNormalizer {
             .replacingOccurrences(of: "'", with: "")
             .replacingOccurrences(of: "’", with: "")
             .folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "en_US"))
+    }
+}
+
+// MARK: - Hijri / Hilal Sighting Calculation Standard & Home Smart Widget Stack Types
+
+enum HijriCalendarMethod: String, CaseIterable, Identifiable, Codable, Sendable {
+    case kemenagMabims
+    case hisabMuhammadiyah
+    case rukyatLocal
+
+    var id: String { rawValue }
+
+    var calendarIdentifier: Calendar.Identifier {
+        switch self {
+        case .kemenagMabims: return .islamicUmmAlQura
+        case .hisabMuhammadiyah: return .islamicCivil
+        case .rukyatLocal: return .islamic
+        }
+    }
+
+    func title(for lang: AppLanguage) -> String {
+        switch (self, lang) {
+        case (.kemenagMabims, .english): return "Default · Kemenag / MABIMS"
+        case (.kemenagMabims, .indonesian): return "Default · Kemenag / MABIMS"
+        case (.hisabMuhammadiyah, .english): return "Hisab / Global (Muhammadiyah)"
+        case (.hisabMuhammadiyah, .indonesian): return "Hisab / Global (Muhammadiyah)"
+        case (.rukyatLocal, .english): return "Local Hilal Sighting (Rukyat)"
+        case (.rukyatLocal, .indonesian): return "Pengamatan Hilal Lokal (Rukyat)"
+        }
+    }
+
+    func shortTitle(for lang: AppLanguage) -> String {
+        switch (self, lang) {
+        case (.kemenagMabims, _): return "Kemenag / MABIMS"
+        case (.hisabMuhammadiyah, _): return "Muhammadiyah / Hisab"
+        case (.rukyatLocal, .english): return "Local Hilal"
+        case (.rukyatLocal, .indonesian): return "Rukyat Hilal"
+        }
+    }
+}
+
+enum HomeSmartWidgetKind: String, CaseIterable, Identifiable, Codable, Sendable {
+    case dailyVerse
+    case adhkar
+    case fasting
+    case qibla
+    case khatam
+
+    var id: String { rawValue }
+
+    var systemIcon: String {
+        switch self {
+        case .dailyVerse: return "quote.opening"
+        case .adhkar: return "circle.dotted"
+        case .fasting: return "moon.stars"
+        case .qibla: return "location.north.line"
+        case .khatam: return "chart.pie"
+        }
+    }
+
+    func title(for lang: AppLanguage, isRamadan: Bool = false) -> String {
+        switch (self, lang) {
+        case (.dailyVerse, .english): return "Daily Verse"
+        case (.dailyVerse, .indonesian): return "Ayat Hari Ini"
+        case (.adhkar, .english): return "Adhkar & Tasbih"
+        case (.adhkar, .indonesian): return "Dzikir & Tasbih"
+        case (.fasting, .english): return isRamadan ? "Ramadan" : "Fasting"
+        case (.fasting, .indonesian): return isRamadan ? "Ramadhan" : "Puasa"
+        case (.qibla, .english): return "Qibla & Sunnah"
+        case (.qibla, .indonesian): return "Kiblat & Sunnah"
+        case (.khatam, .english): return "Khatam Pace"
+        case (.khatam, .indonesian): return "Progres Khatam"
+        }
     }
 }

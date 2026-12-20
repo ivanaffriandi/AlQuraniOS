@@ -383,6 +383,7 @@ struct BookmarksView: View {
             noteCardBody(note, accent: accent, wash: wash, isDark: isDark, tokens: t, lang: lang)
         }
         .quranElasticCardPress()
+        .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 18, style: .continuous))
         .contextMenu {
             noteContextMenu(note, isDark: isDark, lang: lang)
         }
@@ -592,13 +593,13 @@ struct BookmarksView: View {
                 .fill(accent.opacity(0.85))
                 .frame(width: 2.5)
             VStack(alignment: .leading, spacing: 2) {
-                Text("QS. \(quote.surahName) · \(quote.surahNumber):\(quote.ayahNumber)")
+                Text("QS. \(quote.surahName) · \(quote.referenceBadge)")
                     .font(.system(size: 11, weight: .semibold).monospacedDigit())
                     .foregroundStyle(accent)
                 Text(quote.translation(for: lang))
                     .font(.system(size: 11.5))
                     .foregroundStyle(t.primaryInk.opacity(0.80))
-                    .lineLimit(1)
+                    .lineLimit(quote.isRange ? 2 : 1)
             }
             Spacer(minLength: 0)
         }
@@ -1623,6 +1624,7 @@ private struct NativeJournalEditorView: View {
     @State private var showFormatBar: Bool = false
     @State private var pickedPhotoItems: [PhotosPickerItem] = []
     @State private var fullscreenPhoto: FullscreenPhotoItem? = nil
+    @State private var expandedQuoteBlockIDs: Set<UUID> = []
     @State private var didSaveExplicitly: Bool = false
     @State private var didDelete: Bool = false
     @FocusState private var isTitleFocused: Bool
@@ -2458,7 +2460,9 @@ private struct NativeJournalEditorView: View {
         tokens t: QuranThemeTokens,
         lang: AppLanguage
     ) -> some View {
-        VStack(alignment: .leading, spacing: 5) {
+        let isExpanded = expandedQuoteBlockIDs.contains(blockID) || quote.isRange
+
+        return VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
                 Button {
                     QuranHaptics.light()
@@ -2467,7 +2471,7 @@ private struct NativeJournalEditorView: View {
                     store.openSurah(quote.surahNumber, ayah: quote.ayahNumber, page: quote.page)
                 } label: {
                     HStack(spacing: 5) {
-                        Text("QS. \(quote.surahName) · \(quote.surahNumber):\(quote.ayahNumber)")
+                        Text("QS. \(quote.surahName) · \(quote.referenceBadge)")
                             .font(.system(size: 11, weight: .semibold).monospacedDigit())
                             .foregroundStyle(accent)
                         Image(systemName: "arrow.up.right")
@@ -2478,6 +2482,24 @@ private struct NativeJournalEditorView: View {
                 .buttonStyle(.plain)
 
                 Spacer()
+
+                Button {
+                    QuranHaptics.selection()
+                    withAnimation(QuranLiquidSpring.morph) {
+                        if expandedQuoteBlockIDs.contains(blockID) {
+                            expandedQuoteBlockIDs.remove(blockID)
+                        } else {
+                            expandedQuoteBlockIDs.insert(blockID)
+                        }
+                    }
+                } label: {
+                    Image(systemName: expandedQuoteBlockIDs.contains(blockID) ? "chevron.up" : "chevron.down")
+                        .font(.system(size: 8.5, weight: .bold))
+                        .foregroundStyle(t.secondaryInk)
+                        .frame(width: 20, height: 20)
+                        .background(t.insetSurface, in: Circle())
+                }
+                .buttonStyle(.plain)
 
                 Button {
                     QuranHaptics.light()
@@ -2496,20 +2518,20 @@ private struct NativeJournalEditorView: View {
 
             QuranArabicText(
                 text: quote.arabic,
-                font: store.arabicFontChoice.swiftUIFont(size: 18),
+                font: store.arabicFontChoice.swiftUIFont(size: 18.5),
                 color: t.primaryInk,
-                lineSpacing: store.arabicFontChoice.lineSpacingAdjustment(for: 5),
-                lineLimit: 2
+                lineSpacing: store.arabicFontChoice.lineSpacingAdjustment(for: 6),
+                lineLimit: expandedQuoteBlockIDs.contains(blockID) ? nil : (isExpanded ? 5 : 2)
             )
 
             Text("“\(quote.translation(for: lang))”")
-                .font(.system(size: 11.5))
+                .font(.system(size: 12))
                 .foregroundStyle(t.secondaryInk)
-                .lineLimit(2)
-                .lineSpacing(2.2)
+                .lineLimit(expandedQuoteBlockIDs.contains(blockID) ? nil : (isExpanded ? 5 : 2))
+                .lineSpacing(2.6)
         }
         .padding(.horizontal, 12)
-        .padding(.vertical, 9.5)
+        .padding(.vertical, 10)
         .background(accent.opacity(isDarkResolved ? 0.13 : 0.075), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         .overlay(alignment: .leading) {
             RoundedRectangle(cornerRadius: 2)
@@ -2634,7 +2656,7 @@ private struct FullscreenPhotoPreview: View {
     }
 }
 
-// MARK: - Fast Verse Quote Picker (Direct Reference `2:255` + Search + Slider)
+// MARK: - Fast Multi-Verse Range Quote Picker (Supports Single `2:255` & Range `2:285-286` / From–To Steppers!)
 
 private struct VerseQuotePickerSheet: View {
     @EnvironmentObject private var repository: QuranRepository
@@ -2646,21 +2668,35 @@ private struct VerseQuotePickerSheet: View {
 
     @State private var query: String = ""
     @State private var selectedSurah: Int = 1
-    @State private var selectedAyah: Int = 1
+    @State private var startAyah: Int = 1
+    @State private var endAyah: Int = 1
 
     private var currentSurahObj: Surah? { repository.surah(selectedSurah) }
 
-    private var parsedRef: (surah: Surah, ayah: Ayah)? {
+    private var parsedRef: (surah: Surah, start: Int, end: Int)? {
         let cleaned = query.trimmingCharacters(in: .whitespacesAndNewlines)
+            .replacingOccurrences(of: "–", with: "-")
+            .replacingOccurrences(of: "—", with: "-")
             .replacingOccurrences(of: " ", with: ":")
             .replacingOccurrences(of: ".", with: ":")
         let parts = cleaned.split(separator: ":")
         guard parts.count == 2,
               let sNum = Int(parts[0]),
-              let aNum = Int(parts[1]),
-              let s = repository.surah(sNum),
-              let a = repository.ayah(surah: sNum, ayah: aNum) else { return nil }
-        return (s, a)
+              let s = repository.surah(sNum) else { return nil }
+
+        let ayahSpec = String(parts[1])
+        if ayahSpec.contains("-") {
+            let rangeParts = ayahSpec.split(separator: "-")
+            guard rangeParts.count == 2,
+                  let aStart = Int(rangeParts[0]),
+                  let aEnd = Int(rangeParts[1]),
+                  aStart >= 1, aStart <= s.ayahCount else { return nil }
+            let clampedEnd = min(s.ayahCount, max(aStart, aEnd))
+            return (s, aStart, clampedEnd)
+        } else if let aNum = Int(ayahSpec), aNum >= 1, aNum <= s.ayahCount {
+            return (s, aNum, aNum)
+        }
+        return nil
     }
 
     private var filteredSurahs: [Surah] {
@@ -2678,22 +2714,25 @@ private struct VerseQuotePickerSheet: View {
     var body: some View {
         let t = theme.tokens
         let lang = store.language
+        let isEN = (lang == .english)
         let maxAyah = max(1, currentSurahObj?.ayahCount ?? 7)
 
         QuranAutosizingSheet(prefersFullWhenRich: true) {
             QuranSheetHeader(title: L.pickVerseTitle(lang), onClose: { dismiss() })
         } content: {
-            VStack(spacing: 12) {
+            VStack(spacing: 11) {
+                // Direct Reference Search (e.g. `2:255` or `2:285-286` or `Al-Kahf`)
                 HStack(spacing: 8) {
                     QuranRoundedIcon(glyph: .searchLens, size: 13.5, strokeWidth: 1.8)
                         .foregroundStyle(t.secondaryInk)
-                    TextField(L.quickJumpHint(lang), text: $query)
+                    TextField(isEN ? "Surah or 2:285-286" : "Surah atau 2:285-286", text: $query)
                         .font(.system(size: 13.5))
                         .foregroundStyle(t.primaryInk)
                         .onChange(of: query) { _, _ in
                             if let ref = parsedRef {
                                 selectedSurah = ref.surah.number
-                                selectedAyah = ref.ayah.number
+                                startAyah = ref.start
+                                endAyah = ref.end
                             }
                         }
                     if !query.isEmpty {
@@ -2715,7 +2754,8 @@ private struct VerseQuotePickerSheet: View {
                             Button {
                                 QuranHaptics.selection()
                                 selectedSurah = s.number
-                                selectedAyah = 1
+                                startAyah = 1
+                                endAyah = 1
                             } label: {
                                 HStack(spacing: 10) {
                                     Text("\(s.number)")
@@ -2727,13 +2767,16 @@ private struct VerseQuotePickerSheet: View {
                                         .font(.system(size: 13.5, weight: selected ? .semibold : .medium))
                                         .foregroundStyle(t.primaryInk)
                                     Spacer()
+                                    Text("\(s.ayahCount)")
+                                        .font(.system(size: 11).monospacedDigit())
+                                        .foregroundStyle(t.secondaryInk.opacity(0.7))
                                     Text(s.arabicName)
                                         .font(store.arabicFontChoice.swiftUIFont(size: 17))
                                         .foregroundStyle(selected ? t.accent : t.primaryInk.opacity(0.8))
                                         .environment(\.layoutDirection, .rightToLeft)
                                 }
                                 .padding(.horizontal, 10)
-                                .padding(.vertical, 7)
+                                .padding(.vertical, 6.5)
                                 .background(selected ? t.accent.opacity(0.10) : Color.clear, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
                             }
                             .buttonStyle(.plain)
@@ -2741,52 +2784,113 @@ private struct VerseQuotePickerSheet: View {
                     }
                     .padding(6)
                 }
-                .frame(height: 172)
+                .frame(height: 148)
                 .quranEditorialSurface(cornerRadius: 16)
 
-                if let s = currentSurahObj, let a = repository.ayah(surah: s.number, ayah: selectedAyah) {
-                    VStack(alignment: .leading, spacing: 8) {
-                        HStack {
-                            Text("\(s.name) · \(L.verse(lang)) \(selectedAyah) / \(maxAyah)")
-                                .font(.system(size: 12.5, weight: .semibold).monospacedDigit())
-                                .foregroundStyle(t.accent)
-                            Spacer()
-                            Stepper("", value: $selectedAyah, in: 1...maxAyah)
-                                .labelsHidden()
-                        }
+                if let s = currentSurahObj {
+                    let clampedEnd = min(maxAyah, max(startAyah, endAyah))
+                    let previewQuote = QuotedVerse(surah: s, startAyah: startAyah, endAyah: clampedEnd)
 
-                        if maxAyah > 1 {
-                            Slider(
-                                value: Binding(
-                                    get: { Double(selectedAyah) },
-                                    set: { selectedAyah = Int($0.rounded()) }
-                                ),
-                                in: 1...Double(maxAyah),
-                                step: 1
+                    VStack(alignment: .leading, spacing: 10) {
+                        // Clean From Verse – To Verse Range Selector
+                        HStack(spacing: 8) {
+                            verseEndpointStepper(
+                                label: isEN ? "From" : "Dari",
+                                value: startAyah,
+                                canDec: startAyah > 1,
+                                canInc: startAyah < maxAyah,
+                                tokens: t,
+                                onDec: {
+                                    QuranHaptics.selection()
+                                    startAyah = max(1, startAyah - 1)
+                                    if endAyah < startAyah { endAyah = startAyah }
+                                },
+                                onInc: {
+                                    QuranHaptics.selection()
+                                    startAyah = min(maxAyah, startAyah + 1)
+                                    if endAyah < startAyah { endAyah = startAyah }
+                                }
                             )
-                            .tint(t.accent)
+
+                            verseEndpointStepper(
+                                label: isEN ? "To" : "Sampai",
+                                value: clampedEnd,
+                                canDec: clampedEnd > startAyah,
+                                canInc: clampedEnd < maxAyah,
+                                tokens: t,
+                                onDec: {
+                                    QuranHaptics.selection()
+                                    endAyah = max(startAyah, clampedEnd - 1)
+                                },
+                                onInc: {
+                                    QuranHaptics.selection()
+                                    endAyah = min(maxAyah, clampedEnd + 1)
+                                }
+                            )
                         }
 
-                        QuranArabicText(
-                            text: a.arabic,
-                            font: store.arabicFontChoice.swiftUIFont(size: 18),
-                            color: t.primaryInk,
-                            lineSpacing: store.arabicFontChoice.lineSpacingAdjustment(for: 6),
-                            lineLimit: 2
-                        )
-                        Text(a.translation(for: lang))
-                            .font(.system(size: 11.5))
-                            .foregroundStyle(t.secondaryInk)
-                            .lineLimit(2)
+                        // Quick Range Chips (1 Verse · +2 · +4 · +9)
+                        HStack(spacing: 6) {
+                            ForEach([(0, isEN ? "1 verse" : "1 ayat"), (1, "+1"), (2, "+2"), (4, "+4"), (9, "+9")], id: \.0) { span, title in
+                                let targetEnd = min(maxAyah, startAyah + span)
+                                let isActive = (clampedEnd == targetEnd) && (span == 0 || targetEnd > startAyah)
+                                Button {
+                                    QuranHaptics.selection()
+                                    withAnimation(QuranLiquidSpring.morph) {
+                                        endAyah = targetEnd
+                                    }
+                                } label: {
+                                    Text(title)
+                                        .font(.system(size: 11, weight: isActive ? .semibold : .medium).monospacedDigit())
+                                        .foregroundStyle(isActive ? t.primaryButtonLabel : t.secondaryInk)
+                                        .padding(.horizontal, 9.5)
+                                        .frame(height: 25)
+                                        .background(isActive ? t.accent : t.insetSurface, in: Capsule())
+                                }
+                                .buttonStyle(.plain)
+                            }
+
+                            Spacer()
+
+                            Text("\(s.name) \(previewQuote.referenceBadge)")
+                                .font(.system(size: 11.5, weight: .semibold).monospacedDigit())
+                                .foregroundStyle(t.accent)
+                                .lineLimit(1)
+                        }
+
+                        Divider().overlay(t.hairline)
+
+                        // Live Multi-Verse Preview
+                        ScrollView(showsIndicators: false) {
+                            VStack(alignment: .leading, spacing: 6) {
+                                QuranArabicText(
+                                    text: previewQuote.arabic,
+                                    font: store.arabicFontChoice.swiftUIFont(size: 18),
+                                    color: t.primaryInk,
+                                    lineSpacing: store.arabicFontChoice.lineSpacingAdjustment(for: 6)
+                                )
+                                Text(previewQuote.translation(for: lang))
+                                    .font(.system(size: 11.5))
+                                    .foregroundStyle(t.secondaryInk)
+                                    .lineSpacing(2.5)
+                            }
+                        }
+                        .frame(maxHeight: 96)
                     }
                     .padding(12)
-                    .quranEditorialSurface(cornerRadius: 15)
+                    .quranEditorialSurface(cornerRadius: 16)
 
-                    QuranPrimaryPill(title: L.quoteVerseLabel(lang), glyph: .checkMark) {
+                    QuranPrimaryPill(
+                        title: previewQuote.isRange
+                            ? (isEN ? "Quote \(previewQuote.verseCount) Verses (\(previewQuote.referenceBadge))" : "Kutip \(previewQuote.verseCount) Ayat (\(previewQuote.referenceBadge))")
+                            : L.quoteVerseLabel(lang),
+                        glyph: .checkMark
+                    ) {
                         QuranHaptics.success()
-                        onPick(QuotedVerse(surah: s, ayah: a))
+                        onPick(previewQuote)
                         dismiss()
                     }
+                    .frame(maxWidth: .infinity)
                 }
             }
             .padding(.horizontal, 20)
@@ -2796,9 +2900,62 @@ private struct VerseQuotePickerSheet: View {
         .onAppear {
             if let lr = store.lastRead {
                 selectedSurah = lr.surahNumber
-                selectedAyah = lr.ayahNumber
+                startAyah = lr.ayahNumber
+                endAyah = lr.ayahNumber
             }
         }
+    }
+
+    private func verseEndpointStepper(
+        label: String,
+        value: Int,
+        canDec: Bool,
+        canInc: Bool,
+        tokens t: QuranThemeTokens,
+        onDec: @escaping () -> Void,
+        onInc: @escaping () -> Void
+    ) -> some View {
+        HStack(spacing: 6) {
+            Text(label)
+                .font(.system(size: 11.5, weight: .medium))
+                .foregroundStyle(t.secondaryInk)
+
+            Spacer(minLength: 2)
+
+            Button(action: onDec) {
+                Image(systemName: "minus")
+                    .font(.system(size: 10.5, weight: .bold))
+                    .foregroundStyle(canDec ? t.primaryInk : t.secondaryInk.opacity(0.35))
+                    .frame(width: 26, height: 26)
+                    .background(t.insetSurface, in: Circle())
+            }
+            .buttonStyle(.plain)
+            .disabled(!canDec)
+
+            Text("\(value)")
+                .font(.system(size: 13.5, weight: .semibold).monospacedDigit())
+                .foregroundStyle(t.primaryInk)
+                .frame(minWidth: 26)
+                .contentTransition(.numericText())
+
+            Button(action: onInc) {
+                Image(systemName: "plus")
+                    .font(.system(size: 10.5, weight: .bold))
+                    .foregroundStyle(canInc ? t.primaryInk : t.secondaryInk.opacity(0.35))
+                    .frame(width: 26, height: 26)
+                    .background(t.insetSurface, in: Circle())
+            }
+            .buttonStyle(.plain)
+            .disabled(!canInc)
+        }
+        .padding(.horizontal, 10)
+        .frame(maxWidth: .infinity)
+        .frame(height: 38)
+        .background(t.elevatedSurface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .strokeBorder(t.hairline, lineWidth: 0.75)
+        )
     }
 }
 
@@ -2903,6 +3060,7 @@ private struct BookmarkRowCard: View {
                     .padding(.leading, 1)
             }
         }
+        .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 18, style: .continuous))
         .contextMenu {
             Button(action: onOpen) {
                 Label(L.openVerse(language), systemImage: "book")
