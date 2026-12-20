@@ -475,7 +475,7 @@ struct HomeStackCustomizerSheet: View {
                             Button {
                                 QuranHaptics.light()
                                 withAnimation(QuranLiquidSpring.morph) {
-                                    store.homeWidgetSlots.remove(at: idx)
+                                    _ = store.homeWidgetSlots.remove(at: idx)
                                 }
                             } label: {
                                 Image(systemName: "trash")

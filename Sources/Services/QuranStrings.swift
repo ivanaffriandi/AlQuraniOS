@@ -58,6 +58,7 @@ enum L {
     static func daysUnit(_ l: AppLanguage) -> String { t(l, "d", "hr") }
     static func verse(_ l: AppLanguage) -> String { t(l, "Verse", "Ayat") }
     static func verses(_ l: AppLanguage) -> String { t(l, "verses", "ayat") }
+    static func versesLabel(_ l: AppLanguage) -> String { t(l, "Verses", "Ayat") }
     static func page(_ l: AppLanguage) -> String { t(l, "Page", "Halaman") }
     static func pageShort(_ l: AppLanguage) -> String { t(l, "p.", "hal") }
     static func playRecitation(_ l: AppLanguage) -> String { t(l, "Play Recitation", "Putar Murattal") }
