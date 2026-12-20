@@ -75,6 +75,7 @@ struct CycleWidgetTasbihPhraseIntent: AppIntent {
         let ud = WidgetStoreBridge.readDefaults
         let next = (max(0, ud.integer(forKey: "widget.tasbihPhraseIdx")) + 1) % 4
         WidgetStoreBridge.setValue(next, forKey: "widget.tasbihPhraseIdx")
+        WidgetStoreBridge.setValue(true, forKey: "widget.tasbihPhraseDirty")
         WidgetCenter.shared.reloadTimelines(ofKind: "AlQuranTasbihWidget")
         return .result()
     }

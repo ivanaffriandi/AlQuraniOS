@@ -401,9 +401,13 @@ struct BookmarksView: View {
                     .accessibilityLabel(L.cancelLabelShort(lang))
                 } else {
                     Text(L.savedTitle(lang))
-                        .font(.system(size: 24, weight: .semibold))
-                        .tracking(-0.45)
+                        .font(.system(size: 15.5, weight: .semibold))
+                        .tracking(-0.2)
                         .foregroundStyle(t.primaryInk)
+                        .lineLimit(1)
+                        .padding(.horizontal, 16)
+                        .frame(height: 40)
+                        .quranGlassCapsule(interactive: false)
                         .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .leading)))
 
                     Spacer()
@@ -413,9 +417,9 @@ struct BookmarksView: View {
                         isSearchFocused = false
                         notesNavPath.append(.highlights)
                     } label: {
-                        QuranRoundedBookmarkIcon(size: 17, filled: false, strokeWidth: 1.75)
+                        QuranRoundedBookmarkIcon(size: 16.5, filled: false, strokeWidth: 1.75)
                             .foregroundStyle(t.primaryInk)
-                            .frame(width: 42, height: 42)
+                            .frame(width: 40, height: 40)
                             .contentShape(Circle())
                             .quranGlassOrb(interactive: true)
                     }
@@ -432,10 +436,10 @@ struct BookmarksView: View {
                             isSearchFocused = true
                         }
                     } label: {
-                        QuranRoundedIcon(glyph: .searchLens, size: 15.5, strokeWidth: 1.8)
+                        QuranRoundedIcon(glyph: .searchLens, size: 15, strokeWidth: 1.8)
                             .foregroundStyle(t.primaryInk)
                             .matchedGeometryEffect(id: "notesLensGlyph", in: notesSearchMorphNamespace)
-                            .frame(width: 42, height: 42)
+                            .frame(width: 40, height: 40)
                             .contentShape(Circle())
                             .modifier(NotesSearchGlassMorphOrbModifier(glassID: "notes-search-glass", namespace: notesSearchMorphNamespace))
                     }
@@ -448,10 +452,9 @@ struct BookmarksView: View {
                         store.isEditingJournalNote = true
                         notesNavPath.append(.editor(NoteEditorRoute(note: QuranJournalNote(paperStyle: store.defaultJournalPaperStyle))))
                     } label: {
-                        Image(systemName: "square.and.pencil")
-                            .font(.system(size: 16, weight: .semibold))
+                        QuranFeatherQuillIcon(size: 16.5, strokeWidth: 1.75)
                             .foregroundStyle(t.accent)
-                            .frame(width: 42, height: 42)
+                            .frame(width: 40, height: 40)
                             .contentShape(Circle())
                             .quranGlassOrb(interactive: true)
                     }
@@ -572,7 +575,6 @@ struct BookmarksView: View {
             .padding(.top, 64)
             .padding(.bottom, 22)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .containerRelativeFrame(.horizontal)
         }
         .scrollDismissesKeyboard(.interactively)
         .quranStatusBarScrollBlur()
@@ -591,9 +593,8 @@ struct BookmarksView: View {
                     emptySearchCard(tokens: t, lang: lang)
                 } else {
                     VStack(spacing: 12) {
-                        Image(systemName: "note.text.badge.plus")
-                            .font(.system(size: 28, weight: .regular))
-                            .foregroundStyle(t.accent.opacity(0.75))
+                        QuranFeatherQuillIcon(size: 27, strokeWidth: 1.65)
+                            .foregroundStyle(t.accent.opacity(0.80))
                         Text(L.emptyJournal(lang))
                             .font(.system(size: 15, weight: .semibold))
                             .foregroundStyle(t.primaryInk)
@@ -4018,8 +4019,7 @@ private struct HighlightsSubpageView: View {
                 VStack(alignment: .leading, spacing: 14) {
                     if isEmptyAll {
                         VStack(spacing: 10) {
-                            Image(systemName: "highlighter")
-                                .font(.system(size: 26, weight: .regular))
+                            QuranRoundedBookmarkIcon(size: 26, filled: false, strokeWidth: 1.75)
                                 .foregroundStyle(t.secondaryInk.opacity(0.62))
                             Text(L.emptyHighlights(lang))
                                 .font(.system(size: 14.5, weight: .semibold))
@@ -4092,38 +4092,55 @@ private struct HighlightsSubpageView: View {
             .ignoresSafeArea(.container, edges: .bottom)
             .quranStatusBarScrollBlur()
 
-            // Floating Liquid Glass Header (Back Orb + Title Pill)
-            HStack(spacing: 10) {
-                Button {
-                    QuranHaptics.light()
-                    onBack()
-                } label: {
-                    QuranRoundedIcon(glyph: .backArrow, size: 15, strokeWidth: 2.0)
-                        .foregroundStyle(t.primaryInk)
-                        .frame(width: 42, height: 42)
-                        .contentShape(Circle())
-                        .quranGlassOrb(interactive: true)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(lang == .english ? "Back" : "Kembali")
+            // Floating Native iOS 26 / 27 Liquid Glass Header (Back Orb + Title Pill)
+            highlightsGlassContainer {
+                HStack(spacing: 8) {
+                    Button {
+                        QuranHaptics.light()
+                        onBack()
+                    } label: {
+                        QuranRoundedIcon(glyph: .backArrow, size: 15, strokeWidth: 2.0)
+                            .foregroundStyle(t.primaryInk)
+                            .frame(width: 40, height: 40)
+                            .contentShape(Circle())
+                            .quranGlassOrb(interactive: true)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(lang == .english ? "Back" : "Kembali")
 
-                HStack(spacing: 7) {
-                    QuranRoundedBookmarkIcon(size: 14.5, filled: false, strokeWidth: 1.75)
-                        .foregroundStyle(t.accent)
-                    Text(L.filterAll(lang))
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(t.primaryInk)
-                }
-                .padding(.horizontal, 15)
-                .frame(height: 42)
-                .quranGlassCapsule(interactive: false)
+                    HStack(spacing: 7) {
+                        QuranRoundedBookmarkIcon(size: 14.5, filled: false, strokeWidth: 1.75)
+                            .foregroundStyle(t.accent)
+                        Text(L.filterAll(lang))
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(t.primaryInk)
+                    }
+                    .padding(.horizontal, 15)
+                    .frame(height: 40)
+                    .quranGlassCapsule(interactive: false)
 
-                Spacer()
+                    Spacer()
+                }
             }
             .padding(.horizontal, 18)
             .padding(.top, 6)
             .zIndex(20)
         }
+    }
+
+    @ViewBuilder
+    private func highlightsGlassContainer<Content: View>(@ViewBuilder content: () -> Content) -> some View {
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            GlassEffectContainer(spacing: 8) {
+                content()
+            }
+        } else {
+            content()
+        }
+        #else
+        content()
+        #endif
     }
 
     @ViewBuilder

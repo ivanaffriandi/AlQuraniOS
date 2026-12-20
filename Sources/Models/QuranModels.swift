@@ -1022,6 +1022,26 @@ struct ReaderRoute: Identifiable, Hashable, Sendable {
     }
 }
 
+struct InReaderJumpRequest: Equatable, Sendable {
+    let id: UUID
+    let surahNumber: Int
+    let ayahNumber: Int
+    let preferredMode: ReaderDisplayMode?
+
+    init(surahNumber: Int, ayahNumber: Int, preferredMode: ReaderDisplayMode? = nil) {
+        self.id = UUID()
+        self.surahNumber = surahNumber
+        self.ayahNumber = ayahNumber
+        self.preferredMode = preferredMode
+    }
+}
+
+enum SmartQuranJumpTarget: Equatable, Sendable {
+    case ayah(surah: Surah, ayah: Ayah, endAyah: Int?, label: String?)
+    case surah(Surah)
+    case juz(QuranJuzInfo)
+}
+
 enum HomeRoute: Hashable, Identifiable, Sendable {
     case reader(ReaderRoute)
     case prayerTimes
@@ -1122,16 +1142,13 @@ enum QuranTab: String, Hashable, Sendable {
 enum BrowseMode: String, CaseIterable, Identifiable, Sendable {
     case surah
     case juz
-    case page
 
     var id: String { rawValue }
 
     func title(for language: AppLanguage) -> String {
-        switch (self, language) {
-        case (.surah, _): return "Surah"
-        case (.juz, _): return "Juz"
-        case (.page, .english): return "Pages"
-        case (.page, .indonesian): return "Halaman"
+        switch self {
+        case .surah: return "Surah"
+        case .juz: return "Juz"
         }
     }
 }
@@ -1396,7 +1413,41 @@ enum QuranTextNormalizer {
             .replacingOccurrences(of: "-", with: " ")
             .replacingOccurrences(of: "'", with: "")
             .replacingOccurrences(of: "’", with: "")
+            .replacingOccurrences(of: "`", with: "")
             .folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "en_US"))
+    }
+
+    /// Compact alphanumeric phonetic slug for fuzzy Surah matching ("Al-Kahfi" -> "kahf", "Ya-Sin" -> "yasin", "At-Taubah" -> "tawbah").
+    static func compactSurahSlug(_ text: String, stripArticle: Bool = false) -> String {
+        var norm = normalizeLatin(text)
+            .replacingOccurrences(of: "kahfi", with: "kahf")
+            .replacingOccurrences(of: "yaasiin", with: "yasin")
+            .replacingOccurrences(of: "yasiin", with: "yasin")
+            .replacingOccurrences(of: "yaasin", with: "yasin")
+            .replacingOccurrences(of: "taubah", with: "tawbah")
+            .replacingOccurrences(of: "taubat", with: "tawbah")
+            .replacingOccurrences(of: "ali imran", with: "alimran")
+            .replacingOccurrences(of: "al imran", with: "alimran")
+            .replacingOccurrences(of: "waqi ah", with: "waqiah")
+        if stripArticle {
+            let prefixes = ["ash ", "asy ", "al ", "ar ", "as ", "at ", "an ", "ad ", "az ", "adh "]
+            for p in prefixes where norm.hasPrefix(p) {
+                norm.removeFirst(p.count)
+                break
+            }
+        }
+        let compact = norm.unicodeScalars.filter { CharacterSet.alphanumerics.contains($0) }
+        var s = String(String.UnicodeScalarView(compact))
+        if stripArticle && s.count > 4 {
+            for p in ["ash", "asy", "al", "ar", "as", "at", "an", "ad", "az"] where s.hasPrefix(p) && s != "alimran" && s != "alaq" && s != "ala" {
+                let candidate = String(s.dropFirst(p.count))
+                if candidate.count >= 3 {
+                    s = candidate
+                    break
+                }
+            }
+        }
+        return s
     }
 }
 

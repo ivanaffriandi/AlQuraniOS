@@ -361,7 +361,6 @@ struct PrayerTimesPageView: View {
                     .padding(.top, 60)
                     .padding(.bottom, max(48, QuranDeviceMetrics.rawBottomInset + 28))
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .containerRelativeFrame(.horizontal)
                 }
                 .ignoresSafeArea(.container, edges: .bottom)
                 .quranStatusBarScrollBlur()
@@ -369,7 +368,7 @@ struct PrayerTimesPageView: View {
 
             // Floating Top Liquid Glass Header
             topHeaderBar(tokens: t, lang: lang, isEN: isEN)
-                .padding(.horizontal, 16)
+                .padding(.horizontal, 18)
                 .padding(.top, 6)
                 .zIndex(14)
         }
@@ -378,44 +377,63 @@ struct PrayerTimesPageView: View {
         }
     }
 
+    @ViewBuilder
+    private func prayerGlassHeaderContainer<Content: View>(@ViewBuilder content: () -> Content) -> some View {
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            GlassEffectContainer(spacing: 8) {
+                content()
+            }
+        } else {
+            content()
+        }
+        #else
+        content()
+        #endif
+    }
+
     private func topHeaderBar(tokens t: QuranThemeTokens, lang: AppLanguage, isEN: Bool) -> some View {
-        HStack(spacing: 10) {
-            QuranHeaderOrb(glyph: .backArrow, size: 40, iconSize: 15.5, accessibilityTitle: "Back") {
-                QuranHaptics.light()
-                dismiss()
-            }
-
-            Text(L.prayerTimesTitle(lang))
-                .font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(t.primaryInk)
-                .padding(.horizontal, 16)
-                .frame(height: 40)
-                .quranGlassCapsule()
-
-            Spacer()
-
-            Button {
-                QuranHaptics.selection()
-                qiblaService.requestGPSForPrayerTimes { city in
-                    store.prayerCityPresetID = PrayerCityPreset.gpsID
-                    store.showToast(isEN ? "Location set to \(city)" : "Lokasi disetel ke \(city)")
+        prayerGlassHeaderContainer {
+            HStack(spacing: 8) {
+                QuranHeaderOrb(glyph: .backArrow, size: 40, iconSize: 15, accessibilityTitle: "Back") {
+                    QuranHaptics.light()
+                    dismiss()
                 }
-            } label: {
-                Group {
-                    if qiblaService.isLocatingGPS {
-                        ProgressView().controlSize(.mini).tint(t.accent)
-                    } else {
-                        Image(systemName: store.prayerCityPresetID == PrayerCityPreset.gpsID ? "location.fill" : "location")
-                            .font(.system(size: 14.5, weight: .semibold))
-                            .foregroundStyle(store.prayerCityPresetID == PrayerCityPreset.gpsID ? t.accent : t.primaryInk)
+
+                Text(L.prayerTimesTitle(lang))
+                    .font(.system(size: 15.5, weight: .semibold))
+                    .tracking(-0.15)
+                    .foregroundStyle(t.primaryInk)
+                    .lineLimit(1)
+                    .padding(.horizontal, 16)
+                    .frame(height: 40)
+                    .quranGlassCapsule(interactive: false)
+
+                Spacer()
+
+                Button {
+                    QuranHaptics.selection()
+                    qiblaService.requestGPSForPrayerTimes { city in
+                        store.prayerCityPresetID = PrayerCityPreset.gpsID
+                        store.showToast(isEN ? "Location set to \(city)" : "Lokasi disetel ke \(city)")
                     }
+                } label: {
+                    Group {
+                        if qiblaService.isLocatingGPS {
+                            ProgressView().controlSize(.mini).tint(t.accent)
+                        } else {
+                            Image(systemName: store.prayerCityPresetID == PrayerCityPreset.gpsID ? "location.fill" : "location")
+                                .font(.system(size: 14.5, weight: .semibold))
+                                .foregroundStyle(store.prayerCityPresetID == PrayerCityPreset.gpsID ? t.accent : t.primaryInk)
+                        }
+                    }
+                    .frame(width: 40, height: 40)
+                    .contentShape(Circle())
+                    .quranGlassOrb(interactive: true)
                 }
-                .frame(width: 40, height: 40)
-                .contentShape(Circle())
-                .quranGlassOrb(interactive: true)
+                .buttonStyle(.plain)
+                .accessibilityLabel("GPS")
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel("GPS")
         }
     }
 

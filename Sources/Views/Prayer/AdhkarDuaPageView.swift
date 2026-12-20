@@ -13,7 +13,6 @@ struct AdhkarDuaPageView: View {
     @State private var category: AdhkarCategory = .morning
     @State private var showTasbihMode: Bool = false
     @State private var fontBoost: Double = 0
-    @State private var selectedTasbihPhraseIndex: Int = 0
     @State private var didSeedInitialCategory: Bool = false
 
     private var isDarkResolved: Bool {
@@ -75,69 +74,72 @@ struct AdhkarDuaPageView: View {
             .ignoresSafeArea(.container, edges: .bottom)
             .quranStatusBarScrollBlur()
 
-            // Floating Native iOS 26 Liquid Glass Header Bar
-            HStack(spacing: 8) {
-                Button {
-                    QuranHaptics.light()
-                    dismiss()
-                } label: {
-                    QuranRoundedIcon(glyph: .backArrow, size: 15, strokeWidth: 2.0)
-                        .foregroundStyle(t.primaryInk)
-                        .frame(width: 42, height: 42)
-                        .contentShape(Circle())
-                        .quranGlassOrb(interactive: true)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(isEN ? "Back" : "Kembali")
-
-                Text(showTasbihMode ? L.tasbihTitle(lang) : (isEN ? "Adhkar & Du'a" : "Dzikir & Doa"))
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(t.primaryInk)
-                    .lineLimit(1)
-                    .padding(.horizontal, 15)
-                    .frame(height: 42)
-                    .quranGlassCapsule(interactive: false)
-
-                Spacer(minLength: 4)
-
-                if !showTasbihMode {
+            // Floating Native iOS 26 / 27 Liquid Glass Header Bar
+            adhkarGlassHeaderContainer {
+                HStack(spacing: 8) {
                     Button {
                         QuranHaptics.light()
-                        withAnimation(QuranLiquidSpring.morph) {
-                            fontBoost = (fontBoost >= 4) ? -2 : (fontBoost + 2)
-                        }
+                        dismiss()
                     } label: {
-                        Text("Aa")
-                            .font(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(fontBoost == 0 ? t.primaryInk : t.accent)
-                            .frame(width: 42, height: 42)
+                        QuranRoundedIcon(glyph: .backArrow, size: 15, strokeWidth: 2.0)
+                            .foregroundStyle(t.primaryInk)
+                            .frame(width: 40, height: 40)
                             .contentShape(Circle())
                             .quranGlassOrb(interactive: true)
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel(isEN ? "Text Size" : "Ukuran Teks")
-                }
+                    .accessibilityLabel(isEN ? "Back" : "Kembali")
 
-                Button {
-                    QuranHaptics.selection()
-                    withAnimation(QuranLiquidSpring.viscous) {
-                        showTasbihMode.toggle()
+                    Text(showTasbihMode ? L.tasbihTitle(lang) : (isEN ? "Adhkar & Du'a" : "Dzikir & Doa"))
+                        .font(.system(size: 15.5, weight: .semibold))
+                        .tracking(-0.15)
+                        .foregroundStyle(t.primaryInk)
+                        .lineLimit(1)
+                        .padding(.horizontal, 15)
+                        .frame(height: 40)
+                        .quranGlassCapsule(interactive: false)
+
+                    Spacer(minLength: 4)
+
+                    if !showTasbihMode {
+                        Button {
+                            QuranHaptics.light()
+                            withAnimation(QuranLiquidSpring.morph) {
+                                fontBoost = (fontBoost >= 4) ? -2 : (fontBoost + 2)
+                            }
+                        } label: {
+                            Text("Aa")
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundStyle(fontBoost == 0 ? t.primaryInk : t.accent)
+                                .frame(width: 40, height: 40)
+                                .contentShape(Circle())
+                                .quranGlassOrb(interactive: true)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(isEN ? "Text Size" : "Ukuran Teks")
                     }
-                } label: {
-                    HStack(spacing: 6) {
-                        Image(systemName: showTasbihMode ? "text.book.closed" : "circle.dotted")
-                            .font(.system(size: 12.5, weight: .semibold))
-                        Text(showTasbihMode ? (isEN ? "Adhkar" : "Dzikir") : L.tasbihTitle(lang))
-                            .font(.system(size: 13, weight: .semibold))
-                            .lineLimit(1)
+
+                    Button {
+                        QuranHaptics.selection()
+                        withAnimation(QuranLiquidSpring.viscous) {
+                            showTasbihMode.toggle()
+                        }
+                    } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: showTasbihMode ? "text.book.closed" : "circle.dotted")
+                                .font(.system(size: 12.5, weight: .semibold))
+                            Text(showTasbihMode ? (isEN ? "Adhkar" : "Dzikir") : L.tasbihTitle(lang))
+                                .font(.system(size: 13, weight: .semibold))
+                                .lineLimit(1)
+                        }
+                        .foregroundStyle(t.accent)
+                        .padding(.horizontal, 14)
+                        .frame(height: 40)
+                        .contentShape(Capsule())
+                        .quranGlassCapsule(interactive: true)
                     }
-                    .foregroundStyle(t.accent)
-                    .padding(.horizontal, 14)
-                    .frame(height: 42)
-                    .contentShape(Capsule())
-                    .quranGlassCapsule(interactive: true)
+                    .buttonStyle(.plain)
                 }
-                .buttonStyle(.plain)
             }
             .padding(.horizontal, 18)
             .padding(.top, 6)
@@ -149,6 +151,21 @@ struct AdhkarDuaPageView: View {
             category = store.initialAdhkarCategory ?? AdhkarCategory.recommendedForCurrentHour()
             store.initialAdhkarCategory = nil
         }
+    }
+
+    @ViewBuilder
+    private func adhkarGlassHeaderContainer<Content: View>(@ViewBuilder content: () -> Content) -> some View {
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            GlassEffectContainer(spacing: 8) {
+                content()
+            }
+        } else {
+            content()
+        }
+        #else
+        content()
+        #endif
     }
 
     private func categorySelectorStrip(tokens t: QuranThemeTokens, lang: AppLanguage) -> some View {
@@ -455,18 +472,18 @@ struct AdhkarDuaPageView: View {
         let inCycle = store.tasbihCount % cycle
         let displayProgress = (store.tasbihCount > 0 && inCycle == 0) ? 1.0 : Double(inCycle) / Double(cycle)
         let rounds = store.tasbihCount / cycle
-        let activePhrase = Self.tasbihPhrases[min(Self.tasbihPhrases.count - 1, max(0, selectedTasbihPhraseIndex))]
+        let activePhrase = Self.tasbihPhrases[min(Self.tasbihPhrases.count - 1, max(0, store.tasbihPhraseIndex))]
 
         return VStack(spacing: 18) {
             // Phrase Selector Strip
             QuranScrollablePillTrack(bleedLeading: 2, bleedTrailing: 2, featherWidth: 16) {
                 HStack(spacing: 8) {
                     ForEach(Self.tasbihPhrases) { p in
-                        let selected = (selectedTasbihPhraseIndex == p.id)
+                        let selected = (store.tasbihPhraseIndex == p.id)
                         Button {
                             QuranHaptics.selection()
                             withAnimation(QuranLiquidSpring.morph) {
-                                selectedTasbihPhraseIndex = p.id
+                                store.tasbihPhraseIndex = p.id
                             }
                         } label: {
                             Text(p.latin)

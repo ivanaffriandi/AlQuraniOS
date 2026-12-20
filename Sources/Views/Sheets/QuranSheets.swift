@@ -1310,7 +1310,7 @@ struct AyahActionSheet: View {
     }
 }
 
-// MARK: - 5. Quick Jump Drawer (Fast Search + Interactive Surah / Juz Grid / Page Slider)
+// MARK: - 5. Unified Smart Search & Specific Verse / Juz Navigator Drawer (Zero Pages Tab!)
 
 struct QuickJumpSheet: View {
     @EnvironmentObject private var repository: QuranRepository
@@ -1324,44 +1324,34 @@ struct QuickJumpSheet: View {
     @State private var selectedSurah: Int = 1
     @State private var selectedAyah: Int = 1
     @State private var selectedJuz: Int = 1
-    @State private var selectedPage: Int = 1
+    @State private var verseSearchHits: [QuranSearchHit] = []
+    @State private var isSearchingVerses: Bool = false
+    @State private var searchTask: Task<Void, Never>? = nil
     @FocusState private var isQueryFocused: Bool
 
     private var currentSurahObj: Surah? { repository.surah(selectedSurah) }
 
-    private var parsedRef: (surah: Surah, ayah: Int)? {
-        let cleaned = query.trimmingCharacters(in: .whitespacesAndNewlines)
-            .replacingOccurrences(of: " ", with: ":")
-            .replacingOccurrences(of: ".", with: ":")
-        let parts = cleaned.split(separator: ":")
-        guard parts.count == 2,
-              let sNum = Int(parts[0]),
-              let aNum = Int(parts[1]),
-              let s = repository.surah(sNum),
-              aNum >= 1, aNum <= s.ayahCount else { return nil }
-        return (s, aNum)
+    private var trimmedQuery: String {
+        query.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private var smartTarget: SmartQuranJumpTarget? {
+        repository.parseSmartJump(trimmedQuery, contextSurahNumber: selectedSurah)
     }
 
     private var filteredSurahs: [Surah] {
-        let q = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        guard !q.isEmpty else { return repository.surahs }
-        return repository.surahs.filter {
-            String($0.number) == q
-                || $0.name.lowercased().contains(q)
-                || $0.meaningEN.lowercased().contains(q)
-                || $0.meaningID.lowercased().contains(q)
-                || $0.arabicName.contains(q)
-        }
+        guard !trimmedQuery.isEmpty else { return repository.surahs }
+        return repository.matchingSurahs(query: trimmedQuery)
     }
 
     var body: some View {
         let t = theme.tokens
         let lang = store.language
         QuranAutosizingSheet(prefersFullWhenRich: true) {
-            QuranSheetHeader(title: L.sheetJump(lang), onClose: { dismiss() })
+            QuranSheetHeader(title: L.smartSearchAndJumpTitle(lang), onClose: { dismiss() })
         } content: {
             VStack(alignment: .leading, spacing: 14) {
-                // Direct search / reference bar (e.g., "2:255" or "Kahf" or "36")
+                // Unified Smart Search & Reference Bar ("2:255", "Baqarah 255", "Kahfi 1-10", "Verse 18", "Juz 30", or any keyword!)
                 HStack(spacing: 8) {
                     QuranRoundedIcon(glyph: .searchLens, size: 14, strokeWidth: 1.8)
                         .foregroundStyle(isQueryFocused ? t.accent : t.secondaryInk)
@@ -1369,18 +1359,27 @@ struct QuickJumpSheet: View {
                     TextField(L.quickJumpHint(lang), text: $query)
                         .font(.system(size: 14))
                         .foregroundStyle(t.primaryInk)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
                         .focused($isQueryFocused)
                         .submitLabel(.go)
                         .onSubmit {
-                            if let ref = parsedRef {
-                                jumpTo(surah: ref.surah.number, ayah: ref.ayah)
+                            if let target = smartTarget {
+                                executeSmartTarget(target)
+                            } else if filteredSurahs.count == 1, let only = filteredSurahs.first {
+                                jumpTo(surah: only.number, ayah: 1)
                             }
                         }
 
-                    if !query.isEmpty {
+                    if isSearchingVerses {
+                        ProgressView()
+                            .controlSize(.mini)
+                            .tint(t.accent)
+                    } else if !query.isEmpty {
                         Button {
                             QuranHaptics.light()
                             query = ""
+                            verseSearchHits = []
                         } label: {
                             QuranRoundedIcon(glyph: .closeCross, size: 10.5, strokeWidth: 2.0)
                                 .foregroundStyle(t.secondaryInk)
@@ -1391,76 +1390,219 @@ struct QuickJumpSheet: View {
                     }
                 }
                 .padding(.horizontal, 13)
-                .frame(height: 40)
+                .frame(height: 42)
                 .quranEditorialSurface(cornerRadius: 999)
 
-                // Instant 1-tap jump banner when user types "2:255"
-                if let ref = parsedRef {
-                    Button {
-                        QuranHaptics.success()
-                        jumpTo(surah: ref.surah.number, ayah: ref.ayah)
-                    } label: {
-                        HStack(spacing: 10) {
-                            QuranRubElHizbBadge(number: ref.surah.number, size: 32, highlighted: true)
-                            VStack(alignment: .leading, spacing: 1) {
-                                Text("\(ref.surah.name) · \(ref.surah.number):\(ref.ayah)")
-                                    .font(.system(size: 13.5, weight: .semibold).monospacedDigit())
-                                    .foregroundStyle(t.primaryInk)
-                                Text(L.openNow(lang))
-                                    .font(.system(size: 11.5, weight: .medium))
-                                    .foregroundStyle(t.accent)
+                // Instant 1-Tap Pinpoint Jump Banner ("2:255", "Baqarah 255", "Kahfi 10", "Ayat Kursi", "Verse 45", "Juz 30")
+                if let target = smartTarget {
+                    smartTargetBanner(target, tokens: t, lang: lang)
+                        .transition(QuranTransition.glassExpandTop)
+                }
+
+                // Live Verse Search Matches when typing keywords inside the sheet
+                if !trimmedQuery.isEmpty && !verseSearchHits.isEmpty && filteredSurahs.isEmpty {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("\(L.scopeVerses(lang)) (\(verseSearchHits.count)\(verseSearchHits.count == 25 ? "+" : ""))")
+                            .font(.system(size: 11.5, weight: .semibold))
+                            .foregroundStyle(t.secondaryInk)
+                            .padding(.leading, 2)
+
+                        ScrollView(showsIndicators: false) {
+                            LazyVStack(spacing: 8) {
+                                ForEach(verseSearchHits) { hit in
+                                    Button {
+                                        QuranHaptics.selection()
+                                        store.recordRecentSearch(trimmedQuery)
+                                        jumpTo(surah: hit.surahNumber, ayah: hit.ayahNumber)
+                                    } label: {
+                                        VStack(alignment: .leading, spacing: 6) {
+                                            HStack {
+                                                Text("\(hit.surahName) · \(hit.surahNumber):\(hit.ayahNumber)")
+                                                    .font(.system(size: 12, weight: .semibold).monospacedDigit())
+                                                    .foregroundStyle(t.accent)
+                                                Spacer()
+                                                Text("Juz \(hit.juz)")
+                                                    .font(.system(size: 10.5).monospacedDigit())
+                                                    .foregroundStyle(t.secondaryInk)
+                                            }
+                                            if !store.isTranslationOnlyActive {
+                                                QuranArabicText(
+                                                    text: hit.arabic,
+                                                    font: store.arabicFontChoice.swiftUIFont(size: 20),
+                                                    color: t.primaryInk,
+                                                    lineSpacing: store.arabicFontChoice.lineSpacingAdjustment(for: 8),
+                                                    lineLimit: 2
+                                                )
+                                            }
+                                            Text(hit.translation(for: lang))
+                                                .font(.system(size: 12))
+                                                .foregroundStyle(t.secondaryInk)
+                                                .lineLimit(2)
+                                                .frame(maxWidth: .infinity, alignment: .leading)
+                                        }
+                                        .padding(12)
+                                        .quranEditorialSurface(cornerRadius: 15)
+                                    }
+                                    .buttonStyle(.plain)
+                                }
                             }
-                            Spacer()
-                            QuranRoundedIcon(glyph: .chevronRight, size: 12.5, strokeWidth: 2.0)
-                                .foregroundStyle(t.accent)
                         }
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 9)
-                        .background(t.accent.opacity(0.11), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(t.accent.opacity(0.32), lineWidth: 0.9))
+                        .frame(maxHeight: 330)
                     }
-                    .buttonStyle(.plain)
-                    .transition(QuranTransition.glassExpandTop)
-                }
-
-                QuranSegmentedPillTrack {
-                    ForEach(BrowseMode.allCases) { item in
-                        Button {
-                            QuranHaptics.selection()
-                            isQueryFocused = false
-                            withAnimation(QuranLiquidSpring.morph) { mode = item }
-                        } label: {
-                            Text(item.title(for: lang))
-                                .font(.system(size: 13, weight: mode == item ? .semibold : .medium))
-                                .foregroundStyle(mode == item ? t.primaryInk : t.secondaryInk)
-                                .frame(maxWidth: .infinity)
-                                .frame(height: 32)
-                                .modifier(ActiveGlassPillModifier(isActive: mode == item, id: "jumpSeg", namespace: jumpNamespace))
+                } else {
+                    QuranSegmentedPillTrack {
+                        ForEach(BrowseMode.allCases) { item in
+                            Button {
+                                QuranHaptics.selection()
+                                isQueryFocused = false
+                                withAnimation(QuranLiquidSpring.morph) { mode = item }
+                            } label: {
+                                Text(item.title(for: lang))
+                                    .font(.system(size: 13, weight: mode == item ? .semibold : .medium))
+                                    .foregroundStyle(mode == item ? t.primaryInk : t.secondaryInk)
+                                    .frame(maxWidth: .infinity)
+                                    .frame(height: 32)
+                                    .modifier(ActiveGlassPillModifier(isActive: mode == item, id: "jumpSeg", namespace: jumpNamespace))
+                            }
+                            .buttonStyle(.plain)
                         }
-                        .buttonStyle(.plain)
                     }
-                }
 
-                switch mode {
-                case .surah:
-                    surahJumpPanel(tokens: t, lang: lang)
-                case .juz:
-                    juzJumpPanel(tokens: t, lang: lang)
-                case .page:
-                    pageJumpPanel(tokens: t, lang: lang)
+                    switch mode {
+                    case .surah:
+                        surahJumpPanel(tokens: t, lang: lang)
+                    case .juz:
+                        juzJumpPanel(tokens: t, lang: lang)
+                    }
                 }
             }
             .padding(.horizontal, 20)
             .padding(.top, 4)
             .padding(.bottom, 16)
-            .animation(QuranLiquidSpring.morph, value: parsedRef != nil)
+            .animation(QuranLiquidSpring.morph, value: smartTarget != nil)
         }
         .onAppear {
             if let live = store.activeReaderLiveSpot ?? store.lastRead {
                 selectedSurah = live.surahNumber
                 selectedAyah = live.ayahNumber
                 selectedJuz = live.juz
-                selectedPage = live.page
+            }
+        }
+        .onChange(of: query) { _, next in
+            runSheetVerseSearch(next)
+        }
+        .onDisappear {
+            searchTask?.cancel()
+        }
+    }
+
+    @ViewBuilder
+    private func smartTargetBanner(_ target: SmartQuranJumpTarget, tokens t: QuranThemeTokens, lang: AppLanguage) -> some View {
+        switch target {
+        case .ayah(let s, let a, let endAyah, let customLabel):
+            let coord = (endAyah != nil && endAyah != a.number) ? "\(s.number):\(a.number)–\(endAyah!)" : "\(s.number):\(a.number)"
+            Button {
+                QuranHaptics.success()
+                executeSmartTarget(target)
+            } label: {
+                HStack(spacing: 10) {
+                    QuranRubElHizbBadge(number: s.number, size: 32, highlighted: true)
+                    VStack(alignment: .leading, spacing: 1.5) {
+                        HStack(spacing: 6) {
+                            Text("\(store.isTranslationOnlyActive ? s.meaning(for: lang) : s.name) · \(coord)")
+                                .font(.system(size: 13.5, weight: .semibold).monospacedDigit())
+                                .foregroundStyle(t.primaryInk)
+                            if let customLabel {
+                                Text(customLabel)
+                                    .font(.system(size: 10, weight: .bold))
+                                    .foregroundStyle(t.accent)
+                            }
+                        }
+                        Text(a.translation(for: lang))
+                            .font(.system(size: 11.5))
+                            .foregroundStyle(t.secondaryInk)
+                            .lineLimit(1)
+                    }
+                    Spacer()
+                    QuranRoundedIcon(glyph: .chevronRight, size: 12.5, strokeWidth: 2.0)
+                        .foregroundStyle(t.accent)
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 9)
+                .background(t.accent.opacity(0.11), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(t.accent.opacity(0.32), lineWidth: 0.9))
+            }
+            .buttonStyle(.plain)
+
+        case .juz(let jInfo):
+            Button {
+                QuranHaptics.success()
+                executeSmartTarget(target)
+            } label: {
+                HStack(spacing: 10) {
+                    QuranSurahMedallionBadge(number: jInfo.juz, size: 32, isHighlighted: true, isPlaying: false)
+                    VStack(alignment: .leading, spacing: 1.5) {
+                        Text("Juz \(jInfo.juz)")
+                            .font(.system(size: 13.5, weight: .semibold).monospacedDigit())
+                            .foregroundStyle(t.primaryInk)
+                        Text("\(jInfo.startSurahName) · \(L.verse(lang)) \(jInfo.startAyahNumber)")
+                            .font(.system(size: 11.5).monospacedDigit())
+                            .foregroundStyle(t.secondaryInk)
+                    }
+                    Spacer()
+                    QuranRoundedIcon(glyph: .chevronRight, size: 12.5, strokeWidth: 2.0)
+                        .foregroundStyle(t.accent)
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 9)
+                .background(t.accent.opacity(0.11), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(t.accent.opacity(0.32), lineWidth: 0.9))
+            }
+            .buttonStyle(.plain)
+
+        case .surah(let s):
+            EmptyView().id(s.id)
+        }
+    }
+
+    private func executeSmartTarget(_ target: SmartQuranJumpTarget) {
+        if !trimmedQuery.isEmpty {
+            store.recordRecentSearch(trimmedQuery)
+        }
+        switch target {
+        case .ayah(let s, let a, _, _):
+            jumpTo(surah: s.number, ayah: a.number)
+        case .surah(let s):
+            jumpTo(surah: s.number, ayah: 1)
+        case .juz(let jInfo):
+            jumpTo(surah: jInfo.startSurahNumber, ayah: jInfo.startAyahNumber)
+        }
+    }
+
+    private func runSheetVerseSearch(_ raw: String) {
+        searchTask?.cancel()
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.count >= 2 else {
+            verseSearchHits = []
+            isSearchingVerses = false
+            return
+        }
+        isSearchingVerses = true
+        let currentLang = store.language
+        let ctxSurah = selectedSurah
+        searchTask = Task {
+            try? await Task.sleep(nanoseconds: 100_000_000)
+            guard !Task.isCancelled else { return }
+            let hits = await repository.searchAsync(
+                query: trimmed,
+                language: currentLang,
+                limit: 25,
+                contextSurahNumber: ctxSurah
+            )
+            guard !Task.isCancelled else { return }
+            withAnimation(QuranLiquidSpring.morph) {
+                verseSearchHits = hits
+                isSearchingVerses = false
             }
         }
     }
@@ -1623,69 +1765,6 @@ struct QuickJumpSheet: View {
         }
     }
 
-    private func pageJumpPanel(tokens t: QuranThemeTokens, lang: AppLanguage) -> some View {
-        let pData = repository.pageData(selectedPage)
-
-        return VStack(spacing: 14) {
-            VStack(spacing: 14) {
-                VStack(spacing: 4) {
-                    Text("\(L.page(lang)) \(selectedPage)")
-                        .font(.system(size: 32, weight: .semibold).monospacedDigit())
-                        .tracking(-0.5)
-                        .foregroundStyle(t.primaryInk)
-                        .quranNumericRoll()
-
-                    if let pData {
-                        Text("\(pData.primarySurahName) · Juz \(pData.juz) · Hizb \(pData.hizb)")
-                            .font(.system(size: 12.5).monospacedDigit())
-                            .foregroundStyle(t.secondaryInk)
-                    }
-                }
-                .padding(.top, 6)
-
-                Slider(
-                    value: Binding(
-                        get: { Double(selectedPage) },
-                        set: { selectedPage = Int($0.rounded()) }
-                    ),
-                    in: 1...604,
-                    step: 1
-                )
-                .tint(t.accent)
-
-                HStack {
-                    Text("\(L.page(lang)) 1")
-                        .font(.system(size: 11.5, weight: .medium).monospacedDigit())
-                        .foregroundStyle(t.secondaryInk)
-                    Spacer()
-                    Text("604")
-                        .font(.system(size: 11.5, weight: .medium).monospacedDigit())
-                        .foregroundStyle(t.secondaryInk)
-                }
-            }
-            .padding(18)
-            .quranEditorialSurface(cornerRadius: 18)
-
-            quickJumpGlassRow {
-                quickJumpStepOrb(systemIcon: "minus", isEnabled: selectedPage > 1) {
-                    withAnimation(QuranLiquidSpring.morph) {
-                        selectedPage = max(1, selectedPage - 1)
-                    }
-                }
-                quickJumpStepOrb(systemIcon: "plus", isEnabled: selectedPage < 604) {
-                    withAnimation(QuranLiquidSpring.morph) {
-                        selectedPage = min(604, selectedPage + 1)
-                    }
-                }
-                quickJumpOpenGlassButton(title: L.openNow(lang), expand: true) {
-                    QuranHaptics.selection()
-                    performJump()
-                }
-            }
-            .frame(maxWidth: .infinity)
-        }
-    }
-
     @ViewBuilder
     private func quickJumpGlassRow<Content: View>(@ViewBuilder content: () -> Content) -> some View {
         #if compiler(>=6.2)
@@ -1790,10 +1869,6 @@ struct QuickJumpSheet: View {
             case .juz:
                 if let info = repository.juzSummaries.first(where: { $0.juz == selectedJuz }) {
                     store.openSurah(info.startSurahNumber, ayah: info.startAyahNumber, page: info.startPage)
-                }
-            case .page:
-                if let pData = repository.pageData(selectedPage), let firstSeg = pData.segments.first {
-                    store.openSurah(firstSeg.surahNumber, ayah: firstSeg.ayahs.first?.number, page: selectedPage, mode: .mushafPage)
                 }
             }
         }

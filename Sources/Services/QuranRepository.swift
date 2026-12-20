@@ -90,62 +90,356 @@ final class QuranRepository: ObservableObject {
         surahsByNumber[surahNumber - 1]
     }
 
-    // MARK: - Instant Full-Text Search (Arabic, EN, ID, Latin, 2:255 — Background Offloaded!)
+    // MARK: - Instant Smart Search & Specific Verse Pinpoint Engine (Arabic, EN, ID, Latin, "2:255", "Baqarah 255", "Kahfi 1-10", "Juz 30"!)
 
-    func searchAsync(query rawQuery: String, language: AppLanguage, limit: Int = 80) async -> [QuranSearchHit] {
+    private static func normalizeDigits(_ raw: String) -> String {
+        var out = ""
+        out.reserveCapacity(raw.count)
+        for scalar in raw.unicodeScalars {
+            if scalar.value >= 0x0660 && scalar.value <= 0x0669 {
+                let d = scalar.value - 0x0660
+                out.unicodeScalars.append(UnicodeScalar(0x30 + d)!)
+            } else if scalar.value >= 0x06F0 && scalar.value <= 0x06F9 {
+                let d = scalar.value - 0x06F0
+                out.unicodeScalars.append(UnicodeScalar(0x30 + d)!)
+            } else {
+                out.unicodeScalars.append(scalar)
+            }
+        }
+        return out
+    }
+
+    /// Parses natural references like "2:255", "2 255", "Baqarah 255", "Al Kahfi 1-10", "Yasin:58", "Ayat Kursi", "Juz 30", or "Verse 12".
+    func parseSmartJump(_ rawQuery: String, contextSurahNumber: Int? = nil) -> SmartQuranJumpTarget? {
+        guard isLoaded else { return nil }
+        let digitNorm = Self.normalizeDigits(rawQuery).trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !digitNorm.isEmpty else { return nil }
+
+        let lower = QuranTextNormalizer.normalizeLatin(digitNorm)
+
+        // 1. Famous named verses & passages
+        if lower == "ayat kursi" || lower == "ayatul kursi" || lower == "ayat al kursi" || lower == "kursi" {
+            if let s = surahsByNumber[2], let a = ayah(surah: 2, ayah: 255) {
+                return .ayah(surah: s, ayah: a, endAyah: nil, label: "Ayat al-Kursi")
+            }
+        }
+        if lower == "amanarrasul" || lower == "amana rasul" || lower == "amanar rasul" {
+            if let s = surahsByNumber[2], let a = ayah(surah: 2, ayah: 285) {
+                return .ayah(surah: s, ayah: a, endAyah: 286, label: "Amanar-Rasul")
+            }
+        }
+
+        // 2. Juz queries ("Juz 30", "Juz Amma", "Juz Tabarak")
+        if lower == "juz amma" || lower == "juzamma" {
+            if let j = juzSummaries.first(where: { $0.juz == 30 }) { return .juz(j) }
+        }
+        if lower == "juz tabarak" {
+            if let j = juzSummaries.first(where: { $0.juz == 29 }) { return .juz(j) }
+        }
+        if lower.hasPrefix("juz ") || lower.hasPrefix("juz:") {
+            let tail = lower.dropFirst(4).trimmingCharacters(in: .whitespacesAndNewlines)
+            if let jNum = Int(tail), (1...30).contains(jNum),
+               let j = juzSummaries.first(where: { $0.juz == jNum }) {
+                return .juz(j)
+            }
+        }
+
+        // Strip optional "QS." / "Q.S." / "Surah" / "Surat" prefix for coordinate parsing
+        var cleaned = digitNorm
+        let lowerTrimmed = cleaned.lowercased()
+        for prefix in ["q.s.", "qs.", "q.s ", "qs ", "surah ", "surat ", "quran "] {
+            if lowerTrimmed.hasPrefix(prefix) {
+                cleaned = String(cleaned.dropFirst(prefix.count)).trimmingCharacters(in: .whitespacesAndNewlines)
+                break
+            }
+        }
+
+        // 3. Context-relative verse query ("Verse 255", "Ayat 18", "v 10", "#45")
+        if let ctxNum = contextSurahNumber, let ctxSurah = surahsByNumber[ctxNum] {
+            let ctxLower = cleaned.lowercased()
+            for kw in ["ayat ", "verse ", "ayah ", "v.", "v ", "#"] {
+                if ctxLower.hasPrefix(kw) {
+                    let rest = String(ctxLower.dropFirst(kw.count)).trimmingCharacters(in: .whitespacesAndNewlines)
+                    if let range = Self.parseAyahNumberOrRange(rest),
+                       range.start >= 1 && range.start <= ctxSurah.ayahCount,
+                       let aObj = ayah(surah: ctxSurah.number, ayah: range.start) {
+                        let clampedEnd = range.end.map { min(ctxSurah.ayahCount, max(range.start, $0)) }
+                        return .ayah(surah: ctxSurah, ayah: aObj, endAyah: clampedEnd, label: nil)
+                    }
+                }
+            }
+        }
+
+        // 4. Direct numeric "2:255", "2 255", "2.255", "18:1-10"
+        if let numericRef = parseNumericSurahAndAyah(cleaned),
+           let s = surahsByNumber[numericRef.surah],
+           let a = ayah(surah: s.number, ayah: numericRef.startAyah) {
+            let end = numericRef.endAyah.map { min(s.ayahCount, max(numericRef.startAyah, $0)) }
+            return .ayah(surah: s, ayah: a, endAyah: end, label: nil)
+        }
+
+        // 5. Named Surah + Specific Verse / Range ("Al-Baqarah 255", "Baqarah:255", "Kahfi 1-10", "Yasin 58", "Baqarah ayat 186")
+        if let namedRef = parseNamedSurahAndAyah(cleaned),
+           let a = ayah(surah: namedRef.surah.number, ayah: namedRef.startAyah) {
+            let end = namedRef.endAyah.map { min(namedRef.surah.ayahCount, max(namedRef.startAyah, $0)) }
+            return .ayah(surah: namedRef.surah, ayah: a, endAyah: end, label: nil)
+        }
+
+        return nil
+    }
+
+    private static func parseAyahNumberOrRange(_ text: String) -> (start: Int, end: Int?)? {
+        let normalizedDash = text
+            .replacingOccurrences(of: "–", with: "-")
+            .replacingOccurrences(of: "—", with: "-")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let dashParts = normalizedDash.split(separator: "-").map { $0.trimmingCharacters(in: .whitespaces) }
+        if dashParts.count == 1, let v = Int(dashParts[0]), v >= 1 {
+            return (v, nil)
+        }
+        if dashParts.count == 2, let s = Int(dashParts[0]), let e = Int(dashParts[1]), s >= 1, e >= s {
+            return (s, e)
+        }
+        return nil
+    }
+
+    private func parseNumericSurahAndAyah(_ input: String) -> (surah: Int, startAyah: Int, endAyah: Int?)? {
+        let normDash = input
+            .replacingOccurrences(of: "–", with: "-")
+            .replacingOccurrences(of: "—", with: "-")
+        let seps = CharacterSet(charactersIn: ":.,/ ")
+        let rawParts = normDash.components(separatedBy: seps).filter { !$0.isEmpty }
+        guard rawParts.count == 2,
+              let s = Int(rawParts[0]),
+              (1...114).contains(s),
+              let surah = surahsByNumber[s],
+              let range = Self.parseAyahNumberOrRange(rawParts[1]),
+              range.start >= 1 && range.start <= surah.ayahCount else {
+            return nil
+        }
+        return (s, range.start, range.end)
+    }
+
+    private func parseNamedSurahAndAyah(_ input: String) -> (surah: Surah, startAyah: Int, endAyah: Int?)? {
+        let normDash = input
+            .replacingOccurrences(of: "–", with: "-")
+            .replacingOccurrences(of: "—", with: "-")
+            .replacingOccurrences(of: ":", with: " ")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+
+        let tokens = normDash.split(whereSeparator: \.isWhitespace).map(String.init)
+        guard tokens.count >= 2 else { return nil }
+
+        // Check if last token is a verse or range ("255" or "1-10"), or last two tokens are "- 10"
+        var rangeResult: (start: Int, end: Int?)? = nil
+        var prefixTokenCount = tokens.count - 1
+
+        if let r = Self.parseAyahNumberOrRange(tokens[tokens.count - 1]) {
+            rangeResult = r
+            prefixTokenCount = tokens.count - 1
+        } else if tokens.count >= 4 && tokens[tokens.count - 2] == "-",
+                  let sNum = Int(tokens[tokens.count - 3]),
+                  let eNum = Int(tokens[tokens.count - 1]),
+                  eNum >= sNum {
+            rangeResult = (sNum, eNum)
+            prefixTokenCount = tokens.count - 3
+        }
+
+        guard let range = rangeResult, prefixTokenCount >= 1 else { return nil }
+
+        var surahWords = Array(tokens.prefix(prefixTokenCount))
+        if let lastWord = surahWords.last?.lowercased(),
+           ["ayat", "verse", "ayah", "v", "v.", "no", "no."].contains(lastWord) {
+            surahWords.removeLast()
+        }
+        let surahQuery = surahWords.joined(separator: " ").trimmingCharacters(in: CharacterSet(charactersIn: ":.,- "))
+        guard !surahQuery.isEmpty,
+              let matched = bestMatchingSurah(for: surahQuery),
+              range.start >= 1 && range.start <= matched.ayahCount else {
+            return nil
+        }
+        return (matched, range.start, range.end)
+    }
+
+    func bestMatchingSurah(for rawName: String) -> Surah? {
+        let trimmed = Self.normalizeDigits(rawName).trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        if let num = Int(trimmed), let s = surahsByNumber[num] { return s }
+
+        let targetFull = QuranTextNormalizer.compactSurahSlug(trimmed, stripArticle: false)
+        let targetCore = QuranTextNormalizer.compactSurahSlug(trimmed, stripArticle: true)
+
+        if targetCore == "tabarak" { return surahsByNumber[67] }
+        if targetCore == "ikhlas" { return surahsByNumber[112] }
+
+        // 1. Exact slug match on name (with or without Al-/Ar-/At-)
+        if !targetCore.isEmpty {
+            if let exact = surahs.first(where: {
+                QuranTextNormalizer.compactSurahSlug($0.name, stripArticle: false) == targetFull
+                    || QuranTextNormalizer.compactSurahSlug($0.name, stripArticle: true) == targetCore
+            }) {
+                return exact
+            }
+        }
+
+        // 2. Exact Arabic name or exact translated meaning match
+        let normLatin = QuranTextNormalizer.normalizeLatin(trimmed)
+        let normArab = QuranTextNormalizer.normalizeArabic(trimmed)
+        if let exactMeaning = surahs.first(where: {
+            QuranTextNormalizer.normalizeLatin($0.meaningEN) == normLatin
+                || QuranTextNormalizer.normalizeLatin($0.meaningID) == normLatin
+                || (!normArab.isEmpty && QuranTextNormalizer.normalizeArabic($0.arabicName).contains(normArab))
+        }) {
+            return exactMeaning
+        }
+
+        // 3. Strong prefix match on core slug (>= 3 chars, e.g., "baqar" -> Al-Baqarah, "fatih" -> Al-Fatihah)
+        if targetCore.count >= 3 {
+            let prefixMatches = surahs.filter {
+                let core = QuranTextNormalizer.compactSurahSlug($0.name, stripArticle: true)
+                let full = QuranTextNormalizer.compactSurahSlug($0.name, stripArticle: false)
+                return core.hasPrefix(targetCore) || full.hasPrefix(targetFull)
+            }
+            if prefixMatches.count == 1 {
+                return prefixMatches[0]
+            }
+            if let shortest = prefixMatches.min(by: { $0.name.count < $1.name.count }) {
+                return shortest
+            }
+        }
+
+        let general = matchingSurahs(query: trimmed)
+        return general.count == 1 ? general[0] : nil
+    }
+
+    private func extractScopedSurahAndKeyword(_ trimmed: String) -> (surahNumber: Int, keyword: String)? {
+        let words = trimmed.split(whereSeparator: \.isWhitespace).map(String.init)
+        guard words.count >= 2 else { return nil }
+
+        // Try 2-word surah prefix first ("Al Baqarah sabar", "Ali Imran doa"), then 1-word ("Baqarah sabar", "Yusuf mimpi")
+        for prefixLen in [2, 1] where words.count > prefixLen {
+            let prefix = words.prefix(prefixLen).joined(separator: " ")
+            let rest = words.dropFirst(prefixLen).joined(separator: " ").trimmingCharacters(in: .whitespacesAndNewlines)
+            guard rest.count >= 2, Int(rest) == nil else { continue }
+            let pCore = QuranTextNormalizer.compactSurahSlug(prefix, stripArticle: true)
+            let pFull = QuranTextNormalizer.compactSurahSlug(prefix, stripArticle: false)
+            guard pCore.count >= 4 else { continue }
+            if let exact = surahs.first(where: {
+                QuranTextNormalizer.compactSurahSlug($0.name, stripArticle: true) == pCore
+                    || QuranTextNormalizer.compactSurahSlug($0.name, stripArticle: false) == pFull
+            }) {
+                return (exact.number, rest)
+            }
+        }
+        return nil
+    }
+
+    private func buildDirectJumpHits(for target: SmartQuranJumpTarget, limit: Int) -> [QuranSearchHit] {
+        switch target {
+        case .ayah(let s, let startAyah, let endAyah, let customLabel):
+            let upper = min(s.ayahCount, endAyah ?? startAyah.number)
+            var results: [QuranSearchHit] = []
+            for vNum in startAyah.number...upper {
+                guard let a = ayah(surah: s.number, ayah: vNum) else { continue }
+                results.append(
+                    QuranSearchHit(
+                        id: "\(s.number):\(a.number)",
+                        surahNumber: s.number,
+                        surahName: s.name,
+                        surahArabic: s.arabicName,
+                        ayahNumber: a.number,
+                        arabic: a.arabic,
+                        translationEN: a.translationEN,
+                        translationID: a.translationID,
+                        transliteration: a.transliteration,
+                        page: a.page,
+                        juz: a.juz,
+                        matchLabel: customLabel ?? "\(s.number):\(a.number)"
+                    )
+                )
+                if results.count >= limit { break }
+            }
+            return results
+        case .juz(let jInfo):
+            if let s = surahsByNumber[jInfo.startSurahNumber],
+               let a = ayah(surah: jInfo.startSurahNumber, ayah: jInfo.startAyahNumber) {
+                return [
+                    QuranSearchHit(
+                        id: "\(s.number):\(a.number)",
+                        surahNumber: s.number,
+                        surahName: s.name,
+                        surahArabic: s.arabicName,
+                        ayahNumber: a.number,
+                        arabic: a.arabic,
+                        translationEN: a.translationEN,
+                        translationID: a.translationID,
+                        transliteration: a.transliteration,
+                        page: a.page,
+                        juz: a.juz,
+                        matchLabel: "Juz \(jInfo.juz)"
+                    )
+                ]
+            }
+            return []
+        case .surah:
+            return []
+        }
+    }
+
+    func searchAsync(
+        query rawQuery: String,
+        language: AppLanguage,
+        limit: Int = 80,
+        contextSurahNumber: Int? = nil
+    ) async -> [QuranSearchHit] {
         let trimmed = rawQuery.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, isLoaded else { return [] }
 
-        if let direct = parseDirectAyahReference(trimmed),
-           let s = surahsByNumber[direct.surah],
-           let a = ayah(surah: direct.surah, ayah: direct.ayah) {
-            return [
-                QuranSearchHit(
-                    id: "\(s.number):\(a.number)",
-                    surahNumber: s.number,
-                    surahName: s.name,
-                    surahArabic: s.arabicName,
-                    ayahNumber: a.number,
-                    arabic: a.arabic,
-                    translationEN: a.translationEN,
-                    translationID: a.translationID,
-                    transliteration: a.transliteration,
-                    page: a.page,
-                    juz: a.juz,
-                    matchLabel: "\(s.number):\(a.number)"
-                )
-            ]
+        if let smartTarget = parseSmartJump(trimmed, contextSurahNumber: contextSurahNumber) {
+            let directHits = buildDirectJumpHits(for: smartTarget, limit: limit)
+            if !directHits.isEmpty { return directHits }
         }
 
+        let scoped = extractScopedSurahAndKeyword(trimmed)
         let entriesSnapshot = self.searchEntries
         return await Task.detached(priority: .userInitiated) {
-            Self.executeSearch(trimmed: trimmed, entries: entriesSnapshot, language: language, limit: limit)
+            if let scoped {
+                let inSurah = Self.executeSearch(
+                    trimmed: scoped.keyword,
+                    entries: entriesSnapshot,
+                    language: language,
+                    limit: limit,
+                    restrictSurahNumber: scoped.surahNumber
+                )
+                if !inSurah.isEmpty { return inSurah }
+            }
+            return Self.executeSearch(trimmed: trimmed, entries: entriesSnapshot, language: language, limit: limit)
         }.value
     }
 
-    func search(query rawQuery: String, language: AppLanguage, limit: Int = 80) -> [QuranSearchHit] {
+    func search(
+        query rawQuery: String,
+        language: AppLanguage,
+        limit: Int = 80,
+        contextSurahNumber: Int? = nil
+    ) -> [QuranSearchHit] {
         let trimmed = rawQuery.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, isLoaded else { return [] }
 
-        if let direct = parseDirectAyahReference(trimmed),
-           let s = surahsByNumber[direct.surah],
-           let a = ayah(surah: direct.surah, ayah: direct.ayah) {
-            return [
-                QuranSearchHit(
-                    id: "\(s.number):\(a.number)",
-                    surahNumber: s.number,
-                    surahName: s.name,
-                    surahArabic: s.arabicName,
-                    ayahNumber: a.number,
-                    arabic: a.arabic,
-                    translationEN: a.translationEN,
-                    translationID: a.translationID,
-                    transliteration: a.transliteration,
-                    page: a.page,
-                    juz: a.juz,
-                    matchLabel: "\(s.number):\(a.number)"
-                )
-            ]
+        if let smartTarget = parseSmartJump(trimmed, contextSurahNumber: contextSurahNumber) {
+            let directHits = buildDirectJumpHits(for: smartTarget, limit: limit)
+            if !directHits.isEmpty { return directHits }
+        }
+
+        if let scoped = extractScopedSurahAndKeyword(trimmed) {
+            let inSurah = Self.executeSearch(
+                trimmed: scoped.keyword,
+                entries: searchEntries,
+                language: language,
+                limit: limit,
+                restrictSurahNumber: scoped.surahNumber
+            )
+            if !inSurah.isEmpty { return inSurah }
         }
         return Self.executeSearch(trimmed: trimmed, entries: searchEntries, language: language, limit: limit)
     }
@@ -154,17 +448,26 @@ final class QuranRepository: ObservableObject {
         trimmed: String,
         entries: [SearchIndexEntry],
         language: AppLanguage,
-        limit: Int
+        limit: Int,
+        restrictSurahNumber: Int? = nil
     ) -> [QuranSearchHit] {
         let isArabicQuery = trimmed.unicodeScalars.contains { $0.value >= 0x0600 && $0.value <= 0x06FF }
         let normArab = isArabicQuery ? QuranTextNormalizer.normalizeArabic(trimmed) : ""
         let normLatin = QuranTextNormalizer.normalizeLatin(trimmed)
+        let tokens = normLatin.split(whereSeparator: \.isWhitespace).map(String.init).filter { $0.count >= 2 }
 
-        var hits: [QuranSearchHit] = []
-        hits.reserveCapacity(min(limit, 32))
+        var exactHits: [QuranSearchHit] = []
+        var tokenAndHits: [QuranSearchHit] = []
+        exactHits.reserveCapacity(min(limit, 32))
 
         for entry in entries {
+            if let restrictSurahNumber, entry.surahNumber != restrictSurahNumber {
+                continue
+            }
+
             var reason: String? = nil
+            var isExactPhrase = true
+
             if isArabicQuery {
                 if !normArab.isEmpty && entry.normalizedArabic.contains(normArab) {
                     reason = L.matchArabic(language)
@@ -176,60 +479,89 @@ final class QuranRepository: ObservableObject {
                     reason = L.matchTranslation(language)
                 } else if entry.normalizedTransliteration.contains(normLatin) {
                     reason = L.matchTranslit(language)
-                } else if entry.ayah.number == 1 && entry.normalizedSurah.contains(normLatin) {
+                } else if entry.ayah.number == 1 && restrictSurahNumber == nil && entry.normalizedSurah.contains(normLatin) {
                     reason = L.matchSurah(language)
+                } else if tokens.count >= 2 {
+                    if tokens.allSatisfy({ primaryMatch.contains($0) }) || tokens.allSatisfy({ secondaryMatch.contains($0) }) {
+                        reason = L.matchTranslation(language)
+                        isExactPhrase = false
+                    } else if tokens.allSatisfy({ entry.normalizedTransliteration.contains($0) }) {
+                        reason = L.matchTranslit(language)
+                        isExactPhrase = false
+                    }
                 }
             }
 
             if let reason {
-                hits.append(
-                    QuranSearchHit(
-                        id: "\(entry.surahNumber):\(entry.ayah.number)",
-                        surahNumber: entry.surahNumber,
-                        surahName: entry.surahName,
-                        surahArabic: entry.surahArabic,
-                        ayahNumber: entry.ayah.number,
-                        arabic: entry.ayah.arabic,
-                        translationEN: entry.ayah.translationEN,
-                        translationID: entry.ayah.translationID,
-                        transliteration: entry.ayah.transliteration,
-                        page: entry.ayah.page,
-                        juz: entry.ayah.juz,
-                        matchLabel: reason
-                    )
+                let hit = QuranSearchHit(
+                    id: "\(entry.surahNumber):\(entry.ayah.number)",
+                    surahNumber: entry.surahNumber,
+                    surahName: entry.surahName,
+                    surahArabic: entry.surahArabic,
+                    ayahNumber: entry.ayah.number,
+                    arabic: entry.ayah.arabic,
+                    translationEN: entry.ayah.translationEN,
+                    translationID: entry.ayah.translationID,
+                    transliteration: entry.ayah.transliteration,
+                    page: entry.ayah.page,
+                    juz: entry.ayah.juz,
+                    matchLabel: reason
                 )
-                if hits.count >= limit { break }
+                if isExactPhrase {
+                    exactHits.append(hit)
+                    if exactHits.count >= limit { break }
+                } else if exactHits.count + tokenAndHits.count < limit * 2 {
+                    tokenAndHits.append(hit)
+                }
             }
         }
-        return hits
+
+        if exactHits.count >= limit {
+            return exactHits
+        }
+        let remaining = limit - exactHits.count
+        return exactHits + tokenAndHits.prefix(remaining)
     }
 
     func matchingSurahs(query rawQuery: String) -> [Surah] {
-        let trimmed = rawQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmed = Self.normalizeDigits(rawQuery).trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return [] }
-        let norm = QuranTextNormalizer.normalizeLatin(trimmed)
-        let num = Int(trimmed)
+
+        // If user typed a named surah + verse ("Baqarah 255", "Kahfi 10"), still surface that Surah cleanly!
+        if let named = parseNamedSurahAndAyah(trimmed) {
+            return [named.surah]
+        }
+
+        var cleaned = trimmed
+        let low = cleaned.lowercased()
+        for p in ["q.s.", "qs.", "q.s ", "qs ", "surah ", "surat "] where low.hasPrefix(p) {
+            cleaned = String(cleaned.dropFirst(p.count)).trimmingCharacters(in: .whitespacesAndNewlines)
+            break
+        }
+
+        let norm = QuranTextNormalizer.normalizeLatin(cleaned)
+        let slugFull = QuranTextNormalizer.compactSurahSlug(cleaned, stripArticle: false)
+        let slugCore = QuranTextNormalizer.compactSurahSlug(cleaned, stripArticle: true)
+        let num = Int(cleaned)
+        let normArab = QuranTextNormalizer.normalizeArabic(cleaned)
+
         return surahs.filter { s in
             if let num, s.number == num { return true }
+            if slugCore == "tabarak" && s.number == 67 { return true }
             let nName = QuranTextNormalizer.normalizeLatin(s.name)
             let nEN = QuranTextNormalizer.normalizeLatin(s.meaningEN)
             let nID = QuranTextNormalizer.normalizeLatin(s.meaningID)
-            return nName.contains(norm) || nEN.contains(norm) || nID.contains(norm) || s.arabicName.contains(trimmed)
+            if nName.contains(norm) || nEN.contains(norm) || nID.contains(norm) { return true }
+            if !slugCore.isEmpty && slugCore.count >= 2 {
+                let sFull = QuranTextNormalizer.compactSurahSlug(s.name, stripArticle: false)
+                let sCore = QuranTextNormalizer.compactSurahSlug(s.name, stripArticle: true)
+                if sFull.contains(slugFull) || sCore.contains(slugCore) { return true }
+            }
+            if !normArab.isEmpty && QuranTextNormalizer.normalizeArabic(s.arabicName).contains(normArab) {
+                return true
+            }
+            return s.arabicName.contains(cleaned)
         }
-    }
-
-    private func parseDirectAyahReference(_ input: String) -> (surah: Int, ayah: Int)? {
-        let separators = CharacterSet(charactersIn: ":.,/ ")
-        let parts = input.components(separatedBy: separators).filter { !$0.isEmpty }
-        guard parts.count == 2,
-              let s = Int(parts[0]),
-              let a = Int(parts[1]),
-              s >= 1 && s <= 114,
-              let surah = surahsByNumber[s],
-              a >= 1 && a <= surah.ayahCount else {
-            return nil
-        }
-        return (s, a)
     }
 
     private static func registerBundledFonts() {

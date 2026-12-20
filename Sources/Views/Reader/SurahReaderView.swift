@@ -50,6 +50,7 @@ struct SurahReaderView: View {
     let route: ReaderRoute
 
     @State private var currentSurahNumber: Int
+    @State private var activeTargetAyahNumber: Int?
     @State private var visiblePageNumber: Int
     @State private var visibleJuzNumber: Int
     @State private var visibleAyahNumber: Int
@@ -74,6 +75,7 @@ struct SurahReaderView: View {
     init(route: ReaderRoute) {
         self.route = route
         _currentSurahNumber = State(initialValue: route.surahNumber)
+        _activeTargetAyahNumber = State(initialValue: route.targetAyahNumber)
         _visiblePageNumber = State(initialValue: route.initialPage ?? 1)
         _visibleJuzNumber = State(initialValue: 1)
         _visibleAyahNumber = State(initialValue: route.targetAyahNumber ?? 1)
@@ -95,7 +97,7 @@ struct SurahReaderView: View {
                     if isPureTranslation {
                         MushafTranslationFlowReaderView(
                             surah: surah,
-                            targetAyahNumber: route.surahNumber == surah.number ? route.targetAyahNumber : nil,
+                            targetAyahNumber: activeTargetAyahNumber,
                             pendingJumpAyahNumber: $pendingJumpAyahNumber,
                             visiblePageNumber: $visiblePageNumber,
                             visibleJuzNumber: $visibleJuzNumber,
@@ -117,7 +119,7 @@ struct SurahReaderView: View {
                     } else if displayMode == .mushafPage {
                         MushafSurahScrollReaderView(
                             surah: surah,
-                            targetAyahNumber: route.surahNumber == surah.number ? route.targetAyahNumber : nil,
+                            targetAyahNumber: activeTargetAyahNumber,
                             pendingJumpAyahNumber: $pendingJumpAyahNumber,
                             visiblePageNumber: $visiblePageNumber,
                             visibleJuzNumber: $visibleJuzNumber,
@@ -142,7 +144,7 @@ struct SurahReaderView: View {
                         AyahListReaderView(
                             surah: surah,
                             forceTranslationOnly: false,
-                            targetAyahNumber: route.surahNumber == surah.number ? route.targetAyahNumber : nil,
+                            targetAyahNumber: activeTargetAyahNumber,
                             pendingJumpAyahNumber: $pendingJumpAyahNumber,
                             visiblePageNumber: $visiblePageNumber,
                             visibleJuzNumber: $visibleJuzNumber,
@@ -362,7 +364,10 @@ struct SurahReaderView: View {
             }
             if nextRoute.surahNumber != currentSurahNumber {
                 surahSlideForward = (nextRoute.surahNumber > currentSurahNumber)
+                activeTargetAyahNumber = nextRoute.targetAyahNumber ?? 1
                 currentSurahNumber = nextRoute.surahNumber
+            } else {
+                activeTargetAyahNumber = nextRoute.targetAyahNumber ?? 1
             }
             if let s = repository.surah(nextRoute.surahNumber) {
                 let targetA = nextRoute.targetAyahNumber ?? 1
@@ -375,9 +380,17 @@ struct SurahReaderView: View {
                     visibleJuzNumber = s.startJuz
                     visibleAyahNumber = 1
                 }
-                pendingJumpAyahNumber = visibleAyahNumber
+                pendingJumpAyahNumber = nil
+                DispatchQueue.main.async {
+                    pendingJumpAyahNumber = visibleAyahNumber
+                }
             }
             syncLiveReaderSpot()
+        }
+        .onChange(of: store.pendingInReaderJump) { _, jump in
+            guard let jump else { return }
+            store.pendingInReaderJump = nil
+            handleInReaderJump(jump)
         }
         .onChange(of: visibleAyahNumber) { _, nextAyah in
             syncLiveReaderSpot()
@@ -471,12 +484,51 @@ struct SurahReaderView: View {
         return showChrome ? 12 : 8
     }
 
+    private func handleInReaderJump(_ jump: InReaderJumpRequest) {
+        isHighlightNoteFocused = false
+        textSelection.clearSelection()
+        activeTajwidInfo = nil
+        if let preferred = jump.preferredMode {
+            displayMode = preferred
+            store.readerDisplayMode = preferred
+        }
+        guard let targetSurah = repository.surah(jump.surahNumber) else { return }
+        let clampedAyah = min(targetSurah.ayahCount, max(1, jump.ayahNumber))
+        let ayahObj = repository.ayah(surah: targetSurah.number, ayah: clampedAyah)
+
+        activeTargetAyahNumber = clampedAyah
+        visibleAyahNumber = clampedAyah
+        visiblePageNumber = ayahObj?.page ?? targetSurah.startPage
+        visibleJuzNumber = ayahObj?.juz ?? targetSurah.startJuz
+
+        if jump.surahNumber != currentSurahNumber {
+            surahSlideForward = (jump.surahNumber > currentSurahNumber)
+            readerOpenedAt = Date()
+            withAnimation(QuranLiquidSpring.surahPush) {
+                currentSurahNumber = jump.surahNumber
+            }
+            if let ayahObj {
+                store.markRead(surahNumber: targetSurah.number, ayahNumber: ayahObj.number, page: ayahObj.page, juz: ayahObj.juz)
+            }
+        } else {
+            pendingJumpAyahNumber = nil
+            DispatchQueue.main.async {
+                pendingJumpAyahNumber = clampedAyah
+            }
+            if let ayahObj {
+                store.markRead(surahNumber: targetSurah.number, ayahNumber: ayahObj.number, page: ayahObj.page, juz: ayahObj.juz)
+            }
+        }
+        syncLiveReaderSpot()
+    }
+
     private func switchToSurah(_ nextNum: Int) {
         surahSlideForward = (nextNum > currentSurahNumber)
         activeTajwidInfo = nil
         isHighlightNoteFocused = false
         textSelection.clearSelection()
         readerOpenedAt = Date()
+        activeTargetAyahNumber = 1
         withAnimation(QuranLiquidSpring.surahPush) {
             currentSurahNumber = nextNum
             visibleAyahNumber = 1
@@ -1008,7 +1060,6 @@ private struct AyahListReaderView: View {
                         .padding(.bottom, audio.hasActiveTrack ? 116 : 68)
                 }
                 .frame(maxWidth: .infinity)
-                .containerRelativeFrame(.horizontal)
             }
             .quranStatusBarScrollBlur()
             .task(id: "\(surah.number)-\(lang.rawValue)-\(store.showWordByWord)") {
@@ -1220,7 +1271,6 @@ private struct MushafSurahScrollReaderView: View {
                         .padding(.bottom, audio.hasActiveTrack ? 116 : 68)
                 }
                 .frame(maxWidth: .infinity)
-                .containerRelativeFrame(.horizontal)
             }
             .background {
                 Color.clear
@@ -1433,7 +1483,6 @@ private struct MushafTranslationFlowReaderView: View {
                     .padding(.bottom, audio.hasActiveTrack ? 116 : 68)
                 }
                 .frame(maxWidth: .infinity)
-                .containerRelativeFrame(.horizontal)
             }
             .background {
                 Color.clear

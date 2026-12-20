@@ -8,8 +8,12 @@ struct QuranAgendaView: View {
     @Environment(\.quranTheme) private var theme
     @Environment(\.quranAppearance) private var appearance
     @Environment(\.colorScheme) private var systemScheme
+    @Namespace private var agendaPillNamespace
+    @Namespace private var agendaIslandMorphNS
 
     @State private var isMonthExpanded: Bool = false
+    @State private var isAgendaSlimPill: Bool = false
+    @State private var lastScrollBand: Int = 0
     @State private var displayedMonthOffset: Int = 0
     @State private var calendarSlideForward: Bool = true
     @State private var selectedDate: Date = Calendar.current.startOfDay(for: Date())
@@ -20,7 +24,6 @@ struct QuranAgendaView: View {
     @State private var passedDragMidpoint: Bool = false
     @State private var measuredCompactHeight: CGFloat = 60
     @State private var measuredExpandedHeight: CGFloat = 290
-    @State private var measuredHeaderHeight: CGFloat = 52
     @FocusState private var isTaskInputFocused: Bool
 
     private var isDarkResolved: Bool {
@@ -59,22 +62,42 @@ struct QuranAgendaView: View {
                         upcomingEventsSection(tokens: t, isEN: isEN)
                     }
                     .padding(.horizontal, 18)
-                    .padding(.top, measuredHeaderHeight + 12)
+                    .padding(.top, 62)
                     .padding(.bottom, 96)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .containerRelativeFrame(.horizontal)
                 }
                 .scrollDismissesKeyboard(.interactively)
+                .onScrollGeometryChange(for: Int.self) { geo in
+                    let y = max(0, geo.contentOffset.y + geo.contentInsets.top)
+                    let maxOffset = max(1, geo.contentSize.height - geo.containerSize.height)
+                    let clamped = min(y, maxOffset)
+                    return Int((clamped / 16.0).rounded(.down))
+                } action: { _, nextBand in
+                    let delta = nextBand - lastScrollBand
+                    guard delta != 0 else { return }
+                    lastScrollBand = nextBand
+
+                    if nextBand <= 2 {
+                        if isAgendaSlimPill {
+                            withAnimation(QuranLiquidSpring.islandMorph) {
+                                isAgendaSlimPill = false
+                            }
+                        }
+                    } else if delta >= 1 && nextBand >= 3 && !isAgendaSlimPill {
+                        withAnimation(QuranLiquidSpring.islandMorph) {
+                            isAgendaSlimPill = true
+                        }
+                    } else if delta <= -2 && isAgendaSlimPill {
+                        withAnimation(QuranLiquidSpring.islandMorph) {
+                            isAgendaSlimPill = false
+                        }
+                    }
+                }
                 .quranStatusBarScrollBlur()
 
                 headerBar(tokens: t, lang: lang, isEN: isEN)
                     .padding(.horizontal, 18)
                     .padding(.top, 6)
-                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { h in
-                        if h > 20 && abs(h - measuredHeaderHeight) > 1 {
-                            measuredHeaderHeight = h
-                        }
-                    }
                     .zIndex(20)
             }
             .quranRootTabBarVisibility()
@@ -125,117 +148,189 @@ struct QuranAgendaView: View {
         return store.isHijriRamadan(date: selectedDate)
     }
 
-    // MARK: - Top Safe-Area-Inset Header (Guaranteed Zero Wrap & Zero Overlap!)
+    // MARK: - Morphing Native iOS 26 / 27 Liquid Glass Header (Transforms & Minimizes on Scroll Like Prayer Pill!)
+
+    @ViewBuilder
+    private func agendaTopGlassContainer<Content: View>(@ViewBuilder content: () -> Content) -> some View {
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            GlassEffectContainer(spacing: 8) {
+                content()
+            }
+        } else {
+            content()
+        }
+        #else
+        content()
+        #endif
+    }
+
+    private func compactGregorianSlimText(isEN: Bool) -> String {
+        if isMonthExpanded {
+            return Self.formatter(format: "MMM yyyy", isEN: isEN).string(from: baseMonthDate)
+        }
+        return Self.formatter(format: "d MMM yyyy", isEN: isEN).string(from: selectedDate)
+    }
+
+    private func compactHijriSlimText(lang: AppLanguage) -> String {
+        let ref = isMonthExpanded ? baseMonthDate : selectedDate
+        let hComps = store.hijriComponents(for: ref)
+        let hDay = hComps.day ?? 1
+        let hMonthShort = QuranStore.canonicalHijriMonthName(hComps.month ?? 1, short: true, language: lang)
+        if isMonthExpanded {
+            return "\(hMonthShort) \(hComps.year ?? 1448)"
+        }
+        return "\(hDay) \(hMonthShort)"
+    }
 
     private func headerBar(tokens t: QuranThemeTokens, lang: AppLanguage, isEN: Bool) -> some View {
         let todayStart = Calendar.current.startOfDay(for: Date())
         let showTodayReset = (selectedDate != todayStart || (isMonthExpanded && displayedMonthOffset != 0))
         let parts = monthAndYearParts(for: headerReferenceDate, isEN: isEN)
-        let headerKey = "\(parts.month)-\(parts.year)-\(lang.rawValue)"
         let hijriSpan = visibleHijriSpanText
+        let hijriTint = visibleSpanTouchesRamadan ? t.softGold : t.accent
+        let orbSize: CGFloat = isAgendaSlimPill ? 36 : 40
 
-        return HStack(alignment: .center, spacing: 8) {
-            Button {
-                QuranHaptics.selection()
-                isTaskInputFocused = false
-                toggleCalendarExpansion()
-            } label: {
-                VStack(alignment: .leading, spacing: 1.5) {
-                    HStack(alignment: .firstTextBaseline, spacing: 5) {
-                        Text(parts.month)
-                            .font(.system(size: 21, weight: .bold))
-                            .tracking(-0.45)
-                            .foregroundStyle(t.primaryInk)
-
-                        Text(parts.year)
-                            .font(.system(size: 18.5, weight: .regular))
-                            .tracking(-0.25)
-                            .foregroundStyle(t.secondaryInk)
-
-                        Image(systemName: "chevron.down")
-                            .font(.system(size: 10.5, weight: .bold))
-                            .foregroundStyle(t.accent)
-                            .rotationEffect(.degrees(isMonthExpanded ? 180 : 0))
-                            .offset(y: -1)
-                    }
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.72)
-                    .id("hdr-\(headerKey)")
-                    .transition(.blurReplace)
-
-                    Text(hijriSpan)
-                        .id("hijri-span-\(hijriSpan)")
-                        .font(.system(size: 11.5, weight: .semibold))
-                        .foregroundStyle(visibleSpanTouchesRamadan ? t.softGold : t.accent)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
-                        .transition(.blurReplace)
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-
-            Spacer(minLength: 4)
-
-            if showTodayReset {
+        return agendaTopGlassContainer {
+            HStack(alignment: .center, spacing: 8) {
                 Button {
                     QuranHaptics.selection()
                     isTaskInputFocused = false
-                    calendarSlideForward = (selectedDate > todayStart || displayedMonthOffset < 0)
-                    withAnimation(QuranLiquidSpring.morph) {
-                        displayedMonthOffset = 0
-                        selectedDate = todayStart
-                    }
+                    toggleCalendarExpansion()
                 } label: {
-                    Text(L.today(lang))
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(t.accent)
-                        .padding(.horizontal, 11)
-                        .frame(height: 36)
-                        .quranGlassCapsule(interactive: true)
+                    Group {
+                        if isAgendaSlimPill {
+                            HStack(spacing: 5.5) {
+                                Text(compactGregorianSlimText(isEN: isEN))
+                                    .font(.system(size: 12.5, weight: .semibold).monospacedDigit())
+                                    .foregroundStyle(t.primaryInk)
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.85)
+                                    .matchedGeometryEffect(id: "agendaPrimaryDate", in: agendaIslandMorphNS)
+
+                                Text("·")
+                                    .font(.system(size: 12, weight: .medium))
+                                    .foregroundStyle(t.secondaryInk.opacity(0.45))
+
+                                Text(compactHijriSlimText(lang: lang))
+                                    .font(.system(size: 11.5, weight: .semibold).monospacedDigit())
+                                    .foregroundStyle(hijriTint)
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.85)
+                                    .matchedGeometryEffect(id: "agendaHijriDate", in: agendaIslandMorphNS)
+
+                                Image(systemName: "chevron.down")
+                                    .font(.system(size: 8.5, weight: .bold))
+                                    .foregroundStyle(t.accent)
+                                    .rotationEffect(.degrees(isMonthExpanded ? 180 : 0))
+                            }
+                            .padding(.leading, 12)
+                            .padding(.trailing, 11.5)
+                            .frame(height: 36)
+                        } else {
+                            VStack(alignment: .leading, spacing: 1) {
+                                HStack(alignment: .firstTextBaseline, spacing: 4.5) {
+                                    Text(parts.month)
+                                        .font(.system(size: 14, weight: .semibold))
+                                        .tracking(-0.2)
+                                        .foregroundStyle(t.primaryInk)
+                                        .matchedGeometryEffect(id: "agendaPrimaryDate", in: agendaIslandMorphNS)
+
+                                    Text(parts.year)
+                                        .font(.system(size: 13.5, weight: .medium).monospacedDigit())
+                                        .tracking(-0.15)
+                                        .foregroundStyle(t.secondaryInk)
+
+                                    Image(systemName: "chevron.down")
+                                        .font(.system(size: 9.5, weight: .bold))
+                                        .foregroundStyle(t.accent)
+                                        .rotationEffect(.degrees(isMonthExpanded ? 180 : 0))
+                                        .offset(y: -0.5)
+                                }
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.80)
+
+                                Text(hijriSpan)
+                                    .font(.system(size: 10.5, weight: .semibold).monospacedDigit())
+                                    .foregroundStyle(hijriTint)
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.80)
+                                    .matchedGeometryEffect(id: "agendaHijriDate", in: agendaIslandMorphNS)
+                            }
+                            .padding(.leading, 13.5)
+                            .padding(.trailing, 13)
+                            .frame(height: 42)
+                        }
+                    }
+                    .contentShape(Capsule(style: .continuous))
+                    .modifier(AgendaDateCapsuleGlassModifier(glassNamespace: agendaPillNamespace))
                 }
                 .buttonStyle(.plain)
-                .fixedSize()
-                .transition(QuranTransition.microPop)
-            }
 
-            Button {
-                QuranHaptics.selection()
-                isTaskInputFocused = false
-                store.showHilalSettingsSheet = true
-            } label: {
-                QuranHilalHorizonIcon(
-                    size: 16.5,
-                    color: store.hijriDayOffset == 0 ? t.primaryInk : t.accent
-                )
-                .frame(width: 38, height: 38)
-                .contentShape(Circle())
-                .quranGlassOrb(interactive: true)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(isEN ? "Hijri Calendar" : "Kalender Hijriah")
+                Spacer(minLength: 4)
 
-            Button {
-                QuranHaptics.soft()
-                withAnimation(QuranLiquidSpring.morph) {
-                    isAddingReminder = true
+                if showTodayReset {
+                    Button {
+                        QuranHaptics.selection()
+                        isTaskInputFocused = false
+                        calendarSlideForward = (selectedDate > todayStart || displayedMonthOffset < 0)
+                        withAnimation(QuranLiquidSpring.morph) {
+                            displayedMonthOffset = 0
+                            selectedDate = todayStart
+                        }
+                    } label: {
+                        Text(L.today(lang))
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(t.accent)
+                            .padding(.horizontal, 11)
+                            .frame(height: orbSize)
+                            .contentShape(Capsule(style: .continuous))
+                            .quranGlassCapsule(interactive: true)
+                    }
+                    .buttonStyle(.plain)
+                    .fixedSize()
+                    .transition(QuranTransition.microPop)
                 }
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.06) {
-                    isTaskInputFocused = true
-                }
-            } label: {
-                Image(systemName: "plus")
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(t.accent)
-                    .frame(width: 38, height: 38)
+
+                Button {
+                    QuranHaptics.selection()
+                    isTaskInputFocused = false
+                    store.showHilalSettingsSheet = true
+                } label: {
+                    QuranHilalHorizonIcon(
+                        size: isAgendaSlimPill ? 15.5 : 16.5,
+                        color: store.hijriDayOffset == 0 ? t.primaryInk : t.accent
+                    )
+                    .frame(width: orbSize, height: orbSize)
                     .contentShape(Circle())
                     .quranGlassOrb(interactive: true)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(isEN ? "Hijri Calendar" : "Kalender Hijriah")
+
+                Button {
+                    QuranHaptics.soft()
+                    withAnimation(QuranLiquidSpring.morph) {
+                        isAddingReminder = true
+                    }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.06) {
+                        isTaskInputFocused = true
+                    }
+                } label: {
+                    Image(systemName: "plus")
+                        .font(.system(size: isAgendaSlimPill ? 14 : 15, weight: .semibold))
+                        .foregroundStyle(t.accent)
+                        .frame(width: orbSize, height: orbSize)
+                        .contentShape(Circle())
+                        .quranGlassOrb(interactive: true)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(isEN ? "New Reminder" : "Tambah Agenda")
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel(isEN ? "New Reminder" : "Tambah Agenda")
         }
         .animation(QuranLiquidSpring.morph, value: showTodayReset)
         .animation(QuranLiquidSpring.islandMorph, value: isMonthExpanded)
+        .animation(QuranLiquidSpring.islandMorph, value: isAgendaSlimPill)
     }
 
     // MARK: - 1. Default Weekly Strip -> Expandable Full Monthly Calendar
@@ -1176,5 +1271,23 @@ struct QuranAgendaView: View {
             result.append(nil)
         }
         return result
+    }
+}
+
+private struct AgendaDateCapsuleGlassModifier: ViewModifier {
+    let glassNamespace: Namespace.ID
+
+    func body(content: Content) -> some View {
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            content
+                .glassEffect(.regular.interactive(), in: .capsule)
+                .glassEffectID("agenda-date-capsule", in: glassNamespace)
+        } else {
+            content.quranGlassCapsule(interactive: true)
+        }
+        #else
+        content.quranGlassCapsule(interactive: true)
+        #endif
     }
 }

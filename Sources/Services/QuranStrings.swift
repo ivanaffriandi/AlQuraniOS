@@ -77,8 +77,9 @@ enum L {
 
     // Search
     static func searchTitle(_ l: AppLanguage) -> String { t(l, "Search", "Cari") }
+    static func smartSearchAndJumpTitle(_ l: AppLanguage) -> String { t(l, "Search & Jump", "Cari & Lompat Ayat") }
     static func searchPlaceholder(_ l: AppLanguage) -> String {
-        t(l, "Surah or verse", "Surah atau ayat")
+        t(l, "Search, Surah, Juz, or 2:255", "Cari kata, Surah, Juz, atau 2:255")
     }
     static func scopeAll(_ l: AppLanguage) -> String { t(l, "All", "Semua") }
     static func scopeSurah(_ l: AppLanguage) -> String { t(l, "Surah", "Surah") }
@@ -136,7 +137,9 @@ enum L {
     static func photoCaptionPlaceholder(_ l: AppLanguage) -> String { t(l, "Caption", "Keterangan") }
     static func nextSurahLabel(_ l: AppLanguage) -> String { t(l, "Next", "Berikutnya") }
     static func prevSurahLabel(_ l: AppLanguage) -> String { t(l, "Previous", "Sebelumnya") }
-    static func quickJumpHint(_ l: AppLanguage) -> String { t(l, "Surah or 2:255", "Surah atau 2:255") }
+    static func quickJumpHint(_ l: AppLanguage) -> String {
+        t(l, "Search, Surah, Juz, or 2:255", "Cari kata, Surah, Juz, atau 2:255")
+    }
     static func openSurahLabel(_ l: AppLanguage) -> String { t(l, "Open", "Buka") }
     static func bookmarkedSectionLabel(_ l: AppLanguage) -> String { t(l, "Bookmarked", "Ditandai") }
     static func quotedVersesLabel(_ l: AppLanguage) -> String { t(l, "Quoted Verses", "Ayat Dikutip") }

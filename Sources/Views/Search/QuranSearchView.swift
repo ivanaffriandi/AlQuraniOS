@@ -92,7 +92,6 @@ struct QuranSearchView: View {
                 .padding(.top, 8)
                 .padding(.bottom, 18)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .containerRelativeFrame(.horizontal)
             }
             .scrollDismissesKeyboard(.interactively)
             .quranStatusBarScrollBlur()

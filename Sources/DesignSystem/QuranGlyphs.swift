@@ -299,6 +299,59 @@ struct QuranRoundedBookmarkIcon: View {
     }
 }
 
+struct QuranFeatherQuillIcon: View {
+    var size: CGFloat = 17
+    var strokeWidth: CGFloat = 1.72
+
+    var body: some View {
+        Canvas { ctx, sz in
+            let s = min(sz.width, sz.height) / 24.0
+            let lw = strokeWidth * s
+            let cx = 15.55 * s
+            let cy = 8.45 * s
+            let r = 5.55 * s
+            let k = r * CGFloat(0.5.squareRoot())
+
+            var plume = Path()
+            plume.move(to: CGPoint(x: cx + k, y: cy + k))
+            let steps = 20
+            for i in 1...steps {
+                let a = (Double.pi / 4.0) - Double(i) * (Double.pi / Double(steps))
+                plume.addLine(to: CGPoint(x: cx + CGFloat(cos(a)) * r, y: cy + CGFloat(sin(a)) * r))
+            }
+            plume.addLine(to: CGPoint(x: 5.55 * s, y: 10.61 * s))
+            plume.addLine(to: CGPoint(x: 5.55 * s, y: 18.45 * s))
+            plume.addLine(to: CGPoint(x: 13.39 * s, y: 18.45 * s))
+            plume.closeSubpath()
+
+            ctx.stroke(
+                plume,
+                with: .foreground,
+                style: StrokeStyle(lineWidth: lw, lineCap: .round, lineJoin: .round)
+            )
+
+            var shaft = Path()
+            shaft.move(to: CGPoint(x: 15.55 * s, y: 8.45 * s))
+            shaft.addLine(to: CGPoint(x: 3.85 * s, y: 20.15 * s))
+            ctx.stroke(
+                shaft,
+                with: .foreground,
+                style: StrokeStyle(lineWidth: lw, lineCap: .round)
+            )
+
+            var barb = Path()
+            barb.move(to: CGPoint(x: 17.49 * s, y: 14.35 * s))
+            barb.addLine(to: CGPoint(x: 9.65 * s, y: 14.35 * s))
+            ctx.stroke(
+                barb,
+                with: .foreground,
+                style: StrokeStyle(lineWidth: max(1.50 * s, lw * 0.94), lineCap: .round)
+            )
+        }
+        .frame(width: size, height: size)
+    }
+}
+
 // MARK: - Bespoke Precision Hilal Horizon Icon (Clean Astronomical Crescent Over Horizon, Zero Sparkle!)
 
 struct QuranHilalHorizonIcon: View {
@@ -752,27 +805,43 @@ enum QuranRoundedTabIcon {
                 handle.stroke()
 
             case .bookmarkRibbon:
-                // Bound Journal notebook icon matching exact 1.75pt rounded tab family
-                let cover = UIBezierPath(roundedRect: CGRect(x: 4.8, y: 3.8, width: 14.4, height: 16.4), cornerRadius: 3.2)
-                cover.lineWidth = 1.75
-                cover.lineJoinStyle = .round
-                cover.stroke()
+                // Precision Feather Quill Pen (pena bulu) matching exact 1.72pt rounded tab family
+                let cx: CGFloat = 15.55
+                let cy: CGFloat = 8.45
+                let r: CGFloat = 5.55
+                let k: CGFloat = r * CGFloat(0.5.squareRoot())
 
-                let spine = UIBezierPath()
-                spine.move(to: CGPoint(x: 8.3, y: 4.1))
-                spine.addLine(to: CGPoint(x: 8.3, y: 19.9))
-                spine.lineWidth = 1.55
-                spine.lineCapStyle = .round
-                spine.stroke()
+                let plume = UIBezierPath()
+                plume.move(to: CGPoint(x: cx + k, y: cy + k))
+                plume.addArc(
+                    withCenter: CGPoint(x: cx, y: cy),
+                    radius: r,
+                    startAngle: CGFloat.pi / 4.0,
+                    endAngle: -3.0 * CGFloat.pi / 4.0,
+                    clockwise: false
+                )
+                plume.addLine(to: CGPoint(x: 5.55, y: 10.61))
+                plume.addLine(to: CGPoint(x: 5.55, y: 18.45))
+                plume.addLine(to: CGPoint(x: 13.39, y: 18.45))
+                plume.close()
+                plume.lineWidth = 1.72
+                plume.lineCapStyle = .round
+                plume.lineJoinStyle = .round
+                plume.stroke()
 
-                for (y, endX) in [(9.2, 16.0), (12.8, 16.0), (16.2, 14.2)] {
-                    let rule = UIBezierPath()
-                    rule.move(to: CGPoint(x: 11.2, y: y))
-                    rule.addLine(to: CGPoint(x: endX, y: y))
-                    rule.lineWidth = 1.60
-                    rule.lineCapStyle = .round
-                    rule.stroke()
-                }
+                let shaft = UIBezierPath()
+                shaft.move(to: CGPoint(x: 15.55, y: 8.45))
+                shaft.addLine(to: CGPoint(x: 3.85, y: 20.15))
+                shaft.lineWidth = 1.72
+                shaft.lineCapStyle = .round
+                shaft.stroke()
+
+                let barb = UIBezierPath()
+                barb.move(to: CGPoint(x: 17.49, y: 14.35))
+                barb.addLine(to: CGPoint(x: 9.65, y: 14.35))
+                barb.lineWidth = 1.62
+                barb.lineCapStyle = .round
+                barb.stroke()
 
             case .settingsSliders:
                 // Authentic iPhone iOS Settings 8-tooth precision cogwheel in exact 1.70pt rounded line family

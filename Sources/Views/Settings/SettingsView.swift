@@ -76,12 +76,6 @@ struct SettingsView: View {
 
                 ScrollView(showsIndicators: false) {
                     VStack(alignment: .leading, spacing: 18) {
-                        Text(L.settingsTitle(lang))
-                            .font(.system(size: 24, weight: .semibold))
-                            .tracking(-0.45)
-                            .foregroundStyle(t.primaryInk)
-                            .padding(.top, 2)
-
                         // Group 1: Visual, Reading & Audio
                         VStack(spacing: 0) {
                             settingsNavRow(
@@ -151,7 +145,7 @@ struct SettingsView: View {
                             settingsNavRow(
                                 icon: "info.circle",
                                 title: isEN ? "About & Sources" : "Tentang & Sumber",
-                                value: "v3.5.0"
+                                value: "v3.6.0"
                             ) {
                                 settingsPath.append(.about)
                             }
@@ -165,11 +159,30 @@ struct SettingsView: View {
                             .padding(.top, 4)
                     }
                     .padding(.horizontal, 18)
-                    .padding(.top, 8)
+                    .padding(.top, 60)
                     .padding(.bottom, 96)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .quranStatusBarScrollBlur()
+
+                // Floating Top-Corner Native iOS 26 / 27 Liquid Glass Title Bar
+                settingsGlassHeaderContainer {
+                    HStack(spacing: 10) {
+                        Text(L.settingsTitle(lang))
+                            .font(.system(size: 15.5, weight: .semibold))
+                            .tracking(-0.2)
+                            .foregroundStyle(t.primaryInk)
+                            .lineLimit(1)
+                            .padding(.horizontal, 16)
+                            .frame(height: 40)
+                            .quranGlassCapsule(interactive: false)
+
+                        Spacer()
+                    }
+                }
+                .padding(.horizontal, 18)
+                .padding(.top, 6)
+                .zIndex(20)
             }
             .quranRootTabBarVisibility()
             .toolbar(.hidden, for: .navigationBar)
@@ -241,6 +254,21 @@ struct SettingsView: View {
         }
     }
 
+    @ViewBuilder
+    private func settingsGlassHeaderContainer<Content: View>(@ViewBuilder content: () -> Content) -> some View {
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            GlassEffectContainer(spacing: 8) {
+                content()
+            }
+        } else {
+            content()
+        }
+        #else
+        content()
+        #endif
+    }
+
     private func settingsSubpageContainer<Content: View>(
         title: String,
         lang: AppLanguage,
@@ -255,7 +283,7 @@ struct SettingsView: View {
                     content()
                 }
                 .padding(.horizontal, 18)
-                .padding(.top, 64)
+                .padding(.top, 60)
                 .padding(.bottom, max(54, QuranDeviceMetrics.rawBottomInset + 32))
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -263,32 +291,35 @@ struct SettingsView: View {
             .ignoresSafeArea(.container, edges: .bottom)
             .quranStatusBarScrollBlur()
 
-            // Floating Liquid Glass Back Orb + Title Capsule
-            HStack(spacing: 10) {
-                Button {
-                    QuranHaptics.light()
-                    if !settingsPath.isEmpty {
-                        settingsPath.removeLast()
+            // Floating Native iOS 26 / 27 Liquid Glass Back Orb + Title Capsule
+            settingsGlassHeaderContainer {
+                HStack(spacing: 8) {
+                    Button {
+                        QuranHaptics.light()
+                        if !settingsPath.isEmpty {
+                            settingsPath.removeLast()
+                        }
+                    } label: {
+                        QuranRoundedIcon(glyph: .backArrow, size: 15, strokeWidth: 2.0)
+                            .foregroundStyle(t.primaryInk)
+                            .frame(width: 40, height: 40)
+                            .contentShape(Circle())
+                            .quranGlassOrb(interactive: true)
                     }
-                } label: {
-                    QuranRoundedIcon(glyph: .backArrow, size: 15, strokeWidth: 2.0)
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(lang == .english ? "Back" : "Kembali")
+
+                    Text(title)
+                        .font(.system(size: 15, weight: .semibold))
+                        .tracking(-0.15)
                         .foregroundStyle(t.primaryInk)
-                        .frame(width: 42, height: 42)
-                        .contentShape(Circle())
-                        .quranGlassOrb(interactive: true)
+                        .lineLimit(1)
+                        .padding(.horizontal, 15)
+                        .frame(height: 40)
+                        .quranGlassCapsule(interactive: false)
+
+                    Spacer()
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel(lang == .english ? "Back" : "Kembali")
-
-                Text(title)
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(t.primaryInk)
-                    .lineLimit(1)
-                    .padding(.horizontal, 15)
-                    .frame(height: 42)
-                    .quranGlassCapsule(interactive: false)
-
-                Spacer()
             }
             .padding(.horizontal, 18)
             .padding(.top, 6)
@@ -1236,7 +1267,7 @@ struct SettingsView: View {
                 sectionTitle(L.secAbout(lang))
 
                 VStack(alignment: .leading, spacing: 12) {
-                    infoRow(label: L.versionLabel(lang), value: "3.5.0")
+                    infoRow(label: L.versionLabel(lang), value: "3.6.0")
                     Divider().overlay(t.hairline)
                     infoRow(label: L.createdByLabel(lang), value: L.authorName)
                     Divider().overlay(t.hairline)
@@ -1350,7 +1381,7 @@ struct SettingsView: View {
             let device = UIDevice.current
             lines.append("")
             lines.append("--- Diagnostics ---")
-            lines.append("App: Al-Qur'an v3.5.0 (Build 26)")
+            lines.append("App: Al-Qur'an v3.6.0 (Build 27)")
             lines.append("System: \(device.systemName) \(device.systemVersion) (\(device.model))")
             lines.append("Theme: \(store.effectiveTheme.rawValue) (\(store.appearanceMode.rawValue))")
             lines.append("Reading Mode: \(store.readerDisplayMode.rawValue) · Font: \(store.arabicFontChoice.rawValue)")
@@ -1464,7 +1495,7 @@ struct SettingsView: View {
                     isReportFieldFocused = false
                     quranDismissKeyboard()
                     let reportBody = formattedIssueReportBody(isEN: isEN)
-                    let subject = "[Al-Qur'an v3.5.0] \(reportCategory.title(isEN: true))"
+                    let subject = "[Al-Qur'an v3.6.0] \(reportCategory.title(isEN: true))"
                     recordLocalReportEntry()
                     UIPasteboard.general.string = reportBody
 

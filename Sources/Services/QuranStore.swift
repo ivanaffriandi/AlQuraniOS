@@ -24,7 +24,10 @@ final class QuranStore: ObservableObject {
         didSet { UserDefaults.standard.set(hasCompletedOnboarding, forKey: Keys.onboarding) }
     }
     @Published var prayerCityPresetID: String {
-        didSet { UserDefaults.standard.set(prayerCityPresetID, forKey: Keys.prayerCity) }
+        didSet {
+            UserDefaults.standard.set(prayerCityPresetID, forKey: Keys.prayerCity)
+            scheduleWidgetSync()
+        }
     }
     @Published var recentSearchQueries: [String] {
         didSet { persistCodable(recentSearchQueries, key: Keys.recentSearches) }
@@ -129,12 +132,18 @@ final class QuranStore: ObservableObject {
         didSet { UserDefaults.standard.set(audioWordSyncEnabled, forKey: Keys.audioWordSync) }
     }
     @Published var dailyPageGoal: Int {
-        didSet { UserDefaults.standard.set(dailyPageGoal, forKey: Keys.dailyGoal) }
+        didSet {
+            UserDefaults.standard.set(dailyPageGoal, forKey: Keys.dailyGoal)
+            scheduleWidgetSync()
+        }
     }
 
     // Saved Progress, Bookmarks, Highlights & Notes
     @Published var lastRead: QuranReadingPosition? {
-        didSet { persistCodable(lastRead, key: Keys.lastRead) }
+        didSet {
+            persistCodable(lastRead, key: Keys.lastRead)
+            scheduleWidgetSync()
+        }
     }
     @Published var recentPositions: [QuranReadingPosition] {
         didSet { persistCodable(recentPositions, key: Keys.recentPositions) }
@@ -146,16 +155,23 @@ final class QuranStore: ObservableObject {
         didSet { persistCodable(textHighlights, key: Keys.textHighlights) }
     }
     @Published var readPagesAllTime: Set<Int> {
-        didSet { persistCodable(Array(readPagesAllTime).sorted(), key: Keys.readPagesAll) }
+        didSet {
+            persistCodable(Array(readPagesAllTime).sorted(), key: Keys.readPagesAll)
+            scheduleWidgetSync()
+        }
     }
     @Published var readPagesToday: Set<Int> {
         didSet {
             persistCodable(Array(readPagesToday).sorted(), key: Keys.readPagesToday)
             UserDefaults.standard.set(Self.todayKey(), forKey: Keys.readPagesTodayDate)
+            scheduleWidgetSync()
         }
     }
     @Published var streakDays: Int {
-        didSet { UserDefaults.standard.set(streakDays, forKey: Keys.streakDays) }
+        didSet {
+            UserDefaults.standard.set(streakDays, forKey: Keys.streakDays)
+            scheduleWidgetSync()
+        }
     }
 
     // Muslim Daily, Hijri/Hilal, Fasting, Khatam, Smart Widget Stack & Ramadan State
@@ -172,7 +188,10 @@ final class QuranStore: ObservableObject {
         }
     }
     @Published var fastedDateKeys: Set<String> {
-        didSet { persistCodable(Array(fastedDateKeys).sorted(), key: Keys.fastedDateKeys) }
+        didSet {
+            persistCodable(Array(fastedDateKeys).sorted(), key: Keys.fastedDateKeys)
+            scheduleWidgetSync()
+        }
     }
     @Published var qadhaTargetDays: Int {
         didSet { UserDefaults.standard.set(qadhaTargetDays, forKey: Keys.qadhaTargetDays) }
@@ -193,7 +212,10 @@ final class QuranStore: ObservableObject {
         didSet { persistCodable(agendaTasksByDate, key: Keys.agendaTasksByDate) }
     }
     @Published var dailyWorshipByDate: [String: DailyWorshipEntry] {
-        didSet { persistCodable(dailyWorshipByDate, key: Keys.dailyWorshipByDate) }
+        didSet {
+            persistCodable(dailyWorshipByDate, key: Keys.dailyWorshipByDate)
+            scheduleWidgetSync()
+        }
     }
     @Published var lastWelcomedRamadanYear: Int {
         didSet { UserDefaults.standard.set(lastWelcomedRamadanYear, forKey: Keys.lastWelcomedRamadanYear) }
@@ -226,13 +248,26 @@ final class QuranStore: ObservableObject {
         }
     }
     @Published var tasbihCount: Int {
-        didSet { UserDefaults.standard.set(tasbihCount, forKey: Keys.tasbihCount) }
+        didSet {
+            UserDefaults.standard.set(tasbihCount, forKey: Keys.tasbihCount)
+            scheduleWidgetSync()
+        }
     }
     @Published var tasbihCycle: Int {
-        didSet { UserDefaults.standard.set(tasbihCycle, forKey: Keys.tasbihCycle) }
+        didSet {
+            UserDefaults.standard.set(tasbihCycle, forKey: Keys.tasbihCycle)
+            scheduleWidgetSync()
+        }
+    }
+    @Published var tasbihPhraseIndex: Int {
+        didSet {
+            UserDefaults.standard.set(tasbihPhraseIndex, forKey: Keys.tasbihPhraseIndex)
+            scheduleWidgetSync()
+        }
     }
 
     // Transient UI Overlays
+    @Published var pendingInReaderJump: InReaderJumpRequest? = nil
     @Published var toastMessage: String? = nil
     @Published var showAudioPlayerSheet: Bool = false
     @Published var showThemeSheet: Bool = false
@@ -282,6 +317,7 @@ final class QuranStore: ObservableObject {
 
     private var toastTask: Task<Void, Never>? = nil
     private var savedFeedbackTask: Task<Void, Never>? = nil
+    private var widgetSyncTask: Task<Void, Never>? = nil
     private static let hijriFormatterCacheLock = NSLock()
     private static var hijriFormatters: [AppLanguage: DateFormatter] = [:]
 
@@ -332,6 +368,7 @@ final class QuranStore: ObservableObject {
         static let adhkarCountsDate = "alquran.adhkarCountsDate"
         static let tasbihCount = "alquran.tasbihCount"
         static let tasbihCycle = "alquran.tasbihCycle"
+        static let tasbihPhraseIndex = "alquran.tasbihPhraseIndex"
         static let hijriMethod = "alquran.hijriMethod"
         static let hijriDayOffset = "alquran.hijriDayOffset"
         static let fastedDateKeys = "alquran.fastedDateKeys"
@@ -469,6 +506,7 @@ final class QuranStore: ObservableObject {
         self.tasbihCount = ud.integer(forKey: Keys.tasbihCount)
         let savedCycle = ud.integer(forKey: Keys.tasbihCycle)
         self.tasbihCycle = [33, 99, 100].contains(savedCycle) ? savedCycle : 33
+        self.tasbihPhraseIndex = max(0, min(4, ud.integer(forKey: Keys.tasbihPhraseIndex)))
 
         self.hijriMethod = HijriCalendarMethod(rawValue: ud.string(forKey: Keys.hijriMethod) ?? "") ?? .kemenagMabims
         self.hijriDayOffset = max(-2, min(2, ud.integer(forKey: Keys.hijriDayOffset)))
@@ -890,6 +928,15 @@ final class QuranStore: ObservableObject {
         return nil
     }
 
+    func scheduleWidgetSync() {
+        widgetSyncTask?.cancel()
+        widgetSyncTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 220_000_000)
+            guard !Task.isCancelled else { return }
+            self?.syncWidgetSharedDefaults()
+        }
+    }
+
     func syncWidgetSharedDefaults(surahName: String? = nil, surahArabic: String? = nil) {
         let stores: [UserDefaults] = {
             if let group = UserDefaults(suiteName: "group.com.ivanaffriandi.alquran") {
@@ -914,6 +961,7 @@ final class QuranStore: ObservableObject {
             ud.set(streakDays, forKey: "widget.streakDays")
             ud.set(tasbihCount, forKey: "widget.tasbihCount")
             ud.set(tasbihCycle, forKey: "widget.tasbihCycle")
+            ud.set(min(3, max(0, tasbihPhraseIndex)), forKey: "widget.tasbihPhraseIdx")
             ud.set(completedList, forKey: "widget.completedPrayers")
             ud.set(today, forKey: "widget.completedPrayersDate")
             ud.set(fastedToday, forKey: "widget.fastedToday")
@@ -939,6 +987,10 @@ final class QuranStore: ObservableObject {
         if ud.object(forKey: "widget.tasbihDirty") as? Bool == true {
             tasbihCount = max(0, ud.integer(forKey: "widget.tasbihCount"))
             ud.set(false, forKey: "widget.tasbihDirty")
+        }
+        if ud.object(forKey: "widget.tasbihPhraseDirty") as? Bool == true {
+            tasbihPhraseIndex = max(0, min(4, ud.integer(forKey: "widget.tasbihPhraseIdx")))
+            ud.set(false, forKey: "widget.tasbihPhraseDirty")
         }
 
         if ud.object(forKey: "widget.prayersDirty") as? Bool == true,
@@ -1025,6 +1077,14 @@ final class QuranStore: ObservableObject {
     // MARK: - Navigation Helpers
 
     func openSurah(_ surahNumber: Int, ayah: Int? = nil, page: Int? = nil, mode: ReaderDisplayMode? = nil) {
+        if selectedTab == .read, case .reader = navigationPath.last {
+            pendingInReaderJump = InReaderJumpRequest(
+                surahNumber: surahNumber,
+                ayahNumber: max(1, ayah ?? 1),
+                preferredMode: mode
+            )
+            return
+        }
         selectedTab = .read
         let route = HomeRoute.reader(
             ReaderRoute(
