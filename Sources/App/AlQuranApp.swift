@@ -61,10 +61,15 @@ private struct AlQuranRootView: View {
     }
 
     var body: some View {
+        let withObservers = applyRootObservers(to: rootCanvasStack)
+        return applyRootDrawers(to: withObservers)
+    }
+
+    private var rootCanvasStack: some View {
         let t = store.effectiveTheme.tokens
         let lang = store.language
 
-        ZStack {
+        return ZStack {
             if !repository.isLoaded {
                 launchSplash
                     .transition(.opacity.combined(with: .scale(scale: 1.02)))
@@ -103,162 +108,182 @@ private struct AlQuranRootView: View {
             }
         }
         .quranThemeRoot(store.effectiveTheme, appearance: store.appearanceMode)
-        .onAppear {
-            AppearanceMode.applyWindowInterfaceStyle(store.appearanceMode)
-        }
-        .onChange(of: store.hijriDayOffset) { _, _ in
-            store.checkRamadanArrivalOnOpen()
-        }
-        .onChange(of: store.hijriMethod) { _, _ in
-            store.checkRamadanArrivalOnOpen()
-        }
-        .onChange(of: store.selectedTab) { _, _ in
-            quranDismissKeyboard()
-            QuranHaptics.selection()
-            if !store.isInsideFullSubscreen {
-                QuranTabBarAnimator.forceRevealActiveTabBar(animated: true)
-            }
-        }
-        .onChange(of: store.isInsideFullSubscreen) { _, insideSubscreen in
-            if !insideSubscreen {
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
-                    if !store.isInsideFullSubscreen {
-                        QuranTabBarAnimator.forceRevealActiveTabBar(animated: true)
-                    }
-                }
-            }
-        }
-        .onChange(of: store.prayerNotificationsEnabled) { _, _ in
-            store.syncPrayerNotifications()
-        }
-        .onChange(of: store.notifyPrayerTimes) { _, _ in
-            store.syncPrayerNotifications()
-        }
-        .onChange(of: store.notifyDailyReadingAndAdhkar) { _, _ in
-            store.syncPrayerNotifications()
-        }
-        .onChange(of: store.notifyFastingAndJumuah) { _, _ in
-            store.syncPrayerNotifications()
-        }
-        .onChange(of: store.prayerCityPresetID) { _, _ in
-            store.syncPrayerNotifications()
-        }
-        .onChange(of: store.prayerAlertSound) { _, _ in
-            store.syncPrayerNotifications()
-        }
-        .onChange(of: store.language) { _, next in
-            audio.updatePreferences(reciter: store.selectedReciter, autoAdvance: store.autoAdvanceSurah, language: next)
-            store.syncPrayerNotifications()
-            store.syncWidgetSharedDefaults()
-        }
-        .onChange(of: scenePhase) { _, phase in
-            if phase == .active {
-                store.ingestInteractiveWidgetUpdates()
-                store.checkSpecialOccasionOnOpen()
-            } else {
-                let sObj = repository.surah(store.lastRead?.surahNumber ?? 1)
-                store.syncWidgetSharedDefaults(surahName: sObj?.name, surahArabic: sObj?.arabicName)
-            }
-        }
-        .onOpenURL { url in
-            handleDeepLink(url)
-        }
-        .onChange(of: store.selectedReciter) { _, next in
-            audio.updatePreferences(reciter: next, autoAdvance: store.autoAdvanceSurah, language: store.language)
-        }
-        .onChange(of: store.autoAdvanceSurah) { _, next in
-            audio.updatePreferences(reciter: store.selectedReciter, autoAdvance: next, language: store.language)
-        }
         .overlay(alignment: .bottom) {
-            if repository.isLoaded && store.hasCompletedOnboarding {
-                VStack(spacing: 10) {
-                    if let savedMsg = store.savedFeedbackText {
-                        QuranSavedConfirmationBadge(message: savedMsg)
-                            .allowsHitTesting(false)
-                            .transition(
-                                .asymmetric(
-                                    insertion: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.78, anchor: .bottom)).combined(with: .move(edge: .bottom)),
-                                    removal: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.88, anchor: .bottom))
-                                )
-                            )
-                    } else if let toast = store.toastMessage {
-                        Text(toast)
-                            .font(.system(size: 13, weight: .medium))
-                            .foregroundStyle(t.primaryInk)
-                            .padding(.horizontal, 18)
-                            .padding(.vertical, 10)
-                            .quranGlassCapsule()
-                            .allowsHitTesting(false)
-                            .transition(QuranTransition.glassFloatBottom)
-                    }
+            bottomFeedbackAndLegacyAudioOverlay(tokens: t)
+        }
+    }
 
-                    if shouldShowLegacyMiniPlayer {
-                        MiniAudioPlayerBar()
-                            .padding(.horizontal, 16)
-                            .transition(QuranTransition.glassFloatBottom)
+    @ViewBuilder
+    private func bottomFeedbackAndLegacyAudioOverlay(tokens t: QuranThemeTokens) -> some View {
+        if repository.isLoaded && store.hasCompletedOnboarding {
+            VStack(spacing: 10) {
+                if let savedMsg = store.savedFeedbackText {
+                    QuranSavedConfirmationBadge(message: savedMsg)
+                        .allowsHitTesting(false)
+                        .transition(
+                            .asymmetric(
+                                insertion: AnyTransition(.blurReplace)
+                                    .combined(with: .scale(scale: 0.78, anchor: .bottom))
+                                    .combined(with: .move(edge: .bottom)),
+                                removal: AnyTransition(.blurReplace)
+                                    .combined(with: .scale(scale: 0.88, anchor: .bottom))
+                            )
+                        )
+                } else if let toast = store.toastMessage {
+                    Text(toast)
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(t.primaryInk)
+                        .padding(.horizontal, 18)
+                        .padding(.vertical, 10)
+                        .quranGlassCapsule()
+                        .allowsHitTesting(false)
+                        .transition(QuranTransition.glassFloatBottom)
+                }
+
+                if shouldShowLegacyMiniPlayer {
+                    MiniAudioPlayerBar()
+                        .padding(.horizontal, 16)
+                        .transition(QuranTransition.glassFloatBottom)
+                }
+            }
+            .padding(.bottom, store.isInsideFullSubscreen ? 72 : (showRootAudioAccessory ? 118 : 66))
+            .animation(QuranLiquidSpring.dropletPop, value: store.savedFeedbackText)
+            .animation(QuranLiquidSpring.dropletPop, value: store.toastMessage)
+            .animation(QuranLiquidSpring.viscous, value: showRootAudioAccessory)
+            .animation(QuranLiquidSpring.viscous, value: store.isInsideFullSubscreen)
+        }
+    }
+
+    private func applyRootObservers<Content: View>(to content: Content) -> some View {
+        let step1 = content
+            .onAppear {
+                AppearanceMode.applyWindowInterfaceStyle(store.appearanceMode)
+            }
+            .onChange(of: store.hijriDayOffset) { _, _ in
+                store.checkRamadanArrivalOnOpen()
+            }
+            .onChange(of: store.hijriMethod) { _, _ in
+                store.checkRamadanArrivalOnOpen()
+            }
+            .onChange(of: store.selectedTab) { _, _ in
+                quranDismissKeyboard()
+                QuranHaptics.selection()
+                if !store.isInsideFullSubscreen {
+                    QuranTabBarAnimator.forceRevealActiveTabBar(animated: true)
+                }
+            }
+            .onChange(of: store.isInsideFullSubscreen) { _, insideSubscreen in
+                if !insideSubscreen {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
+                        if !store.isInsideFullSubscreen {
+                            QuranTabBarAnimator.forceRevealActiveTabBar(animated: true)
+                        }
                     }
                 }
-                .padding(.bottom, store.isInsideFullSubscreen ? 72 : (showRootAudioAccessory ? 118 : 66))
-                .animation(QuranLiquidSpring.dropletPop, value: store.savedFeedbackText)
-                .animation(QuranLiquidSpring.dropletPop, value: store.toastMessage)
-                .animation(QuranLiquidSpring.viscous, value: showRootAudioAccessory)
-                .animation(QuranLiquidSpring.viscous, value: store.isInsideFullSubscreen)
             }
-        }
-        .quranDrawer(isPresented: $store.showThemeSheet) {
-            ThemeAtelierSheet()
-                .environmentObject(store)
-        }
-        .quranDrawer(isPresented: $store.showQuickJumpSheet) {
-            QuickJumpSheet()
-                .environmentObject(repository)
-                .environmentObject(store)
-        }
-        .quranDrawer(isPresented: $store.showAudioPlayerSheet) {
-            AudioPlayerSheet()
-                .environmentObject(repository)
-                .environmentObject(store)
-                .environmentObject(audio)
-        }
-        .quranDrawer(isPresented: $store.showTajwidGuideSheet) {
-            TajwidGuideSheet()
-                .environmentObject(store)
-        }
-        .quranDrawer(isPresented: $store.showSourcesSheet) {
-            QuranSourcesDisclaimerSheet()
-                .environmentObject(store)
-        }
-        .quranDrawer(isPresented: $store.showQiblaSheet) {
-            QiblaCompassSheet()
-                .environmentObject(store)
-                .environmentObject(qibla)
-        }
-        .quranDrawer(isPresented: $store.showKhatamSheet) {
-            KhatamPlannerSheet()
-                .environmentObject(repository)
-                .environmentObject(store)
-        }
-        .quranDrawer(isPresented: $store.showFastingSheet) {
-            FastingAndRamadanSheet()
-                .environmentObject(repository)
-                .environmentObject(store)
-        }
-        .quranDrawer(isPresented: $store.showHilalSettingsSheet) {
-            HilalSettingsSheet()
-                .environmentObject(store)
-        }
-        .quranDrawer(isPresented: $store.showStackCustomizerSheet) {
-            HomeStackCustomizerSheet()
-                .environmentObject(repository)
-                .environmentObject(store)
-        }
-        .quranDrawer(isPresented: $store.showWidgetGuideSheet) {
-            HomeScreenWidgetsGuideSheet()
-                .environmentObject(repository)
-                .environmentObject(store)
-        }
-        .animation(QuranLiquidSpring.viscous, value: repository.isLoaded)
-        .animation(QuranLiquidSpring.viscous, value: store.hasCompletedOnboarding)
+            .onChange(of: store.prayerNotificationsEnabled) { _, _ in
+                store.syncPrayerNotifications()
+            }
+            .onChange(of: store.notifyPrayerTimes) { _, _ in
+                store.syncPrayerNotifications()
+            }
+
+        return step1
+            .onChange(of: store.notifyDailyReadingAndAdhkar) { _, _ in
+                store.syncPrayerNotifications()
+            }
+            .onChange(of: store.notifyFastingAndJumuah) { _, _ in
+                store.syncPrayerNotifications()
+            }
+            .onChange(of: store.prayerCityPresetID) { _, _ in
+                store.syncPrayerNotifications()
+            }
+            .onChange(of: store.prayerAlertSound) { _, _ in
+                store.syncPrayerNotifications()
+            }
+            .onChange(of: store.language) { _, next in
+                audio.updatePreferences(reciter: store.selectedReciter, autoAdvance: store.autoAdvanceSurah, language: next)
+                store.syncPrayerNotifications()
+                store.syncWidgetSharedDefaults()
+            }
+            .onChange(of: scenePhase) { _, phase in
+                if phase == .active {
+                    store.ingestInteractiveWidgetUpdates()
+                    store.checkSpecialOccasionOnOpen()
+                } else {
+                    let sObj = repository.surah(store.lastRead?.surahNumber ?? 1)
+                    store.syncWidgetSharedDefaults(surahName: sObj?.name, surahArabic: sObj?.arabicName)
+                }
+            }
+            .onOpenURL { url in
+                handleDeepLink(url)
+            }
+            .onChange(of: store.selectedReciter) { _, next in
+                audio.updatePreferences(reciter: next, autoAdvance: store.autoAdvanceSurah, language: store.language)
+            }
+            .onChange(of: store.autoAdvanceSurah) { _, next in
+                audio.updatePreferences(reciter: store.selectedReciter, autoAdvance: next, language: store.language)
+            }
+    }
+
+    private func applyRootDrawers<Content: View>(to content: Content) -> some View {
+        let firstBatch = content
+            .quranDrawer(isPresented: $store.showThemeSheet) {
+                ThemeAtelierSheet()
+                    .environmentObject(store)
+            }
+            .quranDrawer(isPresented: $store.showQuickJumpSheet) {
+                QuickJumpSheet()
+                    .environmentObject(repository)
+                    .environmentObject(store)
+            }
+            .quranDrawer(isPresented: $store.showAudioPlayerSheet) {
+                AudioPlayerSheet()
+                    .environmentObject(repository)
+                    .environmentObject(store)
+                    .environmentObject(audio)
+            }
+            .quranDrawer(isPresented: $store.showTajwidGuideSheet) {
+                TajwidGuideSheet()
+                    .environmentObject(store)
+            }
+            .quranDrawer(isPresented: $store.showSourcesSheet) {
+                QuranSourcesDisclaimerSheet()
+                    .environmentObject(store)
+            }
+
+        return firstBatch
+            .quranDrawer(isPresented: $store.showQiblaSheet) {
+                QiblaCompassSheet()
+                    .environmentObject(store)
+                    .environmentObject(qibla)
+            }
+            .quranDrawer(isPresented: $store.showKhatamSheet) {
+                KhatamPlannerSheet()
+                    .environmentObject(repository)
+                    .environmentObject(store)
+            }
+            .quranDrawer(isPresented: $store.showFastingSheet) {
+                FastingAndRamadanSheet()
+                    .environmentObject(repository)
+                    .environmentObject(store)
+            }
+            .quranDrawer(isPresented: $store.showHilalSettingsSheet) {
+                HilalSettingsSheet()
+                    .environmentObject(store)
+            }
+            .quranDrawer(isPresented: $store.showStackCustomizerSheet) {
+                HomeStackCustomizerSheet()
+                    .environmentObject(repository)
+                    .environmentObject(store)
+            }
+            .quranDrawer(isPresented: $store.showWidgetGuideSheet) {
+                HomeScreenWidgetsGuideSheet()
+                    .environmentObject(repository)
+                    .environmentObject(store)
+            }
+            .animation(QuranLiquidSpring.viscous, value: repository.isLoaded)
+            .animation(QuranLiquidSpring.viscous, value: store.hasCompletedOnboarding)
     }
 
     private var shouldShowLegacyMiniPlayer: Bool {

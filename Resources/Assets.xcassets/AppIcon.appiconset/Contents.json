@@ -25,18 +25,6 @@
       "size": "29x29"
     },
     {
-      "filename": "AppIcon-38@2x.png",
-      "idiom": "iphone",
-      "scale": "2x",
-      "size": "38x38"
-    },
-    {
-      "filename": "AppIcon-38@3x.png",
-      "idiom": "iphone",
-      "scale": "3x",
-      "size": "38x38"
-    },
-    {
       "filename": "AppIcon-40@2x.png",
       "idiom": "iphone",
       "scale": "2x",
@@ -85,18 +73,6 @@
       "size": "29x29"
     },
     {
-      "filename": "AppIcon-38~ipad.png",
-      "idiom": "ipad",
-      "scale": "1x",
-      "size": "38x38"
-    },
-    {
-      "filename": "AppIcon-38@2x~ipad.png",
-      "idiom": "ipad",
-      "scale": "2x",
-      "size": "38x38"
-    },
-    {
       "filename": "AppIcon-40~ipad.png",
       "idiom": "ipad",
       "scale": "1x",
@@ -130,6 +106,30 @@
       "filename": "AppIcon-1024.png",
       "idiom": "ios-marketing",
       "scale": "1x",
+      "size": "1024x1024"
+    },
+    {
+      "appearances": [
+        {
+          "appearance": "luminosity",
+          "value": "dark"
+        }
+      ],
+      "filename": "AppIcon-Dark-1024.png",
+      "idiom": "universal",
+      "platform": "ios",
+      "size": "1024x1024"
+    },
+    {
+      "appearances": [
+        {
+          "appearance": "luminosity",
+          "value": "tinted"
+        }
+      ],
+      "filename": "AppIcon-Tinted-1024.png",
+      "idiom": "universal",
+      "platform": "ios",
       "size": "1024x1024"
     }
   ],
