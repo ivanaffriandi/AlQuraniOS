@@ -80,7 +80,7 @@ final class QuranAudioPlayer: ObservableObject {
     // Persistent Offline Audio Vault in Application Support (Never silently filled during online streaming; never randomly purged by OS!)
     private let offlineVaultRootURL: URL = {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
-            ?? FileManager.default.urls(for: .documentsDirectory, in: .userDomainMask).first!
+            ?? FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!
         let dir = base.appendingPathComponent("OfflineMurattal", isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         return dir
@@ -698,8 +698,8 @@ final class QuranAudioPlayer: ObservableObject {
                     at: recDir,
                     includingPropertiesForKeys: [.fileSizeKey],
                     options: [.skipsHiddenFiles]
-                ) {
-                    for case let fileURL as URL in enumerator {
+                ), let fileURLs = enumerator.allObjects as? [URL] {
+                    for fileURL in fileURLs {
                         let vals = try? fileURL.resourceValues(forKeys: [.fileSizeKey])
                         recBytes += Int64(vals?.fileSize ?? 0)
                     }

@@ -373,7 +373,7 @@ private struct AudioPillbarContextMenuItems: View {
                 }
             }
         } label: {
-            Label("\(L.reciterLabel(lang)) · \(audio.reciter.shortName)", systemImage: "person.wave.2")
+            Label("\(isEN ? "Reciter" : "Qari") · \(audio.reciter.shortName)", systemImage: "person.wave.2")
         }
 
         Menu {

@@ -167,12 +167,12 @@ struct PrayerTimesPageView: View {
     @ViewBuilder
     private func prayerSectionContent(
         now: Date,
-        snap: QuranPrayerSnapshot,
-        entered: PrayerTimeEntry?,
+        snap: PrayerSnapshot,
+        entered: PrayerEntry?,
         emerald: Color,
         worship: DailyWorshipEntry,
         isFastedToday: Bool,
-        dayCtx: IslamicDayContext?,
+        dayCtx: QuranStore.IslamicDayContext?,
         inRamadan: Bool,
         forbiddenFast: Bool,
         tokens t: QuranThemeTokens,
@@ -511,7 +511,7 @@ struct PrayerTimesPageView: View {
     @ViewBuilder
     private func fastingSectionContent(
         now: Date,
-        snap: QuranPrayerSnapshot,
+        snap: PrayerSnapshot,
         inRamadan: Bool,
         tokens t: QuranThemeTokens,
         lang: AppLanguage,
