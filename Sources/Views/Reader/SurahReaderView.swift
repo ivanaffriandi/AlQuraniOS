@@ -64,6 +64,8 @@ struct SurahReaderView: View {
     @State private var didInitializeRoute: Bool = false
     @State private var lastInlineTapDate: Date = .distantPast
     @State private var lastTouchGlobalPoint: CGPoint = CGPoint(x: 196, y: 360)
+    @State private var readerOpenedAt: Date = Date()
+    @State private var lastReadCommitTask: Task<Void, Never>? = nil
 
     init(route: ReaderRoute) {
         self.route = route
@@ -215,6 +217,7 @@ struct SurahReaderView: View {
         .onAppear {
             guard !didInitializeRoute else { return }
             didInitializeRoute = true
+            readerOpenedAt = Date()
             if route.preferredMode == nil {
                 displayMode = store.readerDisplayMode
             }
@@ -230,6 +233,35 @@ struct SurahReaderView: View {
                     visibleAyahNumber = 1
                 }
             }
+            scheduleSettledInitialReadCommit()
+        }
+        .onDisappear {
+            lastReadCommitTask?.cancel()
+            // If the reader stayed open meaningfully (>= 2.0s), persist the exact verse currently in view
+            if Date().timeIntervalSince(readerOpenedAt) >= 2.0 {
+                commitCurrentReadingSpotImmediately()
+            }
+        }
+        .onChange(of: visibleAyahNumber) { _, nextAyah in
+            guard Date().timeIntervalSince(readerOpenedAt) >= 0.95 else { return }
+            scheduleDebouncedReadCommit(ayahNumber: nextAyah)
+        }
+        .onChange(of: visiblePageNumber) { _, nextPage in
+            guard displayMode == .mushafPage,
+                  Date().timeIntervalSince(readerOpenedAt) >= 0.95,
+                  let s = surah,
+                  let pageFirst = s.ayahs.first(where: { $0.page == nextPage }) else { return }
+            visibleAyahNumber = pageFirst.number
+            scheduleDebouncedReadCommit(ayahNumber: pageFirst.number)
+        }
+        .onChange(of: audio.currentAyahNumber) { _, activeAyah in
+            guard audio.currentSurahNumber == currentSurahNumber,
+                  let activeAyah,
+                  let aObj = repository.ayah(surah: currentSurahNumber, ayah: activeAyah) else { return }
+            visibleAyahNumber = activeAyah
+            visiblePageNumber = aObj.page
+            visibleJuzNumber = aObj.juz
+            store.markRead(surahNumber: currentSurahNumber, ayahNumber: activeAyah, page: aObj.page, juz: aObj.juz)
         }
         .onChange(of: store.readerDisplayMode) { _, newMode in
             withAnimation(QuranLiquidSpring.viscous) {
@@ -291,6 +323,7 @@ struct SurahReaderView: View {
     private func switchToSurah(_ nextNum: Int) {
         surahSlideForward = (nextNum > currentSurahNumber)
         activeTajwidInfo = nil
+        readerOpenedAt = Date()
         withAnimation(QuranLiquidSpring.surahPush) {
             currentSurahNumber = nextNum
             visibleAyahNumber = 1
@@ -298,6 +331,36 @@ struct SurahReaderView: View {
                 visiblePageNumber = s.startPage
                 visibleJuzNumber = s.startJuz
             }
+        }
+        scheduleSettledInitialReadCommit()
+    }
+
+    private func scheduleSettledInitialReadCommit() {
+        lastReadCommitTask?.cancel()
+        lastReadCommitTask = Task {
+            try? await Task.sleep(nanoseconds: 1_900_000_000)
+            guard !Task.isCancelled else { return }
+            commitCurrentReadingSpotImmediately()
+        }
+    }
+
+    private func scheduleDebouncedReadCommit(ayahNumber: Int) {
+        let sNum = currentSurahNumber
+        lastReadCommitTask?.cancel()
+        lastReadCommitTask = Task {
+            try? await Task.sleep(nanoseconds: 450_000_000)
+            guard !Task.isCancelled, sNum == currentSurahNumber else { return }
+            if let aObj = repository.ayah(surah: sNum, ayah: ayahNumber) {
+                store.markRead(surahNumber: sNum, ayahNumber: aObj.number, page: aObj.page, juz: aObj.juz)
+            }
+        }
+    }
+
+    private func commitCurrentReadingSpotImmediately() {
+        let sNum = currentSurahNumber
+        let aNum = max(1, visibleAyahNumber)
+        if let aObj = repository.ayah(surah: sNum, ayah: aNum) {
+            store.markRead(surahNumber: sNum, ayahNumber: aObj.number, page: aObj.page, juz: aObj.juz)
         }
     }
 
@@ -610,7 +673,6 @@ private struct AyahListReaderView: View {
                                     .onAppear {
                                         if let first = group.ayahs.first {
                                             visibleAyahNumber = first.number
-                                            store.markRead(surahNumber: surah.number, ayahNumber: first.number, page: group.page, juz: group.juz)
                                         }
                                     }
                                 }
@@ -675,6 +737,11 @@ private struct AyahListReaderView: View {
                                         )
                                     }
                                     Button {
+                                        store.markRead(surahNumber: surah.number, ayahNumber: ayah.number, page: ayah.page, juz: ayah.juz, silent: false)
+                                    } label: {
+                                        Label(L.markLastRead(lang), systemImage: "bookmark.square")
+                                    }
+                                    Button {
                                         audio.play(surah: surah.number, ayah: ayah.number)
                                     } label: {
                                         Label(L.playVerse(lang), systemImage: "play.fill")
@@ -689,9 +756,6 @@ private struct AyahListReaderView: View {
                                 }
                                 .onAppear {
                                     visibleAyahNumber = ayah.number
-                                    if ayah.number == 1 || ayah.number % 5 == 0 {
-                                        store.markRead(surahNumber: surah.number, ayahNumber: ayah.number, page: ayah.page, juz: ayah.juz)
-                                    }
                                 }
 
                                 if idx < surah.ayahs.count - 1 {
@@ -715,17 +779,13 @@ private struct AyahListReaderView: View {
             .onAppear {
                 if let target = targetAyahNumber, target > 1, !didAutoScroll {
                     didAutoScroll = true
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.16) {
-                        withAnimation(QuranLiquidSpring.viscous) {
-                            if isContinuousFlow, let aObj = repository.ayah(surah: surah.number, ayah: target) {
-                                proxy.scrollTo("page-\(aObj.page)", anchor: .top)
-                            } else {
-                                proxy.scrollTo(target, anchor: .center)
-                            }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.14) {
+                        if isContinuousFlow, let aObj = repository.ayah(surah: surah.number, ayah: target) {
+                            proxy.scrollTo("page-\(aObj.page)", anchor: .top)
+                        } else {
+                            proxy.scrollTo(target, anchor: .center)
                         }
                     }
-                } else if let first = surah.ayahs.first {
-                    store.markRead(surahNumber: surah.number, ayahNumber: first.number, page: first.page, juz: first.juz)
                 }
             }
             .onChange(of: audio.currentAyahNumber) { _, activeAyah in
@@ -846,9 +906,6 @@ private struct MushafSurahScrollReaderView: View {
                                 .onAppear {
                                     visiblePageNumber = group.page
                                     visibleJuzNumber = group.juz
-                                    if let first = group.ayahs.first {
-                                        store.markRead(surahNumber: surah.number, ayahNumber: first.number, page: group.page, juz: group.juz)
-                                    }
                                 }
                             }
                             .id("mushaf-page-\(group.page)")
@@ -893,13 +950,9 @@ private struct MushafSurahScrollReaderView: View {
                     didAutoScroll = true
                     visiblePageNumber = aObj.page
                     visibleJuzNumber = aObj.juz
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.16) {
-                        withAnimation(QuranLiquidSpring.viscous) {
-                            proxy.scrollTo("mushaf-page-\(aObj.page)", anchor: .top)
-                        }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.14) {
+                        proxy.scrollTo("mushaf-page-\(aObj.page)", anchor: .top)
                     }
-                } else if let first = surah.ayahs.first {
-                    store.markRead(surahNumber: surah.number, ayahNumber: first.number, page: first.page, juz: first.juz)
                 }
             }
             .onChange(of: audio.currentAyahNumber) { _, activeAyah in

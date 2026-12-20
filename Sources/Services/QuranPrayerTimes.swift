@@ -70,6 +70,43 @@ struct PrayerCityPreset: Identifiable, Equatable, Sendable {
     let method: PrayerCalculationMethod
 
     static let autoID = "auto"
+    static let gpsID = "gps"
+
+    private static let gpsLatKey = "alquran.gpsLatitude"
+    private static let gpsLonKey = "alquran.gpsLongitude"
+    private static let gpsCityKey = "alquran.gpsCityName"
+    private static let gpsHasFixKey = "alquran.gpsHasFix"
+
+    static var hasSavedGPSLocation: Bool {
+        UserDefaults.standard.bool(forKey: gpsHasFixKey)
+    }
+
+    static func saveGPSLocation(latitude: Double, longitude: Double, cityName: String?) {
+        let ud = UserDefaults.standard
+        ud.set(latitude, forKey: gpsLatKey)
+        ud.set(longitude, forKey: gpsLonKey)
+        if let cityName, !cityName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            ud.set(cityName, forKey: gpsCityKey)
+        }
+        ud.set(true, forKey: gpsHasFixKey)
+    }
+
+    static func regionalMethod(for timeZone: TimeZone) -> PrayerCalculationMethod {
+        let id = timeZone.identifier
+        if id.hasPrefix("Asia/Jakarta") || id.hasPrefix("Asia/Pontianak") || id.hasPrefix("Asia/Makassar") || id.hasPrefix("Asia/Ujung_Pandang") || id.hasPrefix("Asia/Jayapura") {
+            return .kemenagRI
+        }
+        if id == "Asia/Singapore" || id == "Asia/Kuala_Lumpur" || id == "Asia/Brunei" {
+            return .muis
+        }
+        if id == "Asia/Riyadh" || id == "Asia/Dubai" || id == "Asia/Qatar" || id == "Asia/Kuwait" {
+            return .ummAlQura
+        }
+        if id.hasPrefix("America/") && !id.contains("Sao_Paulo") {
+            return .isna
+        }
+        return .mwl
+    }
 
     static let allPresets: [PrayerCityPreset] = [
         // Indonesia (WIB / WITA / WIT)
@@ -129,7 +166,22 @@ struct PrayerCityPreset: Identifiable, Equatable, Sendable {
     ]
 
     static func resolve(presetID: String, deviceTimeZone: TimeZone = .current) -> PrayerCityPreset {
-        if presetID != autoID, let explicit = allPresets.first(where: { $0.id == presetID }) {
+        if presetID == gpsID, UserDefaults.standard.bool(forKey: gpsHasFixKey) {
+            let ud = UserDefaults.standard
+            let lat = ud.double(forKey: gpsLatKey)
+            let lon = ud.double(forKey: gpsLonKey)
+            let savedCity = ud.string(forKey: gpsCityKey) ?? "GPS"
+            return PrayerCityPreset(
+                id: gpsID,
+                cityName: savedCity,
+                timeZoneID: deviceTimeZone.identifier,
+                latitude: lat,
+                longitude: lon,
+                method: regionalMethod(for: deviceTimeZone)
+            )
+        }
+
+        if presetID != autoID, presetID != gpsID, let explicit = allPresets.first(where: { $0.id == presetID }) {
             return explicit
         }
 
@@ -191,6 +243,63 @@ struct PrayerSnapshot: Equatable, Sendable {
     let remaining: TimeInterval
     let progress: Double
     let timeZoneBadge: String
+    let imsakTime: Date
+    let dhuhaTime: Date
+    let lastThirdNightTime: Date
+    let maghribTime: Date
+    let fajrTime: Date
+    let qiblaBearingDegrees: Double
+    let distanceToMakkahKm: Int
+
+    /// True during the first 10 minutes right after an obligatory prayer time enters.
+    var activeJustEnteredPrayer: PrayerEntry? {
+        let elapsedSincePrev = Date().timeIntervalSince(previousPrayer.time)
+        if previousPrayer.kind.isObligatory && elapsedSincePrev >= 0 && elapsedSincePrev <= 600 {
+            return previousPrayer
+        }
+        return nil
+    }
+
+    /// True within 15 minutes before the next prayer enters.
+    var isApproachingSoon: Bool {
+        remaining > 0 && remaining <= 900
+    }
+
+    /// Daytime fasting progress (0.0 at Fajr -> 1.0 at Maghrib), nil after Maghrib or before Fajr.
+    func fastingDayProgress(at now: Date = Date()) -> Double? {
+        guard now >= fajrTime && now <= maghribTime else { return nil }
+        let span = max(60, maghribTime.timeIntervalSince(fajrTime))
+        return min(1.0, max(0.0, now.timeIntervalSince(fajrTime) / span))
+    }
+
+    /// Contextual Sunnah window label when currently inside Last Third (Tahajjud), Imsak, Dhuha, or Friday Jumu'ah.
+    func activeSunnahWindow(at now: Date = Date(), language: AppLanguage) -> String? {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = preset.resolvedTimeZone
+        let weekday = cal.component(.weekday, from: now) // 6 == Friday
+
+        if now >= imsakTime && now < fajrTime {
+            return "Imsak"
+        }
+        if now >= lastThirdNightTime && now < imsakTime {
+            return language == .english ? "Tahajjud" : "Sepertiga Malam"
+        }
+        if let dhuhr = todayEntries.first(where: { $0.kind == .dhuhr })?.time {
+            if weekday == 6 && now >= dhuhaTime && now < dhuhr {
+                return language == .english ? "Jumu'ah" : "Jumat"
+            }
+            if now >= dhuhaTime && now < dhuhr.addingTimeInterval(-900) {
+                return "Dhuha"
+            }
+        }
+        return nil
+    }
+
+    var qiblaCardinalLabel: String {
+        let dirs = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"]
+        let idx = Int(((qiblaBearingDegrees + 22.5).truncatingRemainder(dividingBy: 360.0)) / 45.0) % 8
+        return dirs[max(0, idx)]
+    }
 
     var formattedCountdown: String {
         let total = max(0, Int(remaining.rounded(.down)))
@@ -239,8 +348,30 @@ enum QuranPrayerCalculator {
         let tomorrowDate = cal.date(byAdding: .day, value: 1, to: now) ?? now.addingTimeInterval(86400)
 
         let obligatoryToday = todayEntries.filter(\.kind.isObligatory)
-        let yesterdayIsha = daySchedule(for: yesterdayDate, preset: preset, calendar: cal).first { $0.kind == .isha }
-        let tomorrowFajr = daySchedule(for: tomorrowDate, preset: preset, calendar: cal).first { $0.kind == .fajr }
+        let yesterdaySchedule = daySchedule(for: yesterdayDate, preset: preset, calendar: cal)
+        let tomorrowSchedule = daySchedule(for: tomorrowDate, preset: preset, calendar: cal)
+        let yesterdayIsha = yesterdaySchedule.first { $0.kind == .isha }
+        let yesterdayMaghrib = yesterdaySchedule.first { $0.kind == .maghrib }?.time ?? now.addingTimeInterval(-43200)
+        let tomorrowFajr = tomorrowSchedule.first { $0.kind == .fajr }
+
+        let todayFajr = todayEntries.first(where: { $0.kind == .fajr })?.time ?? now
+        let todaySunrise = todayEntries.first(where: { $0.kind == .sunrise })?.time ?? now
+        let todayMaghrib = todayEntries.first(where: { $0.kind == .maghrib })?.time ?? now
+        let nextDayFajr = tomorrowFajr?.time ?? todayFajr.addingTimeInterval(86400)
+
+        let imsak = todayFajr.addingTimeInterval(-600) // 10 min before Fajr
+        let dhuha = todaySunrise.addingTimeInterval(900) // 15 min after Sunrise
+
+        // Last third of the night: use current pre-dawn night if before today's Fajr, otherwise tonight's Maghrib -> tomorrow's Fajr
+        let lastThird: Date = {
+            if now < todayFajr {
+                let nightSpan = max(3600, todayFajr.timeIntervalSince(yesterdayMaghrib))
+                return yesterdayMaghrib.addingTimeInterval(nightSpan * (2.0 / 3.0))
+            } else {
+                let nightSpan = max(3600, nextDayFajr.timeIntervalSince(todayMaghrib))
+                return todayMaghrib.addingTimeInterval(nightSpan * (2.0 / 3.0))
+            }
+        }()
 
         let nextEntry: PrayerEntry
         let prevEntry: PrayerEntry
@@ -263,6 +394,8 @@ enum QuranPrayerCalculator {
         let progress = min(1.0, max(0.0, elapsed / totalSpan))
 
         let badge = shortTimeZoneBadge(for: tz, at: now)
+        let qibla = qiblaBearing(latitude: preset.latitude, longitude: preset.longitude)
+        let distKm = distanceToKaabaKm(latitude: preset.latitude, longitude: preset.longitude)
 
         return PrayerSnapshot(
             preset: preset,
@@ -271,7 +404,14 @@ enum QuranPrayerCalculator {
             previousPrayer: prevEntry,
             remaining: remaining,
             progress: progress,
-            timeZoneBadge: badge
+            timeZoneBadge: badge,
+            imsakTime: imsak,
+            dhuhaTime: dhuha,
+            lastThirdNightTime: lastThird,
+            maghribTime: todayMaghrib,
+            fajrTime: todayFajr,
+            qiblaBearingDegrees: qibla,
+            distanceToMakkahKm: distKm
         )
     }
 
@@ -403,6 +543,34 @@ enum QuranPrayerCalculator {
 
     private static func degreesToRadians(_ d: Double) -> Double { d * .pi / 180.0 }
     private static func radiansToDegrees(_ r: Double) -> Double { r * 180.0 / .pi }
+
+    // Exact Great-Circle Spherical Bearing & Haversine Distance to Al-Ka'bah Al-Musharrafah (21.4225° N, 39.8262° E)
+    static let kaabaLatitude: Double = 21.422487
+    static let kaabaLongitude: Double = 39.826206
+
+    static func qiblaBearing(latitude: Double, longitude: Double) -> Double {
+        let lat1 = degreesToRadians(latitude)
+        let lon1 = degreesToRadians(longitude)
+        let lat2 = degreesToRadians(kaabaLatitude)
+        let lon2 = degreesToRadians(kaabaLongitude)
+        let dLon = lon2 - lon1
+
+        let y = sin(dLon) * cos(lat2)
+        let x = cos(lat1) * sin(lat2) - sin(lat1) * cos(lat2) * cos(dLon)
+        let brng = radiansToDegrees(atan2(y, x))
+        return fixAngle(brng)
+    }
+
+    static func distanceToKaabaKm(latitude: Double, longitude: Double) -> Int {
+        let r = 6371.0
+        let dLat = degreesToRadians(kaabaLatitude - latitude)
+        let dLon = degreesToRadians(kaabaLongitude - longitude)
+        let a = sin(dLat / 2) * sin(dLat / 2)
+            + cos(degreesToRadians(latitude)) * cos(degreesToRadians(kaabaLatitude))
+            * sin(dLon / 2) * sin(dLon / 2)
+        let c = 2 * atan2(sqrt(a), sqrt(max(0, 1 - a)))
+        return max(1, Int((r * c).rounded()))
+    }
 
     private static func fixAngle(_ a: Double) -> Double {
         var r = a.truncatingRemainder(dividingBy: 360.0)

@@ -511,6 +511,22 @@ struct SettingsView: View {
                         showResetConfirm = true
                     }
                 }
+
+                Divider().overlay(t.hairline)
+
+                QuranToggleRow(
+                    title: L.dailyVerseTitle(lang),
+                    subtitle: lang == .english ? "Show reflective verse card on Read" : "Tampilkan kartu ayat harian di Beranda",
+                    isOn: $store.showDailyVerseOnHome
+                )
+
+                Divider().overlay(t.hairline)
+
+                QuranToggleRow(
+                    title: lang == .english ? "Ramadan Companion Card" : "Kartu Pendamping Ramadhan",
+                    subtitle: lang == .english ? "Auto-shows during Ramadan" : "Otomatis tampil saat bulan Ramadhan",
+                    isOn: $store.showRamadanOnHome
+                )
             }
             .padding(16)
             .quranEditorialSurface(cornerRadius: 18)
@@ -530,19 +546,14 @@ struct SettingsView: View {
                     QuranHaptics.selection()
                     store.showSourcesSheet = true
                 } label: {
-                    HStack(spacing: 10) {
-                        Image(systemName: "checkmark.shield")
-                            .font(.system(size: 14.5, weight: .semibold))
-                            .foregroundStyle(t.accent)
-                        VStack(alignment: .leading, spacing: 1.5) {
-                            Text(L.sourcesDisclaimerRow(lang))
-                                .font(.system(size: 14, weight: .medium))
-                                .foregroundStyle(t.primaryInk)
-                            Text(L.sourcesDisclaimerSub(lang))
-                                .font(.system(size: 11.5))
-                                .foregroundStyle(t.secondaryInk)
-                        }
+                    HStack(spacing: 8) {
+                        Text(L.sourcesDisclaimerRow(lang))
+                            .font(.system(size: 14, weight: .medium))
+                            .foregroundStyle(t.primaryInk)
                         Spacer()
+                        Text(L.sourcesDisclaimerValue(lang))
+                            .font(.system(size: 13.5, weight: .regular))
+                            .foregroundStyle(t.secondaryInk)
                         QuranRoundedIcon(glyph: .chevronRight, size: 12)
                             .foregroundStyle(t.secondaryInk.opacity(0.7))
                     }
@@ -551,7 +562,7 @@ struct SettingsView: View {
                 .buttonStyle(.plain)
 
                 Divider().overlay(t.hairline)
-                infoRow(label: L.versionLabel(lang), value: "2.3.0")
+                infoRow(label: L.versionLabel(lang), value: "2.4.0")
                 Divider().overlay(t.hairline)
                 infoRow(label: L.createdByLabel(lang), value: L.authorName)
                 Divider().overlay(t.hairline)

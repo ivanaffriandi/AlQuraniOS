@@ -10,8 +10,8 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "2.3.0"
-    CURRENT_PROJECT_VERSION: "14"
+    MARKETING_VERSION: "2.4.0"
+    CURRENT_PROJECT_VERSION: "15"
     DEVELOPMENT_TEAM: ""
     TARGETED_DEVICE_FAMILY: "1,2"
     IPHONEOS_DEPLOYMENT_TARGET: "18.0"
@@ -64,5 +64,6 @@ targets:
         LSApplicationQueriesSchemes:
           - instagram-stories
         NSPhotoLibraryUsageDescription: "Allow Al-Qur'an to access photos you choose to attach to your personal notes."
+        NSLocationWhenInUseUsageDescription: "Allow Al-Qur'an to find accurate Qibla direction and local prayer times."
         ITSAppUsesNonExemptEncryption: false
 

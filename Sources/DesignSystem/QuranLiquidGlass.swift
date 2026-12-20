@@ -15,7 +15,8 @@ enum QuranLiquidSpring {
     static let jellyPress = Animation.interpolatingSpring(mass: 0.44, stiffness: 380, damping: 18.0)
     static let cardSquish = Animation.interpolatingSpring(mass: 0.50, stiffness: 390, damping: 21.0)
     static let morph = Animation.snappy(duration: 0.27, extraBounce: 0.03)
-    static let islandMorph = Animation.snappy(duration: 0.32, extraBounce: 0.04)
+    static let islandMorph = Animation.spring(duration: 0.42, bounce: 0.08)
+    static let startReveal = Animation.spring(duration: 0.62, bounce: 0.0)
     static let dropletPop = Animation.spring(response: 0.32, dampingFraction: 0.72, blendDuration: 0.04)
     static let breathe = Animation.easeInOut(duration: 1.6).repeatForever(autoreverses: true)
 }
@@ -1669,15 +1670,90 @@ extension View {
         modifier(QuranStatusBarScrollBlurModifier())
     }
 
-    /// Re-enables native iOS interactive left-edge swipe-to-go-back when `.toolbar(.hidden, for: .navigationBar)` is used!
+    /// Re-enables native iOS interactive left-edge swipe-to-go-back and smoothly hides the floating Liquid Glass tab bar when pushed.
     func quranEnableNativeSwipeBack() -> some View {
-        background(QuranInteractivePopEnabler().frame(width: 0, height: 0))
+        background(QuranPushedSubscreenCoordinator().frame(width: 0, height: 0))
+    }
+
+    /// Smoothly reveals the floating Liquid Glass tab bar with native spring motion when returning to a root tab screen.
+    func quranRootTabBarVisibility() -> some View {
+        background(QuranRootTabBarVisibilityCoordinator().frame(width: 0, height: 0))
     }
 }
 
-// MARK: - Safe Native iOS Interactive Edge-Swipe Back Enabler
+// MARK: - Liquid Tab Bar Show/Hide & Native Interactive Edge-Swipe Back Coordinators
 
-private struct QuranInteractivePopEnabler: UIViewControllerRepresentable {
+private enum QuranTabBarAnimator {
+    @MainActor
+    static func setHidden(_ hidden: Bool, from vc: UIViewController, animated: Bool) {
+        guard let tbc = vc.tabBarController else { return }
+        if #available(iOS 18.0, *) {
+            guard tbc.isTabBarHidden != hidden else { return }
+            if animated {
+                UIView.animate(
+                    springDuration: hidden ? 0.32 : 0.46,
+                    bounce: hidden ? 0.0 : 0.07,
+                    initialSpringVelocity: 0.12,
+                    delay: 0,
+                    options: [.allowUserInteraction, .beginFromCurrentState]
+                ) {
+                    tbc.setTabBarHidden(hidden, animated: true)
+                }
+            } else {
+                tbc.setTabBarHidden(hidden, animated: false)
+            }
+        } else {
+            tbc.tabBar.isHidden = hidden
+        }
+    }
+}
+
+private struct QuranRootTabBarVisibilityCoordinator: UIViewControllerRepresentable {
+    func makeUIViewController(context: Context) -> RootTabAnchorController {
+        RootTabAnchorController()
+    }
+
+    func updateUIViewController(_ uiViewController: RootTabAnchorController, context: Context) {}
+
+    final class RootTabAnchorController: UIViewController {
+        private var revealWorkItem: DispatchWorkItem?
+
+        override func viewWillAppear(_ animated: Bool) {
+            super.viewWillAppear(animated)
+            revealWorkItem?.cancel()
+
+            if let tc = transitionCoordinator, tc.isInteractive {
+                tc.notifyWhenInteractionChanges { [weak self] ctx in
+                    guard let self else { return }
+                    if !ctx.isCancelled {
+                        QuranTabBarAnimator.setHidden(false, from: self, animated: true)
+                    }
+                }
+            } else {
+                let item = DispatchWorkItem { [weak self] in
+                    guard let self else { return }
+                    guard (self.navigationController?.viewControllers.count ?? 1) <= 1 else { return }
+                    QuranTabBarAnimator.setHidden(false, from: self, animated: animated)
+                }
+                revealWorkItem = item
+                if animated {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.035, execute: item)
+                } else {
+                    item.perform()
+                }
+            }
+        }
+
+        override func viewDidAppear(_ animated: Bool) {
+            super.viewDidAppear(animated)
+            if (navigationController?.viewControllers.count ?? 1) <= 1 {
+                QuranTabBarAnimator.setHidden(false, from: self, animated: animated)
+            }
+        }
+    }
+}
+
+private struct QuranPushedSubscreenCoordinator: UIViewControllerRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator() }
 
     func makeUIViewController(context: Context) -> AnchorViewController {
@@ -1698,9 +1774,20 @@ private struct QuranInteractivePopEnabler: UIViewControllerRepresentable {
             attachIfNeeded()
         }
 
+        override func viewWillAppear(_ animated: Bool) {
+            super.viewWillAppear(animated)
+            attachIfNeeded()
+            if (navigationController?.viewControllers.count ?? 0) > 1 {
+                QuranTabBarAnimator.setHidden(true, from: self, animated: animated)
+            }
+        }
+
         override func viewDidAppear(_ animated: Bool) {
             super.viewDidAppear(animated)
             attachIfNeeded()
+            if (navigationController?.viewControllers.count ?? 0) > 1 {
+                QuranTabBarAnimator.setHidden(true, from: self, animated: animated)
+            }
         }
 
         func attachIfNeeded() {

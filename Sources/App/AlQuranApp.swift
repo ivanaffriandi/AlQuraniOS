@@ -6,6 +6,7 @@ struct AlQuranApp: App {
     @StateObject private var store = QuranStore()
     @StateObject private var audio = QuranAudioPlayer()
     @StateObject private var tafsir = QuranTafsirService()
+    @StateObject private var qibla = QuranQiblaService()
 
     var body: some Scene {
         WindowGroup {
@@ -14,6 +15,7 @@ struct AlQuranApp: App {
                 .environmentObject(store)
                 .environmentObject(audio)
                 .environmentObject(tafsir)
+                .environmentObject(qibla)
                 .task {
                     QuranPrayerNotifier.shared.configure()
                     QuranPrayerNotifier.shared.onNotificationTapped = {
@@ -35,6 +37,7 @@ private struct AlQuranRootView: View {
     @EnvironmentObject private var repository: QuranRepository
     @EnvironmentObject private var store: QuranStore
     @EnvironmentObject private var audio: QuranAudioPlayer
+    @EnvironmentObject private var qibla: QuranQiblaService
 
     private var isInsideReader: Bool {
         store.selectedTab == .read && !store.navigationPath.isEmpty
@@ -145,6 +148,7 @@ private struct AlQuranRootView: View {
         .quranDrawer(isPresented: $store.showPrayerSheet) {
             PrayerTimesSheet()
                 .environmentObject(store)
+                .environmentObject(qibla)
         }
         .quranDrawer(isPresented: $store.showTajwidGuideSheet) {
             TajwidGuideSheet()
@@ -152,6 +156,26 @@ private struct AlQuranRootView: View {
         }
         .quranDrawer(isPresented: $store.showSourcesSheet) {
             QuranSourcesDisclaimerSheet()
+                .environmentObject(store)
+        }
+        .quranDrawer(isPresented: $store.showQiblaSheet) {
+            QiblaCompassSheet()
+                .environmentObject(store)
+                .environmentObject(qibla)
+        }
+        .quranDrawer(isPresented: $store.showAdhkarSheet) {
+            MuslimAdhkarSheet()
+                .environmentObject(repository)
+                .environmentObject(store)
+        }
+        .quranDrawer(isPresented: $store.showKhatamSheet) {
+            KhatamPlannerSheet()
+                .environmentObject(repository)
+                .environmentObject(store)
+        }
+        .quranDrawer(isPresented: $store.showRamadanSheet) {
+            RamadanCompanionSheet()
+                .environmentObject(repository)
                 .environmentObject(store)
         }
         .animation(QuranLiquidSpring.viscous, value: repository.isLoaded)
@@ -222,7 +246,7 @@ private struct AlQuranRootView: View {
         #if compiler(>=6.2)
         if #available(iOS 26.1, *) {
             baseTabView
-                .tabViewBottomAccessory(isEnabled: audio.hasActiveTrack && !isInsideReader) {
+                .tabViewBottomAccessory(isEnabled: audio.hasActiveTrack) {
                     AdaptiveTabAudioAccessory()
                         .environmentObject(repository)
                         .environmentObject(store)

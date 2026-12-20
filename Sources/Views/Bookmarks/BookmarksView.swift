@@ -159,12 +159,12 @@ struct BookmarksView: View {
                     .padding(.top, 6)
                     .zIndex(12)
             }
+            .quranRootTabBarVisibility()
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: NoteEditorRoute.self) { route in
                 let liveNote = store.journalNotes.first(where: { $0.id == route.id }) ?? route.note
                 NativeJournalEditorView(initialNote: liveNote)
                     .toolbar(.hidden, for: .navigationBar)
-                    .toolbar(.hidden, for: .tabBar)
                     .quranEnableNativeSwipeBack()
             }
         }

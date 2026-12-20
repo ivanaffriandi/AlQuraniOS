@@ -71,15 +71,15 @@ enum L {
     // Search
     static func searchTitle(_ l: AppLanguage) -> String { t(l, "Search", "Cari") }
     static func searchPlaceholder(_ l: AppLanguage) -> String {
-        t(l, "Surah, meaning, Arabic, or 2:255…", "Surah, arti, Arab, atau 2:255…")
+        t(l, "Surah or verse", "Surah atau ayat")
     }
     static func scopeAll(_ l: AppLanguage) -> String { t(l, "All", "Semua") }
     static func scopeSurah(_ l: AppLanguage) -> String { t(l, "Surah", "Surah") }
     static func scopeVerses(_ l: AppLanguage) -> String { t(l, "Verses", "Ayat") }
     static func recentSearches(_ l: AppLanguage) -> String { t(l, "Recent Searches", "Pencarian Terakhir") }
-    static func quickRefTitle(_ l: AppLanguage) -> String { t(l, "Jump by Reference", "Lompat dengan Nomor Ayat") }
-    static func quickRefSub(_ l: AppLanguage) -> String { t(l, "Type 2:255 or 18:10 to open directly", "Ketik 2:255 atau 18:10 untuk membuka langsung") }
-    static func searchingLabel(_ l: AppLanguage) -> String { t(l, "Searching…", "Mencari…") }
+    static func quickRefTitle(_ l: AppLanguage) -> String { t(l, "Jump by Reference", "Lompat ke Ayat") }
+    static func quickRefSub(_ l: AppLanguage) -> String { t(l, "Type 2:255 or 18:10 to open directly", "Ketik 2:255 atau 18:10 untuk langsung buka") }
+    static func searchingLabel(_ l: AppLanguage) -> String { t(l, "Searching", "Mencari") }
     static func cancelLabelShort(_ l: AppLanguage) -> String { t(l, "Cancel", "Batal") }
     static func frequentlyRead(_ l: AppLanguage) -> String { t(l, "Frequently Read", "Sering Dibaca") }
     static func searchByTopic(_ l: AppLanguage) -> String { t(l, "Explore Topics", "Cari Berdasarkan Tema") }
@@ -110,10 +110,10 @@ enum L {
     static func editNoteTitle(_ l: AppLanguage) -> String { t(l, "Edit Note", "Ubah Catatan") }
     static func noteTitlePlaceholder(_ l: AppLanguage) -> String { t(l, "Title", "Judul") }
     static func noteBodyPlaceholder(_ l: AppLanguage) -> String {
-        t(l, "Write your thoughts, reflections, or daily journal…", "Tulis renungan, pelajaran, atau catatan harian…")
+        t(l, "Start writing", "Mulai menulis")
     }
     static func searchNotesPlaceholder(_ l: AppLanguage) -> String {
-        t(l, "Search notes or quoted verses…", "Cari catatan atau kutipan ayat…")
+        t(l, "Search notes", "Cari catatan")
     }
     static func pinnedLabel(_ l: AppLanguage) -> String { t(l, "Pinned", "Disematkan") }
     static func allNotesLabel(_ l: AppLanguage) -> String { t(l, "All Notes", "Semua Catatan") }
@@ -125,11 +125,11 @@ enum L {
     static func formatLabel(_ l: AppLanguage) -> String { t(l, "Format", "Format") }
     static func checklistLabel(_ l: AppLanguage) -> String { t(l, "To-Do", "Daftar") }
     static func addTodoItem(_ l: AppLanguage) -> String { t(l, "Add item", "Tambah baris") }
-    static func todoPlaceholder(_ l: AppLanguage) -> String { t(l, "To-do item…", "Tulis daftar…") }
-    static func photoCaptionPlaceholder(_ l: AppLanguage) -> String { t(l, "Add a caption…", "Tulis keterangan foto…") }
+    static func todoPlaceholder(_ l: AppLanguage) -> String { t(l, "Task", "Tugas") }
+    static func photoCaptionPlaceholder(_ l: AppLanguage) -> String { t(l, "Caption", "Keterangan") }
     static func nextSurahLabel(_ l: AppLanguage) -> String { t(l, "Next", "Berikutnya") }
     static func prevSurahLabel(_ l: AppLanguage) -> String { t(l, "Previous", "Sebelumnya") }
-    static func quickJumpHint(_ l: AppLanguage) -> String { t(l, "Surah name, number, or 2:255…", "Nama surah, nomor, atau 2:255…") }
+    static func quickJumpHint(_ l: AppLanguage) -> String { t(l, "Surah or 2:255", "Surah atau 2:255") }
     static func openSurahLabel(_ l: AppLanguage) -> String { t(l, "Open", "Buka") }
     static func bookmarkedSectionLabel(_ l: AppLanguage) -> String { t(l, "Bookmarked", "Ditandai") }
     static func quotedVersesLabel(_ l: AppLanguage) -> String { t(l, "Quoted Verses", "Ayat Dikutip") }
@@ -169,7 +169,7 @@ enum L {
     static func highlightLabel(_ l: AppLanguage) -> String { t(l, "Highlight Color", "Warna Sorotan") }
     static func tagsLabel(_ l: AppLanguage) -> String { t(l, "Tags", "Tag") }
     static func notePlaceholder(_ l: AppLanguage) -> String {
-        t(l, "Write your reflection, takeaway, or personal prayer…", "Tulis refleksi, pelajaran, atau doa pribadi…")
+        t(l, "Add a note", "Tulis catatan")
     }
 
     // Ayah Drawer Tabs & Tafsir
@@ -180,7 +180,7 @@ enum L {
     static func tafsirTitle(_ l: AppLanguage) -> String { t(l, "Tafsir", "Tafsir") }
     static func tafsirEditionLabel(_ l: AppLanguage) -> String { t(l, "Commentary", "Sumber Tafsir") }
     static func defaultTafsirLabel(_ l: AppLanguage) -> String { t(l, "Default Tafsir", "Tafsir Utama") }
-    static func tafsirLoading(_ l: AppLanguage) -> String { t(l, "Loading tafsir…", "Memuat tafsir…") }
+    static func tafsirLoading(_ l: AppLanguage) -> String { t(l, "Loading tafsir", "Memuat tafsir") }
     static func tafsirOfflineTitle(_ l: AppLanguage) -> String { t(l, "Tafsir not downloaded yet", "Tafsir belum terunduh") }
     static func tafsirOfflineHint(_ l: AppLanguage) -> String {
         t(l, "Connect once to cache this commentary permanently for offline reading.", "Hubungkan internet sekali untuk menyimpan tafsir ini secara offline.")
@@ -249,25 +249,37 @@ enum L {
     // Simple About, Sources & Scholarly Disclaimer
     static func secAbout(_ l: AppLanguage) -> String { t(l, "About", "Tentang") }
     static func sourcesDisclaimerRow(_ l: AppLanguage) -> String {
-        t(l, "Text Sources & Verification", "Sumber Teks & Keabsahan")
+        t(l, "Text Sources", "Sumber Teks")
+    }
+    static func sourcesDisclaimerValue(_ l: AppLanguage) -> String {
+        t(l, "Rasm Uthmani", "Rasm Uthmani")
     }
     static func sourcesDisclaimerSub(_ l: AppLanguage) -> String {
-        t(l, "Mushaf, translation, tafsir & scholarly note", "Mushaf, terjemahan, tafsir & catatan ilmiah")
+        t(l, "Mushaf, translation & tafsir references", "Rujukan mushaf, terjemahan & tafsir")
     }
     static func tafsirSourceNote(_ l: AppLanguage, _ editionName: String) -> String {
         t(
             l,
-            "Verbatim commentary: \(editionName). For religious rulings (fiqh), consult qualified scholars.",
-            "Teks asli tanpa ubahan: \(editionName). Untuk hukum syariat (fikih), rujuk ustadz/ulama."
+            "Source: \(editionName). Consult qualified scholars for fiqh rulings.",
+            "Sumber: \(editionName). Rujuk ustadz atau ulama untuk hukum fikih."
         )
     }
     static func tajwidAidNote(_ l: AppLanguage) -> String {
         t(
             l,
-            "Automated Uthmani visual reading aid. Learn direct pronunciation (talaqqi) with a qualified teacher.",
-            "Alat bantu visual Rasm Uthmani otomatis. Pelajari bacaan langsung (talaqqi) bersama guru/ustadz."
+            "Visual Rasm Uthmani guide. Practice direct recitation (talaqqi) with a teacher.",
+            "Panduan visual Rasm Uthmani. Pelajari bacaan langsung (talaqqi) bersama guru."
         )
     }
+
+    // Muslim Daily, Qibla, Adhkar, Khatam & Ramadan
+    static func qiblaTitle(_ l: AppLanguage) -> String { t(l, "Qibla", "Kiblat") }
+    static func adhkarTitle(_ l: AppLanguage) -> String { t(l, "Adhkar", "Dzikir") }
+    static func tasbihTitle(_ l: AppLanguage) -> String { t(l, "Tasbih", "Tasbih") }
+    static func ramadanTitle(_ l: AppLanguage) -> String { t(l, "Ramadan", "Ramadhan") }
+    static func dailyVerseTitle(_ l: AppLanguage) -> String { t(l, "Daily Verse", "Ayat Hari Ini") }
+    static func beginReadingTitle(_ l: AppLanguage) -> String { t(l, "Begin Reading", "Mulai Membaca") }
+    static func recentSpotsLabel(_ l: AppLanguage) -> String { t(l, "Recent Spots", "Posisi Terakhir") }
     static func versionLabel(_ l: AppLanguage) -> String { t(l, "Version", "Versi") }
     static func createdByLabel(_ l: AppLanguage) -> String { t(l, "Created By", "Dibuat Oleh") }
     static let copyrightLine = "© 2026 Ivan Affriandi"

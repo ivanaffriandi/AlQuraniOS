@@ -1146,7 +1146,7 @@ struct AyahActionSheet: View {
                             store.startNoteWithQuote(
                                 surah: s,
                                 ayah: a,
-                                tafsirExcerpt: excerpt.isEmpty ? nil : "[\(activeEdition.shortTitle(for: lang))] \(excerpt)\(payload.rawText.count > 280 ? "…" : "")"
+                                tafsirExcerpt: excerpt.isEmpty ? nil : "[\(activeEdition.shortTitle(for: lang))] \(excerpt)"
                             )
                         }
                     }
@@ -1996,6 +1996,7 @@ struct AudioPlayerSheet: View {
 
 struct PrayerTimesSheet: View {
     @EnvironmentObject private var store: QuranStore
+    @EnvironmentObject private var qiblaService: QuranQiblaService
     @Environment(\.quranTheme) private var theme
     @Environment(\.quranDismiss) private var dismiss
 
@@ -2082,36 +2083,94 @@ struct PrayerTimesSheet: View {
                     .padding(18)
                     .quranEditorialSurface(cornerRadius: 20)
 
+                    // Quick Qibla Compass & Ramadan Companion Row
+                    HStack(spacing: 10) {
+                        Button {
+                            QuranHaptics.selection()
+                            dismiss()
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.22) {
+                                store.showQiblaSheet = true
+                            }
+                        } label: {
+                            HStack(spacing: 8) {
+                                Image(systemName: "location.north.line")
+                                    .font(.system(size: 13.5, weight: .semibold))
+                                    .foregroundStyle(t.accent)
+                                Text("\(L.qiblaTitle(lang)) · \(Int(snap.qiblaBearingDegrees.rounded()))° \(snap.qiblaCardinalLabel)")
+                                    .font(.system(size: 13, weight: .semibold).monospacedDigit())
+                                    .foregroundStyle(t.primaryInk)
+                                    .lineLimit(1)
+                            }
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 42)
+                            .quranEditorialSurface(cornerRadius: 14)
+                        }
+                        .quranLiquidPress(intensity: 1.05)
+
+                        Button {
+                            QuranHaptics.selection()
+                            dismiss()
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.22) {
+                                store.showRamadanSheet = true
+                            }
+                        } label: {
+                            HStack(spacing: 7) {
+                                Image(systemName: "moon.stars")
+                                    .font(.system(size: 13.5, weight: .semibold))
+                                    .foregroundStyle(t.softGold)
+                                Text(L.ramadanTitle(lang))
+                                    .font(.system(size: 13, weight: .semibold))
+                                    .foregroundStyle(t.primaryInk)
+                                    .lineLimit(1)
+                            }
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 42)
+                            .quranEditorialSurface(cornerRadius: 14)
+                        }
+                        .quranLiquidPress(intensity: 1.05)
+                    }
+
                     // Location & Soft Chime Reminder Card
                     VStack(spacing: 12) {
-                        QuranSettingsMenuRow(
-                            title: L.prayerCityLabel(lang),
-                            subtitle: L.prayerMethodNote(lang, snap.preset.method.name),
-                            valueText: store.prayerCityPresetID == PrayerCityPreset.autoID
-                                ? "Auto (\(snap.preset.cityName))"
-                                : snap.preset.cityName
-                        ) {
-                            Button {
-                                QuranHaptics.selection()
-                                store.prayerCityPresetID = PrayerCityPreset.autoID
-                            } label: {
-                                HStack {
-                                    Text(L.prayerZoneAuto(lang))
-                                    if store.prayerCityPresetID == PrayerCityPreset.autoID {
-                                        Image(systemName: "checkmark")
-                                    }
-                                }
-                            }
-                            Divider()
-                            ForEach(PrayerCityPreset.allPresets) { preset in
+                        HStack(spacing: 10) {
+                            QuranSettingsMenuRow(
+                                title: L.prayerCityLabel(lang),
+                                subtitle: L.prayerMethodNote(lang, snap.preset.method.name),
+                                valueText: store.prayerCityPresetID == PrayerCityPreset.autoID
+                                    ? "Auto (\(snap.preset.cityName))"
+                                    : (store.prayerCityPresetID == PrayerCityPreset.gpsID ? "GPS · \(snap.preset.cityName)" : snap.preset.cityName)
+                            ) {
                                 Button {
                                     QuranHaptics.selection()
-                                    store.prayerCityPresetID = preset.id
+                                    qiblaService.requestGPSForPrayerTimes { city in
+                                        store.prayerCityPresetID = PrayerCityPreset.gpsID
+                                        store.showToast(lang == .english ? "Location set to \(city)" : "Lokasi disetel ke \(city)")
+                                    }
+                                } label: {
+                                    Label(lang == .english ? "Use Current GPS" : "Gunakan GPS Saat Ini", systemImage: "location")
+                                }
+                                Button {
+                                    QuranHaptics.selection()
+                                    store.prayerCityPresetID = PrayerCityPreset.autoID
                                 } label: {
                                     HStack {
-                                        Text(preset.cityName)
-                                        if store.prayerCityPresetID == preset.id {
+                                        Text(L.prayerZoneAuto(lang))
+                                        if store.prayerCityPresetID == PrayerCityPreset.autoID {
                                             Image(systemName: "checkmark")
+                                        }
+                                    }
+                                }
+                                Divider()
+                                ForEach(PrayerCityPreset.allPresets) { preset in
+                                    Button {
+                                        QuranHaptics.selection()
+                                        store.prayerCityPresetID = preset.id
+                                    } label: {
+                                        HStack {
+                                            Text(preset.cityName)
+                                            if store.prayerCityPresetID == preset.id {
+                                                Image(systemName: "checkmark")
+                                            }
                                         }
                                     }
                                 }
@@ -2204,6 +2263,32 @@ struct PrayerTimesSheet: View {
                         }
                         .quranEditorialSurface(cornerRadius: 18)
                     }
+
+                    // Daily Sunnah & Fasting Astronomical Windows
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(lang == .english ? "Sunnah & Daily Windows" : "Waktu Sunnah Harian")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(t.secondaryInk)
+                            .padding(.leading, 2)
+
+                        HStack(spacing: 8) {
+                            sunnahTimeTile(
+                                title: lang == .english ? "Tahajjud" : "Sepertiga Malam",
+                                timeText: snap.formattedTime(snap.lastThirdNightTime),
+                                tokens: t
+                            )
+                            sunnahTimeTile(
+                                title: "Imsak",
+                                timeText: snap.formattedTime(snap.imsakTime),
+                                tokens: t
+                            )
+                            sunnahTimeTile(
+                                title: "Dhuha",
+                                timeText: snap.formattedTime(snap.dhuhaTime),
+                                tokens: t
+                            )
+                        }
+                    }
                 }
                 .padding(.horizontal, 20)
                 .padding(.top, 4)
@@ -2213,6 +2298,22 @@ struct PrayerTimesSheet: View {
         .onReceive(NotificationCenter.default.publisher(for: .NSSystemTimeZoneDidChange)) { _ in
             currentTimeZone = .current
         }
+    }
+
+    private func sunnahTimeTile(title: String, timeText: String, tokens t: QuranThemeTokens) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(title)
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(t.secondaryInk)
+                .lineLimit(1)
+            Text(timeText)
+                .font(.system(size: 14.5, weight: .semibold).monospacedDigit())
+                .foregroundStyle(t.primaryInk)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .quranEditorialSurface(cornerRadius: 14)
     }
 }
 
@@ -2836,10 +2937,10 @@ struct TafsirReaderSheet: View {
                             }
                         } label: {
                             HStack(alignment: .top, spacing: 7) {
-                                Image(systemName: "checkmark.shield")
-                                    .font(.system(size: 12, weight: .medium))
-                                    .foregroundStyle(t.accent)
-                                    .padding(.top, 1)
+                                Image(systemName: "info.circle")
+                                    .font(.system(size: 11.5, weight: .regular))
+                                    .foregroundStyle(t.secondaryInk.opacity(0.75))
+                                    .padding(.top, 1.5)
                                 Text(L.tafsirSourceNote(lang, activeEdition.fullTitle(for: lang)))
                                     .font(.system(size: 11.5))
                                     .foregroundStyle(t.secondaryInk)
@@ -2848,7 +2949,7 @@ struct TafsirReaderSheet: View {
                                 Spacer(minLength: 4)
                                 Image(systemName: "chevron.right")
                                     .font(.system(size: 10, weight: .semibold))
-                                    .foregroundStyle(t.secondaryInk.opacity(0.6))
+                                    .foregroundStyle(t.secondaryInk.opacity(0.55))
                                     .padding(.top, 3)
                             }
                             .contentShape(Rectangle())
@@ -2865,7 +2966,7 @@ struct TafsirReaderSheet: View {
                                 let excerpt = String(data.paragraphs.first?.prefix(280) ?? "")
                                 let formatted = excerpt.isEmpty
                                     ? nil
-                                    : "[\(activeEdition.shortTitle(for: lang))] \(excerpt)\(data.rawText.count > 280 ? "…" : "")"
+                                    : "[\(activeEdition.shortTitle(for: lang))] \(excerpt)"
                                 dismiss()
                                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.22) {
                                     store.startNoteWithQuote(surah: surah, ayah: ayah, tafsirExcerpt: formatted)
@@ -2946,7 +3047,7 @@ struct TafsirReaderSheet: View {
     }
 }
 
-// MARK: - 11. Text Sources, Attribution & Scholarly Verification Note Drawer
+// MARK: - 11. Clean Editorial Text Sources & Scholarly Note Drawer (Zero Clipart / Zero AI-Template Styling)
 
 struct QuranSourcesDisclaimerSheet: View {
     @EnvironmentObject private var store: QuranStore
@@ -2964,84 +3065,74 @@ struct QuranSourcesDisclaimerSheet: View {
                 onClose: { dismiss() }
             )
         } content: {
-            VStack(alignment: .leading, spacing: 13) {
-                // 1. Humble Independent App & Scholarly Guidance Banner
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack(spacing: 8) {
-                        Image(systemName: "checkmark.shield.fill")
-                            .font(.system(size: 15, weight: .semibold))
-                            .foregroundStyle(t.accent)
-                        Text(isEN ? "Verbatim Text & Scholarly Guidance" : "Keaslian Teks & Rujukan Ulama")
-                            .font(.system(size: 14, weight: .semibold))
-                            .foregroundStyle(t.primaryInk)
-                    }
+            VStack(alignment: .leading, spacing: 14) {
+                // Clean Editorial Specification Table (No flashy icons, pure typographic hierarchy)
+                VStack(spacing: 0) {
+                    colophonRow(
+                        label: isEN ? "Mushaf Script" : "Teks Mushaf",
+                        edition: "Rasm Uthmani · 114 Surahs · 6,236 Ayahs",
+                        archive: "Tanzil Project · AlQuran Cloud",
+                        tokens: t
+                    )
+
+                    Divider().overlay(t.hairline).padding(.horizontal, 16)
+
+                    colophonRow(
+                        label: isEN ? "Indonesian" : "Terjemahan ID",
+                        edition: "Terjemahan & Tafsir Tahlili",
+                        archive: "Kementerian Agama RI (EQuran.id)",
+                        tokens: t
+                    )
+
+                    Divider().overlay(t.hairline).padding(.horizontal, 16)
+
+                    colophonRow(
+                        label: isEN ? "English" : "Terjemahan EN",
+                        edition: "Saheeh International",
+                        archive: "AlQuran Cloud Archive",
+                        tokens: t
+                    )
+
+                    Divider().overlay(t.hairline).padding(.horizontal, 16)
+
+                    colophonRow(
+                        label: isEN ? "Classical Tafsir" : "Kitab Tafsir",
+                        edition: "Ibn Kathir · Al-Jalalayn · Ma'ariful Qur'an",
+                        archive: "Quran.com v4 · Open Tafsir Library",
+                        tokens: t
+                    )
+
+                    Divider().overlay(t.hairline).padding(.horizontal, 16)
+
+                    colophonRow(
+                        label: isEN ? "Adhkar & Audio" : "Dzikir & Audio",
+                        edition: "Hisnul Muslim · Murattal Recitations",
+                        archive: "EveryAyah.com · Kemenag / MWL",
+                        tokens: t
+                    )
+                }
+                .quranEditorialSurface(cornerRadius: 18)
+
+                // Quiet, dignified editorial note
+                VStack(alignment: .leading, spacing: 7) {
+                    Text(isEN ? "Reader Note" : "Catatan Pembaca")
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .foregroundStyle(t.secondaryInk)
 
                     Text(
                         isEN
-                        ? "All Qur'anic Arabic verses, translations, and Tafsir commentaries in this app are presented verbatim from established scholarly repositories without personal modification or editorial reinterpretation."
-                        : "Seluruh ayat Arab Al-Qur'an, terjemahan, dan teks Tafsir di aplikasi ini ditampilkan apa adanya (verbatim) dari repositori ilmiah yang diakui tanpa pengubahan atau penafsiran pribadi oleh pengembang."
+                        ? "All Qur'an script, translations, tafsir, and adhkar are displayed verbatim from their original scholarly sources without alteration. As an independent reading tool rather than an official tashih or fatwa body, we encourage consulting a certified printed Mushaf and qualified teachers (ulama / ustadz) for recitation (talaqqi) and religious rulings (fiqh)."
+                        : "Seluruh teks Arab Al-Qur'an, terjemahan, tafsir, dan dzikir ditampilkan sesuai naskah sumbernya tanpa pengubahan. Aplikasi ini dibuat sebagai pendamping baca harian independen, bukan lembaga fatwa atau instansi tashih resmi. Untuk bimbingan bacaan (talaqqi) dan hukum fikih, silakan merujuk pada mushaf cetak bertashih resmi serta guru atau ustadz/ulama."
                     )
                     .font(.system(size: 12.5))
-                    .foregroundStyle(t.primaryInk.opacity(0.88))
-                    .lineSpacing(3.6)
-
-                    Text(
-                        isEN
-                        ? "This app is an independent reading and personal reflection tool—not an official fatwa body or government-certified (tashih) institution. For Qur'anic recitation (talaqqi/tahsin) and Islamic legal rulings (fiqh), please consult qualified teachers (ulama / ustadz) and a certified printed Mushaf."
-                        : "Aplikasi ini adalah sarana bacaan dan catatan refleksi independen—bukan lembaga fatwa dan tidak mengklaim sertifikasi tashih resmi instansi pemerintah. Untuk bimbingan bacaan (talaqqi/tahsin) maupun hukum syariat (fikih), silakan merujuk kepada guru, ustadz/ulama yang berkompeten, serta Mushaf cetak resmi yang telah ditashih."
-                    )
-                    .font(.system(size: 12))
                     .foregroundStyle(t.secondaryInk)
-                    .lineSpacing(3.4)
+                    .lineSpacing(3.8)
+                    .fixedSize(horizontal: false, vertical: true)
                 }
-                .padding(16)
-                .quranEditorialSurface(cornerRadius: 18)
-
-                // 2. Transparent Data & Text Sources Breakdown
-                VStack(spacing: 0) {
-                    sourceItem(
-                        icon: "book.closed",
-                        title: isEN ? "Arabic Mushaf Script" : "Teks Arab Mushaf",
-                        detail: isEN
-                            ? "Standard Rasm Uthmani script (Tanzil Project / AlQuran Cloud quran-uthmani), 114 Surahs, 6,236 Verses, 30 Juz, 604 Madinah Mushaf pages."
-                            : "Rasm Uthmani standar (Tanzil Project / AlQuran Cloud quran-uthmani), 114 Surah, 6.236 Ayat, 30 Juz, pemetaan 604 halaman Mushaf Madinah.",
-                        tokens: t
-                    )
-
-                    Divider().overlay(t.hairline).padding(.leading, 44)
-
-                    sourceItem(
-                        icon: "globe",
-                        title: isEN ? "Translations" : "Terjemahan Ayat",
-                        detail: isEN
-                            ? "English: Saheeh International · Indonesian: Terjemahan Kementerian Agama RI (via open AlQuran Cloud & EQuran.id archives)."
-                            : "Bahasa Indonesia: Terjemahan Kementerian Agama RI · Inggris: Saheeh International (melalui arsip terbuka AlQuran Cloud & EQuran.id).",
-                        tokens: t
-                    )
-
-                    Divider().overlay(t.hairline).padding(.leading, 44)
-
-                    sourceItem(
-                        icon: "book.pages",
-                        title: isEN ? "Tafsir Commentaries" : "Kitab & Sumber Tafsir",
-                        detail: isEN
-                            ? "Tafsir Ibn Kathir (Abridged), Tafsir Al-Jalalayn, Ma'ariful Qur'an (Quran.com API v4 & open Tafsir archive), and Tafsir Tahlili Kemenag RI (EQuran.id v2)."
-                            : "Tafsir Tahlili Kemenag RI (EQuran.id v2), Tafsir Ibn Kathir (Ringkas), Tafsir Al-Jalalayn, dan Ma'ariful Qur'an (Quran.com API v4 & arsip terbuka).",
-                        tokens: t
-                    )
-
-                    Divider().overlay(t.hairline).padding(.leading, 44)
-
-                    sourceItem(
-                        icon: "waveform",
-                        title: isEN ? "Audio Recitations & Aids" : "Murattal, Tajwid & Waktu Sholat",
-                        detail: isEN
-                            ? "Murattal audio via EveryAyah. Automated Uthmani Tajwid color-coding and astronomical solar prayer calculations (Kemenag RI, MUIS, Umm al-Qura, MWL, ISNA) are provided as practical aids."
-                            : "Audio murattal melalui EveryAyah. Pewarnaan Tajwid otomatis dan perhitungan astronomis jadwal sholat (Kemenag RI, MUIS, Umm al-Qura, MWL, ISNA) disediakan sebagai alat bantu praktis.",
-                        tokens: t
-                    )
-                }
-                .quranEditorialSurface(cornerRadius: 18)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 14)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .quranEditorialSurface(cornerRadius: 16)
             }
             .padding(.horizontal, 20)
             .padding(.top, 4)
@@ -3049,26 +3140,30 @@ struct QuranSourcesDisclaimerSheet: View {
         }
     }
 
-    private func sourceItem(icon: String, title: String, detail: String, tokens t: QuranThemeTokens) -> some View {
-        HStack(alignment: .top, spacing: 12) {
-            Image(systemName: icon)
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(t.accent)
-                .frame(width: 24, height: 24)
-                .padding(.top, 1)
-
-            VStack(alignment: .leading, spacing: 3) {
-                Text(title)
-                    .font(.system(size: 13.5, weight: .semibold))
-                    .foregroundStyle(t.primaryInk)
-                Text(detail)
-                    .font(.system(size: 12))
+    private func colophonRow(
+        label: String,
+        edition: String,
+        archive: String,
+        tokens t: QuranThemeTokens
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(label)
+                    .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(t.secondaryInk)
-                    .lineSpacing(3.2)
-                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 8)
+                Text(archive)
+                    .font(.system(size: 11).monospacedDigit())
+                    .foregroundStyle(t.secondaryInk.opacity(0.72))
+                    .lineLimit(1)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+
+            Text(edition)
+                .font(.system(size: 13.5, weight: .semibold))
+                .foregroundStyle(t.primaryInk)
+                .fixedSize(horizontal: false, vertical: true)
         }
-        .padding(14)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12.5)
     }
 }

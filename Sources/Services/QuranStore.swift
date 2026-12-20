@@ -99,6 +99,38 @@ final class QuranStore: ObservableObject {
         didSet { UserDefaults.standard.set(streakDays, forKey: Keys.streakDays) }
     }
 
+    // Muslim Daily, Khatam Planner & Ramadan State
+    @Published var khatamTargetDays: Int {
+        didSet { UserDefaults.standard.set(khatamTargetDays, forKey: Keys.khatamTargetDays) }
+    }
+    @Published var showRamadanOnHome: Bool {
+        didSet { UserDefaults.standard.set(showRamadanOnHome, forKey: Keys.showRamadanOnHome) }
+    }
+    @Published var showDailyVerseOnHome: Bool {
+        didSet { UserDefaults.standard.set(showDailyVerseOnHome, forKey: Keys.showDailyVerseOnHome) }
+    }
+    @Published var ramadanFastedDays: Set<Int> {
+        didSet { persistCodable(Array(ramadanFastedDays).sorted(), key: Keys.ramadanFastedDays) }
+    }
+    @Published var ramadanTarawihDays: Set<Int> {
+        didSet { persistCodable(Array(ramadanTarawihDays).sorted(), key: Keys.ramadanTarawihDays) }
+    }
+    @Published var ramadanCompletedJuz: Set<Int> {
+        didSet { persistCodable(Array(ramadanCompletedJuz).sorted(), key: Keys.ramadanCompletedJuz) }
+    }
+    @Published var adhkarCountsToday: [String: Int] {
+        didSet {
+            persistCodable(adhkarCountsToday, key: Keys.adhkarCountsToday)
+            UserDefaults.standard.set(Self.todayKey(), forKey: Keys.adhkarCountsDate)
+        }
+    }
+    @Published var tasbihCount: Int {
+        didSet { UserDefaults.standard.set(tasbihCount, forKey: Keys.tasbihCount) }
+    }
+    @Published var tasbihCycle: Int {
+        didSet { UserDefaults.standard.set(tasbihCycle, forKey: Keys.tasbihCycle) }
+    }
+
     // Transient UI Overlays
     @Published var toastMessage: String? = nil
     @Published var showAudioPlayerSheet: Bool = false
@@ -107,6 +139,11 @@ final class QuranStore: ObservableObject {
     @Published var showPrayerSheet: Bool = false
     @Published var showTajwidGuideSheet: Bool = false
     @Published var showSourcesSheet: Bool = false
+    @Published var showQiblaSheet: Bool = false
+    @Published var showAdhkarSheet: Bool = false
+    @Published var initialAdhkarCategory: AdhkarCategory? = nil
+    @Published var showKhatamSheet: Bool = false
+    @Published var showRamadanSheet: Bool = false
     @Published var savedFeedbackText: String? = nil
     @Published var pendingQuoteDraft: QuotedVerse? = nil
     @Published var pendingTafsirExcerpt: String? = nil
@@ -159,6 +196,16 @@ final class QuranStore: ObservableObject {
         static let journalNotes = "alquran.journalNotes"
         static let prayerNotifEnabled = "alquran.prayerNotifEnabled"
         static let prayerAlertSound = "alquran.prayerAlertSound"
+        static let khatamTargetDays = "alquran.khatamTargetDays"
+        static let showRamadanOnHome = "alquran.showRamadanOnHome"
+        static let showDailyVerseOnHome = "alquran.showDailyVerseOnHome"
+        static let ramadanFastedDays = "alquran.ramadanFastedDays"
+        static let ramadanTarawihDays = "alquran.ramadanTarawihDays"
+        static let ramadanCompletedJuz = "alquran.ramadanCompletedJuz"
+        static let adhkarCountsToday = "alquran.adhkarCountsToday"
+        static let adhkarCountsDate = "alquran.adhkarCountsDate"
+        static let tasbihCount = "alquran.tasbihCount"
+        static let tasbihCycle = "alquran.tasbihCycle"
     }
 
     init() {
@@ -207,6 +254,24 @@ final class QuranStore: ObservableObject {
             ud.set(today, forKey: Keys.readPagesTodayDate)
         }
         self.streakDays = ud.integer(forKey: Keys.streakDays)
+
+        let savedKhatamDays = ud.object(forKey: Keys.khatamTargetDays) as? Int
+        self.khatamTargetDays = savedKhatamDays ?? 30
+        self.showRamadanOnHome = ud.object(forKey: Keys.showRamadanOnHome) as? Bool ?? false
+        self.showDailyVerseOnHome = ud.object(forKey: Keys.showDailyVerseOnHome) as? Bool ?? true
+        self.ramadanFastedDays = Set(Self.loadCodable([Int].self, key: Keys.ramadanFastedDays) ?? [])
+        self.ramadanTarawihDays = Set(Self.loadCodable([Int].self, key: Keys.ramadanTarawihDays) ?? [])
+        self.ramadanCompletedJuz = Set(Self.loadCodable([Int].self, key: Keys.ramadanCompletedJuz) ?? [])
+
+        if ud.string(forKey: Keys.adhkarCountsDate) == today {
+            self.adhkarCountsToday = Self.loadCodable([String: Int].self, key: Keys.adhkarCountsToday) ?? [:]
+        } else {
+            self.adhkarCountsToday = [:]
+            ud.set(today, forKey: Keys.adhkarCountsDate)
+        }
+        self.tasbihCount = ud.integer(forKey: Keys.tasbihCount)
+        let savedCycle = ud.integer(forKey: Keys.tasbihCycle)
+        self.tasbihCycle = [33, 99, 100].contains(savedCycle) ? savedCycle : 33
     }
 
     // MARK: - Hijri Date & Recent Searches
@@ -243,6 +308,60 @@ final class QuranStore: ObservableObject {
         }
         Self.hijriFormatterCacheLock.unlock()
         return formatter.string(from: date)
+    }
+
+    func isHijriRamadan(date: Date = Date()) -> Bool {
+        let cal = Calendar(identifier: .islamicUmmAlQura)
+        return cal.component(.month, from: date) == 9
+    }
+
+    func hijriDayNumber(date: Date = Date()) -> Int {
+        let cal = Calendar(identifier: .islamicUmmAlQura)
+        return max(1, min(30, cal.component(.day, from: date)))
+    }
+
+    var isRamadanActiveOnHome: Bool {
+        isHijriRamadan() || showRamadanOnHome
+    }
+
+    func relativeTimeShort(from date: Date, now: Date = Date()) -> String {
+        let diff = max(0, Int(now.timeIntervalSince(date)))
+        let isEN = (language == .english)
+        if diff < 90 {
+            return isEN ? "Just now" : "Baru saja"
+        } else if diff < 3600 {
+            return "\(diff / 60)m"
+        } else if diff < 86400 {
+            return "\(diff / 3600)h"
+        } else if diff < 172800 {
+            return isEN ? "Yesterday" : "Kemarin"
+        } else {
+            let f = DateFormatter()
+            f.locale = Locale(identifier: isEN ? "en_US" : "id_ID")
+            f.dateFormat = "d MMM"
+            return f.string(from: date)
+        }
+    }
+
+    func openAdhkar(category: AdhkarCategory? = nil) {
+        initialAdhkarCategory = category
+        showAdhkarSheet = true
+    }
+
+    func incrementAdhkar(id: String, target: Int) {
+        let current = adhkarCountsToday[id] ?? 0
+        if current >= target {
+            adhkarCountsToday[id] = 0
+            QuranHaptics.light()
+        } else {
+            let next = current + 1
+            adhkarCountsToday[id] = next
+            if next == target {
+                QuranHaptics.success()
+            } else {
+                QuranHaptics.selection()
+            }
+        }
     }
 
     // MARK: - Navigation Helpers
