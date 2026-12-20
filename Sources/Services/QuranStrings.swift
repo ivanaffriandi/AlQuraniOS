@@ -174,6 +174,7 @@ enum L {
 
     // Ayah Drawer Tabs & Tafsir
     static func tabActions(_ l: AppLanguage) -> String { t(l, "Actions", "Aksi") }
+    static func openVerse(_ l: AppLanguage) -> String { t(l, "Open Verse", "Buka Ayat") }
     static func tabTafsir(_ l: AppLanguage) -> String { t(l, "Tafsir", "Tafsir") }
     static func tabNote(_ l: AppLanguage) -> String { t(l, "Note", "Catatan") }
     static func tafsirTitle(_ l: AppLanguage) -> String { t(l, "Tafsir", "Tafsir") }

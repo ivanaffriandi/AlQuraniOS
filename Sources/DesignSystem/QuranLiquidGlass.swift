@@ -592,6 +592,7 @@ struct QuranHeaderGroupButton: View {
     @Environment(\.quranTheme) private var theme
     let glyph: QuranGlyph
     var isActive: Bool = false
+    var width: CGFloat = 38
     var iconSize: CGFloat = 15.5
     var accessibilityTitle: String = ""
     let action: () -> Void
@@ -601,7 +602,7 @@ struct QuranHeaderGroupButton: View {
         Button(action: action) {
             QuranRoundedIcon(glyph: glyph, size: iconSize, weight: .medium)
                 .foregroundStyle(isActive ? t.accent : t.primaryInk)
-                .frame(width: 38, height: 40)
+                .frame(width: width, height: 40)
                 .contentShape(Rectangle())
         }
         .quranLiquidPress(intensity: 1.15)
