@@ -1850,7 +1850,6 @@ private struct NativeJournalEditorView: View {
     init(initialNote: QuranJournalNote, onCloseEditor: @escaping () -> Void = {}) {
         self.initialNote = initialNote
         self.onCloseEditor = onCloseEditor
-        self.initialNote = initialNote
         var seeded = initialNote
         if seeded.blocks.isEmpty {
             seeded.blocks = QuranJournalNote.buildInitialBlocks(body: seeded.body, quotes: seeded.quotedVerses)
