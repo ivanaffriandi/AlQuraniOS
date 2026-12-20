@@ -729,12 +729,14 @@ struct BookmarksView: View {
                     return abs(note.updatedAt.timeIntervalSince(activeDate)) < 1.0
                 }()
 
-                HStack(alignment: .stretch, spacing: isScrollingJournal ? 8 : 0) {
-                    // Ultra-thin connected Path timeline thread — revealed ONLY while scrolling!
-                    ZStack(alignment: .top) {
+                swipeableNoteRow(note, tokens: t, lang: lang)
+                    .padding(.leading, isScrollingJournal ? 18 : 0)
+                    .padding(.bottom, isLastItem ? 0 : 10)
+                    .overlay(alignment: .leading) {
+                        // Ultra-thin connected Path timeline thread — revealed ONLY while scrolling!
                         VStack(spacing: 0) {
                             Rectangle()
-                                .fill(index == 0 ? Color.clear : t.accent.opacity(isDarkResolved ? 0.32 : 0.24))
+                                .fill(index == 0 ? Color.clear : t.accent.opacity(isDarkResolved ? 0.34 : 0.26))
                                 .frame(width: 1, height: 22)
 
                             Circle()
@@ -752,24 +754,20 @@ struct BookmarksView: View {
                                 )
 
                             Rectangle()
-                                .fill(isLastItem ? Color.clear : t.accent.opacity(isDarkResolved ? 0.32 : 0.24))
+                                .fill(isLastItem ? Color.clear : t.accent.opacity(isDarkResolved ? 0.34 : 0.26))
                                 .frame(width: 1)
                                 .frame(maxHeight: .infinity)
                         }
+                        .frame(width: 10)
+                        .opacity(isScrollingJournal ? 1 : 0)
+                        .scaleEffect(x: isScrollingJournal ? 1 : 0.6, y: 1, anchor: .leading)
+                        .allowsHitTesting(false)
                     }
-                    .frame(width: isScrollingJournal ? 10 : 0)
-                    .opacity(isScrollingJournal ? 1 : 0)
-                    .clipped()
-                    .allowsHitTesting(false)
-
-                    swipeableNoteRow(note, tokens: t, lang: lang)
-                        .padding(.bottom, isLastItem ? 0 : 10)
-                        .onGeometryChange(for: CGFloat.self) { proxy in
-                            proxy.frame(in: .named("journalScrollViewport")).midY
-                        } action: { midY in
-                            noteMidYByID[note.id] = midY
-                        }
-                }
+                    .onGeometryChange(for: CGFloat.self) { proxy in
+                        proxy.frame(in: .named("journalScrollViewport")).midY
+                    } action: { midY in
+                        noteMidYByID[note.id] = midY
+                    }
             }
         }
     }
