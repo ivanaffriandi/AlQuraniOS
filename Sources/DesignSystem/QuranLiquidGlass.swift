@@ -536,8 +536,9 @@ struct QuranSettingsMenuRow<MenuContent: View>: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
 
-            Menu {
-                menuContent()
+            Button {
+                QuranHaptics.selection()
+                isPickerPresented = true
             } label: {
                 HStack(spacing: 5) {
                     Text(valueText)
@@ -552,8 +553,62 @@ struct QuranSettingsMenuRow<MenuContent: View>: View {
                 .padding(.vertical, 6)
                 .background(t.insetSurface.opacity(0.85), in: Capsule(style: .continuous))
             }
+            .buttonStyle(.plain)
             .fixedSize(horizontal: true, vertical: false)
         }
+        .quranDrawer(isPresented: $isPickerPresented) {
+            QuranAutosizingSheet(prefersFullWhenRich: false) {
+                QuranSheetHeader(
+                    title: title,
+                    subtitle: subtitle,
+                    onClose: { isPickerPresented = false }
+                )
+            } content: {
+                VStack(alignment: .leading, spacing: 6) {
+                    menuContent()
+                }
+                .buttonStyle(QuranDrawerMenuOptionButtonStyle(onPicked: {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.04) {
+                        isPickerPresented = false
+                    }
+                }))
+                .padding(.horizontal, 18)
+                .padding(.top, 2)
+                .padding(.bottom, 12)
+            }
+        }
+    }
+
+    @State private var isPickerPresented: Bool = false
+}
+
+private struct QuranDrawerMenuOptionButtonStyle: ButtonStyle {
+    @Environment(\.quranTheme) private var theme
+    let onPicked: () -> Void
+
+    func makeBody(configuration: Configuration) -> some View {
+        let t = theme.tokens
+        configuration.label
+            .font(.system(size: 14.5, weight: .medium))
+            .foregroundStyle(t.primaryInk)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 12)
+            .background(
+                configuration.isPressed ? t.accent.opacity(0.14) : t.insetSurface.opacity(0.72),
+                in: RoundedRectangle(cornerRadius: 13, style: .continuous)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 13, style: .continuous)
+                    .strokeBorder(t.hairline, lineWidth: 0.75)
+            )
+            .contentShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
+            .scaleEffect(configuration.isPressed ? 0.985 : 1.0)
+            .onChange(of: configuration.isPressed) { wasPressed, isPressed in
+                if wasPressed && !isPressed {
+                    onPicked()
+                }
+            }
     }
 }
 
@@ -2007,28 +2062,52 @@ enum QuranTabBarAnimator {
 private var quranNavPopProxyAssocKey: UInt8 = 0
 private var quranTabReselectProxyAssocKey: UInt8 = 0
 
+enum QuranTabReselectBroadcaster {
+    private static var lastBroadcastUptime: TimeInterval = 0
+
+    static func notifyReselected(index: Int) {
+        let now = ProcessInfo.processInfo.systemUptime
+        guard now - lastBroadcastUptime > 0.18 else { return }
+        lastBroadcastUptime = now
+        NotificationCenter.default.post(
+            name: .quranActiveTabReselected,
+            object: nil,
+            userInfo: ["index": index]
+        )
+    }
+}
+
 private final class QuranTabBarReselectDelegateProxy: NSObject, UITabBarControllerDelegate {
     weak var originalDelegate: UITabBarControllerDelegate?
-    private var lastReselectUptime: TimeInterval = 0
 
     func tabBarController(_ tabBarController: UITabBarController, shouldSelect viewController: UIViewController) -> Bool {
-        if tabBarController.selectedViewController === viewController {
-            let now = ProcessInfo.processInfo.systemUptime
-            if now - lastReselectUptime > 0.16,
-               let idx = tabBarController.viewControllers?.firstIndex(of: viewController) {
-                lastReselectUptime = now
-                NotificationCenter.default.post(
-                    name: .quranActiveTabReselected,
-                    object: nil,
-                    userInfo: ["index": idx]
-                )
-            }
+        if tabBarController.selectedViewController === viewController,
+           let idx = tabBarController.viewControllers?.firstIndex(of: viewController) {
+            QuranTabReselectBroadcaster.notifyReselected(index: idx)
         }
         return originalDelegate?.tabBarController?(tabBarController, shouldSelect: viewController) ?? true
     }
 
     func tabBarController(_ tabBarController: UITabBarController, didSelect viewController: UIViewController) {
         originalDelegate?.tabBarController?(tabBarController, didSelect: viewController)
+    }
+
+    @available(iOS 18.0, *)
+    func tabBarController(_ tabBarController: UITabBarController, shouldSelectTab tab: UITab) -> Bool {
+        if tabBarController.selectedTab === tab,
+           let idx = tabBarController.tabs.firstIndex(of: tab) {
+            QuranTabReselectBroadcaster.notifyReselected(index: idx)
+        }
+        return originalDelegate?.tabBarController?(tabBarController, shouldSelectTab: tab) ?? true
+    }
+
+    @available(iOS 18.0, *)
+    func tabBarController(_ tabBarController: UITabBarController, didSelectTab selectedTab: UITab, previousTab: UITab?) {
+        if selectedTab === previousTab,
+           let idx = tabBarController.tabs.firstIndex(of: selectedTab) {
+            QuranTabReselectBroadcaster.notifyReselected(index: idx)
+        }
+        originalDelegate?.tabBarController?(tabBarController, didSelectTab: selectedTab, previousTab: previousTab)
     }
 
     override func responds(to aSelector: Selector!) -> Bool {

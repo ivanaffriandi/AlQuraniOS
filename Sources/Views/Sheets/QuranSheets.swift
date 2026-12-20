@@ -782,6 +782,7 @@ struct ReadingSettingsSheet: View {
     @Environment(\.quranDismiss) private var dismiss
     @Namespace private var modeNamespace
     @Namespace private var fontNamespace
+    @Namespace private var hifzNamespace
 
     var body: some View {
         let t = theme.tokens
@@ -970,6 +971,48 @@ struct ReadingSettingsSheet: View {
                         tokens: t
                     ) {
                         withAnimation(QuranLiquidSpring.morph) { store.audioWordSyncEnabled.toggle() }
+                    }
+                }
+
+                // 5B. Hifz / Muraja'ah Memorization Blur Selector
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(spacing: 5) {
+                        Image(systemName: "eye.slash")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(t.accent)
+                        Text(isEN ? "Hifz / Muraja'ah Blur" : "Mode Hafalan (Hifz / Muraja'ah)")
+                            .font(.system(size: 11.5, weight: .semibold))
+                            .foregroundStyle(t.secondaryInk)
+                    }
+                    .padding(.leading, 2)
+
+                    QuranSegmentedPillTrack {
+                        ForEach(HifzBlurMode.allCases) { hMode in
+                            let active = (store.hifzBlurMode == hMode)
+                            let shortLabel: String = {
+                                switch hMode {
+                                case .off: return isEN ? "Off" : "Mati"
+                                case .arabicOnly: return isEN ? "Arabic" : "Arab"
+                                case .translationOnly: return isEN ? "Meaning" : "Arti"
+                                case .both: return isEN ? "Both" : "Semua"
+                                }
+                            }()
+                            Button {
+                                QuranHaptics.selection()
+                                withAnimation(QuranLiquidSpring.morph) {
+                                    store.hifzBlurMode = hMode
+                                }
+                            } label: {
+                                Text(shortLabel)
+                                    .font(.system(size: 11.5, weight: active ? .semibold : .medium))
+                                    .lineLimit(1)
+                                    .foregroundStyle(active ? t.primaryInk : t.secondaryInk)
+                                    .frame(maxWidth: .infinity)
+                                    .frame(height: 30)
+                                    .modifier(ActiveGlassPillModifier(isActive: active, id: "readerHifzPill", namespace: hifzNamespace))
+                            }
+                            .buttonStyle(.plain)
+                        }
                     }
                 }
 
@@ -2064,21 +2107,16 @@ struct MushafTranslationSheet: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
                     if isAudioPlayingThis && store.audioWordSyncEnabled {
-                        let words = wbwService.words(surah: surah.number, ayah: ayah, language: lang)
-                        let aligned = QuranWordSyncEngine.alignedTranslationAttributedString(
+                        SheetWordAlignedTranslationText(
+                            wordSync: audio.wordSync,
                             fullTranslation: ayah.translation(for: lang),
-                            words: words,
-                            activeWordPosition: audio.activeWordPosition,
+                            words: wbwService.words(surah: surah.number, ayah: ayah, language: lang),
                             primaryInk: t.primaryInk,
                             secondaryInk: t.secondaryInk,
                             accent: t.accent,
                             isDark: isDarkResolved,
-                            fontSize: transSize,
-                            isArabicHidden: true
+                            fontSize: transSize
                         )
-                        Text(aligned)
-                            .lineSpacing(4.5)
-                            .frame(maxWidth: .infinity, alignment: .leading)
                     } else {
                         Text(ayah.translation(for: lang))
                             .font(.system(size: transSize))
@@ -2098,6 +2136,34 @@ struct MushafTranslationSheet: View {
 }
 
 // MARK: - 9. Complete Tajwid Guide Drawer
+
+private struct SheetWordAlignedTranslationText: View {
+    @ObservedObject var wordSync: QuranWordSyncState
+    let fullTranslation: String
+    let words: [QuranWordItem]
+    let primaryInk: Color
+    let secondaryInk: Color
+    let accent: Color
+    let isDark: Bool
+    let fontSize: Double
+
+    var body: some View {
+        let aligned = QuranWordSyncEngine.alignedTranslationAttributedString(
+            fullTranslation: fullTranslation,
+            words: words,
+            activeWordPosition: wordSync.activeWordPosition,
+            primaryInk: primaryInk,
+            secondaryInk: secondaryInk,
+            accent: accent,
+            isDark: isDark,
+            fontSize: fontSize,
+            isArabicHidden: true
+        )
+        Text(aligned)
+            .lineSpacing(4.5)
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
 
 struct TajwidGuideSheet: View {
     @EnvironmentObject private var store: QuranStore

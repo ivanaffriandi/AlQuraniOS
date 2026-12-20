@@ -44,6 +44,23 @@ enum PrayerKind: String, CaseIterable, Identifiable, Sendable {
         case (.isha, .indonesian): return "Isya"
         }
     }
+
+    func shortLabel(for lang: AppLanguage) -> String {
+        switch (self, lang) {
+        case (.fajr, .english): return "Fajr"
+        case (.fajr, .indonesian): return "Sbh"
+        case (.sunrise, .english): return "Sun"
+        case (.sunrise, .indonesian): return "Trb"
+        case (.dhuhr, .english): return "Dhuhr"
+        case (.dhuhr, .indonesian): return "Dzh"
+        case (.asr, .english): return "Asr"
+        case (.asr, .indonesian): return "Ash"
+        case (.maghrib, .english): return "Magh"
+        case (.maghrib, .indonesian): return "Mgh"
+        case (.isha, .english): return "Isha"
+        case (.isha, .indonesian): return "Isy"
+        }
+    }
 }
 
 struct PrayerCalculationMethod: Equatable, Sendable {

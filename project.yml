@@ -10,8 +10,8 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "3.8.0"
-    CURRENT_PROJECT_VERSION: "29"
+    MARKETING_VERSION: "3.9.0"
+    CURRENT_PROJECT_VERSION: "30"
     DEVELOPMENT_TEAM: ""
     TARGETED_DEVICE_FAMILY: "1,2"
     IPHONEOS_DEPLOYMENT_TARGET: "18.0"
@@ -34,6 +34,7 @@ targets:
       - path: Resources
         excludes:
           - Info.plist
+          - AlQuran.entitlements
     dependencies:
       - target: AlQuranWidgets
         embed: true
@@ -51,6 +52,8 @@ targets:
         CFBundleShortVersionString: "$(MARKETING_VERSION)"
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         CADisableMinimumFrameDurationOnPhone: true
+        NSSupportsLiveActivities: true
+        NSSupportsLiveActivitiesFrequentUpdates: true
         UILaunchScreen: {}
         UIBackgroundModes:
           - audio
@@ -84,6 +87,7 @@ targets:
         excludes:
           - Info.plist
       - path: Sources/Services/QuranPrayerTimes.swift
+      - path: Sources/Models/QuranLiveActivityAttributes.swift
       - path: Resources/Fonts/AmiriQuran-Regular.ttf
         buildPhase: resources
     settings:

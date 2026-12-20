@@ -39,6 +39,56 @@ private struct ReaderTouchCoordinateObserver: UIViewRepresentable {
     }
 }
 
+// MARK: - Isolated Active-Ayah Word-Sync Observer (Zero Re-Renders on Non-Reciting Verses!)
+
+private struct ReaderActiveWordSyncScope<Content: View>: View {
+    let wordSync: QuranWordSyncState
+    let isEnabled: Bool
+    @ViewBuilder let content: (Int?) -> Content
+
+    var body: some View {
+        if isEnabled {
+            ObservedActiveWordSyncBody(wordSync: wordSync, content: content)
+        } else {
+            content(nil)
+        }
+    }
+
+    private struct ObservedActiveWordSyncBody: View {
+        @ObservedObject var wordSync: QuranWordSyncState
+        @ViewBuilder let content: (Int?) -> Content
+
+        var body: some View {
+            content(wordSync.activeWordPosition)
+        }
+    }
+}
+
+private struct HifzTapRevealOverlay: View {
+    let label: String
+    let tokens: QuranThemeTokens
+    let onReveal: () -> Void
+
+    var body: some View {
+        Color.clear
+            .contentShape(Rectangle())
+            .onTapGesture(perform: onReveal)
+            .overlay(alignment: .center) {
+                HStack(spacing: 5.5) {
+                    Image(systemName: "eye")
+                        .font(.system(size: 11, weight: .semibold))
+                    Text(label)
+                        .font(.system(size: 11.5, weight: .semibold))
+                }
+                .foregroundStyle(tokens.primaryInk.opacity(0.84))
+                .padding(.horizontal, 12)
+                .frame(height: 28)
+                .quranGlassCapsule(interactive: false)
+                .allowsHitTesting(false)
+            }
+    }
+}
+
 struct SurahReaderView: View {
     @EnvironmentObject private var repository: QuranRepository
     @EnvironmentObject private var store: QuranStore
@@ -70,6 +120,8 @@ struct SurahReaderView: View {
     @State private var lastTouchGlobalPoint: CGPoint = CGPoint(x: 196, y: 360)
     @State private var readerOpenedAt: Date = Date()
     @State private var lastReadCommitTask: Task<Void, Never>? = nil
+    @State private var revealedHifzAyahs: Set<Int> = []
+    @State private var revealedHifzPages: Set<Int> = []
     @StateObject private var textSelection = ReaderTextSelectionController()
     @FocusState private var isHighlightNoteFocused: Bool
 
@@ -104,6 +156,7 @@ struct SurahReaderView: View {
                             visibleJuzNumber: $visibleJuzNumber,
                             visibleAyahNumber: $visibleAyahNumber,
                             isCondensedDock: $isReaderCondensedDock,
+                            revealedHifzPages: $revealedHifzPages,
                             textSelection: textSelection,
                             onTapCanvas: handleCanvasTap,
                             onOpenSurahInfo: {
@@ -126,6 +179,7 @@ struct SurahReaderView: View {
                             visiblePageNumber: $visiblePageNumber,
                             visibleJuzNumber: $visibleJuzNumber,
                             isCondensedDock: $isReaderCondensedDock,
+                            revealedHifzPages: $revealedHifzPages,
                             textSelection: textSelection,
                             onTapCanvas: handleCanvasTap,
                             onOpenSurahInfo: {
@@ -153,6 +207,8 @@ struct SurahReaderView: View {
                             visibleJuzNumber: $visibleJuzNumber,
                             visibleAyahNumber: $visibleAyahNumber,
                             isCondensedDock: $isReaderCondensedDock,
+                            revealedHifzAyahs: $revealedHifzAyahs,
+                            revealedHifzPages: $revealedHifzPages,
                             textSelection: textSelection,
                             onTapCanvas: handleCanvasTap,
                             onOpenSurahInfo: {
@@ -250,18 +306,43 @@ struct SurahReaderView: View {
 
                     if !isHighlightNoteFocused && textSelection.activeDraft == nil {
                         if showChrome {
+                            if store.hifzBlurMode.isActive && (!revealedHifzAyahs.isEmpty || !revealedHifzPages.isEmpty) {
+                                Button {
+                                    QuranHaptics.selection()
+                                    withAnimation(QuranLiquidSpring.morph) {
+                                        revealedHifzAyahs.removeAll()
+                                        revealedHifzPages.removeAll()
+                                    }
+                                } label: {
+                                    HStack(spacing: 5.5) {
+                                        Image(systemName: "eye.slash")
+                                            .font(.system(size: 11.5, weight: .semibold))
+                                        Text(lang == .english ? "Hide Revealed Verses" : "Tutup Kembali Hafalan")
+                                            .font(.system(size: 12, weight: .semibold))
+                                    }
+                                    .foregroundStyle(t.accent)
+                                    .padding(.horizontal, 14)
+                                    .frame(height: 32)
+                                    .quranGlassCapsule(interactive: true)
+                                }
+                                .buttonStyle(.plain)
+                                .transition(QuranTransition.microPop)
+                            }
+
                             if audio.hasActiveTrack,
                                store.audioWordSyncEnabled,
                                let sNum = audio.currentSurahNumber,
                                let aNum = audio.currentAyahNumber,
                                let aObj = repository.ayah(surah: sNum, ayah: aNum),
                                (displayMode == .mushafPage || !store.showTranslation || !store.showArabic) {
-                                QuranLiveWordGlossBar(
-                                    surahNumber: sNum,
-                                    ayah: aObj,
-                                    activeWordPosition: audio.activeWordPosition,
-                                    language: lang
-                                )
+                                ReaderActiveWordSyncScope(wordSync: audio.wordSync, isEnabled: true) { liveWordPos in
+                                    QuranLiveWordGlossBar(
+                                        surahNumber: sNum,
+                                        ayah: aObj,
+                                        activeWordPosition: liveWordPos,
+                                        language: lang
+                                    )
+                                }
                                 .padding(.horizontal, 18)
                                 .transition(QuranTransition.glassFloatBottom)
                             }
@@ -366,6 +447,8 @@ struct SurahReaderView: View {
                 surahSlideForward = (nextRoute.surahNumber > currentSurahNumber)
                 activeTargetAyahNumber = nextRoute.targetAyahNumber ?? 1
                 currentSurahNumber = nextRoute.surahNumber
+                revealedHifzAyahs.removeAll()
+                revealedHifzPages.removeAll()
             } else {
                 activeTargetAyahNumber = nextRoute.targetAyahNumber ?? 1
             }
@@ -516,6 +599,8 @@ struct SurahReaderView: View {
         activeTajwidInfo = nil
         isHighlightNoteFocused = false
         textSelection.clearSelection()
+        revealedHifzAyahs.removeAll()
+        revealedHifzPages.removeAll()
         readerOpenedAt = Date()
         activeTargetAyahNumber = 1
         withAnimation(QuranLiquidSpring.surahPush) {
@@ -792,6 +877,28 @@ struct SurahReaderView: View {
                     store.showToast(toast)
                 }
 
+                Button {
+                    QuranHaptics.selection()
+                    withAnimation(QuranLiquidSpring.morph) {
+                        if store.hifzBlurMode.isActive {
+                            store.hifzBlurMode = .off
+                            revealedHifzAyahs.removeAll()
+                            revealedHifzPages.removeAll()
+                        } else {
+                            store.hifzBlurMode = isPureTranslation ? .translationOnly : .arabicOnly
+                        }
+                    }
+                    store.showToast(store.hifzBlurMode.shortBadge(for: lang))
+                } label: {
+                    Image(systemName: store.hifzBlurMode.isActive ? "eye.slash.fill" : "eye.slash")
+                        .font(.system(size: 13.5, weight: .semibold))
+                        .foregroundStyle(store.hifzBlurMode.isActive ? t.accent : t.primaryInk)
+                        .frame(width: 32, height: 40)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Hifz / Muraja'ah")
+
                 QuranHeaderGroupButton(
                     glyph: .tafsirBook,
                     width: 34,
@@ -913,6 +1020,8 @@ private struct AyahListReaderView: View {
     @Binding var visibleJuzNumber: Int
     @Binding var visibleAyahNumber: Int
     @Binding var isCondensedDock: Bool
+    @Binding var revealedHifzAyahs: Set<Int>
+    @Binding var revealedHifzPages: Set<Int>
     @ObservedObject var textSelection: ReaderTextSelectionController
     let onTapCanvas: () -> Void
     let onOpenSurahInfo: () -> Void
@@ -922,6 +1031,8 @@ private struct AyahListReaderView: View {
     let onOpenSurah: (Int) -> Void
 
     @State private var didAutoScroll: Bool = false
+    @State private var isUserScrolling: Bool = false
+    @State private var lastUserScrollEndDate: Date = .distantPast
 
     private var isDarkResolved: Bool {
         (appearance.preferredColorScheme ?? systemScheme) == .dark
@@ -965,8 +1076,11 @@ private struct AyahListReaderView: View {
                     .padding(.bottom, isContinuousFlow ? 6 : 8)
 
                     if isContinuousFlow {
+                        let hifzBlursAr = store.hifzBlurMode.blursArabic
                         LazyVStack(spacing: 18) {
                             ForEach(Array(groups.enumerated()), id: \.element.id) { idx, group in
+                                let pageHasActiveAudio = (activeAyahInSurah != nil && group.ayahs.contains(where: { $0.number == activeAyahInSurah }))
+                                let isPageBlurred = hifzBlursAr && !revealedHifzPages.contains(group.page)
                                 VStack(spacing: 12) {
                                     if idx > 0 {
                                         pageDivider(page: group.page, juz: group.juz, tokens: t, lang: lang)
@@ -974,57 +1088,76 @@ private struct AyahListReaderView: View {
                                             .onTapGesture(perform: onTapCanvas)
                                     }
 
-                                    let built = QuranAttributedPassageBuilder.buildArabicPassage(
-                                        surahNumber: surah.number,
-                                        ayahs: group.ayahs,
-                                        font: store.arabicFontChoice.uiFont(size: store.arabicFontSize),
-                                        markerFont: store.arabicFontChoice.uiFont(size: max(19, store.arabicFontSize - 3)),
-                                        baseColor: UIColor(t.primaryInk),
-                                        markerColor: UIColor(t.softGold),
-                                        bookmarkColor: UIColor(t.accent),
-                                        activeAyahNumber: store.audioWordSyncEnabled ? activeAyahInSurah : nil,
-                                        activeWordPosition: store.audioWordSyncEnabled ? audio.activeWordPosition : nil,
-                                        lineSpacing: effectiveSpacing,
-                                        isDark: isDark,
-                                        showTajwid: store.showTajwid,
-                                        bookmarkedAyahNumbers: bookmarkedNumbersInSurah,
-                                        highlights: arabicHighlights,
-                                        activeDraft: textSelection.activeDraft?.layer == .arabic ? textSelection.activeDraft : nil
-                                    )
+                                    ReaderActiveWordSyncScope(
+                                        wordSync: audio.wordSync,
+                                        isEnabled: pageHasActiveAudio && store.audioWordSyncEnabled
+                                    ) { liveWordPos in
+                                        let built = QuranAttributedPassageBuilder.buildArabicPassage(
+                                            surahNumber: surah.number,
+                                            ayahs: group.ayahs,
+                                            font: store.arabicFontChoice.uiFont(size: store.arabicFontSize),
+                                            markerFont: store.arabicFontChoice.uiFont(size: max(19, store.arabicFontSize - 3)),
+                                            baseColor: UIColor(t.primaryInk),
+                                            markerColor: UIColor(t.softGold),
+                                            bookmarkColor: UIColor(t.accent),
+                                            activeAyahNumber: (pageHasActiveAudio && store.audioWordSyncEnabled) ? activeAyahInSurah : nil,
+                                            activeWordPosition: liveWordPos,
+                                            lineSpacing: effectiveSpacing,
+                                            isDark: isDark,
+                                            showTajwid: store.showTajwid,
+                                            bookmarkedAyahNumbers: bookmarkedNumbersInSurah,
+                                            highlights: arabicHighlights,
+                                            activeDraft: textSelection.activeDraft?.layer == .arabic ? textSelection.activeDraft : nil
+                                        )
 
-                                    QuranSelectableTextView(
-                                        surahNumber: surah.number,
-                                        layer: .arabic,
-                                        attributedText: built.attributed,
-                                        segments: built.segments,
-                                        activeAudioWordRange: built.activeWordRange,
-                                        audioScrubber: built.activeWordRange != nil ? audio.scrubber : nil,
-                                        fingerprint: built.fingerprint,
-                                        selectionTint: t.accent,
-                                        selectionController: textSelection,
-                                        onTapHighlight: { hid in
-                                            if let h = store.textHighlights.first(where: { $0.id == hid }) {
-                                                withAnimation(QuranLiquidSpring.morph) {
-                                                    textSelection.openExistingHighlight(h)
+                                        QuranSelectableTextView(
+                                            surahNumber: surah.number,
+                                            layer: .arabic,
+                                            attributedText: built.attributed,
+                                            segments: built.segments,
+                                            activeAudioWordRange: built.activeWordRange,
+                                            audioScrubber: built.activeWordRange != nil ? audio.scrubber : nil,
+                                            fingerprint: built.fingerprint,
+                                            selectionTint: t.accent,
+                                            selectionController: textSelection,
+                                            onTapHighlight: { hid in
+                                                if let h = store.textHighlights.first(where: { $0.id == hid }) {
+                                                    withAnimation(QuranLiquidSpring.morph) {
+                                                        textSelection.openExistingHighlight(h)
+                                                    }
+                                                }
+                                            },
+                                            onTapTajwid: { aNum, rule, snippet in
+                                                if let aObj = group.ayahs.first(where: { $0.number == aNum }) {
+                                                    onSelectTajwid(aObj, rule, snippet)
+                                                }
+                                            },
+                                            onTapAyah: { aNum in
+                                                if let aObj = group.ayahs.first(where: { $0.number == aNum }) {
+                                                    onSelectAyah(aObj)
+                                                }
+                                            },
+                                            onTapEmptyCanvas: onTapCanvas
+                                        )
+                                        .blur(radius: isPageBlurred ? 10 : 0)
+                                        .overlay {
+                                            if isPageBlurred {
+                                                HifzTapRevealOverlay(
+                                                    label: lang == .english ? "Tap to reveal page" : "Ketuk buka hafalan",
+                                                    tokens: t
+                                                ) {
+                                                    QuranHaptics.selection()
+                                                    withAnimation(QuranLiquidSpring.morph) {
+                                                        _ = revealedHifzPages.insert(group.page)
+                                                    }
                                                 }
                                             }
-                                        },
-                                        onTapTajwid: { aNum, rule, snippet in
-                                            if let aObj = group.ayahs.first(where: { $0.number == aNum }) {
-                                                onSelectTajwid(aObj, rule, snippet)
-                                            }
-                                        },
-                                        onTapAyah: { aNum in
-                                            if let aObj = group.ayahs.first(where: { $0.number == aNum }) {
-                                                onSelectAyah(aObj)
-                                            }
-                                        },
-                                        onTapEmptyCanvas: onTapCanvas
-                                    )
+                                        }
+                                    }
                                     .onAppear {
-                                        visiblePageNumber = group.page
-                                        visibleJuzNumber = group.juz
-                                        if let first = group.ayahs.first {
+                                        if visiblePageNumber != group.page { visiblePageNumber = group.page }
+                                        if visibleJuzNumber != group.juz { visibleJuzNumber = group.juz }
+                                        if let first = group.ayahs.first, visibleAyahNumber != first.number {
                                             visibleAyahNumber = first.number
                                         }
                                     }
@@ -1043,6 +1176,7 @@ private struct AyahListReaderView: View {
                         let showTranslit = store.showTransliteration
                         let showTajwid = store.showTajwid
                         let showWBW = store.showWordByWord && !isTranslationOnly
+                        let hifzMode = store.hifzBlurMode
                         let lastReadAyah = (store.lastRead?.surahNumber == surah.number) ? store.lastRead?.ayahNumber : nil
                         let bookmarksByAyah: [Int: QuranBookmark] = Dictionary(
                             uniqueKeysWithValues: store.bookmarks
@@ -1055,50 +1189,68 @@ private struct AyahListReaderView: View {
                                 let isAudioActive = (activeAyahInSurah == ayah.number)
                                 let entry = bookmarksByAyah[ayah.number]
                                 let isLastRead = (lastReadAyah == ayah.number)
+                                let isRevealed = revealedHifzAyahs.contains(ayah.number)
                                 let rowArabicHighlights = arabicHighlights.filter { $0.ayahNumber <= ayah.number && ayah.number <= $0.endAyahNumber }
                                 let rowTransHighlights = transHighlights.filter { $0.ayahNumber <= ayah.number && ayah.number <= $0.endAyahNumber }
                                 let rowAllHighlights = store.allHighlightsForAyah(surah: surah.number, ayah: ayah.number)
 
-                                AyahRowView(
-                                    surahNumber: surah.number,
-                                    ayah: ayah,
-                                    language: lang,
-                                    arabicUIFont: arabicUIFont,
-                                    wbwArabicFont: wbwArabicFont,
-                                    markerUIFont: markerUIFont,
-                                    translationFontSize: transSize,
-                                    showArabic: !isTranslationOnly,
-                                    showWordByWord: showWBW,
-                                    showTranslation: isTranslationOnly ? true : showTrans,
-                                    showTransliteration: showTranslit,
-                                    showTajwid: showTajwid,
-                                    isAudioActive: isAudioActive,
-                                    activeWordPosition: (isAudioActive && store.audioWordSyncEnabled) ? audio.activeWordPosition : nil,
-                                    audioScrubber: (isAudioActive && store.audioWordSyncEnabled) ? audio.scrubber : nil,
-                                    isDark: isDark,
-                                    entry: entry,
-                                    isLastRead: isLastRead,
-                                    effectiveArabicLineSpacing: effectiveSpacing,
-                                    arabicHighlights: rowArabicHighlights,
-                                    translationHighlights: rowTransHighlights,
-                                    allAyahHighlights: rowAllHighlights,
-                                    textSelection: textSelection,
-                                    onTapWord: { pos in audio.seekToWord(position: pos) },
-                                    onTapHighlight: { hid in
-                                        if let h = store.textHighlights.first(where: { $0.id == hid }) {
+                                ReaderActiveWordSyncScope(
+                                    wordSync: audio.wordSync,
+                                    isEnabled: isAudioActive && store.audioWordSyncEnabled
+                                ) { liveWordPos in
+                                    AyahRowView(
+                                        surahNumber: surah.number,
+                                        ayah: ayah,
+                                        language: lang,
+                                        arabicUIFont: arabicUIFont,
+                                        wbwArabicFont: wbwArabicFont,
+                                        markerUIFont: markerUIFont,
+                                        translationFontSize: transSize,
+                                        showArabic: !isTranslationOnly,
+                                        showWordByWord: showWBW,
+                                        showTranslation: isTranslationOnly ? true : showTrans,
+                                        showTransliteration: showTranslit,
+                                        showTajwid: showTajwid,
+                                        hifzBlurMode: hifzMode,
+                                        isHifzRevealed: isRevealed,
+                                        onToggleHifzReveal: {
+                                            QuranHaptics.selection()
                                             withAnimation(QuranLiquidSpring.morph) {
-                                                textSelection.openExistingHighlight(h)
+                                                if isRevealed {
+                                                    revealedHifzAyahs.remove(ayah.number)
+                                                } else {
+                                                    revealedHifzAyahs.insert(ayah.number)
+                                                }
                                             }
-                                        }
-                                    },
-                                    onSelectAyah: { onSelectAyah(ayah) },
-                                    onSelectTajwid: { rule, snippet in onSelectTajwid(ayah, rule, snippet) }
-                                )
+                                        },
+                                        isAudioActive: isAudioActive,
+                                        activeWordPosition: liveWordPos,
+                                        audioScrubber: (isAudioActive && store.audioWordSyncEnabled) ? audio.scrubber : nil,
+                                        isDark: isDark,
+                                        entry: entry,
+                                        isLastRead: isLastRead,
+                                        effectiveArabicLineSpacing: effectiveSpacing,
+                                        arabicHighlights: rowArabicHighlights,
+                                        translationHighlights: rowTransHighlights,
+                                        allAyahHighlights: rowAllHighlights,
+                                        textSelection: textSelection,
+                                        onTapWord: { pos in audio.seekToWord(position: pos) },
+                                        onTapHighlight: { hid in
+                                            if let h = store.textHighlights.first(where: { $0.id == hid }) {
+                                                withAnimation(QuranLiquidSpring.morph) {
+                                                    textSelection.openExistingHighlight(h)
+                                                }
+                                            }
+                                        },
+                                        onSelectAyah: { onSelectAyah(ayah) },
+                                        onSelectTajwid: { rule, snippet in onSelectTajwid(ayah, rule, snippet) }
+                                    )
+                                }
                                 .id(ayah.number)
                                 .onAppear {
-                                    visibleAyahNumber = ayah.number
-                                    visiblePageNumber = ayah.page
-                                    visibleJuzNumber = ayah.juz
+                                    if visibleAyahNumber != ayah.number { visibleAyahNumber = ayah.number }
+                                    if visiblePageNumber != ayah.page { visiblePageNumber = ayah.page }
+                                    if visibleJuzNumber != ayah.juz { visibleJuzNumber = ayah.juz }
                                 }
 
                                 if idx < surah.ayahs.count - 1 {
@@ -1116,6 +1268,16 @@ private struct AyahListReaderView: View {
                         .padding(.bottom, audio.hasActiveTrack ? 116 : 68)
                 }
                 .frame(maxWidth: .infinity)
+            }
+            .onScrollPhaseChange { _, phase in
+                if phase == .interacting || phase == .decelerating {
+                    isUserScrolling = true
+                } else if phase == .idle {
+                    if isUserScrolling {
+                        lastUserScrollEndDate = Date()
+                    }
+                    isUserScrolling = false
+                }
             }
             .quranStatusBarScrollBlur()
             .modifier(ReaderDockScrollCondenseModifier(isCondensed: $isCondensedDock))
@@ -1137,7 +1299,10 @@ private struct AyahListReaderView: View {
                 }
             }
             .onChange(of: audio.currentAyahNumber) { _, activeAyah in
-                guard audio.currentSurahNumber == surah.number, let activeAyah else { return }
+                guard audio.currentSurahNumber == surah.number,
+                      let activeAyah,
+                      !isUserScrolling,
+                      Date().timeIntervalSince(lastUserScrollEndDate) > 1.8 else { return }
                 withAnimation(QuranLiquidSpring.viscous) {
                     if isContinuousFlow, let aObj = repository.ayah(surah: surah.number, ayah: activeAyah) {
                         proxy.scrollTo("page-\(aObj.page)", anchor: .center)
@@ -1208,6 +1373,7 @@ private struct MushafSurahScrollReaderView: View {
     @Binding var visiblePageNumber: Int
     @Binding var visibleJuzNumber: Int
     @Binding var isCondensedDock: Bool
+    @Binding var revealedHifzPages: Set<Int>
     @ObservedObject var textSelection: ReaderTextSelectionController
     let onTapCanvas: () -> Void
     let onOpenSurahInfo: () -> Void
@@ -1216,6 +1382,8 @@ private struct MushafSurahScrollReaderView: View {
     let onOpenSurah: (Int) -> Void
 
     @State private var didAutoScroll: Bool = false
+    @State private var isUserScrolling: Bool = false
+    @State private var lastUserScrollEndDate: Date = .distantPast
 
     private var pageGroups: [SurahPageGroup] { SurahPageGroupCache.groups(for: surah) }
 
@@ -1261,56 +1429,78 @@ private struct MushafSurahScrollReaderView: View {
                                     .onTapGesture(perform: onTapCanvas)
                                 }
 
-                                let built = QuranAttributedPassageBuilder.buildArabicPassage(
-                                    surahNumber: surah.number,
-                                    ayahs: group.ayahs,
-                                    font: store.arabicFontChoice.uiFont(size: store.arabicFontSize),
-                                    markerFont: store.arabicFontChoice.uiFont(size: max(19, store.arabicFontSize - 3)),
-                                    baseColor: UIColor(t.primaryInk),
-                                    markerColor: UIColor(t.softGold),
-                                    bookmarkColor: UIColor(t.accent),
-                                    activeAyahNumber: store.audioWordSyncEnabled ? activeAyahInSurah : nil,
-                                    activeWordPosition: store.audioWordSyncEnabled ? audio.activeWordPosition : nil,
-                                    lineSpacing: effectiveSpacing,
-                                    isDark: isDark,
-                                    showTajwid: store.showTajwid,
-                                    bookmarkedAyahNumbers: bookmarkedNumbersInSurah,
-                                    highlights: arabicHighlights,
-                                    activeDraft: textSelection.activeDraft?.layer == .arabic ? textSelection.activeDraft : nil
-                                )
+                                let pageHasActiveAudio = (activeAyahInSurah != nil && group.ayahs.contains(where: { $0.number == activeAyahInSurah }))
+                                let isPageBlurred = store.hifzBlurMode.blursArabic && !revealedHifzPages.contains(group.page)
 
-                                QuranSelectableTextView(
-                                    surahNumber: surah.number,
-                                    layer: .arabic,
-                                    attributedText: built.attributed,
-                                    segments: built.segments,
-                                    activeAudioWordRange: built.activeWordRange,
-                                    audioScrubber: built.activeWordRange != nil ? audio.scrubber : nil,
-                                    fingerprint: built.fingerprint,
-                                    selectionTint: t.accent,
-                                    selectionController: textSelection,
-                                    onTapHighlight: { hid in
-                                        if let h = store.textHighlights.first(where: { $0.id == hid }) {
-                                            withAnimation(QuranLiquidSpring.morph) {
-                                                textSelection.openExistingHighlight(h)
+                                ReaderActiveWordSyncScope(
+                                    wordSync: audio.wordSync,
+                                    isEnabled: pageHasActiveAudio && store.audioWordSyncEnabled
+                                ) { liveWordPos in
+                                    let built = QuranAttributedPassageBuilder.buildArabicPassage(
+                                        surahNumber: surah.number,
+                                        ayahs: group.ayahs,
+                                        font: store.arabicFontChoice.uiFont(size: store.arabicFontSize),
+                                        markerFont: store.arabicFontChoice.uiFont(size: max(19, store.arabicFontSize - 3)),
+                                        baseColor: UIColor(t.primaryInk),
+                                        markerColor: UIColor(t.softGold),
+                                        bookmarkColor: UIColor(t.accent),
+                                        activeAyahNumber: (pageHasActiveAudio && store.audioWordSyncEnabled) ? activeAyahInSurah : nil,
+                                        activeWordPosition: liveWordPos,
+                                        lineSpacing: effectiveSpacing,
+                                        isDark: isDark,
+                                        showTajwid: store.showTajwid,
+                                        bookmarkedAyahNumbers: bookmarkedNumbersInSurah,
+                                        highlights: arabicHighlights,
+                                        activeDraft: textSelection.activeDraft?.layer == .arabic ? textSelection.activeDraft : nil
+                                    )
+
+                                    QuranSelectableTextView(
+                                        surahNumber: surah.number,
+                                        layer: .arabic,
+                                        attributedText: built.attributed,
+                                        segments: built.segments,
+                                        activeAudioWordRange: built.activeWordRange,
+                                        audioScrubber: built.activeWordRange != nil ? audio.scrubber : nil,
+                                        fingerprint: built.fingerprint,
+                                        selectionTint: t.accent,
+                                        selectionController: textSelection,
+                                        onTapHighlight: { hid in
+                                            if let h = store.textHighlights.first(where: { $0.id == hid }) {
+                                                withAnimation(QuranLiquidSpring.morph) {
+                                                    textSelection.openExistingHighlight(h)
+                                                }
+                                            }
+                                        },
+                                        onTapTajwid: { aNum, rule, snippet in
+                                            if let aObj = group.ayahs.first(where: { $0.number == aNum }) {
+                                                onSelectTajwid(aObj, rule, snippet)
+                                            }
+                                        },
+                                        onTapAyah: { aNum in
+                                            if let aObj = group.ayahs.first(where: { $0.number == aNum }) {
+                                                onSelectAyah(aObj)
+                                            }
+                                        },
+                                        onTapEmptyCanvas: onTapCanvas
+                                    )
+                                    .blur(radius: isPageBlurred ? 10 : 0)
+                                    .overlay {
+                                        if isPageBlurred {
+                                            HifzTapRevealOverlay(
+                                                label: lang == .english ? "Tap to reveal Mushaf page" : "Ketuk buka halaman Mushaf",
+                                                tokens: t
+                                            ) {
+                                                QuranHaptics.selection()
+                                                withAnimation(QuranLiquidSpring.morph) {
+                                                    _ = revealedHifzPages.insert(group.page)
+                                                }
                                             }
                                         }
-                                    },
-                                    onTapTajwid: { aNum, rule, snippet in
-                                        if let aObj = group.ayahs.first(where: { $0.number == aNum }) {
-                                            onSelectTajwid(aObj, rule, snippet)
-                                        }
-                                    },
-                                    onTapAyah: { aNum in
-                                        if let aObj = group.ayahs.first(where: { $0.number == aNum }) {
-                                            onSelectAyah(aObj)
-                                        }
-                                    },
-                                    onTapEmptyCanvas: onTapCanvas
-                                )
+                                    }
+                                }
                                 .onAppear {
-                                    visiblePageNumber = group.page
-                                    visibleJuzNumber = group.juz
+                                    if visiblePageNumber != group.page { visiblePageNumber = group.page }
+                                    if visibleJuzNumber != group.juz { visibleJuzNumber = group.juz }
                                 }
                             }
                             .id("mushaf-page-\(group.page)")
@@ -1345,6 +1535,16 @@ private struct MushafSurahScrollReaderView: View {
                     .contentShape(Rectangle())
                     .onTapGesture(perform: onTapCanvas)
             }
+            .onScrollPhaseChange { _, phase in
+                if phase == .interacting || phase == .decelerating {
+                    isUserScrolling = true
+                } else if phase == .idle {
+                    if isUserScrolling {
+                        lastUserScrollEndDate = Date()
+                    }
+                    isUserScrolling = false
+                }
+            }
             .quranStatusBarScrollBlur()
             .modifier(ReaderDockScrollCondenseModifier(isCondensed: $isCondensedDock))
             .onAppear {
@@ -1363,6 +1563,8 @@ private struct MushafSurahScrollReaderView: View {
             .onChange(of: audio.currentAyahNumber) { _, activeAyah in
                 guard audio.currentSurahNumber == surah.number,
                       let activeAyah,
+                      !isUserScrolling,
+                      Date().timeIntervalSince(lastUserScrollEndDate) > 1.8,
                       let aObj = repository.ayah(surah: surah.number, ayah: activeAyah) else { return }
                 withAnimation(QuranLiquidSpring.viscous) {
                     proxy.scrollTo("mushaf-page-\(aObj.page)", anchor: .center)
@@ -1420,6 +1622,7 @@ private struct MushafTranslationFlowReaderView: View {
     @Binding var visibleJuzNumber: Int
     @Binding var visibleAyahNumber: Int
     @Binding var isCondensedDock: Bool
+    @Binding var revealedHifzPages: Set<Int>
     @ObservedObject var textSelection: ReaderTextSelectionController
     let onTapCanvas: () -> Void
     let onOpenSurahInfo: () -> Void
@@ -1427,6 +1630,8 @@ private struct MushafTranslationFlowReaderView: View {
     let onOpenSurah: (Int) -> Void
 
     @State private var didAutoScroll: Bool = false
+    @State private var isUserScrolling: Bool = false
+    @State private var lastUserScrollEndDate: Date = .distantPast
 
     private var pageGroups: [SurahPageGroup] { SurahPageGroupCache.groups(for: surah) }
 
@@ -1474,60 +1679,83 @@ private struct MushafTranslationFlowReaderView: View {
                                     .onTapGesture(perform: onTapCanvas)
                                 }
 
-                                let wbwMap: [Int: [QuranWordItem]] = {
-                                    guard let activeAyahInSurah,
-                                          let aObj = group.ayahs.first(where: { $0.number == activeAyahInSurah }) else { return [:] }
-                                    return [activeAyahInSurah: wbwService.words(surah: surah.number, ayah: aObj, language: lang)]
-                                }()
+                                let pageHasActiveAudio = (activeAyahInSurah != nil && group.ayahs.contains(where: { $0.number == activeAyahInSurah }))
+                                let isPageBlurred = store.hifzBlurMode.blursTranslation && !revealedHifzPages.contains(group.page)
 
-                                let built = QuranAttributedPassageBuilder.buildTranslationPassage(
-                                    surahNumber: surah.number,
-                                    ayahs: group.ayahs,
-                                    language: lang,
-                                    includeInlineMarkers: true,
-                                    fontSize: max(16.0, store.translationFontSize + 1.5),
-                                    baseColor: UIColor(t.primaryInk.opacity(0.94)),
-                                    markerColor: UIColor(t.softGold),
-                                    bookmarkColor: UIColor(t.accent),
-                                    activeAyahNumber: store.audioWordSyncEnabled ? activeAyahInSurah : nil,
-                                    activeWordPosition: store.audioWordSyncEnabled ? audio.activeWordPosition : nil,
-                                    wbwWordsByAyah: wbwMap,
-                                    lineSpacing: 7.5,
-                                    isDark: isDark,
-                                    bookmarkedAyahNumbers: bookmarkedNumbersInSurah,
-                                    highlights: transHighlights,
-                                    activeDraft: textSelection.activeDraft?.layer == transLayer ? textSelection.activeDraft : nil
-                                )
+                                ReaderActiveWordSyncScope(
+                                    wordSync: audio.wordSync,
+                                    isEnabled: pageHasActiveAudio && store.audioWordSyncEnabled
+                                ) { liveWordPos in
+                                    let wbwMap: [Int: [QuranWordItem]] = {
+                                        guard pageHasActiveAudio,
+                                              let activeAyahInSurah,
+                                              let aObj = group.ayahs.first(where: { $0.number == activeAyahInSurah }) else { return [:] }
+                                        return [activeAyahInSurah: wbwService.words(surah: surah.number, ayah: aObj, language: lang)]
+                                    }()
 
-                                QuranSelectableTextView(
-                                    surahNumber: surah.number,
-                                    layer: transLayer,
-                                    attributedText: built.attributed,
-                                    segments: built.segments,
-                                    activeAudioWordRange: built.activeWordRange,
-                                    audioScrubber: built.activeWordRange != nil ? audio.scrubber : nil,
-                                    fingerprint: built.fingerprint,
-                                    selectionTint: t.accent,
-                                    selectionController: textSelection,
-                                    onTapHighlight: { hid in
-                                        if let h = store.textHighlights.first(where: { $0.id == hid }) {
-                                            withAnimation(QuranLiquidSpring.morph) {
-                                                textSelection.openExistingHighlight(h)
+                                    let built = QuranAttributedPassageBuilder.buildTranslationPassage(
+                                        surahNumber: surah.number,
+                                        ayahs: group.ayahs,
+                                        language: lang,
+                                        includeInlineMarkers: true,
+                                        fontSize: max(16.0, store.translationFontSize + 1.5),
+                                        baseColor: UIColor(t.primaryInk.opacity(0.94)),
+                                        markerColor: UIColor(t.softGold),
+                                        bookmarkColor: UIColor(t.accent),
+                                        activeAyahNumber: (pageHasActiveAudio && store.audioWordSyncEnabled) ? activeAyahInSurah : nil,
+                                        activeWordPosition: liveWordPos,
+                                        wbwWordsByAyah: wbwMap,
+                                        lineSpacing: 7.5,
+                                        isDark: isDark,
+                                        bookmarkedAyahNumbers: bookmarkedNumbersInSurah,
+                                        highlights: transHighlights,
+                                        activeDraft: textSelection.activeDraft?.layer == transLayer ? textSelection.activeDraft : nil
+                                    )
+
+                                    QuranSelectableTextView(
+                                        surahNumber: surah.number,
+                                        layer: transLayer,
+                                        attributedText: built.attributed,
+                                        segments: built.segments,
+                                        activeAudioWordRange: built.activeWordRange,
+                                        audioScrubber: built.activeWordRange != nil ? audio.scrubber : nil,
+                                        fingerprint: built.fingerprint,
+                                        selectionTint: t.accent,
+                                        selectionController: textSelection,
+                                        onTapHighlight: { hid in
+                                            if let h = store.textHighlights.first(where: { $0.id == hid }) {
+                                                withAnimation(QuranLiquidSpring.morph) {
+                                                    textSelection.openExistingHighlight(h)
+                                                }
+                                            }
+                                        },
+                                        onTapTajwid: nil,
+                                        onTapAyah: { aNum in
+                                            if let aObj = group.ayahs.first(where: { $0.number == aNum }) {
+                                                onSelectAyah(aObj)
+                                            }
+                                        },
+                                        onTapEmptyCanvas: onTapCanvas
+                                    )
+                                    .blur(radius: isPageBlurred ? 7.5 : 0)
+                                    .overlay {
+                                        if isPageBlurred {
+                                            HifzTapRevealOverlay(
+                                                label: lang == .english ? "Tap to reveal translation" : "Ketuk buka terjemahan",
+                                                tokens: t
+                                            ) {
+                                                QuranHaptics.selection()
+                                                withAnimation(QuranLiquidSpring.morph) {
+                                                    _ = revealedHifzPages.insert(group.page)
+                                                }
                                             }
                                         }
-                                    },
-                                    onTapTajwid: nil,
-                                    onTapAyah: { aNum in
-                                        if let aObj = group.ayahs.first(where: { $0.number == aNum }) {
-                                            onSelectAyah(aObj)
-                                        }
-                                    },
-                                    onTapEmptyCanvas: onTapCanvas
-                                )
+                                    }
+                                }
                                 .onAppear {
-                                    visiblePageNumber = group.page
-                                    visibleJuzNumber = group.juz
-                                    if let first = group.ayahs.first {
+                                    if visiblePageNumber != group.page { visiblePageNumber = group.page }
+                                    if visibleJuzNumber != group.juz { visibleJuzNumber = group.juz }
+                                    if let first = group.ayahs.first, visibleAyahNumber != first.number {
                                         visibleAyahNumber = first.number
                                     }
                                 }
@@ -1568,6 +1796,16 @@ private struct MushafTranslationFlowReaderView: View {
                     .contentShape(Rectangle())
                     .onTapGesture(perform: onTapCanvas)
             }
+            .onScrollPhaseChange { _, phase in
+                if phase == .interacting || phase == .decelerating {
+                    isUserScrolling = true
+                } else if phase == .idle {
+                    if isUserScrolling {
+                        lastUserScrollEndDate = Date()
+                    }
+                    isUserScrolling = false
+                }
+            }
             .quranStatusBarScrollBlur()
             .modifier(ReaderDockScrollCondenseModifier(isCondensed: $isCondensedDock))
             .onAppear {
@@ -1587,6 +1825,8 @@ private struct MushafTranslationFlowReaderView: View {
             .onChange(of: audio.currentAyahNumber) { _, activeAyah in
                 guard audio.currentSurahNumber == surah.number,
                       let activeAyah,
+                      !isUserScrolling,
+                      Date().timeIntervalSince(lastUserScrollEndDate) > 1.8,
                       let aObj = repository.ayah(surah: surah.number, ayah: activeAyah) else { return }
                 withAnimation(QuranLiquidSpring.viscous) {
                     proxy.scrollTo("trans-page-\(aObj.page)", anchor: .center)
@@ -1912,6 +2152,9 @@ private struct AyahRowView: View {
     let showTranslation: Bool
     let showTransliteration: Bool
     let showTajwid: Bool
+    var hifzBlurMode: HifzBlurMode = .off
+    var isHifzRevealed: Bool = false
+    var onToggleHifzReveal: (() -> Void)? = nil
     let isAudioActive: Bool
     var activeWordPosition: Int? = nil
     var audioScrubber: QuranAudioScrubberState? = nil
@@ -1967,6 +2210,17 @@ private struct AyahRowView: View {
 
                 Spacer()
 
+                if hifzBlurMode.isActive, let onToggleHifzReveal {
+                    Button(action: onToggleHifzReveal) {
+                        Image(systemName: isHifzRevealed ? "eye.slash" : "eye")
+                            .font(.system(size: 11.5, weight: .semibold))
+                            .foregroundStyle(isHifzRevealed ? t.accent : t.secondaryInk.opacity(0.75))
+                            .frame(width: 24, height: 24)
+                            .background(t.insetSurface, in: Circle())
+                    }
+                    .buttonStyle(.plain)
+                }
+
                 if !notesList.isEmpty {
                     Image(systemName: "pencil.line")
                         .font(.system(size: 12, weight: .semibold))
@@ -1990,54 +2244,67 @@ private struct AyahRowView: View {
             .onTapGesture(perform: onSelectAyah)
 
             if showArabic {
-                if showWordByWord {
-                    QuranWordByWordAyahView(
-                        surahNumber: surahNumber,
-                        ayah: ayah,
-                        language: language,
-                        arabicFont: wbwArabicFont,
-                        isDark: isDark,
-                        showTajwid: showTajwid,
-                        showTransliteration: showTransliteration,
-                        activeWordPosition: isAudioActive ? activeWordPosition : nil,
-                        audioScrubber: isAudioActive ? audioScrubber : nil,
-                        onTapWord: isAudioActive ? onTapWord : nil,
-                        onSelectAyah: onSelectAyah,
-                        onSelectTajwid: onSelectTajwid
-                    )
-                } else {
-                    let builtAr = QuranAttributedPassageBuilder.buildArabicPassage(
-                        surahNumber: surahNumber,
-                        ayahs: [ayah],
-                        font: arabicUIFont,
-                        markerFont: markerUIFont,
-                        baseColor: UIColor(t.primaryInk),
-                        markerColor: UIColor(t.softGold),
-                        bookmarkColor: UIColor(t.accent),
-                        activeAyahNumber: (isAudioActive && activeWordPosition != nil) ? ayah.number : nil,
-                        activeWordPosition: isAudioActive ? activeWordPosition : nil,
-                        lineSpacing: effectiveArabicLineSpacing,
-                        isDark: isDark,
-                        showTajwid: showTajwid,
-                        bookmarkedAyahNumbers: isBookmarked ? [ayah.number] : [],
-                        highlights: arabicHighlights,
-                        activeDraft: textSelection.activeDraft?.layer == .arabic ? textSelection.activeDraft : nil
-                    )
+                let shouldBlurArabic = hifzBlurMode.blursArabic && !isHifzRevealed
+                Group {
+                    if showWordByWord {
+                        QuranWordByWordAyahView(
+                            surahNumber: surahNumber,
+                            ayah: ayah,
+                            language: language,
+                            arabicFont: wbwArabicFont,
+                            isDark: isDark,
+                            showTajwid: showTajwid,
+                            showTransliteration: showTransliteration,
+                            activeWordPosition: isAudioActive ? activeWordPosition : nil,
+                            audioScrubber: isAudioActive ? audioScrubber : nil,
+                            onTapWord: isAudioActive ? onTapWord : nil,
+                            onSelectAyah: onSelectAyah,
+                            onSelectTajwid: onSelectTajwid
+                        )
+                    } else {
+                        let builtAr = QuranAttributedPassageBuilder.buildArabicPassage(
+                            surahNumber: surahNumber,
+                            ayahs: [ayah],
+                            font: arabicUIFont,
+                            markerFont: markerUIFont,
+                            baseColor: UIColor(t.primaryInk),
+                            markerColor: UIColor(t.softGold),
+                            bookmarkColor: UIColor(t.accent),
+                            activeAyahNumber: (isAudioActive && activeWordPosition != nil) ? ayah.number : nil,
+                            activeWordPosition: isAudioActive ? activeWordPosition : nil,
+                            lineSpacing: effectiveArabicLineSpacing,
+                            isDark: isDark,
+                            showTajwid: showTajwid,
+                            bookmarkedAyahNumbers: isBookmarked ? [ayah.number] : [],
+                            highlights: arabicHighlights,
+                            activeDraft: textSelection.activeDraft?.layer == .arabic ? textSelection.activeDraft : nil
+                        )
 
-                    QuranSelectableTextView(
-                        surahNumber: surahNumber,
-                        layer: .arabic,
-                        attributedText: builtAr.attributed,
-                        segments: builtAr.segments,
-                        activeAudioWordRange: builtAr.activeWordRange,
-                        audioScrubber: builtAr.activeWordRange != nil ? audioScrubber : nil,
-                        fingerprint: builtAr.fingerprint,
-                        selectionTint: t.accent,
-                        selectionController: textSelection,
-                        onTapHighlight: onTapHighlight,
-                        onTapTajwid: { _, rule, snippet in onSelectTajwid(rule, snippet) },
-                        onTapAyah: { _ in onSelectAyah() }
-                    )
+                        QuranSelectableTextView(
+                            surahNumber: surahNumber,
+                            layer: .arabic,
+                            attributedText: builtAr.attributed,
+                            segments: builtAr.segments,
+                            activeAudioWordRange: builtAr.activeWordRange,
+                            audioScrubber: builtAr.activeWordRange != nil ? audioScrubber : nil,
+                            fingerprint: builtAr.fingerprint,
+                            selectionTint: t.accent,
+                            selectionController: textSelection,
+                            onTapHighlight: onTapHighlight,
+                            onTapTajwid: { _, rule, snippet in onSelectTajwid(rule, snippet) },
+                            onTapAyah: { _ in onSelectAyah() }
+                        )
+                    }
+                }
+                .blur(radius: shouldBlurArabic ? 10 : 0)
+                .overlay {
+                    if shouldBlurArabic, let onToggleHifzReveal {
+                        HifzTapRevealOverlay(
+                            label: language == .english ? "Tap to reveal ayah" : "Ketuk buka ayat",
+                            tokens: t,
+                            onReveal: onToggleHifzReveal
+                        )
+                    }
                 }
             }
 
@@ -2051,6 +2318,7 @@ private struct AyahRowView: View {
             }
 
             if showTransliteration || showTranslation {
+                let shouldBlurTranslation = hifzBlurMode.blursTranslation && !isHifzRevealed
                 VStack(alignment: .leading, spacing: showArabic ? 5 : 6) {
                     if showTransliteration {
                         Text(ayah.transliteration)
@@ -2099,6 +2367,16 @@ private struct AyahRowView: View {
                             onTapHighlight: onTapHighlight,
                             onTapTajwid: nil,
                             onTapAyah: { _ in onSelectAyah() }
+                        )
+                    }
+                }
+                .blur(radius: shouldBlurTranslation ? 7.5 : 0)
+                .overlay {
+                    if shouldBlurTranslation, let onToggleHifzReveal {
+                        HifzTapRevealOverlay(
+                            label: language == .english ? "Tap to reveal meaning" : "Ketuk buka arti",
+                            tokens: t,
+                            onReveal: onToggleHifzReveal
                         )
                     }
                 }

@@ -44,6 +44,9 @@ struct QuranHomeView: View {
     @State private var dailyTafsirTarget: TafsirSheetTarget? = nil
     @State private var isEditingWidgets: Bool = false
     @State private var jiggleInactivityTask: Task<Void, Never>? = nil
+    @State private var widgetGridWidth: CGFloat = 354
+    @State private var showEmptyCanvasAddWidgetPrompt: Bool = false
+    @State private var emptyCanvasPromptTask: Task<Void, Never>? = nil
 
     // Inline Expanding Native Liquid Glass Smart Search & Verse Jump State (Unified Quick Jump + Search!)
     @State private var isSearchExpanded: Bool = false
@@ -133,7 +136,8 @@ struct QuranHomeView: View {
                         ScrollView(showsIndicators: false) {
                             VStack(alignment: .leading, spacing: 14) {
                                 Color.clear
-                                    .frame(height: 0)
+                                    .frame(height: 1)
+                                    .padding(.bottom, -13)
                                     .id("read-root-top")
 
                                 if inRamadan {
@@ -157,6 +161,27 @@ struct QuranHomeView: View {
                             .padding(.top, 62)
                             .padding(.bottom, 92)
                             .frame(maxWidth: .infinity, alignment: .leading)
+                            .onGeometryChange(for: CGFloat.self) { geo in
+                                geo.size.width - 36
+                            } action: { _, nextW in
+                                if nextW > 180 && abs(nextW - widgetGridWidth) > 0.5 {
+                                    widgetGridWidth = nextW
+                                }
+                            }
+                            .background {
+                                Color.clear
+                                    .contentShape(Rectangle())
+                                    .onTapGesture {
+                                        handleEmptyReadCanvasTap()
+                                    }
+                                    .onLongPressGesture(minimumDuration: 0.38) {
+                                        if store.homeWidgetSlots.isEmpty {
+                                            revealEmptyCanvasAddWidgetPrompt()
+                                        } else {
+                                            enterWidgetJiggleMode()
+                                        }
+                                    }
+                            }
                         }
                         .onReceive(NotificationCenter.default.publisher(for: .quranActiveTabReselected)) { note in
                             guard (note.userInfo?["index"] as? Int) == 0,
@@ -164,6 +189,7 @@ struct QuranHomeView: View {
                             QuranHaptics.selection()
                             withAnimation(QuranLiquidSpring.viscous) {
                                 isPrayerSlimPill = false
+                                showEmptyCanvasAddWidgetPrompt = false
                                 homeScrollProxy.scrollTo("read-root-top", anchor: .top)
                             }
                         }
@@ -233,7 +259,18 @@ struct QuranHomeView: View {
                             quranDismissKeyboard()
                         }
                 case .prayerTimes:
-                    PrayerTimesPageView()
+                    PrayerTimesPageView(scope: .prayerOnly)
+                        .environmentObject(repository)
+                        .environmentObject(store)
+                        .environmentObject(qibla)
+                        .quranEnableNativeSwipeBack()
+                        .toolbar(.hidden, for: .navigationBar)
+                        .toolbar(.hidden, for: .tabBar)
+                        .onAppear {
+                            quranDismissKeyboard()
+                        }
+                case .fastingAndQadha:
+                    PrayerTimesPageView(scope: .fastingOnly)
                         .environmentObject(repository)
                         .environmentObject(store)
                         .environmentObject(qibla)
@@ -257,6 +294,17 @@ struct QuranHomeView: View {
             }
             .onReceive(NotificationCenter.default.publisher(for: .NSSystemTimeZoneDidChange)) { _ in
                 currentTimeZone = .current
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .quranActiveTabReselected)) { note in
+                guard (note.userInfo?["index"] as? Int) == 0,
+                      store.navigationPath.isEmpty,
+                      isSearchExpanded else { return }
+                QuranHaptics.selection()
+                isSearchFieldFocused = false
+                withAnimation(QuranLiquidSpring.islandMorph) {
+                    isSearchExpanded = false
+                    searchQuery = ""
+                }
             }
             .onChange(of: searchQuery) { _, next in
                 runDebouncedInlineSearch(next)
@@ -1727,28 +1775,37 @@ struct QuranHomeView: View {
             }
 
             if rows.isEmpty {
-                Button {
-                    QuranHaptics.selection()
-                    store.showStackCustomizerSheet = true
-                } label: {
-                    HStack(spacing: 8) {
-                        Image(systemName: "plus.circle.fill")
-                            .font(.system(size: 15, weight: .semibold))
-                            .foregroundStyle(t.accent)
-                        Text(isEN ? "Add Widgets" : "Tambah Widget")
-                            .font(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(t.secondaryInk)
+                if showEmptyCanvasAddWidgetPrompt {
+                    HStack {
                         Spacer()
-                        Image(systemName: "chevron.right")
-                            .font(.system(size: 10.5, weight: .semibold))
-                            .foregroundStyle(t.secondaryInk.opacity(0.6))
+                        Button {
+                            QuranHaptics.selection()
+                            emptyCanvasPromptTask?.cancel()
+                            withAnimation(QuranLiquidSpring.morph) {
+                                showEmptyCanvasAddWidgetPrompt = false
+                            }
+                            store.showStackCustomizerSheet = true
+                        } label: {
+                            HStack(spacing: 7) {
+                                Image(systemName: "plus.circle.fill")
+                                    .font(.system(size: 14, weight: .semibold))
+                                    .foregroundStyle(t.accent)
+                                Text(isEN ? "Add Widget" : "Tambah Widget")
+                                    .font(.system(size: 13, weight: .semibold))
+                                    .foregroundStyle(t.primaryInk)
+                            }
+                            .padding(.horizontal, 16)
+                            .frame(height: 36)
+                            .quranGlassCapsule(interactive: true)
+                        }
+                        .buttonStyle(.plain)
+                        Spacer()
                     }
-                    .padding(.horizontal, 15)
-                    .frame(height: 44)
-                    .quranEditorialSurface(cornerRadius: 16)
+                    .padding(.vertical, 2)
+                    .transition(QuranTransition.microPop)
                 }
-                .buttonStyle(.plain)
             } else {
+                let squareSide = floor((max(240, widgetGridWidth) - 12) / 2)
                 VStack(spacing: 12) {
                     ForEach(Array(rows.enumerated()), id: \.element.id) { rowIdx, row in
                         switch row {
@@ -1756,6 +1813,7 @@ struct QuranHomeView: View {
                             IOSJiggleWidgetContainer(
                                 slot: slot,
                                 isSquare: false,
+                                squareSide: squareSide,
                                 isEditing: isEditingWidgets,
                                 phaseSeed: Double(rowIdx) * 1.37,
                                 canMovePrev: store.homeWidgetSlots.first?.id != slot.id,
@@ -1789,6 +1847,7 @@ struct QuranHomeView: View {
                                 IOSJiggleWidgetContainer(
                                     slot: leftSlot,
                                     isSquare: true,
+                                    squareSide: squareSide,
                                     isEditing: isEditingWidgets,
                                     phaseSeed: Double(rowIdx) * 1.71 + 0.3,
                                     canMovePrev: store.homeWidgetSlots.first?.id != leftSlot.id,
@@ -1821,6 +1880,7 @@ struct QuranHomeView: View {
                                     IOSJiggleWidgetContainer(
                                         slot: rightSlot,
                                         isSquare: true,
+                                        squareSide: squareSide,
                                         isEditing: isEditingWidgets,
                                         phaseSeed: Double(rowIdx) * 2.13 + 1.4,
                                         canMovePrev: store.homeWidgetSlots.first?.id != rightSlot.id,
@@ -1854,7 +1914,7 @@ struct QuranHomeView: View {
                                         store.showStackCustomizerSheet = true
                                     } label: {
                                         Color.clear
-                                            .aspectRatio(1.0, contentMode: .fit)
+                                            .frame(width: squareSide, height: squareSide)
                                             .overlay {
                                                 VStack(spacing: 7) {
                                                     Image(systemName: "plus")
@@ -1874,8 +1934,8 @@ struct QuranHomeView: View {
                                     }
                                     .buttonStyle(.plain)
                                 } else {
-                                    Color.clear
-                                        .aspectRatio(1.0, contentMode: .fit)
+                                    Spacer(minLength: 0)
+                                        .frame(width: squareSide, height: squareSide)
                                 }
                             }
                         }
@@ -1884,6 +1944,40 @@ struct QuranHomeView: View {
             }
         }
         .animation(QuranLiquidSpring.morph, value: isEditingWidgets)
+        .animation(QuranLiquidSpring.morph, value: showEmptyCanvasAddWidgetPrompt)
+    }
+
+    private func handleEmptyReadCanvasTap() {
+        if isEditingWidgets {
+            jiggleInactivityTask?.cancel()
+            withAnimation(QuranLiquidSpring.morph) {
+                isEditingWidgets = false
+            }
+        } else if store.homeWidgetSlots.isEmpty {
+            if showEmptyCanvasAddWidgetPrompt {
+                emptyCanvasPromptTask?.cancel()
+                withAnimation(QuranLiquidSpring.morph) {
+                    showEmptyCanvasAddWidgetPrompt = false
+                }
+            } else {
+                revealEmptyCanvasAddWidgetPrompt()
+            }
+        }
+    }
+
+    private func revealEmptyCanvasAddWidgetPrompt() {
+        QuranHaptics.selection()
+        emptyCanvasPromptTask?.cancel()
+        withAnimation(QuranLiquidSpring.dropletPop) {
+            showEmptyCanvasAddWidgetPrompt = true
+        }
+        emptyCanvasPromptTask = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 4_500_000_000)
+            guard !Task.isCancelled else { return }
+            withAnimation(QuranLiquidSpring.morph) {
+                showEmptyCanvasAddWidgetPrompt = false
+            }
+        }
     }
 
     private func enterWidgetJiggleMode() {
@@ -2657,6 +2751,7 @@ private struct IOSJiggleWidgetContainer<Content: View>: View {
 
     let slot: HomeWidgetSlot
     let isSquare: Bool
+    let squareSide: CGFloat
     let isEditing: Bool
     let phaseSeed: Double
     let canMovePrev: Bool
@@ -2682,19 +2777,15 @@ private struct IOSJiggleWidgetContainer<Content: View>: View {
             ZStack(alignment: .topLeading) {
                 Group {
                     if isSquare {
-                        // True 1:1 geometric square on every iPhone width!
-                        Color.clear
-                            .aspectRatio(1.0, contentMode: .fit)
-                            .overlay(alignment: .topLeading) {
-                                content()
-                                    .padding(14)
-                                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                            }
+                        // Exact deterministic 1:1 geometric square on every iPhone & iPad width!
+                        content()
+                            .padding(14)
+                            .frame(width: squareSide, height: squareSide, alignment: .topLeading)
                     } else {
                         content()
                             .padding(15)
                             .frame(maxWidth: .infinity, alignment: .leading)
-                            .frame(height: 128)
+                            .frame(height: 132)
                     }
                 }
                 .quranEditorialSurface(cornerRadius: 22)

@@ -1,22 +1,22 @@
 import SwiftUI
 
-// MARK: - Dedicated Full-Screen Native Prayer & Fasting Page (Zero Fasting Drawer, Full-Bleed Native Layout!)
+// MARK: - Dedicated Full-Screen Native Prayer Page & Dedicated Fasting/Qadha Page (Strictly Separated!)
 
 struct PrayerTimesPageView: View {
+    enum DisplayScope: String, Hashable, Sendable {
+        case prayerOnly
+        case fastingOnly
+    }
+
     @EnvironmentObject private var repository: QuranRepository
     @EnvironmentObject private var store: QuranStore
     @EnvironmentObject private var qiblaService: QuranQiblaService
     @Environment(\.quranTheme) private var theme
     @Environment(\.dismiss) private var dismiss
 
-    @Namespace private var pageModeNamespace
-    @Namespace private var fastingSubTabNamespace
+    var scope: DisplayScope = .prayerOnly
 
-    private enum PageSection: String, CaseIterable, Identifiable {
-        case prayer
-        case fasting
-        var id: String { rawValue }
-    }
+    @Namespace private var fastingSubTabNamespace
 
     private enum FastingSubTab: String, CaseIterable, Identifiable {
         case main
@@ -25,10 +25,8 @@ struct PrayerTimesPageView: View {
         var id: String { rawValue }
     }
 
-    @State private var activeSection: PageSection = .prayer
     @State private var fastingSubTab: FastingSubTab = .main
     @State private var currentTimeZone: TimeZone = .current
-    @State private var didSeedInitialSection: Bool = false
 
     var body: some View {
         let t = theme.tokens
@@ -48,62 +46,18 @@ struct PrayerTimesPageView: View {
                 let entered = snap.activeJustEnteredPrayer
                 let emerald = Color(red: 0.16, green: 0.72, blue: 0.48)
                 let worship = store.worshipEntry(for: now)
-                let isFastedToday = store.isDateFasted(now)
-                let dayCtx = store.islamicDayContext(for: now)
                 let inRamadan = store.isHijriRamadan(date: now)
-                let forbiddenFast = (dayCtx?.isFastingForbidden == true)
 
                 ScrollView(showsIndicators: false) {
                     VStack(alignment: .leading, spacing: 16) {
-                        // Top Segmented Mode Switcher: [ Prayer | Fasting / Ramadan ]
-                        QuranSegmentedPillTrack {
-                            ForEach(PageSection.allCases) { sec in
-                                let selected = (activeSection == sec)
-                                let title: String = {
-                                    switch sec {
-                                    case .prayer:
-                                        return isEN ? "Prayer Times" : "Waktu Sholat"
-                                    case .fasting:
-                                        return inRamadan
-                                            ? (isEN ? "Ramadan & Fasting" : "Ramadhan & Puasa")
-                                            : (isEN ? "Fasting & Qadha" : "Puasa & Qadha")
-                                    }
-                                }()
-                                let icon: String = (sec == .prayer) ? "sun.max" : "moon.stars"
-
-                                Button {
-                                    QuranHaptics.selection()
-                                    withAnimation(QuranLiquidSpring.morph) {
-                                        activeSection = sec
-                                    }
-                                } label: {
-                                    HStack(spacing: 6) {
-                                        Image(systemName: icon)
-                                            .font(.system(size: 12, weight: .semibold))
-                                        Text(title)
-                                            .font(.system(size: 13, weight: selected ? .semibold : .medium))
-                                            .lineLimit(1)
-                                    }
-                                    .foregroundStyle(selected ? t.primaryInk : t.secondaryInk)
-                                    .frame(maxWidth: .infinity)
-                                    .frame(height: 36)
-                                    .modifier(ActiveGlassPillModifier(isActive: selected, id: "prayerFastingPageSeg", namespace: pageModeNamespace))
-                                }
-                                .buttonStyle(.plain)
-                            }
-                        }
-
-                        if activeSection == .prayer {
+                        if scope == .prayerOnly {
                             prayerSectionContent(
                                 now: now,
                                 snap: snap,
                                 entered: entered,
                                 emerald: emerald,
                                 worship: worship,
-                                isFastedToday: isFastedToday,
-                                dayCtx: dayCtx,
                                 inRamadan: inRamadan,
-                                forbiddenFast: forbiddenFast,
                                 tokens: t,
                                 lang: lang,
                                 isEN: isEN
@@ -135,28 +89,6 @@ struct PrayerTimesPageView: View {
                 .zIndex(20)
         }
         .ignoresSafeArea(edges: .bottom)
-        .onAppear {
-            if !didSeedInitialSection {
-                didSeedInitialSection = true
-                if store.initialPrayerPageFocusFasting {
-                    activeSection = .fasting
-                    store.initialPrayerPageFocusFasting = false
-                }
-            } else if store.initialPrayerPageFocusFasting {
-                withAnimation(QuranLiquidSpring.morph) {
-                    activeSection = .fasting
-                }
-                store.initialPrayerPageFocusFasting = false
-            }
-        }
-        .onChange(of: store.initialPrayerPageFocusFasting) { _, focusFast in
-            if focusFast {
-                withAnimation(QuranLiquidSpring.morph) {
-                    activeSection = .fasting
-                }
-                store.initialPrayerPageFocusFasting = false
-            }
-        }
         .onReceive(NotificationCenter.default.publisher(for: .NSSystemTimeZoneDidChange)) { _ in
             currentTimeZone = .current
         }
@@ -171,10 +103,7 @@ struct PrayerTimesPageView: View {
         entered: PrayerEntry?,
         emerald: Color,
         worship: DailyWorshipEntry,
-        isFastedToday: Bool,
-        dayCtx: QuranStore.IslamicDayContext?,
         inRamadan: Bool,
-        forbiddenFast: Bool,
         tokens t: QuranThemeTokens,
         lang: AppLanguage,
         isEN: Bool
@@ -225,7 +154,7 @@ struct PrayerTimesPageView: View {
         .padding(20)
         .quranEditorialSurface(cornerRadius: 22)
 
-        // 2. Quick Companion Cards: Qibla Compass & Switch to Fasting Log
+        // 2. Quick Prayer Companion Cards: Qibla Compass & Daily Adhkar / Du'a (Zero Fasting Mixing!)
         HStack(spacing: 10) {
             Button {
                 QuranHaptics.selection()
@@ -256,24 +185,24 @@ struct PrayerTimesPageView: View {
 
             Button {
                 QuranHaptics.selection()
-                withAnimation(QuranLiquidSpring.morph) {
-                    activeSection = .fasting
-                }
+                store.openAdhkar(category: .afterPrayer)
             } label: {
                 HStack(spacing: 10) {
-                    Image(systemName: "moon.stars")
-                        .font(.system(size: 15, weight: .semibold))
+                    Image(systemName: "hands.and.sparkles")
+                        .font(.system(size: 14.5, weight: .semibold))
                         .foregroundStyle(t.softGold)
                         .frame(width: 34, height: 34)
                         .background(t.softGold.opacity(0.14), in: Circle())
 
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(inRamadan ? L.ramadanTitle(lang) : (isEN ? "Fasting" : "Puasa"))
+                        Text(isEN ? "After-Prayer" : "Wirid Sholat")
                             .font(.system(size: 14, weight: .semibold))
                             .foregroundStyle(t.primaryInk)
-                        Text("Imsak \(snap.formattedTime(snap.imsakTime))")
-                            .font(.system(size: 11.5).monospacedDigit())
+                            .lineLimit(1)
+                        Text(isEN ? "Adhkar & Du'a" : "Dzikir & Doa")
+                            .font(.system(size: 11.5))
                             .foregroundStyle(t.secondaryInk)
+                            .lineLimit(1)
                     }
                     Spacer(minLength: 0)
                 }
@@ -368,84 +297,9 @@ struct PrayerTimesPageView: View {
             .quranEditorialSurface(cornerRadius: 20)
         }
 
-        // 3B. Today's Quick Fasting Status Card (Switches inline to Fasting section — ZERO Drawer!)
-        VStack(alignment: .leading, spacing: 11) {
-            HStack(spacing: 10) {
-                VStack(alignment: .leading, spacing: 2.5) {
-                    Text(
-                        inRamadan
-                            ? (isEN ? "Ramadan Day \(store.hijriDayNumber(date: now))" : "Ramadhan Hari ke-\(store.hijriDayNumber(date: now))")
-                            : (dayCtx?.label ?? (isEN ? "Sunnah / Qadha Fast" : "Puasa Sunnah / Qadha"))
-                    )
-                    .font(.system(size: 14.5, weight: .semibold))
-                    .foregroundStyle(forbiddenFast ? Color.orange : t.primaryInk)
-                    .lineLimit(1)
-
-                    Text("Imsak \(snap.formattedTime(snap.imsakTime)) · Fajr \(snap.formattedTime(snap.fajrTime)) · Maghrib \(snap.formattedTime(snap.maghribTime))")
-                        .font(.system(size: 11, weight: .medium).monospacedDigit())
-                        .foregroundStyle(t.secondaryInk)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.85)
-                }
-
-                Spacer(minLength: 6)
-
-                if !forbiddenFast {
-                    Button {
-                        withAnimation(QuranLiquidSpring.morph) {
-                            store.toggleFastLogged(for: now)
-                        }
-                    } label: {
-                        HStack(spacing: 5) {
-                            Image(systemName: isFastedToday ? "checkmark.circle.fill" : "plus.circle")
-                                .font(.system(size: 12, weight: .semibold))
-                            Text(
-                                isFastedToday
-                                    ? (isEN ? "Fasting" : "Puasa")
-                                    : (isEN ? "Log Fast" : "Catat Puasa")
-                            )
-                            .font(.system(size: 12, weight: .semibold))
-                        }
-                        .foregroundStyle(isFastedToday ? Color.white : t.accent)
-                        .padding(.horizontal, 12)
-                        .frame(height: 32)
-                        .background(isFastedToday ? emerald : t.accent.opacity(0.12), in: Capsule())
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-
-            Divider().overlay(t.hairline)
-
-            Button {
-                QuranHaptics.selection()
-                withAnimation(QuranLiquidSpring.morph) {
-                    activeSection = .fasting
-                }
-            } label: {
-                HStack {
-                    Text(
-                        inRamadan
-                            ? (isEN ? "Open 30-Day Ramadan & Juz Log" : "Buka Catatan Puasa 30 Hari & Juz")
-                            : (isEN ? "Open Qadha & Sunnah Fasting Log" : "Buka Catatan Qadha & Puasa Sunnah")
-                    )
-                    .font(.system(size: 12.5, weight: .medium))
-                    .foregroundStyle(t.secondaryInk)
-                    Spacer()
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 10.5, weight: .semibold))
-                        .foregroundStyle(t.accent)
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-        }
-        .padding(16)
-        .quranEditorialSurface(cornerRadius: 20)
-
-        // 4. Astronomical Sunnah Windows
+        // 4. Astronomical Sunnah Prayer Windows (Pure Shalat — Zero Fasting/Imsak Items!)
         VStack(alignment: .leading, spacing: 8) {
-            Text(isEN ? "Sunnah Windows" : "Waktu Sunnah Harian")
+            Text(isEN ? "Sunnah Prayer Windows" : "Waktu Sholat Sunnah")
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(t.secondaryInk)
                 .padding(.leading, 4)
@@ -462,8 +316,8 @@ struct PrayerTimesPageView: View {
                     }
                 }
                 sunnahTile(
-                    title: "Imsak",
-                    time: snap.formattedTime(snap.imsakTime),
+                    title: isEN ? "Ishraq" : "Isyraq",
+                    time: snap.formattedTime(snap.sunriseTime.addingTimeInterval(15 * 60)),
                     tokens: t
                 )
                 tappableSunnahTile(
@@ -503,6 +357,19 @@ struct PrayerTimesPageView: View {
                 }
                 .buttonStyle(.plain)
             }
+        }
+
+        // 5. Dynamic Island & Lock Screen Live Activity Toggle
+        VStack(alignment: .leading, spacing: 8) {
+            QuranToggleRow(
+                title: isEN ? "Dynamic Island & Lock Screen" : "Dynamic Island & Layar Kunci",
+                subtitle: isEN
+                    ? "Pin live ticking next-prayer countdown to Dynamic Island & Lock Screen"
+                    : "Tampilkan hitung mundur waktu sholat berikutnya di Dynamic Island & Layar Kunci",
+                isOn: $store.prayerLiveActivityEnabled
+            )
+            .padding(16)
+            .quranEditorialSurface(cornerRadius: 18)
         }
     }
 
@@ -1228,14 +1095,24 @@ struct PrayerTimesPageView: View {
     }
 
     private func topHeaderBar(tokens t: QuranThemeTokens, lang: AppLanguage, isEN: Bool) -> some View {
-        prayerGlassHeaderContainer {
+        let titleText: String = {
+            if scope == .fastingOnly {
+                if store.isHijriRamadan() {
+                    return isEN ? "Ramadan & Fasting" : "Ramadhan & Puasa"
+                }
+                return isEN ? "Fasting & Qadha" : "Puasa & Qadha"
+            }
+            return L.prayerTimesTitle(lang)
+        }()
+
+        return prayerGlassHeaderContainer {
             HStack(spacing: 8) {
                 QuranHeaderOrb(glyph: .backArrow, size: 40, iconSize: 15, accessibilityTitle: "Back") {
                     QuranHaptics.light()
                     dismiss()
                 }
 
-                Text(L.prayerTimesTitle(lang))
+                Text(titleText)
                     .font(.system(size: 15.5, weight: .semibold))
                     .tracking(-0.15)
                     .foregroundStyle(t.primaryInk)

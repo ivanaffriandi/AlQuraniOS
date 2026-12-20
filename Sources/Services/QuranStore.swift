@@ -113,6 +113,27 @@ final class QuranStore: ObservableObject {
     var isTranslationOnlyActive: Bool {
         readerDisplayMode == .translationOnly || !showArabic
     }
+    @Published var hifzBlurMode: HifzBlurMode {
+        didSet {
+            UserDefaults.standard.set(hifzBlurMode.rawValue, forKey: Keys.hifzBlurMode)
+            QuranCloudSyncService.shared.scheduleDebouncedPush()
+        }
+    }
+    @Published var iCloudSyncEnabled: Bool {
+        didSet {
+            UserDefaults.standard.set(iCloudSyncEnabled, forKey: Keys.iCloudSyncEnabled)
+            if iCloudSyncEnabled {
+                QuranCloudSyncService.shared.pullAndMergeFromCloud()
+                QuranCloudSyncService.shared.scheduleDebouncedPush()
+            }
+        }
+    }
+    @Published var prayerLiveActivityEnabled: Bool {
+        didSet {
+            UserDefaults.standard.set(prayerLiveActivityEnabled, forKey: Keys.prayerLiveActivityEnabled)
+            syncPrayerLiveActivity()
+        }
+    }
     @Published var readerDisplayMode: ReaderDisplayMode {
         didSet { UserDefaults.standard.set(readerDisplayMode.rawValue, forKey: Keys.displayMode) }
     }
@@ -306,7 +327,8 @@ final class QuranStore: ObservableObject {
     @Published var prayerAlertSound: PrayerAlertSound {
         didSet { UserDefaults.standard.set(prayerAlertSound.rawValue, forKey: Keys.prayerAlertSound) }
     }
-    @Published var activeReaderLiveSpot: QuranReadingPosition? = nil
+    // Non-Published on purpose: updated while scrolling verses; publishing here would invalidate the whole app on scroll!
+    var activeReaderLiveSpot: QuranReadingPosition? = nil
 
     // Personal Notes, Daily Mood Trail & Journaling (with embedded quoted verses)
     @Published var journalNotes: [QuranJournalNote] {
@@ -386,6 +408,9 @@ final class QuranStore: ObservableObject {
         static let autoSpecialDayTheme = "alquran.autoSpecialDayTheme"
         static let manualThemeOverrideDateKey = "alquran.manualThemeOverrideDateKey"
         static let defaultJournalPaperStyle = "alquran.defaultJournalPaperStyle"
+        static let hifzBlurMode = "alquran.hifzBlurMode"
+        static let iCloudSyncEnabled = "alquran.iCloudSyncEnabled"
+        static let prayerLiveActivityEnabled = "alquran.prayerLiveActivityEnabled"
     }
 
     init() {
@@ -419,6 +444,9 @@ final class QuranStore: ObservableObject {
         self.showTranslation = ud.object(forKey: Keys.showTranslation) as? Bool ?? true
         self.showTajwid = ud.object(forKey: Keys.showTajwid) as? Bool ?? true
         self.showWordByWord = ud.object(forKey: Keys.showWordByWord) as? Bool ?? false
+        self.hifzBlurMode = HifzBlurMode(rawValue: ud.string(forKey: Keys.hifzBlurMode) ?? "") ?? .off
+        self.iCloudSyncEnabled = ud.object(forKey: Keys.iCloudSyncEnabled) as? Bool ?? true
+        self.prayerLiveActivityEnabled = ud.object(forKey: Keys.prayerLiveActivityEnabled) as? Bool ?? false
         self.readerDisplayMode = ReaderDisplayMode(rawValue: ud.string(forKey: Keys.displayMode) ?? "") ?? .ayahList
         self.selectedReciter = QuranReciter(rawValue: ud.string(forKey: Keys.reciter) ?? "") ?? .alafasy
         self.selectedTafsirEdition = TafsirEdition(rawValue: ud.string(forKey: Keys.tafsirEdition) ?? "") ?? .autoLanguage
@@ -1133,7 +1161,11 @@ final class QuranStore: ObservableObject {
     }
 
     func openPrayerTimesPage(focusFasting: Bool = false) {
-        initialPrayerPageFocusFasting = focusFasting
+        if focusFasting {
+            openFastingPage()
+            return
+        }
+        initialPrayerPageFocusFasting = false
         selectedTab = .read
         if navigationPath.last != .prayerTimes {
             if navigationPath.isEmpty {
@@ -1142,6 +1174,30 @@ final class QuranStore: ObservableObject {
                 navigationPath = [.prayerTimes]
             }
         }
+    }
+
+    func openFastingPage() {
+        initialPrayerPageFocusFasting = false
+        selectedTab = .read
+        if navigationPath.last != .fastingAndQadha {
+            if navigationPath.isEmpty {
+                navigationPath.append(.fastingAndQadha)
+            } else {
+                navigationPath = [.fastingAndQadha]
+            }
+        }
+    }
+
+    func syncPrayerLiveActivity() {
+        let now = Date()
+        let worship = worshipEntry(for: now)
+        QuranLiveActivityManager.shared.syncPrayerLiveActivity(
+            enabled: prayerLiveActivityEnabled,
+            presetID: prayerCityPresetID,
+            language: language,
+            hijriDateText: hijriDateString(date: now),
+            completedObligatoryCount: worship.obligatoryCompletedCount
+        )
     }
 
     func jumpToActiveAudioVerse(surah: Int, ayah: Int, page: Int? = nil) {
@@ -1245,6 +1301,9 @@ final class QuranStore: ObservableObject {
             QuranHaptics.selection()
         }
         dailyWorshipByDate[key] = entry.hasAnyActivity ? entry : nil
+        if Calendar.current.isDateInToday(date) && prayerLiveActivityEnabled {
+            syncPrayerLiveActivity()
+        }
     }
 
     func toggleDailyCharity(for date: Date) {
@@ -1257,6 +1316,9 @@ final class QuranStore: ObservableObject {
             QuranHaptics.light()
         }
         dailyWorshipByDate[key] = entry.hasAnyActivity ? entry : nil
+        if Calendar.current.isDateInToday(date) && prayerLiveActivityEnabled {
+            syncPrayerLiveActivity()
+        }
     }
 
     func openOrCreateAgendaNote(for date: Date, existingNote: QuranJournalNote? = nil) {
@@ -1440,6 +1502,7 @@ final class QuranStore: ObservableObject {
             bookmarks[idx].isBookmarked = !currentlyMarked
             bookmarks[idx].updatedAt = Date()
             if !bookmarks[idx].hasAnyContent {
+                QuranCloudSyncService.shared.recordDeletion(id: "bm:\(id)")
                 bookmarks.remove(at: idx)
             }
             if currentlyMarked {
@@ -1462,6 +1525,7 @@ final class QuranStore: ObservableObject {
             bookmarks[idx].highlight = color
             bookmarks[idx].updatedAt = Date()
             if !bookmarks[idx].hasAnyContent {
+                QuranCloudSyncService.shared.recordDeletion(id: "bm:\(id)")
                 bookmarks.remove(at: idx)
             }
         } else if color != .none {
@@ -1483,6 +1547,7 @@ final class QuranStore: ObservableObject {
             if let tags { bookmarks[idx].tags = tags }
             bookmarks[idx].updatedAt = Date()
             if !bookmarks[idx].hasAnyContent {
+                QuranCloudSyncService.shared.recordDeletion(id: "bm:\(id)")
                 bookmarks.remove(at: idx)
             }
         } else if !clean.isEmpty || (highlight != nil && highlight != VerseHighlightColor.none) || !(tags?.isEmpty ?? true) {
@@ -1503,6 +1568,7 @@ final class QuranStore: ObservableObject {
     }
 
     func removeBookmark(id: String) {
+        QuranCloudSyncService.shared.recordDeletion(id: "bm:\(id)")
         bookmarks.removeAll { $0.id == id }
         QuranHaptics.light()
     }
@@ -1580,6 +1646,7 @@ final class QuranStore: ObservableObject {
     }
 
     func removeTextHighlight(id: UUID) {
+        QuranCloudSyncService.shared.recordDeletion(id: "hl:\(id.uuidString)")
         textHighlights.removeAll { $0.id == id }
         QuranHaptics.light()
         showToast(language == .english ? "Highlight removed" : "Sorotan dihapus")
@@ -1618,6 +1685,7 @@ final class QuranStore: ObservableObject {
     }
 
     func deleteJournalNote(id: UUID) {
+        QuranCloudSyncService.shared.recordDeletion(id: "note:\(id.uuidString)")
         if let existing = journalNotes.first(where: { $0.id == id }) {
             for fileName in existing.photoFileNames {
                 JournalPhotoStorage.delete(named: fileName)
@@ -1740,6 +1808,7 @@ final class QuranStore: ObservableObject {
     }
 
     private func persistCodable<T: Encodable>(_ value: T?, key: String) {
+        defer { QuranCloudSyncService.shared.scheduleDebouncedPush() }
         guard let value else {
             UserDefaults.standard.removeObject(forKey: key)
             return

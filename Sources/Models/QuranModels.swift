@@ -982,6 +982,7 @@ enum HomeRoute: Hashable, Identifiable, Sendable {
     case reader(ReaderRoute)
     case surahContext(SurahContextRoute)
     case prayerTimes
+    case fastingAndQadha
     case adhkarDua
 
     var id: String {
@@ -989,7 +990,53 @@ enum HomeRoute: Hashable, Identifiable, Sendable {
         case .reader(let r): return "reader-\(r.id)"
         case .surahContext(let c): return "surah-context-\(c.id)"
         case .prayerTimes: return "prayer-times-page"
+        case .fastingAndQadha: return "fasting-qadha-page"
         case .adhkarDua: return "adhkar-dua-page"
+        }
+    }
+}
+
+// MARK: - Hifz / Muraja'ah Memorization Blur Mode
+
+enum HifzBlurMode: String, CaseIterable, Identifiable, Codable, Sendable {
+    case off
+    case arabicOnly
+    case translationOnly
+    case both
+
+    var id: String { rawValue }
+
+    var isActive: Bool { self != .off }
+
+    var blursArabic: Bool {
+        self == .arabicOnly || self == .both
+    }
+
+    var blursTranslation: Bool {
+        self == .translationOnly || self == .both
+    }
+
+    func title(for language: AppLanguage) -> String {
+        let isEN = (language == .english)
+        switch self {
+        case .off:
+            return isEN ? "Off" : "Nonaktif"
+        case .arabicOnly:
+            return isEN ? "Blur Arabic" : "Blur Ayat Arab"
+        case .translationOnly:
+            return isEN ? "Blur Translation" : "Blur Terjemahan"
+        case .both:
+            return isEN ? "Blur Both" : "Blur Keduanya"
+        }
+    }
+
+    func shortBadge(for language: AppLanguage) -> String {
+        let isEN = (language == .english)
+        switch self {
+        case .off: return isEN ? "Hifz Off" : "Hifz Mati"
+        case .arabicOnly: return isEN ? "Hifz · Arabic" : "Hifz · Arab"
+        case .translationOnly: return isEN ? "Hifz · Translation" : "Hifz · Arti"
+        case .both: return isEN ? "Hifz · Full" : "Hifz · Penuh"
         }
     }
 }

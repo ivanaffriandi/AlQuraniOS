@@ -1,4 +1,5 @@
 import SwiftUI
+import CoreSpotlight
 
 @main
 struct AlQuranApp: App {
@@ -21,7 +22,7 @@ struct AlQuranApp: App {
                     QuranPrayerNotifier.shared.onNotificationRoute = { kind in
                         switch kind {
                         case "fasting":
-                            store.openPrayerTimesPage(focusFasting: true)
+                            store.openFastingPage()
                         case "kahf":
                             store.openSurah(18, ayah: 1, page: 293)
                         case "mulk":
@@ -39,8 +40,18 @@ struct AlQuranApp: App {
                         autoAdvance: store.autoAdvanceSurah,
                         language: store.language
                     )
+                    QuranCloudSyncService.shared.attach(to: store)
+                    QuranSpotlightService.shared.indexCatalogIfNeeded(surahs: repository.surahs)
+                    let nameMap = Dictionary(uniqueKeysWithValues: repository.surahs.map { ($0.number, $0.name) })
+                    QuranSpotlightService.shared.scheduleUserContentReindex(
+                        bookmarks: store.bookmarks,
+                        highlights: store.textHighlights,
+                        notes: store.journalNotes,
+                        surahNamesByNumber: nameMap
+                    )
                     store.ingestInteractiveWidgetUpdates()
                     store.syncPrayerNotifications()
+                    store.syncPrayerLiveActivity()
                 }
         }
     }
@@ -194,6 +205,7 @@ private struct AlQuranRootView: View {
             }
             .onChange(of: store.prayerCityPresetID) { _, _ in
                 store.syncPrayerNotifications()
+                store.syncPrayerLiveActivity()
             }
             .onChange(of: store.prayerAlertSound) { _, _ in
                 store.syncPrayerNotifications()
@@ -202,18 +214,56 @@ private struct AlQuranRootView: View {
                 audio.updatePreferences(reciter: store.selectedReciter, autoAdvance: store.autoAdvanceSurah, language: next)
                 store.syncPrayerNotifications()
                 store.syncWidgetSharedDefaults()
+                store.syncPrayerLiveActivity()
             }
             .onChange(of: scenePhase) { _, phase in
                 if phase == .active {
                     store.ingestInteractiveWidgetUpdates()
                     store.checkSpecialOccasionOnOpen()
+                    QuranCloudSyncService.shared.pullAndMergeFromCloud()
+                    store.syncPrayerLiveActivity()
+                    consumePendingShortcutIfAny()
                 } else {
                     let sObj = repository.surah(store.lastRead?.surahNumber ?? 1)
                     store.syncWidgetSharedDefaults(surahName: sObj?.name, surahArabic: sObj?.arabicName)
+                    QuranCloudSyncService.shared.pushNow()
                 }
             }
             .onOpenURL { url in
                 handleDeepLink(url)
+            }
+            .onContinueUserActivity(CSSearchableItemActionType) { activity in
+                guard let id = activity.userInfo?[CSSearchableItemActivityIdentifier] as? String,
+                      let route = QuranSpotlightService.parseIdentifier(id) else { return }
+                if !store.hasCompletedOnboarding {
+                    store.hasCompletedOnboarding = true
+                }
+                switch route {
+                case .surah(let sNum):
+                    let p = repository.surah(sNum)?.startPage
+                    store.openSurah(sNum, ayah: 1, page: p)
+                case .ayah(let sNum, let aNum):
+                    let p = repository.ayah(surah: sNum, ayah: aNum)?.page
+                    store.openSurah(sNum, ayah: aNum, page: p)
+                case .journalNote(let noteID):
+                    store.selectedTab = .bookmarks
+                    store.navigationPath.removeAll()
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
+                        store.pendingOpenNoteID = noteID
+                    }
+                }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .quranShortcutCommandTriggered)) { _ in
+                consumePendingShortcutIfAny()
+            }
+            .onChange(of: store.bookmarks) { _, nextBMs in
+                reindexSpotlightUserItems(bookmarks: nextBMs, highlights: store.textHighlights, notes: store.journalNotes)
+            }
+            .onChange(of: store.textHighlights) { _, nextHLs in
+                reindexSpotlightUserItems(bookmarks: store.bookmarks, highlights: nextHLs, notes: store.journalNotes)
+            }
+            .onChange(of: store.journalNotes) { _, nextNotes in
+                reindexSpotlightUserItems(bookmarks: store.bookmarks, highlights: store.textHighlights, notes: nextNotes)
             }
             .onChange(of: store.selectedReciter) { _, next in
                 audio.updatePreferences(reciter: next, autoAdvance: store.autoAdvanceSurah, language: store.language)
@@ -287,9 +337,30 @@ private struct AlQuranRootView: View {
     // - Native `.tabBarMinimizeBehavior(.onScrollDown)` (never falsely expands at the bottom bounce!)
     // - Restored original custom `@3x` rounded icons (`QuranRoundedTabIcon`)
     // - Native `tabViewBottomAccessory` places audio pillbar side-by-side when minimized (iOS 26.1+)
+    private var tabSelectionBinding: Binding<QuranTab> {
+        Binding(
+            get: { store.selectedTab },
+            set: { nextTab in
+                if nextTab == store.selectedTab {
+                    let idx: Int = {
+                        switch nextTab {
+                        case .read: return 0
+                        case .search: return 1
+                        case .bookmarks: return 2
+                        case .settings: return 3
+                        }
+                    }()
+                    QuranTabReselectBroadcaster.notifyReselected(index: idx)
+                } else {
+                    store.selectedTab = nextTab
+                }
+            }
+        )
+    }
+
     @ViewBuilder
     private func mainTabShell(lang: AppLanguage, accent: Color) -> some View {
-        let baseTabView = TabView(selection: $store.selectedTab) {
+        let baseTabView = TabView(selection: tabSelectionBinding) {
             QuranHomeView()
                 .tabItem {
                     Label {
@@ -366,6 +437,8 @@ private struct AlQuranRootView: View {
             store.openLastRead()
         case "prayer":
             store.openPrayerTimesPage()
+        case "fasting":
+            store.openFastingPage()
         case "adhkar":
             store.openAdhkar()
         case "agenda":
@@ -379,6 +452,53 @@ private struct AlQuranRootView: View {
             }
         default:
             break
+        }
+    }
+
+    private func reindexSpotlightUserItems(
+        bookmarks: [QuranBookmark],
+        highlights: [QuranTextHighlight],
+        notes: [QuranJournalNote]
+    ) {
+        guard repository.isLoaded else { return }
+        let nameMap = Dictionary(uniqueKeysWithValues: repository.surahs.map { ($0.number, $0.name) })
+        QuranSpotlightService.shared.scheduleUserContentReindex(
+            bookmarks: bookmarks,
+            highlights: highlights,
+            notes: notes,
+            surahNamesByNumber: nameMap
+        )
+    }
+
+    private func consumePendingShortcutIfAny() {
+        guard repository.isLoaded, let cmd = QuranShortcutBridge.shared.pendingCommand else { return }
+        QuranShortcutBridge.shared.pendingCommand = nil
+        if !store.hasCompletedOnboarding {
+            store.hasCompletedOnboarding = true
+        }
+        switch cmd {
+        case .continueLastRead:
+            store.openLastRead()
+        case .openSurah(let num, let ayah):
+            let clamped = max(1, min(114, num))
+            let p = ayah.flatMap { repository.ayah(surah: clamped, ayah: $0)?.page } ?? repository.surah(clamped)?.startPage
+            store.openSurah(clamped, ayah: ayah ?? 1, page: p)
+        case .playRecitation(let sOpt, let aOpt):
+            let sNum = sOpt ?? store.lastRead?.surahNumber ?? 1
+            let aNum = aOpt ?? (sOpt == nil ? (store.lastRead?.ayahNumber ?? 1) : 1)
+            let p = repository.ayah(surah: sNum, ayah: aNum)?.page
+            store.openSurah(sNum, ayah: aNum, page: p)
+            audio.play(surah: sNum, ayah: aNum)
+        case .toggleHifzMode:
+            store.hifzBlurMode = store.hifzBlurMode.isActive ? .off : .arabicOnly
+            store.openLastRead()
+            store.showToast(store.hifzBlurMode.shortBadge(for: store.language))
+        case .openJournalNewNote:
+            store.selectedTab = .bookmarks
+            store.navigationPath.removeAll()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.14) {
+                store.showNewNoteEditor = true
+            }
         }
     }
 

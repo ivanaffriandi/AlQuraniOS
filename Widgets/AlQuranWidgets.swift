@@ -1,6 +1,7 @@
 import WidgetKit
 import SwiftUI
 import AppIntents
+import ActivityKit
 
 // Minimal shared enum for standalone WidgetKit module compilation alongside QuranPrayerTimes.swift
 enum AppLanguage: String, Sendable {
@@ -1729,7 +1730,275 @@ struct AlQuranAdhkarWidget: Widget {
     }
 }
 
-// MARK: - Widget Bundle Entry Point (7 Interactive & Live-Animated Widgets!)
+// MARK: - 8. Dynamic Island & Lock Screen Live Activities (Prayer Countdown & Murattal Recitation)
+
+struct QuranPrayerLiveActivityWidget: Widget {
+    var body: some WidgetConfiguration {
+        ActivityConfiguration(for: QuranPrayerActivityAttributes.self) { context in
+            let state = context.state
+            let window = min(state.windowStart, state.targetTime)...max(state.windowStart.addingTimeInterval(1), state.targetTime)
+            let gold = Color(red: 0.90, green: 0.76, blue: 0.44)
+            let emerald = Color(red: 0.22, green: 0.76, blue: 0.54)
+
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(alignment: .center, spacing: 10) {
+                    Image(systemName: state.prayerSystemIcon)
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(gold)
+                        .frame(width: 34, height: 34)
+                        .background(gold.opacity(0.16), in: Circle())
+
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(spacing: 6) {
+                            Text(state.prayerName)
+                                .font(.system(size: 17, weight: .bold))
+                                .foregroundStyle(.white)
+                            Text(state.prayerArabic)
+                                .font(.custom("AmiriQuran-Regular", size: 15))
+                                .foregroundStyle(gold)
+                        }
+                        Text("\(context.attributes.cityName) · \(state.hijriDateText)")
+                            .font(.system(size: 11.5, weight: .medium))
+                            .foregroundStyle(.white.opacity(0.68))
+                            .lineLimit(1)
+                    }
+
+                    Spacer()
+
+                    VStack(alignment: .trailing, spacing: 2) {
+                        Text(state.formattedTargetTime)
+                            .font(.system(size: 19, weight: .bold).monospacedDigit())
+                            .foregroundStyle(gold)
+                        Text(timerInterval: window, countsDown: true)
+                            .font(.system(size: 12, weight: .semibold).monospacedDigit())
+                            .foregroundStyle(emerald)
+                            .multilineTextAlignment(.trailing)
+                    }
+                }
+
+                HStack(spacing: 8) {
+                    Text(state.scheduleLine)
+                        .font(.system(size: 10.5, weight: .medium).monospacedDigit())
+                        .foregroundStyle(.white.opacity(0.68))
+                        .lineLimit(1)
+
+                    Spacer(minLength: 4)
+
+                    Text("\(state.completedObligatoryCount)/5")
+                        .font(.system(size: 10.5, weight: .bold).monospacedDigit())
+                        .foregroundStyle(emerald)
+                        .padding(.horizontal, 7)
+                        .frame(height: 18)
+                        .background(emerald.opacity(0.16), in: Capsule())
+                }
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 13)
+            .activityBackgroundTint(Color(red: 0.05, green: 0.07, blue: 0.09).opacity(0.92))
+            .activitySystemActionForegroundColor(gold)
+            .widgetURL(URL(string: "alquran://prayer"))
+        } dynamicIsland: { context in
+            let state = context.state
+            let window = min(state.windowStart, state.targetTime)...max(state.windowStart.addingTimeInterval(1), state.targetTime)
+            let gold = Color(red: 0.92, green: 0.78, blue: 0.46)
+            let emerald = Color(red: 0.24, green: 0.78, blue: 0.56)
+
+            return DynamicIsland {
+                DynamicIslandExpandedRegion(.leading) {
+                    HStack(spacing: 7) {
+                        Image(systemName: state.prayerSystemIcon)
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(gold)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(state.prayerName)
+                                .font(.system(size: 14.5, weight: .bold))
+                                .foregroundStyle(.white)
+                            Text(context.attributes.cityName)
+                                .font(.system(size: 10.5, weight: .medium))
+                                .foregroundStyle(.white.opacity(0.65))
+                        }
+                    }
+                    .padding(.leading, 4)
+                }
+
+                DynamicIslandExpandedRegion(.trailing) {
+                    VStack(alignment: .trailing, spacing: 1) {
+                        Text(state.formattedTargetTime)
+                            .font(.system(size: 15.5, weight: .bold).monospacedDigit())
+                            .foregroundStyle(gold)
+                        Text(timerInterval: window, countsDown: true)
+                            .font(.system(size: 11.5, weight: .semibold).monospacedDigit())
+                            .foregroundStyle(emerald)
+                            .multilineTextAlignment(.trailing)
+                    }
+                    .padding(.trailing, 4)
+                }
+
+                DynamicIslandExpandedRegion(.bottom) {
+                    HStack {
+                        Text(state.scheduleLine)
+                            .font(.system(size: 10.5, weight: .medium).monospacedDigit())
+                            .foregroundStyle(.white.opacity(0.72))
+                            .lineLimit(1)
+                        Spacer(minLength: 4)
+                        Text("\(state.completedObligatoryCount)/5")
+                            .font(.system(size: 10.5, weight: .bold).monospacedDigit())
+                            .foregroundStyle(emerald)
+                    }
+                    .padding(.horizontal, 6)
+                    .padding(.top, 4)
+                }
+            } compactLeading: {
+                HStack(spacing: 4) {
+                    Image(systemName: state.prayerSystemIcon)
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .foregroundStyle(gold)
+                    Text(state.prayerName)
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .lineLimit(1)
+                }
+            } compactTrailing: {
+                Text(timerInterval: window, countsDown: true)
+                    .font(.system(size: 11.5, weight: .bold).monospacedDigit())
+                    .foregroundStyle(gold)
+                    .frame(maxWidth: 54)
+                    .multilineTextAlignment(.trailing)
+            } minimal: {
+                Image(systemName: state.prayerSystemIcon)
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(gold)
+            }
+            .widgetURL(URL(string: "alquran://prayer"))
+            .keylineTint(gold)
+        }
+    }
+}
+
+struct QuranRecitationLiveActivityWidget: Widget {
+    var body: some WidgetConfiguration {
+        ActivityConfiguration(for: QuranRecitationActivityAttributes.self) { context in
+            let s = context.state
+            let gold = Color(red: 0.90, green: 0.76, blue: 0.44)
+            let frac = Double(min(s.ayahNumber, max(1, s.totalAyahs))) / Double(max(1, s.totalAyahs))
+
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 11) {
+                    ZStack {
+                        Circle()
+                            .fill(gold.opacity(0.16))
+                            .frame(width: 36, height: 36)
+                        Image(systemName: s.isPlaying ? "waveform" : "pause.fill")
+                            .font(.system(size: 14, weight: .bold))
+                            .foregroundStyle(gold)
+                    }
+
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(spacing: 6) {
+                            Text("\(s.surahName) · \(s.ayahNumber)")
+                                .font(.system(size: 15.5, weight: .bold).monospacedDigit())
+                                .foregroundStyle(.white)
+                            if !s.surahArabic.isEmpty {
+                                Text(s.surahArabic)
+                                    .font(.custom("AmiriQuran-Regular", size: 15))
+                                    .foregroundStyle(gold)
+                            }
+                        }
+                        Text("\(s.reciterShortName) · Juz \(s.juzNumber) · Hal. \(s.pageNumber)")
+                            .font(.system(size: 11.5, weight: .medium).monospacedDigit())
+                            .foregroundStyle(.white.opacity(0.68))
+                            .lineLimit(1)
+                    }
+
+                    Spacer()
+
+                    Text("\(s.ayahNumber)/\(s.totalAyahs)")
+                        .font(.system(size: 12, weight: .bold).monospacedDigit())
+                        .foregroundStyle(gold)
+                }
+
+                ProgressView(value: frac)
+                    .tint(gold)
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 13)
+            .activityBackgroundTint(Color(red: 0.05, green: 0.06, blue: 0.08).opacity(0.93))
+            .activitySystemActionForegroundColor(gold)
+            .widgetURL(URL(string: "alquran://ayah/\(s.surahNumber)/\(s.ayahNumber)"))
+        } dynamicIsland: { context in
+            let s = context.state
+            let gold = Color(red: 0.92, green: 0.78, blue: 0.46)
+            let frac = Double(min(s.ayahNumber, max(1, s.totalAyahs))) / Double(max(1, s.totalAyahs))
+
+            return DynamicIsland {
+                DynamicIslandExpandedRegion(.leading) {
+                    HStack(spacing: 7) {
+                        Image(systemName: s.isPlaying ? "waveform" : "pause.fill")
+                            .font(.system(size: 13.5, weight: .bold))
+                            .foregroundStyle(gold)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(s.surahName)
+                                .font(.system(size: 14, weight: .bold))
+                                .foregroundStyle(.white)
+                                .lineLimit(1)
+                            Text(s.reciterShortName)
+                                .font(.system(size: 10.5, weight: .medium))
+                                .foregroundStyle(.white.opacity(0.65))
+                                .lineLimit(1)
+                        }
+                    }
+                    .padding(.leading, 4)
+                }
+
+                DynamicIslandExpandedRegion(.trailing) {
+                    VStack(alignment: .trailing, spacing: 1) {
+                        if !s.surahArabic.isEmpty {
+                            Text(s.surahArabic)
+                                .font(.custom("AmiriQuran-Regular", size: 15))
+                                .foregroundStyle(gold)
+                        }
+                        Text("\(s.ayahNumber) / \(s.totalAyahs)")
+                            .font(.system(size: 11.5, weight: .bold).monospacedDigit())
+                            .foregroundStyle(.white.opacity(0.85))
+                    }
+                    .padding(.trailing, 4)
+                }
+
+                DynamicIslandExpandedRegion(.bottom) {
+                    VStack(spacing: 4) {
+                        ProgressView(value: frac)
+                            .tint(gold)
+                        HStack {
+                            Text("QS \(s.surahNumber):\(s.ayahNumber)")
+                            Spacer()
+                            Text("Juz \(s.juzNumber) · Hal. \(s.pageNumber)")
+                        }
+                        .font(.system(size: 10, weight: .medium).monospacedDigit())
+                        .foregroundStyle(.white.opacity(0.62))
+                    }
+                    .padding(.horizontal, 6)
+                    .padding(.top, 2)
+                }
+            } compactLeading: {
+                Image(systemName: s.isPlaying ? "waveform" : "pause.fill")
+                    .font(.system(size: 11.5, weight: .bold))
+                    .foregroundStyle(gold)
+            } compactTrailing: {
+                Text("\(s.surahNumber):\(s.ayahNumber)")
+                    .font(.system(size: 11.5, weight: .bold).monospacedDigit())
+                    .foregroundStyle(gold)
+            } minimal: {
+                Image(systemName: "waveform")
+                    .font(.system(size: 11.5, weight: .bold))
+                    .foregroundStyle(gold)
+            }
+            .widgetURL(URL(string: "alquran://ayah/\(s.surahNumber)/\(s.ayahNumber)"))
+            .keylineTint(gold)
+        }
+    }
+}
+
+// MARK: - Widget Bundle Entry Point (7 Interactive Widgets + 2 Dynamic Island Live Activities!)
 
 @main
 struct AlQuranWidgetBundle: WidgetBundle {
@@ -1741,5 +2010,7 @@ struct AlQuranWidgetBundle: WidgetBundle {
         AlQuranReadingWidget()
         AlQuranWorshipTrackerWidget()
         AlQuranHijriCalendarWidget()
+        QuranPrayerLiveActivityWidget()
+        QuranRecitationLiveActivityWidget()
     }
 }

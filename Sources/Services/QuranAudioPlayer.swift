@@ -3,7 +3,12 @@ import AVFoundation
 import MediaPlayer
 import Combine
 
-// MARK: - Isolated High-Frequency Scrubber State (Prevents 60Hz Full-Reader Re-Renders)
+// MARK: - Isolated High-Frequency Scrubber & Word-Sync States (Prevents Full-App & Full-Reader Re-Renders!)
+
+@MainActor
+final class QuranWordSyncState: ObservableObject {
+    @Published var activeWordPosition: Int? = nil
+}
 
 @MainActor
 final class QuranAudioScrubberState: ObservableObject {
@@ -11,6 +16,7 @@ final class QuranAudioScrubberState: ObservableObject {
     @Published var durationMs: Double = 0
     @Published var activeWordPosition: Int? = nil
     @Published var activeWordFill: Double = 0
+    fileprivate(set) var rawTimeMs: Double = 0
 
     var progress: Double {
         guard durationMs > 1 else { return 0 }
@@ -18,6 +24,7 @@ final class QuranAudioScrubberState: ObservableObject {
     }
 
     func reset() {
+        rawTimeMs = 0
         currentTimeMs = 0
         durationMs = 0
         activeWordPosition = nil
@@ -46,8 +53,18 @@ final class QuranAudioPlayer: ObservableObject {
     @Published private(set) var sleepTimerOption: SleepTimerOption = .off
     @Published private(set) var sleepRemainingSeconds: Int = 0
     @Published private(set) var reciter: QuranReciter = .alafasy
-    @Published private(set) var activeWordPosition: Int? = nil
-    @Published private(set) var activeTimeline: AyahWordTimeline? = nil
+
+    // Isolated from QuranAudioPlayer.objectWillChange so scrolling 286 verses never stutters during word sync!
+    let wordSync = QuranWordSyncState()
+    var activeWordPosition: Int? {
+        get { wordSync.activeWordPosition }
+        set {
+            if wordSync.activeWordPosition != newValue {
+                wordSync.activeWordPosition = newValue
+            }
+        }
+    }
+    private var activeTimeline: AyahWordTimeline? = nil
 
     // Explicit Offline Download Manager State (Per-Surah & Per-Reciter)
     @Published private(set) var reciterDownloads: [QuranReciter: ReciterOfflineDownloadState] = [:]
@@ -184,7 +201,7 @@ final class QuranAudioPlayer: ObservableObject {
                 )
                 guard self.playGeneration == gen else { return }
                 self.activeTimeline = upgraded
-                self.updateActiveWordForCurrentTime(self.scrubber.currentTimeMs)
+                self.updateActiveWordForCurrentTime(self.scrubber.rawTimeMs)
             }
             return
         }
@@ -292,6 +309,7 @@ final class QuranAudioPlayer: ObservableObject {
         isBuffering = false
         cancelSleepTimer()
         MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
+        QuranLiveActivityManager.shared.endRecitationLiveActivity()
     }
 
     func nextAyah() {
@@ -771,14 +789,17 @@ final class QuranAudioPlayer: ObservableObject {
             }
         }
 
-        let interval = CMTime(value: 1, timescale: 60)
+        let interval = CMTime(value: 1, timescale: 24)
         timeObserverToken = newPlayer.addPeriodicTimeObserver(forInterval: interval, queue: .main) { [weak self] cmTime in
-            Task { @MainActor [weak self] in
+            MainActor.assumeIsolated {
                 guard let self else { return }
                 let secs = CMTimeGetSeconds(cmTime)
                 guard secs.isFinite && secs >= 0 else { return }
                 let ms = secs * 1000.0
-                self.scrubber.currentTimeMs = ms
+                self.scrubber.rawTimeMs = ms
+                if abs(ms - self.scrubber.currentTimeMs) >= 110 {
+                    self.scrubber.currentTimeMs = ms
+                }
                 if let itemDur = self.player?.currentItem?.duration {
                     let durSecs = CMTimeGetSeconds(itemDur)
                     if durSecs.isFinite && durSecs > 0.2 && abs(durSecs * 1000.0 - self.scrubber.durationMs) > 60 {
@@ -813,7 +834,7 @@ final class QuranAudioPlayer: ObservableObject {
         if activeWordPosition != nextPos {
             activeWordPosition = nextPos
         }
-        if scrubber.activeWordPosition != nextPos || abs(scrubber.activeWordFill - nextFill) >= 0.010 {
+        if scrubber.activeWordPosition != nextPos || abs(scrubber.activeWordFill - nextFill) >= 0.032 {
             scrubber.activeWordPosition = nextPos
             scrubber.activeWordFill = nextFill
         }
@@ -840,7 +861,7 @@ final class QuranAudioPlayer: ObservableObject {
             if calibrated.durationMs > 200 {
                 self.scrubber.durationMs = calibrated.durationMs
             }
-            self.updateActiveWordForCurrentTime(self.scrubber.currentTimeMs)
+            self.updateActiveWordForCurrentTime(self.scrubber.rawTimeMs)
         }
     }
 
@@ -915,12 +936,25 @@ final class QuranAudioPlayer: ObservableObject {
         let sNum = surah?.number ?? currentSurahNumber
         let aNum = ayah ?? currentAyahNumber
         guard let sNum, let aNum else { return }
-        let titleSurah = surah?.name ?? repository?.surah(sNum)?.name ?? "Surah \(sNum)"
+        let sObj = surah ?? repository?.surah(sNum)
+        let titleSurah = sObj?.name ?? "Surah \(sNum)"
         MPNowPlayingInfoCenter.default().nowPlayingInfo = [
             MPMediaItemPropertyTitle: "\(titleSurah) · Ayat \(aNum)",
             MPMediaItemPropertyArtist: reciter.name,
             MPMediaItemPropertyAlbumTitle: "Al-Qur'an",
             MPNowPlayingInfoPropertyPlaybackRate: isPlaying ? playbackRate : 0.0
         ]
+        let aObj = repository?.ayah(surah: sNum, ayah: aNum)
+        QuranLiveActivityManager.shared.updateRecitationLiveActivity(
+            surahNumber: sNum,
+            surahName: titleSurah,
+            surahArabic: sObj?.arabicName ?? "",
+            ayahNumber: aNum,
+            totalAyahs: sObj?.ayahCount ?? 1,
+            pageNumber: aObj?.page ?? sObj?.startPage ?? 1,
+            juzNumber: aObj?.juz ?? sObj?.startJuz ?? 1,
+            reciterShortName: reciter.shortName,
+            isPlaying: isPlaying
+        )
     }
 }

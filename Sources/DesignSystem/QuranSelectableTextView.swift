@@ -707,8 +707,9 @@ final class SelectablePassageTextView: UITextView {
     }
 
     private func applyLiveFill(_ nextFill: CGFloat) {
+        guard window != nil else { return }
         let clamped = min(1.0, max(0.0, nextFill))
-        guard abs(clamped - progressiveWordFill) >= 0.008 else { return }
+        guard abs(clamped - progressiveWordFill) >= 0.028 else { return }
         progressiveWordFill = clamped
 
         if let charRange = progressiveWordCharRange,
@@ -717,13 +718,12 @@ final class SelectablePassageTextView: UITextView {
             let gRange = tk1LayoutManager.glyphRange(forCharacterRange: charRange, actualCharacterRange: nil)
             let dirty = tk1LayoutManager.boundingRect(forGlyphRange: gRange, in: tk1TextContainer)
                 .offsetBy(dx: textContainerInset.left, dy: textContainerInset.top)
-                .insetBy(dx: -8, dy: -12)
+                .insetBy(dx: -4, dy: -8)
             if dirty.width > 1 && dirty.height > 1 {
                 setNeedsDisplay(dirty)
                 return
             }
         }
-        setNeedsDisplay()
     }
 
     override func draw(_ rect: CGRect) {
@@ -792,11 +792,6 @@ final class SelectablePassageTextView: UITextView {
         guard !unionRect.isNull, unionRect.intersects(rect) else { return }
 
         ctx.saveGState()
-        ctx.setShadow(
-            offset: .zero,
-            blur: isPassageRTL ? 5.5 : 4.0,
-            color: progressiveFillColor.withAlphaComponent(0.30).cgColor
-        )
         ctx.addPath(clipPath)
         ctx.clip()
         ctx.beginTransparencyLayer(in: unionRect, auxiliaryInfo: nil)

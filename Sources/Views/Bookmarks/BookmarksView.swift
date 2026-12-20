@@ -135,7 +135,8 @@ struct BookmarksView: View {
                         ScrollView(showsIndicators: false) {
                             VStack(alignment: .leading, spacing: 15) {
                                 Color.clear
-                                    .frame(height: 0)
+                                    .frame(height: 1)
+                                    .padding(.bottom, -14)
                                     .id("journal-root-top")
 
                                 journalNotesSection(tokens: t, lang: lang)
@@ -151,7 +152,9 @@ struct BookmarksView: View {
                             guard (note.userInfo?["index"] as? Int) == 2,
                                   notesNavPath.isEmpty else { return }
                             QuranHaptics.selection()
+                            scrollHideTask?.cancel()
                             withAnimation(QuranLiquidSpring.viscous) {
+                                isScrollingJournal = false
                                 journalScrollProxy.scrollTo("journal-root-top", anchor: .top)
                             }
                         }
@@ -198,29 +201,6 @@ struct BookmarksView: View {
                             removal: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.985))
                         )
                     )
-                }
-
-                if isScrollingJournal && !showSearchBar,
-                   let activeDate = activeScrollingTimelineDate {
-                    HStack {
-                        Spacer(minLength: 16)
-                        JournalPathFloatingClockBadge(
-                            date: activeDate,
-                            language: lang,
-                            tokens: t,
-                            isDark: isDarkResolved
-                        )
-                    }
-                    .padding(.trailing, 18)
-                    .offset(y: max(62, floatingTimelineTrackY - 17))
-                    .transition(
-                        .asymmetric(
-                            insertion: .opacity.combined(with: .scale(scale: 0.88, anchor: .trailing)),
-                            removal: .opacity.combined(with: .scale(scale: 0.92, anchor: .trailing))
-                        )
-                    )
-                    .allowsHitTesting(false)
-                    .zIndex(19)
                 }
 
                 headerBar(tokens: t, lang: lang)
@@ -337,6 +317,17 @@ struct BookmarksView: View {
                 isSearchFocused = false
             }
         }
+        .onReceive(NotificationCenter.default.publisher(for: .quranActiveTabReselected)) { note in
+            guard (note.userInfo?["index"] as? Int) == 2,
+                  notesNavPath.isEmpty,
+                  showSearchBar else { return }
+            QuranHaptics.selection()
+            isSearchFocused = false
+            withAnimation(QuranLiquidSpring.islandMorph) {
+                showSearchBar = false
+                searchText = ""
+            }
+        }
         .quranDrawer(item: $editingHighlight) { item in
             HighlightQuickEditSheet(highlight: item)
                 .environmentObject(repository)
@@ -416,15 +407,29 @@ struct BookmarksView: View {
                     .transition(QuranTransition.microPop)
                     .accessibilityLabel(L.cancelLabelShort(lang))
                 } else {
-                    Text(L.savedTitle(lang))
-                        .font(.system(size: 15.5, weight: .semibold))
-                        .tracking(-0.2)
-                        .foregroundStyle(t.primaryInk)
-                        .lineLimit(1)
-                        .padding(.horizontal, 16)
-                        .frame(height: 40)
-                        .quranGlassCapsule(interactive: false)
-                        .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .leading)))
+                    Group {
+                        if isScrollingJournal && journalScrollProgress > 0.015,
+                           let activeDate = activeScrollingTimelineDate {
+                            JournalHeaderTimelinePillContent(
+                                date: activeDate,
+                                language: lang,
+                                tokens: t
+                            )
+                            .transition(.blurReplace)
+                        } else {
+                            Text(L.savedTitle(lang))
+                                .font(.system(size: 15.5, weight: .semibold))
+                                .tracking(-0.2)
+                                .foregroundStyle(t.primaryInk)
+                                .lineLimit(1)
+                                .transition(.blurReplace)
+                        }
+                    }
+                    .padding(.horizontal, 15)
+                    .frame(height: 40)
+                    .quranGlassCapsule(interactive: false)
+                    .animation(QuranLiquidSpring.islandMorph, value: isScrollingJournal && journalScrollProgress > 0.015)
+                    .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .leading)))
 
                     Spacer()
 
@@ -5161,25 +5166,24 @@ private struct DailyMoodLiquidGlassBar: View {
     }
 }
 
-// MARK: - Path-Inspired Scroll-Only Liquid Glass Clock & Month/Year Indicator
+// MARK: - Top-Left Journal Header Morphing Timeline Pill Content
 
-private struct JournalPathFloatingClockBadge: View {
+private struct JournalHeaderTimelinePillContent: View {
     let date: Date
     let language: AppLanguage
     let tokens: QuranThemeTokens
-    let isDark: Bool
 
     private var monthYearText: String {
         let f = DateFormatter()
         f.locale = Locale(identifier: language == .english ? "en_US" : "id_ID")
-        f.dateFormat = "MMMM yyyy"
+        f.dateFormat = "MMM yyyy"
         return f.string(from: date)
     }
 
-    private var dayTimeText: String {
+    private var dayText: String {
         let f = DateFormatter()
         f.locale = Locale(identifier: language == .english ? "en_US" : "id_ID")
-        f.dateFormat = "d MMM · HH:mm"
+        f.dateFormat = "d"
         return f.string(from: date)
     }
 
@@ -5190,7 +5194,7 @@ private struct JournalPathFloatingClockBadge: View {
         let hourAngle = ((hour + minute / 60.0) / 12.0) * 2.0 * .pi - (.pi / 2.0)
         let minuteAngle = (minute / 60.0) * 2.0 * .pi - (.pi / 2.0)
 
-        HStack(spacing: 7.5) {
+        HStack(spacing: 6.5) {
             Canvas { ctx, size in
                 let center = CGPoint(x: size.width * 0.5, y: size.height * 0.5)
                 let radius = min(size.width, size.height) * 0.5 - 1.0
@@ -5200,60 +5204,35 @@ private struct JournalPathFloatingClockBadge: View {
                     width: radius * 2,
                     height: radius * 2
                 )
-                ctx.stroke(
-                    Path(ellipseIn: ringRect),
-                    with: .color(tokens.accent),
-                    lineWidth: 1.25
-                )
+                ctx.stroke(Path(ellipseIn: ringRect), with: .color(tokens.accent), lineWidth: 1.25)
 
                 var hands = Path()
-                let hourLen = radius * 0.50
                 hands.move(to: center)
-                hands.addLine(
-                    to: CGPoint(
-                        x: center.x + CGFloat(cos(hourAngle)) * hourLen,
-                        y: center.y + CGFloat(sin(hourAngle)) * hourLen
-                    )
-                )
-
-                let minLen = radius * 0.74
+                hands.addLine(to: CGPoint(
+                    x: center.x + CGFloat(cos(hourAngle)) * radius * 0.50,
+                    y: center.y + CGFloat(sin(hourAngle)) * radius * 0.50
+                ))
                 hands.move(to: center)
-                hands.addLine(
-                    to: CGPoint(
-                        x: center.x + CGFloat(cos(minuteAngle)) * minLen,
-                        y: center.y + CGFloat(sin(minuteAngle)) * minLen
-                    )
-                )
-
-                ctx.stroke(
-                    hands,
-                    with: .color(tokens.accent),
-                    style: StrokeStyle(lineWidth: 1.25, lineCap: .round)
-                )
+                hands.addLine(to: CGPoint(
+                    x: center.x + CGFloat(cos(minuteAngle)) * radius * 0.75,
+                    y: center.y + CGFloat(sin(minuteAngle)) * radius * 0.75
+                ))
+                ctx.stroke(hands, with: .color(tokens.accent), style: StrokeStyle(lineWidth: 1.25, lineCap: .round))
             }
-            .frame(width: 15, height: 15)
+            .frame(width: 14, height: 14)
 
-            HStack(spacing: 5) {
+            HStack(spacing: 4) {
+                Text(dayText)
+                    .font(.system(size: 13.5, weight: .bold).monospacedDigit())
+                    .foregroundStyle(tokens.accent)
+                    .contentTransition(.numericText())
+
                 Text(monthYearText)
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(.system(size: 13.5, weight: .semibold))
                     .foregroundStyle(tokens.primaryInk)
                     .contentTransition(.numericText())
-
-                Text("· \(dayTimeText)")
-                    .font(.system(size: 11, weight: .medium).monospacedDigit())
-                    .foregroundStyle(tokens.secondaryInk)
-                    .contentTransition(.numericText())
             }
-            .animation(QuranLiquidSpring.morph, value: monthYearText)
+            .lineLimit(1)
         }
-        .padding(.horizontal, 12)
-        .frame(height: 33)
-        .quranGlassCapsule(interactive: false)
-        .shadow(
-            color: Color.black.opacity(isDark ? 0.28 : 0.10),
-            radius: 10,
-            x: 0,
-            y: 4
-        )
     }
 }

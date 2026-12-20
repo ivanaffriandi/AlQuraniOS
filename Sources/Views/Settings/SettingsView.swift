@@ -7,6 +7,7 @@ enum SettingsSubpage: String, Hashable, Identifiable {
     case audio
     case prayerAndHijri
     case widgetsAndGoals
+    case iCloudSync
     case reportIssue
     case about
 
@@ -22,13 +23,23 @@ private enum IssueReportCategory: String, CaseIterable, Identifiable, Codable {
 
     var id: String { rawValue }
 
+    var systemIcon: String {
+        switch self {
+        case .uiBug: return "sparkles.rectangle.stack"
+        case .audioSync: return "waveform.badge.exclamationmark"
+        case .quranText: return "character.book.closed.ar"
+        case .prayerHijri: return "moon.stars"
+        case .suggestion: return "lightbulb"
+        }
+    }
+
     func title(isEN: Bool) -> String {
         switch self {
-        case .uiBug: return isEN ? "UI & Layout Bug" : "Tampilan & UI"
-        case .audioSync: return isEN ? "Audio & Word Sync" : "Audio & Perkata"
-        case .quranText: return isEN ? "Qur'an Text & Tajwid" : "Teks & Tajwid"
+        case .uiBug: return isEN ? "UI & Layout" : "Tampilan & UI"
+        case .audioSync: return isEN ? "Audio & Sync" : "Audio & Perkata"
+        case .quranText: return isEN ? "Text & Tajwid" : "Teks & Tajwid"
         case .prayerHijri: return isEN ? "Prayer & Calendar" : "Sholat & Kalender"
-        case .suggestion: return isEN ? "Suggestion" : "Saran Fitur"
+        case .suggestion: return isEN ? "Feature Idea" : "Ide & Saran"
         }
     }
 }
@@ -48,6 +59,7 @@ struct SettingsView: View {
     @EnvironmentObject private var store: QuranStore
     @EnvironmentObject private var audio: QuranAudioPlayer
     @EnvironmentObject private var qiblaService: QuranQiblaService
+    @ObservedObject private var cloudSync = QuranCloudSyncService.shared
     @Environment(\.quranTheme) private var theme
 
     @State private var settingsPath: [SettingsSubpage] = []
@@ -75,7 +87,8 @@ struct SettingsView: View {
                     ScrollView(showsIndicators: false) {
                         VStack(alignment: .leading, spacing: 18) {
                             Color.clear
-                                .frame(height: 0)
+                                .frame(height: 1)
+                                .padding(.bottom, -17)
                                 .id("settings-root-top")
 
                             // Group 1: Visual, Reading & Audio
@@ -129,6 +142,18 @@ struct SettingsView: View {
                             ) {
                                 settingsPath = [.widgetsAndGoals]
                             }
+
+                            rowDivider
+
+                            settingsNavRow(
+                                icon: "icloud",
+                                title: isEN ? "Native iCloud Sync" : "Sinkronisasi iCloud",
+                                value: store.iCloudSyncEnabled
+                                    ? (cloudSync.isICloudAccountSignedIn ? "iCloud" : (isEN ? "On" : "Aktif"))
+                                    : (isEN ? "Paused" : "Dijeda")
+                            ) {
+                                settingsPath = [.iCloudSync]
+                            }
                         }
                         .quranEditorialSurface(cornerRadius: 20)
 
@@ -147,7 +172,7 @@ struct SettingsView: View {
                             settingsNavRow(
                                 icon: "info.circle",
                                 title: isEN ? "About & Sources" : "Tentang & Sumber",
-                                value: "v3.8.0"
+                                value: "v3.9.0"
                             ) {
                                 settingsPath = [.about]
                             }
@@ -166,11 +191,17 @@ struct SettingsView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .onReceive(NotificationCenter.default.publisher(for: .quranActiveTabReselected)) { note in
-                    guard (note.userInfo?["index"] as? Int) == 3,
-                          settingsPath.isEmpty else { return }
+                    guard (note.userInfo?["index"] as? Int) == 3 else { return }
                     QuranHaptics.selection()
-                    withAnimation(QuranLiquidSpring.viscous) {
-                        settingsScrollProxy.scrollTo("settings-root-top", anchor: .top)
+                    if !settingsPath.isEmpty {
+                        withAnimation(QuranLiquidSpring.viscous) {
+                            settingsPath.removeAll()
+                            store.isInsideSettingsSubpage = false
+                        }
+                    } else {
+                        withAnimation(QuranLiquidSpring.viscous) {
+                            settingsScrollProxy.scrollTo("settings-root-top", anchor: .top)
+                        }
                     }
                 }
                 .quranStatusBarScrollBlur()
@@ -310,6 +341,7 @@ private struct SettingsSubpageHostView: View {
     @EnvironmentObject private var store: QuranStore
     @EnvironmentObject private var audio: QuranAudioPlayer
     @EnvironmentObject private var qiblaService: QuranQiblaService
+    @ObservedObject private var cloudSync = QuranCloudSyncService.shared
     @Environment(\.quranTheme) private var theme
     @Environment(\.quranAppearance) private var appearance
     @Environment(\.colorScheme) private var systemScheme
@@ -342,6 +374,7 @@ private struct SettingsSubpageHostView: View {
         case .audio: return isEN ? "Audio & Offline Downloads" : "Audio & Unduhan Offline"
         case .prayerAndHijri: return isEN ? "Prayer, Alerts & Hijri" : "Sholat, Notifikasi & Hijriah"
         case .widgetsAndGoals: return isEN ? "Widgets & Reading Goals" : "Widget & Target Baca"
+        case .iCloudSync: return isEN ? "Native iCloud Sync" : "Sinkronisasi iCloud"
         case .reportIssue: return isEN ? "Report an Issue" : "Laporkan Masalah"
         case .about: return isEN ? "About & Sources" : "Tentang & Sumber"
         }
@@ -370,6 +403,8 @@ private struct SettingsSubpageHostView: View {
                         hijriSettingsCard(isEN: isEN)
                     case .widgetsAndGoals:
                         khatamGoalCard(isEN: isEN)
+                    case .iCloudSync:
+                        iCloudSyncCard(isEN: isEN)
                     case .reportIssue:
                         reportIssueCard(isEN: isEN)
                     case .about:
@@ -888,7 +923,29 @@ private struct SettingsSubpageHostView: View {
                         } label: {
                             HStack {
                                 Text(ed.fullTitle(for: lang))
-                                if store.selectedTafsirEdition == ed { Image(systemName: "checkmark") }
+                                Spacer()
+                                if store.selectedTafsirEdition == ed { Image(systemName: "checkmark").foregroundStyle(t.accent) }
+                            }
+                        }
+                    }
+                }
+
+                Divider().overlay(t.hairline)
+
+                QuranSettingsMenuRow(
+                    title: isEN ? "Hifz / Muraja'ah Blur" : "Mode Hafalan (Hifz / Muraja'ah)",
+                    subtitle: isEN ? "Blur verses & tap individual ayahs to test memorization" : "Blur ayat/terjemahan & ketuk per ayat untuk uji hafalan",
+                    valueText: store.hifzBlurMode.title(for: lang)
+                ) {
+                    ForEach(HifzBlurMode.allCases) { hm in
+                        Button {
+                            QuranHaptics.selection()
+                            store.hifzBlurMode = hm
+                        } label: {
+                            HStack {
+                                Text(hm.title(for: lang))
+                                Spacer()
+                                if store.hifzBlurMode == hm { Image(systemName: "checkmark").foregroundStyle(t.accent) }
                             }
                         }
                     }
@@ -1144,28 +1201,35 @@ private struct SettingsSubpageHostView: View {
 
         return VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 11) {
-                VStack(alignment: .leading, spacing: 2.5) {
-                    HStack(spacing: 6) {
-                        Text(qari.name)
-                            .font(.system(size: 14.5, weight: .semibold))
-                            .foregroundStyle(t.primaryInk)
-                            .lineLimit(1)
-
-                        if store.selectedReciter == qari {
-                            Text(isEN ? "Active" : "Aktif")
-                                .font(.system(size: 9.5, weight: .bold))
-                                .foregroundStyle(t.accent)
-                                .padding(.horizontal, 6.5)
-                                .frame(height: 17)
-                                .background(t.accent.opacity(0.13), in: Capsule())
-                        }
+                Button {
+                    QuranHaptics.selection()
+                    withAnimation(QuranLiquidSpring.morph) {
+                        store.selectedReciter = qari
                     }
+                } label: {
+                    VStack(alignment: .leading, spacing: 2.5) {
+                        HStack(spacing: 6) {
+                            Text(qari.name)
+                                .font(.system(size: 14.5, weight: .semibold))
+                                .foregroundStyle(t.primaryInk)
+                                .lineLimit(1)
 
-                    Text(statusLine)
-                        .font(.system(size: 11.5).monospacedDigit())
-                        .foregroundStyle(isDownloading || isCompleteAll ? t.accent : t.secondaryInk)
-                        .lineLimit(1)
+                            if store.selectedReciter == qari {
+                                Image(systemName: "speaker.wave.2.circle.fill")
+                                    .font(.system(size: 15, weight: .semibold))
+                                    .foregroundStyle(t.accent)
+                                    .accessibilityLabel(isEN ? "Selected reciter" : "Qari terpilih")
+                            }
+                        }
+
+                        Text(statusLine)
+                            .font(.system(size: 11.5).monospacedDigit())
+                            .foregroundStyle(isDownloading || isCompleteAll ? t.accent : t.secondaryInk)
+                            .lineLimit(1)
+                    }
+                    .contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
 
                 Spacer(minLength: 8)
 
@@ -1335,6 +1399,16 @@ private struct SettingsSubpageHostView: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+
+                Divider().overlay(t.hairline)
+
+                QuranToggleRow(
+                    title: isEN ? "Dynamic Island & Lock Screen" : "Dynamic Island & Layar Kunci",
+                    subtitle: isEN
+                        ? "Live ticking next-prayer countdown on Lock Screen & Dynamic Island"
+                        : "Hitung mundur waktu sholat berikutnya secara live di Dynamic Island & Layar Kunci",
+                    isOn: $store.prayerLiveActivityEnabled
+                )
 
                 Divider().overlay(t.hairline)
 
@@ -1557,6 +1631,127 @@ private struct SettingsSubpageHostView: View {
         }
     }
 
+    // MARK: - 5B. Native Apple iCloud Sync Subpage
+
+    private func iCloudSyncCard(isEN: Bool) -> some View {
+        let t = theme.tokens
+        return VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: 14) {
+                HStack(spacing: 13) {
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .fill(t.accent.opacity(0.14))
+                            .frame(width: 44, height: 44)
+                        Image(systemName: cloudSync.isICloudAccountSignedIn ? "icloud.fill" : "icloud")
+                            .font(.system(size: 20, weight: .semibold))
+                            .foregroundStyle(t.accent)
+                    }
+
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(isEN ? "Native Apple iCloud" : "Apple iCloud Bawaan")
+                            .font(.system(size: 15.5, weight: .bold))
+                            .foregroundStyle(t.primaryInk)
+                        Text(cloudSync.statusSubtitle(isEN: isEN, syncEnabled: store.iCloudSyncEnabled))
+                            .font(.system(size: 12))
+                            .foregroundStyle(t.secondaryInk)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+
+                Divider().overlay(t.hairline)
+
+                QuranToggleRow(
+                    title: isEN ? "Sync Across Devices" : "Sinkronkan Antar Perangkat",
+                    subtitle: isEN
+                        ? "Keeps Last Read, Khatam progress, Bookmarks, Highlights, Journal Notes, Mood Trail, Fasting & Agenda in sync privately via your Apple ID."
+                        : "Menjaga Terakhir Baca, Khatam, Penanda, Sorotan, Catatan Jurnal, Jejak Mood, Puasa & Agenda tetap sinkron secara privat di akun Apple ID kamu.",
+                    isOn: $store.iCloudSyncEnabled
+                )
+
+                Divider().overlay(t.hairline)
+
+                Button {
+                    QuranHaptics.selection()
+                    cloudSync.manualSyncNow()
+                } label: {
+                    HStack(spacing: 7) {
+                        if cloudSync.isSyncing {
+                            ProgressView().controlSize(.small).tint(t.accent)
+                        } else {
+                            Image(systemName: "arrow.triangle.2.circlepath")
+                                .font(.system(size: 13, weight: .semibold))
+                        }
+                        Text(isEN ? "Sync Now" : "Sinkronkan Sekarang")
+                            .font(.system(size: 13.5, weight: .semibold))
+                    }
+                    .foregroundStyle(t.accent)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 40)
+                    .quranGlassCapsule(prominentTint: t.accent.opacity(0.14), interactive: true)
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(16)
+            .quranEditorialSurface(cornerRadius: 18)
+
+            VStack(alignment: .leading, spacing: 10) {
+                sectionTitle(isEN ? "iOS System Integrations" : "Integrasi Sistem iPhone")
+
+                VStack(alignment: .leading, spacing: 12) {
+                    integrationInfoRow(
+                        icon: "magnifyingglass",
+                        title: "iPhone Spotlight",
+                        subtitle: isEN
+                            ? "Search any Surah, Ayat Kursi, saved Bookmark, Highlight, or Journal Note directly from your iPhone Home Screen."
+                            : "Cari Surah, Ayat Kursi, Penanda, Sorotan, atau Catatan Jurnal langsung dari layar pencarian Spotlight iPhone.",
+                        tokens: t
+                    )
+                    Divider().overlay(t.hairline)
+                    integrationInfoRow(
+                        icon: "sparkles",
+                        title: "Siri & Shortcuts",
+                        subtitle: isEN
+                            ? "Ready in Apple Shortcuts & Siri: Continue Last Read, Open Surah, Play Murattal, Next Prayer Time & Hifz Blur Mode."
+                            : "Tersedia otomatis di aplikasi Pintasan (Shortcuts) & Siri: Lanjut Ngaji, Buka Surah, Putar Murattal, Jadwal Sholat & Mode Hifz.",
+                        tokens: t
+                    )
+                    Divider().overlay(t.hairline)
+                    integrationInfoRow(
+                        icon: "capsule.portrait",
+                        title: "Dynamic Island & Live Activity",
+                        subtitle: isEN
+                            ? "Displays live Murattal recitation progress and ticking Next Prayer countdown on Dynamic Island & Lock Screen."
+                            : "Menampilkan progres ayat Murattal yang sedang diputar serta hitung mundur waktu sholat di Dynamic Island & Layar Kunci.",
+                        tokens: t
+                    )
+                }
+                .padding(16)
+                .quranEditorialSurface(cornerRadius: 18)
+            }
+        }
+    }
+
+    private func integrationInfoRow(icon: String, title: String, subtitle: String, tokens t: QuranThemeTokens) -> some View {
+        HStack(alignment: .top, spacing: 11) {
+            Image(systemName: icon)
+                .font(.system(size: 13.5, weight: .semibold))
+                .foregroundStyle(t.accent)
+                .frame(width: 30, height: 30)
+                .background(t.accent.opacity(0.12), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+
+            VStack(alignment: .leading, spacing: 2.5) {
+                Text(title)
+                    .font(.system(size: 13.5, weight: .semibold))
+                    .foregroundStyle(t.primaryInk)
+                Text(subtitle)
+                    .font(.system(size: 12))
+                    .foregroundStyle(t.secondaryInk)
+                    .lineSpacing(2.5)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
     // MARK: - 6. About & Verified Scholarly Sources
 
     private func aboutCard(isEN: Bool) -> some View {
@@ -1754,7 +1949,7 @@ private struct SettingsSubpageHostView: View {
             let device = UIDevice.current
             lines.append("")
             lines.append("--- Diagnostics ---")
-            lines.append("App: Al-Qur'an v3.8.0 (Build 29)")
+            lines.append("App: Al-Qur'an v3.9.0 (Build 29)")
             lines.append("System: \(device.systemName) \(device.systemVersion) (\(device.model))")
             lines.append("Theme: \(store.effectiveTheme.rawValue) (\(store.appearanceMode.rawValue))")
             lines.append("Reading Mode: \(store.readerDisplayMode.rawValue) · Font: \(store.arabicFontChoice.rawValue)")
@@ -1781,50 +1976,156 @@ private struct SettingsSubpageHostView: View {
 
     private func reportIssueCard(isEN: Bool) -> some View {
         let t = theme.tokens
-        let canSubmit = !reportMessageText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let trimmedMsg = reportMessageText.trimmingCharacters(in: .whitespacesAndNewlines)
+        let canSubmit = !trimmedMsg.isEmpty
+        let contextQuickTags: [String] = {
+            var base = isEN
+                ? ["Read", "Reader", "Audio", "Prayer", "Fasting", "Agenda", "Journal", "Settings"]
+                : ["Baca", "Ayat/Mushaf", "Audio", "Sholat", "Puasa", "Agenda", "Jurnal", "Pengaturan"]
+            if let lr = store.lastRead {
+                base.insert("QS \(lr.surahNumber):\(lr.ayahNumber)", at: 0)
+            }
+            return base
+        }()
+        let cols = [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)]
 
         return VStack(alignment: .leading, spacing: 16) {
-            VStack(alignment: .leading, spacing: 8) {
-                sectionTitle(isEN ? "Category" : "Kategori Laporan")
+            // 1. Editorial Support Header Card
+            HStack(alignment: .top, spacing: 12) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .fill(t.accent.opacity(0.13))
+                        .frame(width: 40, height: 40)
+                    Image(systemName: "envelope.badge.shield.half.filled")
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundStyle(t.accent)
+                }
 
-                QuranScrollablePillTrack(bleedLeading: 2, bleedTrailing: 2, featherWidth: 16) {
-                    HStack(spacing: 8) {
-                        ForEach(IssueReportCategory.allCases) { cat in
-                            let selected = (reportCategory == cat)
-                            Button {
-                                QuranHaptics.selection()
-                                withAnimation(QuranLiquidSpring.morph) {
-                                    reportCategory = cat
-                                }
-                            } label: {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(isEN ? "Direct Bug & Feedback Desk" : "Laporan Bug & Masukan Langsung")
+                        .font(.system(size: 14.5, weight: .bold))
+                        .foregroundStyle(t.primaryInk)
+                    Text(
+                        isEN
+                            ? "Spot a visual glitch, audio sync issue, script typo, or have an idea? Send it straight to the developer — a backup copy is also saved locally."
+                            : "Menemukan tampilan kurang rapi, sinkronisasi audio, koreksi teks, atau punya ide fitur? Kirim langsung ke pengembang — salinannya juga otomatis tersimpan."
+                    )
+                    .font(.system(size: 12))
+                    .foregroundStyle(t.secondaryInk)
+                    .lineSpacing(2.6)
+                    .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .padding(15)
+            .quranEditorialSurface(cornerRadius: 18)
+
+            // 2. Icon-Badged Category Grid
+            VStack(alignment: .leading, spacing: 8) {
+                sectionTitle(isEN ? "What is this about?" : "Pilih Kategori")
+
+                LazyVGrid(columns: cols, spacing: 8) {
+                    ForEach(IssueReportCategory.allCases) { cat in
+                        let selected = (reportCategory == cat)
+                        Button {
+                            QuranHaptics.selection()
+                            withAnimation(QuranLiquidSpring.morph) {
+                                reportCategory = cat
+                            }
+                        } label: {
+                            HStack(spacing: 8) {
+                                Image(systemName: cat.systemIcon)
+                                    .font(.system(size: 13, weight: .semibold))
+                                    .foregroundStyle(selected ? t.primaryButtonLabel : t.accent)
+                                    .frame(width: 24, height: 24)
+                                    .background(
+                                        selected ? Color.white.opacity(0.18) : t.accent.opacity(0.12),
+                                        in: RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                    )
+
                                 Text(cat.title(isEN: isEN))
                                     .font(.system(size: 12.5, weight: selected ? .semibold : .medium))
                                     .foregroundStyle(selected ? t.primaryButtonLabel : t.primaryInk)
-                                    .padding(.horizontal, 13)
-                                    .frame(height: 34)
-                                    .background(selected ? t.accent : t.elevatedSurface, in: Capsule())
-                                    .overlay(
-                                        Capsule()
-                                            .strokeBorder(selected ? Color.clear : t.hairline, lineWidth: 0.75)
-                                    )
+                                    .lineLimit(1)
+
+                                Spacer(minLength: 0)
                             }
-                            .buttonStyle(.plain)
+                            .padding(.horizontal, 10)
+                            .frame(height: 40)
+                            .background(
+                                selected ? t.accent : t.elevatedSurface,
+                                in: RoundedRectangle(cornerRadius: 13, style: .continuous)
+                            )
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 13, style: .continuous)
+                                    .strokeBorder(selected ? Color.clear : t.hairline, lineWidth: 0.75)
+                            )
                         }
+                        .buttonStyle(.plain)
                     }
                 }
             }
 
+            // 3. Where & What Happened Composer
             VStack(alignment: .leading, spacing: 8) {
-                sectionTitle(isEN ? "Details" : "Detail Masalah / Masukan")
+                sectionTitle(isEN ? "Where & Details" : "Lokasi Halaman & Detail")
 
                 VStack(alignment: .leading, spacing: 12) {
-                    TextField(
-                        isEN ? "Screen or Surah / Verse (optional)" : "Halaman atau Surah / Ayat (opsional)",
-                        text: $reportContextText
-                    )
-                    .font(.system(size: 14))
-                    .foregroundStyle(t.primaryInk)
-                    .focused($isReportFieldFocused)
+                    // Quick One-Tap Context Chips
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 6) {
+                            ForEach(contextQuickTags, id: \.self) { chip in
+                                let isPicked = reportContextText.localizedCaseInsensitiveContains(chip)
+                                Button {
+                                    QuranHaptics.selection()
+                                    if isPicked {
+                                        reportContextText = reportContextText
+                                            .replacingOccurrences(of: chip, with: "")
+                                            .trimmingCharacters(in: CharacterSet(charactersIn: " ·,"))
+                                    } else if reportContextText.trimmingCharacters(in: .whitespaces).isEmpty {
+                                        reportContextText = chip
+                                    } else {
+                                        reportContextText += " · \(chip)"
+                                    }
+                                } label: {
+                                    Text(chip)
+                                        .font(.system(size: 11.5, weight: isPicked ? .semibold : .medium))
+                                        .foregroundStyle(isPicked ? t.accent : t.secondaryInk)
+                                        .padding(.horizontal, 10)
+                                        .frame(height: 27)
+                                        .background(
+                                            isPicked ? t.accent.opacity(0.14) : t.insetSurface,
+                                            in: Capsule()
+                                        )
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                    }
+
+                    HStack(spacing: 8) {
+                        Image(systemName: "mappin.and.ellipse")
+                            .font(.system(size: 12.5, weight: .medium))
+                            .foregroundStyle(t.secondaryInk)
+
+                        TextField(
+                            isEN ? "Screen or Surah / Verse (optional)" : "Halaman atau Surah / Ayat (opsional)",
+                            text: $reportContextText
+                        )
+                        .font(.system(size: 13.5))
+                        .foregroundStyle(t.primaryInk)
+                        .focused($isReportFieldFocused)
+
+                        if !reportContextText.isEmpty {
+                            Button {
+                                reportContextText = ""
+                            } label: {
+                                Image(systemName: "xmark.circle.fill")
+                                    .font(.system(size: 13))
+                                    .foregroundStyle(t.secondaryInk.opacity(0.6))
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
 
                     Divider().overlay(t.hairline)
 
@@ -1832,11 +2133,11 @@ private struct SettingsSubpageHostView: View {
                         if reportMessageText.isEmpty {
                             Text(
                                 isEN
-                                    ? "Describe the bug, visual glitch, text correction, or idea so we can fix it cleanly."
-                                    : "Ceritakan bug, tampilan yang kurang pas, koreksi teks, atau saran perbaikan secara jelas."
+                                    ? "Describe what happened, what felt off, or how you'd like it improved…"
+                                    : "Tulis detail kendala yang dialami, bagian yang terasa kurang pas, atau usulan perbaikan…"
                             )
                             .font(.system(size: 14))
-                            .foregroundStyle(t.secondaryInk.opacity(0.65))
+                            .foregroundStyle(t.secondaryInk.opacity(0.62))
                             .padding(.top, 8)
                             .padding(.leading, 4)
                             .allowsHitTesting(false)
@@ -1847,28 +2148,65 @@ private struct SettingsSubpageHostView: View {
                             .foregroundStyle(t.primaryInk)
                             .scrollContentBackground(.hidden)
                             .focused($isReportFieldFocused)
-                            .frame(minHeight: 128)
+                            .frame(minHeight: 134)
+                    }
+
+                    HStack {
+                        Text("\(trimmedMsg.count) \(isEN ? "chars" : "karakter")")
+                            .font(.system(size: 11, weight: .medium).monospacedDigit())
+                            .foregroundStyle(t.secondaryInk.opacity(0.68))
+
+                        Spacer()
+
+                        if !reportMessageText.isEmpty {
+                            Button {
+                                QuranHaptics.light()
+                                reportMessageText = ""
+                            } label: {
+                                Text(isEN ? "Clear" : "Bersihkan")
+                                    .font(.system(size: 11.5, weight: .semibold))
+                                    .foregroundStyle(t.secondaryInk)
+                            }
+                            .buttonStyle(.plain)
+                        }
                     }
 
                     Divider().overlay(t.hairline)
 
                     QuranToggleRow(
-                        title: isEN ? "Include App & Device Info" : "Sertakan Info Aplikasi & Perangkat",
-                        subtitle: isEN ? "Attaches version, iOS, theme & reading mode" : "Lampirkan versi aplikasi, iOS, tema & mode baca",
+                        title: isEN ? "Attach Technical Snapshot" : "Sertakan Diagnostik Perangkat",
+                        subtitle: isEN ? "App version, iOS, theme & active reader mode" : "Versi aplikasi, iOS, tema & mode baca aktif",
                         isOn: $includeDiagnostics
                     )
+
+                    if includeDiagnostics {
+                        HStack(spacing: 6) {
+                            Image(systemName: "cpu")
+                                .font(.system(size: 10.5, weight: .semibold))
+                                .foregroundStyle(t.accent)
+                            Text("v3.9.0 · \(UIDevice.current.systemName) \(UIDevice.current.systemVersion) · \(store.effectiveTheme.title(for: store.language)) · \(store.readerDisplayMode.title(for: store.language))")
+                                .font(.system(size: 11, weight: .medium).monospacedDigit())
+                                .foregroundStyle(t.secondaryInk)
+                                .lineLimit(1)
+                        }
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 7)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(t.insetSurface.opacity(0.75), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    }
                 }
                 .padding(15)
                 .quranEditorialSurface(cornerRadius: 18)
             }
 
+            // 4. Primary Send via Mail & Secondary Share / Copy Actions
             HStack(spacing: 10) {
                 Button {
                     guard canSubmit else { return }
                     isReportFieldFocused = false
                     quranDismissKeyboard()
                     let reportBody = formattedIssueReportBody(isEN: isEN)
-                    let subject = "[Al-Qur'an v3.8.0] \(reportCategory.title(isEN: true))"
+                    let subject = "[Al-Qur'an v3.9.0] \(reportCategory.title(isEN: true))"
                     recordLocalReportEntry()
                     UIPasteboard.general.string = reportBody
 
@@ -1882,12 +2220,12 @@ private struct SettingsSubpageHostView: View {
                     }
                     reportMessageText = ""
                     reportContextText = ""
-                    store.showSavedFeedback(isEN ? "Report prepared" : "Laporan disiapkan")
+                    store.showSavedFeedback(isEN ? "Report ready to send" : "Laporan siap dikirim")
                 } label: {
                     HStack(spacing: 6) {
-                        Image(systemName: "paperplane")
-                            .font(.system(size: 13, weight: .semibold))
-                        Text(isEN ? "Send Report" : "Kirim Laporan")
+                        Image(systemName: "paperplane.fill")
+                            .font(.system(size: 12.5, weight: .semibold))
+                        Text(isEN ? "Send via Mail" : "Kirim Laporan")
                             .font(.system(size: 13.5, weight: .semibold))
                     }
                     .foregroundStyle(canSubmit ? t.primaryButtonLabel : t.secondaryInk.opacity(0.5))
@@ -1905,21 +2243,23 @@ private struct SettingsSubpageHostView: View {
                     guard canSubmit else { return }
                     isReportFieldFocused = false
                     quranDismissKeyboard()
+                    let subject = "[Al-Qur'an v3.9.0] \(reportCategory.title(isEN: true))"
                     let reportBody = formattedIssueReportBody(isEN: isEN)
                     recordLocalReportEntry()
-                    UIPasteboard.general.string = reportBody
+                    UIPasteboard.general.string = "\(subject)\n\n\(reportBody)"
+                    QuranShareCardRenderer.presentSystemShare(items: ["\(subject)\n\n\(reportBody)"])
                     reportMessageText = ""
                     reportContextText = ""
                     QuranHaptics.success()
-                    store.showSavedFeedback(isEN ? "Saved & copied" : "Tersimpan & disalin")
                 } label: {
                     HStack(spacing: 6) {
-                        QuranRoundedIcon(glyph: .copyStack, size: 13, weight: .semibold)
-                        Text(isEN ? "Save & Copy" : "Simpan & Salin")
+                        Image(systemName: "square.and.arrow.up")
+                            .font(.system(size: 12.5, weight: .semibold))
+                        Text(isEN ? "Share / Copy" : "Bagikan / Salin")
                             .font(.system(size: 13.5, weight: .semibold))
                     }
                     .foregroundStyle(canSubmit ? t.primaryInk : t.secondaryInk.opacity(0.5))
-                    .padding(.horizontal, 16)
+                    .padding(.horizontal, 15)
                     .frame(height: 44)
                     .quranGlassCapsule(interactive: true)
                 }
@@ -1927,14 +2267,36 @@ private struct SettingsSubpageHostView: View {
                 .disabled(!canSubmit)
             }
 
+            // 5. Saved Report History with Copy & Delete Controls
             if !savedReports.isEmpty {
                 VStack(alignment: .leading, spacing: 8) {
-                    sectionTitle(isEN ? "Recent Reports" : "Riwayat Laporan")
+                    HStack {
+                        sectionTitle(isEN ? "Saved Reports" : "Riwayat Laporan Tersimpan")
+                        Spacer()
+                        Button {
+                            QuranHaptics.light()
+                            withAnimation(QuranLiquidSpring.morph) {
+                                persistSavedIssueReports([])
+                            }
+                        } label: {
+                            Text(isEN ? "Clear All" : "Hapus Semua")
+                                .font(.system(size: 11.5, weight: .semibold))
+                                .foregroundStyle(t.secondaryInk)
+                        }
+                        .buttonStyle(.plain)
+                    }
 
                     VStack(spacing: 0) {
                         ForEach(Array(savedReports.enumerated()), id: \.element.id) { idx, item in
                             let cat = IssueReportCategory(rawValue: item.categoryRaw) ?? .uiBug
                             HStack(alignment: .top, spacing: 10) {
+                                Image(systemName: cat.systemIcon)
+                                    .font(.system(size: 12.5, weight: .semibold))
+                                    .foregroundStyle(t.accent)
+                                    .frame(width: 26, height: 26)
+                                    .background(t.accent.opacity(0.11), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                                    .padding(.top, 1)
+
                                 VStack(alignment: .leading, spacing: 3) {
                                     HStack(spacing: 6) {
                                         Text(cat.title(isEN: isEN))
@@ -1958,23 +2320,39 @@ private struct SettingsSubpageHostView: View {
                                         .fixedSize(horizontal: false, vertical: true)
                                 }
 
-                                Button {
-                                    UIPasteboard.general.string = item.message
-                                    QuranHaptics.light()
-                                    store.showToast(L.toastCopied(store.language))
-                                } label: {
-                                    QuranRoundedIcon(glyph: .copyStack, size: 12.5)
-                                        .foregroundStyle(t.secondaryInk)
-                                        .frame(width: 28, height: 28)
-                                        .background(t.insetSurface, in: Circle())
+                                HStack(spacing: 5) {
+                                    Button {
+                                        UIPasteboard.general.string = item.message
+                                        QuranHaptics.light()
+                                        store.showToast(L.toastCopied(store.language))
+                                    } label: {
+                                        QuranRoundedIcon(glyph: .copyStack, size: 12)
+                                            .foregroundStyle(t.secondaryInk)
+                                            .frame(width: 28, height: 28)
+                                            .background(t.insetSurface, in: Circle())
+                                    }
+                                    .buttonStyle(.plain)
+
+                                    Button {
+                                        QuranHaptics.light()
+                                        withAnimation(QuranLiquidSpring.morph) {
+                                            let next = savedReports.filter { $0.id != item.id }
+                                            persistSavedIssueReports(next)
+                                        }
+                                    } label: {
+                                        QuranRoundedIcon(glyph: .trashBin, size: 11.5)
+                                            .foregroundStyle(t.secondaryInk.opacity(0.8))
+                                            .frame(width: 28, height: 28)
+                                            .background(t.insetSurface, in: Circle())
+                                    }
+                                    .buttonStyle(.plain)
                                 }
-                                .buttonStyle(.plain)
                             }
-                            .padding(.horizontal, 15)
+                            .padding(.horizontal, 14)
                             .padding(.vertical, 12)
 
                             if idx < savedReports.count - 1 {
-                                Divider().overlay(t.hairline).padding(.horizontal, 15)
+                                Divider().overlay(t.hairline).padding(.horizontal, 14)
                             }
                         }
                     }

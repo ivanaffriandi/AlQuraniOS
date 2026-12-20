@@ -54,7 +54,8 @@ struct QuranAgendaView: View {
                     ScrollView(showsIndicators: false) {
                         VStack(alignment: .leading, spacing: 18) {
                             Color.clear
-                                .frame(height: 0)
+                                .frame(height: 1)
+                                .padding(.bottom, -17)
                                 .id("agenda-root-top")
 
                             // 1. Weekly-Default Expandable Dual Hijri-Gregorian Calendar
@@ -201,9 +202,9 @@ struct QuranAgendaView: View {
         let todayStart = Calendar.current.startOfDay(for: Date())
         let showTodayReset = (selectedDate != todayStart || (isMonthExpanded && displayedMonthOffset != 0))
         let parts = monthAndYearParts(for: headerReferenceDate, isEN: isEN)
-        let hijriSpan = visibleHijriSpanText
         let hijriTint = visibleSpanTouchesRamadan ? t.softGold : t.accent
         let orbSize: CGFloat = isAgendaSlimPill ? 36 : 40
+        let hijriMinimalBadge = compactHijriSlimText(lang: lang)
 
         return agendaTopGlassContainer {
             HStack(alignment: .center, spacing: 8) {
@@ -212,70 +213,47 @@ struct QuranAgendaView: View {
                     isTaskInputFocused = false
                     toggleCalendarExpansion()
                 } label: {
-                    Group {
+                    HStack(spacing: isAgendaSlimPill ? 5 : 6) {
                         if isAgendaSlimPill {
-                            HStack(spacing: 5.5) {
-                                Text(compactGregorianSlimText(isEN: isEN))
-                                    .font(.system(size: 12.5, weight: .semibold).monospacedDigit())
-                                    .foregroundStyle(t.primaryInk)
-                                    .lineLimit(1)
-                                    .minimumScaleFactor(0.85)
-                                    .matchedGeometryEffect(id: "agendaPrimaryDate", in: agendaIslandMorphNS)
-
-                                Text("·")
-                                    .font(.system(size: 12, weight: .medium))
-                                    .foregroundStyle(t.secondaryInk.opacity(0.45))
-
-                                Text(compactHijriSlimText(lang: lang))
-                                    .font(.system(size: 11.5, weight: .semibold).monospacedDigit())
-                                    .foregroundStyle(hijriTint)
-                                    .lineLimit(1)
-                                    .minimumScaleFactor(0.85)
-                                    .matchedGeometryEffect(id: "agendaHijriDate", in: agendaIslandMorphNS)
-
-                                Image(systemName: "chevron.down")
-                                    .font(.system(size: 8.5, weight: .bold))
-                                    .foregroundStyle(t.accent)
-                                    .rotationEffect(.degrees(isMonthExpanded ? 180 : 0))
-                            }
-                            .padding(.leading, 12)
-                            .padding(.trailing, 11.5)
-                            .frame(height: 36)
-                        } else {
-                            VStack(alignment: .leading, spacing: 1) {
-                                HStack(alignment: .firstTextBaseline, spacing: 4.5) {
-                                    Text(parts.month)
-                                        .font(.system(size: 14, weight: .semibold))
-                                        .tracking(-0.2)
-                                        .foregroundStyle(t.primaryInk)
-                                        .matchedGeometryEffect(id: "agendaPrimaryDate", in: agendaIslandMorphNS)
-
-                                    Text(parts.year)
-                                        .font(.system(size: 13.5, weight: .medium).monospacedDigit())
-                                        .tracking(-0.15)
-                                        .foregroundStyle(t.secondaryInk)
-
-                                    Image(systemName: "chevron.down")
-                                        .font(.system(size: 9.5, weight: .bold))
-                                        .foregroundStyle(t.accent)
-                                        .rotationEffect(.degrees(isMonthExpanded ? 180 : 0))
-                                        .offset(y: -0.5)
-                                }
+                            Text(compactGregorianSlimText(isEN: isEN))
+                                .font(.system(size: 13, weight: .semibold).monospacedDigit())
+                                .tracking(-0.15)
+                                .foregroundStyle(t.primaryInk)
                                 .lineLimit(1)
-                                .minimumScaleFactor(0.80)
-
-                                Text(hijriSpan)
-                                    .font(.system(size: 10.5, weight: .semibold).monospacedDigit())
-                                    .foregroundStyle(hijriTint)
-                                    .lineLimit(1)
-                                    .minimumScaleFactor(0.80)
-                                    .matchedGeometryEffect(id: "agendaHijriDate", in: agendaIslandMorphNS)
+                                .matchedGeometryEffect(id: "agendaPrimaryDate", in: agendaIslandMorphNS)
+                        } else {
+                            HStack(alignment: .firstTextBaseline, spacing: 4) {
+                                Text(parts.month)
+                                    .font(.system(size: 14.5, weight: .semibold))
+                                    .tracking(-0.22)
+                                    .foregroundStyle(t.primaryInk)
+                                Text(parts.year)
+                                    .font(.system(size: 14, weight: .regular).monospacedDigit())
+                                    .tracking(-0.15)
+                                    .foregroundStyle(t.secondaryInk)
                             }
-                            .padding(.leading, 13.5)
-                            .padding(.trailing, 13)
-                            .frame(height: 42)
+                            .lineLimit(1)
+                            .matchedGeometryEffect(id: "agendaPrimaryDate", in: agendaIslandMorphNS)
                         }
+
+                        Circle()
+                            .fill(t.secondaryInk.opacity(0.32))
+                            .frame(width: 3, height: 3)
+
+                        Text(hijriMinimalBadge)
+                            .font(.system(size: isAgendaSlimPill ? 11.5 : 12, weight: .semibold).monospacedDigit())
+                            .foregroundStyle(hijriTint)
+                            .lineLimit(1)
+                            .matchedGeometryEffect(id: "agendaHijriDate", in: agendaIslandMorphNS)
+
+                        Image(systemName: "chevron.down")
+                            .font(.system(size: 9, weight: .bold))
+                            .foregroundStyle(t.secondaryInk.opacity(0.75))
+                            .rotationEffect(.degrees(isMonthExpanded ? 180 : 0))
+                            .padding(.leading, 1)
                     }
+                    .padding(.horizontal, isAgendaSlimPill ? 13 : 15)
+                    .frame(height: isAgendaSlimPill ? 36 : 40)
                     .contentShape(Capsule(style: .continuous))
                     .modifier(AgendaDateCapsuleGlassModifier(glassNamespace: agendaPillNamespace))
                 }
@@ -869,9 +847,14 @@ struct QuranAgendaView: View {
 
             // Single-row Islamic Day Context Banner (only when the date is a Sunnah fast / major Islamic day!)
             if let ctx {
+                let isFastingContext = !ctx.isMajorEvent || store.isHijriRamadan(date: selectedDate)
                 Button {
                     QuranHaptics.light()
-                    store.openPrayerTimesPage()
+                    if isFastingContext {
+                        store.openFastingPage()
+                    } else {
+                        store.openPrayerTimesPage()
+                    }
                 } label: {
                     HStack(spacing: 11) {
                         RoundedRectangle(cornerRadius: 2, style: .continuous)
@@ -886,7 +869,11 @@ struct QuranAgendaView: View {
                         Spacer(minLength: 6)
 
                         HStack(spacing: 3.5) {
-                            Text(isEN ? "Prayer & Fasting" : "Sholat & Puasa")
+                            Text(
+                                isFastingContext
+                                    ? (isEN ? "Fasting & Qadha" : "Puasa & Qadha")
+                                    : (isEN ? "Prayer Times" : "Waktu Sholat")
+                            )
                                 .font(.system(size: 11.5, weight: .medium))
                             Image(systemName: "chevron.right")
                                 .font(.system(size: 9.5, weight: .semibold))
