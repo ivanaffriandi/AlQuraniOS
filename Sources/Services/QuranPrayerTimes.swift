@@ -268,6 +268,10 @@ struct PrayerSnapshot: Equatable, Sendable {
     let qiblaBearingDegrees: Double
     let distanceToMakkahKm: Int
 
+    var sunriseTime: Date {
+        todayEntries.first(where: { $0.kind == .sunrise })?.time ?? dhuhaTime.addingTimeInterval(-15 * 60)
+    }
+
     /// True during the first 10 minutes right after an obligatory prayer time enters.
     var activeJustEnteredPrayer: PrayerEntry? {
         let elapsedSincePrev = Date().timeIntervalSince(previousPrayer.time)
