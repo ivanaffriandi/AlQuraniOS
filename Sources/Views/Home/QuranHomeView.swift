@@ -2118,7 +2118,6 @@ private struct IOSJiggleWidgetContainer<Content: View>: View {
     var body: some View {
         let t = theme.tokens
         let isDark = (appearance.preferredColorScheme ?? systemScheme) == .dark
-        let cardHeight: CGFloat = isSquare ? 148 : 124
 
         TimelineView(.animation(paused: !isEditing)) { timeline in
             let now = isEditing ? timeline.date.timeIntervalSinceReferenceDate : 0

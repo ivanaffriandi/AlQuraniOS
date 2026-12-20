@@ -1047,11 +1047,6 @@ private struct MushafSurahScrollReaderView: View {
                     .onTapGesture(perform: onTapCanvas)
             }
             .quranStatusBarScrollBlur()
-            .task(id: "\(surah.number)-\(lang.rawValue)-\(store.showWordByWord)") {
-                if store.showWordByWord && !isTranslationOnly {
-                    await QuranWordByWordService.shared.ensureChapterLoaded(surah: surah.number, language: lang)
-                }
-            }
             .onAppear {
                 visiblePageNumber = surah.startPage
                 visibleJuzNumber = surah.startJuz

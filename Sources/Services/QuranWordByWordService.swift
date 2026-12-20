@@ -320,7 +320,6 @@ struct QuranRTLFlowLayout: Layout {
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        let maxW = bounds.width
         var cursorX = bounds.maxX
         var cursorY = bounds.minY
         var rowH: CGFloat = 0
@@ -421,3 +420,4 @@ struct QuranWordByWordAyahView: View {
         .frame(maxWidth: .infinity, alignment: .trailing)
     }
 }
+

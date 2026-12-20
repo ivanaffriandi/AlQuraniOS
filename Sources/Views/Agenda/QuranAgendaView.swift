@@ -791,20 +791,16 @@ struct QuranAgendaView: View {
     }
 
     private func dailyPrayersStampCard(
-        snap: PrayerScheduleSnapshot,
+        snap: PrayerSnapshot,
         worship: DailyWorshipEntry,
         inRamadan: Bool,
         tokens t: QuranThemeTokens,
         lang: AppLanguage,
         isEN: Bool
     ) -> some View {
-        let fardhuSpecs: [(id: String, kind: PrayerKind, time: Date)] = [
-            ("fajr", .fajr, snap.fajrTime),
-            ("dhuhr", .dhuhr, snap.dhuhrTime),
-            ("asr", .asr, snap.asrTime),
-            ("maghrib", .maghrib, snap.maghribTime),
-            ("isha", .isha, snap.ishaTime)
-        ]
+        let fardhuSpecs: [(id: String, kind: PrayerKind, time: Date)] = snap.todayEntries
+            .filter(\.kind.isObligatory)
+            .map { ($0.kind.rawValue, $0.kind, $0.time) }
 
         var sunnahSpecs: [(id: String, label: String, isGold: Bool)] = []
         if inRamadan {
@@ -941,7 +937,7 @@ struct QuranAgendaView: View {
     }
 
     private func fastingIntegratedTile(
-        snap: PrayerScheduleSnapshot,
+        snap: PrayerSnapshot,
         ctx: QuranStore.IslamicDayContext?,
         inRamadan: Bool,
         hDay: Int,
