@@ -23,6 +23,11 @@ struct AlQuranApp: App {
                         switch kind {
                         case "fasting":
                             store.openFastingPage()
+                        case "hilal_ramadan":
+                            store.openFastingPage()
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.22) {
+                                store.showHilalSettingsSheet = true
+                            }
                         case "kahf":
                             store.openSurah(18, ayah: 1, page: 293)
                         case "mulk":

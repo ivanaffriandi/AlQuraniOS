@@ -267,6 +267,36 @@ final class QuranPrayerNotifier: NSObject, ObservableObject, UNUserNotificationC
                     scheduledCount += 1
                 }
 
+                // H-2 & H-1 Approaching Ramadan Reminder to Confirm 1st of Ramadan Start Date!
+                if let twoDaysAhead = gCal.date(byAdding: .day, value: 2, to: day) {
+                    let hTwoAhead = hijriCompsNoon(twoDaysAhead)
+                    if hTwoAhead.month == 9 && (hTwoAhead.day ?? 0) == 1,
+                       let h2AlertDate = gCal.date(bySettingHour: 19, minute: 15, second: 0, of: day),
+                       h2AlertDate > now.addingTimeInterval(60),
+                       scheduledCount < maxTotalAlerts {
+                        let c = gCal.dateComponents([.year, .month, .day, .hour, .minute], from: h2AlertDate)
+                        let content = UNMutableNotificationContent()
+                        content.title = isEN
+                            ? "2 Days Until Ramadan · Set Fasting Start"
+                            : "H-2 Menuju Ramadhan · Atur Awal Puasa"
+                        content.body = isEN
+                            ? "Confirm when your 1st of Ramadan begins (MABIMS, Hisab, Rukyat, or exact date) so Suhoor & Imsak match your fast."
+                            : "Tentukan kapan puasa 1 Ramadhan kamu dimulai (Sidang Isbat/Kemenag, Hisab, atau pilih tanggal) agar Sahur & Imsak akurat."
+                        content.sound = sound.notificationSound
+                        content.interruptionLevel = .timeSensitive
+                        content.threadIdentifier = "alquran.companion"
+                        content.userInfo = ["kind": "hilal_ramadan"]
+                        try? await center.add(
+                            UNNotificationRequest(
+                                identifier: "\(companionPrefix)ramadan.h2.\(stamp)",
+                                content: content,
+                                trigger: UNCalendarNotificationTrigger(dateMatching: c, repeats: false)
+                            )
+                        )
+                        scheduledCount += 1
+                    }
+                }
+
                 // Ramadan Suhoor Alert (35 min before Imsak)
                 let todayH = hijriCompsNoon(day)
                 if todayH.month == 9, scheduledCount < maxTotalAlerts {

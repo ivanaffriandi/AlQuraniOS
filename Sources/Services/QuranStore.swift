@@ -241,6 +241,9 @@ final class QuranStore: ObservableObject {
     @Published var lastWelcomedRamadanYear: Int {
         didSet { UserDefaults.standard.set(lastWelcomedRamadanYear, forKey: Keys.lastWelcomedRamadanYear) }
     }
+    @Published var confirmedRamadanStartYear: Int {
+        didSet { UserDefaults.standard.set(confirmedRamadanStartYear, forKey: Keys.confirmedRamadanStartYear) }
+    }
     @Published var lastWelcomedOccasionKey: String {
         didSet { UserDefaults.standard.set(lastWelcomedOccasionKey, forKey: Keys.lastWelcomedOccasionKey) }
     }
@@ -405,6 +408,7 @@ final class QuranStore: ObservableObject {
         static let agendaTasksByDate = "alquran.agendaTasksByDate"
         static let dailyWorshipByDate = "alquran.dailyWorshipByDate"
         static let lastWelcomedRamadanYear = "alquran.lastWelcomedRamadanYear"
+        static let confirmedRamadanStartYear = "alquran.confirmedRamadanStartYear"
         static let lastWelcomedOccasionKey = "alquran.lastWelcomedOccasionKey"
         static let autoSpecialDayTheme = "alquran.autoSpecialDayTheme"
         static let manualThemeOverrideDateKey = "alquran.manualThemeOverrideDateKey"
@@ -563,6 +567,7 @@ final class QuranStore: ObservableObject {
         self.agendaTasksByDate = Self.loadCodable([String: [AgendaTaskItem]].self, key: Keys.agendaTasksByDate) ?? [:]
         self.dailyWorshipByDate = Self.loadCodable([String: DailyWorshipEntry].self, key: Keys.dailyWorshipByDate) ?? [:]
         self.lastWelcomedRamadanYear = ud.integer(forKey: Keys.lastWelcomedRamadanYear)
+        self.confirmedRamadanStartYear = ud.integer(forKey: Keys.confirmedRamadanStartYear)
         self.lastWelcomedOccasionKey = ud.string(forKey: Keys.lastWelcomedOccasionKey) ?? ""
         syncWidgetSharedDefaults()
     }
@@ -734,6 +739,87 @@ final class QuranStore: ObservableObject {
 
     func hijriYearNumber(date: Date = Date()) -> Int {
         hijriComponents(for: date).year ?? 1448
+    }
+
+    struct UpcomingRamadanStartInfo: Equatable {
+        let firstDayDate: Date
+        let hijriYear: Int
+        let daysUntil: Int
+    }
+
+    /// Computes the exact Gregorian date of the current or upcoming `1 Ramadhan` under the user's active Hijri method & offset.
+    func upcomingRamadanStartInfo(from referenceDate: Date = Date()) -> UpcomingRamadanStartInfo? {
+        let gCal = Calendar.current
+        let todayStart = gCal.startOfDay(for: referenceDate)
+
+        // If already inside Ramadan today, return Day 1 of this Ramadan (`daysUntil <= 0`)
+        let todayComps = hijriComponents(for: todayStart)
+        if todayComps.month == 9 {
+            let hDay = max(1, todayComps.day ?? 1)
+            let hYear = todayComps.year ?? 1448
+            let firstDay = gCal.date(byAdding: .day, value: -(hDay - 1), to: todayStart) ?? todayStart
+            return UpcomingRamadanStartInfo(firstDayDate: firstDay, hijriYear: hYear, daysUntil: -(hDay - 1))
+        }
+
+        for delta in 1...370 {
+            guard let candidate = gCal.date(byAdding: .day, value: delta, to: todayStart) else { continue }
+            let comps = hijriComponents(for: candidate)
+            if comps.month == 9 && (comps.day ?? 1) == 1 {
+                return UpcomingRamadanStartInfo(
+                    firstDayDate: candidate,
+                    hijriYear: comps.year ?? 1448,
+                    daysUntil: delta
+                )
+            }
+        }
+        return nil
+    }
+
+    /// Candidate Gregorian dates for `1 Ramadhan` across Hilal offsets (`-2 ... +2`), sorted chronologically so users can pick the exact fasting start date!
+    func ramadanFirstDayOptions(from referenceDate: Date = Date()) -> [(offset: Int, date: Date, hijriYear: Int)] {
+        let gCal = Calendar.current
+        let todayStart = gCal.startOfDay(for: referenceDate)
+        let hCal = hijriCalendar()
+
+        // Find unadjusted (`offset = 0`) 1 Ramadhan anchor date
+        var baseFirstDay: Date? = nil
+        var baseYear: Int = 1448
+        for delta in -30...370 {
+            guard let candidate = gCal.date(byAdding: .day, value: delta, to: todayStart) else { continue }
+            let noon = noonAnchoredDate(candidate)
+            let comps = hCal.dateComponents([.year, .month, .day], from: noon)
+            if comps.month == 9 && (comps.day ?? 1) == 1 {
+                // If this 1 Ramadhan already ended more than 29 days ago, skip to next Hijri year
+                if delta < -29 { continue }
+                baseFirstDay = candidate
+                baseYear = comps.year ?? 1448
+                break
+            }
+        }
+        guard let anchor = baseFirstDay else { return [] }
+
+        // Notice: `adjustedDateForHijri` adds `offset` days to `date`, so `+1` offset makes 1 Ramadhan fall 1 Gregorian day EARLIER (`anchor - offset`).
+        var results: [(offset: Int, date: Date, hijriYear: Int)] = []
+        for off in [-2, -1, 0, 1, 2] {
+            if let gregDate = gCal.date(byAdding: .day, value: -off, to: anchor) {
+                results.append((offset: off, date: gregDate, hijriYear: baseYear))
+            }
+        }
+        return results.sorted { $0.date < $1.date }
+    }
+
+    /// True during H-3, H-2, H-1 (and eve/morning) before `1 Ramadhan` until the user confirms which day they start fasting.
+    func shouldShowRamadanStartReminder(now: Date = Date()) -> Bool {
+        guard let info = upcomingRamadanStartInfo(from: now) else { return false }
+        return (0...3).contains(info.daysUntil) && confirmedRamadanStartYear != info.hijriYear
+    }
+
+    func confirmRamadanStart(hijriYear: Int) {
+        confirmedRamadanStartYear = hijriYear
+        syncPrayerNotifications()
+        syncWidgetSharedDefaults()
+        QuranHaptics.success()
+        showSavedFeedback(language == .english ? "Ramadan start saved" : "Awal Ramadhan disimpan")
     }
 
     var activeHomeWidgets: [HomeSmartWidgetKind] {

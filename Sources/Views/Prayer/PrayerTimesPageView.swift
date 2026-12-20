@@ -572,6 +572,68 @@ struct PrayerTimesPageView: View {
         let weekDays = currentWeekDates(around: now)
 
         return VStack(alignment: .leading, spacing: 14) {
+            if let ramadanInfo = store.upcomingRamadanStartInfo(from: now), ramadanInfo.daysUntil >= 0 {
+                let isH2Window = (0...3).contains(ramadanInfo.daysUntil)
+                let dateText: String = {
+                    let f = DateFormatter()
+                    f.locale = Locale(identifier: isEN ? "en_US" : "id_ID")
+                    f.dateFormat = "EEE, d MMM yyyy"
+                    return f.string(from: ramadanInfo.firstDayDate)
+                }()
+                let badgeText: String = {
+                    if ramadanInfo.daysUntil == 0 {
+                        return isEN ? "Ramadan Eve" : "Malam 1 Ramadhan"
+                    }
+                    return isEN ? "H-\(ramadanInfo.daysUntil) to Ramadan" : "H-\(ramadanInfo.daysUntil) Menuju Ramadhan"
+                }()
+
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack(spacing: 10) {
+                        QuranHilalHorizonIcon(size: 20, color: isH2Window ? t.softGold : t.accent)
+                            .frame(width: 36, height: 36)
+                            .background((isH2Window ? t.softGold : t.accent).opacity(0.14), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(isH2Window ? badgeText : (isEN ? "1st of Ramadan Schedule" : "Jadwal Awal 1 Ramadhan"))
+                                .font(.system(size: 13.5, weight: .bold))
+                                .foregroundStyle(t.primaryInk)
+                            Text(
+                                isH2Window
+                                    ? (isEN ? "Choose which date your fasting begins · \(dateText)" : "Tentukan ikut mulai puasa kapan · \(dateText)")
+                                    : "\(dateText) · \(store.hijriMethod.shortTitle(for: store.language))"
+                            )
+                            .font(.system(size: 11.5, weight: .medium))
+                            .foregroundStyle(t.secondaryInk)
+                            .lineLimit(2)
+                        }
+
+                        Spacer(minLength: 4)
+
+                        Button {
+                            QuranHaptics.selection()
+                            store.showHilalSettingsSheet = true
+                        } label: {
+                            Text(isEN ? "Set Date" : "Atur")
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(isH2Window ? t.primaryButtonLabel : t.accent)
+                                .padding(.horizontal, 13)
+                                .frame(height: 31)
+                                .background(
+                                    isH2Window ? t.accent : t.accent.opacity(0.13),
+                                    in: Capsule()
+                                )
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(14)
+                .background(
+                    isH2Window ? t.softGold.opacity(0.10) : Color.clear,
+                    in: RoundedRectangle(cornerRadius: 18, style: .continuous)
+                )
+                .quranEditorialSurface(cornerRadius: 18)
+            }
+
             HStack(spacing: 9) {
                 fastingStatTile(value: "\(monthCount)", label: isEN ? "This Month" : "Bulan Ini", tint: t.accent, tokens: t)
                 fastingStatTile(value: "\(store.fastedDateKeys.count)", label: isEN ? "Total Logged" : "Total Puasa", tint: t.primaryInk, tokens: t)

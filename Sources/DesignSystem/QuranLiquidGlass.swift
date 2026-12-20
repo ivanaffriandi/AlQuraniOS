@@ -2118,6 +2118,26 @@ enum QuranTabReselectBroadcaster {
         lastTouchDownUptime = ProcessInfo.processInfo.systemUptime
     }
 
+    private static func haltDeceleratingVerticalScrollViews() {
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        let windows = scenes.flatMap(\.windows).filter { !$0.isHidden && $0.alpha > 0.01 }
+
+        func visit(_ view: UIView) {
+            if let sv = view as? UIScrollView,
+               sv.bounds.height > 180,
+               sv.alwaysBounceVertical || sv.contentSize.height > sv.bounds.height,
+               sv.isDecelerating {
+                sv.setContentOffset(sv.contentOffset, animated: false)
+            }
+            for sub in view.subviews {
+                visit(sub)
+            }
+        }
+        for w in windows {
+            visit(w)
+        }
+    }
+
     static func notifyReselected(index: Int) {
         let now = ProcessInfo.processInfo.systemUptime
         // If the user tapped a minimized tab bar just to expand it, do NOT scroll to top!
@@ -2126,6 +2146,7 @@ enum QuranTabReselectBroadcaster {
         }
         guard now - lastBroadcastUptime > 0.18 else { return }
         lastBroadcastUptime = now
+        haltDeceleratingVerticalScrollViews()
         NotificationCenter.default.post(
             name: .quranActiveTabReselected,
             object: nil,

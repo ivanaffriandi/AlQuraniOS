@@ -135,18 +135,18 @@ struct BookmarksView: View {
                 } else {
                     ScrollViewReader { journalScrollProxy in
                         ScrollView(showsIndicators: false) {
-                            VStack(alignment: .leading, spacing: 15) {
+                            VStack(spacing: 0) {
                                 Color.clear
-                                    .frame(height: 1)
-                                    .padding(.bottom, -14)
+                                    .frame(height: 62)
                                     .id("journal-root-top")
 
-                                journalNotesSection(tokens: t, lang: lang)
+                                VStack(alignment: .leading, spacing: 15) {
+                                    journalNotesSection(tokens: t, lang: lang)
+                                }
+                                .padding(.horizontal, 18)
+                                .padding(.bottom, 96)
+                                .frame(maxWidth: .infinity, alignment: .leading)
                             }
-                            .padding(.horizontal, 18)
-                            .padding(.top, 60)
-                            .padding(.bottom, 96)
-                            .frame(maxWidth: .infinity, alignment: .leading)
                         }
                         .coordinateSpace(name: "journalScrollViewport")
                         .scrollDismissesKeyboard(.interactively)
@@ -157,6 +157,8 @@ struct BookmarksView: View {
                             scrollHideTask?.cancel()
                             withAnimation(QuranLiquidSpring.viscous) {
                                 isScrollingJournal = false
+                                journalScrollOffsetY = 0
+                                journalScrollProgress = 0
                                 journalScrollProxy.scrollTo("journal-root-top", anchor: .top)
                             }
                         }

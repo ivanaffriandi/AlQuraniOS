@@ -1,4 +1,5 @@
 import Foundation
+import UIKit
 import AVFoundation
 import MediaPlayer
 import Combine
@@ -248,8 +249,10 @@ final class QuranAudioPlayer: ObservableObject {
         let targetMs = clamped * scrubber.durationMs
         let cmTime = CMTime(seconds: targetMs / 1000.0, preferredTimescale: 600)
         scrubber.currentTimeMs = targetMs
+        scrubber.rawTimeMs = targetMs
         updateActiveWordForCurrentTime(targetMs)
         player.seek(to: cmTime, toleranceBefore: .zero, toleranceAfter: CMTime(seconds: 0.05, preferredTimescale: 600))
+        updateNowPlayingInfo()
     }
 
     func seekToWord(position: Int) {
@@ -768,6 +771,7 @@ final class QuranAudioPlayer: ObservableObject {
                                 self.activeTimeline = refreshed
                             }
                         }
+                        self.updateNowPlayingInfo(surah: surah, ayah: ayah)
                     }
                 case .failed:
                     self.isBuffering = false
@@ -930,6 +934,16 @@ final class QuranAudioPlayer: ObservableObject {
             Task { @MainActor in self?.previousAyah() }
             return .success
         }
+        cc.changePlaybackPositionCommand.isEnabled = true
+        cc.changePlaybackPositionCommand.addTarget { [weak self] event in
+            guard let posEvent = event as? MPChangePlaybackPositionCommandEvent else { return .commandFailed }
+            Task { @MainActor in
+                guard let self, self.scrubber.durationMs > 200 else { return }
+                let frac = (posEvent.positionTime * 1000.0) / self.scrubber.durationMs
+                self.seek(to: frac)
+            }
+            return .success
+        }
     }
 
     private func updateNowPlayingInfo(surah: Surah? = nil, ayah: Int? = nil) {
@@ -938,12 +952,27 @@ final class QuranAudioPlayer: ObservableObject {
         guard let sNum, let aNum else { return }
         let sObj = surah ?? repository?.surah(sNum)
         let titleSurah = sObj?.name ?? "Surah \(sNum)"
-        MPNowPlayingInfoCenter.default().nowPlayingInfo = [
+        let artwork = QuranNowPlayingArtworkRenderer.artwork(
+            surahNumber: sNum,
+            surahName: titleSurah,
+            surahArabic: sObj?.arabicName ?? "",
+            revelation: sObj?.revelation ?? "",
+            reciter: reciter
+        )
+
+        var info: [String: Any] = [
             MPMediaItemPropertyTitle: "\(titleSurah) · Ayat \(aNum)",
             MPMediaItemPropertyArtist: reciter.name,
-            MPMediaItemPropertyAlbumTitle: "Al-Qur'an",
+            MPMediaItemPropertyAlbumTitle: "Al-Qur'an al-Karim",
+            MPMediaItemPropertyArtwork: artwork,
+            MPNowPlayingInfoPropertyElapsedPlaybackTime: max(0, scrubber.rawTimeMs / 1000.0),
             MPNowPlayingInfoPropertyPlaybackRate: isPlaying ? playbackRate : 0.0
         ]
+        if scrubber.durationMs > 200 {
+            info[MPMediaItemPropertyPlaybackDuration] = scrubber.durationMs / 1000.0
+        }
+        MPNowPlayingInfoCenter.default().nowPlayingInfo = info
+
         let aObj = repository?.ayah(surah: sNum, ayah: aNum)
         let transSnippet = aObj?.translation(for: activeLanguage) ?? ""
         QuranLiveActivityManager.shared.updateRecitationLiveActivity(
@@ -959,5 +988,210 @@ final class QuranAudioPlayer: ObservableObject {
             ayahArabicSnippet: aObj?.arabic ?? "",
             ayahTranslationSnippet: transSnippet
         )
+    }
+}
+
+// MARK: - Bespoke Luxury Editorial Now Playing Cover Artwork (iPhone Control Center, Lock Screen & CarPlay)
+
+@MainActor
+private enum QuranNowPlayingArtworkRenderer {
+    private static var cache: [String: MPMediaItemArtwork] = [:]
+
+    static func artwork(
+        surahNumber: Int,
+        surahName: String,
+        surahArabic: String,
+        revelation: String,
+        reciter: QuranReciter
+    ) -> MPMediaItemArtwork {
+        let key = "\(surahNumber)-\(reciter.rawValue)"
+        if let existing = cache[key] {
+            return existing
+        }
+        if cache.count >= 24 {
+            cache.removeAll(keepingCapacity: true)
+        }
+
+        let side: CGFloat = 768
+        let canvasSize = CGSize(width: side, height: side)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1.0
+        format.opaque = true
+
+        let image = UIGraphicsImageRenderer(size: canvasSize, format: format).image { rendererCtx in
+            let cg = rendererCtx.cgContext
+            let bounds = CGRect(origin: .zero, size: canvasSize)
+            let colorSpace = CGColorSpaceCreateDeviceRGB()
+
+            // 1. Deep Obsidian-Emerald Velvet Canvas Gradient
+            let bgColors = [
+                UIColor(red: 0.043, green: 0.063, blue: 0.058, alpha: 1.0).cgColor,
+                UIColor(red: 0.075, green: 0.114, blue: 0.102, alpha: 1.0).cgColor,
+                UIColor(red: 0.035, green: 0.047, blue: 0.045, alpha: 1.0).cgColor
+            ] as CFArray
+            if let grad = CGGradient(colorsSpace: colorSpace, colors: bgColors, locations: [0.0, 0.52, 1.0]) {
+                cg.drawLinearGradient(
+                    grad,
+                    start: CGPoint(x: 0, y: 0),
+                    end: CGPoint(x: side, y: side),
+                    options: []
+                )
+            }
+
+            // 2. Warm Champagne-Gold Ambient Radial Glow
+            let glowColors = [
+                UIColor(red: 0.86, green: 0.73, blue: 0.48, alpha: 0.19).cgColor,
+                UIColor(red: 0.22, green: 0.46, blue: 0.38, alpha: 0.07).cgColor,
+                UIColor(red: 0.04, green: 0.06, blue: 0.05, alpha: 0.0).cgColor
+            ] as CFArray
+            if let radial = CGGradient(colorsSpace: colorSpace, colors: glowColors, locations: [0.0, 0.55, 1.0]) {
+                let center = CGPoint(x: side * 0.5, y: side * 0.38)
+                cg.drawRadialGradient(
+                    radial,
+                    startCenter: center,
+                    startRadius: 12,
+                    endCenter: center,
+                    endRadius: side * 0.54,
+                    options: []
+                )
+            }
+
+            let goldPrimary = UIColor(red: 0.88, green: 0.76, blue: 0.53, alpha: 1.0)
+            let ivoryInk = UIColor(red: 0.975, green: 0.958, blue: 0.925, alpha: 1.0)
+
+            // 3. Double Hairline Mushaf Frame + Subtle Rub el Hizb Diamond Accents
+            let outerFrame = UIBezierPath(roundedRect: bounds.insetBy(dx: 32, dy: 32), cornerRadius: 52)
+            outerFrame.lineWidth = 1.6
+            goldPrimary.withAlphaComponent(0.32).setStroke()
+            outerFrame.stroke()
+
+            let innerFrame = UIBezierPath(roundedRect: bounds.insetBy(dx: 46, dy: 46), cornerRadius: 40)
+            innerFrame.lineWidth = 1.0
+            goldPrimary.withAlphaComponent(0.16).setStroke()
+            innerFrame.stroke()
+
+            // 4. Top Thuluth Jali Calligraphy Brand Emblem
+            if let thuluthImg = UIImage(named: "ThuluthCalligraphyMark")?.withRenderingMode(.alwaysTemplate) {
+                cg.saveGState()
+                let maxH: CGFloat = 148
+                let aspect = max(0.4, thuluthImg.size.width / max(1, thuluthImg.size.height))
+                let drawW = min(260, maxH * aspect)
+                let drawRect = CGRect(x: (side - drawW) * 0.5, y: 78, width: drawW, height: maxH)
+                UIGraphicsBeginImageContextWithOptions(drawRect.size, false, 1.0)
+                goldPrimary.withAlphaComponent(0.94).setFill()
+                UIRectFill(CGRect(origin: .zero, size: drawRect.size))
+                thuluthImg.draw(in: CGRect(origin: .zero, size: drawRect.size), blendMode: .destinationIn, alpha: 1.0)
+                let tinted = UIGraphicsGetImageFromCurrentImageContext()
+                UIGraphicsEndImageContext()
+                tinted?.draw(in: drawRect)
+                cg.restoreGState()
+            }
+
+            // 5. Fine Gold Filigree Divider with Center Diamond
+            let ruleY: CGFloat = 254
+            let leftRule = UIBezierPath()
+            leftRule.move(to: CGPoint(x: 176, y: ruleY))
+            leftRule.addLine(to: CGPoint(x: side * 0.5 - 18, y: ruleY))
+            leftRule.lineWidth = 1.1
+            goldPrimary.withAlphaComponent(0.34).setStroke()
+            leftRule.stroke()
+
+            let rightRule = UIBezierPath()
+            rightRule.move(to: CGPoint(x: side * 0.5 + 18, y: ruleY))
+            rightRule.addLine(to: CGPoint(x: side - 176, y: ruleY))
+            rightRule.lineWidth = 1.1
+            rightRule.stroke()
+
+            let diamond = UIBezierPath()
+            diamond.move(to: CGPoint(x: side * 0.5, y: ruleY - 6))
+            diamond.addLine(to: CGPoint(x: side * 0.5 + 6, y: ruleY))
+            diamond.addLine(to: CGPoint(x: side * 0.5, y: ruleY + 6))
+            diamond.addLine(to: CGPoint(x: side * 0.5 - 6, y: ruleY))
+            diamond.close()
+            goldPrimary.withAlphaComponent(0.75).setFill()
+            diamond.fill()
+
+            let centerPara = NSMutableParagraphStyle()
+            centerPara.alignment = .center
+            centerPara.lineBreakMode = .byTruncatingTail
+
+            // 6. Hero Calligraphic Surah Arabic Name
+            let displayArabic = surahArabic.isEmpty ? "القرآن" : surahArabic
+            let arFont = UIFont(name: "AmiriQuran-Regular", size: 96)
+                ?? UIFont(name: "KFGQPCUthmanicScriptHAFS", size: 92)
+                ?? UIFont(name: "GeezaPro-Bold", size: 84)
+                ?? UIFont.boldSystemFont(ofSize: 82)
+            let arShadow = NSShadow()
+            arShadow.shadowColor = goldPrimary.withAlphaComponent(0.28)
+            arShadow.shadowBlurRadius = 18
+            arShadow.shadowOffset = CGSize(width: 0, height: 3)
+
+            let arAttrs: [NSAttributedString.Key: Any] = [
+                .font: arFont,
+                .foregroundColor: ivoryInk,
+                .paragraphStyle: centerPara,
+                .shadow: arShadow
+            ]
+            let arSize = (displayArabic as NSString).size(withAttributes: arAttrs)
+            let arRect = CGRect(
+                x: 64,
+                y: 356 - arSize.height * 0.5,
+                width: side - 128,
+                height: max(120, arSize.height + 16)
+            )
+            (displayArabic as NSString).draw(in: arRect, withAttributes: arAttrs)
+
+            // 7. Crisp Latin Surah Name
+            let titleFont = UIFont.systemFont(ofSize: 36, weight: .semibold)
+            let titleAttrs: [NSAttributedString.Key: Any] = [
+                .font: titleFont,
+                .foregroundColor: ivoryInk.withAlphaComponent(0.96),
+                .paragraphStyle: centerPara,
+                .kern: -0.4
+            ]
+            (surahName as NSString).draw(
+                in: CGRect(x: 64, y: 472, width: side - 128, height: 48),
+                withAttributes: titleAttrs
+            )
+
+            // 8. Gold Metadata Capsule ("SURAH N · REVELATION")
+            let metaRaw = revelation.isEmpty ? "SURAH \(surahNumber)" : "SURAH \(surahNumber)  ·  \(revelation.uppercased())"
+            let metaFont = UIFont.systemFont(ofSize: 17, weight: .bold)
+            let metaAttrs: [NSAttributedString.Key: Any] = [
+                .font: metaFont,
+                .foregroundColor: goldPrimary,
+                .paragraphStyle: centerPara,
+                .kern: 1.5
+            ]
+            let metaTextSize = (metaRaw as NSString).size(withAttributes: metaAttrs)
+            let pillW = min(side - 140, metaTextSize.width + 44)
+            let pillRect = CGRect(x: (side - pillW) * 0.5, y: 536, width: pillW, height: 38)
+            let pillPath = UIBezierPath(roundedRect: pillRect, cornerRadius: 19)
+            goldPrimary.withAlphaComponent(0.13).setFill()
+            pillPath.fill()
+            goldPrimary.withAlphaComponent(0.36).setStroke()
+            pillPath.lineWidth = 1.1
+            pillPath.stroke()
+            (metaRaw as NSString).draw(
+                in: CGRect(x: pillRect.minX, y: pillRect.minY + 9, width: pillRect.width, height: 24),
+                withAttributes: metaAttrs
+            )
+
+            // 9. Reciter Credit Footer
+            let reciterFont = UIFont.systemFont(ofSize: 21, weight: .medium)
+            let reciterAttrs: [NSAttributedString.Key: Any] = [
+                .font: reciterFont,
+                .foregroundColor: ivoryInk.withAlphaComponent(0.68),
+                .paragraphStyle: centerPara
+            ]
+            (reciter.name as NSString).draw(
+                in: CGRect(x: 68, y: 636, width: side - 136, height: 32),
+                withAttributes: reciterAttrs
+            )
+        }
+
+        let built = MPMediaItemArtwork(boundsSize: canvasSize) { _ in image }
+        cache[key] = built
+        return built
     }
 }

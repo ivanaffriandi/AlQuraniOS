@@ -95,6 +95,83 @@ struct HilalSettingsSheet: View {
                     .quranEditorialSurface(cornerRadius: 18)
                 }
 
+                // Direct 1st of Ramadan Start Date Picker ("Ngikut Puasanya Kapan")
+                let ramadanOptions = store.ramadanFirstDayOptions()
+                if !ramadanOptions.isEmpty {
+                    let targetYear = ramadanOptions.first?.hijriYear ?? store.hijriYearNumber()
+                    let isConfirmed = (store.confirmedRamadanStartYear == targetYear)
+
+                    VStack(alignment: .leading, spacing: 9) {
+                        HStack {
+                            Text(isEN ? "1st of Ramadan Fasting Start" : "Mulai Puasa 1 Ramadhan")
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(t.secondaryInk)
+                            Spacer()
+                            Text("\(targetYear) \(isEN ? "AH" : "H")")
+                                .font(.system(size: 11.5, weight: .semibold).monospacedDigit())
+                                .foregroundStyle(t.accent)
+                        }
+                        .padding(.horizontal, 4)
+
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 8) {
+                                ForEach(ramadanOptions, id: \.offset) { opt in
+                                    let picked = (store.hijriDayOffset == opt.offset)
+                                    Button {
+                                        QuranHaptics.selection()
+                                        withAnimation(QuranLiquidSpring.islandMorph) {
+                                            store.hijriDayOffset = opt.offset
+                                            store.confirmedRamadanStartYear = opt.hijriYear
+                                        }
+                                        store.syncPrayerNotifications()
+                                    } label: {
+                                        VStack(alignment: .leading, spacing: 3) {
+                                            Text(ramadanWeekdayLabel(for: opt.date, isEN: isEN))
+                                                .font(.system(size: 10.5, weight: .semibold))
+                                                .foregroundStyle(picked ? t.primaryButtonLabel.opacity(0.86) : t.secondaryInk)
+                                            Text(ramadanDayMonthLabel(for: opt.date, isEN: isEN))
+                                                .font(.system(size: 13.5, weight: .bold).monospacedDigit())
+                                                .foregroundStyle(picked ? t.primaryButtonLabel : t.primaryInk)
+                                        }
+                                        .padding(.horizontal, 13)
+                                        .padding(.vertical, 9)
+                                        .background(
+                                            picked ? t.accent : t.elevatedSurface,
+                                            in: RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                        )
+                                        .overlay(
+                                            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                                .strokeBorder(picked ? Color.clear : t.hairline, lineWidth: 0.8)
+                                        )
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                            }
+                        }
+
+                        Button {
+                            store.confirmRamadanStart(hijriYear: targetYear)
+                            dismiss()
+                        } label: {
+                            HStack(spacing: 6) {
+                                Image(systemName: isConfirmed ? "checkmark.circle.fill" : "calendar.badge.checkmark")
+                                    .font(.system(size: 13, weight: .semibold))
+                                Text(
+                                    isConfirmed
+                                        ? (isEN ? "1 Ramadan Start Confirmed" : "Jadwal Awal Ramadhan Tersimpan")
+                                        : (isEN ? "Confirm My 1 Ramadan Start Date" : "Simpan Tanggal Mulai Puasa")
+                                )
+                                .font(.system(size: 13, weight: .semibold))
+                            }
+                            .foregroundStyle(t.primaryButtonLabel)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 40)
+                            .background(t.accent, in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+
                 // Segmented Ramadan Hilal Day Offset (-2 | -1 | 0 | +1 | +2)
                 VStack(alignment: .leading, spacing: 8) {
                     Text(isEN ? "Ramadan Hilal Offset" : "Penyesuaian Hilal Ramadhan")
@@ -149,6 +226,20 @@ struct HilalSettingsSheet: View {
         case .rukyatLocal:
             return isEN ? "Observational lunar calendar" : "Kalender pengamatan rukyatul hilal"
         }
+    }
+
+    private func ramadanWeekdayLabel(for date: Date, isEN: Bool) -> String {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: isEN ? "en_US" : "id_ID")
+        f.dateFormat = "EEEE"
+        return f.string(from: date)
+    }
+
+    private func ramadanDayMonthLabel(for date: Date, isEN: Bool) -> String {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: isEN ? "en_US" : "id_ID")
+        f.dateFormat = "d MMM"
+        return f.string(from: date)
     }
 }
 

@@ -52,30 +52,65 @@ struct QuranAgendaView: View {
 
                 ScrollViewReader { agendaScrollProxy in
                     ScrollView(showsIndicators: false) {
-                        VStack(alignment: .leading, spacing: 18) {
+                        VStack(spacing: 0) {
                             Color.clear
-                                .frame(height: 1)
-                                .padding(.bottom, -17)
+                                .frame(height: 62)
                                 .id("agenda-root-top")
 
-                            // 1. Weekly-Default Expandable Dual Hijri-Gregorian Calendar
-                            expandableCalendarCard(tokens: t, lang: lang, isEN: isEN)
+                            VStack(alignment: .leading, spacing: 18) {
+                                if store.shouldShowRamadanStartReminder(),
+                                   let ramadanInfo = store.upcomingRamadanStartInfo() {
+                                    Button {
+                                        QuranHaptics.selection()
+                                        store.showHilalSettingsSheet = true
+                                    } label: {
+                                        HStack(spacing: 10) {
+                                            QuranHilalHorizonIcon(size: 18, color: t.softGold)
+                                            VStack(alignment: .leading, spacing: 2) {
+                                                Text(
+                                                    ramadanInfo.daysUntil <= 0
+                                                        ? (isEN ? "Set 1st of Ramadan Date" : "Atur Tanggal 1 Ramadhan")
+                                                        : (isEN ? "H-\(ramadanInfo.daysUntil) to Ramadan · Set Fasting Start" : "H-\(ramadanInfo.daysUntil) Menuju Ramadhan · Atur Mulai Puasa")
+                                                )
+                                                .font(.system(size: 13, weight: .bold))
+                                                .foregroundStyle(t.primaryInk)
+                                                Text(isEN ? "Choose which date your Ramadan fasting begins" : "Pilih tanggal kapan kamu mulai puasa 1 Ramadhan")
+                                                    .font(.system(size: 11.5))
+                                                    .foregroundStyle(t.secondaryInk)
+                                            }
+                                            Spacer()
+                                            Text(isEN ? "Set" : "Atur")
+                                                .font(.system(size: 12, weight: .semibold))
+                                                .foregroundStyle(t.primaryButtonLabel)
+                                                .padding(.horizontal, 12)
+                                                .frame(height: 28)
+                                                .background(t.accent, in: Capsule())
+                                        }
+                                        .padding(13)
+                                        .quranEditorialSurface(cornerRadius: 17)
+                                    }
+                                    .buttonStyle(.plain)
+                                }
 
-                            // 2. Focused Selected-Day Event & Personal Reminders (No Duplicate Worship/Notes Cards!)
-                            selectedDayAgendaSection(tokens: t, lang: lang, isEN: isEN)
+                                // 1. Weekly-Default Expandable Dual Hijri-Gregorian Calendar
+                                expandableCalendarCard(tokens: t, lang: lang, isEN: isEN)
 
-                            // 3. Upcoming Islamic Landmarks
-                            upcomingEventsSection(tokens: t, isEN: isEN)
+                                // 2. Focused Selected-Day Event & Personal Reminders (No Duplicate Worship/Notes Cards!)
+                                selectedDayAgendaSection(tokens: t, lang: lang, isEN: isEN)
+
+                                // 3. Upcoming Islamic Landmarks
+                                upcomingEventsSection(tokens: t, isEN: isEN)
+                            }
+                            .padding(.horizontal, 18)
+                            .padding(.bottom, 96)
+                            .frame(maxWidth: .infinity, alignment: .leading)
                         }
-                        .padding(.horizontal, 18)
-                        .padding(.top, 58)
-                        .padding(.bottom, 96)
-                        .frame(maxWidth: .infinity, alignment: .leading)
                     }
                     .scrollDismissesKeyboard(.interactively)
                     .onReceive(NotificationCenter.default.publisher(for: .quranActiveTabReselected)) { note in
                         guard (note.userInfo?["index"] as? Int) == 1 else { return }
                         QuranHaptics.selection()
+                        lastScrollBand = 0
                         withAnimation(QuranLiquidSpring.viscous) {
                             isAgendaSlimPill = false
                             agendaScrollProxy.scrollTo("agenda-root-top", anchor: .top)

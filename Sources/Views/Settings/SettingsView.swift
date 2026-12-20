@@ -85,12 +85,12 @@ struct SettingsView: View {
 
                 ScrollViewReader { settingsScrollProxy in
                     ScrollView(showsIndicators: false) {
-                        VStack(alignment: .leading, spacing: 18) {
+                        VStack(spacing: 0) {
                             Color.clear
-                                .frame(height: 1)
-                                .padding(.bottom, -17)
+                                .frame(height: 62)
                                 .id("settings-root-top")
 
+                            VStack(alignment: .leading, spacing: 18) {
                             // Group 1: Visual, Reading & Audio
                         VStack(spacing: 0) {
                             settingsNavRow(
@@ -172,7 +172,7 @@ struct SettingsView: View {
                             settingsNavRow(
                                 icon: "info.circle",
                                 title: isEN ? "About & Sources" : "Tentang & Sumber",
-                                value: "v4.0.0"
+                                value: "v4.0.1"
                             ) {
                                 settingsPath = [.about]
                             }
@@ -186,9 +186,9 @@ struct SettingsView: View {
                             .padding(.top, 4)
                     }
                     .padding(.horizontal, 18)
-                    .padding(.top, 60)
                     .padding(.bottom, 102)
                     .frame(maxWidth: .infinity, alignment: .leading)
+                        }
                 }
                 .onReceive(NotificationCenter.default.publisher(for: .quranActiveTabReselected)) { note in
                     guard (note.userInfo?["index"] as? Int) == 3 else { return }
@@ -1949,7 +1949,7 @@ private struct SettingsSubpageHostView: View {
             let device = UIDevice.current
             lines.append("")
             lines.append("--- Diagnostics ---")
-            lines.append("App: Al-Qur'an v4.0.0 (Build 31)")
+            lines.append("App: Al-Qur'an v4.0.1 (Build 32)")
             lines.append("System: \(device.systemName) \(device.systemVersion) (\(device.model))")
             lines.append("Theme: \(store.effectiveTheme.rawValue) (\(store.appearanceMode.rawValue))")
             lines.append("Reading Mode: \(store.readerDisplayMode.rawValue) · Font: \(store.arabicFontChoice.rawValue)")
@@ -2058,7 +2058,7 @@ private struct SettingsSubpageHostView: View {
                     isReportFieldFocused = false
                     quranDismissKeyboard()
                     let reportBody = formattedIssueReportBody(isEN: isEN)
-                    let subject = "[Al-Qur'an v4.0.0] \(reportCategory.title(isEN: true))"
+                    let subject = "[Al-Qur'an v4.0.1] \(reportCategory.title(isEN: true))"
                     recordLocalReportEntry()
                     UIPasteboard.general.string = reportBody
 
@@ -2091,7 +2091,7 @@ private struct SettingsSubpageHostView: View {
                     guard canSubmit else { return }
                     isReportFieldFocused = false
                     quranDismissKeyboard()
-                    let subject = "[Al-Qur'an v4.0.0] \(reportCategory.title(isEN: true))"
+                    let subject = "[Al-Qur'an v4.0.1] \(reportCategory.title(isEN: true))"
                     let reportBody = formattedIssueReportBody(isEN: isEN)
                     recordLocalReportEntry()
                     UIPasteboard.general.string = "\(subject)\n\n\(reportBody)"

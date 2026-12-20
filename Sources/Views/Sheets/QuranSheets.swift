@@ -976,11 +976,10 @@ struct ReadingSettingsSheet: View {
 
                 // 5B. Hifz / Muraja'ah Memorization Blur Selector
                 VStack(alignment: .leading, spacing: 6) {
-                    HStack(spacing: 5) {
-                        Image(systemName: "eye.slash")
-                            .font(.system(size: 11, weight: .semibold))
+                    HStack(spacing: 5.5) {
+                        QuranHifzVeilIcon(size: 13.5, isActive: store.hifzBlurMode.isActive, strokeWidth: 1.75)
                             .foregroundStyle(t.accent)
-                        Text(isEN ? "Hifz / Muraja'ah Blur" : "Mode Hafalan (Hifz / Muraja'ah)")
+                        Text(isEN ? "Hifz / Muraja'ah Mode" : "Mode Hafalan (Hifz / Muraja'ah)")
                             .font(.system(size: 11.5, weight: .semibold))
                             .foregroundStyle(t.secondaryInk)
                     }

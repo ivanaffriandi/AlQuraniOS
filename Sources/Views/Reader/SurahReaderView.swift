@@ -356,6 +356,7 @@ struct SurahReaderView: View {
     @State private var readerOpenedAt: Date = Date()
     @State private var lastReadCommitTask: Task<Void, Never>? = nil
     @State private var revealedHifzAyahs: Set<Int> = []
+    @State private var revealedHifzTransliterations: Set<Int> = []
     @State private var revealedHifzPages: Set<Int> = []
     @State private var showReaderStudioPopover: Bool = false
     @StateObject private var textSelection = ReaderTextSelectionController()
@@ -444,6 +445,7 @@ struct SurahReaderView: View {
                             visibleAyahNumber: $visibleAyahNumber,
                             isCondensedDock: $isReaderCondensedDock,
                             revealedHifzAyahs: $revealedHifzAyahs,
+                            revealedHifzTransliterations: $revealedHifzTransliterations,
                             revealedHifzPages: $revealedHifzPages,
                             textSelection: textSelection,
                             onTapCanvas: handleCanvasTap,
@@ -578,6 +580,7 @@ struct SurahReaderView: View {
                                     onReVeilAll: {
                                         withAnimation(.spring(response: 0.44, dampingRatio: 0.78)) {
                                             revealedHifzAyahs.removeAll()
+                                            revealedHifzTransliterations.removeAll()
                                             revealedHifzPages.removeAll()
                                         }
                                     },
@@ -585,6 +588,7 @@ struct SurahReaderView: View {
                                         withAnimation(QuranLiquidSpring.islandMorph) {
                                             store.hifzBlurMode = .off
                                             revealedHifzAyahs.removeAll()
+                                            revealedHifzTransliterations.removeAll()
                                             revealedHifzPages.removeAll()
                                         }
                                     }
@@ -869,6 +873,7 @@ struct SurahReaderView: View {
         isHighlightNoteFocused = false
         textSelection.clearSelection()
         revealedHifzAyahs.removeAll()
+        revealedHifzTransliterations.removeAll()
         revealedHifzPages.removeAll()
         readerOpenedAt = Date()
         activeTargetAyahNumber = 1
@@ -1150,6 +1155,7 @@ struct SurahReaderView: View {
                         if store.hifzBlurMode.isActive {
                             store.hifzBlurMode = .off
                             revealedHifzAyahs.removeAll()
+                            revealedHifzTransliterations.removeAll()
                             revealedHifzPages.removeAll()
                         } else {
                             store.hifzBlurMode = isPureTranslation ? .translationOnly : .arabicOnly
@@ -1376,6 +1382,7 @@ private struct AyahListReaderView: View {
     @Binding var visibleAyahNumber: Int
     @Binding var isCondensedDock: Bool
     @Binding var revealedHifzAyahs: Set<Int>
+    @Binding var revealedHifzTransliterations: Set<Int>
     @Binding var revealedHifzPages: Set<Int>
     @ObservedObject var textSelection: ReaderTextSelectionController
     let onTapCanvas: () -> Void
@@ -1545,6 +1552,7 @@ private struct AyahListReaderView: View {
                                 let entry = bookmarksByAyah[ayah.number]
                                 let isLastRead = (lastReadAyah == ayah.number)
                                 let isRevealed = revealedHifzAyahs.contains(ayah.number)
+                                let isTranslitRevealed = revealedHifzTransliterations.contains(ayah.number)
                                 let rowArabicHighlights = arabicHighlights.filter { $0.ayahNumber <= ayah.number && ayah.number <= $0.endAyahNumber }
                                 let rowTransHighlights = transHighlights.filter { $0.ayahNumber <= ayah.number && ayah.number <= $0.endAyahNumber }
                                 let rowAllHighlights = store.allHighlightsForAyah(surah: surah.number, ayah: ayah.number)
@@ -1568,13 +1576,25 @@ private struct AyahListReaderView: View {
                                         showTajwid: showTajwid,
                                         hifzBlurMode: hifzMode,
                                         isHifzRevealed: isRevealed,
+                                        isTransliterationRevealed: isTranslitRevealed,
                                         onToggleHifzReveal: {
                                             QuranHaptics.selection()
                                             withAnimation(QuranLiquidSpring.morph) {
                                                 if isRevealed {
                                                     revealedHifzAyahs.remove(ayah.number)
+                                                    revealedHifzTransliterations.remove(ayah.number)
                                                 } else {
                                                     revealedHifzAyahs.insert(ayah.number)
+                                                }
+                                            }
+                                        },
+                                        onToggleTransliterationReveal: {
+                                            QuranHaptics.selection()
+                                            withAnimation(QuranLiquidSpring.morph) {
+                                                if isTranslitRevealed {
+                                                    revealedHifzTransliterations.remove(ayah.number)
+                                                } else {
+                                                    revealedHifzTransliterations.insert(ayah.number)
                                                 }
                                             }
                                         },
@@ -2509,7 +2529,9 @@ private struct AyahRowView: View {
     let showTajwid: Bool
     var hifzBlurMode: HifzBlurMode = .off
     var isHifzRevealed: Bool = false
+    var isTransliterationRevealed: Bool = false
     var onToggleHifzReveal: (() -> Void)? = nil
+    var onToggleTransliterationReveal: (() -> Void)? = nil
     let isAudioActive: Bool
     var activeWordPosition: Int? = nil
     var audioScrubber: QuranAudioScrubberState? = nil
@@ -2611,7 +2633,7 @@ private struct AyahRowView: View {
                             arabicFont: wbwArabicFont,
                             isDark: isDark,
                             showTajwid: showTajwid,
-                            showTransliteration: showTransliteration,
+                            showTransliteration: showTransliteration && (!hifzBlurMode.isActive || isHifzRevealed || isTransliterationRevealed),
                             activeWordPosition: isAudioActive ? activeWordPosition : nil,
                             audioScrubber: isAudioActive ? audioScrubber : nil,
                             onTapWord: isAudioActive ? onTapWord : nil,
@@ -2666,7 +2688,7 @@ private struct AyahRowView: View {
                             label: language == .english ? "Reveal" : "Buka",
                             cuePreview: arabicCueWords,
                             isArabicCue: true,
-                            arabicFont: Font(wbwArabicFont),
+                            arabicFont: wbwArabicFont,
                             tokens: t,
                             onReveal: onToggleHifzReveal
                         )
@@ -2675,7 +2697,7 @@ private struct AyahRowView: View {
                 }
             }
 
-            if isAudioActive && !showWordByWord, let activeWordPosition {
+            if isAudioActive && !showWordByWord && (!hifzBlurMode.isActive || isHifzRevealed), let activeWordPosition {
                 QuranLiveWordGlossBar(
                     surahNumber: surahNumber,
                     ayah: ayah,
@@ -2684,18 +2706,39 @@ private struct AyahRowView: View {
                 )
             }
 
-            if showTransliteration || showTranslation {
+            if showTransliteration && !ayah.transliteration.isEmpty {
+                let shouldBlurTranslit = hifzBlurMode.isActive && !isHifzRevealed && !isTransliterationRevealed
+                Text(ayah.transliteration)
+                    .font(.system(size: max(12, translationFontSize - 1)))
+                    .italic()
+                    .foregroundStyle(t.accent.opacity(0.92))
+                    .lineSpacing(3.5)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.vertical, shouldBlurTranslit ? 4 : 0)
+                    .blur(radius: shouldBlurTranslit ? 8.5 : 0)
+                    .scaleEffect(shouldBlurTranslit ? 0.994 : 1.0)
+                    .animation(.spring(response: 0.42, dampingRatio: 0.78), value: shouldBlurTranslit)
+                    .overlay {
+                        if shouldBlurTranslit, let revealAction = onToggleTransliterationReveal ?? onToggleHifzReveal {
+                            let latinCueWords = ayah.transliteration
+                                .split(whereSeparator: \.isWhitespace)
+                                .prefix(2)
+                                .joined(separator: " ")
+                            HifzTapRevealOverlay(
+                                label: language == .english ? "Reveal Latin" : "Buka Latin",
+                                cuePreview: latinCueWords,
+                                isArabicCue: false,
+                                tokens: t,
+                                onReveal: revealAction
+                            )
+                            .transition(.blurReplace)
+                        }
+                    }
+            }
+
+            if showTranslation {
                 let shouldBlurTranslation = hifzBlurMode.blursTranslation && !isHifzRevealed
                 VStack(alignment: .leading, spacing: showArabic ? 5 : 6) {
-                    if showTransliteration {
-                        Text(ayah.transliteration)
-                            .font(.system(size: max(12, translationFontSize - 1)))
-                            .italic()
-                            .foregroundStyle(t.accent.opacity(0.92))
-                            .lineSpacing(3.5)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-
                     if showTranslation {
                         let _ = wbwService.revision
                         let wbwMap: [Int: [QuranWordItem]] = (isAudioActive && activeWordPosition != nil)

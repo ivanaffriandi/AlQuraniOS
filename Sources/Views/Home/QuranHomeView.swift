@@ -134,33 +134,39 @@ struct QuranHomeView: View {
                     // Main Read Feed
                     ScrollViewReader { homeScrollProxy in
                         ScrollView(showsIndicators: false) {
-                            VStack(alignment: .leading, spacing: 14) {
+                            VStack(spacing: 0) {
+                                // True y=0 top clearance spacer (46pt floating Prayer pillbar + 18pt symmetric gap!)
                                 Color.clear
-                                    .frame(height: 1)
-                                    .padding(.bottom, -13)
+                                    .frame(height: 64)
                                     .id("read-root-top")
 
-                                if inRamadan {
-                                    ramadanAtmosphericStrip
+                                VStack(alignment: .leading, spacing: 14) {
+                                    if store.shouldShowRamadanStartReminder(),
+                                       let ramadanInfo = store.upcomingRamadanStartInfo() {
+                                        ramadanApproachingReminderBanner(info: ramadanInfo)
+                                    }
+
+                                    if inRamadan {
+                                        ramadanAtmosphericStrip
+                                    }
+
+                                    lastReadHeroCard
+
+                                    iosWidgetStackGridSection
+
+                                    browseAndFilterRow
+                                        .padding(.top, 2)
+
+                                    if browseMode == .surah {
+                                        surahListSection
+                                    } else {
+                                        juzListSection
+                                    }
                                 }
-
-                                lastReadHeroCard
-
-                                iosWidgetStackGridSection
-
-                                browseAndFilterRow
-                                    .padding(.top, 2)
-
-                                if browseMode == .surah {
-                                    surahListSection
-                                } else {
-                                    juzListSection
-                                }
+                                .padding(.horizontal, 18)
+                                .padding(.bottom, 92)
+                                .frame(maxWidth: .infinity, alignment: .leading)
                             }
-                            .padding(.horizontal, 18)
-                            .padding(.top, 62)
-                            .padding(.bottom, 92)
-                            .frame(maxWidth: .infinity, alignment: .leading)
                             .onGeometryChange(for: CGFloat.self) { geo in
                                 geo.size.width - 36
                             } action: { nextW in
@@ -187,6 +193,7 @@ struct QuranHomeView: View {
                             guard (note.userInfo?["index"] as? Int) == 0,
                                   store.navigationPath.isEmpty else { return }
                             QuranHaptics.selection()
+                            lastScrollBand = 0
                             withAnimation(QuranLiquidSpring.viscous) {
                                 isPrayerSlimPill = false
                                 showEmptyCanvasAddWidgetPrompt = false
@@ -1588,6 +1595,60 @@ struct QuranHomeView: View {
                 .frame(height: 40)
             }
             .quranEditorialSurface(cornerRadius: 15)
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func ramadanApproachingReminderBanner(info: QuranStore.UpcomingRamadanStartInfo) -> some View {
+        let t = theme.tokens
+        let isEN = (store.language == .english)
+        let dateText: String = {
+            let f = DateFormatter()
+            f.locale = Locale(identifier: isEN ? "en_US" : "id_ID")
+            f.dateFormat = "EEE, d MMM"
+            return f.string(from: info.firstDayDate)
+        }()
+        let titleText: String = {
+            if info.daysUntil <= 0 {
+                return isEN ? "Ramadan Starts · Set Your Day 1" : "Menjelang 1 Ramadhan · Atur Mulai Puasa"
+            }
+            return isEN
+                ? "H-\(info.daysUntil) to Ramadan · Set Fasting Start"
+                : "H-\(info.daysUntil) Menuju Ramadhan · Ikut Puasa Kapan?"
+        }()
+
+        return Button {
+            QuranHaptics.selection()
+            store.showHilalSettingsSheet = true
+        } label: {
+            HStack(spacing: 11) {
+                QuranHilalHorizonIcon(size: 19, color: t.softGold)
+                    .frame(width: 34, height: 34)
+                    .background(t.softGold.opacity(0.15), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(titleText)
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundStyle(t.primaryInk)
+                        .lineLimit(1)
+                    Text(isEN ? "Currently \(dateText) · Tap to choose your start date" : "Saat ini \(dateText) · Ketuk untuk atur tanggal 1 Ramadhan")
+                        .font(.system(size: 11.5, weight: .medium))
+                        .foregroundStyle(t.secondaryInk)
+                        .lineLimit(1)
+                }
+
+                Spacer(minLength: 4)
+
+                Text(isEN ? "Set" : "Atur")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(t.primaryButtonLabel)
+                    .padding(.horizontal, 12)
+                    .frame(height: 29)
+                    .background(t.accent, in: Capsule())
+            }
+            .padding(.horizontal, 13)
+            .padding(.vertical, 11)
+            .quranEditorialSurface(cornerRadius: 17)
         }
         .buttonStyle(.plain)
     }

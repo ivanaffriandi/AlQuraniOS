@@ -78,8 +78,8 @@ enum QuranGlyph: Sendable {
         case .adhkarBeads: return "circle.dotted"
         case .calendarAgenda: return "calendar"
         case .plusSign: return "plus"
-        case .hifzVeil: return "eye.slash"
-        case .hifzVeilActive: return "eye.slash.fill"
+        case .hifzVeil: return "rectangle.portrait.on.rectangle.portrait"
+        case .hifzVeilActive: return "rectangle.portrait.on.rectangle.portrait.fill"
         case .readerStudioCluster: return "slider.horizontal.2.square"
         }
     }
@@ -406,7 +406,7 @@ struct QuranSoftPlayPauseIcon: View {
     }
 }
 
-/// Bespoke Soft-Rounded Hifz / Muraja'ah Memorization Veil Icon (Arched Mushaf Brow + Veiled Dashed Verse Lines)
+/// Bespoke Soft-Rounded Hifz / Muraja'ah Memorization Icon (Layered Frosted Mushaf Memory Cards + Tucked Bookmark Ribbon, Zero Eye Shape!)
 struct QuranHifzVeilIcon: View {
     var size: CGFloat = 16
     var isActive: Bool = false
@@ -417,34 +417,63 @@ struct QuranHifzVeilIcon: View {
             let s = min(sz.width, sz.height) / 24.0
             let lw = strokeWidth * s
 
-            // Upper curved crescent/veil brow
-            var arch = Path()
-            arch.move(to: CGPoint(x: 3.8 * s, y: 10.6 * s))
-            arch.addQuadCurve(to: CGPoint(x: 20.2 * s, y: 10.6 * s), control: CGPoint(x: 12.0 * s, y: 3.8 * s))
-            ctx.stroke(arch, with: .foreground, style: StrokeStyle(lineWidth: lw, lineCap: .round))
+            // 1. Subtle Trailing Memory Card Layer Behind (Top-Right Offset)
+            var backCard = Path()
+            backCard.move(to: CGPoint(x: 8.6 * s, y: 5.2 * s))
+            backCard.addLine(to: CGPoint(x: 8.6 * s, y: 4.5 * s))
+            backCard.addQuadCurve(to: CGPoint(x: 10.6 * s, y: 2.8 * s), control: CGPoint(x: 8.6 * s, y: 2.8 * s))
+            backCard.addLine(to: CGPoint(x: 17.6 * s, y: 2.8 * s))
+            backCard.addQuadCurve(to: CGPoint(x: 20.0 * s, y: 5.2 * s), control: CGPoint(x: 20.0 * s, y: 2.8 * s))
+            backCard.addLine(to: CGPoint(x: 20.0 * s, y: 15.6 * s))
+            backCard.addQuadCurve(to: CGPoint(x: 18.0 * s, y: 17.6 * s), control: CGPoint(x: 20.0 * s, y: 17.6 * s))
+            backCard.addLine(to: CGPoint(x: 17.2 * s, y: 17.6 * s))
+            ctx.stroke(
+                backCard,
+                with: .foreground,
+                style: StrokeStyle(lineWidth: lw * 0.88, lineCap: .round, lineJoin: .round)
+            )
 
-            // Memory pearl droplet under the arch
-            let pearlR = (isActive ? 2.25 : 1.75) * s
-            let pearlRect = CGRect(x: 12.0 * s - pearlR, y: 10.2 * s - pearlR, width: pearlR * 2, height: pearlR * 2)
+            // 2. Primary Soft-Rounded Mushaf Memory Card (Front)
+            let frontRect = CGRect(x: 4.0 * s, y: 5.4 * s, width: 13.2 * s, height: 15.4 * s)
+            let frontPath = Path(roundedRect: frontRect, cornerRadius: 3.6 * s, style: .continuous)
             if isActive {
-                ctx.fill(Path(ellipseIn: pearlRect), with: .foreground)
+                var tintedCtx = ctx
+                tintedCtx.opacity = 0.16
+                tintedCtx.fill(frontPath, with: .foreground)
+            }
+            ctx.stroke(
+                frontPath,
+                with: .foreground,
+                style: StrokeStyle(lineWidth: lw, lineCap: .round, lineJoin: .round)
+            )
+
+            // 3. Tucked Top Bookmark Ribbon Inside Front Card
+            var ribbon = Path()
+            ribbon.move(to: CGPoint(x: 11.4 * s, y: 5.5 * s))
+            ribbon.addLine(to: CGPoint(x: 14.4 * s, y: 5.5 * s))
+            ribbon.addLine(to: CGPoint(x: 14.4 * s, y: 10.6 * s))
+            ribbon.addLine(to: CGPoint(x: 12.9 * s, y: 9.5 * s))
+            ribbon.addLine(to: CGPoint(x: 11.4 * s, y: 10.6 * s))
+            ribbon.closeSubpath()
+            if isActive {
+                ctx.fill(ribbon, with: .foreground)
             } else {
-                ctx.stroke(Path(ellipseIn: pearlRect), with: .foreground, style: StrokeStyle(lineWidth: lw * 0.9, lineCap: .round))
+                ctx.stroke(ribbon, with: .foreground, style: StrokeStyle(lineWidth: lw * 0.86, lineCap: .round, lineJoin: .round))
             }
 
-            // Softly veiled dashed verse lines below
-            var veilLines = Path()
-            veilLines.move(to: CGPoint(x: 5.0 * s, y: 15.2 * s))
-            veilLines.addLine(to: CGPoint(x: 10.4 * s, y: 15.2 * s))
-            veilLines.move(to: CGPoint(x: 13.6 * s, y: 15.2 * s))
-            veilLines.addLine(to: CGPoint(x: 19.0 * s, y: 15.2 * s))
+            // 4. Veiled Dashed Verse Memory Lines Inside Front Card
+            var lines = Path()
+            lines.move(to: CGPoint(x: 6.8 * s, y: 14.0 * s))
+            lines.addLine(to: CGPoint(x: 10.4 * s, y: 14.0 * s))
+            lines.move(to: CGPoint(x: 12.4 * s, y: 14.0 * s))
+            lines.addLine(to: CGPoint(x: 14.4 * s, y: 14.0 * s))
 
-            veilLines.move(to: CGPoint(x: 7.2 * s, y: 18.8 * s))
-            veilLines.addLine(to: CGPoint(x: 11.2 * s, y: 18.8 * s))
-            veilLines.move(to: CGPoint(x: 14.2 * s, y: 18.8 * s))
-            veilLines.addLine(to: CGPoint(x: 16.8 * s, y: 18.8 * s))
+            lines.move(to: CGPoint(x: 6.8 * s, y: 17.1 * s))
+            lines.addLine(to: CGPoint(x: 9.2 * s, y: 17.1 * s))
+            lines.move(to: CGPoint(x: 11.2 * s, y: 17.1 * s))
+            lines.addLine(to: CGPoint(x: 14.4 * s, y: 17.1 * s))
 
-            ctx.stroke(veilLines, with: .foreground, style: StrokeStyle(lineWidth: lw * 0.92, lineCap: .round))
+            ctx.stroke(lines, with: .foreground, style: StrokeStyle(lineWidth: lw * 0.90, lineCap: .round))
         }
         .frame(width: size, height: size)
     }

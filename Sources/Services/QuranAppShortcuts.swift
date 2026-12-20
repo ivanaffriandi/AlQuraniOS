@@ -205,8 +205,20 @@ struct QuranSurahEntityQuery: EntityStringQuery, EnumerableEntityQuery {
 
 // MARK: - Superpowered App Intents
 
+struct OpenSmartSearchAppIntent: AppIntent {
+    static var title: LocalizedStringResource = "Open Smart Search in Al-Qur'an"
+    static var description = IntentDescription("Opens the in-app Smart Search & Verse Jump bar in Al-Qur'an.")
+    static var openAppWhenRun: Bool = true
+
+    @MainActor
+    func perform() async throws -> some IntentResult {
+        QuranShortcutBridge.shared.dispatch(.smartSearch(query: ""))
+        return .result()
+    }
+}
+
 struct SearchQuranAppIntent: AppIntent {
-    static var title: LocalizedStringResource = "Search Anything in Al-Qur'an"
+    static var title: LocalizedStringResource = "Search Keyword in Al-Qur'an"
     static var description = IntentDescription("Search any keyword, topic (patience, peace, sustenance), Surah, Juz, feature, or verse reference like 2:255.")
     static var openAppWhenRun: Bool = true
 
@@ -398,7 +410,7 @@ struct NewJournalReflectionAppIntent: AppIntent {
 struct QuranAppShortcutsProvider: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
         AppShortcut(
-            intent: SearchQuranAppIntent(),
+            intent: OpenSmartSearchAppIntent(),
             phrases: [
                 "Search in \(.applicationName)",
                 "Find verse in \(.applicationName)",
@@ -478,7 +490,7 @@ struct QuranAppShortcutsProvider: AppShortcutsProvider {
                 "Murajaah mode in \(.applicationName)"
             ],
             shortTitle: "Hifz Mode",
-            systemImageName: "eye.slash"
+            systemImageName: "rectangle.portrait.on.rectangle.portrait"
         )
         AppShortcut(
             intent: NewJournalReflectionAppIntent(),
