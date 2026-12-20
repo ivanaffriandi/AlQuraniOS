@@ -37,6 +37,7 @@ struct BookmarksView: View {
     @Environment(\.quranAppearance) private var appearance
     @Environment(\.colorScheme) private var systemScheme
     @Namespace private var filterNamespace
+    @Namespace private var notesSearchMorphNamespace
 
     private enum NotesTabFilter: String, CaseIterable, Identifiable {
         case journal
@@ -109,55 +110,65 @@ struct BookmarksView: View {
             ZStack(alignment: .top) {
                 QuranLiquidCanvas()
 
-                ScrollView(showsIndicators: false) {
-                    VStack(alignment: .leading, spacing: 15) {
-                        if showSearchBar {
-                            searchField(tokens: t, lang: lang)
-                                .transition(QuranTransition.glassExpandTop)
-                        }
-
-                        QuranSegmentedPillTrack {
-                            ForEach(NotesTabFilter.allCases) { item in
-                                let selected = filter == item
-                                Button {
-                                    QuranHaptics.selection()
-                                    isSearchFocused = false
-                                    withAnimation(QuranLiquidSpring.morph) { filter = item }
-                                } label: {
-                                    Text(item.title(for: lang))
-                                        .font(.system(size: 13, weight: selected ? .semibold : .medium))
-                                        .foregroundStyle(selected ? t.primaryInk : t.secondaryInk)
-                                        .frame(maxWidth: .infinity)
-                                        .frame(height: 34)
-                                        .modifier(ActiveGlassPillModifier(isActive: selected, id: "notesTabFilter", namespace: filterNamespace))
+                if showSearchBar {
+                    notesInlineSearchWorkspace(tokens: t, lang: lang)
+                        .transition(
+                            .asymmetric(
+                                insertion: AnyTransition(.blurReplace).combined(with: .offset(y: 8)),
+                                removal: AnyTransition(.blurReplace)
+                            )
+                        )
+                } else {
+                    ScrollView(showsIndicators: false) {
+                        VStack(alignment: .leading, spacing: 15) {
+                            QuranSegmentedPillTrack {
+                                ForEach(NotesTabFilter.allCases) { item in
+                                    let selected = filter == item
+                                    Button {
+                                        QuranHaptics.selection()
+                                        isSearchFocused = false
+                                        withAnimation(QuranLiquidSpring.morph) { filter = item }
+                                    } label: {
+                                        Text(item.title(for: lang))
+                                            .font(.system(size: 13, weight: selected ? .semibold : .medium))
+                                            .foregroundStyle(selected ? t.primaryInk : t.secondaryInk)
+                                            .frame(maxWidth: .infinity)
+                                            .frame(height: 34)
+                                            .modifier(ActiveGlassPillModifier(isActive: selected, id: "notesTabFilter", namespace: filterNamespace))
+                                    }
+                                    .buttonStyle(.plain)
                                 }
-                                .buttonStyle(.plain)
+                            }
+
+                            switch filter {
+                            case .journal:
+                                journalNotesSection(tokens: t, lang: lang)
+                            case .highlights:
+                                highlightsSection(tokens: t, lang: lang)
+                            case .recent:
+                                recentSection(tokens: t, lang: lang)
                             }
                         }
-
-                        switch filter {
-                        case .journal:
-                            journalNotesSection(tokens: t, lang: lang)
-                        case .highlights:
-                            highlightsSection(tokens: t, lang: lang)
-                        case .recent:
-                            recentSection(tokens: t, lang: lang)
-                        }
+                        .padding(.horizontal, 18)
+                        .padding(.top, 60)
+                        .padding(.bottom, 18)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .containerRelativeFrame(.horizontal)
                     }
-                    .padding(.horizontal, 18)
-                    .padding(.top, 60)
-                    .padding(.bottom, 18)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .containerRelativeFrame(.horizontal)
-                    .animation(QuranLiquidSpring.viscous, value: showSearchBar)
+                    .scrollDismissesKeyboard(.interactively)
+                    .quranStatusBarScrollBlur(extraHeight: 40)
+                    .transition(
+                        .asymmetric(
+                            insertion: AnyTransition(.blurReplace),
+                            removal: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.985))
+                        )
+                    )
                 }
-                .scrollDismissesKeyboard(.interactively)
-                .quranStatusBarScrollBlur()
 
                 headerBar(tokens: t, lang: lang)
                     .padding(.horizontal, 18)
                     .padding(.top, 6)
-                    .zIndex(12)
+                    .zIndex(20)
             }
             .quranRootTabBarVisibility()
             .toolbar(.hidden, for: .navigationBar)
@@ -171,8 +182,18 @@ struct BookmarksView: View {
         .onChange(of: store.showNewNoteEditor) { _, shouldOpen in
             guard shouldOpen else { return }
             store.showNewNoteEditor = false
+            showSearchBar = false
+            isSearchFocused = false
             filter = .journal
             var draft = QuranJournalNote()
+            if let preTitle = store.pendingPrefilledNoteTitle {
+                draft.title = preTitle
+                store.pendingPrefilledNoteTitle = nil
+            }
+            if let preDate = store.pendingPrefilledNoteDate {
+                draft.createdAt = preDate
+                store.pendingPrefilledNoteDate = nil
+            }
             if let quoted = store.pendingQuoteDraft {
                 let excerpt = store.pendingTafsirExcerpt
                 let trailingText = (excerpt != nil && !excerpt!.isEmpty) ? "\(excerpt!)\n\n" : ""
@@ -188,6 +209,16 @@ struct BookmarksView: View {
             }
             notesNavPath.append(NoteEditorRoute(note: draft))
             store.isEditingJournalNote = true
+        }
+        .onChange(of: store.pendingOpenNoteID) { _, targetID in
+            guard let targetID else { return }
+            store.pendingOpenNoteID = nil
+            guard let targetNote = store.journalNotes.first(where: { $0.id == targetID }) else { return }
+            showSearchBar = false
+            isSearchFocused = false
+            filter = .journal
+            store.isEditingJournalNote = true
+            notesNavPath = [NoteEditorRoute(note: targetNote)]
         }
         .onAppear {
             if !store.showNewNoteEditor && store.pendingQuoteDraft == nil {
@@ -222,81 +253,207 @@ struct BookmarksView: View {
         }
     }
 
+    @ViewBuilder
+    private func notesGlassMorphContainer<Content: View>(@ViewBuilder content: () -> Content) -> some View {
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            GlassEffectContainer(spacing: 8) {
+                content()
+            }
+        } else {
+            content()
+        }
+        #else
+        content()
+        #endif
+    }
+
     private func headerBar(tokens t: QuranThemeTokens, lang: AppLanguage) -> some View {
-        HStack(spacing: 10) {
-            Text(L.savedTitle(lang))
-                .font(.system(size: 24, weight: .semibold))
-                .tracking(-0.45)
-                .foregroundStyle(t.primaryInk)
+        notesGlassMorphContainer {
+            HStack(spacing: 8) {
+                if showSearchBar {
+                    // Expanded Top Native Liquid Glass Search Bar (Identical UX to Read Tab!)
+                    HStack(spacing: 9) {
+                        QuranRoundedIcon(glyph: .searchLens, size: 15, strokeWidth: 1.85)
+                            .foregroundStyle(t.accent)
+                            .matchedGeometryEffect(id: "notesLensGlyph", in: notesSearchMorphNamespace)
 
-            Spacer()
+                        TextField(L.searchNotesPlaceholder(lang), text: $searchText)
+                            .font(.system(size: 14.5))
+                            .foregroundStyle(t.primaryInk)
+                            .focused($isSearchFocused)
+                            .submitLabel(.search)
 
-            QuranHeaderOrb(
-                glyph: .searchLens,
-                isActive: showSearchBar,
-                size: 42,
-                iconSize: 16,
-                accessibilityTitle: L.searchTitle(lang)
-            ) {
-                QuranHaptics.selection()
-                withAnimation(QuranLiquidSpring.morph) {
-                    showSearchBar.toggle()
-                    if showSearchBar {
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
+                        if !searchText.isEmpty {
+                            Button {
+                                QuranHaptics.light()
+                                searchText = ""
+                            } label: {
+                                QuranRoundedIcon(glyph: .closeCross, size: 10.5, strokeWidth: 2.0)
+                                    .foregroundStyle(t.secondaryInk)
+                                    .frame(width: 24, height: 24)
+                                    .background(t.insetSurface, in: Circle())
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .padding(.horizontal, 14)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 44)
+                    .modifier(NotesSearchGlassMorphCapsuleModifier(glassID: "notes-search-glass", namespace: notesSearchMorphNamespace))
+
+                    Button {
+                        QuranHaptics.selection()
+                        isSearchFocused = false
+                        withAnimation(QuranLiquidSpring.islandMorph) {
+                            showSearchBar = false
+                            searchText = ""
+                        }
+                    } label: {
+                        QuranRoundedIcon(glyph: .closeCross, size: 13, strokeWidth: 2.0)
+                            .foregroundStyle(t.primaryInk)
+                            .frame(width: 44, height: 44)
+                            .contentShape(Circle())
+                            .quranGlassOrb(interactive: true)
+                    }
+                    .buttonStyle(.plain)
+                    .transition(QuranTransition.microPop)
+                    .accessibilityLabel(L.cancelLabelShort(lang))
+                } else {
+                    Text(L.savedTitle(lang))
+                        .font(.system(size: 24, weight: .semibold))
+                        .tracking(-0.45)
+                        .foregroundStyle(t.primaryInk)
+                        .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .leading)))
+
+                    Spacer()
+
+                    Button {
+                        QuranHaptics.selection()
+                        withAnimation(QuranLiquidSpring.islandMorph) {
+                            showSearchBar = true
+                        }
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.10) {
                             isSearchFocused = true
                         }
-                    } else {
-                        isSearchFocused = false
-                        searchText = ""
+                    } label: {
+                        QuranRoundedIcon(glyph: .searchLens, size: 15.5, strokeWidth: 1.8)
+                            .foregroundStyle(t.primaryInk)
+                            .matchedGeometryEffect(id: "notesLensGlyph", in: notesSearchMorphNamespace)
+                            .frame(width: 42, height: 42)
+                            .contentShape(Circle())
+                            .modifier(NotesSearchGlassMorphOrbModifier(glassID: "notes-search-glass", namespace: notesSearchMorphNamespace))
                     }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(L.searchTitle(lang))
+
+                    Button {
+                        QuranHaptics.soft()
+                        isSearchFocused = false
+                        store.isEditingJournalNote = true
+                        notesNavPath.append(NoteEditorRoute(note: QuranJournalNote()))
+                    } label: {
+                        Image(systemName: "square.and.pencil")
+                            .font(.system(size: 16, weight: .semibold))
+                            .foregroundStyle(t.accent)
+                            .frame(width: 42, height: 42)
+                            .contentShape(Circle())
+                            .quranGlassOrb(interactive: true)
+                    }
+                    .buttonStyle(.plain)
+                    .transition(.opacity.combined(with: .scale(scale: 0.9, anchor: .trailing)))
+                    .accessibilityLabel(L.newNoteTitle(lang))
                 }
             }
-
-            Button {
-                QuranHaptics.soft()
-                isSearchFocused = false
-                store.isEditingJournalNote = true
-                notesNavPath.append(NoteEditorRoute(note: QuranJournalNote()))
-            } label: {
-                Image(systemName: "square.and.pencil")
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(t.accent)
-                    .frame(width: 42, height: 42)
-                    .contentShape(Circle())
-                    .quranGlassOrb(interactive: true)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(L.newNoteTitle(lang))
         }
     }
 
-    private func searchField(tokens t: QuranThemeTokens, lang: AppLanguage) -> some View {
-        HStack(spacing: 8) {
-            QuranRoundedIcon(glyph: .searchLens, size: 14, strokeWidth: 1.8)
-                .foregroundStyle(isSearchFocused ? t.accent : t.secondaryInk)
+    private func notesInlineSearchWorkspace(tokens t: QuranThemeTokens, lang: AppLanguage) -> some View {
+        let notes = filteredJournalNotes
+        let bms = filteredBookmarks
+        let isEN = (lang == .english)
 
-            TextField(L.searchNotesPlaceholder(lang), text: $searchText)
-                .font(.system(size: 14))
-                .foregroundStyle(t.primaryInk)
-                .focused($isSearchFocused)
-                .submitLabel(.search)
+        return ScrollView(showsIndicators: false) {
+            VStack(alignment: .leading, spacing: 16) {
+                if trimmedSearch.isEmpty {
+                    if !notes.isEmpty {
+                        Text(L.filterJournal(lang))
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(t.secondaryInk)
+                            .padding(.leading, 2)
 
-            if !searchText.isEmpty {
-                Button {
-                    QuranHaptics.light()
-                    searchText = ""
-                } label: {
-                    QuranRoundedIcon(glyph: .closeCross, size: 11, strokeWidth: 2.0)
-                        .foregroundStyle(t.secondaryInk)
-                        .frame(width: 24, height: 24)
-                        .background(t.insetSurface, in: Circle())
+                        LazyVStack(spacing: 10) {
+                            ForEach(notes.prefix(6)) { note in
+                                noteCard(note, tokens: t, lang: lang)
+                            }
+                        }
+                    }
+
+                    if !bms.isEmpty {
+                        Text(L.filterAll(lang))
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(t.secondaryInk)
+                            .padding(.leading, 2)
+
+                        LazyVStack(spacing: 10) {
+                            ForEach(bms.prefix(6)) { bm in
+                                bookmarkCardItem(bm, lang: lang)
+                            }
+                        }
+                    }
+
+                    if notes.isEmpty && bms.isEmpty {
+                        VStack(spacing: 8) {
+                            QuranRoundedIcon(glyph: .searchLens, size: 22, strokeWidth: 1.6)
+                                .foregroundStyle(t.secondaryInk.opacity(0.6))
+                            Text(isEN ? "Search your notes and highlights" : "Cari di dalam catatan dan sorotan ayat")
+                                .font(.system(size: 13.5, weight: .medium))
+                                .foregroundStyle(t.secondaryInk)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 44)
+                        .quranEditorialSurface(cornerRadius: 18)
+                    }
+                } else {
+                    if notes.isEmpty && bms.isEmpty {
+                        emptySearchCard(tokens: t, lang: lang)
+                    } else {
+                        if !notes.isEmpty {
+                            Text("\(L.filterJournal(lang)) (\(notes.count))")
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(t.secondaryInk)
+                                .padding(.leading, 2)
+
+                            LazyVStack(spacing: 10) {
+                                ForEach(notes) { note in
+                                    noteCard(note, tokens: t, lang: lang)
+                                }
+                            }
+                        }
+
+                        if !bms.isEmpty {
+                            Text("\(L.filterAll(lang)) (\(bms.count))")
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(t.secondaryInk)
+                                .padding(.leading, 2)
+
+                            LazyVStack(spacing: 10) {
+                                ForEach(bms) { bm in
+                                    bookmarkCardItem(bm, lang: lang)
+                                }
+                            }
+                        }
+                    }
                 }
-                .buttonStyle(.plain)
             }
+            .padding(.horizontal, 18)
+            .padding(.top, 64)
+            .padding(.bottom, 22)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .containerRelativeFrame(.horizontal)
         }
-        .padding(.horizontal, 14)
-        .frame(height: 42)
-        .quranEditorialSurface(cornerRadius: 999)
+        .scrollDismissesKeyboard(.interactively)
+        .quranStatusBarScrollBlur(extraHeight: 40)
     }
 
     // MARK: Journal Notes List
@@ -3000,7 +3157,6 @@ private struct VerseQuotePickerSheet: View {
                     // 3B. Spacious Verse Range Controls + Live Multi-Verse Preview + Primary Action
                     let clampedEnd = min(maxAyah, max(startAyah, endAyah))
                     let previewQuote = QuotedVerse(surah: s, startAyah: startAyah, endAyah: clampedEnd)
-                    let currentSpan = clampedEnd - startAyah
 
                     VStack(alignment: .leading, spacing: 14) {
                         // Verse Range Panel
@@ -3072,41 +3228,6 @@ private struct VerseQuotePickerSheet: View {
                                     .tint(t.accent)
                                 }
                                 .padding(.horizontal, 2)
-                            }
-
-                            // Quick Range Span Pills (1 Verse · +1 · +2 · +4 · +9)
-                            ScrollView(.horizontal, showsIndicators: false) {
-                                HStack(spacing: 7) {
-                                    ForEach(
-                                        [
-                                            (0, isEN ? "Single Verse" : "1 Ayat"),
-                                            (1, isEN ? "+1 (2 verses)" : "+1 (2 ayat)"),
-                                            (2, isEN ? "+2 (3 verses)" : "+2 (3 ayat)"),
-                                            (4, isEN ? "+4 (5 verses)" : "+4 (5 ayat)"),
-                                            (9, isEN ? "+9 (10 verses)" : "+9 (10 ayat)")
-                                        ],
-                                        id: \.0
-                                    ) { span, title in
-                                        let targetEnd = min(maxAyah, startAyah + span)
-                                        let isActive = (currentSpan == span) || (clampedEnd == targetEnd && span > 0 && targetEnd == maxAyah && currentSpan > 0 && startAyah + span >= maxAyah && currentSpan == maxAyah - startAyah)
-                                        let exactActive = (clampedEnd == targetEnd) && (span == 0 ? currentSpan == 0 : targetEnd > startAyah)
-                                        let _ = isActive
-                                        Button {
-                                            QuranHaptics.selection()
-                                            withAnimation(QuranLiquidSpring.morph) {
-                                                endAyah = targetEnd
-                                            }
-                                        } label: {
-                                            Text(title)
-                                                .font(.system(size: 12, weight: exactActive ? .semibold : .medium))
-                                                .foregroundStyle(exactActive ? t.primaryButtonLabel : t.secondaryInk)
-                                                .padding(.horizontal, 12)
-                                                .frame(height: 30)
-                                                .background(exactActive ? t.accent : t.insetSurface, in: Capsule())
-                                        }
-                                        .buttonStyle(.plain)
-                                    }
-                                }
                             }
                         }
                         .padding(14)
@@ -3359,5 +3480,51 @@ private struct BookmarkRowCard: View {
                 Label(L.deleteLabel(language), systemImage: "trash")
             }
         }
+    }
+}
+
+private struct NotesSearchGlassMorphOrbModifier: ViewModifier {
+    let glassID: String
+    let namespace: Namespace.ID
+
+    func body(content: Content) -> some View {
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            content
+                .glassEffect(.regular.interactive(), in: .circle)
+                .glassEffectID(glassID, in: namespace)
+        } else {
+            content
+                .quranGlassOrb(interactive: true)
+                .matchedGeometryEffect(id: glassID, in: namespace)
+        }
+        #else
+        content
+            .quranGlassOrb(interactive: true)
+            .matchedGeometryEffect(id: glassID, in: namespace)
+        #endif
+    }
+}
+
+private struct NotesSearchGlassMorphCapsuleModifier: ViewModifier {
+    let glassID: String
+    let namespace: Namespace.ID
+
+    func body(content: Content) -> some View {
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            content
+                .glassEffect(.regular.interactive(), in: .capsule)
+                .glassEffectID(glassID, in: namespace)
+        } else {
+            content
+                .quranGlassCapsule(interactive: true)
+                .matchedGeometryEffect(id: glassID, in: namespace)
+        }
+        #else
+        content
+            .quranGlassCapsule(interactive: true)
+            .matchedGeometryEffect(id: glassID, in: namespace)
+        #endif
     }
 }

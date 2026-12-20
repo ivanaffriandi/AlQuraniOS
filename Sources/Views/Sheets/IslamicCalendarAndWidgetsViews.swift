@@ -397,27 +397,7 @@ struct HomeStackCustomizerSheet: View {
             QuranSheetHeader(
                 title: isEN ? "Add Widgets" : "Tambah Widget",
                 onClose: { dismiss() }
-            ) {
-                Button {
-                    QuranHaptics.selection()
-                    dismiss()
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) {
-                        store.showWidgetGuideSheet = true
-                    }
-                } label: {
-                    HStack(spacing: 4.5) {
-                        Image(systemName: "apps.iphone")
-                            .font(.system(size: 11.5, weight: .semibold))
-                        Text("iPhone")
-                            .font(.system(size: 12, weight: .semibold))
-                    }
-                    .foregroundStyle(t.accent)
-                    .padding(.horizontal, 11)
-                    .frame(height: 29)
-                    .background(t.accent.opacity(0.12), in: Capsule())
-                }
-                .buttonStyle(.plain)
-            }
+            )
         } content: {
             VStack(alignment: .leading, spacing: 18) {
                 // 1. Horizontal Widget Kind Pill Strip
@@ -471,16 +451,15 @@ struct HomeStackCustomizerSheet: View {
 
                         liveWidgetPreview(kind: selectedKind, isSquare: selectedSize == .small, tokens: t, lang: lang, isEN: isEN)
                             .padding(selectedSize == .small ? 14 : 15)
-                            .frame(width: selectedSize == .small ? 156 : nil)
+                            .frame(width: selectedSize == .small ? 162 : nil, height: selectedSize == .small ? 162 : 132)
                             .frame(maxWidth: selectedSize == .small ? nil : .infinity, alignment: .leading)
-                            .frame(height: selectedSize == .small ? 152 : 128)
                             .quranEditorialSurface(cornerRadius: 22)
                             .shadow(color: Color.black.opacity(isDark ? 0.36 : 0.09), radius: 16, x: 0, y: 8)
                             .padding(.horizontal, selectedSize == .small ? 0 : 18)
                             .id("gallery-\(selectedKind.rawValue)-\(selectedSize.rawValue)")
                             .transition(.blurReplace)
                     }
-                    .frame(height: 196)
+                    .frame(height: 204)
                     .animation(QuranLiquidSpring.morph, value: selectedKind)
                     .animation(QuranLiquidSpring.morph, value: selectedSize)
 

@@ -157,6 +157,8 @@ struct ActiveGlassPillModifier: ViewModifier {
 
 struct QuranLiquidCanvas: View {
     @Environment(\.quranTheme) private var theme
+    @Environment(\.quranAppearance) private var appearance
+    @Environment(\.colorScheme) private var systemScheme
     var ignoresSafeAreaEdges: Bool = true
     var readingFocus: Bool = false
 
@@ -170,22 +172,102 @@ struct QuranLiquidCanvas: View {
 
     private var canvasBody: some View {
         let t = theme.tokens
+        let isDark = (appearance.preferredColorScheme ?? systemScheme) == .dark
+        let isRamadanTheme = (theme == .ramadan)
+
         return ZStack {
             t.canvas
 
-            // Whisper-subtle editorial paper ambient warmth (single lightweight pass, 120Hz locked!)
+            // Multi-layered atmospheric sky & paper bloom (120Hz lightweight GPU gradients)
             GeometryReader { proxy in
                 let w = proxy.size.width
                 let h = proxy.size.height
 
-                RadialGradient(
-                    colors: [t.ambientGlow.opacity(readingFocus ? 0.55 : 0.95), Color.clear],
-                    center: .topLeading,
-                    startRadius: 0,
-                    endRadius: max(w, h) * 0.78
-                )
+                ZStack {
+                    RadialGradient(
+                        colors: [t.ambientGlow.opacity(readingFocus ? 0.48 : 1.0), Color.clear],
+                        center: .topLeading,
+                        startRadius: 0,
+                        endRadius: max(w, h) * 0.82
+                    )
+
+                    RadialGradient(
+                        colors: [t.secondaryGlow.opacity(readingFocus ? 0.35 : 0.95), Color.clear],
+                        center: .bottomTrailing,
+                        startRadius: 0,
+                        endRadius: max(w, h) * 0.78
+                    )
+                }
             }
             .allowsHitTesting(false)
+
+            // Total Ramadan Living Atmosphere (Subtle Swaying Fanous Lanterns & Starlight Motes on Non-Reading Surfaces!)
+            if isRamadanTheme && !readingFocus {
+                TimelineView(.animation) { timeline in
+                    let time = timeline.date.timeIntervalSinceReferenceDate
+                    Canvas { ctx, size in
+                        let gold = t.softGold
+                        let starOpacityBase = isDark ? 0.42 : 0.24
+
+                        // Delicate Celestial Starlight Motes in Upper Sky
+                        for i in 0..<16 {
+                            let seed = Double(i) * 1.91
+                            let x = size.width * (0.06 + 0.88 * abs(sin(seed * 2.3)))
+                            let y = size.height * (0.03 + 0.32 * abs(cos(seed * 1.7)))
+                            let twinkle = starOpacityBase * (0.35 + 0.65 * (0.5 + 0.5 * sin(time * 1.8 + seed * 2.9)))
+                            let r: CGFloat = (i % 4 == 0) ? 1.8 : 1.2
+                            ctx.fill(
+                                Path(ellipseIn: CGRect(x: x - r, y: y - r, width: r * 2, height: r * 2)),
+                                with: .color(gold.opacity(twinkle))
+                            )
+                        }
+
+                        // Whisper-Subtle Swaying Corner Fanous Lantern Silhouettes
+                        let lanterns: [(xFrac: CGFloat, cord: CGFloat, scale: CGFloat, phase: Double)] = [
+                            (0.11, 56, 0.74, 0.2),
+                            (0.89, 72, 0.82, 1.8)
+                        ]
+                        let lineAlpha = isDark ? 0.26 : 0.20
+                        let glowAlpha = isDark ? 0.16 : 0.11
+
+                        for spec in lanterns {
+                            let ax = size.width * spec.xFrac
+                            let angle = sin(time * 1.15 + spec.phase) * 0.045
+                            let lx = ax + sin(CGFloat(angle)) * spec.cord
+                            let ly = cos(CGFloat(angle)) * spec.cord
+
+                            var cord = Path()
+                            cord.move(to: CGPoint(x: ax, y: 0))
+                            cord.addLine(to: CGPoint(x: lx, y: ly))
+                            ctx.stroke(cord, with: .color(gold.opacity(lineAlpha * 0.8)), lineWidth: 0.8)
+
+                            let w: CGFloat = 20 * spec.scale
+                            let h: CGFloat = 31 * spec.scale
+                            ctx.fill(
+                                Path(ellipseIn: CGRect(x: lx - w * 1.3, y: ly - h * 0.2, width: w * 2.6, height: w * 2.6)),
+                                with: .radialGradient(
+                                    Gradient(colors: [gold.opacity(glowAlpha), Color.clear]),
+                                    center: CGPoint(x: lx, y: ly + h * 0.48),
+                                    startRadius: 1,
+                                    endRadius: w * 1.3
+                                )
+                            )
+
+                            var body = Path()
+                            body.move(to: CGPoint(x: lx, y: ly))
+                            body.addLine(to: CGPoint(x: lx + w * 0.46, y: ly + h * 0.25))
+                            body.addLine(to: CGPoint(x: lx + w * 0.34, y: ly + h * 0.82))
+                            body.addLine(to: CGPoint(x: lx, y: ly + h))
+                            body.addLine(to: CGPoint(x: lx - w * 0.34, y: ly + h * 0.82))
+                            body.addLine(to: CGPoint(x: lx - w * 0.46, y: ly + h * 0.25))
+                            body.closeSubpath()
+                            ctx.fill(body, with: .color(gold.opacity(glowAlpha * 0.6)))
+                            ctx.stroke(body, with: .color(gold.opacity(lineAlpha)), lineWidth: 0.95)
+                        }
+                    }
+                }
+                .allowsHitTesting(false)
+            }
         }
     }
 }
@@ -1661,8 +1743,8 @@ extension View {
         return modifier(QuranItemDrawerModifier(item: mapped) { _ in content() })
     }
 
-    func quranStatusBarScrollBlur() -> some View {
-        modifier(QuranStatusBarScrollBlurModifier())
+    func quranStatusBarScrollBlur(extraHeight: CGFloat = 28) -> some View {
+        modifier(QuranStatusBarScrollBlurModifier(extraHeight: extraHeight))
     }
 
     /// Re-enables native iOS interactive left-edge swipe-to-go-back and smoothly hides the floating Liquid Glass tab bar when pushed.
@@ -1816,7 +1898,8 @@ private final class QuranProgressiveStatusBarBlurUIView: UIVisualEffectView {
         let filter = CIFilter.smoothLinearGradient()
         filter.color0 = CIColor.black
         filter.color1 = CIColor.clear
-        filter.point0 = CGPoint(x: 0, y: maskHeight * 0.48)
+        // CoreImage origin is bottom-left: solid frosted blur across entire status bar (top 65%), feathering smoothly to 0 at bottom edge!
+        filter.point0 = CGPoint(x: 0, y: maskHeight * 0.36)
         filter.point1 = CGPoint(x: 0, y: 0)
         guard let output = filter.outputImage else { return nil }
         return CIContext(options: nil).createCGImage(output, from: CGRect(x: 0, y: 0, width: maskWidth, height: maskHeight))
@@ -1910,7 +1993,7 @@ private final class QuranProgressiveStatusBarBlurUIView: UIVisualEffectView {
             animator.pausesOnCompletion = true
             fallbackAnimator = animator
         }
-        fallbackAnimator?.fractionComplete = min(0.18, max(0.0, currentBlurRadius / 30.0))
+        fallbackAnimator?.fractionComplete = min(0.55, max(0.0, currentBlurRadius / 24.0))
         hideTintSubviews()
     }
 }
@@ -1930,7 +2013,9 @@ private struct QuranProgressiveStatusBarBlurRepresentable: UIViewRepresentable {
 }
 
 private struct QuranStatusBarScrollBlurModifier: ViewModifier {
-    private let maxBlurRadius: CGFloat = 5.5
+    var extraHeight: CGFloat = 28
+    private let maxBlurRadius: CGFloat = 15.0
+    @Environment(\.quranTheme) private var theme
     @State private var blurProgress: CGFloat = 0
 
     @ViewBuilder
@@ -1948,12 +2033,12 @@ private struct QuranStatusBarScrollBlurModifier: ViewModifier {
 
     func body(content: Content) -> some View {
         let topInset = QuranDeviceMetrics.topSafeInset
-        let overlayHeight = max(48, topInset + 16)
+        let overlayHeight = max(62, topInset + extraHeight)
 
         applyScrollEdgeConfiguration(content)
             .onScrollGeometryChange(for: CGFloat.self) { geo in
                 let rawY = max(0, geo.contentOffset.y + geo.contentInsets.top)
-                let p = min(1.0, max(0.0, rawY / 18.0))
+                let p = min(1.0, max(0.0, rawY / 16.0))
                 return (p * 30.0).rounded() / 30.0
             } action: { _, nextProgress in
                 if abs(nextProgress - blurProgress) > 0.001 {
@@ -1963,9 +2048,23 @@ private struct QuranStatusBarScrollBlurModifier: ViewModifier {
             .overlay {
                 Color.clear
                     .overlay(alignment: .top) {
-                        QuranProgressiveStatusBarBlurRepresentable(blurRadius: maxBlurRadius * blurProgress)
+                        ZStack(alignment: .top) {
+                            QuranProgressiveStatusBarBlurRepresentable(blurRadius: maxBlurRadius * blurProgress)
+                                .frame(maxWidth: .infinity)
+                                .frame(height: overlayHeight)
+
+                            LinearGradient(
+                                stops: [
+                                    .init(color: theme.tokens.canvas.opacity(0.62 * blurProgress), location: 0.0),
+                                    .init(color: theme.tokens.canvas.opacity(0.26 * blurProgress), location: 0.65),
+                                    .init(color: .clear, location: 1.0)
+                                ],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
                             .frame(maxWidth: .infinity)
                             .frame(height: overlayHeight)
+                        }
                     }
                     .ignoresSafeArea(edges: .top)
                     .allowsHitTesting(false)

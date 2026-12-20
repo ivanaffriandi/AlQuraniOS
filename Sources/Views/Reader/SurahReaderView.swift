@@ -88,8 +88,30 @@ struct SurahReaderView: View {
             QuranLiquidCanvas(readingFocus: true)
 
             if let surah {
+                let isPureTranslation = (displayMode == .translationOnly || !store.showArabic)
                 Group {
-                    if displayMode == .mushafPage && store.showArabic {
+                    if isPureTranslation {
+                        MushafTranslationFlowReaderView(
+                            surah: surah,
+                            targetAyahNumber: route.surahNumber == surah.number ? route.targetAyahNumber : nil,
+                            pendingJumpAyahNumber: $pendingJumpAyahNumber,
+                            visiblePageNumber: $visiblePageNumber,
+                            visibleJuzNumber: $visibleJuzNumber,
+                            visibleAyahNumber: $visibleAyahNumber,
+                            onTapCanvas: handleCanvasTap,
+                            onOpenSurahInfo: {
+                                lastInlineTapDate = Date()
+                                QuranHaptics.selection()
+                                showSurahInfoSheet = true
+                            },
+                            onSelectAyah: { a in
+                                lastInlineTapDate = Date()
+                                QuranHaptics.light()
+                                actionTarget = AyahActionTarget(surah: surah, ayah: a)
+                            },
+                            onOpenSurah: switchToSurah
+                        )
+                    } else if displayMode == .mushafPage {
                         MushafSurahScrollReaderView(
                             surah: surah,
                             targetAyahNumber: route.surahNumber == surah.number ? route.targetAyahNumber : nil,
@@ -115,7 +137,7 @@ struct SurahReaderView: View {
                     } else {
                         AyahListReaderView(
                             surah: surah,
-                            forceTranslationOnly: displayMode == .translationOnly,
+                            forceTranslationOnly: false,
                             targetAyahNumber: route.surahNumber == surah.number ? route.targetAyahNumber : nil,
                             pendingJumpAyahNumber: $pendingJumpAyahNumber,
                             visibleAyahNumber: $visibleAyahNumber,
@@ -445,15 +467,20 @@ struct SurahReaderView: View {
 
     private var zenStatusLabel: String {
         let lang = store.language
-        return "\(surah?.name ?? "") · Juz \(visibleJuzNumber) · \(L.page(lang)) \(visiblePageNumber)"
+        let isPureTranslation = (displayMode == .translationOnly || !store.showArabic)
+        let title = isPureTranslation ? (surah?.meaning(for: lang) ?? "") : (surah?.name ?? "")
+        return "\(title) · Juz \(visibleJuzNumber) · \(L.page(lang)) \(visiblePageNumber)"
     }
 
     private var readerTopBar: some View {
         let t = theme.tokens
         let lang = store.language
-        let headerTitle = surah?.name ?? "Al-Qur'an"
+        let isPureTranslation = (displayMode == .translationOnly || !store.showArabic)
+        let headerTitle = isPureTranslation
+            ? (surah?.meaning(for: lang) ?? "Al-Qur'an")
+            : (surah?.name ?? "Al-Qur'an")
         let headerSubtitle: String = {
-            if displayMode == .mushafPage {
+            if displayMode == .mushafPage || isPureTranslation {
                 return "Juz \(visibleJuzNumber) · \(L.pageShort(lang)) \(visiblePageNumber)"
             }
             return "Juz \(surah?.startJuz ?? 1) · \(surah?.ayahCount ?? 0) \(L.verses(lang))"
@@ -735,11 +762,13 @@ private struct AyahListReaderView: View {
                         .padding(.top, 10)
                     } else {
                         let arabicFont = store.arabicFontChoice.swiftUIFont(size: store.arabicFontSize)
+                        let wbwArabicFont = store.arabicFontChoice.swiftUIFont(size: max(22, store.arabicFontSize - 4))
                         let markerFont = store.arabicFontChoice.swiftUIFont(size: max(19, store.arabicFontSize - 3))
                         let transSize = store.translationFontSize
                         let showTrans = store.showTranslation
                         let showTranslit = store.showTransliteration
                         let showTajwid = store.showTajwid
+                        let showWBW = store.showWordByWord && !isTranslationOnly
                         let lastReadAyah = (store.lastRead?.surahNumber == surah.number) ? store.lastRead?.ayahNumber : nil
                         let bookmarksByAyah: [Int: QuranBookmark] = Dictionary(
                             uniqueKeysWithValues: store.bookmarks
@@ -758,9 +787,11 @@ private struct AyahListReaderView: View {
                                     ayah: ayah,
                                     language: lang,
                                     arabicFont: arabicFont,
+                                    wbwArabicFont: wbwArabicFont,
                                     markerFont: markerFont,
                                     translationFontSize: transSize,
                                     showArabic: !isTranslationOnly,
+                                    showWordByWord: showWBW,
                                     showTranslation: isTranslationOnly ? true : showTrans,
                                     showTransliteration: showTranslit,
                                     showTajwid: showTajwid,
@@ -829,6 +860,11 @@ private struct AyahListReaderView: View {
                 .containerRelativeFrame(.horizontal)
             }
             .quranStatusBarScrollBlur()
+            .task(id: "\(surah.number)-\(lang.rawValue)-\(store.showWordByWord)") {
+                if store.showWordByWord && !isTranslationOnly {
+                    await QuranWordByWordService.shared.ensureChapterLoaded(surah: surah.number, language: lang)
+                }
+            }
             .onAppear {
                 if let target = targetAyahNumber, target > 1, !didAutoScroll {
                     didAutoScroll = true
@@ -1011,6 +1047,11 @@ private struct MushafSurahScrollReaderView: View {
                     .onTapGesture(perform: onTapCanvas)
             }
             .quranStatusBarScrollBlur()
+            .task(id: "\(surah.number)-\(lang.rawValue)-\(store.showWordByWord)") {
+                if store.showWordByWord && !isTranslationOnly {
+                    await QuranWordByWordService.shared.ensureChapterLoaded(surah: surah.number, language: lang)
+                }
+            }
             .onAppear {
                 visiblePageNumber = surah.startPage
                 visibleJuzNumber = surah.startJuz
@@ -1058,6 +1099,255 @@ private struct MushafSurahScrollReaderView: View {
     }
 }
 
+// MARK: - Mode 3: Continuous Mushaf-Style Full Translation Flow Reader (Pure Book Prose + Translated Surah Titles!)
+
+private struct MushafTranslationFlowReaderView: View {
+    @EnvironmentObject private var repository: QuranRepository
+    @EnvironmentObject private var store: QuranStore
+    @EnvironmentObject private var audio: QuranAudioPlayer
+    @Environment(\.quranTheme) private var theme
+    @Environment(\.quranAppearance) private var appearance
+    @Environment(\.colorScheme) private var systemScheme
+
+    let surah: Surah
+    let targetAyahNumber: Int?
+    @Binding var pendingJumpAyahNumber: Int?
+    @Binding var visiblePageNumber: Int
+    @Binding var visibleJuzNumber: Int
+    @Binding var visibleAyahNumber: Int
+    let onTapCanvas: () -> Void
+    let onOpenSurahInfo: () -> Void
+    let onSelectAyah: (Ayah) -> Void
+    let onOpenSurah: (Int) -> Void
+
+    @State private var didAutoScroll: Bool = false
+
+    private var pageGroups: [SurahPageGroup] { SurahPageGroupCache.groups(for: surah) }
+
+    private var bookmarkedNumbersInSurah: Set<Int> {
+        Set(store.bookmarks.filter { $0.surahNumber == surah.number && $0.isBookmarked }.map(\.ayahNumber))
+    }
+
+    var body: some View {
+        let t = theme.tokens
+        let lang = store.language
+        let isDark = (appearance.preferredColorScheme ?? systemScheme) == .dark
+        let activeAyahInSurah = (audio.currentSurahNumber == surah.number) ? audio.currentAyahNumber : nil
+        let highlightMap = store.highlightWashColors(in: surah.number, isDark: isDark)
+        let groups = pageGroups
+
+        ScrollViewReader { proxy in
+            ScrollView(showsIndicators: false) {
+                VStack(spacing: 0) {
+                    SurahHeroHeaderBanner(
+                        surah: surah,
+                        showArabicScript: false,
+                        onOpenSurahInfo: onOpenSurahInfo,
+                        onTapCanvas: onTapCanvas
+                    )
+                    .padding(.top, 58)
+                    .padding(.bottom, 12)
+
+                    LazyVStack(spacing: 22) {
+                        ForEach(Array(groups.enumerated()), id: \.element.id) { idx, group in
+                            VStack(alignment: .leading, spacing: 14) {
+                                if idx > 0 {
+                                    HStack(spacing: 12) {
+                                        Rectangle().fill(t.hairline).frame(height: 0.75)
+                                        Text("\(L.page(lang)) \(group.page) · Juz \(group.juz)")
+                                            .font(.system(size: 11, weight: .medium).monospacedDigit())
+                                            .foregroundStyle(t.secondaryInk.opacity(0.78))
+                                            .fixedSize()
+                                        Rectangle().fill(t.hairline).frame(height: 0.75)
+                                    }
+                                    .padding(.top, 2)
+                                    .contentShape(Rectangle())
+                                    .onTapGesture(perform: onTapCanvas)
+                                }
+
+                                QuranContinuousTranslationFlow(
+                                    surahNumber: surah.number,
+                                    ayahs: group.ayahs,
+                                    language: lang,
+                                    fontSize: max(16.0, store.translationFontSize + 1.5),
+                                    textColor: t.primaryInk.opacity(0.94),
+                                    markerColor: t.softGold,
+                                    bookmarkColor: t.accent,
+                                    activeHighlightColor: t.accent.opacity(0.18),
+                                    activeAyahNumber: activeAyahInSurah,
+                                    bookmarkedAyahNumbers: bookmarkedNumbersInSurah,
+                                    verseHighlightColors: highlightMap,
+                                    onSelectAyah: onSelectAyah
+                                )
+                                .onAppear {
+                                    visiblePageNumber = group.page
+                                    visibleJuzNumber = group.juz
+                                    if let first = group.ayahs.first {
+                                        visibleAyahNumber = first.number
+                                    }
+                                }
+                            }
+                            .id("trans-page-\(group.page)")
+                        }
+                    }
+                    .padding(.horizontal, 24)
+                    .padding(.top, 8)
+                    .padding(.bottom, 18)
+
+                    HStack(spacing: 12) {
+                        Rectangle().fill(t.hairline).frame(height: 0.75)
+                        Text("\(surah.meaning(for: lang)) · \(surah.ayahCount) \(L.verses(lang))")
+                            .font(.system(size: 11, weight: .medium).monospacedDigit())
+                            .foregroundStyle(t.secondaryInk.opacity(0.75))
+                            .fixedSize()
+                        Rectangle().fill(t.hairline).frame(height: 0.75)
+                    }
+                    .padding(.horizontal, 24)
+                    .padding(.top, 4)
+                    .contentShape(Rectangle())
+                    .onTapGesture(perform: onTapCanvas)
+
+                    SurahFooterNavigation(
+                        surahNumber: surah.number,
+                        useTranslatedNames: true,
+                        onOpenSurah: onOpenSurah
+                    )
+                    .padding(.horizontal, 18)
+                    .padding(.top, 18)
+                    .padding(.bottom, audio.hasActiveTrack ? 86 : 28)
+                }
+                .frame(maxWidth: .infinity)
+                .containerRelativeFrame(.horizontal)
+            }
+            .background {
+                Color.clear
+                    .contentShape(Rectangle())
+                    .onTapGesture(perform: onTapCanvas)
+            }
+            .quranStatusBarScrollBlur()
+            .onAppear {
+                visiblePageNumber = surah.startPage
+                visibleJuzNumber = surah.startJuz
+                if let target = targetAyahNumber, target > 1, !didAutoScroll,
+                   let aObj = repository.ayah(surah: surah.number, ayah: target) {
+                    didAutoScroll = true
+                    visiblePageNumber = aObj.page
+                    visibleJuzNumber = aObj.juz
+                    visibleAyahNumber = aObj.number
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.14) {
+                        proxy.scrollTo("trans-page-\(aObj.page)", anchor: .top)
+                    }
+                }
+            }
+            .onChange(of: audio.currentAyahNumber) { _, activeAyah in
+                guard audio.currentSurahNumber == surah.number,
+                      let activeAyah,
+                      let aObj = repository.ayah(surah: surah.number, ayah: activeAyah) else { return }
+                withAnimation(QuranLiquidSpring.viscous) {
+                    proxy.scrollTo("trans-page-\(aObj.page)", anchor: .center)
+                }
+            }
+            .onChange(of: surah.number) { _, _ in
+                if let first = pageGroups.first {
+                    visiblePageNumber = first.page
+                    visibleJuzNumber = first.juz
+                    withAnimation(QuranLiquidSpring.viscous) {
+                        proxy.scrollTo("trans-page-\(first.page)", anchor: .top)
+                    }
+                }
+            }
+            .onChange(of: pendingJumpAyahNumber) { _, targetAyah in
+                guard let targetAyah,
+                      let aObj = repository.ayah(surah: surah.number, ayah: targetAyah) else {
+                    pendingJumpAyahNumber = nil
+                    return
+                }
+                pendingJumpAyahNumber = nil
+                visiblePageNumber = aObj.page
+                visibleJuzNumber = aObj.juz
+                visibleAyahNumber = aObj.number
+                withAnimation(QuranLiquidSpring.viscous) {
+                    proxy.scrollTo("trans-page-\(aObj.page)", anchor: .top)
+                }
+            }
+        }
+    }
+}
+
+private struct QuranContinuousTranslationFlow: View {
+    let surahNumber: Int
+    let ayahs: [Ayah]
+    let language: AppLanguage
+    let fontSize: Double
+    let textColor: Color
+    let markerColor: Color
+    let bookmarkColor: Color
+    let activeHighlightColor: Color
+    let activeAyahNumber: Int?
+    let bookmarkedAyahNumbers: Set<Int>
+    let verseHighlightColors: [Int: Color]
+    let onSelectAyah: (Ayah) -> Void
+
+    private var ayahsByNumber: [Int: Ayah] {
+        Dictionary(uniqueKeysWithValues: ayahs.map { ($0.number, $0) })
+    }
+
+    private var composedFlow: AttributedString {
+        var out = AttributedString()
+        let bodyFont = Font.system(size: fontSize, weight: .regular)
+        let markerFont = Font.system(size: max(12.5, fontSize - 3.0), weight: .semibold).monospacedDigit()
+
+        for (idx, ayah) in ayahs.enumerated() {
+            let isAudioActive = (activeAyahNumber == ayah.number)
+            let isMarked = bookmarkedAyahNumbers.contains(ayah.number)
+            let customWash = verseHighlightColors[ayah.number]
+            let bg: Color? = isAudioActive ? activeHighlightColor : customWash
+            let linkURL = URL(string: "alquran://ayah/\(surahNumber)/\(ayah.number)")
+
+            var prose = AttributedString(ayah.translation(for: language))
+            prose.font = bodyFont
+            prose.foregroundColor = textColor
+            prose.underlineStyle = nil
+            if let bg { prose.backgroundColor = bg }
+            if let linkURL { prose.link = linkURL }
+            out.append(prose)
+
+            var marker = AttributedString("  ﴿\(ayah.number)﴾")
+            marker.font = markerFont
+            marker.foregroundColor = isMarked ? bookmarkColor : markerColor
+            marker.underlineStyle = nil
+            if let bg { marker.backgroundColor = bg }
+            if let linkURL { marker.link = linkURL }
+            out.append(marker)
+
+            if idx < ayahs.count - 1 {
+                var sep = AttributedString("   ")
+                sep.font = bodyFont
+                out.append(sep)
+            }
+        }
+        return out
+    }
+
+    var body: some View {
+        Text(composedFlow)
+            .lineSpacing(7.5)
+            .multilineTextAlignment(.leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .environment(\.openURL, OpenURLAction { url in
+                if url.scheme == "alquran",
+                   url.host == "ayah",
+                   let lastComp = url.pathComponents.last,
+                   let aNum = Int(lastComp),
+                   let matched = ayahsByNumber[aNum] {
+                    onSelectAyah(matched)
+                    return .handled
+                }
+                return .discarded
+            })
+    }
+}
+
 // MARK: - Shared Surah Header Banner & Footer Navigation
 
 private struct SurahHeroHeaderBanner: View {
@@ -1071,11 +1361,13 @@ private struct SurahHeroHeaderBanner: View {
     var body: some View {
         let t = theme.tokens
         let lang = store.language
+        let primaryTitle = showArabicScript ? surah.name : surah.meaning(for: lang)
+        let secondaryTitle = showArabicScript ? surah.meaning(for: lang) : surah.name
 
         VStack(spacing: 10) {
             Button(action: onOpenSurahInfo) {
                 VStack(alignment: .leading, spacing: 10) {
-                    // Top Row: Number Badge + Full Surah Name & Meaning + Crisp Arabic Name (Zero Truncation!)
+                    // Top Row: Number Badge + Primary Title (Translated Name in Full Translation Mode!) + Crisp Arabic Name
                     HStack(alignment: .center, spacing: 11) {
                         Text("\(surah.number)")
                             .font(.system(size: 12, weight: .bold).monospacedDigit())
@@ -1084,13 +1376,13 @@ private struct SurahHeroHeaderBanner: View {
                             .background(t.accent.opacity(0.13), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
 
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(surah.name)
+                            Text(primaryTitle)
                                 .font(.system(size: 17, weight: .semibold))
                                 .tracking(-0.25)
                                 .foregroundStyle(t.primaryInk)
                                 .lineLimit(1)
 
-                            Text(surah.meaning(for: lang))
+                            Text(secondaryTitle)
                                 .font(.system(size: 12.5))
                                 .foregroundStyle(t.secondaryInk)
                                 .lineLimit(1)
@@ -1165,8 +1457,10 @@ private struct SurahHeroHeaderBanner: View {
 
 private struct SurahFooterNavigation: View {
     @EnvironmentObject private var repository: QuranRepository
+    @EnvironmentObject private var store: QuranStore
     @Environment(\.quranTheme) private var theme
     let surahNumber: Int
+    var useTranslatedNames: Bool = false
     let onOpenSurah: (Int) -> Void
 
     var body: some View {
@@ -1194,6 +1488,7 @@ private struct SurahFooterNavigation: View {
 
     private func simpleNavButton(surah: Surah, isLeadingNext: Bool) -> some View {
         let t = theme.tokens
+        let labelText = useTranslatedNames ? surah.meaning(for: store.language) : surah.name
         return Button {
             QuranHaptics.light()
             onOpenSurah(surah.number)
@@ -1204,7 +1499,7 @@ private struct SurahFooterNavigation: View {
                         .foregroundStyle(t.accent)
                 }
 
-                Text(surah.name)
+                Text(labelText)
                     .font(.system(size: 13.5, weight: .semibold))
                     .foregroundStyle(t.primaryInk)
                     .lineLimit(1)
@@ -1230,9 +1525,11 @@ private struct AyahRowView: View {
     let ayah: Ayah
     let language: AppLanguage
     let arabicFont: Font
+    let wbwArabicFont: Font
     let markerFont: Font
     let translationFontSize: Double
     let showArabic: Bool
+    let showWordByWord: Bool
     let showTranslation: Bool
     let showTransliteration: Bool
     let showTajwid: Bool
@@ -1308,20 +1605,34 @@ private struct AyahRowView: View {
             }
 
             if showArabic {
-                // Physically RIGHT-aligned Arabic with interactive Tajwid colors + tap-to-explain!
-                QuranInteractiveAyahText(
-                    surahNumber: surahNumber,
-                    ayah: ayah,
-                    font: arabicFont,
-                    markerFont: markerFont,
-                    baseColor: t.primaryInk,
-                    markerColor: isBookmarked ? t.accent : t.softGold,
-                    lineSpacing: effectiveArabicLineSpacing,
-                    isDark: isDark,
-                    showTajwid: showTajwid,
-                    onSelectAyah: onSelectAyah,
-                    onSelectTajwid: onSelectTajwid
-                )
+                if showWordByWord {
+                    QuranWordByWordAyahView(
+                        surahNumber: surahNumber,
+                        ayah: ayah,
+                        language: language,
+                        arabicFont: wbwArabicFont,
+                        isDark: isDark,
+                        showTajwid: showTajwid,
+                        showTransliteration: showTransliteration,
+                        onSelectAyah: onSelectAyah,
+                        onSelectTajwid: onSelectTajwid
+                    )
+                } else {
+                    // Physically RIGHT-aligned Arabic with interactive Tajwid colors + tap-to-explain!
+                    QuranInteractiveAyahText(
+                        surahNumber: surahNumber,
+                        ayah: ayah,
+                        font: arabicFont,
+                        markerFont: markerFont,
+                        baseColor: t.primaryInk,
+                        markerColor: isBookmarked ? t.accent : t.softGold,
+                        lineSpacing: effectiveArabicLineSpacing,
+                        isDark: isDark,
+                        showTajwid: showTajwid,
+                        onSelectAyah: onSelectAyah,
+                        onSelectTajwid: onSelectTajwid
+                    )
+                }
             }
 
             if showTransliteration || showTranslation {

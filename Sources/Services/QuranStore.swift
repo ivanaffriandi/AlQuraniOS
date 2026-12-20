@@ -78,6 +78,13 @@ final class QuranStore: ObservableObject {
     @Published var showTajwid: Bool {
         didSet { UserDefaults.standard.set(showTajwid, forKey: Keys.showTajwid) }
     }
+    @Published var showWordByWord: Bool {
+        didSet { UserDefaults.standard.set(showWordByWord, forKey: Keys.showWordByWord) }
+    }
+
+    var isTranslationOnlyActive: Bool {
+        readerDisplayMode == .translationOnly || !showArabic
+    }
     @Published var readerDisplayMode: ReaderDisplayMode {
         didSet { UserDefaults.standard.set(readerDisplayMode.rawValue, forKey: Keys.displayMode) }
     }
@@ -154,6 +161,9 @@ final class QuranStore: ObservableObject {
     @Published var agendaTasksByDate: [String: [AgendaTaskItem]] {
         didSet { persistCodable(agendaTasksByDate, key: Keys.agendaTasksByDate) }
     }
+    @Published var dailyWorshipByDate: [String: DailyWorshipEntry] {
+        didSet { persistCodable(dailyWorshipByDate, key: Keys.dailyWorshipByDate) }
+    }
     @Published var lastWelcomedRamadanYear: Int {
         didSet { UserDefaults.standard.set(lastWelcomedRamadanYear, forKey: Keys.lastWelcomedRamadanYear) }
     }
@@ -207,6 +217,9 @@ final class QuranStore: ObservableObject {
     @Published var savedFeedbackText: String? = nil
     @Published var pendingQuoteDraft: QuotedVerse? = nil
     @Published var pendingTafsirExcerpt: String? = nil
+    @Published var pendingOpenNoteID: UUID? = nil
+    @Published var pendingPrefilledNoteTitle: String? = nil
+    @Published var pendingPrefilledNoteDate: Date? = nil
     @Published var showNewNoteEditor: Bool = false
 
     // Prayer Notification Preferences (noonios-style soft chimes, zero adhan!)
@@ -240,6 +253,7 @@ final class QuranStore: ObservableObject {
         static let showTransliteration = "alquran.showTransliteration"
         static let showTranslation = "alquran.showTranslation"
         static let showTajwid = "alquran.showTajwid"
+        static let showWordByWord = "alquran.showWordByWord"
         static let displayMode = "alquran.displayMode"
         static let reciter = "alquran.reciter"
         static let tafsirEdition = "alquran.tafsirEdition"
@@ -276,6 +290,7 @@ final class QuranStore: ObservableObject {
         static let disabledHomeWidgets = "alquran.disabledHomeWidgets"
         static let homeWidgetSlots = "alquran.homeWidgetSlots"
         static let agendaTasksByDate = "alquran.agendaTasksByDate"
+        static let dailyWorshipByDate = "alquran.dailyWorshipByDate"
         static let lastWelcomedRamadanYear = "alquran.lastWelcomedRamadanYear"
     }
 
@@ -302,6 +317,7 @@ final class QuranStore: ObservableObject {
         self.showTransliteration = ud.object(forKey: Keys.showTransliteration) as? Bool ?? false
         self.showTranslation = ud.object(forKey: Keys.showTranslation) as? Bool ?? true
         self.showTajwid = ud.object(forKey: Keys.showTajwid) as? Bool ?? true
+        self.showWordByWord = ud.object(forKey: Keys.showWordByWord) as? Bool ?? false
         self.readerDisplayMode = ReaderDisplayMode(rawValue: ud.string(forKey: Keys.displayMode) ?? "") ?? .ayahList
         self.selectedReciter = QuranReciter(rawValue: ud.string(forKey: Keys.reciter) ?? "") ?? .alafasy
         self.selectedTafsirEdition = TafsirEdition(rawValue: ud.string(forKey: Keys.tafsirEdition) ?? "") ?? .autoLanguage
@@ -366,6 +382,7 @@ final class QuranStore: ObservableObject {
         let cleanSlots = rawSlots.filter { seenKinds.insert($0.kind).inserted }
         self.homeWidgetSlots = cleanSlots.isEmpty && rawSlots.isEmpty ? [] : (cleanSlots.isEmpty ? HomeWidgetSlot.defaultSlots : cleanSlots)
         self.agendaTasksByDate = Self.loadCodable([String: [AgendaTaskItem]].self, key: Keys.agendaTasksByDate) ?? [:]
+        self.dailyWorshipByDate = Self.loadCodable([String: DailyWorshipEntry].self, key: Keys.dailyWorshipByDate) ?? [:]
         self.lastWelcomedRamadanYear = ud.integer(forKey: Keys.lastWelcomedRamadanYear)
         syncWidgetSharedDefaults()
     }
@@ -747,6 +764,96 @@ final class QuranStore: ObservableObject {
         QuranHaptics.light()
     }
 
+    // MARK: - Integrated Daily Worship & Buku Agenda Ramadhan Helpers
+
+    func worshipEntry(for date: Date) -> DailyWorshipEntry {
+        let key = Self.dateKey(for: date)
+        var entry = dailyWorshipByDate[key] ?? DailyWorshipEntry()
+        if isHijriRamadan(date: date) && ramadanTarawihDays.contains(hijriDayNumber(date: date)) {
+            entry.completedPrayers.insert("tarawih")
+        }
+        if Calendar.current.isDateInToday(date) {
+            if !readPagesToday.isEmpty {
+                entry.readPages.formUnion(readPagesToday)
+            }
+            if entry.lastSurahNumber == nil, let lr = lastRead, Calendar.current.isDateInToday(lr.updatedAt) {
+                entry.lastSurahNumber = lr.surahNumber
+                entry.lastAyahNumber = lr.ayahNumber
+            }
+        }
+        return entry
+    }
+
+    func toggleWorshipPrayer(_ prayerID: String, for date: Date) {
+        let key = Self.dateKey(for: date)
+        var entry = worshipEntry(for: date)
+        let inRamadan = isHijriRamadan(date: date)
+        let hDay = hijriDayNumber(date: date)
+
+        if entry.completedPrayers.contains(prayerID) {
+            entry.completedPrayers.remove(prayerID)
+            if prayerID == "tarawih" && inRamadan {
+                ramadanTarawihDays.remove(hDay)
+            }
+            QuranHaptics.light()
+        } else {
+            entry.completedPrayers.insert(prayerID)
+            if prayerID == "tarawih" && inRamadan {
+                ramadanTarawihDays.insert(hDay)
+            }
+            QuranHaptics.selection()
+        }
+        dailyWorshipByDate[key] = entry.hasAnyActivity ? entry : nil
+    }
+
+    func toggleDailyCharity(for date: Date) {
+        let key = Self.dateKey(for: date)
+        var entry = worshipEntry(for: date)
+        entry.charityDone.toggle()
+        if entry.charityDone {
+            QuranHaptics.success()
+        } else {
+            QuranHaptics.light()
+        }
+        dailyWorshipByDate[key] = entry.hasAnyActivity ? entry : nil
+    }
+
+    func openOrCreateAgendaNote(for date: Date, existingNote: QuranJournalNote? = nil) {
+        isEditingJournalNote = true
+        selectedTab = .bookmarks
+        navigationPath.removeAll()
+
+        if let existingNote {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
+                self.pendingOpenNoteID = existingNote.id
+            }
+            return
+        }
+
+        let isEN = (language == .english)
+        if isHijriRamadan(date: date) {
+            let hDay = hijriDayNumber(date: date)
+            pendingPrefilledNoteTitle = isEN
+                ? "Ramadan Day \(hDay) · Sermon & Reflection"
+                : "Ramadhan Hari ke-\(hDay) · Kultum & Tadabbur"
+        } else {
+            let f = DateFormatter()
+            f.locale = Locale(identifier: isEN ? "en_US" : "id_ID")
+            f.dateFormat = "d MMM"
+            let dText = f.string(from: date)
+            pendingPrefilledNoteTitle = isEN
+                ? "Reflection · \(dText)"
+                : "Catatan & Tadabbur · \(dText)"
+        }
+        pendingPrefilledNoteDate = Calendar.current.isDateInToday(date)
+            ? Date()
+            : Calendar.current.startOfDay(for: date).addingTimeInterval(12 * 3600)
+
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.14) {
+            self.showNewNoteEditor = true
+        }
+    }
+
     func addHomeWidget(kind: HomeSmartWidgetKind, size: HomeWidgetSize) {
         if let existingIdx = homeWidgetSlots.firstIndex(where: { $0.kind == kind }) {
             homeWidgetSlots[existingIdx].size = size
@@ -817,6 +924,11 @@ final class QuranStore: ObservableObject {
         if !readPagesAllTime.contains(page) {
             readPagesAllTime.insert(page)
         }
+        var todayWorship = dailyWorshipByDate[today] ?? DailyWorshipEntry()
+        todayWorship.readPages.insert(page)
+        todayWorship.lastSurahNumber = surahNumber
+        todayWorship.lastAyahNumber = ayahNumber
+        dailyWorshipByDate[today] = todayWorship
         updateStreak(today: today)
 
         if !silent {

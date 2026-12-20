@@ -72,6 +72,8 @@ enum L {
     static func modeTranslationToast(_ l: AppLanguage) -> String { t(l, "Full Translation Mode", "Mode Full Terjemahan") }
     static func showArabic(_ l: AppLanguage) -> String { t(l, "Arabic Script", "Teks Arab") }
     static func showArabicSub(_ l: AppLanguage) -> String { t(l, "Turn off to read pure translation only", "Matikan untuk baca full terjemahan saja") }
+    static func showWordByWord(_ l: AppLanguage) -> String { t(l, "Word-by-Word", "Terjemahan Perkata") }
+    static func showWordByWordSub(_ l: AppLanguage) -> String { t(l, "Show meaning underneath each Arabic word", "Tampilkan arti di bawah setiap kata Arab") }
 
     // Search
     static func searchTitle(_ l: AppLanguage) -> String { t(l, "Search", "Cari") }

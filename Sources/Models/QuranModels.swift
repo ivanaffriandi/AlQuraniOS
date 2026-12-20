@@ -1286,3 +1286,20 @@ struct AgendaTaskItem: Codable, Identifiable, Equatable, Sendable {
         self.createdAt = createdAt
     }
 }
+
+struct DailyWorshipEntry: Codable, Equatable, Sendable {
+    var completedPrayers: Set<String> = []
+    var charityDone: Bool = false
+    var readPages: Set<Int> = []
+    var lastSurahNumber: Int? = nil
+    var lastAyahNumber: Int? = nil
+
+    var obligatoryCompletedCount: Int {
+        let fardhu: Set<String> = ["fajr", "dhuhr", "asr", "maghrib", "isha"]
+        return completedPrayers.intersection(fardhu).count
+    }
+
+    var hasAnyActivity: Bool {
+        !completedPrayers.isEmpty || charityDone || !readPages.isEmpty
+    }
+}

@@ -12,41 +12,47 @@ enum TajwidRule: String, CaseIterable, Identifiable, Sendable {
     case ikhfaSyafawi
     case iqlab
     case qalqalah
+    case madThabii
     case madWajib
     case madJaiz
     case madLazim
     case madShilah
+    case tafkhim
     case silentLetter
 
     var id: String { rawValue }
 
-    /// Standard Mushaf Tajwid palette, calibrated for crisp legibility in both Light & Dark modes.
+    /// Vivid, jewel-toned Mushaf Tajwid palette calibrated for crystal-clear contrast in both Light & Dark modes.
     func color(isDark: Bool) -> Color {
         switch self {
         case .ghunnah:
-            return isDark ? Color(red: 0.99, green: 0.68, blue: 0.28) : Color(red: 0.84, green: 0.43, blue: 0.04)
+            return isDark ? Color(red: 1.00, green: 0.65, blue: 0.18) : Color(red: 0.89, green: 0.40, blue: 0.02)
         case .idghamBighunnah:
-            return isDark ? Color(red: 0.96, green: 0.48, blue: 0.72) : Color(red: 0.78, green: 0.14, blue: 0.45)
+            return isDark ? Color(red: 1.00, green: 0.44, blue: 0.76) : Color(red: 0.82, green: 0.09, blue: 0.49)
         case .idghamBilaghunnah:
-            return isDark ? Color(red: 0.68, green: 0.73, blue: 0.80) : Color(red: 0.42, green: 0.47, blue: 0.54)
+            return isDark ? Color(red: 0.44, green: 0.86, blue: 0.88) : Color(red: 0.08, green: 0.52, blue: 0.58)
         case .idghamMimi:
-            return isDark ? Color(red: 0.97, green: 0.74, blue: 0.30) : Color(red: 0.78, green: 0.47, blue: 0.03)
+            return isDark ? Color(red: 0.99, green: 0.76, blue: 0.24) : Color(red: 0.80, green: 0.49, blue: 0.02)
         case .ikhfaHaqiqi:
-            return isDark ? Color(red: 0.34, green: 0.84, blue: 0.58) : Color(red: 0.06, green: 0.54, blue: 0.32)
+            return isDark ? Color(red: 0.25, green: 0.90, blue: 0.53) : Color(red: 0.03, green: 0.59, blue: 0.29)
         case .ikhfaSyafawi:
-            return isDark ? Color(red: 0.28, green: 0.82, blue: 0.74) : Color(red: 0.04, green: 0.50, blue: 0.46)
+            return isDark ? Color(red: 0.22, green: 0.86, blue: 0.75) : Color(red: 0.02, green: 0.54, blue: 0.46)
         case .iqlab:
-            return isDark ? Color(red: 0.44, green: 0.74, blue: 0.99) : Color(red: 0.08, green: 0.42, blue: 0.82)
+            return isDark ? Color(red: 0.34, green: 0.78, blue: 1.00) : Color(red: 0.02, green: 0.49, blue: 0.86)
         case .qalqalah:
-            return isDark ? Color(red: 0.99, green: 0.46, blue: 0.44) : Color(red: 0.80, green: 0.16, blue: 0.16)
+            return isDark ? Color(red: 1.00, green: 0.39, blue: 0.40) : Color(red: 0.85, green: 0.11, blue: 0.15)
+        case .madThabii:
+            return isDark ? Color(red: 0.99, green: 0.54, blue: 0.65) : Color(red: 0.82, green: 0.22, blue: 0.39)
         case .madWajib:
-            return isDark ? Color(red: 0.74, green: 0.58, blue: 0.99) : Color(red: 0.42, green: 0.20, blue: 0.76)
+            return isDark ? Color(red: 0.76, green: 0.52, blue: 1.00) : Color(red: 0.48, green: 0.15, blue: 0.84)
         case .madJaiz:
-            return isDark ? Color(red: 0.58, green: 0.66, blue: 0.99) : Color(red: 0.24, green: 0.32, blue: 0.78)
+            return isDark ? Color(red: 0.62, green: 0.58, blue: 1.00) : Color(red: 0.33, green: 0.23, blue: 0.84)
         case .madLazim:
-            return isDark ? Color(red: 0.92, green: 0.48, blue: 0.92) : Color(red: 0.58, green: 0.10, blue: 0.58)
+            return isDark ? Color(red: 0.94, green: 0.44, blue: 0.94) : Color(red: 0.67, green: 0.08, blue: 0.64)
         case .madShilah:
-            return isDark ? Color(red: 0.78, green: 0.66, blue: 0.96) : Color(red: 0.48, green: 0.30, blue: 0.72)
+            return isDark ? Color(red: 0.98, green: 0.58, blue: 0.42) : Color(red: 0.80, green: 0.31, blue: 0.16)
+        case .tafkhim:
+            return isDark ? Color(red: 0.46, green: 0.70, blue: 1.00) : Color(red: 0.11, green: 0.35, blue: 0.76)
         case .silentLetter:
             return isDark ? Color.white.opacity(0.36) : Color.black.opacity(0.32)
         }
@@ -62,10 +68,12 @@ enum TajwidRule: String, CaseIterable, Identifiable, Sendable {
         case .ikhfaSyafawi: return "إِخْفَاء شَفَوِي"
         case .iqlab: return "إِقْلَاب"
         case .qalqalah: return "قَلْقَلَة"
+        case .madThabii: return "مَدّ طَبِيعِي"
         case .madWajib: return "مَدّ وَاجِب مُتَّصِل"
         case .madJaiz: return "مَدّ جَائِز مُنْفَصِل"
         case .madLazim: return "مَدّ لَازِم"
         case .madShilah: return "مَدّ صِلَة"
+        case .tafkhim: return "تَفْخِيم"
         case .silentLetter: return "حَرْف صَامِت / وَصْل"
         }
     }
@@ -83,6 +91,8 @@ enum TajwidRule: String, CaseIterable, Identifiable, Sendable {
         case (.ikhfaSyafawi, .indonesian): return "Ikhfa Syafawi"
         case (.iqlab, _): return "Iqlab"
         case (.qalqalah, _): return "Qalqalah"
+        case (.madThabii, .english): return "Mad Thabi'i (Natural)"
+        case (.madThabii, .indonesian): return "Mad Thabi'i"
         case (.madWajib, .english): return "Mad Wajib Muttasil"
         case (.madWajib, .indonesian): return "Mad Wajib Muttashil"
         case (.madJaiz, .english): return "Mad Jaiz Munfasil"
@@ -90,6 +100,8 @@ enum TajwidRule: String, CaseIterable, Identifiable, Sendable {
         case (.madLazim, _): return "Mad Lazim"
         case (.madShilah, .english): return "Mad Silah"
         case (.madShilah, .indonesian): return "Mad Shilah"
+        case (.tafkhim, .english): return "Tafkhim (Heavy)"
+        case (.tafkhim, .indonesian): return "Tafkhim (Tebal)"
         case (.silentLetter, .english): return "Silent / Hamzatul Wasl"
         case (.silentLetter, .indonesian): return "Huruf Diam / Wasl"
         }
@@ -97,7 +109,7 @@ enum TajwidRule: String, CaseIterable, Identifiable, Sendable {
 
     func harakat(for lang: AppLanguage) -> String {
         switch (self, lang) {
-        case (.ghunnah, _), (.idghamBighunnah, _), (.idghamMimi, _), (.ikhfaHaqiqi, _), (.ikhfaSyafawi, _), (.iqlab, _):
+        case (.ghunnah, _), (.idghamBighunnah, _), (.idghamMimi, _), (.ikhfaHaqiqi, _), (.ikhfaSyafawi, _), (.iqlab, _), (.madThabii, _), (.madShilah, _):
             return lang == .english ? "2 counts" : "2 harakat"
         case (.idghamBilaghunnah, _):
             return lang == .english ? "No nasal" : "Tanpa dengung"
@@ -107,8 +119,8 @@ enum TajwidRule: String, CaseIterable, Identifiable, Sendable {
             return lang == .english ? "4–5 counts" : "4–5 harakat"
         case (.madLazim, _):
             return lang == .english ? "6 counts" : "6 harakat"
-        case (.madShilah, _):
-            return lang == .english ? "2 counts" : "2 harakat"
+        case (.tafkhim, _):
+            return lang == .english ? "Full mouth" : "Dibaca tebal"
         case (.silentLetter, _):
             return lang == .english ? "Not pronounced" : "Tidak dibaca"
         }
@@ -148,6 +160,10 @@ enum TajwidRule: String, CaseIterable, Identifiable, Sendable {
             return "One of the 5 echoing letters (ق ط ب ج د) carrying a sukun. Release with a crisp, light bounce—stronger when stopping."
         case (.qalqalah, .indonesian):
             return "Huruf ق ط ب ج د yang berharakat sukun. Ucapkan dengan pantulan ringan dan jelas (lebih kuat saat waqaf)."
+        case (.madThabii, .english):
+            return "Natural 2-count elongation on Alif after fatha, Waw after damma, Ya after kasra, or standing dagger Alif (ـٰ)."
+        case (.madThabii, .indonesian):
+            return "Panjangkan bacaan secara alami 2 harakat pada huruf Alif, Waw, Ya mad, atau harakat tegak (ـٰ)."
         case (.madWajib, .english):
             return "A long vowel (mad) followed by hamzah (ء) within the same word. Elongate firmly for 4–5 counts."
         case (.madWajib, .indonesian):
@@ -164,6 +180,10 @@ enum TajwidRule: String, CaseIterable, Identifiable, Sendable {
             return "Small waw (ۥ) or small ya (ۦ) after pronoun Ha (ه). Lengthen smoothly for 2 counts when continuing."
         case (.madShilah, .indonesian):
             return "Waw kecil (ۥ) atau ya kecil (ۦ) setelah ha dhamir (ه). Panjangkan 2 harakat saat dibaca sambung."
+        case (.tafkhim, .english):
+            return "Heavy elevated-tongue pronunciation on the 7 Isti'la letters (خ ص ض غ ط ق ظ) and Lafzul Jalalah (اللّٰه) after fatha or damma."
+        case (.tafkhim, .indonesian):
+            return "Bunyi tebal memenuhi rongga mulut pada 7 huruf Isti'la (خ ص ض غ ط ق ظ) serta Lafzhul Jalalah (اللّٰه) setelah fathah atau dhammah."
         case (.silentLetter, .english):
             return "Silent letter or connecting hamzatul wasl (marked with a small circle or wasl). Skip when continuing from the previous word."
         case (.silentLetter, .indonesian):
@@ -181,10 +201,12 @@ enum TajwidRule: String, CaseIterable, Identifiable, Sendable {
         case .ikhfaSyafawi: return "هُم بِمُؤْمِنِينَ"
         case .iqlab: return "مِنۢ بَعْدِ"
         case .qalqalah: return "يَدْعُو"
+        case .madThabii: return "ٱلرَّحْمَٰنِ"
         case .madWajib: return "سَوَآءٌ"
         case .madJaiz: return "بِمَآ أُنزِلَ"
         case .madLazim: return "ٱلضَّآلِّينَ"
         case .madShilah: return "بِهِۦ"
+        case .tafkhim: return "ٱلصِّرَٰطَ"
         case .silentLetter: return "أُو۟لَٰٓئِكَ"
         }
     }
@@ -225,14 +247,19 @@ enum QuranTajwidEngine {
     private static let ikhfaLetters: Set<UnicodeScalar> = [
         "ت", "ث", "ج", "د", "ذ", "ز", "س", "ش", "ص", "ض", "ط", "ظ", "ف", "ق", "ك"
     ]
+    private static let tafkhimLetters: Set<UnicodeScalar> = ["خ", "ص", "ض", "غ", "ط", "ق", "ظ"]
     private static let hamzahForms: Set<UnicodeScalar> = ["ء", "أ", "إ", "آ", "ؤ", "ئ"]
 
     private static let nunScalar: UnicodeScalar = "\u{0646}"
     private static let mimScalar: UnicodeScalar = "\u{0645}"
     private static let baScalar: UnicodeScalar = "\u{0628}"
     private static let lamScalar: UnicodeScalar = "\u{0644}"
+    private static let haScalar: UnicodeScalar = "\u{0647}"
+    private static let wawScalar: UnicodeScalar = "\u{0648}"
+    private static let yaScalar: UnicodeScalar = "\u{064A}"
     private static let alifScalar: UnicodeScalar = "\u{0627}"
     private static let alifMaqsuraScalar: UnicodeScalar = "\u{0649}"
+    private static let daggerAlif: UnicodeScalar = "\u{0670}"
     private static let fathaTanwin: UnicodeScalar = "\u{064B}"
     private static let dammaTanwin: UnicodeScalar = "\u{064C}"
     private static let kasraTanwin: UnicodeScalar = "\u{064D}"
@@ -258,6 +285,10 @@ enum QuranTajwidEngine {
 
         var hasSukun: Bool { marks.contains(sukun) }
         var hasShaddah: Bool { marks.contains(shaddah) }
+        var hasFatha: Bool { marks.contains(fatha) }
+        var hasDamma: Bool { marks.contains(damma) }
+        var hasKasra: Bool { marks.contains(kasra) }
+        var hasDaggerAlif: Bool { marks.contains(daggerAlif) }
         var hasMaddah: Bool { marks.contains(maddah) }
         var hasTanwin: Bool { marks.contains(fathaTanwin) || marks.contains(dammaTanwin) || marks.contains(kasraTanwin) }
         var hasVowel: Bool {
@@ -427,21 +458,22 @@ enum QuranTajwidEngine {
                     if canAssimilateOrHide {
                         if nextBase == baScalar {
                             mark(i, .iqlab, startTok: i, endTok: nextI)
+                            mark(nextI, .iqlab, startTok: i, endTok: nextI)
                             continue
                         }
                         if idghamBighunnahLetters.contains(nextBase) && nextTok.precededBySpace {
                             mark(i, .idghamBighunnah, startTok: i, endTok: nextI)
-                            if nextTok.hasShaddah {
-                                mark(nextI, .idghamBighunnah, startTok: i, endTok: nextI)
-                            }
+                            mark(nextI, .idghamBighunnah, startTok: i, endTok: nextI)
                             continue
                         }
                         if idghamBilaghunnahLetters.contains(nextBase) && nextTok.precededBySpace {
                             mark(i, .idghamBilaghunnah, startTok: i, endTok: nextI)
+                            mark(nextI, .idghamBilaghunnah, startTok: i, endTok: nextI)
                             continue
                         }
                         if ikhfaLetters.contains(nextBase) {
                             mark(i, .ikhfaHaqiqi, startTok: i, endTok: nextI)
+                            mark(nextI, .ikhfaHaqiqi, startTok: i, endTok: nextI)
                             continue
                         }
                     }
@@ -454,13 +486,12 @@ enum QuranTajwidEngine {
                     let nextTok = tokens[nextI]
                     if nextTok.base == baScalar {
                         mark(i, .ikhfaSyafawi, startTok: i, endTok: nextI)
+                        mark(nextI, .ikhfaSyafawi, startTok: i, endTok: nextI)
                         continue
                     }
                     if nextTok.base == mimScalar {
                         mark(i, .idghamMimi, startTok: i, endTok: nextI)
-                        if nextTok.hasShaddah {
-                            mark(nextI, .idghamMimi, startTok: i, endTok: nextI)
-                        }
+                        mark(nextI, .idghamMimi, startTok: i, endTok: nextI)
                         continue
                     }
                 }
@@ -489,6 +520,57 @@ enum QuranTajwidEngine {
                i > 0 && tokens[i - 1].base == alifWasla,
                i + 1 < tokens.count && tokens[i + 1].hasShaddah && tokens[i + 1].base != lamScalar {
                 mark(i, .silentLetter)
+                continue
+            }
+
+            // 10. Lafzul Jalalah Tafkhim (اللّٰه preceded by fatha/damma or at start of verse)
+            if tok.base == lamScalar && tok.hasShaddah && tok.hasDaggerAlif,
+               i + 1 < tokens.count && tokens[i + 1].base == haScalar {
+                let prevKasra: Bool = {
+                    var p = i - 1
+                    while p >= 0 {
+                        if tokens[p].base == alifWasla || (tokens[p].base == lamScalar && !tokens[p].hasVowel) {
+                            p -= 1
+                            continue
+                        }
+                        return tokens[p].hasKasra
+                    }
+                    return false
+                }()
+                if !prevKasra {
+                    if i > 0 && tokens[i - 1].base == lamScalar && !tokens[i - 1].precededBySpace {
+                        mark(i - 1, .tafkhim, startTok: max(0, i - 1), endTok: i + 1)
+                    }
+                    mark(i, .tafkhim, startTok: max(0, i - 1), endTok: i + 1)
+                    continue
+                }
+            }
+
+            // 11. Mad Thabi'i (Standing Dagger Alif U+0670 or Natural Alif/Waw/Ya Elongation)
+            if tok.hasDaggerAlif && !tok.hasMaddah {
+                mark(i, .madThabii, startTok: i, endTok: i)
+                continue
+            }
+            if !tok.precededBySpace && !tok.hasVowel && !tok.hasShaddah && !tok.hasMaddah && !tok.hasSilentZero && i > 0 {
+                let prev = tokens[i - 1]
+                if ((tok.base == alifScalar || tok.base == alifMaqsuraScalar) && prev.hasFatha)
+                    || (tok.base == wawScalar && prev.hasDamma && !tok.hasSukun)
+                    || (tok.base == yaScalar && prev.hasKasra && !tok.hasSukun) {
+                    let hasFollowingHamzahOrSukun: Bool = {
+                        guard i + 1 < tokens.count else { return false }
+                        let nt = tokens[i + 1]
+                        return hamzahForms.contains(nt.base) || (!nt.precededBySpace && (nt.hasSukun || nt.hasShaddah))
+                    }()
+                    if !hasFollowingHamzahOrSukun {
+                        mark(i, .madThabii, startTok: i - 1, endTok: i)
+                        continue
+                    }
+                }
+            }
+
+            // 12. Tafkhim on Isti'la Heavy Consonants (خ ص ض غ ط ق ظ) when vowelled
+            if tafkhimLetters.contains(tok.base) && (tok.hasVowel || tok.hasShaddah) {
+                mark(i, .tafkhim, startTok: i, endTok: i)
                 continue
             }
         }
@@ -687,6 +769,61 @@ enum QuranTajwidEngine {
               let rule = TajwidRule(rawValue: parts[2]) else { return nil }
         let snippet = parts.count >= 4 ? (parts[3].removingPercentEncoding ?? parts[3]) : rule.sampleArabic
         return (sNum, aNum, rule, snippet)
+    }
+
+    /// Colors an individual Arabic word snippet with interactive Tajwid links for Word-by-Word display.
+    static func attributedSingleWord(
+        surahNumber: Int,
+        ayahNumber: Int,
+        wordText: String,
+        font: Font,
+        baseColor: Color,
+        isDark: Bool,
+        showTajwid: Bool
+    ) -> AttributedString {
+        guard showTajwid else {
+            var plain = AttributedString(wordText)
+            plain.font = font
+            plain.foregroundColor = baseColor
+            return plain
+        }
+
+        let chars = Array(wordText)
+        let spans = analyze(wordText)
+        guard !spans.isEmpty else {
+            var plain = AttributedString(wordText)
+            plain.font = font
+            plain.foregroundColor = baseColor
+            return plain
+        }
+
+        var result = AttributedString()
+        var cursor = 0
+        for span in spans {
+            if span.start > cursor {
+                var r = AttributedString(String(chars[cursor..<span.start]))
+                r.font = font
+                r.foregroundColor = baseColor
+                result.append(r)
+            }
+            var cr = AttributedString(String(chars[span.start..<span.end]))
+            cr.font = font
+            cr.foregroundColor = span.rule.color(isDark: isDark)
+            cr.underlineStyle = nil
+            let encoded = span.snippet.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? ""
+            if let url = URL(string: "alquran://tajwid/\(surahNumber)/\(ayahNumber)/\(span.rule.rawValue)/\(encoded)") {
+                cr.link = url
+            }
+            result.append(cr)
+            cursor = span.end
+        }
+        if cursor < chars.count {
+            var tail = AttributedString(String(chars[cursor..<chars.count]))
+            tail.font = font
+            tail.foregroundColor = baseColor
+            result.append(tail)
+        }
+        return result
     }
 }
 

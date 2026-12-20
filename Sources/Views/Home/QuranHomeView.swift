@@ -36,6 +36,7 @@ struct QuranHomeView: View {
     @State private var lastScrollBand: Int = 0
     @State private var dailyTafsirTarget: TafsirSheetTarget? = nil
     @State private var isEditingWidgets: Bool = false
+    @State private var jiggleInactivityTask: Task<Void, Never>? = nil
 
     // Inline Expanding Native Liquid Glass Search State
     @State private var isSearchExpanded: Bool = false
@@ -230,9 +231,17 @@ struct QuranHomeView: View {
             }
             .onChange(of: store.selectedTab) { _, tab in
                 if tab != .read && isEditingWidgets {
+                    jiggleInactivityTask?.cancel()
                     withAnimation(QuranLiquidSpring.morph) {
                         isEditingWidgets = false
                     }
+                }
+            }
+            .onChange(of: store.showStackCustomizerSheet) { _, isOpen in
+                if isOpen {
+                    jiggleInactivityTask?.cancel()
+                } else if isEditingWidgets {
+                    scheduleJiggleAutoExit()
                 }
             }
             .onChange(of: store.lastRead) { _, nextLR in
@@ -795,11 +804,66 @@ struct QuranHomeView: View {
         .buttonStyle(.plain)
     }
 
-    // MARK: - Editorial Last Read Hero Card
+    // MARK: - Smart Context-Aware Last Read Hero Card
+
+    private struct SmartSunnahSuggestion {
+        let label: String
+        let surahNumber: Int
+        let ayahNumber: Int
+        let icon: String
+    }
+
+    private func currentSmartSuggestion(isEN: Bool, activeSurahNum: Int) -> SmartSunnahSuggestion? {
+        let now = Date()
+        let cal = Calendar.current
+        let weekday = cal.component(.weekday, from: now) // 5 = Thu, 6 = Fri
+        let hour = cal.component(.hour, from: now)
+
+        // 1. Friday Sunnah: Thursday evening (>= 18) or all day Friday -> Surah Al-Kahf (resumes if started!)
+        if (weekday == 6 || (weekday == 5 && hour >= 18)) && activeSurahNum != 18 {
+            let savedAyah = store.recentPositions.first(where: { $0.surahNumber == 18 })?.ayahNumber ?? 1
+            let title = store.isTranslationOnlyActive
+                ? (isEN ? "Jumu'ah · The Cave" : "Sunnah Jumat · Gua")
+                : (isEN ? "Jumu'ah · Al-Kahf" : "Sunnah Jumat · Al-Kahfi")
+            return SmartSunnahSuggestion(label: title, surahNumber: 18, ayahNumber: savedAyah, icon: "sun.max.fill")
+        }
+
+        // 2. Night Sunnah (20:00 .. 03:59) -> Surah Al-Mulk before sleep
+        if (hour >= 20 || hour < 4) && activeSurahNum != 67 {
+            let savedAyah = store.recentPositions.first(where: { $0.surahNumber == 67 })?.ayahNumber ?? 1
+            let title = store.isTranslationOnlyActive
+                ? (isEN ? "Before Sleep · The Sovereignty" : "Sebelum Tidur · Kerajaan")
+                : (isEN ? "Before Sleep · Al-Mulk" : "Sebelum Tidur · Al-Mulk")
+            return SmartSunnahSuggestion(label: title, surahNumber: 67, ayahNumber: savedAyah, icon: "moon.stars.fill")
+        }
+
+        // 3. Morning Reflection (04:00 .. 10:00) -> Surah Ya-Sin
+        if (hour >= 4 && hour <= 10) && activeSurahNum != 36 {
+            let savedAyah = store.recentPositions.first(where: { $0.surahNumber == 36 })?.ayahNumber ?? 1
+            let title = isEN ? "Morning · Ya-Sin" : "Pagi · Ya-Sin"
+            return SmartSunnahSuggestion(label: title, surahNumber: 36, ayahNumber: savedAyah, icon: "sunrise.fill")
+        }
+
+        // 4. Secondary Active Surah from Recent History (instant switch back after a quick lookup!)
+        if let prevSpot = store.recentPositions.dropFirst().first,
+           prevSpot.surahNumber != activeSurahNum,
+           let prevSurah = repository.surah(prevSpot.surahNumber) {
+            let sName = store.isTranslationOnlyActive ? prevSurah.meaning(for: store.language) : prevSurah.name
+            return SmartSunnahSuggestion(
+                label: "\(sName) · \(prevSpot.surahNumber):\(prevSpot.ayahNumber)",
+                surahNumber: prevSpot.surahNumber,
+                ayahNumber: prevSpot.ayahNumber,
+                icon: "clock.arrow.circlepath"
+            )
+        }
+        return nil
+    }
 
     private var lastReadHeroCard: some View {
         let t = theme.tokens
         let lang = store.language
+        let isEN = (lang == .english)
+        let isTranslationOnly = store.isTranslationOnlyActive
         let last = store.lastRead
         let surah = repository.surah(last?.surahNumber ?? 1)
         let targetAyahNum = last?.ayahNumber ?? 1
@@ -808,13 +872,42 @@ struct QuranHomeView: View {
         let targetJuz = last?.juz ?? 1
         let totalAyahs = max(1, surah?.ayahCount ?? 7)
         let surahProgress = last == nil ? 0.0 : min(1.0, Double(targetAyahNum) / Double(totalAyahs))
+        let isFinishedSurah = (last != nil && targetAyahNum >= totalAyahs)
+        let nextSurahAfterFinished = isFinishedSurah ? repository.nextSurah(after: surah?.number ?? 1) : nil
+        let versesRemaining = max(0, totalAyahs - targetAyahNum)
+        let estMinutesLeft = max(1, Int(ceil(Double(versesRemaining) / 14.0)))
+        let todayPages = store.readPagesToday.count
+        let pageGoal = max(1, store.dailyPageGoal)
         let isPlayingThisSpot = (audio.isPlaying && audio.currentSurahNumber == (surah?.number ?? 1))
+        let displayTitle = isTranslationOnly
+            ? (surah?.meaning(for: lang) ?? "The Opening")
+            : (surah?.name ?? "Al-Fatihah")
+        let suggestion = currentSmartSuggestion(isEN: isEN, activeSurahNum: surah?.number ?? 1)
+
+        let smartInsightLine: String = {
+            if last == nil {
+                return isEN ? "Start your reading journey" : "Mulai perjalanan tilawah kamu"
+            }
+            if let nextS = nextSurahAfterFinished {
+                let nextTitle = isTranslationOnly ? nextS.meaning(for: lang) : nextS.name
+                return isEN ? "Completed · Up next: \(nextTitle)" : "Selesai · Lanjut: \(nextTitle)"
+            }
+            if versesRemaining <= 10 && versesRemaining > 0 {
+                return isEN
+                    ? "Almost done · \(versesRemaining) \(L.verses(lang)) left"
+                    : "Hampir selesai · \(versesRemaining) ayat lagi"
+            }
+            let goalText = todayPages >= pageGoal
+                ? (isEN ? "Goal reached" : "Target tercapai")
+                : "\(todayPages)/\(pageGoal) \(L.pagesUnit(lang)) \(L.today(lang).lowercased())"
+            return "\(targetAyahNum)/\(totalAyahs) · ~\(estMinutesLeft)m · \(goalText)"
+        }()
 
         return VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .center, spacing: 6) {
                 Circle()
-                    .fill(last == nil ? t.accent : t.softGold)
-                    .frame(width: 6, height: 6)
+                    .fill(todayPages >= pageGoal ? Color(red: 0.16, green: 0.72, blue: 0.48) : (last == nil ? t.accent : t.softGold))
+                    .frame(width: 6.5, height: 6.5)
 
                 Text(last == nil ? L.beginReadingTitle(lang) : L.lastRead(lang))
                     .font(.system(size: 11.5, weight: .semibold))
@@ -828,26 +921,22 @@ struct QuranHomeView: View {
 
                 Spacer(minLength: 4)
 
-                if last != nil {
-                    Text("Juz \(targetJuz) · \(L.pageShort(lang)) \(targetPage)")
-                        .font(.system(size: 11, weight: .medium).monospacedDigit())
-                        .foregroundStyle(t.secondaryInk.opacity(0.85))
-                } else {
-                    Text(store.hijriDateString())
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(t.secondaryInk.opacity(0.82))
-                        .lineLimit(1)
-                }
+                Text("Juz \(targetJuz) · \(L.pageShort(lang)) \(targetPage)")
+                    .font(.system(size: 11, weight: .medium).monospacedDigit())
+                    .foregroundStyle(t.secondaryInk.opacity(0.85))
 
                 if store.recentPositions.count > 1 {
                     Menu {
                         ForEach(store.recentPositions.prefix(6)) { pos in
                             let recentSurah = repository.surah(pos.surahNumber)
+                            let rowName = isTranslationOnly
+                                ? (recentSurah?.meaning(for: lang) ?? "Surah \(pos.surahNumber)")
+                                : (recentSurah?.name ?? "Surah \(pos.surahNumber)")
                             Button {
                                 QuranHaptics.selection()
                                 store.openSurah(pos.surahNumber, ayah: pos.ayahNumber, page: pos.page)
                             } label: {
-                                Text("\(recentSurah?.name ?? "Surah \(pos.surahNumber)") · \(L.verse(lang)) \(pos.ayahNumber)")
+                                Text("\(rowName) · \(L.verse(lang)) \(pos.ayahNumber)")
                             }
                         }
                     } label: {
@@ -864,13 +953,17 @@ struct QuranHomeView: View {
             VStack(alignment: .leading, spacing: 11) {
                 Button {
                     QuranHaptics.soft()
-                    store.openLastRead()
+                    if let nextS = nextSurahAfterFinished {
+                        store.openSurah(nextS.number, ayah: 1, page: nextS.startPage)
+                    } else {
+                        store.openLastRead()
+                    }
                 } label: {
                     HStack(alignment: .center, spacing: 12) {
                         VStack(alignment: .leading, spacing: 5) {
                             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                                Text(surah?.name ?? "Al-Fatihah")
-                                    .font(.system(size: 23, weight: .bold))
+                                Text(displayTitle)
+                                    .font(.system(size: 22, weight: .bold))
                                     .tracking(-0.45)
                                     .foregroundStyle(t.primaryInk)
                                     .lineLimit(1)
@@ -882,6 +975,7 @@ struct QuranHomeView: View {
                                         .padding(.horizontal, 8.5)
                                         .frame(height: 21)
                                         .background(t.accent.opacity(0.12), in: Capsule())
+                                        .fixedSize()
                                 }
                             }
 
@@ -900,14 +994,43 @@ struct QuranHomeView: View {
 
                         Spacer(minLength: 8)
 
-                        Text(surah?.arabicName ?? "الفاتحة")
-                            .font(store.arabicFontChoice.swiftUIFont(size: 35))
-                            .foregroundStyle(t.primaryInk)
-                            .environment(\.layoutDirection, .rightToLeft)
+                        if !isTranslationOnly {
+                            Text(surah?.arabicName ?? "الفاتحة")
+                                .font(store.arabicFontChoice.swiftUIFont(size: 34))
+                                .foregroundStyle(t.primaryInk)
+                                .fixedSize(horizontal: true, vertical: false)
+                                .environment(\.layoutDirection, .rightToLeft)
+                        }
                     }
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+
+                // Smart Context Suggestion Pill (Jumu'ah Al-Kahf / Night Al-Mulk / Morning Ya-Sin / Secondary Active Surah)
+                if let suggestion {
+                    Button {
+                        QuranHaptics.selection()
+                        let p = repository.ayah(surah: suggestion.surahNumber, ayah: suggestion.ayahNumber)?.page
+                        store.openSurah(suggestion.surahNumber, ayah: suggestion.ayahNumber, page: p)
+                    } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: suggestion.icon)
+                                .font(.system(size: 10.5, weight: .semibold))
+                                .foregroundStyle(t.softGold)
+                            Text(suggestion.label)
+                                .font(.system(size: 11.5, weight: .semibold))
+                                .foregroundStyle(t.primaryInk.opacity(0.88))
+                                .lineLimit(1)
+                            Image(systemName: "arrow.up.right")
+                                .font(.system(size: 9, weight: .bold))
+                                .foregroundStyle(t.accent)
+                        }
+                        .padding(.horizontal, 10.5)
+                        .frame(height: 27)
+                        .background(t.insetSurface.opacity(0.85), in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                }
 
                 Divider().overlay(t.hairline)
 
@@ -917,20 +1040,16 @@ struct QuranHomeView: View {
                             ZStack(alignment: .leading) {
                                 Capsule().fill(t.insetSurface)
                                 Capsule()
-                                    .fill(t.accent)
+                                    .fill(isFinishedSurah ? t.softGold : t.accent)
                                     .frame(width: max(surahProgress > 0 ? 8 : 0, geo.size.width * surahProgress))
                             }
                         }
                         .frame(height: 3.5)
 
-                        Text(
-                            last == nil
-                                ? (lang == .english ? "Start from Surah Al-Fatihah" : "Mulai dari Surah Al-Fatihah")
-                                : "\(targetAyahNum) / \(totalAyahs) \(L.verses(lang))"
-                        )
-                        .font(.system(size: 11, weight: .medium).monospacedDigit())
-                        .foregroundStyle(t.secondaryInk.opacity(0.84))
-                        .lineLimit(1)
+                        Text(smartInsightLine)
+                            .font(.system(size: 11, weight: .medium).monospacedDigit())
+                            .foregroundStyle(t.secondaryInk.opacity(0.86))
+                            .lineLimit(1)
                     }
 
                     Button {
@@ -955,11 +1074,19 @@ struct QuranHomeView: View {
 
                     Button {
                         QuranHaptics.soft()
-                        store.openLastRead()
+                        if let nextS = nextSurahAfterFinished {
+                            store.openSurah(nextS.number, ayah: 1, page: nextS.startPage)
+                        } else {
+                            store.openLastRead()
+                        }
                     } label: {
                         HStack(spacing: 5) {
-                            Text(last == nil ? L.openLabel(lang) : L.continueLabel(lang))
-                                .font(.system(size: 12.5, weight: .semibold))
+                            Text(
+                                isFinishedSurah && nextSurahAfterFinished != nil
+                                    ? (isEN ? "Next Surah" : "Surah Lanjut")
+                                    : (last == nil ? L.openLabel(lang) : L.continueLabel(lang))
+                            )
+                            .font(.system(size: 12.5, weight: .semibold))
                             QuranRoundedIcon(glyph: .chevronRight, size: 10, strokeWidth: 2.1)
                         }
                         .foregroundStyle(t.primaryButtonLabel)
@@ -1008,6 +1135,7 @@ struct QuranHomeView: View {
 
                     Button {
                         QuranHaptics.selection()
+                        jiggleInactivityTask?.cancel()
                         withAnimation(QuranLiquidSpring.morph) {
                             isEditingWidgets = false
                         }
@@ -1062,16 +1190,19 @@ struct QuranHomeView: View {
                                 onEnterEditMode: enterWidgetJiggleMode,
                                 onPrimaryTap: { handleWidgetPrimaryTap(slot.kind) },
                                 onRemove: {
+                                    scheduleJiggleAutoExit()
                                     withAnimation(QuranLiquidSpring.morph) {
                                         store.removeHomeWidget(id: slot.id)
                                     }
                                 },
                                 onToggleSize: {
+                                    scheduleJiggleAutoExit()
                                     withAnimation(QuranLiquidSpring.morph) {
                                         store.toggleHomeWidgetSize(id: slot.id)
                                     }
                                 },
                                 onMove: { dir in
+                                    scheduleJiggleAutoExit()
                                     withAnimation(QuranLiquidSpring.morph) {
                                         store.moveHomeWidget(id: slot.id, direction: dir)
                                     }
@@ -1092,16 +1223,19 @@ struct QuranHomeView: View {
                                     onEnterEditMode: enterWidgetJiggleMode,
                                     onPrimaryTap: { handleWidgetPrimaryTap(leftSlot.kind) },
                                     onRemove: {
+                                        scheduleJiggleAutoExit()
                                         withAnimation(QuranLiquidSpring.morph) {
                                             store.removeHomeWidget(id: leftSlot.id)
                                         }
                                     },
                                     onToggleSize: {
+                                        scheduleJiggleAutoExit()
                                         withAnimation(QuranLiquidSpring.morph) {
                                             store.toggleHomeWidgetSize(id: leftSlot.id)
                                         }
                                     },
                                     onMove: { dir in
+                                        scheduleJiggleAutoExit()
                                         withAnimation(QuranLiquidSpring.morph) {
                                             store.moveHomeWidget(id: leftSlot.id, direction: dir)
                                         }
@@ -1121,16 +1255,19 @@ struct QuranHomeView: View {
                                         onEnterEditMode: enterWidgetJiggleMode,
                                         onPrimaryTap: { handleWidgetPrimaryTap(rightSlot.kind) },
                                         onRemove: {
+                                            scheduleJiggleAutoExit()
                                             withAnimation(QuranLiquidSpring.morph) {
                                                 store.removeHomeWidget(id: rightSlot.id)
                                             }
                                         },
                                         onToggleSize: {
+                                            scheduleJiggleAutoExit()
                                             withAnimation(QuranLiquidSpring.morph) {
                                                 store.toggleHomeWidgetSize(id: rightSlot.id)
                                             }
                                         },
                                         onMove: { dir in
+                                            scheduleJiggleAutoExit()
                                             withAnimation(QuranLiquidSpring.morph) {
                                                 store.moveHomeWidget(id: rightSlot.id, direction: dir)
                                             }
@@ -1143,28 +1280,29 @@ struct QuranHomeView: View {
                                         QuranHaptics.selection()
                                         store.showStackCustomizerSheet = true
                                     } label: {
-                                        VStack(spacing: 7) {
-                                            Image(systemName: "plus")
-                                                .font(.system(size: 17, weight: .semibold))
-                                                .foregroundStyle(t.accent)
-                                                .frame(width: 34, height: 34)
-                                                .background(t.accent.opacity(0.12), in: Circle())
-                                            Text(isEN ? "Add Widget" : "Tambah Widget")
-                                                .font(.system(size: 12, weight: .semibold))
-                                                .foregroundStyle(t.secondaryInk)
-                                        }
-                                        .frame(maxWidth: .infinity)
-                                        .frame(height: 148)
-                                        .background(
-                                            RoundedRectangle(cornerRadius: 22, style: .continuous)
-                                                .strokeBorder(t.strongHairline, style: StrokeStyle(lineWidth: 1.1, dash: [6, 5]))
-                                        )
+                                        Color.clear
+                                            .aspectRatio(1.0, contentMode: .fit)
+                                            .overlay {
+                                                VStack(spacing: 7) {
+                                                    Image(systemName: "plus")
+                                                        .font(.system(size: 17, weight: .semibold))
+                                                        .foregroundStyle(t.accent)
+                                                        .frame(width: 34, height: 34)
+                                                        .background(t.accent.opacity(0.12), in: Circle())
+                                                    Text(isEN ? "Add Widget" : "Tambah Widget")
+                                                        .font(.system(size: 12, weight: .semibold))
+                                                        .foregroundStyle(t.secondaryInk)
+                                                }
+                                            }
+                                            .background(
+                                                RoundedRectangle(cornerRadius: 22, style: .continuous)
+                                                    .strokeBorder(t.strongHairline, style: StrokeStyle(lineWidth: 1.1, dash: [6, 5]))
+                                            )
                                     }
                                     .buttonStyle(.plain)
                                 } else {
                                     Color.clear
-                                        .frame(maxWidth: .infinity)
-                                        .frame(height: 148)
+                                        .aspectRatio(1.0, contentMode: .fit)
                                 }
                             }
                         }
@@ -1176,15 +1314,31 @@ struct QuranHomeView: View {
     }
 
     private func enterWidgetJiggleMode() {
-        guard !isEditingWidgets else { return }
-        QuranHaptics.soft()
-        withAnimation(QuranLiquidSpring.morph) {
-            isEditingWidgets = true
+        if !isEditingWidgets {
+            QuranHaptics.soft()
+            withAnimation(QuranLiquidSpring.morph) {
+                isEditingWidgets = true
+            }
+        }
+        scheduleJiggleAutoExit()
+    }
+
+    private func scheduleJiggleAutoExit() {
+        jiggleInactivityTask?.cancel()
+        jiggleInactivityTask = Task {
+            try? await Task.sleep(nanoseconds: 4_200_000_000)
+            guard !Task.isCancelled else { return }
+            if isEditingWidgets && !store.showStackCustomizerSheet {
+                withAnimation(QuranLiquidSpring.morph) {
+                    isEditingWidgets = false
+                }
+            }
         }
     }
 
     private func handleWidgetPrimaryTap(_ kind: HomeSmartWidgetKind) {
         if isEditingWidgets {
+            jiggleInactivityTask?.cancel()
             QuranHaptics.selection()
             withAnimation(QuranLiquidSpring.morph) {
                 isEditingWidgets = false
@@ -1816,6 +1970,7 @@ struct QuranHomeView: View {
                         surah: surah,
                         language: lang,
                         arabicFont: arabicFont,
+                        isTranslationOnly: store.isTranslationOnlyActive,
                         isPlaying: isPlaying,
                         isLastRead: isLastRead
                     )
@@ -1971,11 +2126,24 @@ private struct IOSJiggleWidgetContainer<Content: View>: View {
             let dy = isEditing ? cos(now * 18.0 + phaseSeed * 1.3) * 0.65 : 0
 
             ZStack(alignment: .topLeading) {
-                content()
-                    .padding(isSquare ? 14 : 15)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .frame(height: cardHeight)
-                    .quranEditorialSurface(cornerRadius: 22)
+                Group {
+                    if isSquare {
+                        // True 1:1 geometric square on every iPhone width!
+                        Color.clear
+                            .aspectRatio(1.0, contentMode: .fit)
+                            .overlay(alignment: .topLeading) {
+                                content()
+                                    .padding(14)
+                                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                            }
+                    } else {
+                        content()
+                            .padding(15)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .frame(height: 128)
+                    }
+                }
+                .quranEditorialSurface(cornerRadius: 22)
                     .scaleEffect(isPressing ? 0.972 : 1.0)
                     .animation(QuranLiquidSpring.cardSquish, value: isPressing)
                     .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
@@ -2120,12 +2288,20 @@ private struct SurahRowCard: View {
     let surah: Surah
     let language: AppLanguage
     let arabicFont: Font
+    var isTranslationOnly: Bool = false
     let isPlaying: Bool
     let isLastRead: Bool
 
     var body: some View {
         let t = theme.tokens
         let active = isPlaying || isLastRead
+        let primaryTitle = isTranslationOnly ? surah.meaning(for: language) : surah.name
+        let subLine: String = {
+            if isTranslationOnly {
+                return "\(surah.name) · \(surah.ayahCount) \(L.verses(language)) · \(surah.revelationLabel(for: language))"
+            }
+            return surah.shortMetaLine(for: language)
+        }()
 
         HStack(spacing: 13) {
             Text("\(surah.number)")
@@ -2139,7 +2315,7 @@ private struct SurahRowCard: View {
 
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
-                    Text(surah.name)
+                    Text(primaryTitle)
                         .font(.system(size: 15, weight: .semibold))
                         .tracking(-0.2)
                         .foregroundStyle(t.primaryInk)
@@ -2155,7 +2331,7 @@ private struct SurahRowCard: View {
                     }
                 }
 
-                Text(surah.shortMetaLine(for: language))
+                Text(subLine)
                     .font(.system(size: 11.5))
                     .foregroundStyle(t.secondaryInk)
                     .lineLimit(1)
@@ -2164,10 +2340,12 @@ private struct SurahRowCard: View {
             Spacer(minLength: 8)
 
             VStack(alignment: .trailing, spacing: 2) {
-                Text(surah.arabicName)
-                    .font(arabicFont)
-                    .foregroundStyle(active ? t.accent : t.primaryInk)
-                    .environment(\.layoutDirection, .rightToLeft)
+                if !isTranslationOnly {
+                    Text(surah.arabicName)
+                        .font(arabicFont)
+                        .foregroundStyle(active ? t.accent : t.primaryInk)
+                        .environment(\.layoutDirection, .rightToLeft)
+                }
 
                 Text("\(L.pageShort(language)) \(surah.startPage)")
                     .font(.system(size: 10.5).monospacedDigit())

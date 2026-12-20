@@ -25,13 +25,14 @@ struct QuranStartView: View {
         let t = theme.tokens
         let isDark = isDarkResolved
         let lang = store.language
+        let isRamadanMood = (store.selectedTheme == .ramadan || store.isHijriRamadan())
 
         ZStack {
-            QuranLiquidCanvas(readingFocus: true)
+            QuranLiquidCanvas(readingFocus: false)
                 .animation(.easeInOut(duration: 0.45), value: store.selectedTheme)
                 .animation(.easeInOut(duration: 0.36), value: isDark)
 
-            // Living Organic Liquid Light Field (60fps soft-focus Lissajous light pools)
+            // Living Organic Liquid Light Field (+ Festive Swaying Fanous & Crescent Starlight when in Ramadan Mood!)
             TimelineView(.animation) { timeline in
                 let time = timeline.date.timeIntervalSinceReferenceDate
                 Canvas { ctx, size in
@@ -53,7 +54,7 @@ struct QuranStartView: View {
                     ctx.fill(
                         Path(ellipseIn: CGRect(x: p1.x - r1, y: p1.y - r1, width: r1 * 2, height: r1 * 2)),
                         with: .radialGradient(
-                            Gradient(colors: [t.accent.opacity(isDark ? 0.11 : 0.085), Color.clear]),
+                            Gradient(colors: [t.accent.opacity(isDark ? 0.14 : 0.10), Color.clear]),
                             center: p1,
                             startRadius: 6,
                             endRadius: r1
@@ -63,12 +64,64 @@ struct QuranStartView: View {
                     ctx.fill(
                         Path(ellipseIn: CGRect(x: p2.x - r2, y: p2.y - r2, width: r2 * 2, height: r2 * 2)),
                         with: .radialGradient(
-                            Gradient(colors: [t.softGold.opacity(isDark ? 0.085 : 0.068), Color.clear]),
+                            Gradient(colors: [t.softGold.opacity(isDark ? 0.12 : 0.09), Color.clear]),
                             center: p2,
                             startRadius: 6,
                             endRadius: r2
                         )
                     )
+
+                    if isRamadanMood {
+                        let gold = t.softGold
+                        // Center swaying ceremonial Fanous lantern + rising golden starlight motes
+                        for i in 0..<22 {
+                            let seed = Double(i) * 1.63
+                            let speed = 8.0 + Double(i % 4) * 3.5
+                            let rawY = (h * 0.78) - ((time * speed + seed * 39.0).truncatingRemainder(dividingBy: Double(h * 0.72)))
+                            let x = w * (0.10 + 0.80 * abs(sin(seed * 2.11))) + CGFloat(sin(time * 0.85 + seed) * 8)
+                            let twinkle = (isDark ? 0.55 : 0.34) * (0.3 + 0.7 * (0.5 + 0.5 * sin(time * 2.2 + seed * 3.0)))
+                            let r: CGFloat = (i % 5 == 0) ? 2.1 : 1.3
+                            ctx.fill(
+                                Path(ellipseIn: CGRect(x: x - r, y: CGFloat(rawY) - r, width: r * 2, height: r * 2)),
+                                with: .color(gold.opacity(twinkle))
+                            )
+                        }
+
+                        // Central Top Ceremonial Hanging Fanous Lantern
+                        let ax = w * 0.50
+                        let cordLen: CGFloat = 68
+                        let sway = sin(time * 1.25 + 0.7) * 0.055
+                        let lx = ax + sin(CGFloat(sway)) * cordLen
+                        let ly = cos(CGFloat(sway)) * cordLen
+
+                        var cord = Path()
+                        cord.move(to: CGPoint(x: ax, y: 0))
+                        cord.addLine(to: CGPoint(x: lx, y: ly))
+                        ctx.stroke(cord, with: .color(gold.opacity(isDark ? 0.42 : 0.32)), lineWidth: 1.0)
+
+                        let lw: CGFloat = 22
+                        let lh: CGFloat = 34
+                        ctx.fill(
+                            Path(ellipseIn: CGRect(x: lx - lw * 1.5, y: ly - lh * 0.25, width: lw * 3.0, height: lw * 3.0)),
+                            with: .radialGradient(
+                                Gradient(colors: [gold.opacity(isDark ? 0.30 : 0.22), Color.clear]),
+                                center: CGPoint(x: lx, y: ly + lh * 0.48),
+                                startRadius: 1,
+                                endRadius: lw * 1.5
+                            )
+                        )
+
+                        var lantern = Path()
+                        lantern.move(to: CGPoint(x: lx, y: ly))
+                        lantern.addLine(to: CGPoint(x: lx + lw * 0.46, y: ly + lh * 0.25))
+                        lantern.addLine(to: CGPoint(x: lx + lw * 0.34, y: ly + lh * 0.82))
+                        lantern.addLine(to: CGPoint(x: lx, y: ly + lh))
+                        lantern.addLine(to: CGPoint(x: lx - lw * 0.34, y: ly + lh * 0.82))
+                        lantern.addLine(to: CGPoint(x: lx - lw * 0.46, y: ly + lh * 0.25))
+                        lantern.closeSubpath()
+                        ctx.fill(lantern, with: .color(gold.opacity(isDark ? 0.20 : 0.14)))
+                        ctx.stroke(lantern, with: .color(gold.opacity(isDark ? 0.78 : 0.62)), lineWidth: 1.15)
+                    }
                 }
             }
             .ignoresSafeArea()
@@ -83,23 +136,40 @@ struct QuranStartView: View {
 
                 Spacer(minLength: 40)
 
-                // Pure Animated Centerpiece Calligraphy (Zero Bismillah, Zero Dot/Rule, Zero Subtitle!)
+                // Pure Animated Centerpiece Calligraphy (+ Ramadan Kareem Seal when in Ramadan Theme/Month!)
                 TimelineView(.animation) { timeline in
                     let phase = timeline.date.timeIntervalSinceReferenceDate
                     let floatY = CGFloat(sin(phase * 1.15)) * 2.8
                     let breathScale = 1.0 + CGFloat(sin(phase * 0.95)) * 0.008
 
-                    Text("القرآن الكريم")
-                        .font(ArabicFontChoice.amiriQuran.swiftUIFont(size: 64))
-                        .foregroundStyle(t.primaryInk)
-                        .multilineTextAlignment(.center)
-                        .environment(\.layoutDirection, .rightToLeft)
-                        .offset(y: showCalligraphy ? floatY : 16)
-                        .scaleEffect(showCalligraphy ? (isLaunching ? 1.04 : breathScale) : 0.91)
-                        .blur(radius: showCalligraphy ? (isLaunching ? 4 : 0) : 14)
-                        .opacity(showCalligraphy ? (isLaunching ? 0 : 1) : 0)
+                    VStack(spacing: 10) {
+                        if isRamadanMood {
+                            HStack(spacing: 6) {
+                                Image(systemName: "moon.stars.fill")
+                                    .font(.system(size: 11.5, weight: .semibold))
+                                Text("رمضان كريم")
+                                    .font(ArabicFontChoice.amiriQuran.swiftUIFont(size: 18))
+                            }
+                            .foregroundStyle(t.softGold)
+                            .padding(.horizontal, 14)
+                            .frame(height: 30)
+                            .background(t.softGold.opacity(isDark ? 0.14 : 0.12), in: Capsule())
+                            .transition(.blurReplace)
+                        }
+
+                        Text("القرآن الكريم")
+                            .font(ArabicFontChoice.amiriQuran.swiftUIFont(size: 64))
+                            .foregroundStyle(t.primaryInk)
+                            .multilineTextAlignment(.center)
+                            .environment(\.layoutDirection, .rightToLeft)
+                    }
+                    .offset(y: showCalligraphy ? floatY : 16)
+                    .scaleEffect(showCalligraphy ? (isLaunching ? 1.04 : breathScale) : 0.91)
+                    .blur(radius: showCalligraphy ? (isLaunching ? 4 : 0) : 14)
+                    .opacity(showCalligraphy ? (isLaunching ? 0 : 1) : 0)
                 }
                 .frame(maxWidth: .infinity)
+                .animation(QuranLiquidSpring.morph, value: isRamadanMood)
 
                 Spacer(minLength: 44)
 
@@ -198,9 +268,15 @@ struct QuranStartView: View {
                                     .fill(preview.canvas)
                                     .frame(width: 24, height: 24)
                                     .overlay {
-                                        Circle()
-                                            .fill(preview.accent)
-                                            .frame(width: 7.5, height: 7.5)
+                                        if option == .ramadan {
+                                            Image(systemName: "moon.stars.fill")
+                                                .font(.system(size: 10.5, weight: .semibold))
+                                                .foregroundStyle(preview.softGold)
+                                        } else {
+                                            Circle()
+                                                .fill(preview.accent)
+                                                .frame(width: 7.5, height: 7.5)
+                                        }
                                     }
                                     .overlay {
                                         Circle()

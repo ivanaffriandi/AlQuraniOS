@@ -290,6 +290,8 @@ struct ThemeAtelierSheet: View {
                     }
                 }
 
+                ramadanThemeShowcaseCard(isDark: isDark)
+
                 themeSection(L.secEssential(lang), themes: QuranAppTheme.essentialThemes, isDark: isDark)
                 themeSection(L.secAtmospheric(lang), themes: QuranAppTheme.atmosphericThemes, isDark: isDark)
             }
@@ -297,6 +299,79 @@ struct ThemeAtelierSheet: View {
             .padding(.top, 6)
             .padding(.bottom, 16)
         }
+    }
+
+    private func ramadanThemeShowcaseCard(isDark: Bool) -> some View {
+        let lang = store.language
+        let isEN = (lang == .english)
+        let rt = QuranAppTheme.ramadan.previewTokens(isDark: isDark)
+        let at = theme.tokens
+        let selected = (store.selectedTheme == .ramadan)
+
+        return Button {
+            QuranHaptics.selection()
+            withAnimation(QuranLiquidSpring.viscous) {
+                store.selectedTheme = .ramadan
+            }
+        } label: {
+            HStack(spacing: 14) {
+                ZStack {
+                    rt.canvas
+                    RadialGradient(
+                        colors: [rt.ambientGlow, Color.clear],
+                        center: .topLeading,
+                        startRadius: 1,
+                        endRadius: 56
+                    )
+                    VStack(spacing: 2) {
+                        Image(systemName: "moon.stars.fill")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(rt.softGold)
+                        Text("رمضان")
+                            .font(.custom("AmiriQuran-Regular", size: 18))
+                            .foregroundStyle(rt.primaryInk)
+                    }
+                }
+                .frame(width: 78, height: 58)
+                .clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 13, style: .continuous)
+                        .strokeBorder(rt.strongHairline, lineWidth: 0.75)
+                )
+
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(spacing: 6) {
+                        Text(QuranAppTheme.ramadan.title(for: lang))
+                            .font(.system(size: 15, weight: .bold))
+                            .foregroundStyle(at.primaryInk)
+                        Text(isEN ? "Special" : "Khusus")
+                            .font(.system(size: 10, weight: .bold))
+                            .foregroundStyle(at.softGold)
+                            .padding(.horizontal, 7)
+                            .frame(height: 18)
+                            .background(at.softGold.opacity(0.14), in: Capsule())
+                    }
+                    Text(QuranAppTheme.ramadan.subtitle(for: lang, isDark: isDark))
+                        .font(.system(size: 12))
+                        .foregroundStyle(at.secondaryInk)
+                        .lineLimit(1)
+                }
+
+                Spacer()
+
+                if selected {
+                    QuranRoundedIcon(glyph: .checkMark, size: 13.5, weight: .bold)
+                        .foregroundStyle(at.accent)
+                }
+            }
+            .padding(11)
+            .background(at.elevatedSurface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .strokeBorder(selected ? at.softGold : at.hairline, lineWidth: selected ? 1.65 : 0.8)
+            )
+        }
+        .quranElasticCardPress()
     }
 
     private var liveArabicPreviewCard: some View {
@@ -362,6 +437,18 @@ private struct ThemeSwatchCard: View {
             VStack(alignment: .leading, spacing: 8) {
                 ZStack {
                     et.canvas
+                    RadialGradient(
+                        colors: [et.ambientGlow, Color.clear],
+                        center: .topLeading,
+                        startRadius: 1,
+                        endRadius: 90
+                    )
+                    RadialGradient(
+                        colors: [et.secondaryGlow, Color.clear],
+                        center: .bottomTrailing,
+                        startRadius: 1,
+                        endRadius: 80
+                    )
 
                     // Mini paper card preview inside swatch
                     HStack(spacing: 8) {
@@ -553,6 +640,14 @@ struct ReadingSettingsSheet: View {
                         subtitle: L.showTajwidSub(lang),
                         isOn: $store.showTajwid
                     )
+                    Divider().overlay(t.hairline)
+                    QuranToggleRow(
+                        title: L.showWordByWord(lang),
+                        subtitle: L.showWordByWordSub(lang),
+                        isOn: $store.showWordByWord
+                    )
+                    .disabled(store.isTranslationOnlyActive)
+                    .opacity(store.isTranslationOnlyActive ? 0.45 : 1.0)
                     Divider().overlay(t.hairline)
                     QuranToggleRow(
                         title: L.showTranslation(lang),
@@ -1391,14 +1486,6 @@ struct QuickJumpSheet: View {
         }
     }
 
-    private var ayahPresetOptions: [Int] {
-        let maxA = max(1, currentSurahObj?.ayahCount ?? 1)
-        if maxA <= 1 { return [1] }
-        let raw = [1, max(1, maxA / 4), max(1, maxA / 2), max(1, (maxA * 3) / 4), maxA]
-        var seen = Set<Int>()
-        return raw.filter { seen.insert($0).inserted }.sorted()
-    }
-
     var body: some View {
         let t = theme.tokens
         let lang = store.language
@@ -1560,26 +1647,25 @@ struct QuickJumpSheet: View {
             .frame(height: 274)
             .quranEditorialSurface(cornerRadius: 18)
 
-            // Selected Surah Verse Picker Bar + Open CTA
+            // Selected Surah Verse Picker Bar + Open CTA (Clean Slider + Native Stepper, Zero Cluttered Chips!)
             VStack(spacing: 10) {
-                HStack(spacing: 8) {
+                HStack(spacing: 10) {
                     VStack(alignment: .leading, spacing: 1.5) {
-                        Text(sObj?.name ?? "Al-Fatihah")
-                            .font(.system(size: 14, weight: .semibold))
+                        Text(store.isTranslationOnlyActive ? (sObj?.meaning(for: lang) ?? "The Opening") : (sObj?.name ?? "Al-Fatihah"))
+                            .font(.system(size: 14.5, weight: .semibold))
                             .foregroundStyle(t.primaryInk)
+                            .lineLimit(1)
                         Text("\(L.verse(lang)) \(selectedAyah) / \(maxAyah)")
                             .font(.system(size: 11.5, weight: .medium).monospacedDigit())
                             .foregroundStyle(t.accent)
                     }
+
                     Spacer()
 
-                    HStack(spacing: 6) {
-                        nudgeButton("−", enabled: selectedAyah > 1, tokens: t) {
-                            selectedAyah = max(1, selectedAyah - 1)
-                        }
-                        nudgeButton("+", enabled: selectedAyah < maxAyah, tokens: t) {
-                            selectedAyah = min(maxAyah, selectedAyah + 1)
-                        }
+                    if maxAyah > 1 {
+                        Stepper("", value: $selectedAyah, in: 1...maxAyah)
+                            .labelsHidden()
+                            .fixedSize()
                     }
 
                     QuranPrimaryPill(title: L.openSurahLabel(lang), glyph: .chevronRight) {
@@ -1598,27 +1684,9 @@ struct QuickJumpSheet: View {
                         step: 1
                     )
                     .tint(t.accent)
-
-                    HStack(spacing: 6) {
-                        ForEach(ayahPresetOptions, id: \.self) { v in
-                            let active = (selectedAyah == v)
-                            Button {
-                                QuranHaptics.light()
-                                selectedAyah = v
-                            } label: {
-                                Text("\(v)")
-                                    .font(.system(size: 11, weight: .semibold).monospacedDigit())
-                                    .foregroundStyle(active ? t.primaryButtonLabel : t.secondaryInk)
-                                    .frame(maxWidth: .infinity)
-                                    .frame(height: 26)
-                                    .background(active ? t.accent : t.insetSurface, in: Capsule())
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
                 }
             }
-            .padding(13)
+            .padding(14)
             .quranEditorialSurface(cornerRadius: 18)
         }
     }
@@ -1706,20 +1774,18 @@ struct QuickJumpSheet: View {
                 )
                 .tint(t.accent)
 
-                HStack(spacing: 8) {
-                    nudgeButton("−10", enabled: selectedPage > 10, tokens: t) {
-                        selectedPage = max(1, selectedPage - 10)
-                    }
-                    nudgeButton("−1", enabled: selectedPage > 1, tokens: t) {
-                        selectedPage = max(1, selectedPage - 1)
-                    }
+                HStack {
+                    Text("\(L.page(lang)) 1")
+                        .font(.system(size: 11.5, weight: .medium).monospacedDigit())
+                        .foregroundStyle(t.secondaryInk)
                     Spacer()
-                    nudgeButton("+1", enabled: selectedPage < 604, tokens: t) {
-                        selectedPage = min(604, selectedPage + 1)
-                    }
-                    nudgeButton("+10", enabled: selectedPage <= 594, tokens: t) {
-                        selectedPage = min(604, selectedPage + 10)
-                    }
+                    Stepper("", value: $selectedPage, in: 1...604)
+                        .labelsHidden()
+                        .fixedSize()
+                    Spacer()
+                    Text("604")
+                        .font(.system(size: 11.5, weight: .medium).monospacedDigit())
+                        .foregroundStyle(t.secondaryInk)
                 }
             }
             .padding(18)
@@ -1731,23 +1797,6 @@ struct QuickJumpSheet: View {
             }
             .frame(maxWidth: .infinity)
         }
-    }
-
-    private func nudgeButton(_ label: String, enabled: Bool, tokens t: QuranThemeTokens, action: @escaping () -> Void) -> some View {
-        Button {
-            QuranHaptics.light()
-            action()
-        } label: {
-            Text(label)
-                .font(.system(size: 12.5, weight: .semibold).monospacedDigit())
-                .foregroundStyle(enabled ? t.primaryInk : t.secondaryInk.opacity(0.4))
-                .padding(.horizontal, 11)
-                .frame(minWidth: 34)
-                .frame(height: 32)
-                .background(t.insetSurface, in: Capsule())
-        }
-        .buttonStyle(.plain)
-        .disabled(!enabled)
     }
 
     private func jumpTo(surah: Int, ayah: Int) {

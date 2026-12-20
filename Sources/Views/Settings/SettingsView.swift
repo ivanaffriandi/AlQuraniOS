@@ -41,7 +41,7 @@ struct SettingsView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .containerRelativeFrame(.horizontal)
             }
-            .quranStatusBarScrollBlur()
+            .quranStatusBarScrollBlur(extraHeight: 36)
         }
         .confirmationDialog(
             L.resetConfirmTitle(lang),
@@ -373,6 +373,16 @@ struct SettingsView: View {
 
                 Divider().overlay(t.hairline)
 
+                QuranToggleRow(
+                    title: L.showWordByWord(lang),
+                    subtitle: L.showWordByWordSub(lang),
+                    isOn: $store.showWordByWord
+                )
+                .disabled(store.isTranslationOnlyActive)
+                .opacity(store.isTranslationOnlyActive ? 0.45 : 1.0)
+
+                Divider().overlay(t.hairline)
+
                 QuranSettingsMenuRow(
                     title: L.defaultTafsirLabel(lang),
                     valueText: store.selectedTafsirEdition.shortTitle(for: lang)
@@ -666,7 +676,7 @@ struct SettingsView: View {
                 .buttonStyle(.plain)
 
                 Divider().overlay(t.hairline)
-                infoRow(label: L.versionLabel(lang), value: "2.7.0")
+                infoRow(label: L.versionLabel(lang), value: "2.8.0")
                 Divider().overlay(t.hairline)
                 infoRow(label: L.createdByLabel(lang), value: L.authorName)
                 Divider().overlay(t.hairline)

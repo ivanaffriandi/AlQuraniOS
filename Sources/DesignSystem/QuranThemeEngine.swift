@@ -115,6 +115,7 @@ enum QuranDeviceMetrics {
 struct QuranThemeTokens: Sendable {
     let canvas: Color
     let ambientGlow: Color
+    let secondaryGlow: Color
     let elevatedSurface: Color
     let insetSurface: Color
     let subtleFill: Color
@@ -129,9 +130,7 @@ struct QuranThemeTokens: Sendable {
     let softGold: Color
 }
 
-// MARK: - 8 Curated Editorial Reading & Journaling Themes (Clean Minimalism × Light & Dark!)
-// Designed specifically for effortless long-form Qur'an reading & reflective journaling:
-// zero noisy photo wallpapers behind text, gentle low-glare paper surfaces, museum-grade ink contrast.
+// MARK: - 9 Handcrafted Editorial & Atmospheric Themes (Including Special Total Ramadan Edition!)
 
 enum QuranAppTheme: String, CaseIterable, Identifiable, Codable, Sendable {
     case ivory
@@ -142,6 +141,7 @@ enum QuranAppTheme: String, CaseIterable, Identifiable, Codable, Sendable {
     case mist
     case dusk
     case dune
+    case ramadan
 
     static let storageKey = "alquran.selectedTheme.v4"
     private static let legacyStorageKey = "alquran.selectedTheme.v3"
@@ -185,56 +185,63 @@ enum QuranAppTheme: String, CaseIterable, Identifiable, Codable, Sendable {
         case (.dusk, .indonesian): return "Senja"
         case (.dune, .english): return "Dune"
         case (.dune, .indonesian): return "Pasir"
+        case (.ramadan, .english): return "Ramadan"
+        case (.ramadan, .indonesian): return "Ramadhan"
         }
     }
 
     func subtitle(for language: AppLanguage, isDark: Bool) -> String {
         switch (self, isDark, language) {
-        case (.ivory, false, .english): return "Warm porcelain paper & slate"
-        case (.ivory, false, .indonesian): return "Kertas porselen hangat & slate"
-        case (.ivory, true, .english): return "Warm obsidian & soft chalk"
-        case (.ivory, true, .indonesian): return "Obsidian hangat & kapur lembut"
+        case (.ivory, false, .english): return "Porcelain silk & royal sapphire"
+        case (.ivory, false, .indonesian): return "Sutra porselen & safir klasik"
+        case (.ivory, true, .english): return "Midnight obsidian & moonlit blue"
+        case (.ivory, true, .indonesian): return "Obsidian malam & biru rembulan"
 
-        case (.madinah, false, .english): return "Mushaf chamois cream & emerald"
-        case (.madinah, false, .indonesian): return "Krem Mushaf klasik & zamrud"
-        case (.madinah, true, .english): return "Deep olive night & jade"
-        case (.madinah, true, .indonesian): return "Zaitun malam & hijau giok"
+        case (.madinah, false, .english): return "Rawdah parchment & Nabawi emerald"
+        case (.madinah, false, .indonesian): return "Krem Mushaf & zamrud Nabawi"
+        case (.madinah, true, .english): return "Sanctuary night & luminous jade"
+        case (.madinah, true, .indonesian): return "Malam teduh & hijau giok"
 
-        case (.linen, false, .english): return "Oatmeal journal paper & sienna"
-        case (.linen, false, .indonesian): return "Kertas jurnal linen & terakota"
-        case (.linen, true, .english): return "Roasted espresso & warm sand"
-        case (.linen, true, .indonesian): return "Espresso hangat & pasir"
+        case (.linen, false, .english): return "Artisanal cotton & warm terracotta"
+        case (.linen, false, .indonesian): return "Kertas katun hangat & terakota"
+        case (.linen, true, .english): return "Velvet espresso & amber clay"
+        case (.linen, true, .indonesian): return "Espresso hangat & terakota lembut"
 
-        case (.ink, false, .english): return "Pure monochrome paper & ink"
-        case (.ink, false, .indonesian): return "Kertas monokrom murni & tinta"
-        case (.ink, true, .english): return "Matte carbon & crisp chalk"
+        case (.ink, false, .english): return "Gallery monochrome & brass leaf"
+        case (.ink, false, .indonesian): return "Monokrom bersih & aksen emas"
+        case (.ink, true, .english): return "Pure matte carbon & crisp chalk"
         case (.ink, true, .indonesian): return "Karbon matte & putih bersih"
 
-        case (.sage, false, .english): return "Botanical celadon mist & pine"
-        case (.sage, false, .indonesian): return "Hijau sage sejuk & pinus"
+        case (.sage, false, .english): return "Eucalyptus mist & botanical jade"
+        case (.sage, false, .indonesian): return "Embun eukaliptus & hijau teduh"
         case (.sage, true, .english): return "Deep cypress & soft celadon"
-        case (.sage, true, .indonesian): return "Hijau cemara malam & celadon"
+        case (.sage, true, .indonesian): return "Cemara malam & hijau lembut"
 
-        case (.mist, false, .english): return "Nordic alabaster & fjord blue"
-        case (.mist, false, .indonesian): return "Putih sejuk & biru fjord"
-        case (.mist, true, .english): return "Midnight slate & glacier blue"
-        case (.mist, true, .indonesian): return "Slate malam & biru glasier"
+        case (.mist, false, .english): return "Morning sky & luminous cerulean"
+        case (.mist, false, .indonesian): return "Langit pagi & biru cerah"
+        case (.mist, true, .english): return "Astral slate & glacier sky"
+        case (.mist, true, .indonesian): return "Langit malam & biru glasier"
 
-        case (.dusk, false, .english): return "Mineral stone & quiet iris"
-        case (.dusk, false, .indonesian): return "Batu mineral & ungu iris"
-        case (.dusk, true, .english): return "Twilight plum & soft lilac"
-        case (.dusk, true, .indonesian): return "Senja plum & ungu lembut"
+        case (.dusk, false, .english): return "Lavender horizon & velvet iris"
+        case (.dusk, false, .indonesian): return "Ufuk lavender & ungu iris"
+        case (.dusk, true, .english): return "Twilight cosmos & soft amethyst"
+        case (.dusk, true, .indonesian): return "Kosmos senja & ametis lembut"
 
-        case (.dune, false, .english): return "Limestone sand & warm ochre"
-        case (.dune, false, .indonesian): return "Pasir kapur hangat & oker"
-        case (.dune, true, .english): return "Desert night & soft amber"
-        case (.dune, true, .indonesian): return "Malam gurun & amber lembut"
+        case (.dune, false, .english): return "Golden Sahara & desert apricot"
+        case (.dune, false, .indonesian): return "Pasir keemasan & aprikot senja"
+        case (.dune, true, .english): return "Starlit desert & honey amber"
+        case (.dune, true, .indonesian): return "Gurun berbintang & madu amber"
+
+        case (.ramadan, false, .english): return "Illuminated silk & fanous lantern gold"
+        case (.ramadan, false, .indonesian): return "Cahaya lentera emas & sutra Ramadhan"
+        case (.ramadan, true, .english): return "Laylatul Qadr night & glowing fanous"
+        case (.ramadan, true, .indonesian): return "Malam Lailatul Qadr & lentera emas"
         }
     }
 
     static let essentialThemes: [QuranAppTheme] = [.ivory, .madinah, .linen, .ink]
-    static let atmosphericThemes: [QuranAppTheme] = [.sage, .mist, .dusk, .dune]
-    static let startPageQuickThemes: [QuranAppTheme] = [.ivory, .madinah, .linen, .sage, .mist]
+    static let atmosphericThemes: [QuranAppTheme] = [.mist, .sage, .dusk, .dune]
+    static let startPageQuickThemes: [QuranAppTheme] = [.ivory, .madinah, .mist, .sage, .dusk, .ramadan]
 
     static var persisted: QuranAppTheme {
         if let raw = UserDefaults.standard.string(forKey: storageKey),
@@ -265,122 +272,155 @@ enum QuranAppTheme: String, CaseIterable, Identifiable, Codable, Sendable {
         switch self {
         case .ivory:
             return Self.adaptive(
-                lightCanvas: 0xF8F6F1, darkCanvas: 0x131417,
-                lightGlow: Color(red: 0.78, green: 0.70, blue: 0.54).opacity(0.11),
-                darkGlow: Color(red: 0.45, green: 0.58, blue: 0.82).opacity(0.10),
-                lightCard: 0xFFFFFF, darkCard: 0x1B1D22,
-                lightInset: 0xECE9E1, darkInset: 0x25282F,
-                lightInk: 0x17181C, darkInk: 0xECEAE4,
-                lightSec: 0x66645E, darkSec: 0x9B9992,
-                lightBtn: 0x1D2D44, darkBtn: 0xDCE6F5,
-                lightBtnText: .white, darkBtnText: Self.hexColor(0x111824),
-                lightAccent: 0x264B7D, darkAccent: 0x88B2F0,
-                lightGold: 0xAE863B, darkGold: 0xDEC07C
+                lightCanvas: 0xFAF8F3, darkCanvas: 0x101319,
+                lightGlow: Color(red: 0.22, green: 0.44, blue: 0.78).opacity(0.10),
+                darkGlow: Color(red: 0.36, green: 0.56, blue: 0.94).opacity(0.15),
+                lightGlow2: Color(red: 0.85, green: 0.72, blue: 0.46).opacity(0.11),
+                darkGlow2: Color(red: 0.78, green: 0.62, blue: 0.32).opacity(0.08),
+                lightCard: 0xFFFFFF, darkCard: 0x181C24,
+                lightInset: 0xEFECE4, darkInset: 0x222733,
+                lightInk: 0x14171F, darkInk: 0xF1EFE9,
+                lightSec: 0x62615B, darkSec: 0x9C9E9A,
+                lightBtn: 0x1B365D, darkBtn: 0x8AB7F9,
+                lightBtnText: .white, darkBtnText: Self.hexColor(0x0D1624),
+                lightAccent: 0x21508E, darkAccent: 0x84B4FA,
+                lightGold: 0xB88730, darkGold: 0xE5C375
             )
 
         case .madinah:
             return Self.adaptive(
-                lightCanvas: 0xF4EDE0, darkCanvas: 0x131714,
-                lightGlow: Color(red: 0.14, green: 0.48, blue: 0.36).opacity(0.09),
-                darkGlow: Color(red: 0.30, green: 0.68, blue: 0.52).opacity(0.11),
-                lightCard: 0xFBF7EE, darkCard: 0x1B211D,
-                lightInset: 0xE7DEC9, darkInset: 0x252D27,
-                lightInk: 0x211C14, darkInk: 0xEFEAD9,
-                lightSec: 0x6B604E, darkSec: 0x9FA69B,
-                lightBtn: 0x1A5943, darkBtn: 0x6AC5A1,
-                lightBtnText: .white, darkBtnText: Self.hexColor(0x0D1B14),
-                lightAccent: 0x1B684E, darkAccent: 0x68C7A3,
-                lightGold: 0xB58429, darkGold: 0xE3BD72
+                lightCanvas: 0xF6F0E2, darkCanvas: 0x0E1612,
+                lightGlow: Color(red: 0.08, green: 0.54, blue: 0.39).opacity(0.13),
+                darkGlow: Color(red: 0.22, green: 0.76, blue: 0.56).opacity(0.16),
+                lightGlow2: Color(red: 0.84, green: 0.65, blue: 0.26).opacity(0.11),
+                darkGlow2: Color(red: 0.84, green: 0.66, blue: 0.28).opacity(0.09),
+                lightCard: 0xFDF9F0, darkCard: 0x16211B,
+                lightInset: 0xEAE0CA, darkInset: 0x202F27,
+                lightInk: 0x1E1A13, darkInk: 0xF3EEE0,
+                lightSec: 0x685D4B, darkSec: 0x9CA9A0,
+                lightBtn: 0x136348, darkBtn: 0x62D1A5,
+                lightBtnText: .white, darkBtnText: Self.hexColor(0x091912),
+                lightAccent: 0x127051, darkAccent: 0x5FD3A6,
+                lightGold: 0xBF8924, darkGold: 0xE8C270
             )
 
         case .linen:
             return Self.adaptive(
-                lightCanvas: 0xEFE9DF, darkCanvas: 0x171311,
-                lightGlow: Color(red: 0.72, green: 0.44, blue: 0.26).opacity(0.10),
-                darkGlow: Color(red: 0.84, green: 0.54, blue: 0.34).opacity(0.11),
-                lightCard: 0xF9F5EE, darkCard: 0x211B18,
-                lightInset: 0xE2D9CB, darkInset: 0x2E2621,
-                lightInk: 0x281F19, darkInk: 0xF2EAE1,
-                lightSec: 0x6E5D50, darkSec: 0xB09E90,
-                lightBtn: 0x7A4123, darkBtn: 0xE2A278,
-                lightBtnText: .white, darkBtnText: Self.hexColor(0x1F140E),
-                lightAccent: 0x8C4A27, darkAccent: 0xE29E72,
-                lightGold: 0xA87A31, darkGold: 0xDFB773
+                lightCanvas: 0xF4EDE3, darkCanvas: 0x16110E,
+                lightGlow: Color(red: 0.78, green: 0.42, blue: 0.22).opacity(0.12),
+                darkGlow: Color(red: 0.90, green: 0.52, blue: 0.30).opacity(0.15),
+                lightGlow2: Color(red: 0.82, green: 0.64, blue: 0.38).opacity(0.10),
+                darkGlow2: Color(red: 0.68, green: 0.46, blue: 0.28).opacity(0.09),
+                lightCard: 0xFCF8F2, darkCard: 0x211A16,
+                lightInset: 0xE6DDD0, darkInset: 0x2E241E,
+                lightInk: 0x261D17, darkInk: 0xF4ECE3,
+                lightSec: 0x6D5B4E, darkSec: 0xB39F90,
+                lightBtn: 0x8A4320, darkBtn: 0xEAA071,
+                lightBtnText: .white, darkBtnText: Self.hexColor(0x1E120B),
+                lightAccent: 0x9C4A22, darkAccent: 0xEC9F6E,
+                lightGold: 0xB27E2A, darkGold: 0xE4BC72
             )
 
         case .ink:
             return Self.adaptive(
-                lightCanvas: 0xF4F4F3, darkCanvas: 0x121212,
-                lightGlow: Color.black.opacity(0.03),
-                darkGlow: Color.white.opacity(0.04),
-                lightCard: 0xFFFFFF, darkCard: 0x1C1C1C,
-                lightInset: 0xE6E6E4, darkInset: 0x282828,
-                lightInk: 0x141414, darkInk: 0xEDEDEB,
-                lightSec: 0x666663, darkSec: 0x999995,
-                lightBtn: 0x181818, darkBtn: 0xEAEAE7,
-                lightBtnText: .white, darkBtnText: Self.hexColor(0x121212),
-                lightAccent: 0x242424, darkAccent: 0xE2E2DF,
-                lightGold: 0xA6833A, darkGold: 0xD8B66E
+                lightCanvas: 0xF6F6F4, darkCanvas: 0x0E0E10,
+                lightGlow: Color.black.opacity(0.035),
+                darkGlow: Color.white.opacity(0.055),
+                lightGlow2: Color(red: 0.72, green: 0.58, blue: 0.28).opacity(0.05),
+                darkGlow2: Color(red: 0.76, green: 0.62, blue: 0.32).opacity(0.05),
+                lightCard: 0xFFFFFF, darkCard: 0x18181B,
+                lightInset: 0xE9E9E6, darkInset: 0x242429,
+                lightInk: 0x121214, darkInk: 0xF2F2EF,
+                lightSec: 0x636360, darkSec: 0x9A9A96,
+                lightBtn: 0x151517, darkBtn: 0xEFEFEC,
+                lightBtnText: .white, darkBtnText: Self.hexColor(0x101012),
+                lightAccent: 0x1E1E22, darkAccent: 0xEAEAE6,
+                lightGold: 0xB08834, darkGold: 0xDFBD70
             )
 
         case .sage:
             return Self.adaptive(
-                lightCanvas: 0xEDF2EE, darkCanvas: 0x101714,
-                lightGlow: Color(red: 0.24, green: 0.52, blue: 0.36).opacity(0.10),
-                darkGlow: Color(red: 0.38, green: 0.72, blue: 0.54).opacity(0.11),
-                lightCard: 0xF8FBF9, darkCard: 0x17211D,
-                lightInset: 0xDFE8E1, darkInset: 0x223029,
-                lightInk: 0x15231B, darkInk: 0xE8F1EC,
-                lightSec: 0x52695B, darkSec: 0x93AC9D,
-                lightBtn: 0x23563C, darkBtn: 0x82C9A0,
-                lightBtnText: .white, darkBtnText: Self.hexColor(0x0C1A12),
-                lightAccent: 0x276244, darkAccent: 0x7EC79D,
-                lightGold: 0x9D8039, darkGold: 0xDCBE7A
+                lightCanvas: 0xECF4EE, darkCanvas: 0x0D1511,
+                lightGlow: Color(red: 0.16, green: 0.58, blue: 0.38).opacity(0.14),
+                darkGlow: Color(red: 0.32, green: 0.78, blue: 0.54).opacity(0.16),
+                lightGlow2: Color(red: 0.58, green: 0.76, blue: 0.44).opacity(0.10),
+                darkGlow2: Color(red: 0.22, green: 0.52, blue: 0.44).opacity(0.10),
+                lightCard: 0xF9FCFA, darkCard: 0x15211B,
+                lightInset: 0xDCE8DF, darkInset: 0x203128,
+                lightInk: 0x122219, darkInk: 0xEAF4EE,
+                lightSec: 0x4E6858, darkSec: 0x94B09F,
+                lightBtn: 0x1E5E3E, darkBtn: 0x7AD1A2,
+                lightBtnText: .white, darkBtnText: Self.hexColor(0x091810),
+                lightAccent: 0x216A46, darkAccent: 0x76D1A0,
+                lightGold: 0xA88432, darkGold: 0xE2C378
             )
 
         case .mist:
             return Self.adaptive(
-                lightCanvas: 0xF1F5F9, darkCanvas: 0x101622,
-                lightGlow: Color(red: 0.22, green: 0.46, blue: 0.86).opacity(0.10),
-                darkGlow: Color(red: 0.34, green: 0.58, blue: 0.96).opacity(0.12),
-                lightCard: 0xFFFFFF, darkCard: 0x182131,
-                lightInset: 0xE2E9F2, darkInset: 0x232F44,
-                lightInk: 0x121C2D, darkInk: 0xEAF0F8,
-                lightSec: 0x57687F, darkSec: 0x94A6BF,
-                lightBtn: 0x1E4E96, darkBtn: 0x7AB0FA,
-                lightBtnText: .white, darkBtnText: Self.hexColor(0x0C1729),
-                lightAccent: 0x2359A8, darkAccent: 0x74AAFA,
-                lightGold: 0xA88744, darkGold: 0xDFC17E
+                lightCanvas: 0xEDF4FC, darkCanvas: 0x0B1320,
+                lightGlow: Color(red: 0.14, green: 0.52, blue: 0.94).opacity(0.15),
+                darkGlow: Color(red: 0.28, green: 0.62, blue: 1.00).opacity(0.18),
+                lightGlow2: Color(red: 0.38, green: 0.76, blue: 0.96).opacity(0.12),
+                darkGlow2: Color(red: 0.18, green: 0.42, blue: 0.82).opacity(0.12),
+                lightCard: 0xFFFFFF, darkCard: 0x141F31,
+                lightInset: 0xDDE8F5, darkInset: 0x1F2E46,
+                lightInk: 0x0F1B2E, darkInk: 0xECF2FA,
+                lightSec: 0x52657E, darkSec: 0x94A8C4,
+                lightBtn: 0x1557B0, darkBtn: 0x72B2FF,
+                lightBtnText: .white, darkBtnText: Self.hexColor(0x081426),
+                lightAccent: 0x1762C4, darkAccent: 0x6EB0FF,
+                lightGold: 0xB28B3C, darkGold: 0xE4C47C
             )
 
         case .dusk:
             return Self.adaptive(
-                lightCanvas: 0xF3F1F7, darkCanvas: 0x14121D,
-                lightGlow: Color(red: 0.44, green: 0.34, blue: 0.78).opacity(0.09),
-                darkGlow: Color(red: 0.58, green: 0.46, blue: 0.94).opacity(0.12),
-                lightCard: 0xFCFBFE, darkCard: 0x1D1A29,
-                lightInset: 0xE5E1EE, darkInset: 0x292439,
-                lightInk: 0x1D182B, darkInk: 0xEFEBF7,
-                lightSec: 0x625B76, darkSec: 0xA39BB8,
-                lightBtn: 0x4C3D87, darkBtn: 0xB3A3F7,
-                lightBtnText: .white, darkBtnText: Self.hexColor(0x161124),
-                lightAccent: 0x59479C, darkAccent: 0xAC9AF5,
-                lightGold: 0xAA8047, darkGold: 0xE0BE82
+                lightCanvas: 0xF2EFFA, darkCanvas: 0x110E1C,
+                lightGlow: Color(red: 0.46, green: 0.32, blue: 0.88).opacity(0.14),
+                darkGlow: Color(red: 0.60, green: 0.44, blue: 0.98).opacity(0.18),
+                lightGlow2: Color(red: 0.88, green: 0.48, blue: 0.66).opacity(0.10),
+                darkGlow2: Color(red: 0.78, green: 0.36, blue: 0.60).opacity(0.10),
+                lightCard: 0xFCFBFF, darkCard: 0x1A162A,
+                lightInset: 0xE4DFF2, darkInset: 0x27213D,
+                lightInk: 0x1B152B, darkInk: 0xF1EDFA,
+                lightSec: 0x5F5777, darkSec: 0xA49BC0,
+                lightBtn: 0x523CA1, darkBtn: 0xB49EFF,
+                lightBtnText: .white, darkBtnText: Self.hexColor(0x130E24),
+                lightAccent: 0x5E45B2, darkAccent: 0xB09AFF,
+                lightGold: 0xB68440, darkGold: 0xE6C27E
             )
 
         case .dune:
             return Self.adaptive(
-                lightCanvas: 0xF4EFE7, darkCanvas: 0x171410,
-                lightGlow: Color(red: 0.80, green: 0.56, blue: 0.24).opacity(0.10),
-                darkGlow: Color(red: 0.88, green: 0.62, blue: 0.30).opacity(0.11),
-                lightCard: 0xFCF9F4, darkCard: 0x221D17,
-                lightInset: 0xE6DDD0, darkInset: 0x302820,
-                lightInk: 0x251E16, darkInk: 0xF3EBE0,
-                lightSec: 0x6D5F4E, darkSec: 0xB0A08D,
-                lightBtn: 0x874F1C, darkBtn: 0xE6AB68,
-                lightBtnText: .white, darkBtnText: Self.hexColor(0x1E150B),
-                lightAccent: 0x9B5A20, darkAccent: 0xE6A762,
-                lightGold: 0xB38126, darkGold: 0xE5BF73
+                lightCanvas: 0xF7F0E4, darkCanvas: 0x16120C,
+                lightGlow: Color(red: 0.88, green: 0.56, blue: 0.18).opacity(0.14),
+                darkGlow: Color(red: 0.94, green: 0.64, blue: 0.24).opacity(0.16),
+                lightGlow2: Color(red: 0.92, green: 0.74, blue: 0.38).opacity(0.11),
+                darkGlow2: Color(red: 0.74, green: 0.44, blue: 0.16).opacity(0.10),
+                lightCard: 0xFFFDF8, darkCard: 0x221C14,
+                lightInset: 0xEAE0CE, darkInset: 0x30271C,
+                lightInk: 0x241C13, darkInk: 0xF5EDE0,
+                lightSec: 0x6B5C4A, darkSec: 0xB5A38D,
+                lightBtn: 0x995518, darkBtn: 0xF0AD5E,
+                lightBtnText: .white, darkBtnText: Self.hexColor(0x1D1308),
+                lightAccent: 0xAA5F1B, darkAccent: 0xF0AC5C,
+                lightGold: 0xBD8520, darkGold: 0xEAC46E
+            )
+
+        case .ramadan:
+            return Self.adaptive(
+                lightCanvas: 0xF8F1E1, darkCanvas: 0x090F1D,
+                lightGlow: Color(red: 0.88, green: 0.64, blue: 0.16).opacity(0.20),
+                darkGlow: Color(red: 0.95, green: 0.74, blue: 0.28).opacity(0.22),
+                lightGlow2: Color(red: 0.14, green: 0.34, blue: 0.68).opacity(0.11),
+                darkGlow2: Color(red: 0.18, green: 0.38, blue: 0.82).opacity(0.20),
+                lightCard: 0xFFFDF7, darkCard: 0x121B2E,
+                lightInset: 0xECE1C9, darkInset: 0x1C2842,
+                lightInk: 0x1A1E2B, darkInk: 0xF7F1E3,
+                lightSec: 0x675D4B, darkSec: 0xA3AEC4,
+                lightBtn: 0x182A4A, darkBtn: 0xF0C264,
+                lightBtnText: Self.hexColor(0xFDF6E4), darkBtnText: Self.hexColor(0x0B1221),
+                lightAccent: 0xA36D12, darkAccent: 0xF2C363,
+                lightGold: 0xC88F1E, darkGold: 0xF5CC73
             )
         }
     }
@@ -388,6 +428,7 @@ enum QuranAppTheme: String, CaseIterable, Identifiable, Codable, Sendable {
     private static func adaptive(
         lightCanvas: UInt32, darkCanvas: UInt32,
         lightGlow: Color, darkGlow: Color,
+        lightGlow2: Color, darkGlow2: Color,
         lightCard: UInt32, darkCard: UInt32,
         lightInset: UInt32, darkInset: UInt32,
         lightInk: UInt32, darkInk: UInt32,
@@ -400,6 +441,7 @@ enum QuranAppTheme: String, CaseIterable, Identifiable, Codable, Sendable {
         QuranThemeTokens(
             canvas: dyn(lightCanvas, darkCanvas),
             ambientGlow: dynColor(lightGlow, darkGlow),
+            secondaryGlow: dynColor(lightGlow2, darkGlow2),
             elevatedSurface: dyn(lightCard, darkCard, lightAlpha: 0.96, darkAlpha: 0.94),
             insetSurface: dyn(lightInset, darkInset, lightAlpha: 0.90, darkAlpha: 0.90),
             subtleFill: Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? UIColor.white.withAlphaComponent(0.08) : UIColor.black.withAlphaComponent(0.05) }),
@@ -439,6 +481,7 @@ enum QuranAppTheme: String, CaseIterable, Identifiable, Codable, Sendable {
         return QuranThemeTokens(
             canvas: r(base.canvas),
             ambientGlow: r(base.ambientGlow),
+            secondaryGlow: r(base.secondaryGlow),
             elevatedSurface: r(base.elevatedSurface),
             insetSurface: r(base.insetSurface),
             subtleFill: r(base.subtleFill),
