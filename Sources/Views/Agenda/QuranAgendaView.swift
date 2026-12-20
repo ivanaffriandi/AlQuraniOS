@@ -15,6 +15,11 @@ struct QuranAgendaView: View {
     @State private var selectedDate: Date = Calendar.current.startOfDay(for: Date())
     @State private var newTaskTitle: String = ""
     @State private var isAddingReminder: Bool = false
+    @State private var calendarDragY: CGFloat = 0
+    @State private var isDraggingCalendarHandle: Bool = false
+    @State private var passedDragMidpoint: Bool = false
+    @State private var measuredCompactHeight: CGFloat = 60
+    @State private var measuredExpandedHeight: CGFloat = 290
     @FocusState private var isTaskInputFocused: Bool
 
     private var isDarkResolved: Bool {
@@ -233,6 +238,24 @@ struct QuranAgendaView: View {
             ? ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"]
             : ["MIN", "SEN", "SEL", "RAB", "KAM", "JUM", "SAB"]
 
+        let rowCount = max(4, buildMonthCells(for: baseMonthDate).count / 7)
+        let fallbackExpandedH: CGFloat = CGFloat(rowCount * 46 + max(0, rowCount - 1) * 5 + 48)
+        let targetExpandedH = max(measuredCompactHeight + 90, isDraggingCalendarHandle ? max(measuredExpandedHeight, fallbackExpandedH) : measuredExpandedHeight)
+        let span = max(80, targetExpandedH - measuredCompactHeight)
+        let baseH = isMonthExpanded ? targetExpandedH : measuredCompactHeight
+        let rawH = baseH + calendarDragY
+        let liveHeight: CGFloat = {
+            if rawH < measuredCompactHeight {
+                return measuredCompactHeight - pow(measuredCompactHeight - rawH, 0.65)
+            }
+            if rawH > targetExpandedH {
+                return targetExpandedH + pow(rawH - targetExpandedH, 0.65)
+            }
+            return rawH
+        }()
+        let dragProgress = min(1.0, max(0.0, (liveHeight - measuredCompactHeight) / span))
+        let displayProgress = isDraggingCalendarHandle ? dragProgress : (isMonthExpanded ? 1.0 : 0.0)
+
         return VStack(spacing: 10) {
             HStack(spacing: 0) {
                 ForEach(0..<7, id: \.self) { idx in
@@ -249,8 +272,29 @@ struct QuranAgendaView: View {
             }
             .padding(.top, 2)
 
-            if isMonthExpanded {
+            if isDraggingCalendarHandle {
+                ZStack(alignment: .top) {
+                    compactWeekStrip(todayStart: todayStart, tokens: t)
+                        .opacity(max(0.0, 1.0 - dragProgress * 1.45))
+                        .offset(y: -dragProgress * 8)
+
+                    expandedMonthGrid(todayStart: todayStart, tokens: t, isEN: isEN)
+                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { h in
+                            if h > 100 && abs(h - measuredExpandedHeight) > 1 {
+                                measuredExpandedHeight = h
+                            }
+                        }
+                        .opacity(min(1.0, max(0.0, (dragProgress - 0.12) / 0.88)))
+                }
+                .frame(height: max(measuredCompactHeight - 10, liveHeight), alignment: .top)
+                .clipped()
+            } else if isMonthExpanded {
                 expandedMonthGrid(todayStart: todayStart, tokens: t, isEN: isEN)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { h in
+                        if h > 100 && abs(h - measuredExpandedHeight) > 1 {
+                            measuredExpandedHeight = h
+                        }
+                    }
                     .transition(
                         .asymmetric(
                             insertion: AnyTransition(.blurReplace).combined(with: .opacity),
@@ -259,6 +303,11 @@ struct QuranAgendaView: View {
                     )
             } else {
                 compactWeekStrip(todayStart: todayStart, tokens: t)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { h in
+                        if h > 40 && abs(h - measuredCompactHeight) > 1 {
+                            measuredCompactHeight = h
+                        }
+                    }
                     .transition(
                         .asymmetric(
                             insertion: AnyTransition(.blurReplace).combined(with: .opacity),
@@ -267,59 +316,99 @@ struct QuranAgendaView: View {
                     )
             }
 
-            Button {
+            // Truly Interactive Draggable Handle Zone (highPriorityGesture prevents ScrollView theft!)
+            ZStack {
+                Capsule(style: .continuous)
+                    .fill(isDraggingCalendarHandle ? t.accent : t.strongHairline.opacity(0.82))
+                    .frame(
+                        width: isDraggingCalendarHandle ? 46 : 36,
+                        height: isDraggingCalendarHandle ? 5 : 4
+                    )
+                    .animation(QuranLiquidSpring.morph, value: isDraggingCalendarHandle)
+
+                HStack {
+                    Text(selectedDualDateFooterLabel(isEN: isEN))
+                        .font(.system(size: 11, weight: .medium).monospacedDigit())
+                        .foregroundStyle(t.secondaryInk.opacity(0.86))
+                        .lineLimit(1)
+
+                    Spacer()
+
+                    HStack(spacing: 3.5) {
+                        Text(
+                            displayProgress > 0.5
+                                ? (isEN ? "Week" : "Minggu")
+                                : (isEN ? "Month" : "Bulan")
+                        )
+                        .font(.system(size: 11, weight: .semibold))
+                        Image(systemName: "chevron.down")
+                            .font(.system(size: 9.5, weight: .bold))
+                            .rotationEffect(.degrees(displayProgress * 180))
+                    }
+                    .foregroundStyle(t.accent)
+                }
+            }
+            .padding(.horizontal, 4)
+            .frame(maxWidth: .infinity)
+            .frame(height: 32)
+            .contentShape(Rectangle())
+            .onTapGesture {
                 QuranHaptics.selection()
                 isTaskInputFocused = false
                 toggleCalendarExpansion()
-            } label: {
-                ZStack {
-                    Capsule(style: .continuous)
-                        .fill(t.strongHairline.opacity(0.75))
-                        .frame(width: 34, height: 4)
-
-                    HStack {
-                        Text(selectedDualDateFooterLabel(isEN: isEN))
-                            .font(.system(size: 11, weight: .medium).monospacedDigit())
-                            .foregroundStyle(t.secondaryInk.opacity(0.86))
-                            .lineLimit(1)
-
-                        Spacer()
-
-                        HStack(spacing: 3.5) {
-                            Text(
-                                isMonthExpanded
-                                    ? (isEN ? "Week" : "Minggu")
-                                    : (isEN ? "Month" : "Bulan")
-                            )
-                            .font(.system(size: 11, weight: .semibold))
-                            Image(systemName: isMonthExpanded ? "chevron.up" : "chevron.down")
-                                .font(.system(size: 9.5, weight: .bold))
-                        }
-                        .foregroundStyle(t.accent)
-                    }
-                }
-                .padding(.horizontal, 4)
-                .padding(.top, 2)
-                .frame(height: 22)
-                .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
-            .gesture(
-                DragGesture(minimumDistance: 16)
+            .highPriorityGesture(
+                DragGesture(minimumDistance: 3, coordinateSpace: .global)
+                    .onChanged { val in
+                        if !isDraggingCalendarHandle {
+                            isTaskInputFocused = false
+                            isDraggingCalendarHandle = true
+                            passedDragMidpoint = isMonthExpanded
+                        }
+                        calendarDragY = val.translation.height
+                        let currentH = baseH + val.translation.height
+                        let p = min(1.0, max(0.0, (currentH - measuredCompactHeight) / span))
+                        let pastHalf = p >= 0.5
+                        if pastHalf != passedDragMidpoint {
+                            passedDragMidpoint = pastHalf
+                            QuranHaptics.selection()
+                        }
+                    }
                     .onEnded { val in
-                        guard abs(val.translation.height) > abs(val.translation.width) else { return }
-                        if val.translation.height > 20 && !isMonthExpanded {
+                        let dy = val.translation.height
+                        let predicted = val.predictedEndTranslation.height
+                        let velocityY = predicted - dy
+                        let projectedH = baseH + dy + velocityY * 0.25
+                        let currentP = min(1.0, max(0.0, (baseH + dy - measuredCompactHeight) / span))
+                        let shouldExpand: Bool
+                        if isMonthExpanded {
+                            shouldExpand = !(currentP < 0.72 || velocityY < -140)
+                        } else {
+                            shouldExpand = (currentP > 0.28 || velocityY > 140)
+                        }
+                        let initialVel = min(12.0, max(-12.0, velocityY / max(120.0, abs(projectedH - baseH))))
+                        let spring = Animation.interpolatingSpring(stiffness: 360, damping: 30, initialVelocity: initialVel)
+
+                        if shouldExpand && !isMonthExpanded {
+                            syncMonthOffset(to: selectedDate)
+                        }
+                        if shouldExpand != isMonthExpanded {
                             QuranHaptics.selection()
-                            toggleCalendarExpansion(forceExpanded: true)
-                        } else if val.translation.height < -20 && isMonthExpanded {
-                            QuranHaptics.selection()
-                            toggleCalendarExpansion(forceExpanded: false)
+                        }
+                        withAnimation(spring) {
+                            isMonthExpanded = shouldExpand
+                            calendarDragY = 0
+                            isDraggingCalendarHandle = false
                         }
                     }
             )
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel(isMonthExpanded ? (isEN ? "Collapse to week" : "Tutup ke minggu") : (isEN ? "Expand to month" : "Buka ke bulan"))
+            .accessibilityHint(isEN ? "Tap or drag vertically" : "Ketuk atau tarik ke atas atau bawah")
         }
         .padding(.horizontal, 12)
-        .padding(.vertical, 12)
+        .padding(.top, 12)
+        .padding(.bottom, 6)
         .quranEditorialSurface(cornerRadius: 22)
     }
 

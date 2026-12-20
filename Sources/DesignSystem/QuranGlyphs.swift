@@ -357,12 +357,14 @@ struct QuranInteractiveAyahText: View {
     let lineSpacing: CGFloat
     let isDark: Bool
     let showTajwid: Bool
+    var activeWordPosition: Int? = nil
+    var activeWordHighlight: Color = Color.accentColor.opacity(0.22)
     let onSelectAyah: () -> Void
     let onSelectTajwid: (TajwidRule, String) -> Void
 
     private var attributedContent: AttributedString {
         let fallbackURL = URL(string: "alquran://ayah/\(surahNumber)/\(ayah.number)")
-        var content = QuranTajwidEngine.attributedAyah(
+        var content = QuranTajwidEngine.attributedAyahWithWordSync(
             surahNumber: surahNumber,
             ayah: ayah,
             font: font,
@@ -370,6 +372,8 @@ struct QuranInteractiveAyahText: View {
             backgroundColor: nil,
             isDark: isDark,
             showTajwid: showTajwid,
+            activeWordPosition: activeWordPosition,
+            activeWordHighlight: activeWordHighlight,
             fallbackLink: fallbackURL
         )
 
@@ -405,7 +409,7 @@ struct QuranInteractiveAyahText: View {
     }
 }
 
-// MARK: - Continuous Flowing Arabic Verses Block (Tajwid Colors + Tappable Inline Verse & Tajwid Markers)
+// MARK: - Continuous Flowing Arabic Verses Block (Tajwid Colors + Live Word Sync + Tappable Inline Markers)
 
 struct QuranContinuousArabicFlow: View {
     let surahNumber: Int
@@ -422,6 +426,8 @@ struct QuranContinuousArabicFlow: View {
     var verseHighlightColors: [Int: Color] = [:]
     var isDark: Bool = false
     var showTajwid: Bool = false
+    var activeWordPosition: Int? = nil
+    var activeWordHighlight: Color = Color.accentColor.opacity(0.26)
     let onSelectAyah: (Ayah) -> Void
     var onSelectTajwid: ((Ayah, TajwidRule, String) -> Void)? = nil
 
@@ -433,7 +439,7 @@ struct QuranContinuousArabicFlow: View {
             let bgColor: Color? = isAudioActive ? activeHighlightColor : verseHighlightColors[ayah.number]
             let linkURL = URL(string: "alquran://ayah/\(surahNumber)/\(ayah.number)")
 
-            let verseRun = QuranTajwidEngine.attributedAyah(
+            let verseRun = QuranTajwidEngine.attributedAyahWithWordSync(
                 surahNumber: surahNumber,
                 ayah: ayah,
                 font: font,
@@ -441,6 +447,8 @@ struct QuranContinuousArabicFlow: View {
                 backgroundColor: bgColor,
                 isDark: isDark,
                 showTajwid: showTajwid,
+                activeWordPosition: isAudioActive ? activeWordPosition : nil,
+                activeWordHighlight: activeWordHighlight,
                 fallbackLink: linkURL
             )
             combined.append(verseRun)

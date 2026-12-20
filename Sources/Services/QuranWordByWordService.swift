@@ -353,6 +353,8 @@ struct QuranWordByWordAyahView: View {
     let isDark: Bool
     let showTajwid: Bool
     let showTransliteration: Bool
+    var activeWordPosition: Int? = nil
+    var onTapWord: ((Int) -> Void)? = nil
     let onSelectAyah: () -> Void
     let onSelectTajwid: (TajwidRule, String) -> Void
 
@@ -363,14 +365,19 @@ struct QuranWordByWordAyahView: View {
 
         QuranRTLFlowLayout(horizontalSpacing: 7, verticalSpacing: 9) {
             ForEach(wordItems) { item in
+                let isCurrentWord = (activeWordPosition == item.position)
+                let isSpokenWord: Bool = {
+                    guard let pos = activeWordPosition else { return false }
+                    return item.position < pos
+                }()
                 let coloredWord = QuranTajwidEngine.attributedSingleWord(
                     surahNumber: surahNumber,
                     ayahNumber: ayah.number,
                     wordText: item.arabic,
                     font: arabicFont,
-                    baseColor: t.primaryInk,
+                    baseColor: isCurrentWord ? t.accent : t.primaryInk,
                     isDark: isDark,
-                    showTajwid: showTajwid
+                    showTajwid: showTajwid && !isCurrentWord
                 )
 
                 VStack(spacing: 3.5) {
@@ -382,22 +389,26 @@ struct QuranWordByWordAyahView: View {
                                 onSelectTajwid(parsed.rule, parsed.snippet)
                                 return .handled
                             }
-                            onSelectAyah()
+                            if let onTapWord, activeWordPosition != nil {
+                                onTapWord(item.position)
+                            } else {
+                                onSelectAyah()
+                            }
                             return .handled
                         })
 
                     if showTransliteration && !item.transliteration.isEmpty {
                         Text(item.transliteration)
-                            .font(.system(size: 10.5, weight: .regular))
+                            .font(.system(size: 10.5, weight: isCurrentWord ? .semibold : .regular))
                             .italic()
-                            .foregroundStyle(t.accent.opacity(0.88))
+                            .foregroundStyle(t.accent.opacity(isCurrentWord ? 1.0 : 0.88))
                             .lineLimit(1)
                     }
 
                     if !item.translation.isEmpty {
                         Text(item.translation)
-                            .font(.system(size: 11, weight: .medium))
-                            .foregroundStyle(t.secondaryInk)
+                            .font(.system(size: 11, weight: isCurrentWord ? .bold : .medium))
+                            .foregroundStyle(isCurrentWord ? t.accent : (isSpokenWord ? t.primaryInk.opacity(0.86) : t.secondaryInk))
                             .multilineTextAlignment(.center)
                             .lineLimit(2)
                     }
@@ -406,15 +417,28 @@ struct QuranWordByWordAyahView: View {
                 .padding(.vertical, 7)
                 .frame(minWidth: 46)
                 .background(
-                    t.insetSurface.opacity(isDark ? 0.42 : 0.52),
+                    isCurrentWord
+                        ? t.accent.opacity(isDark ? 0.25 : 0.16)
+                        : (isSpokenWord ? t.accent.opacity(isDark ? 0.10 : 0.065) : t.insetSurface.opacity(isDark ? 0.42 : 0.52)),
                     in: RoundedRectangle(cornerRadius: 11, style: .continuous)
                 )
                 .overlay(
                     RoundedRectangle(cornerRadius: 11, style: .continuous)
-                        .strokeBorder(t.hairline.opacity(0.65), lineWidth: 0.65)
+                        .strokeBorder(
+                            isCurrentWord ? t.accent : t.hairline.opacity(0.65),
+                            lineWidth: isCurrentWord ? 1.35 : 0.65
+                        )
                 )
+                .scaleEffect(isCurrentWord ? 1.04 : 1.0)
+                .animation(.spring(duration: 0.24, bounce: 0.18), value: isCurrentWord)
                 .contentShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
-                .onTapGesture(perform: onSelectAyah)
+                .onTapGesture {
+                    if let onTapWord, activeWordPosition != nil {
+                        onTapWord(item.position)
+                    } else {
+                        onSelectAyah()
+                    }
+                }
             }
         }
         .frame(maxWidth: .infinity, alignment: .trailing)

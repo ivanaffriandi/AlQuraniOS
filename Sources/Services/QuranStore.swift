@@ -122,6 +122,9 @@ final class QuranStore: ObservableObject {
     @Published var autoAdvanceSurah: Bool {
         didSet { UserDefaults.standard.set(autoAdvanceSurah, forKey: Keys.autoAdvance) }
     }
+    @Published var audioWordSyncEnabled: Bool {
+        didSet { UserDefaults.standard.set(audioWordSyncEnabled, forKey: Keys.audioWordSync) }
+    }
     @Published var dailyPageGoal: Int {
         didSet { UserDefaults.standard.set(dailyPageGoal, forKey: Keys.dailyGoal) }
     }
@@ -295,6 +298,7 @@ final class QuranStore: ObservableObject {
         static let tafsirEdition = "alquran.tafsirEdition"
         static let tafsirSize = "alquran.tafsirSize"
         static let autoAdvance = "alquran.autoAdvance"
+        static let audioWordSync = "alquran.audioWordSync"
         static let dailyGoal = "alquran.dailyGoal"
         static let lastRead = "alquran.lastRead"
         static let recentPositions = "alquran.recentPositions"
@@ -373,6 +377,7 @@ final class QuranStore: ObservableObject {
         let savedTafsirSize = ud.double(forKey: Keys.tafsirSize)
         self.tafsirFontSize = savedTafsirSize >= 12 ? savedTafsirSize : 15.0
         self.autoAdvanceSurah = ud.object(forKey: Keys.autoAdvance) as? Bool ?? true
+        self.audioWordSyncEnabled = ud.object(forKey: Keys.audioWordSync) as? Bool ?? true
         let goal = ud.integer(forKey: Keys.dailyGoal)
         self.dailyPageGoal = goal > 0 ? goal : 4
 
@@ -831,24 +836,87 @@ final class QuranStore: ObservableObject {
     }
 
     func syncWidgetSharedDefaults(surahName: String? = nil, surahArabic: String? = nil) {
-        let shared = UserDefaults(suiteName: "group.com.ivanaffriandi.alquran") ?? UserDefaults.standard
-        shared.set(language.rawValue, forKey: "widget.language")
-        shared.set(prayerCityPresetID, forKey: "widget.prayerCityPresetID")
-        shared.set(hijriMethod.rawValue, forKey: "widget.hijriMethod")
-        shared.set(hijriDayOffset, forKey: "widget.hijriDayOffset")
-        shared.set(dailyPageGoal, forKey: "widget.dailyPageGoal")
-        shared.set(readPagesToday.count, forKey: "widget.readPagesTodayCount")
-        shared.set(readPagesAllTime.count, forKey: "widget.readPagesAllCount")
-        shared.set(streakDays, forKey: "widget.streakDays")
-        if let lr = lastRead {
-            shared.set(lr.surahNumber, forKey: "widget.lastSurahNumber")
-            shared.set(lr.ayahNumber, forKey: "widget.lastAyahNumber")
-            shared.set(lr.page, forKey: "widget.lastPage")
-            shared.set(lr.juz, forKey: "widget.lastJuz")
+        let stores: [UserDefaults] = {
+            if let group = UserDefaults(suiteName: "group.com.ivanaffriandi.alquran") {
+                return [group, .standard]
+            }
+            return [.standard]
+        }()
+        let today = Self.todayKey()
+        let completedList = Array(worshipEntry(for: Date()).completedPrayers)
+        let fastedToday = fastedDateKeys.contains(today)
+        let isRamadanNow = isHijriRamadan()
+        let hDay = hijriDayNumber()
+
+        for ud in stores {
+            ud.set(language.rawValue, forKey: "widget.language")
+            ud.set(prayerCityPresetID, forKey: "widget.prayerCityPresetID")
+            ud.set(hijriMethod.rawValue, forKey: "widget.hijriMethod")
+            ud.set(hijriDayOffset, forKey: "widget.hijriDayOffset")
+            ud.set(dailyPageGoal, forKey: "widget.dailyPageGoal")
+            ud.set(readPagesToday.count, forKey: "widget.readPagesTodayCount")
+            ud.set(readPagesAllTime.count, forKey: "widget.readPagesAllCount")
+            ud.set(streakDays, forKey: "widget.streakDays")
+            ud.set(tasbihCount, forKey: "widget.tasbihCount")
+            ud.set(tasbihCycle, forKey: "widget.tasbihCycle")
+            ud.set(completedList, forKey: "widget.completedPrayers")
+            ud.set(today, forKey: "widget.completedPrayersDate")
+            ud.set(fastedToday, forKey: "widget.fastedToday")
+            ud.set(isRamadanNow, forKey: "widget.isRamadan")
+            ud.set(hDay, forKey: "widget.hijriDay")
+            if let lr = lastRead {
+                ud.set(lr.surahNumber, forKey: "widget.lastSurahNumber")
+                ud.set(lr.ayahNumber, forKey: "widget.lastAyahNumber")
+                ud.set(lr.page, forKey: "widget.lastPage")
+                ud.set(lr.juz, forKey: "widget.lastJuz")
+            }
+            if let surahName { ud.set(surahName, forKey: "widget.lastSurahName") }
+            if let surahArabic { ud.set(surahArabic, forKey: "widget.lastSurahArabic") }
         }
-        if let surahName { shared.set(surahName, forKey: "widget.lastSurahName") }
-        if let surahArabic { shared.set(surahArabic, forKey: "widget.lastSurahArabic") }
         WidgetCenter.shared.reloadAllTimelines()
+    }
+
+    /// Merges any interactive Home Screen widget mutations (Tasbih taps, prayer check-ins, fasting toggles, +1 page logs) back into live app state.
+    func ingestInteractiveWidgetUpdates() {
+        let ud = UserDefaults(suiteName: "group.com.ivanaffriandi.alquran") ?? .standard
+        let today = Self.todayKey()
+
+        if ud.object(forKey: "widget.tasbihDirty") as? Bool == true {
+            tasbihCount = max(0, ud.integer(forKey: "widget.tasbihCount"))
+            ud.set(false, forKey: "widget.tasbihDirty")
+        }
+
+        if ud.object(forKey: "widget.prayersDirty") as? Bool == true,
+           ud.string(forKey: "widget.completedPrayersDate") == today,
+           let list = ud.array(forKey: "widget.completedPrayers") as? [String] {
+            var entry = worshipEntry(for: Date())
+            entry.completedPrayers = Set(list)
+            dailyWorshipByDate[today] = entry.hasAnyActivity ? entry : nil
+            ud.set(false, forKey: "widget.prayersDirty")
+        }
+
+        if ud.object(forKey: "widget.fastingDirty") as? Bool == true,
+           ud.string(forKey: "widget.completedPrayersDate") == today {
+            let isFasted = ud.bool(forKey: "widget.fastedToday")
+            if isFasted {
+                fastedDateKeys.insert(today)
+            } else {
+                fastedDateKeys.remove(today)
+            }
+            ud.set(false, forKey: "widget.fastingDirty")
+        }
+
+        let extraPages = ud.integer(forKey: "widget.pendingExtraPages")
+        if extraPages > 0 {
+            ud.set(0, forKey: "widget.pendingExtraPages")
+            var cursor = lastRead?.page ?? 1
+            for _ in 0..<min(extraPages, 20) {
+                cursor = min(604, cursor + 1)
+                readPagesToday.insert(cursor)
+                readPagesAllTime.insert(cursor)
+            }
+            updateStreak(today: today)
+        }
     }
 
     func relativeTimeShort(from date: Date, now: Date = Date()) -> String {

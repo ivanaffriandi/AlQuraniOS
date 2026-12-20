@@ -633,6 +633,16 @@ struct SettingsView: View {
 
                 Divider().overlay(t.hairline)
 
+                QuranToggleRow(
+                    title: lang == .english ? "Live Word-by-Word Audio Sync" : "Sinkronisasi Audio Perkata Live",
+                    subtitle: lang == .english
+                        ? "Follow each recited Arabic word and its meaning in real time."
+                        : "Ikuti kata Arab dan artinya sesuai tempo lantunan ayat.",
+                    isOn: $store.audioWordSyncEnabled
+                )
+
+                Divider().overlay(t.hairline)
+
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(L.audioCache(lang))
@@ -821,7 +831,7 @@ struct SettingsView: View {
                 .buttonStyle(.plain)
 
                 Divider().overlay(t.hairline)
-                infoRow(label: L.versionLabel(lang), value: "3.0.0")
+                infoRow(label: L.versionLabel(lang), value: "3.1.0")
                 Divider().overlay(t.hairline)
                 infoRow(label: L.createdByLabel(lang), value: L.authorName)
                 Divider().overlay(t.hairline)

@@ -10,8 +10,8 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "3.0.0"
-    CURRENT_PROJECT_VERSION: "21"
+    MARKETING_VERSION: "3.1.0"
+    CURRENT_PROJECT_VERSION: "22"
     DEVELOPMENT_TEAM: ""
     TARGETED_DEVICE_FAMILY: "1,2"
     IPHONEOS_DEPLOYMENT_TARGET: "18.0"
@@ -66,6 +66,10 @@ targets:
           NSAllowsArbitraryLoads: false
         LSApplicationQueriesSchemes:
           - instagram-stories
+        CFBundleURLTypes:
+          - CFBundleURLName: com.ivanaffriandi.alquran
+            CFBundleURLSchemes:
+              - alquran
         NSPhotoLibraryUsageDescription: "Allow Al-Qur'an to access photos you choose to attach to your personal notes."
         NSLocationWhenInUseUsageDescription: "Allow Al-Qur'an to find accurate Qibla direction and local prayer times."
         ITSAppUsesNonExemptEncryption: false

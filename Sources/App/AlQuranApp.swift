@@ -39,8 +39,10 @@ struct AlQuranApp: App {
                     audio.attach(
                         repository: repository,
                         reciter: store.selectedReciter,
-                        autoAdvance: store.autoAdvanceSurah
+                        autoAdvance: store.autoAdvanceSurah,
+                        language: store.language
                     )
+                    store.ingestInteractiveWidgetUpdates()
                     store.syncPrayerNotifications()
                 }
         }
@@ -52,6 +54,7 @@ private struct AlQuranRootView: View {
     @EnvironmentObject private var store: QuranStore
     @EnvironmentObject private var audio: QuranAudioPlayer
     @EnvironmentObject private var qibla: QuranQiblaService
+    @Environment(\.scenePhase) private var scenePhase
 
     private var showRootAudioAccessory: Bool {
         audio.hasActiveTrack && !store.isInsideFullSubscreen
@@ -131,14 +134,28 @@ private struct AlQuranRootView: View {
         .onChange(of: store.prayerAlertSound) { _, _ in
             store.syncPrayerNotifications()
         }
-        .onChange(of: store.language) { _, _ in
+        .onChange(of: store.language) { _, next in
+            audio.updatePreferences(reciter: store.selectedReciter, autoAdvance: store.autoAdvanceSurah, language: next)
             store.syncPrayerNotifications()
+            store.syncWidgetSharedDefaults()
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active {
+                store.ingestInteractiveWidgetUpdates()
+                store.checkSpecialOccasionOnOpen()
+            } else {
+                let sObj = repository.surah(store.lastRead?.surahNumber ?? 1)
+                store.syncWidgetSharedDefaults(surahName: sObj?.name, surahArabic: sObj?.arabicName)
+            }
+        }
+        .onOpenURL { url in
+            handleDeepLink(url)
         }
         .onChange(of: store.selectedReciter) { _, next in
-            audio.updatePreferences(reciter: next, autoAdvance: store.autoAdvanceSurah)
+            audio.updatePreferences(reciter: next, autoAdvance: store.autoAdvanceSurah, language: store.language)
         }
         .onChange(of: store.autoAdvanceSurah) { _, next in
-            audio.updatePreferences(reciter: store.selectedReciter, autoAdvance: next)
+            audio.updatePreferences(reciter: store.selectedReciter, autoAdvance: next, language: store.language)
         }
         .overlay(alignment: .bottom) {
             if repository.isLoaded && store.hasCompletedOnboarding {
@@ -313,6 +330,34 @@ private struct AlQuranRootView: View {
         #else
         baseTabView
         #endif
+    }
+
+    private func handleDeepLink(_ url: URL) {
+        guard url.scheme == "alquran" else { return }
+        if !store.hasCompletedOnboarding {
+            store.hasCompletedOnboarding = true
+        }
+        let host = url.host ?? ""
+        let parts = url.pathComponents.filter { $0 != "/" }
+        switch host {
+        case "lastread":
+            store.openLastRead()
+        case "prayer":
+            store.openPrayerTimesPage()
+        case "adhkar":
+            store.openAdhkar()
+        case "agenda":
+            store.selectedTab = .search
+        case "ayah":
+            if parts.count >= 2, let s = Int(parts[0]), let a = Int(parts[1]) {
+                let page = repository.ayah(surah: s, ayah: a)?.page
+                store.openSurah(s, ayah: a, page: page)
+            } else {
+                store.openLastRead()
+            }
+        default:
+            break
+        }
     }
 
     private var launchSplash: some View {

@@ -760,6 +760,132 @@ enum QuranTajwidEngine {
         return result
     }
 
+    /// Computes exact Character range of the 1-indexed spoken word inside `ayah.arabic` matching `splitUthmaniWords`.
+    static func wordCharacterRange(in arabic: String, wordPosition: Int) -> Range<Int>? {
+        guard wordPosition >= 1 else { return nil }
+        let chars = Array(arabic)
+        var rawRanges: [Range<Int>] = []
+        var i = 0
+        while i < chars.count {
+            while i < chars.count && chars[i].isWhitespace { i += 1 }
+            guard i < chars.count else { break }
+            let start = i
+            while i < chars.count && !chars[i].isWhitespace { i += 1 }
+            rawRanges.append(start..<i)
+        }
+        guard !rawRanges.isEmpty else { return nil }
+
+        // Merge standalone pause/ornamental mark tokens identically to QuranWordByWordService.splitUthmaniWords
+        var mergedRanges: [Range<Int>] = []
+        for r in rawRanges {
+            let slice = String(chars[r])
+            let isStandaloneMark = slice.unicodeScalars.allSatisfy { sc in
+                let v = sc.value
+                return (v >= 0x06D6 && v <= 0x06ED) || v == 0x06DD
+            }
+            if isStandaloneMark, let prev = mergedRanges.last {
+                mergedRanges[mergedRanges.count - 1] = prev.lowerBound..<r.upperBound
+            } else {
+                mergedRanges.append(r)
+            }
+        }
+        let targetIdx = wordPosition - 1
+        guard targetIdx >= 0 && targetIdx < mergedRanges.count else { return nil }
+        return mergedRanges[targetIdx]
+    }
+
+    /// Builds a Tajwid-colored AttributedString with real-time karaoke illumination on the currently recited Arabic word.
+    static func attributedAyahWithWordSync(
+        surahNumber: Int,
+        ayah: Ayah,
+        font: Font,
+        baseColor: Color,
+        backgroundColor: Color? = nil,
+        isDark: Bool,
+        showTajwid: Bool,
+        activeWordPosition: Int?,
+        activeWordHighlight: Color,
+        fallbackLink: URL?
+    ) -> AttributedString {
+        guard let pos = activeWordPosition,
+              let wordRange = wordCharacterRange(in: ayah.arabic, wordPosition: pos) else {
+            return attributedAyah(
+                surahNumber: surahNumber,
+                ayah: ayah,
+                font: font,
+                baseColor: baseColor,
+                backgroundColor: backgroundColor,
+                isDark: isDark,
+                showTajwid: showTajwid,
+                fallbackLink: fallbackLink
+            )
+        }
+
+        let chars = Array(ayah.arabic)
+        let spans = showTajwid ? analyzeCached(globalNumber: ayah.globalNumber, text: ayah.arabic) : []
+        var result = AttributedString()
+
+        func appendChunk(_ start: Int, _ end: Int, color: Color, link: URL?) {
+            guard end > start else { return }
+            let overlapStart = max(start, wordRange.lowerBound)
+            let overlapEnd = min(end, wordRange.upperBound)
+
+            if overlapEnd <= overlapStart {
+                var run = AttributedString(String(chars[start..<end]))
+                run.font = font
+                run.foregroundColor = color
+                run.underlineStyle = nil
+                if let backgroundColor { run.backgroundColor = backgroundColor }
+                if let link { run.link = link }
+                result.append(run)
+                return
+            }
+
+            if overlapStart > start {
+                var pre = AttributedString(String(chars[start..<overlapStart]))
+                pre.font = font
+                pre.foregroundColor = color
+                pre.underlineStyle = nil
+                if let backgroundColor { pre.backgroundColor = backgroundColor }
+                if let link { pre.link = link }
+                result.append(pre)
+            }
+
+            var active = AttributedString(String(chars[overlapStart..<overlapEnd]))
+            active.font = font
+            active.foregroundColor = color
+            active.underlineStyle = nil
+            active.backgroundColor = activeWordHighlight
+            if let link { active.link = link }
+            result.append(active)
+
+            if end > overlapEnd {
+                var post = AttributedString(String(chars[overlapEnd..<end]))
+                post.font = font
+                post.foregroundColor = color
+                post.underlineStyle = nil
+                if let backgroundColor { post.backgroundColor = backgroundColor }
+                if let link { post.link = link }
+                result.append(post)
+            }
+        }
+
+        var cursor = 0
+        for span in spans {
+            if span.start > cursor {
+                appendChunk(cursor, span.start, color: baseColor, link: fallbackLink)
+            }
+            let encodedSnippet = span.snippet.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? ""
+            let tajwidURL = URL(string: "alquran://tajwid/\(surahNumber)/\(ayah.number)/\(span.rule.rawValue)/\(encodedSnippet)")
+            appendChunk(span.start, span.end, color: span.rule.color(isDark: isDark), link: tajwidURL ?? fallbackLink)
+            cursor = span.end
+        }
+        if cursor < chars.count {
+            appendChunk(cursor, chars.count, color: baseColor, link: fallbackLink)
+        }
+        return result
+    }
+
     static func parseTajwidURL(_ url: URL) -> (surah: Int, ayah: Int, rule: TajwidRule, snippet: String)? {
         guard url.scheme == "alquran", url.host == "tajwid" else { return nil }
         let parts = url.pathComponents.filter { $0 != "/" }

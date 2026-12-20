@@ -708,7 +708,7 @@ struct BookmarksView: View {
                 case .text(_, let content):
                     Text(content)
                         .font(.system(size: 13))
-                        .foregroundStyle(t.secondaryInk)
+                        .foregroundStyle(t.primaryInk.opacity(isDark ? 0.88 : 0.80))
                         .lineSpacing(3.2)
                         .lineLimit(2)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -964,6 +964,11 @@ private enum RichTextCodec {
     static let linePitch: CGFloat = 28.0
     static let firstRuleY: CGFloat = 24.8
 
+    static func resolvedUIColor(_ color: Color, isDark: Bool) -> UIColor {
+        let trait = UITraitCollection(userInterfaceStyle: isDark ? .dark : .light)
+        return UIColor(color).resolvedColor(with: trait)
+    }
+
     static func makeParagraphStyle(alignment: NSTextAlignment = .left) -> NSMutableParagraphStyle {
         let para = NSMutableParagraphStyle()
         para.minimumLineHeight = linePitch
@@ -974,7 +979,13 @@ private enum RichTextCodec {
         return para
     }
 
-    static func decode(plainText: String, rtfBase64: String?, inkColor: UIColor) -> NSAttributedString {
+    static func decode(
+        plainText: String,
+        rtfBase64: String?,
+        inkColor: UIColor,
+        accentColor: UIColor? = nil,
+        isDark: Bool = false
+    ) -> NSAttributedString {
         if let b64 = rtfBase64,
            let data = Data(base64Encoded: b64),
            let parsed = try? NSMutableAttributedString(
@@ -982,7 +993,7 @@ private enum RichTextCodec {
                options: [.documentType: NSAttributedString.DocumentType.rtf],
                documentAttributes: nil
            ) {
-            normalizeInkAndLineMetrics(parsed, to: inkColor)
+            normalizeInkAndLineMetrics(parsed, to: inkColor, accentColor: accentColor, isDark: isDark)
             return parsed
         }
         return NSAttributedString(
@@ -1008,33 +1019,40 @@ private enum RichTextCodec {
     static func mergeBlocks(
         firstPlain: String, firstRTF: String?,
         secondPlain: String, secondRTF: String?,
-        inkColor: UIColor
+        inkColor: UIColor,
+        accentColor: UIColor? = nil,
+        isDark: Bool = false
     ) -> (plainText: String, rtfBase64: String?) {
         let aTrim = firstPlain.trimmingCharacters(in: .whitespacesAndNewlines)
         let bTrim = secondPlain.trimmingCharacters(in: .whitespacesAndNewlines)
         if aTrim.isEmpty { return (secondPlain, secondRTF) }
         if bTrim.isEmpty { return (firstPlain, firstRTF) }
 
-        let mut = NSMutableAttributedString(attributedString: decode(plainText: firstPlain, rtfBase64: firstRTF, inkColor: inkColor))
+        let mut = NSMutableAttributedString(attributedString: decode(plainText: firstPlain, rtfBase64: firstRTF, inkColor: inkColor, accentColor: accentColor, isDark: isDark))
         if !mut.string.hasSuffix("\n") {
             mut.append(NSAttributedString(string: "\n", attributes: defaultTypingAttributes(inkColor: inkColor)))
         }
-        mut.append(decode(plainText: secondPlain, rtfBase64: secondRTF, inkColor: inkColor))
+        mut.append(decode(plainText: secondPlain, rtfBase64: secondRTF, inkColor: inkColor, accentColor: accentColor, isDark: isDark))
         return (mut.string, encodeRTF(mut))
     }
 
-    static func normalizeInkAndLineMetrics(_ attr: NSMutableAttributedString, to inkColor: UIColor) {
+    static func normalizeInkAndLineMetrics(
+        _ attr: NSMutableAttributedString,
+        to inkColor: UIColor,
+        accentColor: UIColor? = nil,
+        isDark: Bool = false
+    ) {
         let full = NSRange(location: 0, length: attr.length)
         guard full.length > 0 else { return }
         attr.beginEditing()
-        attr.enumerateAttribute(.foregroundColor, in: full, options: []) { value, range, _ in
-            guard let existing = value as? UIColor else {
-                attr.addAttribute(.foregroundColor, value: inkColor, range: range)
-                return
-            }
-            var h: CGFloat = 0, s: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
-            if existing.getHue(&h, saturation: &s, brightness: &b, alpha: &a), s < 0.14 {
-                attr.addAttribute(.foregroundColor, value: inkColor, range: range)
+        // Always enforce current theme/mode resolved ink so Light-saved RTF text never becomes dark-on-dark in Dark Mode!
+        attr.addAttribute(.foregroundColor, value: inkColor, range: full)
+        if let accentColor {
+            let normalizedHighlight = accentColor.withAlphaComponent(isDark ? 0.30 : 0.22)
+            attr.enumerateAttribute(.backgroundColor, in: full, options: []) { value, range, _ in
+                if value != nil {
+                    attr.addAttribute(.backgroundColor, value: normalizedHighlight, range: range)
+                }
             }
         }
         attr.enumerateAttribute(.font, in: full, options: []) { value, range, _ in
@@ -1387,6 +1405,7 @@ private struct RichNoteTextView: UIViewRepresentable {
     let inkColor: UIColor
     let accentColor: UIColor
     let isDark: Bool
+    let themeID: String
     let layoutRevision: Int
     @ObservedObject var coordinator: RichEditorCoordinator
     let onChange: (String, String?) -> Void
@@ -1403,8 +1422,16 @@ private struct RichNoteTextView: UIViewRepresentable {
         tv.textContainerInset = .zero
         tv.textContainer.lineFragmentPadding = 0
         tv.allowsEditingTextAttributes = true
+        tv.overrideUserInterfaceStyle = isDark ? .dark : .light
+        tv.textColor = inkColor
         tv.tintColor = accentColor
-        tv.attributedText = RichTextCodec.decode(plainText: plainText, rtfBase64: rtfBase64, inkColor: inkColor)
+        tv.attributedText = RichTextCodec.decode(
+            plainText: plainText,
+            rtfBase64: rtfBase64,
+            inkColor: inkColor,
+            accentColor: accentColor,
+            isDark: isDark
+        )
         tv.typingAttributes = RichTextCodec.defaultTypingAttributes(inkColor: inkColor)
         tv.delegate = context.coordinator
         tv.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
@@ -1412,7 +1439,7 @@ private struct RichNoteTextView: UIViewRepresentable {
         let placeholderLabel = UILabel()
         placeholderLabel.text = placeholder
         placeholderLabel.font = UIFont.systemFont(ofSize: RichTextCodec.bodyFontSize, weight: .regular)
-        placeholderLabel.textColor = inkColor.withAlphaComponent(0.38)
+        placeholderLabel.textColor = inkColor.withAlphaComponent(isDark ? 0.44 : 0.38)
         placeholderLabel.numberOfLines = 1
         placeholderLabel.tag = 9901
         placeholderLabel.translatesAutoresizingMaskIntoConstraints = false
@@ -1431,15 +1458,17 @@ private struct RichNoteTextView: UIViewRepresentable {
     func updateUIView(_ uiView: UITextView, context: Context) {
         context.coordinator.parent = self
         coordinator.register(uiView, for: blockID)
+        uiView.overrideUserInterfaceStyle = isDark ? .dark : .light
+        uiView.textColor = inkColor
         uiView.tintColor = accentColor
 
         if let ph = uiView.viewWithTag(9901) as? UILabel {
             ph.text = placeholder
-            ph.textColor = inkColor.withAlphaComponent(0.38)
+            ph.textColor = inkColor.withAlphaComponent(isDark ? 0.44 : 0.38)
             ph.isHidden = !uiView.text.isEmpty
         }
 
-        let themeModeChanged = (context.coordinator.lastIsDark != isDark)
+        let themeModeChanged = (context.coordinator.lastIsDark != isDark || context.coordinator.lastThemeID != themeID)
         let externalDataChanged = !uiView.isFirstResponder
             && (context.coordinator.lastPlainText != plainText || context.coordinator.lastRTF != rtfBase64)
 
@@ -1448,8 +1477,21 @@ private struct RichNoteTextView: UIViewRepresentable {
             context.coordinator.lastPlainText = plainText
             context.coordinator.lastRTF = rtfBase64
             context.coordinator.lastIsDark = isDark
+            context.coordinator.lastThemeID = themeID
             let selected = uiView.selectedRange
-            uiView.attributedText = RichTextCodec.decode(plainText: plainText, rtfBase64: rtfBase64, inkColor: inkColor)
+            if themeModeChanged && uiView.isFirstResponder, let existing = uiView.attributedText, existing.length > 0 {
+                let mut = NSMutableAttributedString(attributedString: existing)
+                RichTextCodec.normalizeInkAndLineMetrics(mut, to: inkColor, accentColor: accentColor, isDark: isDark)
+                uiView.attributedText = mut
+            } else {
+                uiView.attributedText = RichTextCodec.decode(
+                    plainText: plainText,
+                    rtfBase64: rtfBase64,
+                    inkColor: inkColor,
+                    accentColor: accentColor,
+                    isDark: isDark
+                )
+            }
             if uiView.isFirstResponder && selected.location <= uiView.attributedText.length {
                 uiView.selectedRange = selected
             }
@@ -1474,6 +1516,7 @@ private struct RichNoteTextView: UIViewRepresentable {
         var lastPlainText: String = ""
         var lastRTF: String?
         var lastIsDark: Bool
+        var lastThemeID: String
 
         init(parent: RichNoteTextView) {
             self.parent = parent
@@ -1481,6 +1524,7 @@ private struct RichNoteTextView: UIViewRepresentable {
             self.lastPlainText = parent.plainText
             self.lastRTF = parent.rtfBase64
             self.lastIsDark = parent.isDark
+            self.lastThemeID = parent.themeID
         }
 
         func textView(_ textView: UITextView, shouldChangeTextIn range: NSRange, replacementText text: String) -> Bool {
@@ -2043,8 +2087,8 @@ private struct NativeJournalEditorView: View {
         }
         .onAppear {
             store.isEditingJournalNote = true
-            richCoordinator.currentInkColor = UIColor(t.primaryInk)
-            richCoordinator.currentAccentColor = UIColor(accent)
+            richCoordinator.currentInkColor = RichTextCodec.resolvedUIColor(t.primaryInk, isDark: isDark)
+            richCoordinator.currentAccentColor = RichTextCodec.resolvedUIColor(accent, isDark: isDark)
             if richCoordinator.activeBlockID == nil {
                 richCoordinator.activeBlockID = draft.blocks.last(where: \.isText)?.id ?? draft.blocks.first(where: \.isText)?.id
             }
@@ -2060,10 +2104,17 @@ private struct NativeJournalEditorView: View {
         }
         .onChange(of: draft.tint) { _, nextTint in
             let nextAccent = nextTint != .none ? nextTint.swatchColor : theme.tokens.accent
-            richCoordinator.currentAccentColor = UIColor(nextAccent)
+            richCoordinator.currentAccentColor = RichTextCodec.resolvedUIColor(nextAccent, isDark: isDarkResolved)
         }
-        .onChange(of: isDarkResolved) { _, _ in
-            richCoordinator.currentInkColor = UIColor(theme.tokens.primaryInk)
+        .onChange(of: isDarkResolved) { _, nextDark in
+            let nextAccent = draft.tint != .none ? draft.tint.swatchColor : theme.tokens.accent
+            richCoordinator.currentInkColor = RichTextCodec.resolvedUIColor(theme.tokens.primaryInk, isDark: nextDark)
+            richCoordinator.currentAccentColor = RichTextCodec.resolvedUIColor(nextAccent, isDark: nextDark)
+        }
+        .onChange(of: theme) { _, nextTheme in
+            let nextAccent = draft.tint != .none ? draft.tint.swatchColor : nextTheme.tokens.accent
+            richCoordinator.currentInkColor = RichTextCodec.resolvedUIColor(nextTheme.tokens.primaryInk, isDark: isDarkResolved)
+            richCoordinator.currentAccentColor = RichTextCodec.resolvedUIColor(nextAccent, isDark: isDarkResolved)
         }
         .onChange(of: scenePhase) { _, nextPhase in
             if nextPhase != .active && !didDelete {
@@ -2169,9 +2220,10 @@ private struct NativeJournalEditorView: View {
                 plainText: plain,
                 rtfBase64: rtf,
                 placeholder: isFirstTextBlock(id) ? L.noteBodyPlaceholder(lang) : "",
-                inkColor: UIColor(t.primaryInk),
-                accentColor: UIColor(accent),
+                inkColor: RichTextCodec.resolvedUIColor(t.primaryInk, isDark: isDark),
+                accentColor: RichTextCodec.resolvedUIColor(accent, isDark: isDark),
                 isDark: isDark,
+                themeID: theme.rawValue,
                 layoutRevision: richCoordinator.layoutRevision,
                 coordinator: richCoordinator
             ) { newPlain, newRTF in
@@ -2426,7 +2478,8 @@ private struct NativeJournalEditorView: View {
 
     private func coalesceAdjacentTextBlocks() {
         guard draft.blocks.count > 1 else { return }
-        let ink = UIColor(theme.tokens.primaryInk)
+        let ink = RichTextCodec.resolvedUIColor(theme.tokens.primaryInk, isDark: isDarkResolved)
+        let accentUI = RichTextCodec.resolvedUIColor(draft.tint != .none ? draft.tint.swatchColor : theme.tokens.accent, isDark: isDarkResolved)
         var merged: [JournalContentBlock] = []
         for block in draft.blocks {
             if case .text(let curID, let curPlain, let curRTF) = block,
@@ -2435,7 +2488,9 @@ private struct NativeJournalEditorView: View {
                 let combined = RichTextCodec.mergeBlocks(
                     firstPlain: prevPlain, firstRTF: prevRTF,
                     secondPlain: curPlain, secondRTF: curRTF,
-                    inkColor: ink
+                    inkColor: ink,
+                    accentColor: accentUI,
+                    isDark: isDarkResolved
                 )
                 merged[merged.count - 1] = .text(id: prevID, plainText: combined.plainText, rtfBase64: combined.rtfBase64)
                 if richCoordinator.activeBlockID == curID {

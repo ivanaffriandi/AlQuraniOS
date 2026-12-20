@@ -776,7 +776,7 @@ struct HomeScreenWidgetsGuideSheet: View {
             )
         } content: {
             VStack(alignment: .leading, spacing: 15) {
-                // Horizontal Widget Gallery Carousel
+                // Horizontal Interactive Widget Gallery Carousel (All 6 Live Varieties!)
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 12) {
                         // 1. Small Prayer Countdown Widget
@@ -786,9 +786,9 @@ struct HomeScreenWidgetsGuideSheet: View {
                                     .font(.system(size: 12.5, weight: .semibold))
                                     .foregroundStyle(t.accent)
                                 Spacer()
-                                Text(snap.timeZoneBadge)
-                                    .font(.system(size: 10, weight: .semibold))
-                                    .foregroundStyle(t.secondaryInk)
+                                Image(systemName: "circle")
+                                    .font(.system(size: 13, weight: .semibold))
+                                    .foregroundStyle(t.secondaryInk.opacity(0.6))
                             }
                             Spacer(minLength: 4)
                             Text(snap.nextPrayer.kind.title(for: lang))
@@ -798,15 +798,49 @@ struct HomeScreenWidgetsGuideSheet: View {
                                 .font(.system(size: 24, weight: .bold).monospacedDigit())
                                 .tracking(-0.6)
                                 .foregroundStyle(t.accent)
-                            Text(snap.preset.cityName)
-                                .font(.system(size: 10.5))
-                                .foregroundStyle(t.secondaryInk)
+                            Capsule()
+                                .fill(t.accent.opacity(0.22))
+                                .frame(height: 4)
+                                .overlay(alignment: .leading) {
+                                    Capsule().fill(t.accent).frame(width: 64, height: 4)
+                                }
                         }
                         .padding(15)
                         .frame(width: 144, height: 144, alignment: .leading)
                         .quranEditorialSurface(cornerRadius: 24)
 
-                        // 2. Small Last Read & Khatam Widget
+                        // 2. Interactive Tasbih Widget
+                        VStack(spacing: 5) {
+                            HStack {
+                                Text("SubhanAllah")
+                                    .font(.system(size: 10.5, weight: .bold))
+                                    .foregroundStyle(t.accent)
+                                Spacer()
+                                Text("+1")
+                                    .font(.system(size: 10, weight: .bold))
+                                    .foregroundStyle(t.secondaryInk)
+                            }
+                            ZStack {
+                                Circle().stroke(t.insetSurface, lineWidth: 4.5)
+                                Circle()
+                                    .trim(from: 0, to: 0.42)
+                                    .stroke(t.accent, style: StrokeStyle(lineWidth: 4.5, lineCap: .round))
+                                    .rotationEffect(.degrees(-90))
+                                Text("\(store.tasbihCount % 33)")
+                                    .font(.system(size: 24, weight: .bold).monospacedDigit())
+                                    .foregroundStyle(t.primaryInk)
+                            }
+                            .frame(width: 68, height: 68)
+                            Text("سُبْحَانَ اللَّهِ")
+                                .font(store.arabicFontChoice.swiftUIFont(size: 13.5))
+                                .foregroundStyle(t.primaryInk.opacity(0.85))
+                                .environment(\.layoutDirection, .rightToLeft)
+                        }
+                        .padding(14)
+                        .frame(width: 144, height: 144)
+                        .quranEditorialSurface(cornerRadius: 24)
+
+                        // 3. Small Last Read & Khatam Widget
                         VStack(alignment: .leading, spacing: 5) {
                             HStack {
                                 ZStack {
@@ -818,14 +852,14 @@ struct HomeScreenWidgetsGuideSheet: View {
                                 }
                                 .frame(width: 17, height: 17)
                                 Spacer()
-                                Text(store.khatamPercentText)
-                                    .font(.system(size: 10.5, weight: .bold).monospacedDigit())
+                                Text("+1")
+                                    .font(.system(size: 10, weight: .bold))
                                     .foregroundStyle(t.accent)
+                                    .padding(.horizontal, 7)
+                                    .frame(height: 19)
+                                    .background(t.insetSurface, in: Capsule())
                             }
                             Spacer(minLength: 4)
-                            Text(L.lastRead(lang))
-                                .font(.system(size: 10, weight: .semibold))
-                                .foregroundStyle(t.secondaryInk)
                             Text(repository.surah(store.lastRead?.surahNumber ?? 1)?.name ?? "Al-Fatihah")
                                 .font(.system(size: 15, weight: .bold))
                                 .foregroundStyle(t.primaryInk)
@@ -833,12 +867,82 @@ struct HomeScreenWidgetsGuideSheet: View {
                             Text("\(L.verse(lang)) \(store.lastRead?.ayahNumber ?? 1) · \(L.pageShort(lang)) \(store.lastRead?.page ?? 1)")
                                 .font(.system(size: 11).monospacedDigit())
                                 .foregroundStyle(t.secondaryInk)
+                            Text("\(store.readPagesToday.count)/\(store.dailyPageGoal) · \(store.khatamPercentText)")
+                                .font(.system(size: 10, weight: .semibold).monospacedDigit())
+                                .foregroundStyle(t.softGold)
                         }
                         .padding(15)
                         .frame(width: 144, height: 144, alignment: .leading)
                         .quranEditorialSurface(cornerRadius: 24)
 
-                        // 3. Medium Daily Verse Widget
+                        // 4. Medium Daily Worship & Fasting Interactive Widget
+                        VStack(alignment: .leading, spacing: 10) {
+                            HStack {
+                                Text(isEN ? "Daily Worship" : "Ibadah Harian")
+                                    .font(.system(size: 13, weight: .bold))
+                                    .foregroundStyle(t.primaryInk)
+                                Spacer()
+                                Text(isEN ? "Fasting" : "Puasa")
+                                    .font(.system(size: 10.5, weight: .bold))
+                                    .foregroundStyle(t.softGold)
+                                    .padding(.horizontal, 9)
+                                    .frame(height: 22)
+                                    .background(t.softGold.opacity(0.16), in: Capsule())
+                            }
+                            HStack(spacing: 6) {
+                                ForEach(isEN ? ["Fajr", "Dhuhr", "Asr", "Magh.", "Isha"] : ["Subuh", "Dzuhur", "Ashar", "Magh.", "Isya"], id: \.self) { label in
+                                    VStack(spacing: 4) {
+                                        Image(systemName: label == "Fajr" || label == "Subuh" ? "checkmark.circle.fill" : "circle")
+                                            .font(.system(size: 14, weight: .semibold))
+                                            .foregroundStyle(label == "Fajr" || label == "Subuh" ? t.accent : t.secondaryInk.opacity(0.5))
+                                        Text(label)
+                                            .font(.system(size: 9.5, weight: .semibold))
+                                            .foregroundStyle(t.secondaryInk)
+                                    }
+                                    .frame(maxWidth: .infinity)
+                                    .frame(height: 48)
+                                    .background(t.insetSurface.opacity(0.7), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+                                }
+                            }
+                            HStack {
+                                Text("Imsak \(snap.formattedTime(snap.imsakTime))")
+                                Spacer()
+                                Text("Maghrib \(snap.formattedTime(snap.maghribTime))")
+                            }
+                            .font(.system(size: 10, weight: .medium).monospacedDigit())
+                            .foregroundStyle(t.secondaryInk)
+                        }
+                        .padding(14)
+                        .frame(width: 268, height: 144, alignment: .leading)
+                        .quranEditorialSurface(cornerRadius: 24)
+
+                        // 5. Small Hijri & Moon Phase Widget
+                        let hComps = store.hijriComponents(for: Date())
+                        let hMonthName = QuranStore.canonicalHijriMonthName(hComps.month ?? 1, short: false, language: lang)
+                        VStack(alignment: .leading, spacing: 5) {
+                            HStack {
+                                Circle()
+                                    .fill(t.softGold.opacity(0.85))
+                                    .frame(width: 22, height: 22)
+                                Spacer()
+                                Text("\(hComps.year ?? 1448) AH")
+                                    .font(.system(size: 9.5, weight: .semibold).monospacedDigit())
+                                    .foregroundStyle(t.secondaryInk)
+                            }
+                            Spacer(minLength: 4)
+                            Text("\(store.hijriDayNumber())")
+                                .font(.system(size: 29, weight: .bold).monospacedDigit())
+                                .foregroundStyle(t.primaryInk)
+                            Text(hMonthName)
+                                .font(.system(size: 12.5, weight: .semibold))
+                                .foregroundStyle(t.softGold)
+                                .lineLimit(1)
+                        }
+                        .padding(15)
+                        .frame(width: 144, height: 144, alignment: .leading)
+                        .quranEditorialSurface(cornerRadius: 24)
+
+                        // 6. Medium Interactive Daily Verse Widget
                         if let surah, let ayah {
                             VStack(alignment: .leading, spacing: 6) {
                                 HStack {
@@ -848,6 +952,9 @@ struct HomeScreenWidgetsGuideSheet: View {
                                     Spacer()
                                     Text("QS. \(surah.name) · \(surah.number):\(ayah.number)")
                                         .font(.system(size: 10.5, weight: .semibold).monospacedDigit())
+                                        .foregroundStyle(t.accent)
+                                    Image(systemName: "arrow.triangle.2.circlepath")
+                                        .font(.system(size: 10, weight: .bold))
                                         .foregroundStyle(t.accent)
                                 }
                                 Spacer(minLength: 0)

@@ -228,6 +228,21 @@ struct SurahReaderView: View {
 
                     if showChrome {
                         if audio.hasActiveTrack {
+                            if store.audioWordSyncEnabled,
+                               let sNum = audio.currentSurahNumber,
+                               let aNum = audio.currentAyahNumber,
+                               let aObj = repository.ayah(surah: sNum, ayah: aNum),
+                               (displayMode == .mushafPage || !store.showTranslation || !store.showArabic) {
+                                QuranLiveWordGlossBar(
+                                    surahNumber: sNum,
+                                    ayah: aObj,
+                                    activeWordPosition: audio.activeWordPosition,
+                                    language: lang
+                                )
+                                .padding(.horizontal, 18)
+                                .transition(QuranTransition.glassFloatBottom)
+                            }
+
                             MiniAudioPlayerBar()
                                 .padding(.horizontal, 18)
                                 .transition(QuranTransition.glassFloatBottom)
@@ -395,6 +410,7 @@ struct SurahReaderView: View {
                     }
                 )
                 .environmentObject(store)
+                .environmentObject(audio)
             }
         }
         .quranDrawer(item: $actionTarget) { item in
@@ -835,13 +851,15 @@ private struct AyahListReaderView: View {
                                         textColor: t.primaryInk,
                                         markerColor: t.softGold,
                                         bookmarkColor: t.accent,
-                                        activeHighlightColor: t.accent.opacity(0.18),
+                                        activeHighlightColor: t.accent.opacity(0.14),
                                         lineSpacing: effectiveSpacing,
                                         activeAyahNumber: activeAyahInSurah,
                                         bookmarkedAyahNumbers: bookmarkedNumbersInSurah,
                                         verseHighlightColors: highlightMap,
                                         isDark: isDark,
                                         showTajwid: store.showTajwid,
+                                        activeWordPosition: store.audioWordSyncEnabled ? audio.activeWordPosition : nil,
+                                        activeWordHighlight: t.accent.opacity(isDark ? 0.30 : 0.22),
                                         onSelectAyah: onSelectAyah,
                                         onSelectTajwid: onSelectTajwid
                                     )
@@ -900,11 +918,13 @@ private struct AyahListReaderView: View {
                                     showTransliteration: showTranslit,
                                     showTajwid: showTajwid,
                                     isAudioActive: isAudioActive,
+                                    activeWordPosition: (isAudioActive && store.audioWordSyncEnabled) ? audio.activeWordPosition : nil,
                                     isDragSelected: isDragSelected,
                                     isDark: isDark,
                                     entry: entry,
                                     isLastRead: isLastRead,
                                     effectiveArabicLineSpacing: effectiveSpacing,
+                                    onTapWord: { pos in audio.seekToWord(position: pos) },
                                     onSelectAyah: { onSelectAyah(ayah) },
                                     onSelectTajwid: { rule, snippet in onSelectTajwid(ayah, rule, snippet) }
                                 )
@@ -1098,13 +1118,15 @@ private struct MushafSurahScrollReaderView: View {
                                     textColor: t.primaryInk,
                                     markerColor: t.softGold,
                                     bookmarkColor: t.accent,
-                                    activeHighlightColor: t.accent.opacity(0.18),
+                                    activeHighlightColor: t.accent.opacity(0.14),
                                     lineSpacing: effectiveSpacing,
                                     activeAyahNumber: activeAyahInSurah,
                                     bookmarkedAyahNumbers: bookmarkedNumbersInSurah,
                                     verseHighlightColors: mergedHighlightMap,
                                     isDark: isDark,
                                     showTajwid: store.showTajwid,
+                                    activeWordPosition: store.audioWordSyncEnabled ? audio.activeWordPosition : nil,
+                                    activeWordHighlight: t.accent.opacity(isDark ? 0.30 : 0.22),
                                     onSelectAyah: onSelectAyah,
                                     onSelectTajwid: onSelectTajwid
                                 )
@@ -1285,8 +1307,10 @@ private struct MushafTranslationFlowReaderView: View {
                                     textColor: t.primaryInk.opacity(0.94),
                                     markerColor: t.softGold,
                                     bookmarkColor: t.accent,
-                                    activeHighlightColor: t.accent.opacity(0.18),
+                                    activeHighlightColor: t.accent.opacity(0.14),
                                     activeAyahNumber: activeAyahInSurah,
+                                    activeWordPosition: store.audioWordSyncEnabled ? audio.activeWordPosition : nil,
+                                    isDark: isDark,
                                     bookmarkedAyahNumbers: bookmarkedNumbersInSurah,
                                     verseHighlightColors: mergedHighlightMap,
                                     onSelectAyah: onSelectAyah
@@ -1393,6 +1417,7 @@ private struct MushafTranslationFlowReaderView: View {
 }
 
 private struct QuranContinuousTranslationFlow: View {
+    @ObservedObject private var wbwService = QuranWordByWordService.shared
     let surahNumber: Int
     let ayahs: [Ayah]
     let language: AppLanguage
@@ -1402,6 +1427,8 @@ private struct QuranContinuousTranslationFlow: View {
     let bookmarkColor: Color
     let activeHighlightColor: Color
     let activeAyahNumber: Int?
+    var activeWordPosition: Int? = nil
+    var isDark: Bool = false
     let bookmarkedAyahNumbers: Set<Int>
     let verseHighlightColors: [Int: Color]
     let onSelectAyah: (Ayah) -> Void
@@ -1411,6 +1438,7 @@ private struct QuranContinuousTranslationFlow: View {
     }
 
     private var composedFlow: AttributedString {
+        let _ = wbwService.revision
         var out = AttributedString()
         let bodyFont = Font.system(size: fontSize, weight: .regular)
         let markerFont = Font.system(size: max(12.5, fontSize - 3.0), weight: .semibold).monospacedDigit()
@@ -1422,11 +1450,27 @@ private struct QuranContinuousTranslationFlow: View {
             let bg: Color? = isAudioActive ? activeHighlightColor : customWash
             let linkURL = URL(string: "alquran://ayah/\(surahNumber)/\(ayah.number)")
 
-            var prose = AttributedString(ayah.translation(for: language))
-            prose.font = bodyFont
-            prose.foregroundColor = textColor
+            var prose: AttributedString
+            if isAudioActive, let activeWordPosition {
+                let words = wbwService.words(surah: surahNumber, ayah: ayah, language: language)
+                prose = QuranWordSyncEngine.alignedTranslationAttributedString(
+                    fullTranslation: ayah.translation(for: language),
+                    words: words,
+                    activeWordPosition: activeWordPosition,
+                    primaryInk: textColor,
+                    secondaryInk: textColor.opacity(0.68),
+                    accent: bookmarkColor,
+                    isDark: isDark,
+                    fontSize: fontSize,
+                    isArabicHidden: true
+                )
+            } else {
+                prose = AttributedString(ayah.translation(for: language))
+                prose.font = bodyFont
+                prose.foregroundColor = textColor
+                if let bg { prose.backgroundColor = bg }
+            }
             prose.underlineStyle = nil
-            if let bg { prose.backgroundColor = bg }
             if let linkURL { prose.link = linkURL }
             out.append(prose)
 
@@ -1638,6 +1682,7 @@ private struct SurahFooterNavigation: View {
 
 private struct AyahRowView: View {
     @Environment(\.quranTheme) private var theme
+    @ObservedObject private var wbwService = QuranWordByWordService.shared
 
     let surahNumber: Int
     let ayah: Ayah
@@ -1652,11 +1697,13 @@ private struct AyahRowView: View {
     let showTransliteration: Bool
     let showTajwid: Bool
     let isAudioActive: Bool
+    var activeWordPosition: Int? = nil
     var isDragSelected: Bool = false
     let isDark: Bool
     let entry: QuranBookmark?
     let isLastRead: Bool
     let effectiveArabicLineSpacing: CGFloat
+    var onTapWord: ((Int) -> Void)? = nil
     let onSelectAyah: () -> Void
     let onSelectTajwid: (TajwidRule, String) -> Void
 
@@ -1734,11 +1781,13 @@ private struct AyahRowView: View {
                         isDark: isDark,
                         showTajwid: showTajwid,
                         showTransliteration: showTransliteration,
+                        activeWordPosition: isAudioActive ? activeWordPosition : nil,
+                        onTapWord: isAudioActive ? onTapWord : nil,
                         onSelectAyah: onSelectAyah,
                         onSelectTajwid: onSelectTajwid
                     )
                 } else {
-                    // Physically RIGHT-aligned Arabic with interactive Tajwid colors + tap-to-explain!
+                    // Physically RIGHT-aligned Arabic with interactive Tajwid colors + Live Word Sync karaoke!
                     QuranInteractiveAyahText(
                         surahNumber: surahNumber,
                         ayah: ayah,
@@ -1749,10 +1798,21 @@ private struct AyahRowView: View {
                         lineSpacing: effectiveArabicLineSpacing,
                         isDark: isDark,
                         showTajwid: showTajwid,
+                        activeWordPosition: isAudioActive ? activeWordPosition : nil,
+                        activeWordHighlight: t.accent.opacity(isDark ? 0.30 : 0.21),
                         onSelectAyah: onSelectAyah,
                         onSelectTajwid: onSelectTajwid
                     )
                 }
+            }
+
+            if isAudioActive && !showWordByWord, let activeWordPosition {
+                QuranLiveWordGlossBar(
+                    surahNumber: surahNumber,
+                    ayah: ayah,
+                    activeWordPosition: activeWordPosition,
+                    language: language
+                )
             }
 
             if showTransliteration || showTranslation {
@@ -1767,11 +1827,30 @@ private struct AyahRowView: View {
                     }
 
                     if showTranslation {
-                        Text(ayah.translation(for: language))
-                            .font(.system(size: showArabic ? translationFontSize : max(15.5, translationFontSize + 1.0)))
-                            .foregroundStyle(showArabic ? t.secondaryInk : t.primaryInk.opacity(0.93))
-                            .lineSpacing(showArabic ? 4.2 : 5.6)
-                            .frame(maxWidth: .infinity, alignment: .leading)
+                        if isAudioActive, let activeWordPosition {
+                            let _ = wbwService.revision
+                            let words = wbwService.words(surah: surahNumber, ayah: ayah, language: language)
+                            let karaokeTrans = QuranWordSyncEngine.alignedTranslationAttributedString(
+                                fullTranslation: ayah.translation(for: language),
+                                words: words,
+                                activeWordPosition: activeWordPosition,
+                                primaryInk: t.primaryInk,
+                                secondaryInk: t.secondaryInk,
+                                accent: t.accent,
+                                isDark: isDark,
+                                fontSize: showArabic ? translationFontSize : max(15.5, translationFontSize + 1.0),
+                                isArabicHidden: !showArabic
+                            )
+                            Text(karaokeTrans)
+                                .lineSpacing(showArabic ? 4.2 : 5.6)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        } else {
+                            Text(ayah.translation(for: language))
+                                .font(.system(size: showArabic ? translationFontSize : max(15.5, translationFontSize + 1.0)))
+                                .foregroundStyle(showArabic ? t.secondaryInk : t.primaryInk.opacity(0.93))
+                                .lineSpacing(showArabic ? 4.2 : 5.6)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
                     }
                 }
             }
@@ -2066,5 +2145,81 @@ private struct FloatingHighlightPaletteBar: View {
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
         .quranGlassCapsule(interactive: false)
+    }
+}
+
+// MARK: - Live Synchronized Word-by-Word Arabic & Meaning Glass Bar
+
+struct QuranLiveWordGlossBar: View {
+    @EnvironmentObject private var store: QuranStore
+    @Environment(\.quranTheme) private var theme
+    @ObservedObject private var wbwService = QuranWordByWordService.shared
+
+    let surahNumber: Int
+    let ayah: Ayah
+    let activeWordPosition: Int?
+    let language: AppLanguage
+
+    var body: some View {
+        let t = theme.tokens
+        let _ = wbwService.revision
+        let words = wbwService.words(surah: surahNumber, ayah: ayah, language: language)
+        let idx = max(0, min(words.count - 1, (activeWordPosition ?? 1) - 1))
+        let current = words.isEmpty ? nil : words[idx]
+        let progress = words.isEmpty ? 0.0 : Double(idx + 1) / Double(words.count)
+
+        if let current {
+            HStack(spacing: 11) {
+                Text(current.arabic)
+                    .font(store.arabicFontChoice.swiftUIFont(size: 20))
+                    .foregroundStyle(t.accent)
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
+                    .environment(\.layoutDirection, .rightToLeft)
+                    .id("wbw-ar-\(ayah.globalNumber)-\(current.position)")
+                    .transition(.blurReplace)
+
+                VStack(alignment: .leading, spacing: 2) {
+                    if !current.translation.isEmpty {
+                        Text(current.translation)
+                            .font(.system(size: 12.5, weight: .semibold))
+                            .foregroundStyle(t.primaryInk)
+                            .lineLimit(1)
+                            .id("wbw-tr-\(ayah.globalNumber)-\(current.position)")
+                            .transition(.opacity)
+                    } else if !current.transliteration.isEmpty {
+                        Text(current.transliteration)
+                            .font(.system(size: 12, weight: .medium))
+                            .italic()
+                            .foregroundStyle(t.primaryInk.opacity(0.9))
+                            .lineLimit(1)
+                    } else {
+                        Text("\(language == .english ? "Word" : "Kata") \(current.position)")
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(t.secondaryInk)
+                    }
+
+                    GeometryReader { geo in
+                        ZStack(alignment: .leading) {
+                            Capsule().fill(t.primaryInk.opacity(0.10))
+                            Capsule()
+                                .fill(t.accent)
+                                .frame(width: max(6, geo.size.width * progress))
+                                .animation(.spring(duration: 0.22, bounce: 0.0), value: progress)
+                        }
+                    }
+                    .frame(height: 2.5)
+                }
+
+                Text("\(idx + 1)/\(words.count)")
+                    .font(.system(size: 10.5, weight: .semibold).monospacedDigit())
+                    .foregroundStyle(t.secondaryInk)
+                    .fixedSize()
+            }
+            .padding(.horizontal, 13)
+            .padding(.vertical, 8)
+            .quranGlassCapsule(interactive: false)
+            .animation(.easeInOut(duration: 0.16), value: current.position)
+        }
     }
 }
