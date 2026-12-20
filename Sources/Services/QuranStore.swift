@@ -260,18 +260,37 @@ final class QuranStore: ObservableObject {
     // MARK: - Progress & Streak
 
     func markRead(surahNumber: Int, ayahNumber: Int, page: Int, juz: Int, silent: Bool = true) {
+        if silent,
+           let lr = lastRead,
+           lr.surahNumber == surahNumber,
+           lr.ayahNumber == ayahNumber,
+           lr.page == page,
+           readPagesToday.contains(page),
+           readPagesAllTime.contains(page) {
+            return
+        }
+
         let pos = QuranReadingPosition(surahNumber: surahNumber, ayahNumber: ayahNumber, page: page, juz: juz, updatedAt: Date())
         lastRead = pos
 
-        var updatedRecent = recentPositions.filter { $0.surahNumber != surahNumber }
-        updatedRecent.insert(pos, at: 0)
-        if updatedRecent.count > 8 { updatedRecent = Array(updatedRecent.prefix(8)) }
-        recentPositions = updatedRecent
+        if recentPositions.first?.surahNumber == surahNumber {
+            recentPositions[0] = pos
+        } else {
+            var updatedRecent = recentPositions.filter { $0.surahNumber != surahNumber }
+            updatedRecent.insert(pos, at: 0)
+            if updatedRecent.count > 8 { updatedRecent = Array(updatedRecent.prefix(8)) }
+            recentPositions = updatedRecent
+        }
 
         let today = Self.todayKey()
-        if UserDefaults.standard.string(forKey: Keys.readPagesTodayDate) != today { readPagesToday = [] }
-        readPagesToday.insert(page)
-        readPagesAllTime.insert(page)
+        if UserDefaults.standard.string(forKey: Keys.readPagesTodayDate) != today {
+            readPagesToday = [page]
+        } else if !readPagesToday.contains(page) {
+            readPagesToday.insert(page)
+        }
+        if !readPagesAllTime.contains(page) {
+            readPagesAllTime.insert(page)
+        }
         updateStreak(today: today)
 
         if !silent {
@@ -411,7 +430,7 @@ final class QuranStore: ObservableObject {
 
     // MARK: - Journal Notes & Verse Quoting
 
-    func saveJournalNote(_ note: QuranJournalNote) {
+    func saveJournalNote(_ note: QuranJournalNote, silent: Bool = false) {
         var updated = note
         updated.syncDerivedFields()
         updated.title = note.title.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -428,8 +447,10 @@ final class QuranStore: ObservableObject {
         } else {
             journalNotes.insert(updated, at: 0)
         }
-        QuranHaptics.success()
-        showSavedFeedback(L.noteSavedAnim(language))
+        if !silent {
+            QuranHaptics.success()
+            showSavedFeedback(L.noteSavedAnim(language))
+        }
     }
 
     func deleteJournalNote(id: UUID) {

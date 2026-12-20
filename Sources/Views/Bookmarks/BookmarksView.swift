@@ -63,8 +63,12 @@ struct BookmarksView: View {
         (appearance.preferredColorScheme ?? systemScheme) == .dark
     }
 
+    private var trimmedSearch: String {
+        searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
     private var filteredJournalNotes: [QuranJournalNote] {
-        let q = searchText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let q = trimmedSearch.lowercased()
         let base = store.journalNotes.filter { note in
             guard !q.isEmpty else { return true }
             if note.title.lowercased().contains(q) || note.body.lowercased().contains(q) { return true }
@@ -82,7 +86,7 @@ struct BookmarksView: View {
     }
 
     private var filteredBookmarks: [QuranBookmark] {
-        let q = searchText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let q = trimmedSearch.lowercased()
         let base = store.bookmarks.filter(\.hasAnyContent)
         guard !q.isEmpty else { return base }
         return base.filter { bm in
@@ -155,7 +159,9 @@ struct BookmarksView: View {
             }
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: NoteEditorRoute.self) { route in
-                NativeJournalEditorView(initialNote: route.note)
+                // Always load the freshest persisted version if user re-enters or state updated
+                let liveNote = store.journalNotes.first(where: { $0.id == route.id }) ?? route.note
+                NativeJournalEditorView(initialNote: liveNote)
                     .toolbar(.hidden, for: .navigationBar)
                     .toolbar(.hidden, for: .tabBar)
             }
@@ -273,28 +279,32 @@ struct BookmarksView: View {
 
         return VStack(alignment: .leading, spacing: 14) {
             if notes.isEmpty {
-                VStack(spacing: 12) {
-                    Image(systemName: "note.text.badge.plus")
-                        .font(.system(size: 28, weight: .regular))
-                        .foregroundStyle(t.accent.opacity(0.75))
-                    Text(L.emptyJournal(lang))
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(t.primaryInk)
-                    Text(L.emptyJournalHint(lang))
-                        .font(.system(size: 12.5))
-                        .foregroundStyle(t.secondaryInk)
-                        .multilineTextAlignment(.center)
-                        .padding(.horizontal, 18)
+                if !trimmedSearch.isEmpty {
+                    emptySearchCard(tokens: t, lang: lang)
+                } else {
+                    VStack(spacing: 12) {
+                        Image(systemName: "note.text.badge.plus")
+                            .font(.system(size: 28, weight: .regular))
+                            .foregroundStyle(t.accent.opacity(0.75))
+                        Text(L.emptyJournal(lang))
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(t.primaryInk)
+                        Text(L.emptyJournalHint(lang))
+                            .font(.system(size: 12.5))
+                            .foregroundStyle(t.secondaryInk)
+                            .multilineTextAlignment(.center)
+                            .padding(.horizontal, 18)
 
-                    QuranPrimaryPill(title: L.newNoteTitle(lang)) {
-                        QuranHaptics.soft()
-                        notesNavPath.append(NoteEditorRoute(note: QuranJournalNote()))
+                        QuranPrimaryPill(title: L.newNoteTitle(lang)) {
+                            QuranHaptics.soft()
+                            notesNavPath.append(NoteEditorRoute(note: QuranJournalNote()))
+                        }
+                        .padding(.top, 4)
                     }
-                    .padding(.top, 4)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 42)
+                    .quranEditorialSurface(cornerRadius: 20)
                 }
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 42)
-                .quranEditorialSurface(cornerRadius: 20)
             } else {
                 if !pinned.isEmpty {
                     Text(L.pinnedLabel(lang))
@@ -326,6 +336,21 @@ struct BookmarksView: View {
                 }
             }
         }
+    }
+
+    private func emptySearchCard(tokens t: QuranThemeTokens, lang: AppLanguage) -> some View {
+        VStack(spacing: 8) {
+            QuranRoundedIcon(glyph: .searchLens, size: 22, weight: .regular)
+                .foregroundStyle(t.secondaryInk.opacity(0.6))
+            Text(L.noResults(lang, trimmedSearch))
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(t.primaryInk)
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, 20)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 40)
+        .quranEditorialSurface(cornerRadius: 18)
     }
 
     private func noteCard(_ note: QuranJournalNote, tokens t: QuranThemeTokens, lang: AppLanguage) -> some View {
@@ -385,7 +410,8 @@ struct BookmarksView: View {
         tokens t: QuranThemeTokens,
         lang: AppLanguage
     ) -> some View {
-        let thumbImage = note.photoFileNames.first.flatMap { JournalPhotoStorage.loadImage(named: $0) }
+        let photoNames = note.photoFileNames
+        let thumbImage = photoNames.first.flatMap { JournalPhotoStorage.loadThumbnail(named: $0, maxPixelSize: 180) }
 
         return VStack(alignment: .leading, spacing: 9) {
             HStack(alignment: .top, spacing: 11) {
@@ -424,11 +450,23 @@ struct BookmarksView: View {
                 }
 
                 if let thumbImage {
-                    Image(uiImage: thumbImage)
-                        .resizable()
-                        .scaledToFill()
-                        .frame(width: 56, height: 56)
-                        .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
+                    ZStack(alignment: .bottomTrailing) {
+                        Image(uiImage: thumbImage)
+                            .resizable()
+                            .scaledToFill()
+                            .frame(width: 56, height: 56)
+                            .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
+
+                        if photoNames.count > 1 {
+                            Text("+\(photoNames.count - 1)")
+                                .font(.system(size: 9.5, weight: .bold).monospacedDigit())
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 4.5)
+                                .padding(.vertical, 1.5)
+                                .background(Color.black.opacity(0.62), in: Capsule())
+                                .padding(3.5)
+                        }
+                    }
                 }
             }
 
@@ -505,22 +543,26 @@ struct BookmarksView: View {
 
         return VStack(alignment: .leading, spacing: 12) {
             if entries.isEmpty {
-                VStack(spacing: 10) {
-                    Image(systemName: "highlighter")
-                        .font(.system(size: 24, weight: .regular))
-                        .foregroundStyle(t.secondaryInk.opacity(0.62))
-                    Text(L.emptyHighlights(lang))
-                        .font(.system(size: 14.5, weight: .semibold))
-                        .foregroundStyle(t.primaryInk)
-                    Text(L.emptyBookmarksHint(lang))
-                        .font(.system(size: 12.5))
-                        .foregroundStyle(t.secondaryInk)
-                        .multilineTextAlignment(.center)
-                        .padding(.horizontal, 24)
+                if !trimmedSearch.isEmpty {
+                    emptySearchCard(tokens: t, lang: lang)
+                } else {
+                    VStack(spacing: 10) {
+                        Image(systemName: "highlighter")
+                            .font(.system(size: 24, weight: .regular))
+                            .foregroundStyle(t.secondaryInk.opacity(0.62))
+                        Text(L.emptyHighlights(lang))
+                            .font(.system(size: 14.5, weight: .semibold))
+                            .foregroundStyle(t.primaryInk)
+                        Text(L.emptyBookmarksHint(lang))
+                            .font(.system(size: 12.5))
+                            .foregroundStyle(t.secondaryInk)
+                            .multilineTextAlignment(.center)
+                            .padding(.horizontal, 24)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 44)
+                    .quranEditorialSurface(cornerRadius: 18)
                 }
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 44)
-                .quranEditorialSurface(cornerRadius: 18)
             } else {
                 if !highlighted.isEmpty {
                     LazyVStack(spacing: 10) {
@@ -628,7 +670,7 @@ struct BookmarksView: View {
     }
 }
 
-// MARK: - Rich Text Commands & RTF Persistence Codec
+// MARK: - Rich Text Commands, Active Style State & RTF Persistence Codec
 
 private enum RichFormatCommand {
     case bold
@@ -642,6 +684,18 @@ private enum RichFormatCommand {
     case alignLeft
     case alignCenter
     case alignRight
+}
+
+private struct RichFormatActiveState: Equatable {
+    var isBold: Bool = false
+    var isItalic: Bool = false
+    var isUnderline: Bool = false
+    var isStrikethrough: Bool = false
+    var isHeading: Bool = false
+    var isHighlight: Bool = false
+    var isBullet: Bool = false
+    var isChecklist: Bool = false
+    var alignment: NSTextAlignment = .left
 }
 
 private enum RichTextCodec {
@@ -681,8 +735,27 @@ private enum RichTextCodec {
         return data.base64EncodedString()
     }
 
+    /// Combines two adjacent text blocks into one seamless attributed string (used when deleting an inline quote/photo).
+    static func mergeBlocks(
+        firstPlain: String, firstRTF: String?,
+        secondPlain: String, secondRTF: String?,
+        inkColor: UIColor
+    ) -> (plainText: String, rtfBase64: String?) {
+        let aTrim = firstPlain.trimmingCharacters(in: .whitespacesAndNewlines)
+        let bTrim = secondPlain.trimmingCharacters(in: .whitespacesAndNewlines)
+        if aTrim.isEmpty { return (secondPlain, secondRTF) }
+        if bTrim.isEmpty { return (firstPlain, firstRTF) }
+
+        let mut = NSMutableAttributedString(attributedString: decode(plainText: firstPlain, rtfBase64: firstRTF, inkColor: inkColor))
+        if !mut.string.hasSuffix("\n") {
+            mut.append(NSAttributedString(string: "\n", attributes: defaultTypingAttributes(inkColor: inkColor)))
+        }
+        mut.append(decode(plainText: secondPlain, rtfBase64: secondRTF, inkColor: inkColor))
+        return (mut.string, encodeRTF(mut))
+    }
+
     /// Maps neutral grayscale foreground colors written by RTF back to the active theme ink
-    /// so notes stay crystal clear in both Light and Dark mode.
+    /// so notes remain crisp across Light & Dark mode switches.
     static func normalizeInk(_ attr: NSMutableAttributedString, to inkColor: UIColor) {
         let full = NSRange(location: 0, length: attr.length)
         guard full.length > 0 else { return }
@@ -709,15 +782,47 @@ private enum RichTextCodec {
     }
 }
 
+private final class WeakTextViewBox {
+    weak var view: UITextView?
+    init(_ view: UITextView) { self.view = view }
+}
+
 @MainActor
 private final class RichEditorCoordinator: ObservableObject {
     weak var activeTextView: UITextView?
     var activeBlockID: UUID?
     var activeCursorLocation: Int = 0
+    var savedInsertBlockID: UUID?
+    var savedInsertCursorLocation: Int?
+    var pendingFocusBlockID: UUID?
+
+    private var mountedTextViews: [UUID: WeakTextViewBox] = [:]
+
     @Published var isKeyboardActive: Bool = false
+    @Published var activeFormat = RichFormatActiveState()
+    @Published var layoutRevision: Int = 0
 
     var currentInkColor: UIColor = .label
     var currentAccentColor: UIColor = .systemBlue
+
+    func register(_ tv: UITextView, for id: UUID) {
+        mountedTextViews[id] = WeakTextViewBox(tv)
+        if pendingFocusBlockID == id {
+            pendingFocusBlockID = nil
+            DispatchQueue.main.async {
+                self.focus(blockID: id, moveCursorToEnd: true)
+            }
+        }
+    }
+
+    func textView(for id: UUID) -> UITextView? {
+        mountedTextViews[id]?.view
+    }
+
+    func snapshotCursorForInsertion() {
+        savedInsertBlockID = activeBlockID
+        savedInsertCursorLocation = activeTextView?.selectedRange.location ?? activeCursorLocation
+    }
 
     func dismissKeyboard() {
         activeTextView?.resignFirstResponder()
@@ -725,11 +830,67 @@ private final class RichEditorCoordinator: ObservableObject {
         isKeyboardActive = false
     }
 
-    func focusTextView(_ tv: UITextView) {
-        tv.becomeFirstResponder()
+    func focus(blockID: UUID, moveCursorToEnd: Bool = true) {
+        activeBlockID = blockID
+        if let tv = mountedTextViews[blockID]?.view {
+            activeTextView = tv
+            if moveCursorToEnd {
+                let end = (tv.text as NSString?)?.length ?? 0
+                tv.selectedRange = NSRange(location: end, length: 0)
+            }
+            tv.becomeFirstResponder()
+        } else {
+            pendingFocusBlockID = blockID
+        }
     }
 
-    func apply(_ command: RichFormatCommand) {
+    func refreshActiveFormat(from tv: UITextView) {
+        let range = tv.selectedRange
+        let storage = tv.textStorage
+        let attrs: [NSAttributedString.Key: Any] = {
+            if storage.length > 0 {
+                let loc = min(max(0, range.length > 0 ? range.location : max(0, range.location - 1)), storage.length - 1)
+                return storage.attributes(at: loc, effectiveRange: nil)
+            }
+            return tv.typingAttributes
+        }()
+
+        let font = (attrs[.font] as? UIFont) ?? UIFont.systemFont(ofSize: RichTextCodec.bodyFontSize)
+        let traits = font.fontDescriptor.symbolicTraits
+        let underline = ((attrs[.underlineStyle] as? Int) ?? 0) != 0
+        let strike = ((attrs[.strikethroughStyle] as? Int) ?? 0) != 0
+        let highlight = attrs[.backgroundColor] != nil
+        let para = attrs[.paragraphStyle] as? NSParagraphStyle
+
+        let nsStr = storage.string as NSString
+        let lineText: String = {
+            guard nsStr.length > 0 else { return "" }
+            let safeRange = NSRange(location: min(range.location, nsStr.length), length: 0)
+            let pRange = nsStr.paragraphRange(for: safeRange)
+            return nsStr.substring(with: pRange)
+        }()
+
+        let nextState = RichFormatActiveState(
+            isBold: traits.contains(.traitBold) && font.pointSize < 20,
+            isItalic: traits.contains(.traitItalic),
+            isUnderline: underline,
+            isStrikethrough: strike,
+            isHeading: font.pointSize >= 20,
+            isHighlight: highlight,
+            isBullet: lineText.hasPrefix("• "),
+            isChecklist: lineText.hasPrefix("☐ ") || lineText.hasPrefix("☑ "),
+            alignment: para?.alignment ?? .left
+        )
+        if activeFormat != nextState {
+            activeFormat = nextState
+        }
+    }
+
+    func apply(_ command: RichFormatCommand, fallbackBlockID: UUID?) {
+        if activeTextView == nil, let fb = activeBlockID ?? fallbackBlockID, let tv = mountedTextViews[fb]?.view {
+            activeTextView = tv
+            activeBlockID = fb
+        }
         guard let tv = activeTextView else { return }
         if !tv.isFirstResponder {
             tv.becomeFirstResponder()
@@ -762,7 +923,10 @@ private final class RichEditorCoordinator: ObservableObject {
             setAlignment(.right, on: tv, storage: storage, range: range)
         }
 
+        tv.invalidateIntrinsicContentSize()
+        layoutRevision &+= 1
         tv.delegate?.textViewDidChange?(tv)
+        refreshActiveFormat(from: tv)
         QuranHaptics.light()
     }
 
@@ -838,7 +1002,8 @@ private final class RichEditorCoordinator: ObservableObject {
 
     private func toggleHeading(on tv: UITextView, storage: NSTextStorage, range: NSRange) {
         let nsStr = storage.string as NSString
-        let lineRange = nsStr.paragraphRange(for: range)
+        let safeLoc = min(range.location, nsStr.length)
+        let lineRange = nsStr.paragraphRange(for: NSRange(location: safeLoc, length: min(range.length, nsStr.length - safeLoc)))
         let isCurrentlyHeading: Bool = {
             if lineRange.length > 0 {
                 let f = (storage.attribute(.font, at: lineRange.location, effectiveRange: nil) as? UIFont)
@@ -863,45 +1028,48 @@ private final class RichEditorCoordinator: ObservableObject {
 
     private func toggleLinePrefix(_ prefix: String, on tv: UITextView, storage: NSTextStorage, range: NSRange) {
         let nsStr = storage.string as NSString
-        let paraRange = nsStr.paragraphRange(for: range)
+        let safeLoc = min(range.location, nsStr.length)
+        let paraRange = nsStr.paragraphRange(for: NSRange(location: safeLoc, length: 0))
         let lineText = nsStr.substring(with: paraRange)
+        let pLen = (prefix as NSString).length
         storage.beginEditing()
         if lineText.hasPrefix(prefix) {
-            storage.replaceCharacters(in: NSRange(location: paraRange.location, length: (prefix as NSString).length), with: "")
-            let nextLoc = max(0, range.location - (prefix as NSString).length)
-            tv.selectedRange = NSRange(location: nextLoc, length: 0)
+            storage.replaceCharacters(in: NSRange(location: paraRange.location, length: pLen), with: "")
+            tv.selectedRange = NSRange(location: max(paraRange.location, safeLoc - pLen), length: 0)
         } else {
             let insert = NSAttributedString(string: prefix, attributes: RichTextCodec.defaultTypingAttributes(inkColor: currentInkColor))
             storage.insert(insert, at: paraRange.location)
-            tv.selectedRange = NSRange(location: range.location + (prefix as NSString).length, length: 0)
+            tv.selectedRange = NSRange(location: safeLoc + pLen, length: 0)
         }
         storage.endEditing()
     }
 
     private func toggleChecklistPrefix(on tv: UITextView, storage: NSTextStorage, range: NSRange) {
         let nsStr = storage.string as NSString
-        let paraRange = nsStr.paragraphRange(for: range)
+        let safeLoc = min(range.location, nsStr.length)
+        let paraRange = nsStr.paragraphRange(for: NSRange(location: safeLoc, length: 0))
         let lineText = nsStr.substring(with: paraRange)
         let unchecked = "☐ "
         let checked = "☑ "
+        let pLen = (unchecked as NSString).length
         storage.beginEditing()
         if lineText.hasPrefix(unchecked) {
-            storage.replaceCharacters(in: NSRange(location: paraRange.location, length: (unchecked as NSString).length), with: checked)
+            storage.replaceCharacters(in: NSRange(location: paraRange.location, length: pLen), with: checked)
         } else if lineText.hasPrefix(checked) {
-            storage.replaceCharacters(in: NSRange(location: paraRange.location, length: (checked as NSString).length), with: "")
-            let nextLoc = max(0, range.location - (checked as NSString).length)
-            tv.selectedRange = NSRange(location: nextLoc, length: 0)
+            storage.replaceCharacters(in: NSRange(location: paraRange.location, length: pLen), with: "")
+            tv.selectedRange = NSRange(location: max(paraRange.location, safeLoc - pLen), length: 0)
         } else {
             let insert = NSAttributedString(string: unchecked, attributes: RichTextCodec.defaultTypingAttributes(inkColor: currentInkColor))
             storage.insert(insert, at: paraRange.location)
-            tv.selectedRange = NSRange(location: range.location + (unchecked as NSString).length, length: 0)
+            tv.selectedRange = NSRange(location: safeLoc + pLen, length: 0)
         }
         storage.endEditing()
     }
 
     private func setAlignment(_ alignment: NSTextAlignment, on tv: UITextView, storage: NSTextStorage, range: NSRange) {
         let nsStr = storage.string as NSString
-        let paraRange = nsStr.paragraphRange(for: range)
+        let safeLoc = min(range.location, nsStr.length)
+        let paraRange = nsStr.paragraphRange(for: NSRange(location: safeLoc, length: min(range.length, nsStr.length - safeLoc)))
         let style = NSMutableParagraphStyle()
         style.lineSpacing = 5.0
         style.alignment = alignment
@@ -915,20 +1083,22 @@ private final class RichEditorCoordinator: ObservableObject {
         tv.typingAttributes = attrs
     }
 
-    /// Splits the currently active text block at the user's cursor (if inside the middle of text)
-    /// and returns `(before, after)` serialized text pairs so Quotes/Photos land right below where they typed!
-    func splitActiveTextForInsertion() -> (beforePlain: String, beforeRTF: String?, afterPlain: String, afterRTF: String?)? {
-        guard let tv = activeTextView else { return nil }
+    /// Splits the target text block cleanly below the paragraph where the user was typing!
+    func splitTextForInsertion(blockID: UUID) -> (beforePlain: String, beforeRTF: String?, afterPlain: String, afterRTF: String?)? {
+        guard let tv = mountedTextViews[blockID]?.view ?? activeTextView else { return nil }
         let full = tv.attributedText ?? NSAttributedString()
         guard full.length > 0 else {
             return ("", nil, "", nil)
         }
-        let clamped = min(max(0, activeCursorLocation), full.length)
-        // If near the end of text, keep entire block before the inserted quote/photo
+        let rawLoc = (savedInsertBlockID == blockID ? savedInsertCursorLocation : nil) ?? activeCursorLocation
+        savedInsertBlockID = nil
+        savedInsertCursorLocation = nil
+
+        let clamped = min(max(0, rawLoc), full.length)
         if clamped >= full.length - 1 {
             return (full.string, RichTextCodec.encodeRTF(full), "", nil)
         }
-        // Find end of the current paragraph so we insert cleanly BELOW the line where the user last typed
+
         let nsStr = full.string as NSString
         let paraRange = nsStr.paragraphRange(for: NSRange(location: clamped, length: 0))
         let splitIdx = min(full.length, paraRange.location + paraRange.length)
@@ -950,7 +1120,7 @@ private final class RichEditorCoordinator: ObservableObject {
     }
 }
 
-// MARK: - Auto-Sizing Rich UITextView Block
+// MARK: - Auto-Sizing Rich UITextView Block (With Apple Notes List Continuation & Tap-to-Check!)
 
 private struct RichNoteTextView: UIViewRepresentable {
     let blockID: UUID
@@ -959,6 +1129,8 @@ private struct RichNoteTextView: UIViewRepresentable {
     let placeholder: String
     let inkColor: UIColor
     let accentColor: UIColor
+    let isDark: Bool
+    let layoutRevision: Int
     @ObservedObject var coordinator: RichEditorCoordinator
     let onChange: (String, String?) -> Void
 
@@ -979,6 +1151,11 @@ private struct RichNoteTextView: UIViewRepresentable {
         tv.delegate = context.coordinator
         tv.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
 
+        let tap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Delegate.handleChecklistTap(_:)))
+        tap.cancelsTouchesInView = false
+        tap.delegate = context.coordinator
+        tv.addGestureRecognizer(tap)
+
         let placeholderLabel = UILabel()
         placeholderLabel.text = placeholder
         placeholderLabel.font = UIFont.systemFont(ofSize: RichTextCodec.bodyFontSize, weight: .regular)
@@ -994,45 +1171,140 @@ private struct RichNoteTextView: UIViewRepresentable {
         ])
         placeholderLabel.isHidden = !plainText.isEmpty
 
+        coordinator.register(tv, for: blockID)
         return tv
     }
 
     func updateUIView(_ uiView: UITextView, context: Context) {
         context.coordinator.parent = self
+        coordinator.register(uiView, for: blockID)
         uiView.tintColor = accentColor
+
         if let ph = uiView.viewWithTag(9901) as? UILabel {
             ph.text = placeholder
             ph.textColor = inkColor.withAlphaComponent(0.38)
             ph.isHidden = !uiView.text.isEmpty
         }
 
-        // Only replace attributedText when external data changed (never fight active typing!)
-        if context.coordinator.lastSyncedID != blockID || (!uiView.isFirstResponder && context.coordinator.lastPlainText != plainText) {
+        let themeModeChanged = (context.coordinator.lastIsDark != isDark)
+        let externalDataChanged = !uiView.isFirstResponder
+            && (context.coordinator.lastPlainText != plainText || context.coordinator.lastRTF != rtfBase64)
+
+        if context.coordinator.lastSyncedID != blockID || externalDataChanged || themeModeChanged {
             context.coordinator.lastSyncedID = blockID
             context.coordinator.lastPlainText = plainText
+            context.coordinator.lastRTF = rtfBase64
+            context.coordinator.lastIsDark = isDark
+            let selected = uiView.selectedRange
             uiView.attributedText = RichTextCodec.decode(plainText: plainText, rtfBase64: rtfBase64, inkColor: inkColor)
+            if uiView.isFirstResponder && selected.location <= uiView.attributedText.length {
+                uiView.selectedRange = selected
+            }
             uiView.typingAttributes = RichTextCodec.defaultTypingAttributes(inkColor: inkColor)
-        }
-        if coordinator.activeBlockID == blockID {
-            coordinator.activeTextView = uiView
+            uiView.invalidateIntrinsicContentSize()
         }
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, uiView: UITextView, context: Context) -> CGSize? {
+        _ = layoutRevision
         let targetWidth = max(120, proposal.width ?? UIScreen.main.bounds.width - 44)
         let fitting = uiView.sizeThatFits(CGSize(width: targetWidth, height: .greatestFiniteMagnitude))
-        return CGSize(width: targetWidth, height: max(42, ceil(fitting.height)))
+        return CGSize(width: targetWidth, height: max(40, ceil(fitting.height)))
     }
 
-    final class Delegate: NSObject, UITextViewDelegate {
+    final class Delegate: NSObject, UITextViewDelegate, UIGestureRecognizerDelegate {
         var parent: RichNoteTextView
         var lastSyncedID: UUID?
         var lastPlainText: String = ""
+        var lastRTF: String?
+        var lastIsDark: Bool
 
         init(parent: RichNoteTextView) {
             self.parent = parent
             self.lastSyncedID = parent.blockID
             self.lastPlainText = parent.plainText
+            self.lastRTF = parent.rtfBase64
+            self.lastIsDark = parent.isDark
+        }
+
+        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool {
+            true
+        }
+
+        /// Tapping directly on `☐` or `☑` at the start of a checklist line toggles it cleanly!
+        @objc func handleChecklistTap(_ recognizer: UITapGestureRecognizer) {
+            guard let tv = recognizer.view as? UITextView else { return }
+            let pt = recognizer.location(in: tv)
+            let layoutPt = CGPoint(x: pt.x - tv.textContainerInset.left, y: pt.y - tv.textContainerInset.top)
+            let lm = tv.layoutManager
+            let tc = tv.textContainer
+            var fraction: CGFloat = 0
+            let charIdx = lm.characterIndex(for: layoutPt, in: tc, fractionOfDistanceBetweenInsertionPoints: &fraction)
+            let nsStr = tv.textStorage.string as NSString
+            guard charIdx < nsStr.length else { return }
+
+            let paraRange = nsStr.paragraphRange(for: NSRange(location: charIdx, length: 0))
+            guard charIdx <= paraRange.location + 2 else { return }
+            let lineText = nsStr.substring(with: paraRange)
+            if lineText.hasPrefix("☐ ") {
+                tv.textStorage.replaceCharacters(in: NSRange(location: paraRange.location, length: 2), with: "☑ ")
+                QuranHaptics.selection()
+                textViewDidChange(tv)
+            } else if lineText.hasPrefix("☑ ") {
+                tv.textStorage.replaceCharacters(in: NSRange(location: paraRange.location, length: 2), with: "☐ ")
+                QuranHaptics.light()
+                textViewDidChange(tv)
+            }
+        }
+
+        /// Authentic Apple Notes Return key behavior: auto-continues bullets (`• `) & checklists (`☐ `), or exits list on empty item!
+        func textView(_ textView: UITextView, shouldChangeTextIn range: NSRange, replacementText text: String) -> Bool {
+            guard text == "\n", range.length == 0 else { return true }
+            let storage = textView.textStorage
+            let nsStr = storage.string as NSString
+            guard range.location <= nsStr.length else { return true }
+
+            let paraRange = nsStr.paragraphRange(for: NSRange(location: range.location, length: 0))
+            let lineText = nsStr.substring(with: paraRange)
+            let trimmedLine = lineText.trimmingCharacters(in: .newlines)
+
+            for (marker, nextMarker) in [("• ", "• "), ("☐ ", "☐ "), ("☑ ", "☐ ")] {
+                if trimmedLine == marker || trimmedLine == marker.trimmingCharacters(in: .whitespaces) {
+                    // Empty bullet/checkbox -> exit list cleanly!
+                    let removeLen = min(paraRange.length, (trimmedLine as NSString).length)
+                    storage.beginEditing()
+                    storage.replaceCharacters(in: NSRange(location: paraRange.location, length: removeLen), with: "")
+                    storage.endEditing()
+                    textView.selectedRange = NSRange(location: paraRange.location, length: 0)
+                    textView.typingAttributes = RichTextCodec.defaultTypingAttributes(inkColor: parent.inkColor)
+                    textViewDidChange(textView)
+                    return false
+                } else if lineText.hasPrefix(marker) && range.location >= paraRange.location + 2 {
+                    let insertStr = "\n" + nextMarker
+                    let attrs = RichTextCodec.defaultTypingAttributes(inkColor: parent.inkColor)
+                    storage.beginEditing()
+                    storage.replaceCharacters(in: range, with: NSAttributedString(string: insertStr, attributes: attrs))
+                    storage.endEditing()
+                    textView.selectedRange = NSRange(location: range.location + (insertStr as NSString).length, length: 0)
+                    textView.typingAttributes = attrs
+                    textViewDidChange(textView)
+                    return false
+                }
+            }
+
+            // Reset heading back to body font on Return (authentic Apple Notes behavior!)
+            if let currentFont = textView.typingAttributes[.font] as? UIFont, currentFont.pointSize >= 20 {
+                let bodyAttrs = RichTextCodec.defaultTypingAttributes(inkColor: parent.inkColor)
+                storage.beginEditing()
+                storage.replaceCharacters(in: range, with: NSAttributedString(string: "\n", attributes: bodyAttrs))
+                storage.endEditing()
+                textView.selectedRange = NSRange(location: range.location + 1, length: 0)
+                textView.typingAttributes = bodyAttrs
+                textViewDidChange(textView)
+                return false
+            }
+
+            return true
         }
 
         func textViewDidBeginEditing(_ textView: UITextView) {
@@ -1040,6 +1312,7 @@ private struct RichNoteTextView: UIViewRepresentable {
             parent.coordinator.activeBlockID = parent.blockID
             parent.coordinator.activeCursorLocation = textView.selectedRange.location
             parent.coordinator.isKeyboardActive = true
+            parent.coordinator.refreshActiveFormat(from: textView)
         }
 
         func textViewDidEndEditing(_ textView: UITextView) {
@@ -1056,6 +1329,7 @@ private struct RichNoteTextView: UIViewRepresentable {
                 parent.coordinator.activeTextView = textView
                 parent.coordinator.activeBlockID = parent.blockID
                 parent.coordinator.activeCursorLocation = textView.selectedRange.location
+                parent.coordinator.refreshActiveFormat(from: textView)
             }
         }
 
@@ -1063,9 +1337,11 @@ private struct RichNoteTextView: UIViewRepresentable {
             if let ph = textView.viewWithTag(9901) as? UILabel {
                 ph.isHidden = !textView.text.isEmpty
             }
+            textView.invalidateIntrinsicContentSize()
             let currentPlain = textView.text ?? ""
-            lastPlainText = currentPlain
             let encoded = RichTextCodec.encodeRTF(textView.attributedText ?? NSAttributedString())
+            lastPlainText = currentPlain
+            lastRTF = encoded
             parent.onChange(currentPlain, encoded)
         }
     }
@@ -1079,11 +1355,13 @@ private struct NativeJournalEditorView: View {
     @Environment(\.quranTheme) private var theme
     @Environment(\.quranAppearance) private var appearance
     @Environment(\.colorScheme) private var systemScheme
+    @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dismiss) private var dismiss
 
     let initialNote: QuranJournalNote
 
     @State private var draft: QuranJournalNote
+    @State private var lastPersistedSnapshot: QuranJournalNote
     @StateObject private var richCoordinator = RichEditorCoordinator()
     @State private var showVersePicker: Bool = false
     @State private var showFormatBar: Bool = false
@@ -1099,21 +1377,23 @@ private struct NativeJournalEditorView: View {
         if seeded.blocks.isEmpty {
             seeded.blocks = QuranJournalNote.buildInitialBlocks(body: seeded.body, quotes: seeded.quotedVerses)
         }
+        seeded.syncDerivedFields()
         _draft = State(initialValue: seeded)
+        _lastPersistedSnapshot = State(initialValue: seeded)
     }
 
     private var isExisting: Bool {
-        store.journalNotes.contains(where: { $0.id == initialNote.id })
+        store.journalNotes.contains(where: { $0.id == draft.id })
     }
 
     private var isDarkResolved: Bool {
         (appearance.preferredColorScheme ?? systemScheme) == .dark
     }
 
-    private var hasUnsavedMeaningfulContent: Bool {
+    private var hasUnsavedChanges: Bool {
         var check = draft
         check.syncDerivedFields()
-        return check.isMeaningful && check != initialNote
+        return check.isMeaningful && check != lastPersistedSnapshot
     }
 
     private var totalWordCount: Int {
@@ -1128,6 +1408,7 @@ private struct NativeJournalEditorView: View {
     var body: some View {
         let t = theme.tokens
         let lang = store.language
+        let isDark = isDarkResolved
         let accent = draft.tint != .none ? draft.tint.swatchColor : t.accent
 
         ZStack(alignment: .top) {
@@ -1156,13 +1437,16 @@ private struct NativeJournalEditorView: View {
                         }
                     }
 
-                    // Borderless Large Title
+                    // Borderless Large Title (pressing Next jumps directly into the first text block!)
                     TextField(L.noteTitlePlaceholder(lang), text: $draft.title, axis: .vertical)
                         .font(.system(size: 27, weight: .bold))
                         .tracking(-0.5)
                         .foregroundStyle(t.primaryInk)
                         .focused($isTitleFocused)
                         .submitLabel(.next)
+                        .onSubmit {
+                            focusFirstOrTrailingTextBlock(preferFirst: true)
+                        }
 
                     // Inline Active Tags
                     if !draft.tags.isEmpty {
@@ -1198,27 +1482,19 @@ private struct NativeJournalEditorView: View {
                     // Ordered Document Blocks (Rich Text + Inline Compact Quotes + Gallery Photos)
                     VStack(alignment: .leading, spacing: 10) {
                         ForEach(draft.blocks) { block in
-                            blockRowView(block, accent: accent, tokens: t, lang: lang)
+                            blockRowView(block, accent: accent, isDark: isDark, tokens: t, lang: lang)
                         }
                     }
                     .padding(.top, 2)
 
-                    // Tap area below blocks to keep writing easily
+                    // Tap area below blocks to continue writing seamlessly
                     Color.clear
                         .frame(maxWidth: .infinity)
-                        .frame(height: 180)
+                        .frame(height: 200)
                         .contentShape(Rectangle())
                         .onTapGesture {
-                            if let last = draft.blocks.last, case .text(let lid, _, _) = last {
-                                richCoordinator.activeBlockID = lid
-                                if let tv = richCoordinator.activeTextView {
-                                    richCoordinator.focusTextView(tv)
-                                }
-                            } else {
-                                let newID = UUID()
-                                draft.blocks.append(.text(id: newID, plainText: "", rtfBase64: nil))
-                                richCoordinator.activeBlockID = newID
-                            }
+                            isTitleFocused = false
+                            focusFirstOrTrailingTextBlock(preferFirst: false)
                         }
                 }
                 .padding(.horizontal, 22)
@@ -1255,16 +1531,33 @@ private struct NativeJournalEditorView: View {
             if richCoordinator.activeBlockID == nil {
                 richCoordinator.activeBlockID = draft.blocks.last(where: \.isText)?.id ?? draft.blocks.first(where: \.isText)?.id
             }
-            if !isExisting && draft.quotedVerses.isEmpty {
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.28) {
+            if !isExisting && draft.quotedVerses.isEmpty && draft.title.isEmpty {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.26) {
                     isTitleFocused = true
                 }
+            } else if !isExisting && !draft.quotedVerses.isEmpty {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.26) {
+                    focusFirstOrTrailingTextBlock(preferFirst: false)
+                }
+            }
+        }
+        .onChange(of: draft.tint) { _, nextTint in
+            let nextAccent = nextTint != .none ? nextTint.swatchColor : theme.tokens.accent
+            richCoordinator.currentAccentColor = UIColor(nextAccent)
+        }
+        .onChange(of: isDarkResolved) { _, _ in
+            richCoordinator.currentInkColor = UIColor(theme.tokens.primaryInk)
+        }
+        .onChange(of: scenePhase) { _, nextPhase in
+            if nextPhase != .active && !didDelete {
+                autoPersistSilentlyIfNeeded()
             }
         }
         .onChange(of: pickedPhotoItems) { _, items in
             guard !items.isEmpty else { return }
             let batch = items
             pickedPhotoItems = []
+            richCoordinator.snapshotCursorForInsertion()
             Task {
                 for item in batch {
                     if let data = try? await item.loadTransferable(type: Data.self),
@@ -1285,10 +1578,10 @@ private struct NativeJournalEditorView: View {
             }
         }
         .onDisappear {
-            if !didDelete && !didSaveExplicitly && hasUnsavedMeaningfulContent {
+            if !didDelete && !didSaveExplicitly && hasUnsavedChanges {
                 var clean = draft
                 clean.syncDerivedFields()
-                store.saveJournalNote(clean)
+                store.saveJournalNote(clean, silent: true)
             }
         }
         .quranDrawer(isPresented: $showVersePicker) {
@@ -1305,8 +1598,33 @@ private struct NativeJournalEditorView: View {
         }
     }
 
+    private func focusFirstOrTrailingTextBlock(preferFirst: Bool) {
+        let target = preferFirst ? draft.blocks.first(where: \.isText) : draft.blocks.last(where: \.isText)
+        if let target {
+            richCoordinator.focus(blockID: target.id, moveCursorToEnd: !preferFirst)
+        } else {
+            let newID = UUID()
+            draft.blocks.append(.text(id: newID, plainText: "", rtfBase64: nil))
+            richCoordinator.focus(blockID: newID, moveCursorToEnd: true)
+        }
+    }
+
+    private func autoPersistSilentlyIfNeeded() {
+        var clean = draft
+        clean.syncDerivedFields()
+        guard clean.isMeaningful && clean != lastPersistedSnapshot else { return }
+        store.saveJournalNote(clean, silent: true)
+        lastPersistedSnapshot = clean
+    }
+
     @ViewBuilder
-    private func blockRowView(_ block: JournalContentBlock, accent: Color, tokens t: QuranThemeTokens, lang: AppLanguage) -> some View {
+    private func blockRowView(
+        _ block: JournalContentBlock,
+        accent: Color,
+        isDark: Bool,
+        tokens t: QuranThemeTokens,
+        lang: AppLanguage
+    ) -> some View {
         switch block {
         case .text(let id, let plain, let rtf):
             RichNoteTextView(
@@ -1316,6 +1634,8 @@ private struct NativeJournalEditorView: View {
                 placeholder: isFirstTextBlock(id) ? L.noteBodyPlaceholder(lang) : "",
                 inkColor: UIColor(t.primaryInk),
                 accentColor: UIColor(accent),
+                isDark: isDark,
+                layoutRevision: richCoordinator.layoutRevision,
                 coordinator: richCoordinator
             ) { newPlain, newRTF in
                 updateTextBlock(id: id, plainText: newPlain, rtfBase64: newRTF)
@@ -1342,15 +1662,20 @@ private struct NativeJournalEditorView: View {
 
     /// Inserts a Quote or Photo block directly BELOW where the user last typed (splitting the active text block if mid-note!)
     private func insertBlockAtCursor(_ newBlock: JournalContentBlock) {
-        let targetID = richCoordinator.activeBlockID ?? draft.blocks.last(where: \.isText)?.id
+        let targetID = richCoordinator.savedInsertBlockID
+            ?? richCoordinator.activeBlockID
+            ?? draft.blocks.last(where: \.isText)?.id
+
         guard let targetID, let idx = draft.blocks.firstIndex(where: { $0.id == targetID }) else {
+            let nextTextID = UUID()
             draft.blocks.append(newBlock)
-            draft.blocks.append(.text(id: UUID(), plainText: "", rtfBase64: nil))
+            draft.blocks.append(.text(id: nextTextID, plainText: "", rtfBase64: nil))
             draft.syncDerivedFields()
+            richCoordinator.activeBlockID = nextTextID
             return
         }
 
-        if let split = richCoordinator.splitActiveTextForInsertion(),
+        if let split = richCoordinator.splitTextForInsertion(blockID: targetID),
            case .text(let origID, _, _) = draft.blocks[idx] {
             draft.blocks[idx] = .text(id: origID, plainText: split.beforePlain, rtfBase64: split.beforeRTF)
             let insertAt = idx + 1
@@ -1377,23 +1702,57 @@ private struct NativeJournalEditorView: View {
                 richCoordinator.activeBlockID = nextID
             }
         }
+
+        // Remove an empty leading text block if a quote/photo was inserted into a brand-new blank note
+        if draft.blocks.count >= 3,
+           case .text(_, let firstPlain, _) = draft.blocks[0],
+           firstPlain.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+           !draft.blocks[1].isText {
+            draft.blocks.removeFirst()
+        }
+
         draft.syncDerivedFields()
     }
 
     private func removeBlock(id: UUID) {
         if let block = draft.blocks.first(where: { $0.id == id }),
            case .photo(_, let fileName) = block {
-            // Delay file deletion until save? Only delete immediately if it wasn't persisted yet.
-            let wasSaved = initialNote.photoFileNames.contains(fileName)
+            let wasSaved = lastPersistedSnapshot.photoFileNames.contains(fileName)
             if !wasSaved {
                 JournalPhotoStorage.delete(named: fileName)
             }
         }
         draft.blocks.removeAll { $0.id == id }
+        coalesceAdjacentTextBlocks()
         if !draft.blocks.contains(where: \.isText) {
             draft.blocks.append(.text(id: UUID(), plainText: "", rtfBase64: nil))
         }
         draft.syncDerivedFields()
+    }
+
+    /// Merges consecutive `.text` blocks left behind after deleting an inline quote or photo.
+    private func coalesceAdjacentTextBlocks() {
+        guard draft.blocks.count > 1 else { return }
+        let ink = UIColor(theme.tokens.primaryInk)
+        var merged: [JournalContentBlock] = []
+        for block in draft.blocks {
+            if case .text(let curID, let curPlain, let curRTF) = block,
+               let last = merged.last,
+               case .text(let prevID, let prevPlain, let prevRTF) = last {
+                let combined = RichTextCodec.mergeBlocks(
+                    firstPlain: prevPlain, firstRTF: prevRTF,
+                    secondPlain: curPlain, secondRTF: curRTF,
+                    inkColor: ink
+                )
+                merged[merged.count - 1] = .text(id: prevID, plainText: combined.plainText, rtfBase64: combined.rtfBase64)
+                if richCoordinator.activeBlockID == curID {
+                    richCoordinator.activeBlockID = prevID
+                }
+            } else {
+                merged.append(block)
+            }
+        }
+        draft.blocks = merged
     }
 
     private func editorTopBar(accent: Color, tokens t: QuranThemeTokens, lang: AppLanguage) -> some View {
@@ -1462,7 +1821,7 @@ private struct NativeJournalEditorView: View {
                 }
             }
 
-            if isTitleFocused || richCoordinator.isKeyboardActive || draft.isMeaningful {
+            if isTitleFocused || richCoordinator.isKeyboardActive || hasUnsavedChanges {
                 Button {
                     saveOrDismissKeyboard()
                 } label: {
@@ -1480,25 +1839,50 @@ private struct NativeJournalEditorView: View {
     }
 
     private func richFormattingStrip(accent: Color, tokens t: QuranThemeTokens) -> some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 4) {
-                formatButton("B", weight: .bold, tokens: t) { richCoordinator.apply(.bold) }
-                formatButton("I", italic: true, tokens: t) { richCoordinator.apply(.italic) }
-                formatButton("U", underline: true, tokens: t) { richCoordinator.apply(.underline) }
-                formatButton("S", strike: true, tokens: t) { richCoordinator.apply(.strikethrough) }
+        let state = richCoordinator.activeFormat
+        let fallbackID = draft.blocks.last(where: \.isText)?.id
+
+        return ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 3) {
+                formatButton("B", weight: .bold, isActive: state.isBold, accent: accent, tokens: t) {
+                    richCoordinator.apply(.bold, fallbackBlockID: fallbackID)
+                }
+                formatButton("I", italic: true, isActive: state.isItalic, accent: accent, tokens: t) {
+                    richCoordinator.apply(.italic, fallbackBlockID: fallbackID)
+                }
+                formatButton("U", underline: true, isActive: state.isUnderline, accent: accent, tokens: t) {
+                    richCoordinator.apply(.underline, fallbackBlockID: fallbackID)
+                }
+                formatButton("S", strike: true, isActive: state.isStrikethrough, accent: accent, tokens: t) {
+                    richCoordinator.apply(.strikethrough, fallbackBlockID: fallbackID)
+                }
 
                 Divider().frame(height: 18).overlay(t.hairline).padding(.horizontal, 2)
 
-                formatIconButton("textformat.size.larger", tokens: t) { richCoordinator.apply(.heading) }
-                formatIconButton("list.bullet", tokens: t) { richCoordinator.apply(.bullet) }
-                formatIconButton("checklist", tokens: t) { richCoordinator.apply(.checklist) }
-                formatIconButton("highlighter", tint: accent, tokens: t) { richCoordinator.apply(.highlight) }
+                formatIconButton("textformat.size.larger", isActive: state.isHeading, accent: accent, tokens: t) {
+                    richCoordinator.apply(.heading, fallbackBlockID: fallbackID)
+                }
+                formatIconButton("list.bullet", isActive: state.isBullet, accent: accent, tokens: t) {
+                    richCoordinator.apply(.bullet, fallbackBlockID: fallbackID)
+                }
+                formatIconButton("checklist", isActive: state.isChecklist, accent: accent, tokens: t) {
+                    richCoordinator.apply(.checklist, fallbackBlockID: fallbackID)
+                }
+                formatIconButton("highlighter", isActive: state.isHighlight, accent: accent, tokens: t) {
+                    richCoordinator.apply(.highlight, fallbackBlockID: fallbackID)
+                }
 
                 Divider().frame(height: 18).overlay(t.hairline).padding(.horizontal, 2)
 
-                formatIconButton("text.alignleft", tokens: t) { richCoordinator.apply(.alignLeft) }
-                formatIconButton("text.aligncenter", tokens: t) { richCoordinator.apply(.alignCenter) }
-                formatIconButton("text.alignright", tokens: t) { richCoordinator.apply(.alignRight) }
+                formatIconButton("text.alignleft", isActive: state.alignment == .left, accent: accent, tokens: t) {
+                    richCoordinator.apply(.alignLeft, fallbackBlockID: fallbackID)
+                }
+                formatIconButton("text.aligncenter", isActive: state.alignment == .center, accent: accent, tokens: t) {
+                    richCoordinator.apply(.alignCenter, fallbackBlockID: fallbackID)
+                }
+                formatIconButton("text.alignright", isActive: state.alignment == .right, accent: accent, tokens: t) {
+                    richCoordinator.apply(.alignRight, fallbackBlockID: fallbackID)
+                }
             }
             .padding(.horizontal, 8)
             .padding(.vertical, 5)
@@ -1513,6 +1897,8 @@ private struct NativeJournalEditorView: View {
         italic: Bool = false,
         underline: Bool = false,
         strike: Bool = false,
+        isActive: Bool,
+        accent: Color,
         tokens t: QuranThemeTokens,
         action: @escaping () -> Void
     ) -> some View {
@@ -1522,8 +1908,9 @@ private struct NativeJournalEditorView: View {
                 .italic(italic)
                 .underline(underline)
                 .strikethrough(strike)
-                .foregroundStyle(t.primaryInk)
+                .foregroundStyle(isActive ? accent : t.primaryInk)
                 .frame(width: 32, height: 30)
+                .background(isActive ? accent.opacity(0.15) : Color.clear, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -1531,15 +1918,17 @@ private struct NativeJournalEditorView: View {
 
     private func formatIconButton(
         _ systemName: String,
-        tint: Color? = nil,
+        isActive: Bool,
+        accent: Color,
         tokens t: QuranThemeTokens,
         action: @escaping () -> Void
     ) -> some View {
         Button(action: action) {
             Image(systemName: systemName)
-                .font(.system(size: 13.5, weight: .medium))
-                .foregroundStyle(tint ?? t.primaryInk)
+                .font(.system(size: 13.5, weight: isActive ? .semibold : .medium))
+                .foregroundStyle(isActive ? accent : t.primaryInk)
                 .frame(width: 32, height: 30)
+                .background(isActive ? accent.opacity(0.15) : Color.clear, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -1569,6 +1958,7 @@ private struct NativeJournalEditorView: View {
                 // Compact Quote Insertion (below active cursor!)
                 Button {
                     QuranHaptics.selection()
+                    richCoordinator.snapshotCursorForInsertion()
                     isTitleFocused = false
                     richCoordinator.dismissKeyboard()
                     showVersePicker = true
@@ -1687,6 +2077,9 @@ private struct NativeJournalEditorView: View {
             HStack(spacing: 6) {
                 Button {
                     QuranHaptics.light()
+                    isTitleFocused = false
+                    richCoordinator.dismissKeyboard()
+                    autoPersistSilentlyIfNeeded()
                     store.openSurah(quote.surahNumber, ayah: quote.ayahNumber, page: quote.page)
                 } label: {
                     HStack(spacing: 5) {
@@ -1749,6 +2142,8 @@ private struct NativeJournalEditorView: View {
             if let image {
                 Button {
                     QuranHaptics.light()
+                    isTitleFocused = false
+                    richCoordinator.dismissKeyboard()
                     fullscreenPhoto = FullscreenPhotoItem(fileName: fileName)
                 } label: {
                     Image(uiImage: image)
@@ -1793,17 +2188,25 @@ private struct NativeJournalEditorView: View {
     }
 
     private func saveOrDismissKeyboard() {
-        isTitleFocused = false
-        richCoordinator.dismissKeyboard()
+        if isTitleFocused || richCoordinator.isKeyboardActive {
+            isTitleFocused = false
+            richCoordinator.dismissKeyboard()
+            if hasUnsavedChanges {
+                var clean = draft
+                clean.syncDerivedFields()
+                store.saveJournalNote(clean, silent: false)
+                lastPersistedSnapshot = clean
+            }
+            return
+        }
         var clean = draft
         clean.syncDerivedFields()
         if clean.isMeaningful {
             didSaveExplicitly = true
-            store.saveJournalNote(clean)
-            dismiss()
-        } else {
-            dismiss()
+            store.saveJournalNote(clean, silent: !hasUnsavedChanges)
+            lastPersistedSnapshot = clean
         }
+        dismiss()
     }
 
     private func saveAndClose() {
@@ -1811,9 +2214,10 @@ private struct NativeJournalEditorView: View {
         richCoordinator.dismissKeyboard()
         var clean = draft
         clean.syncDerivedFields()
-        if clean.isMeaningful && clean != initialNote {
+        if clean.isMeaningful && hasUnsavedChanges {
             didSaveExplicitly = true
-            store.saveJournalNote(clean)
+            store.saveJournalNote(clean, silent: false)
+            lastPersistedSnapshot = clean
         }
         dismiss()
     }
@@ -1847,7 +2251,7 @@ private struct FullscreenPhotoPreview: View {
     }
 }
 
-// MARK: - Upgraded Verse Quote Picker (Fast Search + Slider, No Wheel!)
+// MARK: - Fast Verse Quote Picker (Direct Reference `2:255` + Search + Slider, Zero Wheel!)
 
 private struct VerseQuotePickerSheet: View {
     @EnvironmentObject private var repository: QuranRepository
@@ -1863,14 +2267,28 @@ private struct VerseQuotePickerSheet: View {
 
     private var currentSurahObj: Surah? { repository.surah(selectedSurah) }
 
+    private var parsedRef: (surah: Surah, ayah: Ayah)? {
+        let cleaned = query.trimmingCharacters(in: .whitespacesAndNewlines)
+            .replacingOccurrences(of: " ", with: ":")
+            .replacingOccurrences(of: ".", with: ":")
+        let parts = cleaned.split(separator: ":")
+        guard parts.count == 2,
+              let sNum = Int(parts[0]),
+              let aNum = Int(parts[1]),
+              let s = repository.surah(sNum),
+              let a = repository.ayah(surah: sNum, ayah: aNum) else { return nil }
+        return (s, a)
+    }
+
     private var filteredSurahs: [Surah] {
         let q = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        guard !q.isEmpty else { return repository.surahs }
+        guard !q.isEmpty, parsedRef == nil else { return repository.surahs }
         return repository.surahs.filter {
             String($0.number) == q
                 || $0.name.lowercased().contains(q)
                 || $0.meaningEN.lowercased().contains(q)
                 || $0.meaningID.lowercased().contains(q)
+                || $0.arabicName.contains(q)
         }
     }
 
@@ -1889,6 +2307,12 @@ private struct VerseQuotePickerSheet: View {
                     TextField(L.quickJumpHint(lang), text: $query)
                         .font(.system(size: 13.5))
                         .foregroundStyle(t.primaryInk)
+                        .onChange(of: query) { _, _ in
+                            if let ref = parsedRef {
+                                selectedSurah = ref.surah.number
+                                selectedAyah = ref.ayah.number
+                            }
+                        }
                     if !query.isEmpty {
                         Button { query = "" } label: {
                             QuranRoundedIcon(glyph: .closeCross, size: 10, strokeWidth: 2.0)
@@ -1930,7 +2354,7 @@ private struct VerseQuotePickerSheet: View {
                     }
                     .padding(6)
                 }
-                .frame(height: 175)
+                .frame(height: 172)
                 .quranEditorialSurface(cornerRadius: 16)
 
                 if let s = currentSurahObj, let a = repository.ayah(surah: s.number, ayah: selectedAyah) {
@@ -1981,6 +2405,12 @@ private struct VerseQuotePickerSheet: View {
             .padding(.horizontal, 20)
             .padding(.top, 4)
             .padding(.bottom, 16)
+        }
+        .onAppear {
+            if let lr = store.lastRead {
+                selectedSurah = lr.surahNumber
+                selectedAyah = lr.ayahNumber
+            }
         }
     }
 }

@@ -67,24 +67,29 @@ struct QuranElasticCardButtonStyle: ButtonStyle {
 
 @MainActor
 enum QuranHaptics {
+    private static let lightGen = UIImpactFeedbackGenerator(style: .light)
+    private static let softGen = UIImpactFeedbackGenerator(style: .soft)
+    private static let selectionGen = UISelectionFeedbackGenerator()
+    private static let notifGen = UINotificationFeedbackGenerator()
+
     static func light() {
-        UIImpactFeedbackGenerator(style: .light).impactOccurred(intensity: 0.72)
+        lightGen.impactOccurred(intensity: 0.72)
     }
 
     static func soft() {
-        UIImpactFeedbackGenerator(style: .soft).impactOccurred(intensity: 0.85)
+        softGen.impactOccurred(intensity: 0.85)
     }
 
     static func selection() {
-        UISelectionFeedbackGenerator().selectionChanged()
+        selectionGen.selectionChanged()
     }
 
     static func success() {
-        UINotificationFeedbackGenerator().notificationOccurred(.success)
+        notifGen.notificationOccurred(.success)
     }
 
     static func warning() {
-        UINotificationFeedbackGenerator().notificationOccurred(.warning)
+        notifGen.notificationOccurred(.warning)
     }
 }
 
@@ -187,28 +192,27 @@ struct QuranLiquidCanvas: View {
                         Circle()
                             .fill(
                                 RadialGradient(
-                                    colors: [t.ambientGlow.opacity(readingFocus ? 0.55 : 1.0), Color.clear],
+                                    colors: [t.ambientGlow.opacity(readingFocus ? 0.50 : 0.92), Color.clear],
                                     center: .center,
                                     startRadius: 0,
-                                    endRadius: w * 0.78
+                                    endRadius: w * 0.92
                                 )
                             )
-                            .frame(width: w * 1.25, height: w * 1.25)
-                            .offset(x: -w * 0.22, y: -h * 0.16)
+                            .frame(width: w * 1.45, height: w * 1.45)
+                            .offset(x: -w * 0.24, y: -h * 0.18)
 
                         Circle()
                             .fill(
                                 RadialGradient(
-                                    colors: [t.ambientGlow.opacity(readingFocus ? 0.35 : 0.65), Color.clear],
+                                    colors: [t.ambientGlow.opacity(readingFocus ? 0.32 : 0.60), Color.clear],
                                     center: .center,
                                     startRadius: 0,
-                                    endRadius: w * 0.70
+                                    endRadius: w * 0.82
                                 )
                             )
-                            .frame(width: w * 1.1, height: w * 1.1)
+                            .frame(width: w * 1.30, height: w * 1.30)
                             .offset(x: w * 0.28, y: h * 0.34)
                     }
-                    .blur(radius: 36)
                     .frame(width: w, height: h)
                     .clipped()
                 }

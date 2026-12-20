@@ -1,6 +1,7 @@
 import Foundation
 import SwiftUI
 import UIKit
+import ImageIO
 
 // MARK: - App Language (Default: English)
 
@@ -350,6 +351,18 @@ enum JournalContentBlock: Codable, Identifiable, Equatable, Sendable {
 }
 
 enum JournalPhotoStorage {
+    private static let imageCache: NSCache<NSString, UIImage> = {
+        let c = NSCache<NSString, UIImage>()
+        c.countLimit = 48
+        return c
+    }()
+
+    private static let thumbCache: NSCache<NSString, UIImage> = {
+        let c = NSCache<NSString, UIImage>()
+        c.countLimit = 120
+        return c
+    }()
+
     static var directoryURL: URL {
         let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
         let dir = docs.appendingPathComponent("JournalPhotos", isDirectory: true)
@@ -370,6 +383,7 @@ enum JournalPhotoStorage {
         let url = directoryURL.appendingPathComponent(name)
         do {
             try data.write(to: url, options: .atomic)
+            imageCache.setObject(scaled, forKey: name as NSString)
             return name
         } catch {
             return nil
@@ -377,11 +391,40 @@ enum JournalPhotoStorage {
     }
 
     static func loadImage(named fileName: String) -> UIImage? {
+        let key = fileName as NSString
+        if let cached = imageCache.object(forKey: key) { return cached }
         let url = directoryURL.appendingPathComponent(fileName)
-        return UIImage(contentsOfFile: url.path)
+        guard let loaded = UIImage(contentsOfFile: url.path) else { return nil }
+        imageCache.setObject(loaded, forKey: key)
+        return loaded
+    }
+
+    /// Ultra-fast ImageIO downsampled thumbnail (avoids decoding 1440px JPEG during Notes list scrolling!).
+    static func loadThumbnail(named fileName: String, maxPixelSize: Int = 200) -> UIImage? {
+        let cacheKey = "\(fileName)-\(maxPixelSize)" as NSString
+        if let cached = thumbCache.object(forKey: cacheKey) { return cached }
+        let url = directoryURL.appendingPathComponent(fileName)
+        let srcOpts = [kCGImageSourceShouldCache: false] as CFDictionary
+        guard let src = CGImageSourceCreateWithURL(url as CFURL, srcOpts) else {
+            return loadImage(named: fileName)
+        }
+        let thumbOpts: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceShouldCacheImmediately: true,
+            kCGImageSourceThumbnailMaxPixelSize: maxPixelSize
+        ]
+        guard let cg = CGImageSourceCreateThumbnailAtIndex(src, 0, thumbOpts as CFDictionary) else {
+            return loadImage(named: fileName)
+        }
+        let thumb = UIImage(cgImage: cg)
+        thumbCache.setObject(thumb, forKey: cacheKey)
+        return thumb
     }
 
     static func delete(named fileName: String) {
+        imageCache.removeObject(forKey: fileName as NSString)
+        thumbCache.removeObject(forKey: "\(fileName)-200" as NSString)
         let url = directoryURL.appendingPathComponent(fileName)
         try? FileManager.default.removeItem(at: url)
     }

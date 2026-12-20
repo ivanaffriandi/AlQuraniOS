@@ -1,6 +1,6 @@
 import SwiftUI
 
-// MARK: - Ultra-Clean Typographic Start Page (No Logo/Icon, Quiet Translated Bismillah, Flat CTA)
+// MARK: - Ultra-Clean Minimalist Start Page (Arabic Calligraphy Title, Quiet Translated Bismillah, Neat Layout)
 
 struct QuranStartView: View {
     @EnvironmentObject private var store: QuranStore
@@ -23,14 +23,14 @@ struct QuranStartView: View {
         let lang = store.language
 
         ZStack {
-            // Soft luminous atmosphere (lightweight, calm, zero lag)
-            QuranLiquidCanvas(readingFocus: false)
-                .animation(.easeInOut(duration: 0.42), value: store.selectedTheme)
-                .animation(.easeInOut(duration: 0.36), value: store.appearanceMode)
+            // Serene, soft-focused canvas — always calm and distraction-free across every theme
+            QuranLiquidCanvas(readingFocus: true)
+                .animation(.easeInOut(duration: 0.38), value: store.selectedTheme)
+                .animation(.easeInOut(duration: 0.32), value: store.appearanceMode)
 
-            VStack(alignment: .leading, spacing: 0) {
-                // Top Row: Appearance toggle + EN / ID segmented pill
-                HStack {
+            VStack(spacing: 0) {
+                // Minimal Top Controls: Appearance Toggle + EN / ID Pill
+                HStack(alignment: .center) {
                     Button {
                         QuranHaptics.selection()
                         withAnimation(QuranLiquidSpring.morph) {
@@ -38,13 +38,14 @@ struct QuranStartView: View {
                         }
                     } label: {
                         Image(systemName: isDark ? "sun.max" : "moon")
-                            .font(.system(size: 15, weight: .medium))
+                            .font(.system(size: 14.5, weight: .medium))
                             .foregroundStyle(t.primaryInk)
-                            .frame(width: 40, height: 40)
+                            .frame(width: 38, height: 38)
                             .contentShape(Circle())
                             .quranGlassOrb(interactive: true)
                     }
                     .buttonStyle(.plain)
+                    .accessibilityLabel("Appearance")
 
                     Spacer()
 
@@ -56,141 +57,122 @@ struct QuranStartView: View {
                                 withAnimation(QuranLiquidSpring.morph) { store.language = option }
                             } label: {
                                 Text(option.shortLabel)
-                                    .font(.system(size: 12, weight: selected ? .semibold : .medium))
+                                    .font(.system(size: 11.5, weight: selected ? .semibold : .medium))
                                     .foregroundStyle(selected ? t.primaryInk : t.secondaryInk)
-                                    .frame(width: 44, height: 28)
+                                    .frame(width: 42, height: 28)
                                     .modifier(ActiveGlassPillModifier(isActive: selected, id: "startLangPill", namespace: langNamespace))
                             }
                             .buttonStyle(.plain)
                         }
                     }
-                    .frame(width: 100)
+                    .frame(width: 96)
                 }
                 .padding(.top, 10)
                 .opacity(appeared ? 1 : 0)
 
-                Spacer(minLength: 28)
+                Spacer(minLength: 36)
 
-                // Editorial Typographic Hero (ZERO app logo/icon, quiet small translated Bismillah)
-                VStack(alignment: .leading, spacing: 18) {
+                // Centered Minimalist Arabic Hero (Zero App Logo/Icon, Quiet Translated Bismillah)
+                VStack(spacing: 18) {
                     Text(L.startBismillahTranslated(lang))
-                        .font(.system(size: 12.5, weight: .medium))
-                        .foregroundStyle(t.secondaryInk.opacity(0.92))
-                        .lineSpacing(3)
-                        .fixedSize(horizontal: false, vertical: true)
+                        .font(.system(size: 12, weight: .regular))
+                        .foregroundStyle(t.secondaryInk.opacity(0.82))
+                        .multilineTextAlignment(.center)
+                        .lineSpacing(3.2)
+                        .frame(maxWidth: 280)
 
-                    Rectangle()
-                        .fill(t.accent.opacity(0.55))
-                        .frame(width: 32, height: 1.5)
+                    Text("القرآن الكريم")
+                        .font(ArabicFontChoice.amiriQuran.swiftUIFont(size: 54))
+                        .foregroundStyle(t.primaryInk)
+                        .multilineTextAlignment(.center)
+                        .padding(.vertical, 4)
+                        .environment(\.layoutDirection, .rightToLeft)
 
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text("Al-Qur'an")
-                            .font(.system(size: 46, weight: .semibold))
-                            .tracking(-1.4)
-                            .foregroundStyle(t.primaryInk)
-
-                        Text(L.startSubtitle(lang))
-                            .font(.system(size: 16.5, weight: .regular))
-                            .foregroundStyle(t.secondaryInk)
-                            .lineSpacing(4)
-                            .fixedSize(horizontal: false, vertical: true)
+                    // Delicate centered diamond rule
+                    HStack(spacing: 10) {
+                        Rectangle()
+                            .fill(t.strongHairline.opacity(0.75))
+                            .frame(width: 24, height: 0.75)
+                        Rectangle()
+                            .fill(t.softGold.opacity(0.9))
+                            .frame(width: 4, height: 4)
+                            .rotationEffect(.degrees(45))
+                        Rectangle()
+                            .fill(t.strongHairline.opacity(0.75))
+                            .frame(width: 24, height: 0.75)
                     }
+
+                    Text(L.startSubtitle(lang))
+                        .font(.system(size: 14, weight: .regular))
+                        .foregroundStyle(t.secondaryInk)
+                        .multilineTextAlignment(.center)
+                        .lineSpacing(3.8)
+                        .frame(maxWidth: 272)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .frame(maxWidth: .infinity)
                 .opacity(appeared ? 1 : 0)
-                .offset(y: appeared ? 0 : 14)
+                .offset(y: appeared ? 0 : 12)
 
-                Spacer(minLength: 32)
+                Spacer(minLength: 40)
 
-                // Whisper-clean horizontal verse preview ribbon
-                VStack(alignment: .leading, spacing: 10) {
-                    QuranArabicText(
-                        text: "ٱهْدِنَا ٱلصِّرَٰطَ ٱلْمُسْتَقِيمَ \u{FD3F}٦\u{FD3E}",
-                        font: store.arabicFontChoice.swiftUIFont(size: 28),
-                        color: t.primaryInk,
-                        lineSpacing: store.arabicFontChoice.lineSpacingAdjustment(for: 8)
-                    )
-
-                    HStack(alignment: .firstTextBaseline) {
-                        Text("“\(L.startPreviewVerse(lang))”")
-                            .font(.system(size: 13.5, weight: .regular))
-                            .foregroundStyle(t.primaryInk.opacity(0.76))
-                        Spacer(minLength: 8)
-                        Text("1:6")
-                            .font(.system(size: 11.5, weight: .semibold).monospacedDigit())
-                            .foregroundStyle(t.accent)
-                    }
-                }
-                .padding(.horizontal, 18)
-                .padding(.vertical, 16)
-                .background {
-                    RoundedRectangle(cornerRadius: 22, style: .continuous)
-                        .fill(t.elevatedSurface.opacity(theme.scenicKind != nil ? (isDark ? 0.72 : 0.80) : 0.94))
-                }
-                .overlay(
-                    RoundedRectangle(cornerRadius: 22, style: .continuous)
-                        .strokeBorder(t.strongHairline.opacity(0.75), lineWidth: 0.8)
-                )
-                .opacity(appeared ? 1 : 0)
-                .offset(y: appeared ? 0 : 16)
-                .animation(.easeInOut(duration: 0.28), value: store.selectedTheme)
-                .animation(.easeInOut(duration: 0.24), value: store.appearanceMode)
-
-                Spacer(minLength: 28)
-
-                // Bottom Action Area: Tactile Theme Swatches + Clean Flat Start Button + Credit
-                VStack(spacing: 20) {
-                    VStack(alignment: .leading, spacing: 10) {
-                        HStack {
+                // Tidy Centered Bottom Controls: Compact Theme Dots + Clean Flat CTA + Credit
+                VStack(spacing: 22) {
+                    VStack(spacing: 10) {
+                        HStack(spacing: 5) {
                             Text(L.chooseAtmosphere(lang))
-                                .font(.system(size: 11.5, weight: .semibold))
-                                .foregroundStyle(t.secondaryInk)
-                            Spacer()
+                                .foregroundStyle(t.secondaryInk.opacity(0.82))
+                            Text("·")
+                                .foregroundStyle(t.secondaryInk.opacity(0.45))
                             Text(store.selectedTheme.title(for: lang))
-                                .font(.system(size: 11.5, weight: .semibold))
-                                .foregroundStyle(t.accent)
+                                .fontWeight(.semibold)
+                                .foregroundStyle(t.primaryInk)
                         }
-                        .padding(.horizontal, 2)
+                        .font(.system(size: 11.5, weight: .medium))
 
-                        HStack(spacing: 10) {
+                        HStack(spacing: 14) {
                             ForEach(QuranAppTheme.startPageQuickThemes) { option in
                                 let selected = store.selectedTheme == option
                                 let preview = option.previewTokens(isDark: isDark)
+
                                 Button {
                                     QuranHaptics.selection()
-                                    withAnimation(QuranLiquidSpring.viscous) { store.selectedTheme = option }
-                                } label: {
-                                    VStack(spacing: 6) {
-                                        ZStack {
-                                            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                                .fill(preview.canvas)
-                                                .frame(height: 44)
-                                                .overlay {
-                                                    if let scenic = option.scenicKind,
-                                                       let img = QuranScenicBackdropCache.previewThumb(for: scenic, isDark: isDark) {
-                                                        Image(uiImage: img)
-                                                            .resizable()
-                                                            .scaledToFill()
-                                                            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                                                    }
-                                                }
-                                                .overlay(
-                                                    Circle()
-                                                        .fill(preview.accent)
-                                                        .frame(width: 9, height: 9)
-                                                )
-
-                                            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                                .strokeBorder(selected ? t.accent : t.strongHairline.opacity(0.65), lineWidth: selected ? 2.0 : 0.75)
-                                                .frame(height: 44)
-                                        }
-
-                                        Text(option.title(for: lang))
-                                            .font(.system(size: 11, weight: selected ? .semibold : .regular))
-                                            .foregroundStyle(selected ? t.primaryInk : t.secondaryInk)
-                                            .lineLimit(1)
+                                    withAnimation(QuranLiquidSpring.viscous) {
+                                        store.selectedTheme = option
                                     }
-                                    .frame(maxWidth: .infinity)
+                                } label: {
+                                    ZStack {
+                                        Circle()
+                                            .fill(preview.canvas)
+                                            .frame(width: 26, height: 26)
+                                            .overlay {
+                                                if let scenic = option.scenicKind,
+                                                   let img = QuranScenicBackdropCache.previewThumb(for: scenic, isDark: isDark) {
+                                                    Image(uiImage: img)
+                                                        .resizable()
+                                                        .scaledToFill()
+                                                        .frame(width: 26, height: 26)
+                                                        .clipShape(Circle())
+                                                }
+                                            }
+                                            .overlay(
+                                                Circle()
+                                                    .fill(preview.accent)
+                                                    .frame(width: 7, height: 7)
+                                            )
+                                            .overlay(
+                                                Circle()
+                                                    .strokeBorder(t.strongHairline.opacity(0.65), lineWidth: 0.75)
+                                            )
+
+                                        if selected {
+                                            Circle()
+                                                .strokeBorder(t.accent, lineWidth: 1.8)
+                                                .frame(width: 34, height: 34)
+                                                .transition(.scale(scale: 0.85).combined(with: .opacity))
+                                        }
+                                    }
+                                    .frame(width: 36, height: 36)
+                                    .contentShape(Circle())
                                 }
                                 .buttonStyle(.plain)
                                 .accessibilityLabel(option.title(for: lang))
@@ -198,7 +180,7 @@ struct QuranStartView: View {
                         }
                     }
 
-                    // Clean flat Start Reading button (no over-liquid / glossy glow)
+                    // Clean flat Start Reading button (solid capsule, zero glossy over-styling)
                     Button {
                         QuranHaptics.soft()
                         onContinue()
@@ -207,10 +189,10 @@ struct QuranStartView: View {
                             Text(L.startButton(lang))
                                 .font(.system(size: 15.5, weight: .semibold))
                             Image(systemName: "arrow.right")
-                                .font(.system(size: 13.5, weight: .semibold))
+                                .font(.system(size: 13, weight: .semibold))
                         }
                         .foregroundStyle(t.primaryButtonLabel)
-                        .frame(maxWidth: .infinity)
+                        .frame(maxWidth: 320)
                         .frame(height: 52)
                         .background(t.primaryButtonFill, in: Capsule(style: .continuous))
                         .contentShape(Capsule(style: .continuous))
@@ -218,18 +200,17 @@ struct QuranStartView: View {
                     .quranLiquidPress(intensity: 0.92)
 
                     Text(L.copyrightLine)
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(t.secondaryInk.opacity(0.70))
-                        .frame(maxWidth: .infinity, alignment: .center)
+                        .font(.system(size: 10.5, weight: .medium))
+                        .foregroundStyle(t.secondaryInk.opacity(0.62))
                 }
                 .padding(.bottom, 16)
                 .opacity(appeared ? 1 : 0)
-                .offset(y: appeared ? 0 : 18)
+                .offset(y: appeared ? 0 : 14)
             }
-            .padding(.horizontal, 24)
+            .padding(.horizontal, 26)
         }
         .onAppear {
-            withAnimation(.spring(response: 0.60, dampingFraction: 0.80).delay(0.04)) {
+            withAnimation(.spring(response: 0.56, dampingFraction: 0.82).delay(0.03)) {
                 appeared = true
             }
         }

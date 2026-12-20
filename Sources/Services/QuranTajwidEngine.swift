@@ -543,8 +543,74 @@ enum QuranTajwidEngine {
     private static let spanCacheLock = NSLock()
     private static var spanCache: [Int: [TajwidSpan]] = [:]
 
-    /// Builds an interactive AttributedString for a single ayah (cached Tajwid parsing for smooth 120Hz scrolling!).
+    private struct AttributedAyahKey: Hashable {
+        let surahNumber: Int
+        let globalNumber: Int
+        let font: Font
+        let baseColor: Color
+        let isDark: Bool
+        let showTajwid: Bool
+        let hasFallbackLink: Bool
+    }
+
+    private static let attrCacheLock = NSLock()
+    private static var attrCache: [AttributedAyahKey: AttributedString] = [:]
+
+    /// Builds an interactive AttributedString for a single ayah (cached Tajwid & AttributedString for silky 120Hz scrolling!).
     static func attributedAyah(
+        surahNumber: Int,
+        ayah: Ayah,
+        font: Font,
+        baseColor: Color,
+        backgroundColor: Color? = nil,
+        isDark: Bool,
+        showTajwid: Bool,
+        fallbackLink: URL?
+    ) -> AttributedString {
+        let cacheKey: AttributedAyahKey? = (backgroundColor == nil)
+            ? AttributedAyahKey(
+                surahNumber: surahNumber,
+                globalNumber: ayah.globalNumber,
+                font: font,
+                baseColor: baseColor,
+                isDark: isDark,
+                showTajwid: showTajwid,
+                hasFallbackLink: fallbackLink != nil
+            )
+            : nil
+
+        if let cacheKey {
+            attrCacheLock.lock()
+            if let hit = attrCache[cacheKey] {
+                attrCacheLock.unlock()
+                return hit
+            }
+            attrCacheLock.unlock()
+        }
+
+        let built = buildAttributedAyah(
+            surahNumber: surahNumber,
+            ayah: ayah,
+            font: font,
+            baseColor: baseColor,
+            backgroundColor: backgroundColor,
+            isDark: isDark,
+            showTajwid: showTajwid,
+            fallbackLink: fallbackLink
+        )
+
+        if let cacheKey {
+            attrCacheLock.lock()
+            if attrCache.count > 900 {
+                attrCache.removeAll(keepingCapacity: true)
+            }
+            attrCache[cacheKey] = built
+            attrCacheLock.unlock()
+        }
+        return built
+    }
+
+    private static func buildAttributedAyah(
         surahNumber: Int,
         ayah: Ayah,
         font: Font,

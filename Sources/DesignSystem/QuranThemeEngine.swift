@@ -64,16 +64,26 @@ enum AppearanceMode: String, CaseIterable, Identifiable, Codable, Sendable {
 
 @MainActor
 enum QuranScenicBackdropCache {
-    static let skyImage: UIImage? = loadBundledJPEG("backdrop_sky")
-    static let roseImage: UIImage? = loadBundledJPEG("backdrop_rose")
-    static let amberImage: UIImage? = loadBundledJPEG("backdrop_amber")
-    static let forestImage: UIImage? = loadBundledJPEG("backdrop_forest")
-    static let oceanImage: UIImage? = loadBundledJPEG("backdrop_ocean")
-    static let indigoImage: UIImage? = loadBundledJPEG("backdrop_indigo")
-
+    private static var rawPhotoCache: [QuranAppTheme.ScenicKind: UIImage] = [:]
     private static let sharedCIContext = CIContext(options: [.useSoftwareRenderer: false])
     private static var canvasCache: [String: UIImage] = [:]
     private static var thumbCache: [String: UIImage] = [:]
+
+    private static func rawPhoto(for kind: QuranAppTheme.ScenicKind) -> UIImage? {
+        if let cached = rawPhotoCache[kind] { return cached }
+        let name: String
+        switch kind {
+        case .sky: name = "backdrop_sky"
+        case .rose: name = "backdrop_rose"
+        case .amber: name = "backdrop_amber"
+        case .forest: name = "backdrop_forest"
+        case .ocean: name = "backdrop_ocean"
+        case .indigo: name = "backdrop_indigo"
+        }
+        let loaded = loadBundledJPEG(name)
+        if let loaded { rawPhotoCache[kind] = loaded }
+        return loaded
+    }
 
     static func canvasImage(for kind: QuranAppTheme.ScenicKind, isDark: Bool) -> UIImage? {
         let key = "\(kind.rawValue)-\(isDark ? "d" : "l")"
@@ -144,16 +154,7 @@ enum QuranScenicBackdropCache {
         let format = UIGraphicsImageRendererFormat()
         format.scale = 2.0
 
-        let basePhoto: UIImage? = {
-            switch kind {
-            case .sky: return skyImage
-            case .rose: return roseImage ?? skyImage
-            case .amber: return amberImage ?? skyImage
-            case .forest: return forestImage ?? skyImage
-            case .ocean: return oceanImage ?? skyImage
-            case .indigo: return indigoImage ?? skyImage
-            }
-        }()
+        let basePhoto: UIImage? = rawPhoto(for: kind) ?? rawPhoto(for: .sky)
 
         let composed = UIGraphicsImageRenderer(size: targetSize, format: format).image { ctx in
             let cg = ctx.cgContext
@@ -429,7 +430,7 @@ enum QuranAppTheme: String, CaseIterable, Identifiable, Codable, Sendable {
 
     static let essentialThemes: [QuranAppTheme] = [.minimal, .parchment]
     static let atmosphericThemes: [QuranAppTheme] = [.sky, .rose, .amber, .forest, .ocean, .indigo]
-    static let startPageQuickThemes: [QuranAppTheme] = [.minimal, .parchment, .sky, .forest]
+    static let startPageQuickThemes: [QuranAppTheme] = [.minimal, .parchment, .sky, .forest, .indigo]
 
     static var persisted: QuranAppTheme {
         guard let raw = UserDefaults.standard.string(forKey: storageKey),
@@ -439,8 +440,20 @@ enum QuranAppTheme: String, CaseIterable, Identifiable, Codable, Sendable {
         return parsed
     }
 
-    /// Adaptive tokens that automatically respond to System, Light, AND Dark!
+    private static let cachedTokens: [QuranAppTheme: QuranThemeTokens] = {
+        var map: [QuranAppTheme: QuranThemeTokens] = [:]
+        for theme in QuranAppTheme.allCases {
+            map[theme] = theme.buildTokens()
+        }
+        return map
+    }()
+
+    /// O(1) pre-built adaptive tokens (zero dynamic UIColor closure allocations during 120Hz scrolling!).
     var tokens: QuranThemeTokens {
+        Self.cachedTokens[self] ?? buildTokens()
+    }
+
+    private func buildTokens() -> QuranThemeTokens {
         switch self {
         case .minimal:
             return Self.adaptive(

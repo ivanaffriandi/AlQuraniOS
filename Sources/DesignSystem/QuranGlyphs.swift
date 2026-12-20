@@ -102,7 +102,7 @@ struct QuranRoundedIcon: View {
     }
 }
 
-// MARK: - Minimalist Open-Mushaf & Four-Point Star Brand Mark (Matches AppIcon)
+// MARK: - Minimalist Open-Mushaf & Ribbon Brand Mark (Matches v2.1 Black-Canvas AppIcon, Zero Sparkle!)
 
 struct QuranBrandMarkIcon: View {
     var size: CGFloat = 26
@@ -116,13 +116,12 @@ struct QuranBrandMarkIcon: View {
 
             func makeWing(_ side: CGFloat) -> Path {
                 var p = Path()
-                let sx = cx + side * 2.2 * s
-                let topSpine = 38 * s
-                let botSpine = 84 * s
-                let outerX = sx + side * 40 * s
-                let outerTop = 30 * s
-                let outerBot = 76 * s
-                let outerTopX = outerX - side * 2.5 * s
+                let sx = cx + side * 2.4 * s
+                let topSpine = 24 * s
+                let botSpine = 74 * s
+                let outerX = sx + side * 41 * s
+                let outerTop = 16 * s
+                let outerBot = 66 * s
                 let r = 6.5 * s
 
                 p.move(to: CGPoint(x: sx, y: botSpine - 3 * s))
@@ -133,12 +132,12 @@ struct QuranBrandMarkIcon: View {
                     control2: CGPoint(x: outerX - side * 14 * s, y: outerBot + 1 * s)
                 )
                 p.addQuadCurve(to: CGPoint(x: outerX, y: outerBot - r), control: CGPoint(x: outerX, y: outerBot))
-                p.addLine(to: CGPoint(x: outerTopX, y: outerTop + r))
-                p.addQuadCurve(to: CGPoint(x: outerTopX - side * (r + 1.2 * s), y: outerTop - 1.5 * s), control: CGPoint(x: outerTopX - side * 0.5 * s, y: outerTop - 1.5 * s))
+                p.addLine(to: CGPoint(x: outerX, y: outerTop + r))
+                p.addQuadCurve(to: CGPoint(x: outerX - side * r, y: outerTop), control: CGPoint(x: outerX, y: outerTop))
                 p.addCurve(
-                    to: CGPoint(x: sx + side * 4 * s, y: topSpine - 1.5 * s),
-                    control1: CGPoint(x: outerTopX - side * 16 * s, y: outerTop - 2 * s),
-                    control2: CGPoint(x: sx + side * 16 * s, y: topSpine - 5 * s)
+                    to: CGPoint(x: sx + side * 4 * s, y: topSpine - 1 * s),
+                    control1: CGPoint(x: outerX - side * 16 * s, y: outerTop),
+                    control2: CGPoint(x: sx + side * 16 * s, y: topSpine - 4 * s)
                 )
                 p.addQuadCurve(to: CGPoint(x: sx, y: topSpine + 2 * s), control: CGPoint(x: sx, y: topSpine))
                 p.closeSubpath()
@@ -148,17 +147,15 @@ struct QuranBrandMarkIcon: View {
             ctx.fill(makeWing(-1), with: .color(pageColor))
             ctx.fill(makeWing(1), with: .color(pageColor))
 
-            var star = Path()
-            let sy = 18 * s
-            let r = 8.5 * s
-            let k = r * 0.22
-            star.move(to: CGPoint(x: cx, y: sy - r))
-            star.addQuadCurve(to: CGPoint(x: cx + r, y: sy), control: CGPoint(x: cx + k, y: sy - k))
-            star.addQuadCurve(to: CGPoint(x: cx, y: sy + r), control: CGPoint(x: cx + k, y: sy + k))
-            star.addQuadCurve(to: CGPoint(x: cx - r, y: sy), control: CGPoint(x: cx - k, y: sy + k))
-            star.addQuadCurve(to: CGPoint(x: cx, y: sy - r), control: CGPoint(x: cx - k, y: sy - k))
-            star.closeSubpath()
-            ctx.fill(star, with: .color(starColor))
+            var ribbon = Path()
+            let hw = 2.6 * s
+            ribbon.move(to: CGPoint(x: cx - hw, y: 72 * s))
+            ribbon.addLine(to: CGPoint(x: cx + hw, y: 72 * s))
+            ribbon.addLine(to: CGPoint(x: cx + hw, y: 88 * s))
+            ribbon.addLine(to: CGPoint(x: cx, y: 84.5 * s))
+            ribbon.addLine(to: CGPoint(x: cx - hw, y: 88 * s))
+            ribbon.closeSubpath()
+            ctx.fill(ribbon, with: .color(starColor))
         }
         .frame(width: size, height: size)
     }
@@ -447,7 +444,10 @@ struct QuranContinuousArabicFlow: View {
 
 @MainActor
 enum QuranRoundedTabIcon {
+    private static var cache: [QuranGlyph: UIImage] = [:]
+
     static func image(for tab: QuranGlyph) -> UIImage {
+        if let cached = cache[tab] { return cached }
         let size = CGSize(width: 24, height: 24)
         let format = UIGraphicsImageRendererFormat()
         format.scale = 3.0
@@ -529,6 +529,8 @@ enum QuranRoundedTabIcon {
                 br.stroke()
             }
         }
-        return img.withRenderingMode(.alwaysTemplate)
+        let rendered = img.withRenderingMode(.alwaysTemplate)
+        cache[tab] = rendered
+        return rendered
     }
 }

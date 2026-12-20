@@ -2022,22 +2022,34 @@ struct MushafTranslationSheet: View {
                 onClose: { dismiss() }
             )
         } content: {
-            LazyVStack(alignment: .leading, spacing: 10) {
-                if surah.ayahs.isEmpty {
-                    Text(L.mushafTranslationEmpty(lang))
-                        .font(.system(size: 13))
-                        .foregroundStyle(t.secondaryInk)
-                        .frame(maxWidth: .infinity, alignment: .center)
-                        .padding(.vertical, 28)
-                } else {
-                    ForEach(surah.ayahs) { ayah in
-                        translationRow(ayah, tokens: t, lang: lang)
+            ScrollViewReader { proxy in
+                LazyVStack(alignment: .leading, spacing: 10) {
+                    if surah.ayahs.isEmpty {
+                        Text(L.mushafTranslationEmpty(lang))
+                            .font(.system(size: 13))
+                            .foregroundStyle(t.secondaryInk)
+                            .frame(maxWidth: .infinity, alignment: .center)
+                            .padding(.vertical, 28)
+                    } else {
+                        ForEach(surah.ayahs) { ayah in
+                            translationRow(ayah, tokens: t, lang: lang)
+                                .id(ayah.number)
+                        }
+                    }
+                }
+                .padding(.horizontal, 20)
+                .padding(.top, 6)
+                .padding(.bottom, 16)
+                .onAppear {
+                    if let focus = focusAyahNumber, focus > 1 {
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
+                            withAnimation(QuranLiquidSpring.viscous) {
+                                proxy.scrollTo(focus, anchor: .top)
+                            }
+                        }
                     }
                 }
             }
-            .padding(.horizontal, 20)
-            .padding(.top, 6)
-            .padding(.bottom, 16)
         }
     }
 

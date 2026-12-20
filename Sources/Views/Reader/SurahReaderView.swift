@@ -228,9 +228,11 @@ struct SurahReaderView: View {
         }
         .quranDrawer(isPresented: $showMushafTranslation) {
             if let surah {
+                let pageStartAyah = surah.ayahs.first(where: { $0.page == visiblePageNumber })?.number
+                    ?? (route.surahNumber == surah.number ? route.targetAyahNumber : nil)
                 MushafTranslationSheet(
                     surah: surah,
-                    focusAyahNumber: route.surahNumber == surah.number ? route.targetAyahNumber : nil,
+                    focusAyahNumber: pageStartAyah,
                     onSelectAyah: { a in
                         QuranHaptics.light()
                         showMushafTranslation = false
@@ -552,16 +554,35 @@ private struct AyahListReaderView: View {
                         .padding(.horizontal, 22)
                         .padding(.top, 10)
                     } else {
+                        let arabicFont = store.arabicFontChoice.swiftUIFont(size: store.arabicFontSize)
+                        let markerFont = store.arabicFontChoice.swiftUIFont(size: max(19, store.arabicFontSize - 3))
+                        let transSize = store.translationFontSize
+                        let showTrans = store.showTranslation
+                        let showTranslit = store.showTransliteration
+                        let showTajwid = store.showTajwid
+                        let lastReadAyah = (store.lastRead?.surahNumber == surah.number) ? store.lastRead?.ayahNumber : nil
+                        let bookmarksByAyah: [Int: QuranBookmark] = Dictionary(
+                            uniqueKeysWithValues: store.bookmarks
+                                .filter { $0.surahNumber == surah.number }
+                                .map { ($0.ayahNumber, $0) }
+                        )
+
                         LazyVStack(spacing: 0) {
                             ForEach(Array(surah.ayahs.enumerated()), id: \.element.id) { idx, ayah in
                                 let isAudioActive = (activeAyahInSurah == ayah.number)
-                                let entry = store.entry(surah: surah.number, ayah: ayah.number)
-                                let isLastRead = (store.lastRead?.surahNumber == surah.number && store.lastRead?.ayahNumber == ayah.number)
+                                let entry = bookmarksByAyah[ayah.number]
+                                let isLastRead = (lastReadAyah == ayah.number)
 
                                 AyahRowView(
                                     surahNumber: surah.number,
                                     ayah: ayah,
-                                    language: store.language,
+                                    language: lang,
+                                    arabicFont: arabicFont,
+                                    markerFont: markerFont,
+                                    translationFontSize: transSize,
+                                    showTranslation: showTrans,
+                                    showTransliteration: showTranslit,
+                                    showTajwid: showTajwid,
                                     isAudioActive: isAudioActive,
                                     isDark: isDark,
                                     entry: entry,
@@ -990,12 +1011,17 @@ private struct SurahFooterNavigation: View {
 }
 
 private struct AyahRowView: View {
-    @EnvironmentObject private var store: QuranStore
     @Environment(\.quranTheme) private var theme
 
     let surahNumber: Int
     let ayah: Ayah
     let language: AppLanguage
+    let arabicFont: Font
+    let markerFont: Font
+    let translationFontSize: Double
+    let showTranslation: Bool
+    let showTransliteration: Bool
+    let showTajwid: Bool
     let isAudioActive: Bool
     let isDark: Bool
     let entry: QuranBookmark?
@@ -1065,31 +1091,31 @@ private struct AyahRowView: View {
             QuranInteractiveAyahText(
                 surahNumber: surahNumber,
                 ayah: ayah,
-                font: store.arabicFontChoice.swiftUIFont(size: store.arabicFontSize),
-                markerFont: store.arabicFontChoice.swiftUIFont(size: max(19, store.arabicFontSize - 3)),
+                font: arabicFont,
+                markerFont: markerFont,
                 baseColor: t.primaryInk,
                 markerColor: isBookmarked ? t.accent : t.softGold,
                 lineSpacing: effectiveArabicLineSpacing,
                 isDark: isDark,
-                showTajwid: store.showTajwid,
+                showTajwid: showTajwid,
                 onSelectAyah: onSelectAyah,
                 onSelectTajwid: onSelectTajwid
             )
 
-            if store.showTransliteration || store.showTranslation {
+            if showTransliteration || showTranslation {
                 VStack(alignment: .leading, spacing: 5) {
-                    if store.showTransliteration {
+                    if showTransliteration {
                         Text(ayah.transliteration)
-                            .font(.system(size: max(12, store.translationFontSize - 1)))
+                            .font(.system(size: max(12, translationFontSize - 1)))
                             .italic()
                             .foregroundStyle(t.accent.opacity(0.92))
                             .lineSpacing(3.5)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
 
-                    if store.showTranslation {
+                    if showTranslation {
                         Text(ayah.translation(for: language))
-                            .font(.system(size: store.translationFontSize))
+                            .font(.system(size: translationFontSize))
                             .foregroundStyle(t.secondaryInk)
                             .lineSpacing(4.2)
                             .frame(maxWidth: .infinity, alignment: .leading)

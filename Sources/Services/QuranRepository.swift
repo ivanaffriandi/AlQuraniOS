@@ -90,7 +90,38 @@ final class QuranRepository: ObservableObject {
         surahsByNumber[surahNumber - 1]
     }
 
-    // MARK: - Instant Full-Text Search (Arabic, EN, ID, Latin, 2:255)
+    // MARK: - Instant Full-Text Search (Arabic, EN, ID, Latin, 2:255 — Background Offloaded!)
+
+    func searchAsync(query rawQuery: String, language: AppLanguage, limit: Int = 80) async -> [QuranSearchHit] {
+        let trimmed = rawQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, isLoaded else { return [] }
+
+        if let direct = parseDirectAyahReference(trimmed),
+           let s = surahsByNumber[direct.surah],
+           let a = ayah(surah: direct.surah, ayah: direct.ayah) {
+            return [
+                QuranSearchHit(
+                    id: "\(s.number):\(a.number)",
+                    surahNumber: s.number,
+                    surahName: s.name,
+                    surahArabic: s.arabicName,
+                    ayahNumber: a.number,
+                    arabic: a.arabic,
+                    translationEN: a.translationEN,
+                    translationID: a.translationID,
+                    transliteration: a.transliteration,
+                    page: a.page,
+                    juz: a.juz,
+                    matchLabel: "\(s.number):\(a.number)"
+                )
+            ]
+        }
+
+        let entriesSnapshot = self.searchEntries
+        return await Task.detached(priority: .userInitiated) {
+            Self.executeSearch(trimmed: trimmed, entries: entriesSnapshot, language: language, limit: limit)
+        }.value
+    }
 
     func search(query rawQuery: String, language: AppLanguage, limit: Int = 80) -> [QuranSearchHit] {
         let trimmed = rawQuery.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -116,7 +147,15 @@ final class QuranRepository: ObservableObject {
                 )
             ]
         }
+        return Self.executeSearch(trimmed: trimmed, entries: searchEntries, language: language, limit: limit)
+    }
 
+    nonisolated private static func executeSearch(
+        trimmed: String,
+        entries: [SearchIndexEntry],
+        language: AppLanguage,
+        limit: Int
+    ) -> [QuranSearchHit] {
         let isArabicQuery = trimmed.unicodeScalars.contains { $0.value >= 0x0600 && $0.value <= 0x06FF }
         let normArab = isArabicQuery ? QuranTextNormalizer.normalizeArabic(trimmed) : ""
         let normLatin = QuranTextNormalizer.normalizeLatin(trimmed)
@@ -124,7 +163,7 @@ final class QuranRepository: ObservableObject {
         var hits: [QuranSearchHit] = []
         hits.reserveCapacity(min(limit, 32))
 
-        for entry in searchEntries {
+        for entry in entries {
             var reason: String? = nil
             if isArabicQuery {
                 if !normArab.isEmpty && entry.normalizedArabic.contains(normArab) {

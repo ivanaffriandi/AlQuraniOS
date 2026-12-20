@@ -11,8 +11,6 @@ struct QuranHomeView: View {
     @State private var browseMode: BrowseMode = .surah
     @State private var surahFilter: SurahFilter = .all
     @State private var currentTimeZone: TimeZone = .current
-    @State private var isPrayerCompact: Bool = false
-    @Namespace private var prayerGlassNS
 
     private var displayedSurahs: [Surah] {
         switch surahFilter {
@@ -49,14 +47,6 @@ struct QuranHomeView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .containerRelativeFrame(.horizontal)
                 }
-                .onScrollGeometryChange(for: Bool.self) { geo in
-                    (geo.contentOffset.y + geo.contentInsets.top) > 36
-                } action: { _, shouldCompact in
-                    guard shouldCompact != isPrayerCompact else { return }
-                    withAnimation(QuranLiquidSpring.islandMorph) {
-                        isPrayerCompact = shouldCompact
-                    }
-                }
                 .quranStatusBarScrollBlur()
 
                 // Sticky Floating Liquid Glass Header (stays pinned while scrolling up/down)
@@ -87,9 +77,7 @@ struct QuranHomeView: View {
             HomePrayerHeaderPill(
                 presetID: store.prayerCityPresetID,
                 timeZone: currentTimeZone,
-                language: lang,
-                isCompact: isPrayerCompact,
-                glassNamespace: prayerGlassNS
+                language: lang
             ) {
                 QuranHaptics.selection()
                 store.showPrayerSheet = true
@@ -253,16 +241,22 @@ struct QuranHomeView: View {
     private var surahFilterStrip: some View {
         let t = theme.tokens
         let lang = store.language
+        let allSurahs = repository.surahs
+        let totalCount = allSurahs.count
+        let makkiCount = allSurahs.reduce(0) { $0 + ($1.isMakkiyah ? 1 : 0) }
+        let madaniCount = totalCount - makkiCount
+        let sajdahCount = allSurahs.reduce(0) { $0 + ($1.hasSajda ? 1 : 0) }
+
         return QuranScrollablePillTrack(bleedLeading: 18, bleedTrailing: 18) {
             HStack(spacing: 8) {
                 ForEach(SurahFilter.allCases) { f in
                     let isSelected = surahFilter == f
                     let count: Int = {
                         switch f {
-                        case .all: return repository.surahs.count
-                        case .makkiyah: return repository.surahs.filter(\.isMakkiyah).count
-                        case .madaniyah: return repository.surahs.filter { !$0.isMakkiyah }.count
-                        case .sajdah: return repository.surahs.filter(\.hasSajda).count
+                        case .all: return totalCount
+                        case .makkiyah: return makkiCount
+                        case .madaniyah: return madaniCount
+                        case .sajdah: return sajdahCount
                         }
                     }()
 
@@ -297,16 +291,26 @@ struct QuranHomeView: View {
 
     private var surahListSection: some View {
         let lang = store.language
+        let arabicFont = store.arabicFontChoice.swiftUIFont(size: 22)
+        let activeSurah = audio.isPlaying ? audio.currentSurahNumber : nil
+        let lastReadSurah = store.lastRead?.surahNumber
+
         return LazyVStack(spacing: 9) {
             ForEach(displayedSurahs) { surah in
-                let isPlaying = (audio.currentSurahNumber == surah.number && audio.isPlaying)
-                let isLastRead = (store.lastRead?.surahNumber == surah.number)
+                let isPlaying = (activeSurah == surah.number)
+                let isLastRead = (lastReadSurah == surah.number)
 
                 Button {
                     QuranHaptics.light()
                     store.openSurah(surah.number)
                 } label: {
-                    SurahRowCard(surah: surah, language: lang, isPlaying: isPlaying, isLastRead: isLastRead)
+                    SurahRowCard(
+                        surah: surah,
+                        language: lang,
+                        arabicFont: arabicFont,
+                        isPlaying: isPlaying,
+                        isLastRead: isLastRead
+                    )
                 }
                 .quranElasticCardPress()
                 .contextMenu {
@@ -421,10 +425,10 @@ struct QuranHomeView: View {
 }
 
 private struct SurahRowCard: View {
-    @EnvironmentObject private var store: QuranStore
     @Environment(\.quranTheme) private var theme
     let surah: Surah
     let language: AppLanguage
+    let arabicFont: Font
     let isPlaying: Bool
     let isLastRead: Bool
 
@@ -460,7 +464,7 @@ private struct SurahRowCard: View {
 
             VStack(alignment: .trailing, spacing: 2) {
                 Text(surah.arabicName)
-                    .font(store.arabicFontChoice.swiftUIFont(size: 22))
+                    .font(arabicFont)
                     .foregroundStyle(isPlaying ? t.accent : t.primaryInk)
                     .environment(\.layoutDirection, .rightToLeft)
 
@@ -475,155 +479,69 @@ private struct SurahRowCard: View {
     }
 }
 
-// MARK: - Isolated 1Hz Prayer Header Pill (Expanded Capsule ↔ Compact Circular Countdown Orb)
+// MARK: - Isolated 1Hz Steady Liquid Glass Prayer Header Pillbar
 
 private struct HomePrayerHeaderPill: View {
     @Environment(\.quranTheme) private var theme
     let presetID: String
     let timeZone: TimeZone
     let language: AppLanguage
-    let isCompact: Bool
-    let glassNamespace: Namespace.ID
     let action: () -> Void
 
     var body: some View {
+        let t = theme.tokens
         TimelineView(.periodic(from: .now, by: 1.0)) { context in
             let snap = QuranPrayerCalculator.snapshot(
                 now: context.date,
                 presetID: presetID,
                 deviceTimeZone: timeZone
             )
-            let remainingFraction = max(0.05, min(1.0, 1.0 - snap.progress))
 
-            pillContainer {
-                Button(action: action) {
-                    Group {
-                        if isCompact {
-                            compactOrbContent(snap: snap, remainingFraction: remainingFraction)
-                        } else {
-                            expandedCapsuleContent(snap: snap)
+            Button(action: action) {
+                HStack(spacing: 9) {
+                    Image(systemName: snap.nextPrayer.kind.systemIcon)
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(t.accent)
+                        .frame(width: 26, height: 26)
+                        .background(t.accent.opacity(0.13), in: Circle())
+
+                    VStack(alignment: .leading, spacing: 1) {
+                        HStack(spacing: 5) {
+                            Text(snap.nextPrayer.kind.title(for: language))
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundStyle(t.primaryInk)
+                                .lineLimit(1)
+                            Text(snap.formattedTime(snap.nextPrayer.time))
+                                .font(.system(size: 12.5, weight: .semibold).monospacedDigit())
+                                .foregroundStyle(t.accent)
+                                .lineLimit(1)
+                        }
+
+                        HStack(spacing: 4) {
+                            Text(snap.formattedCountdown)
+                                .font(.system(size: 10.5, weight: .semibold).monospacedDigit())
+                                .foregroundStyle(t.secondaryInk)
+                                .contentTransition(.numericText(countsDown: true))
+                            Text("· \(snap.timeZoneBadge)")
+                                .font(.system(size: 10.5, weight: .medium))
+                                .foregroundStyle(t.secondaryInk.opacity(0.85))
+                                .lineLimit(1)
                         }
                     }
-                    .frame(width: isCompact ? 44 : nil, height: 44)
-                    .contentShape(Capsule(style: .continuous))
-                    .modifier(PrayerPillGlassModifier(glassNamespace: glassNamespace))
+
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 9.5, weight: .semibold))
+                        .foregroundStyle(t.secondaryInk.opacity(0.65))
+                        .padding(.leading, 1)
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel("\(snap.nextPrayer.kind.title(for: language)) \(snap.formattedTime(snap.nextPrayer.time)), \(snap.formattedCountdown) \(L.prayerLeft(language))")
+                .padding(.leading, 8)
+                .padding(.trailing, 13)
+                .frame(height: 44)
+                .contentShape(Capsule(style: .continuous))
+                .quranGlassCapsule(interactive: true)
             }
+            .buttonStyle(.plain)
+            .accessibilityLabel("\(snap.nextPrayer.kind.title(for: language)) \(snap.formattedTime(snap.nextPrayer.time)), \(snap.formattedCountdown) \(L.prayerLeft(language))")
         }
-    }
-
-    @ViewBuilder
-    private func pillContainer<Content: View>(@ViewBuilder content: () -> Content) -> some View {
-        #if compiler(>=6.2)
-        if #available(iOS 26.0, *) {
-            GlassEffectContainer(spacing: 10) {
-                content()
-            }
-        } else {
-            content()
-        }
-        #else
-        content()
-        #endif
-    }
-
-    private func compactOrbContent(snap: PrayerSnapshot, remainingFraction: Double) -> some View {
-        let t = theme.tokens
-        return ZStack {
-            Circle()
-                .stroke(t.hairline.opacity(0.75), lineWidth: 2.2)
-                .padding(3.5)
-
-            Circle()
-                .trim(from: 0, to: remainingFraction)
-                .stroke(
-                    LinearGradient(
-                        colors: [t.accent, t.softGold],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    ),
-                    style: StrokeStyle(lineWidth: 2.4, lineCap: .round)
-                )
-                .rotationEffect(.degrees(-90))
-                .padding(3.5)
-                .animation(.easeInOut(duration: 0.55), value: remainingFraction)
-
-            VStack(spacing: 0.5) {
-                Image(systemName: snap.nextPrayer.kind.systemIcon)
-                    .font(.system(size: 8.5, weight: .semibold))
-                    .foregroundStyle(t.accent)
-                Text(snap.compactCountdown)
-                    .font(.system(size: 8.8, weight: .bold).monospacedDigit())
-                    .foregroundStyle(t.primaryInk)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.65)
-                    .padding(.horizontal, 4)
-                    .contentTransition(.numericText(countsDown: true))
-            }
-        }
-        .transition(.opacity.combined(with: .scale(scale: 0.85)))
-    }
-
-    private func expandedCapsuleContent(snap: PrayerSnapshot) -> some View {
-        let t = theme.tokens
-        return HStack(spacing: 9) {
-            Image(systemName: snap.nextPrayer.kind.systemIcon)
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(t.accent)
-                .frame(width: 26, height: 26)
-                .background(t.accent.opacity(0.13), in: Circle())
-
-            VStack(alignment: .leading, spacing: 1) {
-                HStack(spacing: 5) {
-                    Text(snap.nextPrayer.kind.title(for: language))
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(t.primaryInk)
-                        .lineLimit(1)
-                    Text(snap.formattedTime(snap.nextPrayer.time))
-                        .font(.system(size: 12.5, weight: .semibold).monospacedDigit())
-                        .foregroundStyle(t.accent)
-                        .lineLimit(1)
-                }
-
-                HStack(spacing: 4) {
-                    Text(snap.formattedCountdown)
-                        .font(.system(size: 10.5, weight: .semibold).monospacedDigit())
-                        .foregroundStyle(t.secondaryInk)
-                        .contentTransition(.numericText(countsDown: true))
-                    Text("· \(snap.timeZoneBadge)")
-                        .font(.system(size: 10.5, weight: .medium))
-                        .foregroundStyle(t.secondaryInk.opacity(0.85))
-                        .lineLimit(1)
-                }
-            }
-
-            Image(systemName: "chevron.right")
-                .font(.system(size: 9.5, weight: .semibold))
-                .foregroundStyle(t.secondaryInk.opacity(0.65))
-                .padding(.leading, 1)
-        }
-        .padding(.leading, 8)
-        .padding(.trailing, 13)
-        .transition(.opacity.combined(with: .scale(scale: 0.94, anchor: .leading)))
-    }
-}
-
-private struct PrayerPillGlassModifier: ViewModifier {
-    let glassNamespace: Namespace.ID
-
-    func body(content: Content) -> some View {
-        #if compiler(>=6.2)
-        if #available(iOS 26.0, *) {
-            content
-                .glassEffect(.regular.interactive(), in: .capsule)
-                .glassEffectID("home-prayer-pill", in: glassNamespace)
-        } else {
-            content.quranGlassCapsule(interactive: true)
-        }
-        #else
-        content.quranGlassCapsule(interactive: true)
-        #endif
     }
 }

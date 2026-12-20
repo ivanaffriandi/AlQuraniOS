@@ -203,12 +203,8 @@ struct QuranSearchView: View {
             .padding(.horizontal, 14)
             .frame(height: 46)
             .background {
-                ZStack {
-                    if theme.scenicKind != nil {
-                        Capsule(style: .continuous).fill(.ultraThinMaterial)
-                    }
-                    Capsule(style: .continuous).fill(t.elevatedSurface)
-                }
+                Capsule(style: .continuous)
+                    .fill(t.elevatedSurface.opacity(theme.scenicKind != nil ? 0.86 : 1.0))
             }
             .overlay(
                 Capsule(style: .continuous)
@@ -599,10 +595,11 @@ struct QuranSearchView: View {
         isSearching = true
         let currentLang = store.language
         searchTask = Task {
-            try? await Task.sleep(nanoseconds: 120_000_000)
+            try? await Task.sleep(nanoseconds: 110_000_000)
             guard !Task.isCancelled else { return }
             let surahResults = repository.matchingSurahs(query: trimmed)
-            let hitResults = repository.search(query: trimmed, language: currentLang, limit: 80)
+            let hitResults = await repository.searchAsync(query: trimmed, language: currentLang, limit: 80)
+            guard !Task.isCancelled else { return }
             withAnimation(QuranLiquidSpring.viscous) {
                 matchingSurahs = surahResults
                 ayahHits = hitResults

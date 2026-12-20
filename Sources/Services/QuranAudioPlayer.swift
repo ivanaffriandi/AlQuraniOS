@@ -84,7 +84,7 @@ final class QuranAudioPlayer: ObservableObject {
         } else {
             isBuffering = false
             isPlaying = false
-            errorText = "URL audio tidak tersedia."
+            errorText = "Audio URL unavailable."
         }
 
         prefetchNextAyah(afterSurah: surah, ayah: ayah)
@@ -113,8 +113,7 @@ final class QuranAudioPlayer: ObservableObject {
             }
             return
         }
-        player.play()
-        player.rate = playbackRate
+        player.playImmediately(atRate: playbackRate)
         isPlaying = true
         updateNowPlayingInfo()
     }
@@ -301,7 +300,7 @@ final class QuranAudioPlayer: ObservableObject {
                 case .failed:
                     self.isBuffering = false
                     self.isPlaying = false
-                    self.errorText = "Periksa koneksi internet untuk memutar audio."
+                    self.errorText = "Unable to stream recitation audio."
                 default:
                     break
                 }
@@ -318,8 +317,7 @@ final class QuranAudioPlayer: ObservableObject {
             }
         }
 
-        newPlayer.play()
-        newPlayer.rate = playbackRate
+        newPlayer.playImmediately(atRate: playbackRate)
         isPlaying = true
         updateNowPlayingInfo(surah: surah, ayah: ayah)
     }

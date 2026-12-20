@@ -233,13 +233,12 @@ private struct AlQuranRootView: View {
     private var launchSplash: some View {
         let t = store.selectedTheme.tokens
         return ZStack {
-            QuranLiquidCanvas()
-            VStack(spacing: 14) {
-                QuranBrandMarkIcon(size: 58, pageColor: t.accent, starColor: t.softGold)
-                Text("Al-Qur'an")
-                    .font(.system(size: 20, weight: .semibold))
-                    .tracking(-0.35)
+            QuranLiquidCanvas(readingFocus: true)
+            VStack(spacing: 12) {
+                Text("القرآن الكريم")
+                    .font(ArabicFontChoice.amiriQuran.swiftUIFont(size: 40))
                     .foregroundStyle(t.primaryInk)
+                    .environment(\.layoutDirection, .rightToLeft)
 
                 if let err = repository.loadError {
                     Text(err)
