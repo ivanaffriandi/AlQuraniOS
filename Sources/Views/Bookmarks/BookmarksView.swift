@@ -75,7 +75,6 @@ struct BookmarksView: View {
         let base = store.journalNotes.filter { note in
             guard !q.isEmpty else { return true }
             if note.title.lowercased().contains(q) || note.body.lowercased().contains(q) { return true }
-            if note.tags.contains(where: { $0.lowercased().contains(q) }) { return true }
             return note.quotedVerses.contains {
                 $0.surahName.lowercased().contains(q)
                     || $0.translationEN.lowercased().contains(q)
@@ -166,6 +165,7 @@ struct BookmarksView: View {
                 NativeJournalEditorView(initialNote: liveNote)
                     .toolbar(.hidden, for: .navigationBar)
                     .toolbar(.hidden, for: .tabBar)
+                    .quranEnableNativeSwipeBack()
             }
         }
         .onChange(of: store.showNewNoteEditor) { _, shouldOpen in
@@ -565,21 +565,6 @@ struct BookmarksView: View {
                     }
                 }
             }
-
-            if !note.tags.isEmpty {
-                HStack(spacing: 6) {
-                    ForEach(note.tags.prefix(4), id: \.self) { raw in
-                        if let tag = ReflectionTag(rawValue: raw) {
-                            Text(tag.title(for: lang))
-                                .font(.system(size: 10.5, weight: .medium))
-                                .foregroundStyle(accent)
-                                .padding(.horizontal, 8.5)
-                                .padding(.vertical, 3)
-                                .background(accent.opacity(0.12), in: Capsule())
-                        }
-                    }
-                }
-            }
         }
         .padding(15)
         .background(wash)
@@ -692,6 +677,10 @@ struct BookmarksView: View {
                 onOpen: {
                     QuranHaptics.light()
                     store.openSurah(s.number, ayah: a.number, page: a.page)
+                },
+                onOpenTafsir: {
+                    QuranHaptics.selection()
+                    fullTafsirTarget = TafsirSheetTarget(surah: s, initialAyahNumber: a.number)
                 },
                 onEditNote: {
                     QuranHaptics.selection()
@@ -1725,37 +1714,6 @@ private struct NativeJournalEditorView: View {
                             focusFirstOrTrailingTextBlock(preferFirst: true)
                         }
 
-                    // Inline Active Tags
-                    if !draft.tags.isEmpty {
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            HStack(spacing: 6) {
-                                ForEach(draft.tags, id: \.self) { raw in
-                                    if let tag = ReflectionTag(rawValue: raw) {
-                                        Button {
-                                            QuranHaptics.light()
-                                            withAnimation(QuranLiquidSpring.morph) {
-                                                draft.tags.removeAll { $0 == raw }
-                                            }
-                                        } label: {
-                                            HStack(spacing: 4) {
-                                                Text(tag.title(for: lang))
-                                                    .font(.system(size: 11.5, weight: .semibold))
-                                                Image(systemName: "xmark")
-                                                    .font(.system(size: 8.5, weight: .bold))
-                                                    .opacity(0.75)
-                                            }
-                                            .foregroundStyle(accent)
-                                            .padding(.horizontal, 10)
-                                            .padding(.vertical, 4.5)
-                                            .background(accent.opacity(0.12), in: Capsule())
-                                        }
-                                        .buttonStyle(.plain)
-                                    }
-                                }
-                            }
-                        }
-                    }
-
                     // Ordered Document Blocks (Rich Text + Native To-Do Lists + Inline Quotes + Framed Photos)
                     VStack(alignment: .leading, spacing: 11) {
                         ForEach(draft.blocks) { block in
@@ -1798,7 +1756,7 @@ private struct NativeJournalEditorView: View {
                         .transition(QuranTransition.glassFloatBottom)
                 }
 
-                // Bottom Bar: [ Aa · Checklist · Quote · Photo · Tint · Tag ]  Spacer  [ Keyboard Down ]  [ ✓ Save ]
+                // Bottom Bar: [ Aa · Checklist · Quote · Photo · Tint ]  Spacer  [ Keyboard Down ]  [ ✓ Save ]
                 editorBottomToolbar(accent: accent, tokens: t, lang: lang)
                     .padding(.horizontal, 16)
                     .padding(.bottom, 10)
@@ -2292,9 +2250,6 @@ private struct NativeJournalEditorView: View {
                 formatIconButton("list.bullet", isActive: state.isBullet, accent: accent, tokens: t) {
                     richCoordinator.apply(.bullet, fallbackBlockID: fallbackID)
                 }
-                formatIconButton("checklist", isActive: false, accent: accent, tokens: t) {
-                    insertChecklistBlock()
-                }
                 formatIconButton("highlighter", isActive: state.isHighlight, accent: accent, tokens: t) {
                     richCoordinator.apply(.highlight, fallbackBlockID: fallbackID)
                 }
@@ -2452,38 +2407,11 @@ private struct NativeJournalEditorView: View {
                         .fill(draft.tint == .none ? t.secondaryInk.opacity(0.35) : draft.tint.swatchColor)
                         .frame(width: 15, height: 15)
                         .overlay(Circle().strokeBorder(t.strongHairline, lineWidth: 0.7))
-                        .frame(width: 33, height: 42)
-                        .contentShape(Rectangle())
-                }
-
-                Divider().frame(height: 16).overlay(t.hairline)
-
-                // Tags Menu
-                Menu {
-                    ForEach(ReflectionTag.allCases) { tag in
-                        let key = tag.rawValue
-                        let active = draft.tags.contains(key)
-                        Button {
-                            QuranHaptics.selection()
-                            withAnimation(QuranLiquidSpring.morph) {
-                                if active { draft.tags.removeAll { $0 == key } } else { draft.tags.append(key) }
-                            }
-                        } label: {
-                            HStack {
-                                Text(tag.title(for: lang))
-                                if active { Image(systemName: "checkmark") }
-                            }
-                        }
-                    }
-                } label: {
-                    Image(systemName: draft.tags.isEmpty ? "tag" : "tag.fill")
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundStyle(draft.tags.isEmpty ? t.primaryInk : accent)
-                        .frame(width: 34, height: 42)
+                        .frame(width: 36, height: 42)
                         .contentShape(Rectangle())
                 }
             }
-            .padding(.horizontal, 4)
+            .padding(.horizontal, 5)
             .quranGlassCapsule(interactive: true)
 
             Spacer(minLength: 4)
@@ -2884,6 +2812,7 @@ private struct BookmarkRowCard: View {
     let language: AppLanguage
     let isDark: Bool
     let onOpen: () -> Void
+    let onOpenTafsir: () -> Void
     let onEditNote: () -> Void
     let onDelete: () -> Void
 
@@ -2943,21 +2872,6 @@ private struct BookmarkRowCard: View {
                     .lineLimit(2)
                     .frame(maxWidth: .infinity, alignment: .leading)
 
-                if !bookmark.tags.isEmpty {
-                    HStack(spacing: 6) {
-                        ForEach(bookmark.tags, id: \.self) { raw in
-                            if let tag = ReflectionTag(rawValue: raw) {
-                                Text(tag.title(for: language))
-                                    .font(.system(size: 10.5, weight: .medium))
-                                    .foregroundStyle(bookmark.hasHighlight ? bookmark.highlight.swatchColor : t.accent)
-                                    .padding(.horizontal, 8.5)
-                                    .padding(.vertical, 3)
-                                    .background((bookmark.hasHighlight ? bookmark.highlight.swatchColor : t.accent).opacity(0.13), in: Capsule())
-                            }
-                        }
-                    }
-                }
-
                 if bookmark.hasNote {
                     HStack(alignment: .top, spacing: 7) {
                         Rectangle()
@@ -2987,6 +2901,20 @@ private struct BookmarkRowCard: View {
                     .frame(width: 3)
                     .padding(.vertical, 14)
                     .padding(.leading, 1)
+            }
+        }
+        .contextMenu {
+            Button(action: onOpen) {
+                Label(L.openVerse(language), systemImage: "book")
+            }
+            Button(action: onOpenTafsir) {
+                Label(L.tafsirTitle(language), systemImage: "text.book.closed")
+            }
+            Button(action: onEditNote) {
+                Label(L.tabNote(language), systemImage: "pencil.line")
+            }
+            Button(role: .destructive, action: onDelete) {
+                Label(L.deleteLabel(language), systemImage: "trash")
             }
         }
     }

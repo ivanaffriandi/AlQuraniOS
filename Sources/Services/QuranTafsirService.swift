@@ -336,3 +336,4 @@ final class QuranTafsirService: ObservableObject {
         return result.isEmpty ? [single] : result
     }
 }
+

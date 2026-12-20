@@ -52,6 +52,7 @@ struct SurahReaderView: View {
     @State private var currentSurahNumber: Int
     @State private var visiblePageNumber: Int
     @State private var visibleJuzNumber: Int
+    @State private var visibleAyahNumber: Int
     @State private var displayMode: ReaderDisplayMode
     @State private var showChrome: Bool = true
     @State private var showReadingSettings: Bool = false
@@ -69,6 +70,7 @@ struct SurahReaderView: View {
         _currentSurahNumber = State(initialValue: route.surahNumber)
         _visiblePageNumber = State(initialValue: route.initialPage ?? 1)
         _visibleJuzNumber = State(initialValue: 1)
+        _visibleAyahNumber = State(initialValue: route.targetAyahNumber ?? 1)
         _displayMode = State(initialValue: route.preferredMode ?? .ayahList)
     }
 
@@ -104,6 +106,7 @@ struct SurahReaderView: View {
                         AyahListReaderView(
                             surah: surah,
                             targetAyahNumber: route.surahNumber == surah.number ? route.targetAyahNumber : nil,
+                            visibleAyahNumber: $visibleAyahNumber,
                             onTapCanvas: handleCanvasTap,
                             onSelectAyah: { a in
                                 lastInlineTapDate = Date()
@@ -220,9 +223,11 @@ struct SurahReaderView: View {
                    let aObj = repository.ayah(surah: s.number, ayah: targetA) {
                     visiblePageNumber = aObj.page
                     visibleJuzNumber = aObj.juz
+                    visibleAyahNumber = aObj.number
                 } else {
                     visiblePageNumber = route.initialPage ?? s.startPage
                     visibleJuzNumber = s.startJuz
+                    visibleAyahNumber = 1
                 }
             }
         }
@@ -288,6 +293,7 @@ struct SurahReaderView: View {
         activeTajwidInfo = nil
         withAnimation(QuranLiquidSpring.surahPush) {
             currentSurahNumber = nextNum
+            visibleAyahNumber = 1
             if let s = repository.surah(nextNum) {
                 visiblePageNumber = s.startPage
                 visibleJuzNumber = s.startJuz
@@ -316,10 +322,13 @@ struct SurahReaderView: View {
                 Text("\(L.page(lang)) \(visiblePageNumber)")
                     .font(.system(size: 12.5, weight: .semibold).monospacedDigit())
                     .foregroundStyle(t.primaryInk)
+                    .contentTransition(.numericText())
                 Text("· Juz \(visibleJuzNumber)")
                     .font(.system(size: 12).monospacedDigit())
                     .foregroundStyle(t.secondaryInk)
+                    .contentTransition(.numericText())
             }
+            .animation(QuranLiquidSpring.morph, value: visiblePageNumber)
             .padding(.horizontal, 15)
             .frame(height: 44)
             .quranGlassCapsule()
@@ -381,8 +390,9 @@ struct SurahReaderView: View {
                         .font(.system(size: 10.5).monospacedDigit())
                         .foregroundStyle(t.secondaryInk)
                         .lineLimit(1)
+                        .contentTransition(.numericText())
                 }
-                .padding(.horizontal, 14)
+                .padding(.horizontal, 13)
                 .frame(height: 40)
                 .contentShape(Capsule(style: .continuous))
                 .quranGlassCapsule(interactive: true)
@@ -394,6 +404,7 @@ struct SurahReaderView: View {
             QuranHeaderPillGroup {
                 QuranHeaderGroupButton(
                     glyph: displayMode == .ayahList ? .pagesMode : .listMode,
+                    width: 34,
                     accessibilityTitle: L.readingMode(lang)
                 ) {
                     QuranHaptics.selection()
@@ -408,7 +419,31 @@ struct SurahReaderView: View {
                     store.showToast(next == .mushafPage ? L.modeMushafToast(lang) : L.modeVerseToast(lang))
                 }
 
-                QuranHeaderGroupButton(glyph: .typeAa, accessibilityTitle: L.sheetDisplay(lang)) {
+                Button {
+                    guard let surah else { return }
+                    QuranHaptics.selection()
+                    let startAyah: Int = {
+                        if displayMode == .mushafPage {
+                            return surah.ayahs.first(where: { $0.page == visiblePageNumber })?.number ?? 1
+                        }
+                        return max(1, min(surah.ayahCount, visibleAyahNumber))
+                    }()
+                    tafsirTarget = TafsirSheetTarget(surah: surah, initialAyahNumber: startAyah)
+                } label: {
+                    Image(systemName: "text.book.closed")
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundStyle(t.primaryInk)
+                        .frame(width: 34, height: 40)
+                        .contentShape(Rectangle())
+                }
+                .quranLiquidPress(intensity: 1.1)
+                .accessibilityLabel(L.tafsirTitle(lang))
+
+                QuranHeaderGroupButton(
+                    glyph: .typeAa,
+                    width: 34,
+                    accessibilityTitle: L.sheetDisplay(lang)
+                ) {
                     QuranHaptics.selection()
                     showReadingSettings = true
                 }
@@ -416,6 +451,7 @@ struct SurahReaderView: View {
                 QuranHeaderGroupButton(
                     glyph: isPlayingHere ? .pauseBars : .playTriangle,
                     isActive: isPlayingHere,
+                    width: 34,
                     iconSize: 14.5,
                     accessibilityTitle: L.playRecitation(lang)
                 ) {
@@ -423,7 +459,10 @@ struct SurahReaderView: View {
                     if isPlayingHere {
                         audio.pause()
                     } else {
-                        audio.play(surah: currentSurahNumber, ayah: route.targetAyahNumber ?? 1)
+                        let startAyah = displayMode == .mushafPage
+                            ? (surah?.ayahs.first(where: { $0.page == visiblePageNumber })?.number ?? 1)
+                            : max(1, visibleAyahNumber)
+                        audio.play(surah: currentSurahNumber, ayah: startAyah)
                     }
                 }
             }
@@ -499,6 +538,7 @@ private struct AyahListReaderView: View {
 
     let surah: Surah
     let targetAyahNumber: Int?
+    @Binding var visibleAyahNumber: Int
     let onTapCanvas: () -> Void
     let onSelectAyah: (Ayah) -> Void
     let onSelectTafsir: (Ayah) -> Void
@@ -569,6 +609,7 @@ private struct AyahListReaderView: View {
                                     )
                                     .onAppear {
                                         if let first = group.ayahs.first {
+                                            visibleAyahNumber = first.number
                                             store.markRead(surahNumber: surah.number, ayahNumber: first.number, page: group.page, juz: group.juz)
                                         }
                                     }
@@ -614,7 +655,6 @@ private struct AyahListReaderView: View {
                                     isLastRead: isLastRead,
                                     effectiveArabicLineSpacing: effectiveSpacing,
                                     onSelectAyah: { onSelectAyah(ayah) },
-                                    onSelectTafsir: { onSelectTafsir(ayah) },
                                     onSelectTajwid: { rule, snippet in onSelectTajwid(ayah, rule, snippet) }
                                 )
                                 .id(ayah.number)
@@ -648,6 +688,7 @@ private struct AyahListReaderView: View {
                                     }
                                 }
                                 .onAppear {
+                                    visibleAyahNumber = ayah.number
                                     if ayah.number == 1 || ayah.number % 5 == 0 {
                                         store.markRead(surahNumber: surah.number, ayahNumber: ayah.number, page: ayah.page, juz: ayah.juz)
                                     }
@@ -1019,7 +1060,6 @@ private struct AyahRowView: View {
     let isLastRead: Bool
     let effectiveArabicLineSpacing: CGFloat
     let onSelectAyah: () -> Void
-    let onSelectTafsir: () -> Void
     let onSelectTajwid: (TajwidRule, String) -> Void
 
     var body: some View {
@@ -1066,7 +1106,8 @@ private struct AyahRowView: View {
                 Spacer()
 
                 if hasNote {
-                    QuranRoundedIcon(glyph: .notePen, size: 12.5, weight: .medium)
+                    Image(systemName: "pencil.line")
+                        .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(highlight != .none ? highlight.swatchColor : t.softGold)
                 }
                 if isBookmarked {
@@ -1078,16 +1119,10 @@ private struct AyahRowView: View {
                         .scaleEffect(0.75)
                 }
 
-                // Direct 1-tap Tafsir micro-pill
-                Button(action: onSelectTafsir) {
-                    Text(L.tafsirTitle(language))
-                        .font(.system(size: 10.5, weight: .semibold))
-                        .foregroundStyle(t.secondaryInk)
-                        .padding(.horizontal, 9)
-                        .frame(height: 22)
-                        .background(t.subtleFill, in: Capsule(style: .continuous))
-                }
-                .buttonStyle(.plain)
+                Image(systemName: "ellipsis")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(t.secondaryInk.opacity(0.42))
+                    .padding(.leading, 2)
             }
 
             // Physically RIGHT-aligned Arabic with interactive Tajwid colors + tap-to-explain!

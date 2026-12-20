@@ -150,6 +150,10 @@ private struct AlQuranRootView: View {
             TajwidGuideSheet()
                 .environmentObject(store)
         }
+        .quranDrawer(isPresented: $store.showSourcesSheet) {
+            QuranSourcesDisclaimerSheet()
+                .environmentObject(store)
+        }
         .animation(QuranLiquidSpring.viscous, value: repository.isLoaded)
         .animation(QuranLiquidSpring.viscous, value: store.hasCompletedOnboarding)
     }

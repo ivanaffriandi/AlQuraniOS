@@ -7,10 +7,13 @@ struct QuranHomeView: View {
     @Environment(\.quranTheme) private var theme
     @Namespace private var browseNamespace
     @Namespace private var filterNamespace
+    @Namespace private var prayerPillNamespace
 
     @State private var browseMode: BrowseMode = .surah
     @State private var surahFilter: SurahFilter = .all
     @State private var currentTimeZone: TimeZone = .current
+    @State private var isPrayerSlimPill: Bool = false
+    @State private var lastScrollBand: Int = 0
 
     private var displayedSurahs: [Surah] {
         switch surahFilter {
@@ -47,6 +50,33 @@ struct QuranHomeView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .containerRelativeFrame(.horizontal)
                 }
+                .onScrollGeometryChange(for: Int.self) { geo in
+                    let y = max(0, geo.contentOffset.y + geo.contentInsets.top)
+                    let maxOffset = max(1, geo.contentSize.height - geo.containerSize.height)
+                    // Avoid bottom-bounce false triggers by clamping near the end of scroll content
+                    let clamped = min(y, maxOffset)
+                    return Int((clamped / 16.0).rounded(.down))
+                } action: { _, nextBand in
+                    let delta = nextBand - lastScrollBand
+                    guard delta != 0 else { return }
+                    lastScrollBand = nextBand
+
+                    if nextBand <= 2 {
+                        if isPrayerSlimPill {
+                            withAnimation(QuranLiquidSpring.islandMorph) {
+                                isPrayerSlimPill = false
+                            }
+                        }
+                    } else if delta >= 1 && nextBand >= 3 && !isPrayerSlimPill {
+                        withAnimation(QuranLiquidSpring.islandMorph) {
+                            isPrayerSlimPill = true
+                        }
+                    } else if delta <= -2 && isPrayerSlimPill {
+                        withAnimation(QuranLiquidSpring.islandMorph) {
+                            isPrayerSlimPill = false
+                        }
+                    }
+                }
                 .quranStatusBarScrollBlur()
 
                 // Sticky Floating Liquid Glass Header (stays pinned while scrolling up/down)
@@ -59,6 +89,7 @@ struct QuranHomeView: View {
             .navigationDestination(for: ReaderRoute.self) { route in
                 SurahReaderView(route: route)
                     .id(route.id)
+                    .quranEnableNativeSwipeBack()
                     .toolbar(.hidden, for: .navigationBar)
                     .toolbar(.hidden, for: .tabBar)
                     .onAppear {
@@ -77,7 +108,9 @@ struct QuranHomeView: View {
             HomePrayerHeaderPill(
                 presetID: store.prayerCityPresetID,
                 timeZone: currentTimeZone,
-                language: lang
+                language: lang,
+                isSlim: isPrayerSlimPill,
+                glassNamespace: prayerPillNamespace
             ) {
                 QuranHaptics.selection()
                 store.showPrayerSheet = true
@@ -85,7 +118,12 @@ struct QuranHomeView: View {
 
             Spacer(minLength: 4)
 
-            QuranHeaderOrb(glyph: .compassJump, size: 44, iconSize: 16.5, accessibilityTitle: L.sheetJump(lang)) {
+            QuranHeaderOrb(
+                glyph: .compassJump,
+                size: isPrayerSlimPill ? 38 : 44,
+                iconSize: isPrayerSlimPill ? 15 : 16.5,
+                accessibilityTitle: L.sheetJump(lang)
+            ) {
                 QuranHaptics.selection()
                 store.showQuickJumpSheet = true
             }
@@ -540,13 +578,15 @@ private struct SurahRowCard: View {
     }
 }
 
-// MARK: - Isolated 1Hz Steady Liquid Glass Prayer Header Pillbar
+// MARK: - Isolated 1Hz Native Scroll-Morphing Liquid Glass Prayer Pillbar (Always Horizontal Capsule!)
 
 private struct HomePrayerHeaderPill: View {
     @Environment(\.quranTheme) private var theme
     let presetID: String
     let timeZone: TimeZone
     let language: AppLanguage
+    let isSlim: Bool
+    let glassNamespace: Namespace.ID
     let action: () -> Void
 
     var body: some View {
@@ -557,52 +597,150 @@ private struct HomePrayerHeaderPill: View {
                 presetID: presetID,
                 deviceTimeZone: timeZone
             )
+            let progress = max(0.06, min(1.0, snap.progress))
 
-            Button(action: action) {
-                HStack(spacing: 9) {
-                    Image(systemName: snap.nextPrayer.kind.systemIcon)
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(t.accent)
-                        .frame(width: 26, height: 26)
-                        .background(t.accent.opacity(0.13), in: Circle())
+            glassContainer {
+                Button(action: action) {
+                    Group {
+                        if isSlim {
+                            // Slim Single-Line Dynamic-Island Horizontal Pillbar on Scroll Down
+                            HStack(spacing: 7) {
+                                ZStack {
+                                    Circle()
+                                        .stroke(t.hairline, lineWidth: 1.7)
+                                    Circle()
+                                        .trim(from: 0, to: progress)
+                                        .stroke(t.accent, style: StrokeStyle(lineWidth: 1.7, lineCap: .round))
+                                        .rotationEffect(.degrees(-90))
+                                    Image(systemName: snap.nextPrayer.kind.systemIcon)
+                                        .font(.system(size: 9.5, weight: .semibold))
+                                        .foregroundStyle(t.accent)
+                                }
+                                .frame(width: 20, height: 20)
 
-                    VStack(alignment: .leading, spacing: 1) {
-                        HStack(spacing: 5) {
-                            Text(snap.nextPrayer.kind.title(for: language))
-                                .font(.system(size: 13, weight: .semibold))
-                                .foregroundStyle(t.primaryInk)
-                                .lineLimit(1)
-                            Text(snap.formattedTime(snap.nextPrayer.time))
-                                .font(.system(size: 12.5, weight: .semibold).monospacedDigit())
-                                .foregroundStyle(t.accent)
-                                .lineLimit(1)
-                        }
+                                Text(snap.nextPrayer.kind.title(for: language))
+                                    .font(.system(size: 12.5, weight: .semibold))
+                                    .foregroundStyle(t.primaryInk)
+                                    .lineLimit(1)
 
-                        HStack(spacing: 4) {
-                            Text(snap.formattedCountdown)
-                                .font(.system(size: 10.5, weight: .semibold).monospacedDigit())
-                                .foregroundStyle(t.secondaryInk)
-                                .contentTransition(.numericText(countsDown: true))
-                            Text("· \(snap.timeZoneBadge)")
-                                .font(.system(size: 10.5, weight: .medium))
-                                .foregroundStyle(t.secondaryInk.opacity(0.85))
-                                .lineLimit(1)
+                                Text("·")
+                                    .font(.system(size: 12, weight: .bold))
+                                    .foregroundStyle(t.secondaryInk.opacity(0.5))
+
+                                Text(snap.formattedCountdown)
+                                    .font(.system(size: 11.5, weight: .semibold).monospacedDigit())
+                                    .foregroundStyle(t.accent)
+                                    .contentTransition(.numericText(countsDown: true))
+                                    .lineLimit(1)
+                            }
+                            .padding(.leading, 8)
+                            .padding(.trailing, 12)
+                            .frame(height: 36)
+                        } else {
+                            // Full Detailed Two-Line Liquid Glass Pillbar at Top / Scroll Up
+                            HStack(spacing: 9.5) {
+                                ZStack {
+                                    Circle()
+                                        .fill(t.accent.opacity(0.10))
+                                    Circle()
+                                        .stroke(t.hairline.opacity(0.8), lineWidth: 2.0)
+                                    Circle()
+                                        .trim(from: 0, to: progress)
+                                        .stroke(
+                                            LinearGradient(
+                                                colors: [t.accent, t.softGold],
+                                                startPoint: .topLeading,
+                                                endPoint: .bottomTrailing
+                                            ),
+                                            style: StrokeStyle(lineWidth: 2.1, lineCap: .round)
+                                        )
+                                        .rotationEffect(.degrees(-90))
+
+                                    Image(systemName: snap.nextPrayer.kind.systemIcon)
+                                        .font(.system(size: 13, weight: .semibold))
+                                        .foregroundStyle(t.accent)
+                                }
+                                .frame(width: 30, height: 30)
+
+                                VStack(alignment: .leading, spacing: 1.5) {
+                                    HStack(spacing: 5) {
+                                        Text(snap.nextPrayer.kind.title(for: language))
+                                            .font(.system(size: 13, weight: .semibold))
+                                            .foregroundStyle(t.primaryInk)
+                                            .lineLimit(1)
+                                        Text(snap.formattedTime(snap.nextPrayer.time))
+                                            .font(.system(size: 12.5, weight: .semibold).monospacedDigit())
+                                            .foregroundStyle(t.accent)
+                                            .lineLimit(1)
+                                        Text(snap.timeZoneBadge)
+                                            .font(.system(size: 9.5, weight: .semibold))
+                                            .foregroundStyle(t.secondaryInk)
+                                            .padding(.horizontal, 5.5)
+                                            .padding(.vertical, 1.5)
+                                            .background(t.subtleFill, in: Capsule())
+                                    }
+
+                                    HStack(spacing: 4) {
+                                        Text("−\(snap.formattedCountdown)")
+                                            .font(.system(size: 10.5, weight: .semibold).monospacedDigit())
+                                            .foregroundStyle(t.secondaryInk)
+                                            .contentTransition(.numericText(countsDown: true))
+                                        Text(L.prayerLeft(language))
+                                            .font(.system(size: 10.5, weight: .regular))
+                                            .foregroundStyle(t.secondaryInk.opacity(0.82))
+                                            .lineLimit(1)
+                                    }
+                                }
+
+                                Image(systemName: "chevron.right")
+                                    .font(.system(size: 9.5, weight: .semibold))
+                                    .foregroundStyle(t.secondaryInk.opacity(0.6))
+                                    .padding(.leading, 1)
+                            }
+                            .padding(.leading, 8)
+                            .padding(.trailing, 13)
+                            .frame(height: 46)
                         }
                     }
-
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 9.5, weight: .semibold))
-                        .foregroundStyle(t.secondaryInk.opacity(0.65))
-                        .padding(.leading, 1)
+                    .contentShape(Capsule(style: .continuous))
+                    .modifier(NativePrayerCapsuleGlassModifier(glassNamespace: glassNamespace))
                 }
-                .padding(.leading, 8)
-                .padding(.trailing, 13)
-                .frame(height: 44)
-                .contentShape(Capsule(style: .continuous))
-                .quranGlassCapsule(interactive: true)
+                .buttonStyle(.plain)
+                .accessibilityLabel("\(snap.nextPrayer.kind.title(for: language)) \(snap.formattedTime(snap.nextPrayer.time)), \(snap.formattedCountdown) \(L.prayerLeft(language))")
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel("\(snap.nextPrayer.kind.title(for: language)) \(snap.formattedTime(snap.nextPrayer.time)), \(snap.formattedCountdown) \(L.prayerLeft(language))")
         }
+    }
+
+    @ViewBuilder
+    private func glassContainer<Content: View>(@ViewBuilder content: () -> Content) -> some View {
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            GlassEffectContainer(spacing: 10) {
+                content()
+            }
+        } else {
+            content()
+        }
+        #else
+        content()
+        #endif
+    }
+}
+
+private struct NativePrayerCapsuleGlassModifier: ViewModifier {
+    let glassNamespace: Namespace.ID
+
+    func body(content: Content) -> some View {
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            content
+                .glassEffect(.regular.interactive(), in: .capsule)
+                .glassEffectID("home-prayer-capsule", in: glassNamespace)
+        } else {
+            content.quranGlassCapsule(interactive: true)
+        }
+        #else
+        content.quranGlassCapsule(interactive: true)
+        #endif
     }
 }

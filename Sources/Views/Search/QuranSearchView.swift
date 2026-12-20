@@ -69,7 +69,6 @@ struct QuranSearchView: View {
                                 }
                                 referenceTipCard
                                 quickShortcutsSection
-                                topicSuggestionsSection
                             }
                             .transition(
                                 .asymmetric(
@@ -256,6 +255,7 @@ struct QuranSearchView: View {
                         Text(countText)
                             .font(.system(size: 10.5, weight: .medium).monospacedDigit())
                             .opacity(selected ? 0.72 : 0.52)
+                            .contentTransition(.numericText())
                     }
                     .foregroundStyle(selected ? t.primaryInk : t.secondaryInk)
                     .frame(maxWidth: .infinity)
@@ -423,34 +423,6 @@ struct QuranSearchView: View {
         }
         .opacity(appeared ? 1 : 0)
         .offset(y: appeared ? 0 : 12)
-    }
-
-    private var topicSuggestionsSection: some View {
-        let t = theme.tokens
-        let lang = store.language
-        return VStack(alignment: .leading, spacing: 10) {
-            Text(L.searchByTopic(lang))
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(t.secondaryInk)
-                .padding(.leading, 2)
-
-            QuranScrollablePillTrack(bleedLeading: 18, bleedTrailing: 18) {
-                HStack(spacing: 8) {
-                    ForEach(L.topicSuggestions(lang), id: \.self) { word in
-                        QuranMicroPill(title: word.capitalized, glyph: .searchLens) {
-                            QuranHaptics.selection()
-                            withAnimation(QuranLiquidSpring.morph) {
-                                query = word
-                                scope = .all
-                            }
-                            store.recordRecentSearch(word)
-                        }
-                    }
-                }
-            }
-        }
-        .opacity(appeared ? 1 : 0)
-        .offset(y: appeared ? 0 : 16)
     }
 
     private func resultsSection(tokens t: QuranThemeTokens, lang: AppLanguage) -> some View {

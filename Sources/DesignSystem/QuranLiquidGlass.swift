@@ -9,9 +9,9 @@ enum QuranLiquidSpring {
     /// Native iOS 26 / 27 spring curves — crisp, smooth, natural deceleration without artificial wobble.
     static let viscous = Animation.snappy(duration: 0.34, extraBounce: 0.02)
     static let surahPush = Animation.snappy(duration: 0.35, extraBounce: 0.0)
-    static let drawerPresent = Animation.spring(response: 0.36, dampingFraction: 0.84, blendDuration: 0.04)
-    static let drawerExit = Animation.spring(response: 0.25, dampingFraction: 0.94, blendDuration: 0.02)
-    static let sheetMorph = Animation.snappy(duration: 0.30, extraBounce: 0.02)
+    static let drawerPresent = Animation.spring(duration: 0.35, bounce: 0.0)
+    static let drawerExit = Animation.spring(duration: 0.25, bounce: 0.0)
+    static let sheetMorph = Animation.spring(duration: 0.32, bounce: 0.0)
     static let jellyPress = Animation.interpolatingSpring(mass: 0.44, stiffness: 380, damping: 18.0)
     static let cardSquish = Animation.interpolatingSpring(mass: 0.50, stiffness: 390, damping: 21.0)
     static let morph = Animation.snappy(duration: 0.27, extraBounce: 0.03)
@@ -870,6 +870,7 @@ extension QuranSheetHeader where Trailing == EmptyView {
 @MainActor
 final class QuranDrawerDismissController: ObservableObject, @unchecked Sendable {
     @Published var isPresentedVisually: Bool = false
+    @Published var isClosingVisually: Bool = false
     @Published var activeTheme: QuranAppTheme
     @Published var activeAppearance: AppearanceMode
     var requestClose: () -> Void = {}
@@ -882,14 +883,15 @@ final class QuranDrawerDismissController: ObservableObject, @unchecked Sendable 
     }
 
     func animateIn() {
-        guard !isPresentedVisually else { return }
+        guard !isPresentedVisually && !isClosingVisually else { return }
         withAnimation(QuranLiquidSpring.drawerPresent) {
             isPresentedVisually = true
         }
     }
 
     func animateOut() {
-        guard isPresentedVisually else { return }
+        guard isPresentedVisually && !isClosingVisually else { return }
+        isClosingVisually = true
         withAnimation(QuranLiquidSpring.drawerExit) {
             isPresentedVisually = false
         }
@@ -981,13 +983,32 @@ private struct QuranObservedAutosizingSheetBody<Header: View, Content: View>: Vi
     @State private var headerHeight: CGFloat = 62
     @State private var bodyHeight: CGFloat = 0
     @State private var dragOffset: CGFloat = 0
-    @State private var isExpandedToFull: Bool = false
+    @State private var isExpandedToFull: Bool
+    @State private var didTriggerOpen: Bool = false
+    @State private var frozenCloseHeight: CGFloat? = nil
+    @State private var frozenCloseGap: CGFloat? = nil
     @State private var scrollPhase: ScrollPhase = .idle
     @State private var scrollSnapshot = QuranDrawerScrollSnapshot()
     @State private var lastDetentChangeDate: Date = .distantPast
 
+    init(
+        controller: QuranDrawerDismissController,
+        isStandalone: Bool,
+        prefersFullWhenRich: Bool,
+        header: @escaping () -> Header,
+        content: @escaping () -> Content
+    ) {
+        self.controller = controller
+        self.isStandalone = isStandalone
+        self.prefersFullWhenRich = prefersFullWhenRich
+        self.header = header
+        self.content = content
+        self._isExpandedToFull = State(initialValue: prefersFullWhenRich)
+    }
+
     var body: some View {
         let isVisuallyOpen = controller.isPresentedVisually
+        let isClosing = controller.isClosingVisually
         let t = theme.tokens
         let isDarkPalette = (appearance.preferredColorScheme ?? systemColorScheme) == .dark
         let screenBounds = QuranDeviceMetrics.screenBounds
@@ -998,11 +1019,12 @@ private struct QuranObservedAutosizingSheetBody<Header: View, Content: View>: Vi
         let cardShape = RoundedRectangle(cornerRadius: cardRadius, style: .continuous)
 
         GeometryReader { screenGeo in
-            let isKeyboardUp = (screenBounds.height - screenGeo.size.height) > 70
-            let bottomGap: CGFloat = isKeyboardUp ? 6.0 : outerGap
+            let isKeyboardUp = !isClosing && ((screenBounds.height - screenGeo.size.height) > 70)
+            let computedBottomGap: CGFloat = isKeyboardUp ? 6.0 : outerGap
+            let bottomGap: CGFloat = isClosing ? (frozenCloseGap ?? computedBottomGap) : computedBottomGap
             let cardWidth = max(260, screenGeo.size.width - outerGap * 2)
             let maxCardHeight = max(220, floor(screenGeo.size.height - topClearance - bottomGap))
-            let halfDetentHeight = min(maxCardHeight, max(350, floor(screenGeo.size.height * 0.56)))
+            let halfDetentHeight = min(maxCardHeight, max(340, floor(screenGeo.size.height * 0.56)))
 
             let fullTargetHeight: CGFloat = {
                 if bodyHeight > 1 {
@@ -1013,6 +1035,7 @@ private struct QuranObservedAutosizingSheetBody<Header: View, Content: View>: Vi
 
             let canExpandToFull = (!isKeyboardUp) && (fullTargetHeight > halfDetentHeight + 24)
             let baseCardHeight: CGFloat = {
+                if let frozenCloseHeight, isClosing { return frozenCloseHeight }
                 if isKeyboardUp { return fullTargetHeight }
                 if canExpandToFull && !isExpandedToFull { return halfDetentHeight }
                 return fullTargetHeight
@@ -1085,10 +1108,18 @@ private struct QuranObservedAutosizingSheetBody<Header: View, Content: View>: Vi
                             .padding(.bottom, 10)
                             .frame(width: cardWidth, alignment: .leading)
                             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { nextBodyH in
+                                guard !controller.isClosingVisually else { return }
                                 if nextBodyH > 1 && abs(nextBodyH - bodyHeight) >= 1.5 {
-                                    let skip = (bodyHeight == 0 || scrollPhase != .idle)
+                                    let isFirstMeasure = (bodyHeight == 0)
+                                    let skip = (isFirstMeasure || scrollPhase != .idle)
                                     withAnimation(skip ? nil : QuranLiquidSpring.sheetMorph) {
                                         bodyHeight = nextBodyH
+                                    }
+                                    if isFirstMeasure && !didTriggerOpen {
+                                        didTriggerOpen = true
+                                        DispatchQueue.main.async {
+                                            controller.animateIn()
+                                        }
                                     }
                                 }
                             }
@@ -1243,11 +1274,25 @@ private struct QuranObservedAutosizingSheetBody<Header: View, Content: View>: Vi
                     baseHeight: baseCardHeight
                 )
             }
+            .onChange(of: prefersFullWhenRich) { _, nextPrefersFull in
+                withAnimation(QuranLiquidSpring.sheetMorph) {
+                    isExpandedToFull = nextPrefersFull
+                }
+            }
+            .onChange(of: controller.isClosingVisually) { _, closing in
+                if closing {
+                    frozenCloseHeight = liveCardHeight
+                    frozenCloseGap = bottomGap
+                }
+            }
         }
         .ignoresSafeArea(.container)
         .onAppear {
-            DispatchQueue.main.async {
-                controller.animateIn()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.035) {
+                if !didTriggerOpen {
+                    didTriggerOpen = true
+                    controller.animateIn()
+                }
             }
         }
     }
@@ -1621,6 +1666,60 @@ extension View {
 
     func quranStatusBarScrollBlur() -> some View {
         modifier(QuranStatusBarScrollBlurModifier())
+    }
+
+    /// Re-enables native iOS interactive left-edge swipe-to-go-back when `.toolbar(.hidden, for: .navigationBar)` is used!
+    func quranEnableNativeSwipeBack() -> some View {
+        background(QuranInteractivePopEnabler().frame(width: 0, height: 0))
+    }
+}
+
+// MARK: - Safe Native iOS Interactive Edge-Swipe Back Enabler
+
+private struct QuranInteractivePopEnabler: UIViewControllerRepresentable {
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeUIViewController(context: Context) -> AnchorViewController {
+        let vc = AnchorViewController()
+        vc.coordinator = context.coordinator
+        return vc
+    }
+
+    func updateUIViewController(_ uiViewController: AnchorViewController, context: Context) {
+        uiViewController.attachIfNeeded()
+    }
+
+    final class AnchorViewController: UIViewController {
+        weak var coordinator: Coordinator?
+
+        override func didMove(toParent parent: UIViewController?) {
+            super.didMove(toParent: parent)
+            attachIfNeeded()
+        }
+
+        override func viewDidAppear(_ animated: Bool) {
+            super.viewDidAppear(animated)
+            attachIfNeeded()
+        }
+
+        func attachIfNeeded() {
+            guard let nav = navigationController,
+                  let pop = nav.interactivePopGestureRecognizer else { return }
+            coordinator?.navController = nav
+            pop.isEnabled = true
+            if pop.delegate !== coordinator {
+                pop.delegate = coordinator
+            }
+        }
+    }
+
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        weak var navController: UINavigationController?
+
+        func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+            guard let nav = navController else { return false }
+            return nav.viewControllers.count > 1 && nav.transitionCoordinator == nil
+        }
     }
 }
 

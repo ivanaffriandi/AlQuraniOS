@@ -108,23 +108,25 @@ struct SettingsView: View {
                     isOn: $store.prayerNotificationsEnabled
                 )
 
-                Divider().overlay(t.hairline)
+                if store.prayerNotificationsEnabled {
+                    Divider().overlay(t.hairline)
 
-                QuranSettingsMenuRow(
-                    title: L.alertToneLabel(lang),
-                    subtitle: store.prayerAlertSound.subtitle(for: lang),
-                    valueText: store.prayerAlertSound.title(for: lang)
-                ) {
-                    ForEach(PrayerAlertSound.allCases) { tone in
-                        Button {
-                            QuranHaptics.selection()
-                            store.prayerAlertSound = tone
-                            QuranPrayerNotifier.shared.previewSound(tone)
-                        } label: {
-                            HStack {
-                                Text(tone.title(for: lang))
-                                if store.prayerAlertSound == tone {
-                                    Image(systemName: "checkmark")
+                    QuranSettingsMenuRow(
+                        title: L.alertToneLabel(lang),
+                        subtitle: store.prayerAlertSound.subtitle(for: lang),
+                        valueText: store.prayerAlertSound.title(for: lang)
+                    ) {
+                        ForEach(PrayerAlertSound.allCases) { tone in
+                            Button {
+                                QuranHaptics.selection()
+                                store.prayerAlertSound = tone
+                                QuranPrayerNotifier.shared.previewSound(tone)
+                            } label: {
+                                HStack {
+                                    Text(tone.title(for: lang))
+                                    if store.prayerAlertSound == tone {
+                                        Image(systemName: "checkmark")
+                                    }
                                 }
                             }
                         }
@@ -133,6 +135,7 @@ struct SettingsView: View {
             }
             .padding(16)
             .quranEditorialSurface(cornerRadius: 18)
+            .animation(QuranLiquidSpring.morph, value: store.prayerNotificationsEnabled)
         }
     }
 
@@ -523,7 +526,32 @@ struct SettingsView: View {
             sectionTitle(L.secAbout(lang))
 
             VStack(alignment: .leading, spacing: 12) {
-                infoRow(label: L.versionLabel(lang), value: "2.2.0")
+                Button {
+                    QuranHaptics.selection()
+                    store.showSourcesSheet = true
+                } label: {
+                    HStack(spacing: 10) {
+                        Image(systemName: "checkmark.shield")
+                            .font(.system(size: 14.5, weight: .semibold))
+                            .foregroundStyle(t.accent)
+                        VStack(alignment: .leading, spacing: 1.5) {
+                            Text(L.sourcesDisclaimerRow(lang))
+                                .font(.system(size: 14, weight: .medium))
+                                .foregroundStyle(t.primaryInk)
+                            Text(L.sourcesDisclaimerSub(lang))
+                                .font(.system(size: 11.5))
+                                .foregroundStyle(t.secondaryInk)
+                        }
+                        Spacer()
+                        QuranRoundedIcon(glyph: .chevronRight, size: 12)
+                            .foregroundStyle(t.secondaryInk.opacity(0.7))
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+
+                Divider().overlay(t.hairline)
+                infoRow(label: L.versionLabel(lang), value: "2.3.0")
                 Divider().overlay(t.hairline)
                 infoRow(label: L.createdByLabel(lang), value: L.authorName)
                 Divider().overlay(t.hairline)

@@ -106,6 +106,7 @@ final class QuranStore: ObservableObject {
     @Published var showQuickJumpSheet: Bool = false
     @Published var showPrayerSheet: Bool = false
     @Published var showTajwidGuideSheet: Bool = false
+    @Published var showSourcesSheet: Bool = false
     @Published var savedFeedbackText: String? = nil
     @Published var pendingQuoteDraft: QuotedVerse? = nil
     @Published var pendingTafsirExcerpt: String? = nil

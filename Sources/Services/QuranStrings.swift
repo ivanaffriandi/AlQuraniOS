@@ -245,8 +245,28 @@ enum L {
     static func cancelLabel(_ l: AppLanguage) -> String { t(l, "Cancel", "Batal") }
     static func viewWelcome(_ l: AppLanguage) -> String { t(l, "Welcome Screen", "Halaman Awal") }
 
-    // Simple About & Credits
+    // Simple About, Sources & Scholarly Disclaimer
     static func secAbout(_ l: AppLanguage) -> String { t(l, "About", "Tentang") }
+    static func sourcesDisclaimerRow(_ l: AppLanguage) -> String {
+        t(l, "Text Sources & Verification", "Sumber Teks & Keabsahan")
+    }
+    static func sourcesDisclaimerSub(_ l: AppLanguage) -> String {
+        t(l, "Mushaf, translation, tafsir & scholarly note", "Mushaf, terjemahan, tafsir & catatan ilmiah")
+    }
+    static func tafsirSourceNote(_ l: AppLanguage, _ editionName: String) -> String {
+        t(
+            l,
+            "Verbatim commentary: \(editionName). For religious rulings (fiqh), consult qualified scholars.",
+            "Teks asli tanpa ubahan: \(editionName). Untuk hukum syariat (fikih), rujuk ustadz/ulama."
+        )
+    }
+    static func tajwidAidNote(_ l: AppLanguage) -> String {
+        t(
+            l,
+            "Automated Uthmani visual reading aid. Learn direct pronunciation (talaqqi) with a qualified teacher.",
+            "Alat bantu visual Rasm Uthmani otomatis. Pelajari bacaan langsung (talaqqi) bersama guru/ustadz."
+        )
+    }
     static func versionLabel(_ l: AppLanguage) -> String { t(l, "Version", "Versi") }
     static func createdByLabel(_ l: AppLanguage) -> String { t(l, "Created By", "Dibuat Oleh") }
     static let copyrightLine = "© 2026 Ivan Affriandi"

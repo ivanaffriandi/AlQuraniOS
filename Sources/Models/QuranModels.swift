@@ -635,7 +635,7 @@ struct QuranBookmark: Codable, Identifiable, Equatable, Sendable {
     }
 
     var hasAnyContent: Bool {
-        isBookmarked || hasNote || hasHighlight || !tags.isEmpty
+        isBookmarked || hasNote || hasHighlight
     }
 
     enum CodingKeys: String, CodingKey {
