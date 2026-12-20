@@ -7,6 +7,8 @@ import Combine
 struct ActiveHighlightDraft: Identifiable, Equatable {
     var id: UUID
     var isExisting: Bool
+    var isEditingComposer: Bool = true
+    var anchorGlobal: CGPoint = CGPoint(x: 196, y: 340)
     var surahNumber: Int
     var ayahNumber: Int
     var endAyahNumber: Int
@@ -23,7 +25,7 @@ struct ActiveHighlightDraft: Identifiable, Equatable {
         isRange ? "\(surahNumber):\(ayahNumber)–\(endAyahNumber)" : "\(surahNumber):\(ayahNumber)"
     }
 
-    func toHighlightModel() -> QuranTextHighlight {
+    func toHighlightModel(overrideNote: String? = nil) -> QuranTextHighlight {
         QuranTextHighlight(
             id: id,
             surahNumber: surahNumber,
@@ -34,7 +36,7 @@ struct ActiveHighlightDraft: Identifiable, Equatable {
             endUTF16Offset: endUTF16Offset,
             selectedText: selectedText,
             color: color == .none ? .amber : color,
-            note: note
+            note: overrideNote ?? note
         )
     }
 }
@@ -43,6 +45,16 @@ struct ActiveHighlightDraft: Identifiable, Equatable {
 final class ReaderTextSelectionController: ObservableObject {
     @Published var activeDraft: ActiveHighlightDraft? = nil
     @Published var clearToken: Int = 0
+    private var pendingTapAnchorGlobal: CGPoint? = nil
+
+    func recordTapAnchor(_ globalPoint: CGPoint) {
+        pendingTapAnchorGlobal = globalPoint
+    }
+
+    func enterComposerMode() {
+        guard activeDraft != nil else { return }
+        activeDraft?.isEditingComposer = true
+    }
 
     func updateFromNativeSelection(
         surah: Int,
@@ -65,6 +77,7 @@ final class ReaderTextSelectionController: ObservableObject {
             current.startUTF16Offset = startOffset
             current.endUTF16Offset = endOffset
             current.selectedText = trimmed
+            current.isEditingComposer = true
             activeDraft = current
             return
         }
@@ -73,6 +86,8 @@ final class ReaderTextSelectionController: ObservableObject {
         activeDraft = ActiveHighlightDraft(
             id: UUID(),
             isExisting: false,
+            isEditingComposer: true,
+            anchorGlobal: pendingTapAnchorGlobal ?? CGPoint(x: 196, y: 340),
             surahNumber: surah,
             ayahNumber: ayah,
             endAyahNumber: max(ayah, endAyah),
@@ -85,11 +100,15 @@ final class ReaderTextSelectionController: ObservableObject {
         )
     }
 
-    func openExistingHighlight(_ highlight: QuranTextHighlight) {
+    func openExistingHighlight(_ highlight: QuranTextHighlight, fallbackPoint: CGPoint? = nil) {
         QuranHaptics.selection()
+        let resolvedAnchor = pendingTapAnchorGlobal ?? fallbackPoint ?? CGPoint(x: 196, y: 340)
+        pendingTapAnchorGlobal = nil
         activeDraft = ActiveHighlightDraft(
             id: highlight.id,
             isExisting: true,
+            isEditingComposer: false,
+            anchorGlobal: resolvedAnchor,
             surahNumber: highlight.surahNumber,
             ayahNumber: highlight.ayahNumber,
             endAyahNumber: highlight.endAyahNumber,
@@ -132,6 +151,30 @@ private extension NSAttributedString.Key {
 // MARK: - Deterministic Attributed Passage Builder (RTL Arabic & LTR Translation)
 
 enum QuranAttributedPassageBuilder {
+    private struct CachedPassageEntry {
+        let attributed: NSAttributedString
+        let segments: [ComposedAyahSegment]
+        let activeWordRange: NSRange?
+    }
+
+    private static let cacheLock = NSLock()
+    private static var passageCache: [Int: CachedPassageEntry] = [:]
+
+    private static func lookupCache(_ fp: Int) -> CachedPassageEntry? {
+        cacheLock.lock()
+        defer { cacheLock.unlock() }
+        return passageCache[fp]
+    }
+
+    private static func storeCache(_ fp: Int, entry: CachedPassageEntry) {
+        cacheLock.lock()
+        if passageCache.count >= 420 {
+            passageCache.removeAll(keepingCapacity: true)
+        }
+        passageCache[fp] = entry
+        cacheLock.unlock()
+    }
+
     static func charIndexToUTF16Offset(_ chars: [Character], charIndex: Int) -> Int {
         let clamped = max(0, min(chars.count, charIndex))
         var offset = 0
@@ -168,7 +211,10 @@ enum QuranAttributedPassageBuilder {
             guard len > 0 else { continue }
             let globalRange = NSRange(location: segment.textNSRange.location + localStart, length: len)
             guard NSMaxRange(globalRange) <= target.length else { continue }
-            target.addAttribute(.backgroundColor, value: UIColor(h.color.washColor(isDark: isDark)), range: globalRange)
+            let resolvedColor = (h.color == .none ? VerseHighlightColor.amber : h.color)
+            target.addAttribute(.backgroundColor, value: UIColor(resolvedColor.washColor(isDark: isDark)), range: globalRange)
+            target.addAttribute(.underlineStyle, value: NSUnderlineStyle.single.rawValue, range: globalRange)
+            target.addAttribute(.underlineColor, value: resolvedColor.underlineUIColor(isDark: isDark), range: globalRange)
             target.addAttribute(.quranHighlightID, value: h.id, range: globalRange)
         }
 
@@ -182,6 +228,8 @@ enum QuranAttributedPassageBuilder {
                 if NSMaxRange(globalRange) <= target.length {
                     let previewColor = (d.color == .none ? VerseHighlightColor.amber : d.color)
                     target.addAttribute(.backgroundColor, value: UIColor(previewColor.washColor(isDark: isDark)), range: globalRange)
+                    target.addAttribute(.underlineStyle, value: NSUnderlineStyle.single.rawValue, range: globalRange)
+                    target.addAttribute(.underlineColor, value: previewColor.underlineUIColor(isDark: isDark), range: globalRange)
                 }
             }
         }
@@ -438,6 +486,40 @@ enum QuranAttributedPassageBuilder {
         highlights: [QuranTextHighlight],
         activeDraft: ActiveHighlightDraft?
     ) -> (attributed: NSAttributedString, segments: [ComposedAyahSegment], activeWordRange: NSRange?, fingerprint: Int) {
+        var hasher = Hasher()
+        hasher.combine("ar")
+        hasher.combine(surahNumber)
+        hasher.combine(ayahs.count)
+        hasher.combine(ayahs.first?.number ?? 0)
+        hasher.combine(ayahs.last?.number ?? 0)
+        hasher.combine(font.fontName)
+        hasher.combine(font.pointSize)
+        hasher.combine(lineSpacing)
+        hasher.combine(isDark)
+        hasher.combine(showTajwid)
+        hasher.combine(activeAyahNumber)
+        hasher.combine(activeWordPosition)
+        for bm in bookmarkedAyahNumbers.sorted() { hasher.combine(bm) }
+        hasher.combine(baseColor.description)
+        for h in highlights {
+            hasher.combine(h.id)
+            hasher.combine(h.startUTF16Offset)
+            hasher.combine(h.endUTF16Offset)
+            hasher.combine(h.color.rawValue)
+        }
+        if let d = activeDraft, d.surahNumber == surahNumber, d.layer == .arabic {
+            hasher.combine(d.id)
+            hasher.combine(d.ayahNumber)
+            hasher.combine(d.endAyahNumber)
+            hasher.combine(d.startUTF16Offset)
+            hasher.combine(d.endUTF16Offset)
+            hasher.combine(d.color.rawValue)
+        }
+        let fp = hasher.finalize()
+        if let hit = lookupCache(fp) {
+            return (hit.attributed, hit.segments, hit.activeWordRange, fp)
+        }
+
         let pStyle = buildParagraphStyle(isRTL: true, lineSpacing: lineSpacing)
         let out = NSMutableAttributedString()
         var segments: [ComposedAyahSegment] = []
@@ -478,36 +560,8 @@ enum QuranAttributedPassageBuilder {
             }
         }
 
-        var hasher = Hasher()
-        hasher.combine("ar")
-        hasher.combine(surahNumber)
-        hasher.combine(ayahs.first?.number ?? 0)
-        hasher.combine(ayahs.last?.number ?? 0)
-        hasher.combine(font.fontName)
-        hasher.combine(font.pointSize)
-        hasher.combine(lineSpacing)
-        hasher.combine(isDark)
-        hasher.combine(showTajwid)
-        hasher.combine(activeAyahNumber)
-        hasher.combine(activeWordPosition)
-        hasher.combine(bookmarkedAyahNumbers.sorted())
-        hasher.combine(baseColor.description)
-        for h in highlights {
-            hasher.combine(h.id)
-            hasher.combine(h.startUTF16Offset)
-            hasher.combine(h.endUTF16Offset)
-            hasher.combine(h.color.rawValue)
-            hasher.combine(h.updatedAt)
-        }
-        if let d = activeDraft, d.surahNumber == surahNumber, d.layer == .arabic {
-            hasher.combine(d.id)
-            hasher.combine(d.ayahNumber)
-            hasher.combine(d.endAyahNumber)
-            hasher.combine(d.startUTF16Offset)
-            hasher.combine(d.endUTF16Offset)
-            hasher.combine(d.color.rawValue)
-        }
-        return (out, segments, activeWordRange, hasher.finalize())
+        storeCache(fp, entry: CachedPassageEntry(attributed: out, segments: segments, activeWordRange: activeWordRange))
+        return (out, segments, activeWordRange, fp)
     }
 
     static func buildTranslationPassage(
@@ -528,6 +582,41 @@ enum QuranAttributedPassageBuilder {
         highlights: [QuranTextHighlight],
         activeDraft: ActiveHighlightDraft?
     ) -> (attributed: NSAttributedString, segments: [ComposedAyahSegment], activeWordRange: NSRange?, fingerprint: Int) {
+        var hasher = Hasher()
+        hasher.combine("tr")
+        hasher.combine(surahNumber)
+        hasher.combine(language.rawValue)
+        hasher.combine(ayahs.count)
+        hasher.combine(ayahs.first?.number ?? 0)
+        hasher.combine(ayahs.last?.number ?? 0)
+        hasher.combine(fontSize)
+        hasher.combine(lineSpacing)
+        hasher.combine(includeInlineMarkers)
+        hasher.combine(isDark)
+        hasher.combine(activeAyahNumber)
+        hasher.combine(activeWordPosition)
+        for bm in bookmarkedAyahNumbers.sorted() { hasher.combine(bm) }
+        hasher.combine(baseColor.description)
+        for h in highlights {
+            hasher.combine(h.id)
+            hasher.combine(h.startUTF16Offset)
+            hasher.combine(h.endUTF16Offset)
+            hasher.combine(h.color.rawValue)
+        }
+        let targetLayer = HighlightTextLayer.translation(for: language)
+        if let d = activeDraft, d.surahNumber == surahNumber, d.layer == targetLayer {
+            hasher.combine(d.id)
+            hasher.combine(d.ayahNumber)
+            hasher.combine(d.endAyahNumber)
+            hasher.combine(d.startUTF16Offset)
+            hasher.combine(d.endUTF16Offset)
+            hasher.combine(d.color.rawValue)
+        }
+        let fp = hasher.finalize()
+        if let hit = lookupCache(fp) {
+            return (hit.attributed, hit.segments, hit.activeWordRange, fp)
+        }
+
         let pStyle = buildParagraphStyle(isRTL: false, lineSpacing: lineSpacing)
         let font = UIFont.systemFont(ofSize: fontSize, weight: .regular)
         let markerFont = UIFont.monospacedDigitSystemFont(ofSize: max(12.5, fontSize - 3.0), weight: .semibold)
@@ -571,37 +660,8 @@ enum QuranAttributedPassageBuilder {
             }
         }
 
-        var hasher = Hasher()
-        hasher.combine("tr")
-        hasher.combine(surahNumber)
-        hasher.combine(language.rawValue)
-        hasher.combine(ayahs.first?.number ?? 0)
-        hasher.combine(ayahs.last?.number ?? 0)
-        hasher.combine(fontSize)
-        hasher.combine(lineSpacing)
-        hasher.combine(includeInlineMarkers)
-        hasher.combine(isDark)
-        hasher.combine(activeAyahNumber)
-        hasher.combine(activeWordPosition)
-        hasher.combine(bookmarkedAyahNumbers.sorted())
-        hasher.combine(baseColor.description)
-        for h in highlights {
-            hasher.combine(h.id)
-            hasher.combine(h.startUTF16Offset)
-            hasher.combine(h.endUTF16Offset)
-            hasher.combine(h.color.rawValue)
-            hasher.combine(h.updatedAt)
-        }
-        let targetLayer = HighlightTextLayer.translation(for: language)
-        if let d = activeDraft, d.surahNumber == surahNumber, d.layer == targetLayer {
-            hasher.combine(d.id)
-            hasher.combine(d.ayahNumber)
-            hasher.combine(d.endAyahNumber)
-            hasher.combine(d.startUTF16Offset)
-            hasher.combine(d.endUTF16Offset)
-            hasher.combine(d.color.rawValue)
-        }
-        return (out, segments, activeWordRange, hasher.finalize())
+        storeCache(fp, entry: CachedPassageEntry(attributed: out, segments: segments, activeWordRange: activeWordRange))
+        return (out, segments, activeWordRange, fp)
     }
 }
 
@@ -1050,8 +1110,12 @@ struct QuranSelectableTextView: UIViewRepresentable {
 
             let attrs = attrText.attributes(at: charIndex, effectiveRange: nil)
 
-            // 1. Existing saved highlight tapped -> open quick edit pillbar
+            // 1. Existing saved highlight tapped -> record exact tap anchor & open anchored Liquid Glass Reply Bubble
             if let highlightID = attrs[.quranHighlightID] as? UUID {
+                if let win = tv.window {
+                    let globalPt = tv.convert(pt, to: win)
+                    parent.selectionController.recordTapAnchor(globalPt)
+                }
                 parent.onTapHighlight(highlightID)
                 return
             }

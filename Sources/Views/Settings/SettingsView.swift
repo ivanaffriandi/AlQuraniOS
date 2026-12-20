@@ -172,7 +172,7 @@ struct SettingsView: View {
                             settingsNavRow(
                                 icon: "info.circle",
                                 title: isEN ? "About & Sources" : "Tentang & Sumber",
-                                value: "v4.1.0"
+                                value: "v4.2.0"
                             ) {
                                 settingsPath = [.about]
                             }
@@ -1949,7 +1949,7 @@ private struct SettingsSubpageHostView: View {
             let device = UIDevice.current
             lines.append("")
             lines.append("--- Diagnostics ---")
-            lines.append("App: Al-Qur'an v4.1.0 (Build 33)")
+            lines.append("App: Al-Qur'an v4.2.0 (Build 34)")
             lines.append("System: \(device.systemName) \(device.systemVersion) (\(device.model))")
             lines.append("Theme: \(store.effectiveTheme.rawValue) (\(store.appearanceMode.rawValue))")
             lines.append("Reading Mode: \(store.readerDisplayMode.rawValue) · Font: \(store.arabicFontChoice.rawValue)")
@@ -2058,7 +2058,7 @@ private struct SettingsSubpageHostView: View {
                     isReportFieldFocused = false
                     quranDismissKeyboard()
                     let reportBody = formattedIssueReportBody(isEN: isEN)
-                    let subject = "[Al-Qur'an v4.1.0] \(reportCategory.title(isEN: true))"
+                    let subject = "[Al-Qur'an v4.2.0] \(reportCategory.title(isEN: true))"
                     recordLocalReportEntry()
                     UIPasteboard.general.string = reportBody
 
@@ -2091,7 +2091,7 @@ private struct SettingsSubpageHostView: View {
                     guard canSubmit else { return }
                     isReportFieldFocused = false
                     quranDismissKeyboard()
-                    let subject = "[Al-Qur'an v4.1.0] \(reportCategory.title(isEN: true))"
+                    let subject = "[Al-Qur'an v4.2.0] \(reportCategory.title(isEN: true))"
                     let reportBody = formattedIssueReportBody(isEN: isEN)
                     recordLocalReportEntry()
                     UIPasteboard.general.string = "\(subject)\n\n\(reportBody)"

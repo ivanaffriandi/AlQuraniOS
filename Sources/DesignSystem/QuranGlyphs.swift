@@ -843,41 +843,52 @@ struct QuranSurahMedallionBadge: View {
     var isHighlighted: Bool = false
     var isPlaying: Bool = false
 
+    @MainActor
+    private static var rosettePathCache: [Int: Path] = [:]
+
+    @MainActor
+    private static func cachedRosettePath(side: CGFloat) -> Path {
+        let key = Int((side * 10).rounded())
+        if let existing = rosettePathCache[key] {
+            return existing
+        }
+        let cx = side * 0.5
+        let cy = side * 0.5
+        let outerR = side * 0.47
+        let innerR = side * 0.40
+        var rosette = Path()
+        let lobes = 8
+        let steps = lobes * 2
+        for i in 0..<steps {
+            let angle = (Double(i) * Double.pi / Double(lobes)) - (Double.pi / 2.0)
+            let r = (i % 2 == 0) ? outerR : innerR
+            let pt = CGPoint(x: cx + CGFloat(cos(angle)) * r, y: cy + CGFloat(sin(angle)) * r)
+            if i == 0 {
+                rosette.move(to: pt)
+            } else {
+                let prevAngle = (Double(i - 1) * Double.pi / Double(lobes)) - (Double.pi / 2.0)
+                let midAngle = (prevAngle + angle) * 0.5
+                let ctrlR = (i % 2 == 0) ? outerR * 0.99 : outerR * 0.94
+                let ctrl = CGPoint(x: cx + CGFloat(cos(midAngle)) * ctrlR, y: cy + CGFloat(sin(midAngle)) * ctrlR)
+                rosette.addQuadCurve(to: pt, control: ctrl)
+            }
+        }
+        rosette.closeSubpath()
+        rosettePathCache[key] = rosette
+        return rosette
+    }
+
     var body: some View {
         let t = theme.tokens
         let outerTint: Color = isPlaying ? t.accent : (isHighlighted ? t.accent.opacity(0.68) : t.strongHairline.opacity(0.85))
         let innerFill: Color = isPlaying ? t.accent.opacity(0.14) : (isHighlighted ? t.accent.opacity(0.08) : Color.clear)
+        let rosette = Self.cachedRosettePath(side: size)
 
         ZStack {
-            // Subtle 8-lobe geometric Mushaf rosette outline
-            Canvas { ctx, sz in
-                let cx = sz.width * 0.5
-                let cy = sz.height * 0.5
-                let outerR = sz.width * 0.47
-                let innerR = sz.width * 0.40
-                var rosette = Path()
-                let lobes = 8
-                let steps = lobes * 2
-                for i in 0..<steps {
-                    let angle = (Double(i) * Double.pi / Double(lobes)) - (Double.pi / 2.0)
-                    let r = (i % 2 == 0) ? outerR : innerR
-                    let pt = CGPoint(x: cx + CGFloat(cos(angle)) * r, y: cy + CGFloat(sin(angle)) * r)
-                    if i == 0 {
-                        rosette.move(to: pt)
-                    } else {
-                        let prevAngle = (Double(i - 1) * Double.pi / Double(lobes)) - (Double.pi / 2.0)
-                        let midAngle = (prevAngle + angle) * 0.5
-                        let ctrlR = (i % 2 == 0) ? outerR * 0.99 : outerR * 0.94
-                        let ctrl = CGPoint(x: cx + CGFloat(cos(midAngle)) * ctrlR, y: cy + CGFloat(sin(midAngle)) * ctrlR)
-                        rosette.addQuadCurve(to: pt, control: ctrl)
-                    }
-                }
-                rosette.closeSubpath()
-                if isPlaying || isHighlighted {
-                    ctx.fill(rosette, with: .color(innerFill))
-                }
-                ctx.stroke(rosette, with: .color(outerTint), lineWidth: (isPlaying || isHighlighted) ? 1.15 : 0.85)
+            if isPlaying || isHighlighted {
+                rosette.fill(innerFill)
             }
+            rosette.stroke(outerTint, lineWidth: (isPlaying || isHighlighted) ? 1.15 : 0.85)
 
             Circle()
                 .strokeBorder(

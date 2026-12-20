@@ -25,6 +25,10 @@ private final class TouchLocationPassthroughView: UIView, UIGestureRecognizerDel
     }
 }
 
+private final class ReaderTouchPointBox {
+    var point: CGPoint = CGPoint(x: 196, y: 360)
+}
+
 private struct ReaderTouchCoordinateObserver: UIViewRepresentable {
     let onTouch: (CGPoint) -> Void
 
@@ -346,13 +350,14 @@ struct SurahReaderView: View {
     @State private var showMushafTranslation: Bool = false
     @State private var pendingJumpAyahNumber: Int? = nil
     @Namespace private var readerDockNamespace
+    @Namespace private var highlightMorphNamespace
     @State private var actionTarget: AyahActionTarget? = nil
     @State private var tafsirTarget: TafsirSheetTarget? = nil
     @State private var activeTajwidInfo: TajwidTapInfo? = nil
     @State private var surahSlideForward: Bool = true
     @State private var didInitializeRoute: Bool = false
     @State private var lastInlineTapDate: Date = .distantPast
-    @State private var lastTouchGlobalPoint: CGPoint = CGPoint(x: 196, y: 360)
+    @State private var touchPointBox = ReaderTouchPointBox()
     @State private var readerOpenedAt: Date = Date()
     @State private var lastReadCommitTask: Task<Void, Never>? = nil
     @State private var revealedHifzAyahs: Set<Int> = []
@@ -481,9 +486,10 @@ struct SurahReaderView: View {
                 .transition(QuranTransition.surahSlide(forwardToNextOnLeft: surahSlideForward))
             }
 
-            // Passive touch coordinate observer (returns nil from hitTest so scrolling & links stay 100% native)
+            // Passive touch coordinate observer (mutates reference box only — ZERO SwiftUI body invalidations on scroll touch-down!)
             ReaderTouchCoordinateObserver { pt in
-                lastTouchGlobalPoint = pt
+                touchPointBox.point = pt
+                textSelection.recordTapAnchor(pt)
             }
             .ignoresSafeArea()
 
@@ -519,27 +525,25 @@ struct SurahReaderView: View {
                 VStack(spacing: 8) {
                     Spacer()
 
-                    if let draft = textSelection.activeDraft, let surah {
+                    if let draft = textSelection.activeDraft, draft.isEditingComposer, let surah {
                         FloatingLiquidHighlightNoteBar(
                             draft: draft,
                             surah: surah,
                             language: lang,
+                            morphNamespace: highlightMorphNamespace,
                             isFocused: $isHighlightNoteFocused,
                             onChangeColor: { color in
                                 QuranHaptics.selection()
-                                withAnimation(QuranLiquidSpring.morph) {
+                                withAnimation(.spring(response: 0.36, dampingFraction: 0.72)) {
                                     textSelection.activeDraft?.color = color
                                 }
                             },
-                            onChangeNote: { newNote in
-                                textSelection.activeDraft?.note = newNote
-                            },
-                            onSave: {
+                            onCommitSave: { finalNote in
                                 guard let active = textSelection.activeDraft else { return }
                                 isHighlightNoteFocused = false
                                 quranDismissKeyboard()
-                                store.upsertTextHighlight(active.toHighlightModel())
-                                withAnimation(QuranLiquidSpring.morph) {
+                                store.upsertTextHighlight(active.toHighlightModel(overrideNote: finalNote))
+                                withAnimation(.spring(response: 0.38, dampingFraction: 0.74)) {
                                     textSelection.clearSelection()
                                 }
                             },
@@ -547,20 +551,25 @@ struct SurahReaderView: View {
                                 isHighlightNoteFocused = false
                                 quranDismissKeyboard()
                                 store.removeTextHighlight(id: draft.id)
-                                withAnimation(QuranLiquidSpring.morph) {
+                                withAnimation(.spring(response: 0.36, dampingFraction: 0.76)) {
                                     textSelection.clearSelection()
                                 }
                             } : nil,
                             onDismiss: {
                                 isHighlightNoteFocused = false
                                 quranDismissKeyboard()
-                                withAnimation(QuranLiquidSpring.morph) {
+                                withAnimation(.spring(response: 0.36, dampingFraction: 0.78)) {
                                     textSelection.clearSelection()
                                 }
                             }
                         )
                         .padding(.horizontal, 16)
-                        .transition(QuranTransition.glassFloatBottom)
+                        .transition(
+                            .asymmetric(
+                                insertion: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.88, anchor: .bottom)),
+                                removal: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.90, anchor: .bottom))
+                            )
+                        )
                     }
 
                     if !isHighlightNoteFocused && textSelection.activeDraft == nil {
@@ -728,6 +737,47 @@ struct SurahReaderView: View {
                     }
                 )
                 .zIndex(30)
+            }
+
+            // Anchored Social-Reply Style Native Liquid Glass Highlight Bubble (When tapping an existing highlight!)
+            if let draft = textSelection.activeDraft, !draft.isEditingComposer {
+                AnchoredLiquidHighlightReplyBubble(
+                    draft: draft,
+                    language: lang,
+                    morphNamespace: highlightMorphNamespace,
+                    onChangeColor: { newColor in
+                        QuranHaptics.selection()
+                        withAnimation(.spring(response: 0.36, dampingFraction: 0.70)) {
+                            textSelection.activeDraft?.color = newColor
+                        }
+                        if var current = textSelection.activeDraft {
+                            current.color = newColor
+                            store.upsertTextHighlight(current.toHighlightModel())
+                        }
+                    },
+                    onTapEditOrAddNote: {
+                        QuranHaptics.selection()
+                        withAnimation(.interpolatingSpring(mass: 0.48, stiffness: 310, damping: 19.0)) {
+                            textSelection.enterComposerMode()
+                        }
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
+                            isHighlightNoteFocused = true
+                        }
+                    },
+                    onDelete: {
+                        QuranHaptics.light()
+                        store.removeTextHighlight(id: draft.id)
+                        withAnimation(.spring(response: 0.36, dampingFraction: 0.76)) {
+                            textSelection.clearSelection()
+                        }
+                    },
+                    onDismiss: {
+                        withAnimation(.spring(response: 0.35, dampingFraction: 0.78)) {
+                            textSelection.clearSelection()
+                        }
+                    }
+                )
+                .zIndex(32)
             }
         }
     }
@@ -1006,7 +1056,7 @@ struct SurahReaderView: View {
     private func handleTajwidTap(surah: Surah, ayah: Ayah, rule: TajwidRule, snippet: String) {
         lastInlineTapDate = Date()
         QuranHaptics.selection()
-        let anchor = lastTouchGlobalPoint
+        let anchor = touchPointBox.point
         withAnimation(QuranLiquidSpring.islandMorph) {
             activeTajwidInfo = TajwidTapInfo(
                 rule: rule,
@@ -1672,6 +1722,26 @@ private struct AyahListReaderView: View {
                                 .filter { $0.surahNumber == surah.number }
                                 .map { ($0.ayahNumber, $0) }
                         )
+                        let surahHighlightsAll = store.textHighlights.filter { $0.surahNumber == surah.number }
+                        let bucketedHighlights: (ar: [Int: [QuranTextHighlight]], tr: [Int: [QuranTextHighlight]], all: [Int: [QuranTextHighlight]]) = {
+                            var arMap: [Int: [QuranTextHighlight]] = [:]
+                            var trMap: [Int: [QuranTextHighlight]] = [:]
+                            var allMap: [Int: [QuranTextHighlight]] = [:]
+                            let maxA = max(1, surah.ayahCount)
+                            for h in surahHighlightsAll {
+                                let lo = max(1, min(maxA, h.ayahNumber))
+                                let hi = max(lo, min(maxA, h.endAyahNumber))
+                                for aNum in lo...hi {
+                                    allMap[aNum, default: []].append(h)
+                                    if h.layer == .arabic {
+                                        arMap[aNum, default: []].append(h)
+                                    } else if h.layer == transLayer {
+                                        trMap[aNum, default: []].append(h)
+                                    }
+                                }
+                            }
+                            return (arMap, trMap, allMap)
+                        }()
 
                         LazyVStack(spacing: 0) {
                             ForEach(Array(surah.ayahs.enumerated()), id: \.element.id) { idx, ayah in
@@ -1680,9 +1750,9 @@ private struct AyahListReaderView: View {
                                 let isLastRead = (lastReadAyah == ayah.number)
                                 let isRevealed = revealedHifzAyahs.contains(ayah.number)
                                 let isTranslitRevealed = revealedHifzTransliterations.contains(ayah.number)
-                                let rowArabicHighlights = arabicHighlights.filter { $0.ayahNumber <= ayah.number && ayah.number <= $0.endAyahNumber }
-                                let rowTransHighlights = transHighlights.filter { $0.ayahNumber <= ayah.number && ayah.number <= $0.endAyahNumber }
-                                let rowAllHighlights = store.allHighlightsForAyah(surah: surah.number, ayah: ayah.number)
+                                let rowArabicHighlights = bucketedHighlights.ar[ayah.number] ?? []
+                                let rowTransHighlights = bucketedHighlights.tr[ayah.number] ?? []
+                                let rowAllHighlights = bucketedHighlights.all[ayah.number] ?? []
 
                                 ReaderActiveWordSyncScope(
                                     wordSync: audio.wordSync,
@@ -2923,7 +2993,7 @@ private struct AyahRowView: View {
                 VStack(alignment: .leading, spacing: 6) {
                     ForEach(notesList) { h in
                         Button {
-                            withAnimation(QuranLiquidSpring.morph) {
+                            withAnimation(.interpolatingSpring(mass: 0.48, stiffness: 310, damping: 19.5)) {
                                 textSelection.openExistingHighlight(h)
                             }
                         } label: {
@@ -2968,51 +3038,283 @@ private struct AyahRowView: View {
     }
 }
 
-// MARK: - Native Liquid Glass Floating Highlight & Note Pillbar (Color Swatches + Note Field + ✓)
+// MARK: - Anchored Social-Reply Native Liquid Glass Highlight Bubble & Viscous Multi-Line Composer Card
 
-private struct FloatingLiquidHighlightNoteBar: View {
+private struct AnchoredLiquidHighlightReplyBubble: View {
     @Environment(\.quranTheme) private var theme
+    @Environment(\.quranAppearance) private var appearance
+    @Environment(\.colorScheme) private var systemScheme
+
     let draft: ActiveHighlightDraft
-    let surah: Surah
     let language: AppLanguage
-    var isFocused: FocusState<Bool>.Binding
+    let morphNamespace: Namespace.ID
     let onChangeColor: (VerseHighlightColor) -> Void
-    let onChangeNote: (String) -> Void
-    let onSave: () -> Void
-    let onDelete: (() -> Void)?
+    let onTapEditOrAddNote: () -> Void
+    let onDelete: () -> Void
     let onDismiss: () -> Void
 
-    @ViewBuilder
-    private func glassRow<Content: View>(@ViewBuilder content: () -> Content) -> some View {
-        #if compiler(>=6.2)
-        if #available(iOS 26.0, *) {
-            GlassEffectContainer(spacing: 8) {
-                HStack(spacing: 8) {
-                    content()
-                }
-            }
-        } else {
-            HStack(spacing: 8) {
-                content()
-            }
-        }
-        #else
-        HStack(spacing: 8) {
-            content()
-        }
-        #endif
+    private var isDarkResolved: Bool {
+        (appearance.preferredColorScheme ?? systemScheme) == .dark
     }
 
     var body: some View {
         let t = theme.tokens
+        let isDark = isDarkResolved
+        let isEN = (language == .english)
+        let trimmedNote = draft.note.trimmingCharacters(in: .whitespacesAndNewlines)
+        let hasNote = !trimmedNote.isEmpty
+        let bubbleW: CGFloat = hasNote ? 306 : 284
+        let swatch = (draft.color == .none ? VerseHighlightColor.amber : draft.color).swatchColor
+
+        GeometryReader { geo in
+            let screenW = geo.size.width
+            let screenH = geo.size.height
+            let minTop = QuranDeviceMetrics.topSafeInset + 58
+            let estHalfH: CGFloat = hasNote ? 105 : 64
+            let showBelow = draft.anchorGlobal.y < (minTop + estHalfH * 2 + 24)
+            let clampedX = min(max(bubbleW * 0.5 + 16, draft.anchorGlobal.x), screenW - bubbleW * 0.5 - 16)
+            let targetY: CGFloat = showBelow
+                ? min(screenH - estHalfH - 44, draft.anchorGlobal.y + estHalfH + 26)
+                : max(minTop + estHalfH, draft.anchorGlobal.y - estHalfH - 26)
+            let morphAnchor: UnitPoint = showBelow ? .top : .bottom
+
+            ZStack {
+                Button(action: onDismiss) {
+                    Color.black
+                        .opacity(isDark ? 0.16 : 0.05)
+                        .ignoresSafeArea()
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+
+                replyBubbleCard(
+                    tokens: t,
+                    isDark: isDark,
+                    isEN: isEN,
+                    hasNote: hasNote,
+                    trimmedNote: trimmedNote,
+                    swatch: swatch
+                )
+                .frame(width: bubbleW)
+                .matchedGeometryEffect(id: "highlightLiquidMorphShell", in: morphNamespace)
+                .position(x: clampedX, y: targetY)
+                .transition(
+                    .asymmetric(
+                        insertion: AnyTransition(.blurReplace)
+                            .combined(with: .scale(scale: 0.76, anchor: morphAnchor)),
+                        removal: AnyTransition(.blurReplace)
+                            .combined(with: .scale(scale: 0.82, anchor: morphAnchor))
+                    )
+                )
+            }
+        }
+        .ignoresSafeArea()
+    }
+
+    private func replyBubbleCard(
+        tokens t: QuranThemeTokens,
+        isDark: Bool,
+        isEN: Bool,
+        hasNote: Bool,
+        trimmedNote: String,
+        swatch: Color
+    ) -> some View {
         let paletteColors: [VerseHighlightColor] = [.amber, .sage, .sky, .rose, .lavender]
-        let noteBinding = Binding<String>(
-            get: { draft.note },
-            set: { onChangeNote($0) }
+        let shape = RoundedRectangle(cornerRadius: 24, style: .continuous)
+        let quoteSnippet = draft.selectedText.trimmingCharacters(in: .whitespacesAndNewlines)
+
+        return VStack(alignment: .leading, spacing: 10) {
+            // 1. Top Row: Span Badge + Quick 1-Tap Color Swatches + Trash + Close
+            HStack(spacing: 6) {
+                HStack(spacing: 3.5) {
+                    Text(draft.spanLabel)
+                        .font(.system(size: 11, weight: .bold).monospacedDigit())
+                        .foregroundStyle(t.primaryInk)
+                    Text("·")
+                        .foregroundStyle(t.secondaryInk.opacity(0.6))
+                    Text(draft.layer.badgeTitle(for: language))
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(swatch)
+                }
+                .padding(.horizontal, 8.5)
+                .frame(height: 24)
+                .background(swatch.opacity(isDark ? 0.18 : 0.12), in: Capsule())
+
+                Spacer(minLength: 2)
+
+                HStack(spacing: 5) {
+                    ForEach(paletteColors) { col in
+                        let picked = (draft.color == col)
+                        Button {
+                            onChangeColor(col)
+                        } label: {
+                            ZStack {
+                                Circle()
+                                    .fill(col.swatchColor)
+                                    .frame(width: 18, height: 18)
+                                if picked {
+                                    Circle()
+                                        .strokeBorder(t.primaryInk.opacity(0.88), lineWidth: 1.6)
+                                        .frame(width: 23, height: 23)
+                                }
+                            }
+                            .frame(width: 24, height: 24)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+
+                Button(action: onDelete) {
+                    QuranRoundedIcon(glyph: .trashBin, size: 11.5)
+                        .foregroundStyle(Color(red: 0.88, green: 0.30, blue: 0.28))
+                        .frame(width: 26, height: 26)
+                        .background(t.insetSurface.opacity(0.8), in: Circle())
+                }
+                .buttonStyle(.plain)
+
+                Button(action: onDismiss) {
+                    QuranRoundedIcon(glyph: .closeCross, size: 10, strokeWidth: 2.0)
+                        .foregroundStyle(t.secondaryInk)
+                        .frame(width: 25, height: 25)
+                        .background(t.insetSurface.opacity(0.8), in: Circle())
+                }
+                .buttonStyle(.plain)
+            }
+
+            if hasNote {
+                // 2. Social-Reply Quoted Highlight Preview Strip
+                if !quoteSnippet.isEmpty {
+                    HStack(spacing: 7) {
+                        Capsule(style: .continuous)
+                            .fill(swatch)
+                            .frame(width: 2.8, height: 16)
+                        Text(quoteSnippet)
+                            .font(draft.layer.isArabic ? .custom("AmiriQuran-Regular", size: 14) : .system(size: 11.5, weight: .medium))
+                            .foregroundStyle(t.secondaryInk)
+                            .lineLimit(1)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .environment(\.layoutDirection, draft.layer.isArabic ? .rightToLeft : .leftToRight)
+                    }
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 5)
+                    .background(swatch.opacity(isDark ? 0.12 : 0.08), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                }
+
+                // 3. Saved Note Content (Readable Social-Comment Bubble Body) + Inside Bottom-Right Edit Pill
+                ScrollView(showsIndicators: false) {
+                    Text(trimmedNote)
+                        .font(.system(size: 14, weight: .regular))
+                        .foregroundStyle(t.primaryInk.opacity(0.95))
+                        .lineSpacing(3.8)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .frame(maxHeight: 164)
+
+                HStack {
+                    Spacer(minLength: 0)
+                    Button(action: onTapEditOrAddNote) {
+                        HStack(spacing: 5) {
+                            Image(systemName: "pencil")
+                                .font(.system(size: 11, weight: .semibold))
+                            Text(isEN ? "Edit" : "Edit")
+                                .font(.system(size: 12, weight: .semibold))
+                        }
+                        .foregroundStyle(t.primaryInk)
+                        .padding(.horizontal, 13)
+                        .frame(height: 30)
+                        .contentShape(Capsule(style: .continuous))
+                        .quranGlassCapsule(prominentTint: swatch.opacity(isDark ? 0.24 : 0.15), interactive: true)
+                    }
+                    .quranLiquidPress(intensity: 1.2)
+                }
+            } else {
+                // Highlight without note yet -> 1-Tap Morph into Liquid Glass Note Composer!
+                Button(action: onTapEditOrAddNote) {
+                    HStack(spacing: 6) {
+                        Image(systemName: "plus.bubble")
+                            .font(.system(size: 12.5, weight: .semibold))
+                            .foregroundStyle(swatch)
+                        Text(isEN ? "Add Note" : "Tambah Catatan")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(t.primaryInk)
+                        Spacer(minLength: 0)
+                        QuranRoundedIcon(glyph: .chevronRight, size: 10, strokeWidth: 2.0)
+                            .foregroundStyle(t.secondaryInk)
+                    }
+                    .padding(.horizontal, 12)
+                    .frame(height: 35)
+                    .contentShape(Capsule(style: .continuous))
+                    .quranGlassCapsule(prominentTint: swatch.opacity(isDark ? 0.20 : 0.12), interactive: true)
+                }
+                .quranLiquidPress(intensity: 1.2)
+            }
+        }
+        .padding(14)
+        .background {
+            ZStack {
+                shape.fill(t.elevatedSurface.opacity(isDark ? 0.38 : 0.48))
+                Color.clear.contentShape(shape).onTapGesture {}
+            }
+        }
+        .clipShape(shape)
+        .quranGlassCard(cornerRadius: 24)
+        .overlay(
+            shape.strokeBorder(
+                LinearGradient(
+                    colors: [
+                        swatch.opacity(isDark ? 0.50 : 0.38),
+                        Color.white.opacity(isDark ? 0.18 : 0.65),
+                        t.hairline
+                    ],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                ),
+                lineWidth: 1.0
+            )
         )
+        .shadow(color: Color.black.opacity(isDark ? 0.40 : 0.15), radius: 22, x: 0, y: 10)
+    }
+}
+
+private struct FloatingLiquidHighlightNoteBar: View {
+    @Environment(\.quranTheme) private var theme
+    @Environment(\.quranAppearance) private var appearance
+    @Environment(\.colorScheme) private var systemScheme
+
+    let draft: ActiveHighlightDraft
+    let surah: Surah
+    let language: AppLanguage
+    let morphNamespace: Namespace.ID
+    var isFocused: FocusState<Bool>.Binding
+    let onChangeColor: (VerseHighlightColor) -> Void
+    let onCommitSave: (String) -> Void
+    let onDelete: (() -> Void)?
+    let onDismiss: () -> Void
+
+    // Isolated local typing state -> 120fps typing with ZERO background Surah UITextView invalidations!
+    @State private var localNoteText: String = ""
+
+    private var isDarkResolved: Bool {
+        (appearance.preferredColorScheme ?? systemScheme) == .dark
+    }
+
+    private var isExpandedMultiLineCard: Bool {
+        let trimmed = localNoteText
+        return !trimmed.isEmpty && (trimmed.contains("\n") || trimmed.count > 26)
+    }
+
+    var body: some View {
+        let t = theme.tokens
+        let isDark = isDarkResolved
+        let isEN = (language == .english)
+        let paletteColors: [VerseHighlightColor] = [.amber, .sage, .sky, .rose, .lavender]
+        let swatch = (draft.color == .none ? VerseHighlightColor.amber : draft.color).swatchColor
+        let expandedCard = isExpandedMultiLineCard
+        let shellShape = RoundedRectangle(cornerRadius: 24, style: .continuous)
 
         VStack(spacing: 8) {
-            // Top Row: Span + Layer + 5 Color Swatches + Quote + Delete (if existing) + Close
+            // Top Row: Span + Layer + 5 Color Swatches + Delete (if existing) + Close
             HStack(spacing: 7) {
                 HStack(spacing: 4) {
                     Text(draft.spanLabel)
@@ -3022,7 +3324,7 @@ private struct FloatingLiquidHighlightNoteBar: View {
                         .foregroundStyle(t.secondaryInk.opacity(0.6))
                     Text(draft.layer.badgeTitle(for: language))
                         .font(.system(size: 10.5, weight: .semibold))
-                        .foregroundStyle(t.accent)
+                        .foregroundStyle(swatch)
                 }
                 .padding(.horizontal, 9)
                 .frame(height: 26)
@@ -3040,14 +3342,14 @@ private struct FloatingLiquidHighlightNoteBar: View {
                             ZStack {
                                 Circle()
                                     .fill(color.swatchColor)
-                                    .frame(width: 22, height: 22)
+                                    .frame(width: 21, height: 21)
                                 if selected {
                                     Circle()
                                         .strokeBorder(t.primaryInk.opacity(0.85), lineWidth: 1.8)
-                                        .frame(width: 28, height: 28)
+                                        .frame(width: 27, height: 27)
                                 }
                             }
-                            .frame(width: 28, height: 28)
+                            .frame(width: 27, height: 27)
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel(color.title(for: language))
@@ -3079,52 +3381,138 @@ private struct FloatingLiquidHighlightNoteBar: View {
             .padding(.vertical, 7)
             .quranGlassCapsule(interactive: false)
 
-            // Bottom Row: Native Liquid Glass Note Input Pillbar + Matching 42×42 Checkmark (✓) Orb
-            glassRow {
-                HStack(spacing: 8) {
+            // Bottom Morphing Shell: Straight Pillbar when empty/short <-> Multi-Line Liquid Glass Card showing ALL typed text,
+            // with Native Liquid Glass Save button INSIDE at the bottom-right!
+            VStack(alignment: .leading, spacing: expandedCard ? 10 : 0) {
+                HStack(alignment: expandedCard ? .top : .center, spacing: 9) {
                     Image(systemName: "pencil.line")
                         .font(.system(size: 13.5, weight: .semibold))
-                        .foregroundStyle(draft.color.swatchColor)
+                        .foregroundStyle(swatch)
+                        .padding(.top, expandedCard ? 3 : 0)
 
                     TextField(
-                        language == .english ? "Add a note to highlight" : "Tambah catatan sorotan",
-                        text: noteBinding
+                        isEN ? "Write note on highlight" : "Tulis catatan sorotan",
+                        text: $localNoteText,
+                        axis: .vertical
                     )
-                    .font(.system(size: 14))
+                    .font(.system(size: 14.5))
+                    .lineLimit(1...7)
                     .foregroundStyle(t.primaryInk)
                     .focused(isFocused)
-                    .submitLabel(.done)
-                    .onSubmit(onSave)
 
-                    if !draft.note.isEmpty {
-                        Button {
-                            QuranHaptics.light()
-                            onChangeNote("")
-                        } label: {
-                            Image(systemName: "xmark.circle.fill")
-                                .font(.system(size: 14))
-                                .foregroundStyle(t.secondaryInk.opacity(0.6))
+                    if !expandedCard {
+                        if !localNoteText.isEmpty {
+                            Button {
+                                QuranHaptics.light()
+                                withAnimation(.spring(response: 0.34, dampingFraction: 0.72)) {
+                                    localNoteText = ""
+                                }
+                            } label: {
+                                Image(systemName: "xmark.circle.fill")
+                                    .font(.system(size: 14))
+                                    .foregroundStyle(t.secondaryInk.opacity(0.55))
+                            }
+                            .buttonStyle(.plain)
                         }
-                        .buttonStyle(.plain)
+
+                        // Native Liquid Glass Save Button INSIDE the Pillbar on the Right!
+                        insideLiquidSaveButton(isExpanded: false, isEN: isEN, swatch: swatch, isDark: isDark, tokens: t)
                     }
                 }
-                .padding(.horizontal, 14)
-                .frame(maxWidth: .infinity)
-                .frame(height: 42)
-                .quranGlassCapsule(interactive: true)
 
-                Button(action: onSave) {
-                    Image(systemName: "checkmark")
-                        .font(.system(size: 15, weight: .bold))
-                        .foregroundStyle(t.accent)
-                        .frame(width: 42, height: 42)
-                        .contentShape(Circle())
-                        .quranGlassOrb(interactive: true)
+                if expandedCard {
+                    HStack(spacing: 8) {
+                        Button {
+                            QuranHaptics.light()
+                            withAnimation(.spring(response: 0.34, dampingFraction: 0.72)) {
+                                localNoteText = ""
+                            }
+                        } label: {
+                            Text(isEN ? "Clear" : "Hapus Teks")
+                                .font(.system(size: 11.5, weight: .medium))
+                                .foregroundStyle(t.secondaryInk)
+                                .padding(.horizontal, 10)
+                                .frame(height: 28)
+                                .background(t.insetSurface.opacity(0.75), in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+
+                        Spacer(minLength: 0)
+
+                        // Native Liquid Glass Save Button Tucked INSIDE Bottom-Right of the Expanded Card!
+                        insideLiquidSaveButton(isExpanded: true, isEN: isEN, swatch: swatch, isDark: isDark, tokens: t)
+                    }
+                    .transition(
+                        .asymmetric(
+                            insertion: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.90, anchor: .bottomTrailing)),
+                            removal: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.92, anchor: .bottomTrailing))
+                        )
+                    )
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel(language == .english ? "Save Highlight" : "Simpan Sorotan")
             }
+            .padding(.leading, 14)
+            .padding(.trailing, expandedCard ? 11 : 7)
+            .padding(.vertical, expandedCard ? 11 : 6)
+            .background {
+                shellShape.fill(t.elevatedSurface.opacity(isDark ? 0.34 : 0.44))
+            }
+            .clipShape(shellShape)
+            .quranGlassCard(cornerRadius: 24)
+            .overlay(
+                shellShape.strokeBorder(
+                    LinearGradient(
+                        colors: [
+                            swatch.opacity(isDark ? 0.44 : 0.32),
+                            Color.white.opacity(isDark ? 0.16 : 0.55),
+                            t.hairline
+                        ],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    ),
+                    lineWidth: 0.95
+                )
+            )
+            .matchedGeometryEffect(id: "highlightLiquidMorphShell", in: morphNamespace)
+            .animation(.interpolatingSpring(mass: 0.46, stiffness: 330, damping: 19.5), value: expandedCard)
         }
+        .onAppear {
+            localNoteText = draft.note
+        }
+        .onChange(of: draft.id) { _, _ in
+            localNoteText = draft.note
+        }
+    }
+
+    private func insideLiquidSaveButton(
+        isExpanded: Bool,
+        isEN: Bool,
+        swatch: Color,
+        isDark: Bool,
+        tokens t: QuranThemeTokens
+    ) -> some View {
+        Button {
+            QuranHaptics.success()
+            onCommitSave(localNoteText)
+        } label: {
+            HStack(spacing: 5) {
+                Image(systemName: "checkmark")
+                    .font(.system(size: 12.5, weight: .bold))
+                if isExpanded || !localNoteText.isEmpty {
+                    Text(isEN ? "Save" : "Simpan")
+                        .font(.system(size: 12.5, weight: .semibold))
+                }
+            }
+            .foregroundStyle(t.primaryInk)
+            .padding(.horizontal, (isExpanded || !localNoteText.isEmpty) ? 13 : 0)
+            .frame(minWidth: 34, minHeight: 34)
+            .contentShape(Capsule(style: .continuous))
+            .quranGlassCapsule(
+                prominentTint: swatch.opacity(isDark ? 0.32 : 0.22),
+                interactive: true
+            )
+        }
+        .quranLiquidPress(intensity: 1.25)
+        .accessibilityLabel(isEN ? "Save Highlight" : "Simpan Sorotan")
     }
 }
 

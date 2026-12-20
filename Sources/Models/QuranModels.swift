@@ -239,7 +239,47 @@ enum VerseHighlightColor: String, CaseIterable, Identifiable, Codable, Sendable 
     }
 
     func washColor(isDark: Bool) -> Color {
-        swatchColor.opacity(isDark ? 0.22 : 0.16)
+        switch self {
+        case .none:
+            return Color.clear
+        case .amber:
+            return isDark
+                ? Color(red: 0.96, green: 0.70, blue: 0.22).opacity(0.34)
+                : Color(red: 0.94, green: 0.68, blue: 0.16).opacity(0.28)
+        case .sage:
+            return isDark
+                ? Color(red: 0.32, green: 0.78, blue: 0.52).opacity(0.33)
+                : Color(red: 0.26, green: 0.68, blue: 0.44).opacity(0.25)
+        case .sky:
+            return isDark
+                ? Color(red: 0.34, green: 0.68, blue: 0.98).opacity(0.34)
+                : Color(red: 0.26, green: 0.58, blue: 0.90).opacity(0.25)
+        case .rose:
+            return isDark
+                ? Color(red: 0.94, green: 0.46, blue: 0.60).opacity(0.33)
+                : Color(red: 0.88, green: 0.38, blue: 0.52).opacity(0.24)
+        case .lavender:
+            return isDark
+                ? Color(red: 0.66, green: 0.54, blue: 0.96).opacity(0.34)
+                : Color(red: 0.56, green: 0.44, blue: 0.88).opacity(0.25)
+        }
+    }
+
+    func underlineUIColor(isDark: Bool) -> UIColor {
+        switch self {
+        case .none:
+            return .clear
+        case .amber:
+            return UIColor(red: 0.88, green: 0.60, blue: 0.14, alpha: isDark ? 0.82 : 0.72)
+        case .sage:
+            return UIColor(red: 0.24, green: 0.66, blue: 0.42, alpha: isDark ? 0.82 : 0.70)
+        case .sky:
+            return UIColor(red: 0.26, green: 0.58, blue: 0.88, alpha: isDark ? 0.82 : 0.70)
+        case .rose:
+            return UIColor(red: 0.84, green: 0.38, blue: 0.52, alpha: isDark ? 0.82 : 0.70)
+        case .lavender:
+            return UIColor(red: 0.56, green: 0.44, blue: 0.86, alpha: isDark ? 0.82 : 0.70)
+        }
     }
 
     /// Full stationery page background color for Journal editor & Journal card previews.

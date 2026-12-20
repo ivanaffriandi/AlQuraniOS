@@ -1895,6 +1895,18 @@ struct QuranHomeView: View {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 14)
+        .background {
+            QuranSurahAtmosphereBackground(
+                surahNumber: surah?.number ?? 1,
+                isDark: isDark,
+                isPaused: store.selectedTab != .read || !store.navigationPath.isEmpty || isSearchExpanded,
+                tokens: t
+            )
+            .id("hero-surah-atmo-\(surah?.number ?? 1)")
+            .transition(.blurReplace)
+            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+        }
+        .animation(QuranLiquidSpring.viscous, value: surah?.number ?? 1)
         .quranGlassCard(cornerRadius: 22)
     }
 
@@ -2848,6 +2860,7 @@ struct QuranHomeView: View {
                         lastReadAyah: isLastRead ? lastReadPos?.ayahNumber : nil,
                         isDark: isDark
                     )
+                    .equatable()
                 }
                 .quranElasticCardPress()
                 .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 18, style: .continuous))
@@ -3103,7 +3116,7 @@ private struct SearchGlassMorphCapsuleModifier: ViewModifier {
     }
 }
 
-private struct SurahRowCard: View {
+private struct SurahRowCard: View, Equatable {
     @Environment(\.quranTheme) private var theme
     let surah: Surah
     let language: AppLanguage
@@ -3113,6 +3126,16 @@ private struct SurahRowCard: View {
     let isLastRead: Bool
     var lastReadAyah: Int? = nil
     var isDark: Bool = false
+
+    static func == (lhs: SurahRowCard, rhs: SurahRowCard) -> Bool {
+        lhs.surah.number == rhs.surah.number
+            && lhs.language == rhs.language
+            && lhs.isTranslationOnly == rhs.isTranslationOnly
+            && lhs.isPlaying == rhs.isPlaying
+            && lhs.isLastRead == rhs.isLastRead
+            && lhs.lastReadAyah == rhs.lastReadAyah
+            && lhs.isDark == rhs.isDark
+    }
 
     var body: some View {
         let t = theme.tokens

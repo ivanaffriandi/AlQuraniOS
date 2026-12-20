@@ -194,9 +194,13 @@ struct BookmarksView: View {
                             viewportHeight: max(320, geo.containerSize.height)
                         )
                     } action: { oldMetrics, metrics in
-                        journalScrollOffsetY = metrics.offsetY
-                        journalScrollProgress = metrics.progress
-                        journalViewportHeight = metrics.viewportHeight
+                        if abs(metrics.offsetY - journalScrollOffsetY) >= 8 || (metrics.offsetY <= 3 && journalScrollOffsetY > 3) {
+                            journalScrollOffsetY = metrics.offsetY
+                            journalScrollProgress = metrics.progress
+                        }
+                        if abs(metrics.viewportHeight - journalViewportHeight) >= 4 {
+                            journalViewportHeight = metrics.viewportHeight
+                        }
                         if !filteredJournalNotes.isEmpty && abs(metrics.offsetY - oldMetrics.offsetY) > 1.5 && metrics.offsetY > 4 {
                             scrollHideTask?.cancel()
                             if !isScrollingJournal {
@@ -669,10 +673,10 @@ struct BookmarksView: View {
                     LazyVStack(spacing: 10) {
                         ForEach(pinned) { note in
                             swipeableNoteRow(note, tokens: t, lang: lang)
-                                .onGeometryChange(for: CGFloat.self) { proxy in
-                                    proxy.frame(in: .named("journalScrollViewport")).midY
-                                } action: { midY in
-                                    noteMidYByID[note.id] = midY
+                                .onGeometryChange(for: Int.self) { proxy in
+                                    Int((proxy.frame(in: .named("journalScrollViewport")).midY / 28.0).rounded())
+                                } action: { band in
+                                    noteMidYByID[note.id] = CGFloat(band) * 28.0
                                 }
                         }
                     }
