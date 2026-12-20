@@ -26,6 +26,10 @@ enum QuranTransition {
         AnyTransition(.blurReplace).combined(with: .scale(scale: 0.97, anchor: .top))
     }
 
+    static var glassReveal: AnyTransition {
+        AnyTransition(.blurReplace).combined(with: .scale(scale: 0.985))
+    }
+
     static var glassFloatTop: AnyTransition {
         AnyTransition.opacity.combined(with: .move(edge: .top))
     }
