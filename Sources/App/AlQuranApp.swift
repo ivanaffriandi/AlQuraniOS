@@ -122,47 +122,102 @@ private struct AlQuranRootView: View {
             }
         }
         .quranThemeRoot(store.effectiveTheme, appearance: store.appearanceMode)
+        .overlay(alignment: .top) {
+            topNonIntrusiveFeedbackOverlay(tokens: t)
+        }
         .overlay(alignment: .bottom) {
             bottomFeedbackAndLegacyAudioOverlay(tokens: t)
         }
     }
 
+    private var hasActiveDrawerOrBottomEditor: Bool {
+        store.isEditingJournalNote
+            || store.showThemeSheet
+            || store.showQuickJumpSheet
+            || store.showTajwidGuideSheet
+            || store.showSourcesSheet
+            || store.showQiblaSheet
+            || store.showKhatamSheet
+            || store.showHilalSettingsSheet
+            || store.showStackCustomizerSheet
+            || store.showWidgetGuideSheet
+            || store.showNewNoteEditor
+    }
+
+    /// When a drawer/sheet or bottom editor toolbar is open, surface notifications cleanly at the top Dynamic-Island zone so bottom controls are NEVER covered!
     @ViewBuilder
-    private func bottomFeedbackAndLegacyAudioOverlay(tokens t: QuranThemeTokens) -> some View {
-        if repository.isLoaded && store.hasCompletedOnboarding {
-            VStack(spacing: 10) {
+    private func topNonIntrusiveFeedbackOverlay(tokens t: QuranThemeTokens) -> some View {
+        if repository.isLoaded && store.hasCompletedOnboarding && !store.isInsideSurahReader && hasActiveDrawerOrBottomEditor {
+            Group {
                 if let savedMsg = store.savedFeedbackText {
                     QuranSavedConfirmationBadge(message: savedMsg)
                         .allowsHitTesting(false)
                         .transition(
                             .asymmetric(
                                 insertion: AnyTransition(.blurReplace)
-                                    .combined(with: .scale(scale: 0.78, anchor: .bottom))
-                                    .combined(with: .move(edge: .bottom)),
+                                    .combined(with: .scale(scale: 0.84, anchor: .top))
+                                    .combined(with: .move(edge: .top)),
                                 removal: AnyTransition(.blurReplace)
-                                    .combined(with: .scale(scale: 0.88, anchor: .bottom))
+                                    .combined(with: .scale(scale: 0.90, anchor: .top))
                             )
                         )
                 } else if let toast = store.toastMessage {
                     Text(toast)
-                        .font(.system(size: 13, weight: .medium))
+                        .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(t.primaryInk)
                         .padding(.horizontal, 18)
                         .padding(.vertical, 10)
                         .quranGlassCapsule()
                         .allowsHitTesting(false)
-                        .transition(QuranTransition.glassFloatBottom)
+                        .transition(QuranTransition.glassFloatTop)
+                }
+            }
+            .padding(.top, 10)
+            .animation(QuranLiquidSpring.islandMorph, value: store.savedFeedbackText)
+            .animation(QuranLiquidSpring.islandMorph, value: store.toastMessage)
+        }
+    }
+
+    @ViewBuilder
+    private func bottomFeedbackAndLegacyAudioOverlay(tokens t: QuranThemeTokens) -> some View {
+        if repository.isLoaded && store.hasCompletedOnboarding {
+            let morphedIntoBottomBar = store.isInsideSurahReader || showRootAudioAccessory || hasActiveDrawerOrBottomEditor
+            VStack(spacing: 10) {
+                if !morphedIntoBottomBar {
+                    if let savedMsg = store.savedFeedbackText {
+                        QuranSavedConfirmationBadge(message: savedMsg)
+                            .allowsHitTesting(false)
+                            .transition(
+                                .asymmetric(
+                                    insertion: AnyTransition(.blurReplace)
+                                        .combined(with: .scale(scale: 0.78, anchor: .bottom))
+                                        .combined(with: .move(edge: .bottom)),
+                                    removal: AnyTransition(.blurReplace)
+                                        .combined(with: .scale(scale: 0.88, anchor: .bottom))
+                                )
+                            )
+                    } else if let toast = store.toastMessage {
+                        Text(toast)
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundStyle(t.primaryInk)
+                            .padding(.horizontal, 18)
+                            .padding(.vertical, 10)
+                            .quranGlassCapsule()
+                            .allowsHitTesting(false)
+                            .transition(QuranTransition.glassFloatBottom)
+                    }
                 }
 
                 if shouldShowLegacyMiniPlayer {
                     MiniAudioPlayerBar()
                         .padding(.horizontal, 16)
+                        .animation(QuranLiquidSpring.islandMorph, value: store.savedFeedbackText ?? store.toastMessage)
                         .transition(QuranTransition.glassFloatBottom)
                 }
             }
-            .padding(.bottom, store.isInsideFullSubscreen ? 72 : (showRootAudioAccessory ? 118 : 66))
-            .animation(QuranLiquidSpring.dropletPop, value: store.savedFeedbackText)
-            .animation(QuranLiquidSpring.dropletPop, value: store.toastMessage)
+            .padding(.bottom, store.isInsideFullSubscreen ? 82 : (showRootAudioAccessory ? 118 : 94))
+            .animation(QuranLiquidSpring.islandMorph, value: store.savedFeedbackText)
+            .animation(QuranLiquidSpring.islandMorph, value: store.toastMessage)
             .animation(QuranLiquidSpring.viscous, value: showRootAudioAccessory)
             .animation(QuranLiquidSpring.viscous, value: store.isInsideFullSubscreen)
         }

@@ -20,7 +20,32 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Build Physical iPhone .ipa & Simulator Bundle
-        run: bash scripts/cloud-build.sh
+        run: |
+          set -o pipefail
+          mkdir -p build
+          bash scripts/cloud-build.sh 2>&1 | tee build/cloud-build.log
+
+      - name: Publish Build Diagnostics on Failure
+        if: failure()
+        continue-on-error: true
+        run: |
+          TMP_DIAG=$(mktemp -d)
+          echo "SHA=${{ github.sha }}" > "$TMP_DIAG/meta.txt"
+          grep -E "error:|fatal error:|actool|appintents|AppShortcuts" -C 4 build/cloud-build.log | tail -n 180 > "$TMP_DIAG/errors.txt" || true
+          tail -n 140 build/cloud-build.log > "$TMP_DIAG/tail.txt" || true
+          cd "$TMP_DIAG"
+          git init -q
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add .
+          git commit -q -m "CI diagnostics for ${{ github.sha }}"
+          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" HEAD:refs/heads/ci-last-error
+
+      - name: Clear Stale Error Branch on Success
+        if: success() && github.event_name == 'push' && github.ref == 'refs/heads/main'
+        continue-on-error: true
+        run: |
+          git push "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" --delete ci-last-error 2>/dev/null || true
 
       - name: Upload AlQuran.ipa (Sideloadly / Impactor / AltStore)
         uses: actions/upload-artifact@v4

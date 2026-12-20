@@ -1041,6 +1041,48 @@ enum HifzBlurMode: String, CaseIterable, Identifiable, Codable, Sendable {
     }
 }
 
+// MARK: - Live Audio Recitation Lyric Pillbar Display Mode (Available Across All Reading Modes!)
+
+enum AudioLyricBarMode: String, CaseIterable, Identifiable, Codable, Sendable {
+    case wordByWord
+    case arabicAyahLine
+    case off
+
+    var id: String { rawValue }
+
+    var nextMode: AudioLyricBarMode {
+        switch self {
+        case .wordByWord: return .arabicAyahLine
+        case .arabicAyahLine: return .off
+        case .off: return .wordByWord
+        }
+    }
+
+    func shortTitle(for language: AppLanguage) -> String {
+        let isEN = (language == .english)
+        switch self {
+        case .wordByWord:
+            return isEN ? "Word & Gloss" : "Per Kata"
+        case .arabicAyahLine:
+            return isEN ? "Arabic Line" : "Baris Ayat"
+        case .off:
+            return isEN ? "Off" : "Mati"
+        }
+    }
+
+    func subtitle(for language: AppLanguage) -> String {
+        let isEN = (language == .english)
+        switch self {
+        case .wordByWord:
+            return isEN ? "Progressive Arabic word fill + word meaning" : "Huruf Arab terisi sesuai tempo + arti per kata"
+        case .arabicAyahLine:
+            return isEN ? "Right-aligned continuous Arabic verse stream" : "Satu baris ayat Arab rata kanan berjalan sesuai bacaan"
+        case .off:
+            return isEN ? "Hide floating live lyric pillbar" : "Sembunyikan pillbar lirik bacaan"
+        }
+    }
+}
+
 struct AyahActionTarget: Identifiable, Equatable, Sendable {
     enum InitialTab: String, Equatable, Sendable {
         case actions

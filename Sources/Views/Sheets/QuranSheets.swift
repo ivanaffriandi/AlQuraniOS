@@ -14,7 +14,26 @@ struct AdaptiveTabAudioAccessory: View {
 
     var body: some View {
         let t = theme.tokens
-        if let sNum = audio.currentSurahNumber, let aNum = audio.currentAyahNumber {
+        let rootNotice = (!store.isInsideSurahReader && !store.isEditingJournalNote)
+            ? (store.savedFeedbackText ?? store.toastMessage)
+            : nil
+        if let rootNotice {
+            HStack(spacing: 8) {
+                if store.savedFeedbackText != nil {
+                    Image(systemName: "checkmark.circle.fill")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(t.accent)
+                }
+                Text(rootNotice)
+                    .font(.system(size: 12.5, weight: .semibold))
+                    .foregroundStyle(t.primaryInk)
+                    .lineLimit(1)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 8)
+            .transition(.blurReplace)
+        } else if let sNum = audio.currentSurahNumber, let aNum = audio.currentAyahNumber {
             let surahObj = repository.surah(sNum)
             let surahName = surahObj?.name ?? "Surah \(sNum)"
             let dlProg = audio.surahActiveDownloadProgress(sNum)
@@ -196,7 +215,27 @@ struct MiniAudioPlayerBar: View {
 
     var body: some View {
         let t = theme.tokens
-        if let sNum = audio.currentSurahNumber, let aNum = audio.currentAyahNumber {
+        let rootNotice = (!store.isInsideSurahReader && !store.isEditingJournalNote)
+            ? (store.savedFeedbackText ?? store.toastMessage)
+            : nil
+        if let rootNotice {
+            HStack(spacing: 8) {
+                if store.savedFeedbackText != nil {
+                    Image(systemName: "checkmark.circle.fill")
+                        .font(.system(size: 15.5, weight: .semibold))
+                        .foregroundStyle(t.accent)
+                }
+                Text(rootNotice)
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(t.primaryInk)
+                    .lineLimit(1)
+            }
+            .padding(.horizontal, 18)
+            .frame(height: 48)
+            .quranGlassCapsule()
+            .shadow(color: Color.black.opacity(0.11), radius: 16, x: 0, y: 6)
+            .transition(.blurReplace)
+        } else if let sNum = audio.currentSurahNumber, let aNum = audio.currentAyahNumber {
             let surahObj = repository.surah(sNum)
             let surahName = surahObj?.name ?? "Surah \(sNum)"
             let dlProg = audio.surahActiveDownloadProgress(sNum)
@@ -357,6 +396,26 @@ struct AudioPillbarContextMenuItems: View {
         }
 
         Divider()
+
+        Menu {
+            ForEach(AudioLyricBarMode.allCases) { lyricMode in
+                Button {
+                    QuranHaptics.selection()
+                    store.audioLyricBarMode = lyricMode
+                } label: {
+                    if store.audioLyricBarMode == lyricMode {
+                        Label(lyricMode.shortTitle(for: lang), systemImage: "checkmark")
+                    } else {
+                        Text(lyricMode.shortTitle(for: lang))
+                    }
+                }
+            }
+        } label: {
+            Label(
+                isEN ? "Live Lyrics: \(store.audioLyricBarMode.shortTitle(for: lang))" : "Lirik Bacaan: \(store.audioLyricBarMode.shortTitle(for: lang))",
+                systemImage: "text.line.first.and.arrowtriangle.forward"
+            )
+        }
 
         Menu {
             ForEach(QuranReciter.allCases) { qari in
@@ -974,7 +1033,42 @@ struct ReadingSettingsSheet: View {
                     }
                 }
 
-                // 5B. Hifz / Muraja'ah Memorization Blur Selector
+                // 5B. Live Audio Lyric Pillbar Mode (Word & Gloss · Arabic Line · Off — Works in All Modes!)
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(isEN ? "Live Recitation Lyric Bar" : "Pillbar Lirik Audio Berjalan")
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .foregroundStyle(t.secondaryInk)
+                        .padding(.leading, 2)
+
+                    QuranSegmentedPillTrack {
+                        ForEach(AudioLyricBarMode.allCases) { lMode in
+                            let active = (store.audioLyricBarMode == lMode)
+                            Button {
+                                QuranHaptics.selection()
+                                withAnimation(QuranLiquidSpring.islandMorph) {
+                                    store.audioLyricBarMode = lMode
+                                }
+                            } label: {
+                                Text(lMode.shortTitle(for: lang))
+                                    .font(.system(size: 11.5, weight: active ? .semibold : .medium))
+                                    .lineLimit(1)
+                                    .foregroundStyle(active ? t.primaryInk : t.secondaryInk)
+                                    .frame(maxWidth: .infinity)
+                                    .frame(height: 30)
+                                    .background {
+                                        if active {
+                                            Capsule(style: .continuous)
+                                                .fill(t.elevatedSurface)
+                                                .overlay(Capsule(style: .continuous).strokeBorder(t.hairline, lineWidth: 0.7))
+                                        }
+                                    }
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+
+                // 5C. Hifz / Muraja'ah Memorization Blur Selector
                 VStack(alignment: .leading, spacing: 6) {
                     HStack(spacing: 5.5) {
                         QuranHifzVeilIcon(size: 13.5, isActive: store.hifzBlurMode.isActive, strokeWidth: 1.75)
@@ -2245,8 +2339,34 @@ struct TajwidGuideSheet: View {
     @Environment(\.colorScheme) private var systemScheme
     @Environment(\.quranDismiss) private var dismiss
 
+    @Namespace private var tajwidFilterNamespace
+    @State private var selectedGroup: TajwidRule.RuleGroup = .all
+    @State private var expandedRule: TajwidRule? = nil
+
     private var isDarkResolved: Bool {
         (appearance.preferredColorScheme ?? systemScheme) == .dark
+    }
+
+    private var visibleRules: [TajwidRule] {
+        if selectedGroup == .all {
+            return TajwidRule.allCases
+        }
+        return TajwidRule.allCases.filter { $0.ruleGroup == selectedGroup }
+    }
+
+    @ViewBuilder
+    private func tajwidFilterGlassContainer<Content: View>(@ViewBuilder content: () -> Content) -> some View {
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            GlassEffectContainer(spacing: 7) {
+                content()
+            }
+        } else {
+            content()
+        }
+        #else
+        content()
+        #endif
     }
 
     var body: some View {
@@ -2260,121 +2380,199 @@ struct TajwidGuideSheet: View {
                 onClose: { dismiss() }
             )
         } content: {
-            VStack(alignment: .leading, spacing: 15) {
+            VStack(alignment: .leading, spacing: 14) {
+                // 1. Clean Color-Coded Tajwid Toggle Card
                 QuranToggleRow(
                     title: L.showTajwid(lang),
                     subtitle: L.showTajwidSub(lang),
                     isOn: $store.showTajwid
                 )
-                .padding(16)
+                .padding(15)
                 .quranEditorialSurface(cornerRadius: 18)
 
-                HStack(alignment: .top, spacing: 9) {
-                    Image(systemName: "info.circle")
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundStyle(t.accent)
-                        .padding(.top, 1)
-                    Text(L.tajwidAidNote(lang))
-                        .font(.system(size: 11.5))
-                        .foregroundStyle(t.secondaryInk)
-                        .lineSpacing(2.5)
+                // 2. Morphing Native Liquid Glass Rule Group Filter Pills (Zero Dots!)
+                tajwidFilterGlassContainer {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 7) {
+                            ForEach(TajwidRule.RuleGroup.allCases) { grp in
+                                let picked = (selectedGroup == grp)
+                                Button {
+                                    QuranHaptics.selection()
+                                    withAnimation(QuranLiquidSpring.islandMorph) {
+                                        selectedGroup = grp
+                                    }
+                                } label: {
+                                    Text(grp.title(for: lang))
+                                        .font(.system(size: 12.5, weight: picked ? .semibold : .medium))
+                                        .foregroundStyle(picked ? t.primaryButtonLabel : t.primaryInk)
+                                        .padding(.horizontal, 14)
+                                        .frame(height: 33)
+                                        .background {
+                                            if picked {
+                                                Capsule(style: .continuous)
+                                                    .fill(t.accent)
+                                                    .matchedGeometryEffect(id: "tajwidGroupGlassPill", in: tajwidFilterNamespace)
+                                            }
+                                        }
+                                        .quranGlassCapsule(interactive: !picked)
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                        .padding(.vertical, 2)
+                    }
                 }
-                .padding(.horizontal, 13)
-                .padding(.vertical, 10)
-                .quranEditorialSurface(cornerRadius: 14)
 
+                // 3. Editorial Tajwid Rule Cards (Zero Dots, Zero Pulses, Tap-to-Morph Practice Detail!)
                 VStack(spacing: 10) {
-                    ForEach(TajwidRule.allCases) { rule in
-                        tajwidRuleRow(rule, tokens: t, lang: lang, isDark: isDark)
+                    ForEach(visibleRules) { rule in
+                        tajwidRuleCard(rule, tokens: t, lang: lang, isDark: isDark)
+                            .transition(
+                                .asymmetric(
+                                    insertion: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.96)),
+                                    removal: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.96))
+                                )
+                            )
                     }
 
-                    // Reference entry for uncolored Izhar rules
-                    HStack(alignment: .top, spacing: 12) {
-                        Circle()
-                            .strokeBorder(t.secondaryInk.opacity(0.55), lineWidth: 1.5)
-                            .frame(width: 14, height: 14)
-                            .padding(.top, 4)
-
-                        VStack(alignment: .leading, spacing: 4) {
-                            HStack(spacing: 6) {
+                    if selectedGroup == .all || selectedGroup == .nasalAndMerging {
+                        // Reference entry for uncolored Izhar rules (Clean Pill Tag, Zero Circle Dot!)
+                        VStack(alignment: .leading, spacing: 8) {
+                            HStack(alignment: .center, spacing: 8) {
                                 Text(TajwidRule.izharTitle(for: lang))
-                                    .font(.system(size: 13.5, weight: .semibold))
+                                    .font(.system(size: 14, weight: .semibold))
                                     .foregroundStyle(t.primaryInk)
                                 Spacer()
                                 Text(L.clearInkLabel(lang))
-                                    .font(.system(size: 10.5, weight: .semibold))
+                                    .font(.system(size: 11, weight: .semibold))
                                     .foregroundStyle(t.secondaryInk)
-                                    .padding(.horizontal, 8)
-                                    .padding(.vertical, 2.5)
+                                    .padding(.horizontal, 9)
+                                    .frame(height: 23)
                                     .background(t.insetSurface, in: Capsule())
                             }
 
                             Text(TajwidRule.izharDesc(for: lang))
-                                .font(.system(size: 12))
+                                .font(.system(size: 13))
                                 .foregroundStyle(t.secondaryInk)
-                                .lineSpacing(3)
+                                .lineSpacing(4)
                         }
+                        .padding(15)
+                        .quranEditorialSurface(cornerRadius: 18)
                     }
-                    .padding(14)
-                    .quranEditorialSurface(cornerRadius: 16)
                 }
+
+                Text(L.tajwidAidNote(lang))
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(t.secondaryInk.opacity(0.85))
+                    .lineSpacing(3)
+                    .padding(.horizontal, 4)
+                    .padding(.top, 2)
             }
             .padding(.horizontal, 20)
             .padding(.top, 4)
             .padding(.bottom, 16)
+            .onAppear {
+                if let target = store.focusedTajwidRule {
+                    expandedRule = target
+                    store.focusedTajwidRule = nil
+                }
+            }
         }
     }
 
-    private func tajwidRuleRow(_ rule: TajwidRule, tokens t: QuranThemeTokens, lang: AppLanguage, isDark: Bool) -> some View {
+    private func tajwidRuleCard(_ rule: TajwidRule, tokens t: QuranThemeTokens, lang: AppLanguage, isDark: Bool) -> some View {
         let color = rule.color(isDark: isDark)
-        return VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .center, spacing: 9) {
-                Circle()
-                    .fill(color)
-                    .frame(width: 12, height: 12)
+        let isExpanded = (expandedRule == rule)
 
-                VStack(alignment: .leading, spacing: 1) {
+        return Button {
+            QuranHaptics.selection()
+            withAnimation(QuranLiquidSpring.islandMorph) {
+                expandedRule = isExpanded ? nil : rule
+            }
+        } label: {
+            VStack(alignment: .leading, spacing: 11) {
+                // Top Row: Tinted Rule Badge Pill + Arabic Term + Harakat Duration Capsule (Zero Dots!)
+                HStack(alignment: .center, spacing: 8) {
                     Text(rule.title(for: lang))
-                        .font(.system(size: 13.5, weight: .semibold))
-                        .foregroundStyle(t.primaryInk)
-                    Text(rule.arabicName)
-                        .font(store.arabicFontChoice.swiftUIFont(size: 16))
+                        .font(.system(size: 13.5, weight: .bold))
                         .foregroundStyle(color)
+                        .padding(.horizontal, 10.5)
+                        .frame(height: 26)
+                        .background(color.opacity(isDark ? 0.17 : 0.11), in: Capsule(style: .continuous))
+
+                    Text(rule.arabicName)
+                        .font(store.arabicFontChoice.swiftUIFont(size: 15.5))
+                        .foregroundStyle(t.secondaryInk)
+                        .environment(\.layoutDirection, .rightToLeft)
+
+                    Spacer(minLength: 4)
+
+                    Text(rule.harakat(for: lang))
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(t.primaryInk.opacity(0.82))
+                        .padding(.horizontal, 9)
+                        .frame(height: 24)
+                        .background(t.insetSurface, in: Capsule(style: .continuous))
+                }
+
+                // Middle Row: Easy-to-Read Explanation + Spacious Calligraphic Mushaf Example Tile
+                HStack(alignment: .center, spacing: 12) {
+                    Text(rule.explanation(for: lang))
+                        .font(.system(size: 13))
+                        .foregroundStyle(t.primaryInk.opacity(0.88))
+                        .lineSpacing(4)
+                        .multilineTextAlignment(.leading)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+
+                    Text(rule.sampleArabic)
+                        .font(store.arabicFontChoice.swiftUIFont(size: 24))
+                        .foregroundStyle(color)
+                        .padding(.horizontal, 13)
+                        .padding(.vertical, 7)
+                        .background(
+                            color.opacity(isDark ? 0.13 : 0.08),
+                            in: RoundedRectangle(cornerRadius: 13, style: .continuous)
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 13, style: .continuous)
+                                .strokeBorder(color.opacity(0.24), lineWidth: 0.8)
+                        )
                         .environment(\.layoutDirection, .rightToLeft)
                 }
 
-                Spacer()
-
-                Text(rule.harakat(for: lang))
-                    .font(.system(size: 10.5, weight: .semibold))
-                    .foregroundStyle(color)
-                    .padding(.horizontal, 8.5)
-                    .padding(.vertical, 3)
-                    .background(color.opacity(0.13), in: Capsule())
+                // Expandable Practice Letters & Articulation Strip (Smooth Liquid Glass Morph!)
+                if isExpanded {
+                    HStack(spacing: 8) {
+                        Text(rule.practiceKeyLetters(for: lang))
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(t.primaryInk)
+                            .lineLimit(2)
+                            .multilineTextAlignment(.leading)
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 9)
+                    .background(color.opacity(isDark ? 0.14 : 0.08), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .transition(
+                        .asymmetric(
+                            insertion: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.94, anchor: .top)),
+                            removal: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.95, anchor: .top))
+                        )
+                    )
+                }
             }
-
-            HStack(alignment: .center, spacing: 10) {
-                Text(rule.explanation(for: lang))
-                    .font(.system(size: 12))
-                    .foregroundStyle(t.secondaryInk)
-                    .lineSpacing(3)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-
-                Text(rule.sampleArabic)
-                    .font(store.arabicFontChoice.swiftUIFont(size: 22))
-                    .foregroundStyle(color)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 4)
-                    .background(color.opacity(0.09), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                    .environment(\.layoutDirection, .rightToLeft)
-            }
+            .padding(15)
+            .quranEditorialSurface(cornerRadius: 18)
+            .overlay(
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .strokeBorder(isExpanded ? color.opacity(0.45) : Color.clear, lineWidth: 1.0)
+            )
         }
-        .padding(14)
-        .quranEditorialSurface(cornerRadius: 16)
+        .buttonStyle(.plain)
     }
 }
 
-// MARK: - 10. Floating Liquid Glass Tajwid Callout Bubble (Anchored Right Next to Tapped Word!)
+// MARK: - 10. Floating Native Liquid Glass Tajwid Callout Card (Zero Dots, Zero Pulse, Fluid Morph!)
 
 struct TajwidCalloutBubble: View {
     @EnvironmentObject private var store: QuranStore
@@ -2396,154 +2594,173 @@ struct TajwidCalloutBubble: View {
         let lang = store.language
         let isDark = isDarkResolved
         let ruleColor = info.rule.color(isDark: isDark)
-        let bubbleW: CGFloat = 290
+        let bubbleW: CGFloat = 310
 
         GeometryReader { geo in
             let screenW = geo.size.width
             let screenH = geo.size.height
-            let minTop = QuranDeviceMetrics.topSafeInset + 54
-            let showBelow = info.anchorGlobal.y < (minTop + 175)
-            let clampedX = min(max(bubbleW * 0.5 + 14, info.anchorGlobal.x), screenW - bubbleW * 0.5 - 14)
-            let pointerOffsetX = min(max(-bubbleW * 0.34, info.anchorGlobal.x - clampedX), bubbleW * 0.34)
+            let minTop = QuranDeviceMetrics.topSafeInset + 58
+            let showBelow = info.anchorGlobal.y < (minTop + 190)
+            let clampedX = min(max(bubbleW * 0.5 + 16, info.anchorGlobal.x), screenW - bubbleW * 0.5 - 16)
             let targetY: CGFloat = showBelow
-                ? min(screenH - 130, info.anchorGlobal.y + 104)
-                : max(minTop + 88, info.anchorGlobal.y - 108)
+                ? min(screenH - 148, info.anchorGlobal.y + 114)
+                : max(minTop + 100, info.anchorGlobal.y - 118)
+            let morphAnchor: UnitPoint = showBelow ? .top : .bottom
 
             ZStack {
-                // Full-screen tap catcher so tapping anywhere outside closes the tooltip immediately
                 Button(action: onDismiss) {
                     Color.black
-                        .opacity(isDark ? 0.16 : 0.06)
+                        .opacity(isDark ? 0.18 : 0.06)
                         .ignoresSafeArea()
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
 
-                VStack(spacing: 0) {
-                    if showBelow {
-                        pointerTriangle(isDark: isDark, tokens: t)
-                            .rotationEffect(.degrees(0))
-                            .offset(x: pointerOffsetX)
-                            .zIndex(1)
-                    }
-
-                    bubbleCard(ruleColor: ruleColor, tokens: t, lang: lang, isDark: isDark)
-                        .frame(width: bubbleW)
-
-                    if !showBelow {
-                        pointerTriangle(isDark: isDark, tokens: t)
-                            .rotationEffect(.degrees(180))
-                            .offset(x: pointerOffsetX)
-                            .zIndex(1)
-                    }
-                }
-                .position(x: clampedX, y: targetY)
-                .transition(
-                    .asymmetric(
-                        insertion: .scale(scale: 0.86, anchor: showBelow ? .top : .bottom).combined(with: .opacity),
-                        removal: .scale(scale: 0.90, anchor: showBelow ? .top : .bottom).combined(with: .opacity)
+                bubbleCard(ruleColor: ruleColor, tokens: t, lang: lang, isDark: isDark)
+                    .frame(width: bubbleW)
+                    .position(x: clampedX, y: targetY)
+                    .animation(QuranLiquidSpring.islandMorph, value: info)
+                    .transition(
+                        .asymmetric(
+                            insertion: AnyTransition(.blurReplace)
+                                .combined(with: .scale(scale: 0.80, anchor: morphAnchor)),
+                            removal: AnyTransition(.blurReplace)
+                                .combined(with: .scale(scale: 0.84, anchor: morphAnchor))
+                        )
                     )
-                )
             }
         }
         .ignoresSafeArea()
     }
 
     private func bubbleCard(ruleColor: Color, tokens t: QuranThemeTokens, lang: AppLanguage, isDark: Bool) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
-        return VStack(alignment: .leading, spacing: 9) {
+        let shape = RoundedRectangle(cornerRadius: 24, style: .continuous)
+        let displaySnippet = info.snippet.isEmpty ? info.rule.sampleArabic : info.snippet
+
+        return VStack(alignment: .leading, spacing: 11) {
+            // 1. Clean Tinted Rule Pill + Duration Pill + Close Orb (Zero Dots!)
             HStack(spacing: 7) {
-                Circle()
-                    .fill(ruleColor)
-                    .frame(width: 9, height: 9)
                 Text(info.rule.title(for: lang))
-                    .font(.system(size: 13.5, weight: .semibold))
-                    .foregroundStyle(t.primaryInk)
+                    .id("tajwid-title-\(info.rule.rawValue)")
+                    .font(.system(size: 13, weight: .bold))
+                    .foregroundStyle(ruleColor)
                     .lineLimit(1)
-                Spacer()
+                    .padding(.horizontal, 10.5)
+                    .frame(height: 26)
+                    .background(ruleColor.opacity(isDark ? 0.20 : 0.13), in: Capsule(style: .continuous))
+                    .transition(.blurReplace)
+
                 Text(info.rule.harakat(for: lang))
-                    .font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(ruleColor)
-                    .padding(.horizontal, 7.5)
-                    .padding(.vertical, 2.5)
-                    .background(ruleColor.opacity(0.14), in: Capsule())
+                    .id("tajwid-harakat-\(info.rule.rawValue)")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(t.primaryInk.opacity(0.82))
+                    .padding(.horizontal, 8.5)
+                    .frame(height: 24)
+                    .background(t.insetSurface.opacity(0.85), in: Capsule(style: .continuous))
+                    .transition(.blurReplace)
+
+                Spacer(minLength: 4)
+
+                Button(action: onDismiss) {
+                    QuranRoundedIcon(glyph: .closeCross, size: 10.5, strokeWidth: 2.0)
+                        .foregroundStyle(t.secondaryInk)
+                        .frame(width: 27, height: 27)
+                        .background(t.insetSurface.opacity(0.85), in: Circle())
+                }
+                .quranLiquidPress()
             }
 
+            // 2. Spacious Calligraphic Arabic Snippet Showcase
             HStack(alignment: .center, spacing: 10) {
-                Text(info.snippet.isEmpty ? info.rule.sampleArabic : info.snippet)
-                    .font(store.arabicFontChoice.swiftUIFont(size: 24))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(info.rule.arabicName)
+                        .font(store.arabicFontChoice.swiftUIFont(size: 15.5))
+                        .foregroundStyle(t.secondaryInk)
+                        .environment(\.layoutDirection, .rightToLeft)
+                    Text(info.rule.practiceKeyLetters(for: lang))
+                        .font(.system(size: 10.5, weight: .medium))
+                        .foregroundStyle(t.secondaryInk.opacity(0.86))
+                        .lineLimit(1)
+                }
+
+                Spacer(minLength: 6)
+
+                Text(displaySnippet)
+                    .id("tajwid-snip-\(displaySnippet)-\(info.rule.rawValue)")
+                    .font(store.arabicFontChoice.swiftUIFont(size: 27))
                     .foregroundStyle(ruleColor)
                     .environment(\.layoutDirection, .rightToLeft)
-                Spacer()
-                Text(info.rule.arabicName)
-                    .font(store.arabicFontChoice.swiftUIFont(size: 15.5))
-                    .foregroundStyle(t.secondaryInk)
-                    .environment(\.layoutDirection, .rightToLeft)
+                    .transition(.blurReplace)
             }
-            .padding(.horizontal, 11)
-            .padding(.vertical, 5)
-            .background(ruleColor.opacity(0.09), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+            .padding(.horizontal, 13)
+            .padding(.vertical, 8)
+            .background(
+                ruleColor.opacity(isDark ? 0.13 : 0.08),
+                in: RoundedRectangle(cornerRadius: 15, style: .continuous)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 15, style: .continuous)
+                    .strokeBorder(ruleColor.opacity(0.24), lineWidth: 0.75)
+            )
 
+            // 3. Comfortable Editorial Explanation Paragraph
             Text(info.rule.explanation(for: lang))
-                .font(.system(size: 12))
-                .foregroundStyle(t.primaryInk.opacity(0.88))
-                .lineSpacing(3)
+                .id("tajwid-desc-\(info.rule.rawValue)")
+                .font(.system(size: 13))
+                .foregroundStyle(t.primaryInk.opacity(0.92))
+                .lineSpacing(4.0)
                 .fixedSize(horizontal: false, vertical: true)
+                .transition(.blurReplace)
 
+            // 4. Native Liquid Glass Quick Action Capsules
             HStack(spacing: 8) {
                 Button(action: onOpenGuide) {
                     Text(L.allRulesLabel(lang))
-                        .font(.system(size: 11.5, weight: .semibold))
+                        .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(t.accent)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 5)
-                        .background(t.accent.opacity(0.12), in: Capsule())
+                        .padding(.horizontal, 12)
+                        .frame(height: 30)
+                        .quranGlassCapsule(interactive: true)
                 }
-                .quranLiquidPress()
+                .buttonStyle(.plain)
 
                 Button(action: onOpenVerse) {
-                    Text("\(L.verseActionsLabel(lang)) \(info.ayahNumber)")
-                        .font(.system(size: 11.5, weight: .medium))
+                    Text("\(L.verse(lang)) \(info.surahNumber):\(info.ayahNumber)")
+                        .font(.system(size: 12, weight: .medium).monospacedDigit())
                         .foregroundStyle(t.primaryInk)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 5)
-                        .background(t.insetSurface, in: Capsule())
+                        .padding(.horizontal, 12)
+                        .frame(height: 30)
+                        .quranGlassCapsule(interactive: true)
                 }
-                .quranLiquidPress()
+                .buttonStyle(.plain)
 
-                Spacer()
-
-                Button(action: onDismiss) {
-                    QuranRoundedIcon(glyph: .closeCross, size: 10.5, weight: .semibold)
-                        .foregroundStyle(t.secondaryInk)
-                        .frame(width: 26, height: 26)
-                        .background(t.insetSurface, in: Circle())
-                }
-                .quranLiquidPress()
+                Spacer(minLength: 0)
             }
-            .padding(.top, 1)
         }
-        .padding(14)
+        .padding(16)
         .background {
             ZStack {
-                shape.fill(.ultraThinMaterial)
-                shape.fill(t.elevatedSurface.opacity(isDark ? 0.78 : 0.88))
+                shape.fill(t.elevatedSurface.opacity(isDark ? 0.42 : 0.54))
                 Color.clear.contentShape(shape).onTapGesture {}
             }
         }
         .clipShape(shape)
-        .quranGlassCard(cornerRadius: 20)
+        .quranGlassCard(cornerRadius: 24)
         .overlay(
-            shape.strokeBorder(ruleColor.opacity(0.32), lineWidth: 0.9)
+            shape.strokeBorder(
+                LinearGradient(
+                    colors: [
+                        ruleColor.opacity(isDark ? 0.48 : 0.36),
+                        Color.white.opacity(isDark ? 0.16 : 0.55),
+                        t.hairline
+                    ],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                ),
+                lineWidth: 1.0
+            )
         )
-        .shadow(color: Color.black.opacity(isDark ? 0.42 : 0.16), radius: 20, x: 0, y: 8)
-    }
-
-    private func pointerTriangle(isDark: Bool, tokens t: QuranThemeTokens) -> some View {
-        TrianglePointerShape()
-            .fill(t.elevatedSurface.opacity(isDark ? 0.90 : 0.95))
-            .frame(width: 16, height: 8)
-            .shadow(color: Color.black.opacity(0.08), radius: 3, x: 0, y: -1)
+        .shadow(color: Color.black.opacity(isDark ? 0.38 : 0.14), radius: 22, x: 0, y: 10)
     }
 }
 

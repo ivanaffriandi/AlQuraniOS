@@ -220,6 +220,72 @@ enum TajwidRule: String, CaseIterable, Identifiable, Sendable {
             ? "Shown in normal ink: Nun sukun / tanwin before ء ه ع ح غ خ, or Mim sukun before any letter except م / ب — read clearly with no nasal hum."
             : "Ditampilkan tinta biasa: Nun sukun / tanwin bertemu ء ه ع ح غ خ, atau Mim sukun selain م / ب — dibaca jelas tanpa dengung."
     }
+
+    enum RuleGroup: String, CaseIterable, Identifiable, Sendable {
+        case all
+        case nasalAndMerging
+        case elongation
+        case articulation
+
+        var id: String { rawValue }
+
+        func title(for lang: AppLanguage) -> String {
+            let isEN = (lang == .english)
+            switch self {
+            case .all: return isEN ? "All Rules" : "Semua"
+            case .nasalAndMerging: return isEN ? "Nun & Mim" : "Nun & Mim"
+            case .elongation: return isEN ? "Mad (Length)" : "Mad (Panjang)"
+            case .articulation: return isEN ? "Bounce & Heavy" : "Qalqalah & Tebal"
+            }
+        }
+    }
+
+    var ruleGroup: RuleGroup {
+        switch self {
+        case .ghunnah, .idghamBighunnah, .idghamBilaghunnah, .idghamMimi, .ikhfaHaqiqi, .ikhfaSyafawi, .iqlab:
+            return .nasalAndMerging
+        case .madThabii, .madWajib, .madJaiz, .madLazim, .madShilah:
+            return .elongation
+        case .qalqalah, .tafkhim, .silentLetter:
+            return .articulation
+        }
+    }
+
+    func practiceKeyLetters(for lang: AppLanguage) -> String {
+        let isEN = (lang == .english)
+        switch self {
+        case .ghunnah:
+            return isEN ? "Trigger: نّ  مّ (Shaddah)" : "Tanda: نّ  مّ (Bertasydid)"
+        case .idghamBighunnah:
+            return isEN ? "Letters: ي  ن  م  و" : "Huruf: ي  ن  م  و"
+        case .idghamBilaghunnah:
+            return isEN ? "Letters: ل  ر" : "Huruf: ل  ر"
+        case .idghamMimi:
+            return isEN ? "Trigger: مْ + م" : "Pertemuan: مْ + م"
+        case .ikhfaHaqiqi:
+            return isEN ? "15 Letters: ت ث ج د ذ ز س ش ص ض ط ظ ف ق ك" : "15 Huruf: ت ث ج د ذ ز س ش ص ض ط ظ ف ق ك"
+        case .ikhfaSyafawi:
+            return isEN ? "Trigger: مْ + ب" : "Pertemuan: مْ + ب"
+        case .iqlab:
+            return isEN ? "Trigger: نْ / Tanwin + ب (small م)" : "Tanda: نْ / Tanwin + ب (م kecil)"
+        case .qalqalah:
+            return isEN ? "5 Letters: ق  ط  ب  ج  د (Sukun)" : "5 Huruf: ق  ط  ب  ج  د (Baju Di Toko)"
+        case .madThabii:
+            return isEN ? "Vowels: ـَا  ـِي  ـُو  ـٰ" : "Tanda: ـَا  ـِي  ـُو  ـٰ"
+        case .madWajib:
+            return isEN ? "Mad + ء in one word ( ـٓ )" : "Mad + ء dalam satu kata ( ـٓ )"
+        case .madJaiz:
+            return isEN ? "Mad + أ / إ across two words" : "Mad di akhir kata + أ / إ di kata berikutnya"
+        case .madLazim:
+            return isEN ? "Mad ( ـٓ ) + Shaddah / Sukun" : "Mad ( ـٓ ) + Tasydid / Sukun asli"
+        case .madShilah:
+            return isEN ? "Pronoun ـهُۥ / ـهِۦ" : "Ha Dhamir ـهُۥ / ـهِۦ"
+        case .tafkhim:
+            return isEN ? "7 Letters: خ ص ض غ ط ق ظ + اللّٰه" : "7 Huruf: خ ص ض غ ط ق ظ + اللّٰه"
+        case .silentLetter:
+            return isEN ? "Sign: ٱ (Wasl) or ۟ (Zero circle)" : "Tanda: ٱ (Washal) atau ۟ (Bulat diam)"
+        }
+    }
 }
 
 struct TajwidSpan: Sendable, Equatable {

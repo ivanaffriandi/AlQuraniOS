@@ -152,6 +152,9 @@ final class QuranStore: ObservableObject {
     @Published var audioWordSyncEnabled: Bool {
         didSet { UserDefaults.standard.set(audioWordSyncEnabled, forKey: Keys.audioWordSync) }
     }
+    @Published var audioLyricBarMode: AudioLyricBarMode {
+        didSet { UserDefaults.standard.set(audioLyricBarMode.rawValue, forKey: Keys.audioLyricBarMode) }
+    }
     @Published var dailyPageGoal: Int {
         didSet {
             UserDefaults.standard.set(dailyPageGoal, forKey: Keys.dailyGoal)
@@ -297,6 +300,8 @@ final class QuranStore: ObservableObject {
     @Published var showThemeSheet: Bool = false
     @Published var showQuickJumpSheet: Bool = false
     @Published var showTajwidGuideSheet: Bool = false
+    @Published var focusedTajwidRule: TajwidRule? = nil
+    @Published var isInsideSurahReader: Bool = false
     @Published var showSourcesSheet: Bool = false
     @Published var showQiblaSheet: Bool = false
     @Published var initialAdhkarCategory: AdhkarCategory? = nil
@@ -368,6 +373,7 @@ final class QuranStore: ObservableObject {
         static let tafsirSize = "alquran.tafsirSize"
         static let autoAdvance = "alquran.autoAdvance"
         static let audioWordSync = "alquran.audioWordSync"
+        static let audioLyricBarMode = "alquran.audioLyricBarMode"
         static let dailyGoal = "alquran.dailyGoal"
         static let lastRead = "alquran.lastRead"
         static let recentPositions = "alquran.recentPositions"
@@ -459,6 +465,7 @@ final class QuranStore: ObservableObject {
         self.tafsirFontSize = savedTafsirSize >= 12 ? savedTafsirSize : 15.0
         self.autoAdvanceSurah = ud.object(forKey: Keys.autoAdvance) as? Bool ?? true
         self.audioWordSyncEnabled = ud.object(forKey: Keys.audioWordSync) as? Bool ?? true
+        self.audioLyricBarMode = AudioLyricBarMode(rawValue: ud.string(forKey: Keys.audioLyricBarMode) ?? "") ?? .wordByWord
         let goal = ud.integer(forKey: Keys.dailyGoal)
         self.dailyPageGoal = goal > 0 ? goal : 4
 

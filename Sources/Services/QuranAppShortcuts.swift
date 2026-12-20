@@ -222,10 +222,7 @@ struct SearchQuranAppIntent: AppIntent {
     static var description = IntentDescription("Search any keyword, topic (patience, peace, sustenance), Surah, Juz, feature, or verse reference like 2:255.")
     static var openAppWhenRun: Bool = true
 
-    @Parameter(
-        title: "Keyword, Topic, Surah, Juz, or Reference",
-        requestValueDialog: IntentDialog("What verse, topic, Surah, or feature would you like to find?")
-    )
+    @Parameter(title: "Keyword, Topic, Surah, Juz, or Reference")
     var query: String?
 
     @MainActor
@@ -270,12 +267,12 @@ struct JumpToJuzAppIntent: AppIntent {
     static var description = IntentDescription("Opens any Juz from 1 to 30 directly in Al-Qur'an.")
     static var openAppWhenRun: Bool = true
 
-    @Parameter(title: "Juz Number (1–30)", default: 30)
-    var juzNumber: Int
+    @Parameter(title: "Juz Number (1–30)")
+    var juzNumber: Int?
 
     @MainActor
     func perform() async throws -> some IntentResult {
-        QuranShortcutBridge.shared.dispatch(.openJuz(number: max(1, min(30, juzNumber))))
+        QuranShortcutBridge.shared.dispatch(.openJuz(number: max(1, min(30, juzNumber ?? 30))))
         return .result()
     }
 }
@@ -413,8 +410,7 @@ struct QuranAppShortcutsProvider: AppShortcutsProvider {
             intent: OpenSmartSearchAppIntent(),
             phrases: [
                 "Search in \(.applicationName)",
-                "Find verse in \(.applicationName)",
-                "Cari ayat di \(.applicationName)"
+                "Find verse in \(.applicationName)"
             ],
             shortTitle: "Search Qur'an",
             systemImageName: "magnifyingglass"
@@ -423,8 +419,7 @@ struct QuranAppShortcutsProvider: AppShortcutsProvider {
             intent: ContinueLastReadAppIntent(),
             phrases: [
                 "Continue reading in \(.applicationName)",
-                "Open last read in \(.applicationName)",
-                "Lanjut ngaji di \(.applicationName)"
+                "Open last read in \(.applicationName)"
             ],
             shortTitle: "Continue Reading",
             systemImageName: "book.pages"
@@ -451,7 +446,7 @@ struct QuranAppShortcutsProvider: AppShortcutsProvider {
             intent: AskDailyVerseAppIntent(),
             phrases: [
                 "Daily verse in \(.applicationName)",
-                "Today's verse from \(.applicationName)"
+                "Today's verse in \(.applicationName)"
             ],
             shortTitle: "Daily Verse",
             systemImageName: "sparkles"
@@ -464,24 +459,6 @@ struct QuranAppShortcutsProvider: AppShortcutsProvider {
             ],
             shortTitle: "Qibla Compass",
             systemImageName: "location.north.line"
-        )
-        AppShortcut(
-            intent: OpenAdhkarTasbihAppIntent(),
-            phrases: [
-                "Open Adhkar in \(.applicationName)",
-                "Open Tasbih in \(.applicationName)"
-            ],
-            shortTitle: "Adhkar & Tasbih",
-            systemImageName: "circle.dotted"
-        )
-        AppShortcut(
-            intent: OpenFastingQadhaAppIntent(),
-            phrases: [
-                "Fasting schedule in \(.applicationName)",
-                "Open Qadha tracker in \(.applicationName)"
-            ],
-            shortTitle: "Fasting & Qadha",
-            systemImageName: "moon.stars"
         )
         AppShortcut(
             intent: ToggleHifzBlurAppIntent(),

@@ -1354,16 +1354,18 @@ private struct QuranObservedAutosizingSheetBody<Header: View, Content: View>: Vi
             let bottomGap: CGFloat = isClosing ? (frozenCloseGap ?? computedBottomGap) : computedBottomGap
             let cardWidth = max(260, screenGeo.size.width - outerGap * 2)
             let maxCardHeight = max(220, floor(screenGeo.size.height - topClearance - bottomGap))
-            let halfDetentHeight = min(maxCardHeight, max(360, floor(screenGeo.size.height * 0.60)))
+            let halfDetentHeight = min(maxCardHeight, max(372, floor(screenGeo.size.height * 0.62)))
+            let naturalAutoFitCeiling = floor(maxCardHeight * 0.80)
 
             let fullTargetHeight: CGFloat = {
                 if bodyHeight > 1 {
-                    return min(maxCardHeight, max(192, ceil(headerHeight + bodyHeight + bottomViewportInset + 2)))
+                    return min(maxCardHeight, max(184, ceil(headerHeight + bodyHeight + bottomViewportInset + 2)))
                 }
                 return prefersFullWhenRich ? maxCardHeight : halfDetentHeight
             }()
 
-            let canExpandToFull = (!isKeyboardUp) && (fullTargetHeight > halfDetentHeight + 24)
+            // Auto-fit compact & medium drawers (up to 80% screen height) to their exact content size without clipping!
+            let canExpandToFull = (!isKeyboardUp) && (fullTargetHeight > naturalAutoFitCeiling) && (fullTargetHeight > halfDetentHeight + 24)
             let baseCardHeight: CGFloat = {
                 if let frozenCloseHeight, isClosing { return frozenCloseHeight }
                 if isKeyboardUp { return fullTargetHeight }
@@ -1539,15 +1541,16 @@ private struct QuranObservedAutosizingSheetBody<Header: View, Content: View>: Vi
                     }
                 }
                 .frame(width: cardWidth, height: liveCardHeight, alignment: .top)
+                .animation(QuranLiquidSpring.islandMorph, value: bodyHeight)
                 .animation(QuranLiquidSpring.sheetMorph, value: isKeyboardUp)
                 .background {
-                    // Subtle atmospheric glass tint over real iOS 26 / 27 Liquid Glass refraction
+                    // Genuine Translucent iOS 26 / 27 Liquid Glass Drawer Surface (Lets Chromatic Lensing Refract Live Content Behind!)
                     ZStack {
-                        QuranLiquidCanvas(ignoresSafeAreaEdges: false)
-                            .opacity(isDarkPalette ? 0.62 : 0.68)
+                        cardShape
+                            .fill(t.elevatedSurface.opacity(isDarkPalette ? 0.36 : 0.44))
                         LinearGradient(
                             colors: [
-                                isDarkPalette ? Color.white.opacity(0.08) : Color.white.opacity(0.32),
+                                isDarkPalette ? Color.white.opacity(0.09) : Color.white.opacity(0.36),
                                 Color.clear
                             ],
                             startPoint: .top,
@@ -1568,26 +1571,26 @@ private struct QuranObservedAutosizingSheetBody<Header: View, Content: View>: Vi
                         .strokeBorder(
                             LinearGradient(
                                 stops: [
-                                    .init(color: isDarkPalette ? Color.white.opacity(0.38) : Color.white.opacity(0.95), location: 0.0),
-                                    .init(color: isDarkPalette ? Color.white.opacity(0.16) : Color.white.opacity(0.45), location: 0.25),
-                                    .init(color: t.strongHairline, location: 1.0)
+                                    .init(color: isDarkPalette ? Color.white.opacity(0.42) : Color.white.opacity(0.96), location: 0.0),
+                                    .init(color: isDarkPalette ? Color.white.opacity(0.18) : Color.white.opacity(0.50), location: 0.28),
+                                    .init(color: t.strongHairline.opacity(0.85), location: 1.0)
                                 ],
                                 startPoint: .top,
                                 endPoint: .bottom
                             ),
-                            lineWidth: 1.05
+                            lineWidth: 1.0
                         )
                 )
                 .shadow(
-                    color: Color.black.opacity(isDarkPalette ? 0.48 : 0.18),
-                    radius: 30,
+                    color: Color.black.opacity(isDarkPalette ? 0.44 : 0.16),
+                    radius: 28,
                     x: 0,
                     y: 12
                 )
                 .padding(.horizontal, outerGap)
                 .padding(.bottom, bottomGap)
                 .scaleEffect(
-                    1.0 - dismissDragProgress * 0.014,
+                    isVisuallyOpen ? (1.0 - dismissDragProgress * 0.014) : 0.955,
                     anchor: .bottom
                 )
                 .offset(y: isVisuallyOpen ? liveTranslationY : (liveCardHeight + bottomGap + 36))

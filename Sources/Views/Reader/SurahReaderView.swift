@@ -604,20 +604,47 @@ struct SurahReaderView: View {
 
                             if audio.hasActiveTrack,
                                store.audioWordSyncEnabled,
+                               store.audioLyricBarMode != .off,
                                let sNum = audio.currentSurahNumber,
                                let aNum = audio.currentAyahNumber,
-                               let aObj = repository.ayah(surah: sNum, ayah: aNum),
-                               (displayMode == .mushafPage || !store.showTranslation || !store.showArabic) {
-                                ReaderActiveWordSyncScope(wordSync: audio.wordSync, isEnabled: true) { liveWordPos in
-                                    QuranLiveWordGlossBar(
-                                        surahNumber: sNum,
-                                        ayah: aObj,
-                                        activeWordPosition: liveWordPos,
-                                        language: lang
+                               let aObj = repository.ayah(surah: sNum, ayah: aNum) {
+                                let isRecitingAyahVeiled: Bool = {
+                                    guard store.hifzBlurMode.isActive else { return false }
+                                    if displayMode == .mushafPage || !store.showTranslation {
+                                        return !revealedHifzPages.contains(aObj.page)
+                                    }
+                                    return !revealedHifzAyahs.contains(aNum)
+                                }()
+
+                                if !isRecitingAyahVeiled {
+                                    ReaderActiveWordSyncScope(wordSync: audio.wordSync, isEnabled: true) { liveWordPos in
+                                        QuranLiveWordGlossBar(
+                                            surahNumber: sNum,
+                                            ayah: aObj,
+                                            activeWordPosition: liveWordPos,
+                                            scrubber: audio.scrubber,
+                                            mode: store.audioLyricBarMode,
+                                            language: lang,
+                                            onCycleMode: {
+                                                QuranHaptics.selection()
+                                                let next = store.audioLyricBarMode.nextMode
+                                                withAnimation(QuranLiquidSpring.islandMorph) {
+                                                    store.audioLyricBarMode = next
+                                                }
+                                                if next == .off {
+                                                    store.showToast(lang == .english ? "Live Lyrics Off" : "Lirik Bacaan Mati")
+                                                }
+                                            }
+                                        )
+                                    }
+                                    .padding(.horizontal, 16)
+                                    .transition(
+                                        .asymmetric(
+                                            insertion: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.90, anchor: .bottom)),
+                                            removal: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.92, anchor: .bottom))
+                                        )
                                     )
                                 }
-                                .padding(.horizontal, 18)
-                                .transition(QuranTransition.glassFloatBottom)
                             }
 
                             readerBottomBar(
@@ -627,6 +654,23 @@ struct SurahReaderView: View {
                             )
                             .padding(.horizontal, 16)
                             .transition(QuranTransition.glassFloatBottom)
+                        } else if let zenNotice = store.savedFeedbackText ?? store.toastMessage {
+                            HStack(spacing: 7) {
+                                if store.savedFeedbackText != nil {
+                                    Image(systemName: "checkmark.circle.fill")
+                                        .font(.system(size: 14, weight: .semibold))
+                                        .foregroundStyle(t.accent)
+                                }
+                                Text(zenNotice)
+                                    .font(.system(size: 12.5, weight: .semibold))
+                                    .foregroundStyle(t.primaryInk)
+                                    .lineLimit(1)
+                            }
+                            .padding(.horizontal, 16)
+                            .frame(height: 36)
+                            .quranGlassCapsule(interactive: false)
+                            .allowsHitTesting(false)
+                            .transition(.blurReplace)
                         } else {
                             Text(zenStatusLabel)
                                 .font(.system(size: 11, weight: .medium).monospacedDigit())
@@ -651,7 +695,8 @@ struct SurahReaderView: View {
                     info: info,
                     onOpenGuide: {
                         QuranHaptics.selection()
-                        withAnimation(QuranLiquidSpring.dropletPop) {
+                        store.focusedTajwidRule = info.rule
+                        withAnimation(QuranLiquidSpring.islandMorph) {
                             activeTajwidInfo = nil
                         }
                         DispatchQueue.main.asyncAfter(deadline: .now() + 0.14) {
@@ -680,6 +725,7 @@ struct SurahReaderView: View {
             }
         }
         .onAppear {
+            store.isInsideSurahReader = true
             guard !didInitializeRoute else { return }
             didInitializeRoute = true
             readerOpenedAt = Date()
@@ -702,6 +748,7 @@ struct SurahReaderView: View {
             syncLiveReaderSpot()
         }
         .onDisappear {
+            store.isInsideSurahReader = false
             lastReadCommitTask?.cancel()
             store.activeReaderLiveSpot = nil
             // If the reader stayed open meaningfully (>= 2.0s), persist the exact verse currently in view
@@ -932,7 +979,7 @@ struct SurahReaderView: View {
         lastInlineTapDate = Date()
         QuranHaptics.selection()
         let anchor = lastTouchGlobalPoint
-        withAnimation(QuranLiquidSpring.dropletPop) {
+        withAnimation(QuranLiquidSpring.islandMorph) {
             activeTajwidInfo = TajwidTapInfo(
                 rule: rule,
                 snippet: snippet,
@@ -960,11 +1007,37 @@ struct SurahReaderView: View {
 
     private func readerBottomBar(lang: AppLanguage, tokens t: QuranThemeTokens, showTranslationButton: Bool) -> some View {
         let hasAudio = audio.hasActiveTrack
+        let activeNotice = store.savedFeedbackText ?? store.toastMessage
+        let isSavedCheck = (store.savedFeedbackText != nil)
         // When audio is active (or scrolling down in Mushaf), Page·Juz & Mushaf Translation morph into circular Liquid Glass orbs,
         // and the Audio pillbar sits side-by-side (or right in the center in Mushaf, Apple-Music-style)!
         let minimizeSideControls = hasAudio || (showTranslationButton && isReaderCondensedDock)
 
         return readerDockGlassContainer {
+            if let activeNotice {
+                // Morph the bottom pillbar temporarily into the notification capsule (Zero overlapping buttons!)
+                HStack(spacing: 8) {
+                    if isSavedCheck {
+                        Image(systemName: "checkmark.circle.fill")
+                            .font(.system(size: 15.5, weight: .semibold))
+                            .foregroundStyle(t.accent)
+                    }
+                    Text(activeNotice)
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(t.primaryInk)
+                        .lineLimit(1)
+                }
+                .padding(.horizontal, 18)
+                .frame(height: 44)
+                .modifier(ReaderDockGlassCapsuleModifier(glassID: "reader-page-glass", namespace: readerDockNamespace))
+                .allowsHitTesting(false)
+                .transition(
+                    .asymmetric(
+                        insertion: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.88)),
+                        removal: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.90))
+                    )
+                )
+            } else {
             HStack(spacing: 8) {
                 if !showTranslationButton && !hasAudio {
                     Spacer(minLength: 0)
@@ -1062,7 +1135,9 @@ struct SurahReaderView: View {
             .animation(QuranLiquidSpring.islandMorph, value: hasAudio)
             .animation(QuranLiquidSpring.islandMorph, value: minimizeSideControls)
             .animation(QuranLiquidSpring.morph, value: visiblePageNumber)
+            }
         }
+        .animation(QuranLiquidSpring.islandMorph, value: activeNotice)
     }
 
     private var zenStatusLabel: String {
@@ -1221,6 +1296,30 @@ struct SurahReaderView: View {
                             active ? t.accent : t.insetSurface.opacity(0.85),
                             in: Capsule(style: .continuous)
                         )
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+
+            // Live Audio Lyric Bar Mode Switcher (Per Kata · Baris Ayat · Mati — Available in All Reading Modes!)
+            HStack(spacing: 5) {
+                ForEach(AudioLyricBarMode.allCases) { lMode in
+                    let picked = (store.audioLyricBarMode == lMode)
+                    Button {
+                        QuranHaptics.selection()
+                        withAnimation(QuranLiquidSpring.islandMorph) {
+                            store.audioLyricBarMode = lMode
+                        }
+                    } label: {
+                        Text(lMode.shortTitle(for: lang))
+                            .font(.system(size: 11.5, weight: picked ? .semibold : .medium))
+                            .foregroundStyle(picked ? t.accent : t.secondaryInk)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 29)
+                            .background(
+                                picked ? t.accent.opacity(0.14) : t.insetSurface.opacity(0.65),
+                                in: Capsule(style: .continuous)
+                            )
                     }
                     .buttonStyle(.plain)
                 }
@@ -2697,15 +2796,6 @@ private struct AyahRowView: View {
                 }
             }
 
-            if isAudioActive && !showWordByWord && (!hifzBlurMode.isActive || isHifzRevealed), let activeWordPosition {
-                QuranLiveWordGlossBar(
-                    surahNumber: surahNumber,
-                    ayah: ayah,
-                    activeWordPosition: activeWordPosition,
-                    language: language
-                )
-            }
-
             if showTransliteration && !ayah.transliteration.isEmpty {
                 let shouldBlurTranslit = hifzBlurMode.isActive && !isHifzRevealed && !isTransliterationRevealed
                 Text(ayah.transliteration)
@@ -3010,7 +3100,56 @@ private struct FloatingLiquidHighlightNoteBar: View {
     }
 }
 
-// MARK: - Live Synchronized Word-by-Word Arabic & Meaning Glass Bar
+// MARK: - Progressive Tempo-Filled Multi-Mode Live Audio Lyric Pillbar (Per Kata + Arti · Satu Baris Ayat Arab RTL · Mati)
+
+private struct QuranProgressiveArabicWord: View {
+    let text: String
+    let font: Font
+    let fillFraction: Double
+    let activeColor: Color
+    let idleColor: Color
+
+    var body: some View {
+        let clamped = min(1.0, max(0.0, fillFraction))
+        if clamped >= 0.995 {
+            Text(text)
+                .font(font)
+                .foregroundStyle(activeColor)
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
+        } else if clamped <= 0.005 {
+            Text(text)
+                .font(font)
+                .foregroundStyle(idleColor)
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
+        } else {
+            Text(text)
+                .font(font)
+                .foregroundStyle(idleColor)
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
+                .overlay {
+                    Text(text)
+                        .font(font)
+                        .foregroundStyle(activeColor)
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
+                        .mask {
+                            GeometryReader { g in
+                                HStack(spacing: 0) {
+                                    Spacer(minLength: 0)
+                                    Rectangle()
+                                        .frame(width: max(0, g.size.width * CGFloat(clamped)))
+                                }
+                                .environment(\.layoutDirection, .leftToRight)
+                            }
+                        }
+                }
+                .animation(.linear(duration: 0.07), value: clamped)
+        }
+    }
+}
 
 struct QuranLiveWordGlossBar: View {
     @EnvironmentObject private var store: QuranStore
@@ -3020,57 +3159,160 @@ struct QuranLiveWordGlossBar: View {
     let surahNumber: Int
     let ayah: Ayah
     let activeWordPosition: Int?
+    @ObservedObject var scrubber: QuranAudioScrubberState
+    var mode: AudioLyricBarMode = .wordByWord
     let language: AppLanguage
+    var onCycleMode: (() -> Void)? = nil
 
     var body: some View {
         let t = theme.tokens
         let _ = wbwService.revision
         let words = wbwService.words(surah: surahNumber, ayah: ayah, language: language)
-        let idx = max(0, min(words.count - 1, (activeWordPosition ?? 1) - 1))
+        let resolvedPos = activeWordPosition ?? scrubber.activeWordPosition ?? 1
+        let idx = max(0, min(max(0, words.count - 1), resolvedPos - 1))
         let current = words.isEmpty ? nil : words[idx]
-
-        if let current {
-            HStack(spacing: 11) {
-                Text(current.arabic)
-                    .font(store.arabicFontChoice.swiftUIFont(size: 20))
-                    .foregroundStyle(t.accent)
-                    .lineLimit(1)
-                    .fixedSize(horizontal: true, vertical: false)
-                    .environment(\.layoutDirection, .rightToLeft)
-                    .id("wbw-ar-\(ayah.globalNumber)-\(current.position)")
-                    .transition(.blurReplace)
-
-                if !current.translation.isEmpty {
-                    Text(current.translation)
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(t.primaryInk)
-                        .lineLimit(1)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .id("wbw-tr-\(ayah.globalNumber)-\(current.position)")
-                        .transition(.opacity)
-                } else if !current.transliteration.isEmpty {
-                    Text(current.transliteration)
-                        .font(.system(size: 12.5, weight: .medium))
-                        .italic()
-                        .foregroundStyle(t.primaryInk.opacity(0.9))
-                        .lineLimit(1)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                } else {
-                    Text("\(language == .english ? "Word" : "Kata") \(current.position)")
-                        .font(.system(size: 12.5, weight: .medium))
-                        .foregroundStyle(t.secondaryInk)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
-
-                Text("\(idx + 1)/\(words.count)")
-                    .font(.system(size: 10.5, weight: .semibold).monospacedDigit())
-                    .foregroundStyle(t.secondaryInk)
-                    .fixedSize()
+        let liveFill: Double = {
+            if let scrubPos = scrubber.activeWordPosition, scrubPos == resolvedPos {
+                return min(1.0, max(0.08, scrubber.activeWordFill))
             }
-            .padding(.horizontal, 13)
-            .padding(.vertical, 8)
-            .quranGlassCapsule(interactive: false)
-            .animation(.easeInOut(duration: 0.16), value: current.position)
+            return activeWordPosition != nil ? 0.55 : 0.0
+        }()
+
+        if !words.isEmpty {
+            Group {
+                if mode == .arabicAyahLine {
+                    // Single Continuous Right-Aligned Arabic Verse Stream (Progressive Glyph Fill + Smooth Auto-Glide!)
+                    HStack(spacing: 9) {
+                        if let onCycleMode {
+                            Button(action: onCycleMode) {
+                                Image(systemName: "character.textbox")
+                                    .font(.system(size: 11.5, weight: .semibold))
+                                    .foregroundStyle(t.accent)
+                                    .frame(width: 26, height: 26)
+                                    .background(t.accent.opacity(0.12), in: Circle())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(language == .english ? "Switch lyric mode" : "Ganti mode lirik")
+                        }
+
+                        ScrollViewReader { lineProxy in
+                            ScrollView(.horizontal, showsIndicators: false) {
+                                HStack(spacing: 8) {
+                                    ForEach(words, id: \.position) { item in
+                                        let wordFill: Double = {
+                                            if item.position < resolvedPos { return 1.0 }
+                                            if item.position == resolvedPos { return liveFill }
+                                            return 0.0
+                                        }()
+                                        let isCurrent = (item.position == resolvedPos)
+
+                                        QuranProgressiveArabicWord(
+                                            text: item.arabic,
+                                            font: store.arabicFontChoice.swiftUIFont(size: 21.5),
+                                            fillFraction: wordFill,
+                                            activeColor: t.accent,
+                                            idleColor: t.primaryInk.opacity(0.32)
+                                        )
+                                        .scaleEffect(isCurrent ? 1.035 : 1.0)
+                                        .animation(.spring(response: 0.28, dampingRatio: 0.80), value: isCurrent)
+                                        .id("lyric-line-\(ayah.globalNumber)-\(item.position)")
+                                    }
+                                }
+                                .padding(.horizontal, 4)
+                                .frame(minHeight: 34)
+                            }
+                            .environment(\.layoutDirection, .rightToLeft)
+                            .onAppear {
+                                lineProxy.scrollTo(
+                                    "lyric-line-\(ayah.globalNumber)-\(resolvedPos)",
+                                    anchor: resolvedPos <= 2 ? .leading : .center
+                                )
+                            }
+                            .onChange(of: resolvedPos) { _, nextPos in
+                                withAnimation(.spring(response: 0.36, dampingRatio: 0.85)) {
+                                    lineProxy.scrollTo(
+                                        "lyric-line-\(ayah.globalNumber)-\(nextPos)",
+                                        anchor: nextPos <= 2 ? .leading : .center
+                                    )
+                                }
+                            }
+                            .onChange(of: ayah.globalNumber) { _, nextGlobal in
+                                withAnimation(.spring(response: 0.38, dampingRatio: 0.86)) {
+                                    lineProxy.scrollTo("lyric-line-\(nextGlobal)-1", anchor: .leading)
+                                }
+                            }
+                        }
+                    }
+                    .padding(.leading, 9)
+                    .padding(.trailing, 14)
+                    .frame(height: 44)
+                    .quranGlassCapsule(interactive: false)
+                    .id("lyric-mode-ayah-\(ayah.globalNumber)")
+                    .transition(.blurReplace)
+                } else if let current {
+                    // Progressive Word-by-Word + Gloss Pillbar (Fills Arabic Letter Strokes Matching Voice Tempo!)
+                    HStack(spacing: 11) {
+                        QuranProgressiveArabicWord(
+                            text: current.arabic,
+                            font: store.arabicFontChoice.swiftUIFont(size: 22),
+                            fillFraction: liveFill,
+                            activeColor: t.accent,
+                            idleColor: t.primaryInk.opacity(0.28)
+                        )
+                        .environment(\.layoutDirection, .rightToLeft)
+                        .id("wbw-ar-\(ayah.globalNumber)-\(current.position)")
+                        .transition(.blurReplace)
+
+                        if !current.translation.isEmpty {
+                            Text(current.translation)
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundStyle(t.primaryInk)
+                                .lineLimit(1)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .id("wbw-tr-\(ayah.globalNumber)-\(current.position)")
+                                .transition(.blurReplace)
+                        } else if !current.transliteration.isEmpty {
+                            Text(current.transliteration)
+                                .font(.system(size: 12.5, weight: .medium))
+                                .italic()
+                                .foregroundStyle(t.primaryInk.opacity(0.9))
+                                .lineLimit(1)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        } else {
+                            Text("\(language == .english ? "Word" : "Kata") \(current.position)")
+                                .font(.system(size: 12.5, weight: .medium))
+                                .foregroundStyle(t.secondaryInk)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+
+                        if let onCycleMode {
+                            Button(action: onCycleMode) {
+                                HStack(spacing: 4) {
+                                    Text("\(idx + 1)/\(words.count)")
+                                        .font(.system(size: 10.5, weight: .semibold).monospacedDigit())
+                                    Image(systemName: "arrow.triangle.2.circlepath")
+                                        .font(.system(size: 9.5, weight: .bold))
+                                }
+                                .foregroundStyle(t.accent)
+                                .padding(.horizontal, 8)
+                                .frame(height: 24)
+                                .background(t.accent.opacity(0.12), in: Capsule())
+                            }
+                            .buttonStyle(.plain)
+                        } else {
+                            Text("\(idx + 1)/\(words.count)")
+                                .font(.system(size: 10.5, weight: .semibold).monospacedDigit())
+                                .foregroundStyle(t.secondaryInk)
+                                .fixedSize()
+                        }
+                    }
+                    .padding(.leading, 14)
+                    .padding(.trailing, 10)
+                    .frame(height: 44)
+                    .quranGlassCapsule(interactive: false)
+                    .animation(QuranLiquidSpring.morph, value: current.position)
+                }
+            }
         }
     }
 }
