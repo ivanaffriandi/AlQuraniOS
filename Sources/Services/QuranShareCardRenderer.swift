@@ -51,6 +51,36 @@ enum QuranShareCardRenderer {
         return renderer.uiImage
     }
 
+    /// Renders a shareable Journal Note card with optional quoted verse, and presents the iOS Share sheet (with plain-text fallback).
+    static func shareNote(
+        note: QuranJournalNote,
+        theme: QuranAppTheme,
+        isDark: Bool,
+        fontChoice: ArabicFontChoice,
+        language: AppLanguage
+    ) {
+        if let img = renderNoteImage(
+            note: note,
+            theme: theme,
+            isDark: isDark,
+            fontChoice: fontChoice,
+            language: language
+        ) {
+            presentSystemShare(items: [img])
+            return
+        }
+        var lines: [String] = []
+        let title = note.displayTitle
+        if !title.isEmpty { lines.append(title) }
+        if !note.body.isEmpty { lines.append(note.body) }
+        for q in note.quotedVerses {
+            lines.append("\n\(q.arabic)\n“\(q.translation(for: language))”\n— QS. \(q.surahName) · \(q.referenceBadge)")
+        }
+        let fallback = lines.joined(separator: "\n\n").trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !fallback.isEmpty else { return }
+        presentSystemShare(items: [fallback])
+    }
+
     /// Renders a shareable Journal Note card with optional quoted verse.
     static func renderNoteImage(
         note: QuranJournalNote,
@@ -401,54 +431,52 @@ private struct ShareNoteCardView: View {
         let width: CGFloat = 360
         let accent = note.tint != .none ? note.tint.swatchColor : t.accent
 
-        ZStack {
-            t.canvas
-            RadialGradient(
-                colors: [accent.opacity(isDark ? 0.22 : 0.12), .clear],
-                center: .topLeading,
-                startRadius: 10,
-                endRadius: 280
-            )
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 7) {
+                Circle().fill(accent).frame(width: 8, height: 8)
+                Text(note.displayTitle)
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(t.primaryInk)
+                Spacer()
+                QuranBrandMarkIcon(size: 15, pageColor: t.accent, starColor: t.softGold)
+            }
 
-            VStack(alignment: .leading, spacing: 14) {
-                HStack(spacing: 7) {
-                    Circle().fill(accent).frame(width: 8, height: 8)
-                    Text(note.displayTitle)
-                        .font(.system(size: 16, weight: .semibold))
-                        .foregroundStyle(t.primaryInk)
-                    Spacer()
-                    QuranBrandMarkIcon(size: 15, pageColor: t.accent, starColor: t.softGold)
-                }
-
-                if !note.body.isEmpty {
-                    Text(note.body)
-                        .font(.system(size: 13.5))
-                        .foregroundStyle(t.primaryInk.opacity(0.88))
-                        .lineSpacing(4.5)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-
-                if let firstPhoto = note.photoFileNames.first,
-                   let img = JournalPhotoStorage.loadImage(named: firstPhoto) {
-                    let aspect = min(1.75, max(0.85, img.size.width / max(1.0, img.size.height)))
-                    Color.clear
-                        .aspectRatio(aspect, contentMode: .fit)
-                        .frame(maxWidth: .infinity)
-                        .overlay {
-                            Image(uiImage: img)
-                                .resizable()
-                                .scaledToFill()
+            // Render blocks in exact user-authored order
+            ForEach(Array(note.blocks.prefix(6))) { block in
+                switch block {
+                case .text(_, let text, _):
+                    let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if !trimmed.isEmpty {
+                        Text(trimmed)
+                            .font(.system(size: 13.5))
+                            .foregroundStyle(t.primaryInk.opacity(0.88))
+                            .lineSpacing(4.5)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                case .checklist(_, let items):
+                    let cleanItems = items.filter { !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+                    if !cleanItems.isEmpty {
+                        VStack(alignment: .leading, spacing: 5) {
+                            ForEach(cleanItems.prefix(5)) { item in
+                                HStack(spacing: 7) {
+                                    Image(systemName: item.isCompleted ? "checkmark.circle.fill" : "circle")
+                                        .font(.system(size: 12))
+                                        .foregroundStyle(item.isCompleted ? accent : t.secondaryInk)
+                                    Text(item.text)
+                                        .font(.system(size: 12.5))
+                                        .strikethrough(item.isCompleted)
+                                        .foregroundStyle(item.isCompleted ? t.secondaryInk : t.primaryInk)
+                                }
+                            }
                         }
-                        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                }
-
-                ForEach(note.quotedVerses.prefix(2)) { quote in
+                    }
+                case .quote(_, let quote):
                     VStack(alignment: .leading, spacing: 6) {
                         Text(quote.arabic)
                             .font(fontChoice.swiftUIFont(size: 20))
                             .foregroundStyle(t.primaryInk)
-                            .multilineTextAlignment(.leading)
-                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .multilineTextAlignment(.trailing)
+                            .frame(maxWidth: .infinity, alignment: .trailing)
                             .environment(\.layoutDirection, .rightToLeft)
 
                         Text("“\(quote.translation(for: language))”")
@@ -462,25 +490,50 @@ private struct ShareNoteCardView: View {
                     }
                     .padding(12)
                     .background(accent.opacity(isDark ? 0.14 : 0.08), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                }
-
-                Divider().overlay(t.hairline)
-
-                HStack {
-                    Text("Al-Qur'an · \(L.savedTitle(language))")
-                        .font(.system(size: 10.5, weight: .medium))
-                        .foregroundStyle(t.secondaryInk)
-                    Spacer()
-                    Text(note.updatedAt, style: .date)
-                        .font(.system(size: 10.5))
-                        .foregroundStyle(t.secondaryInk.opacity(0.8))
+                case .photo(_, let fileName, _):
+                    if let img = JournalPhotoStorage.loadImage(named: fileName) {
+                        let aspect = min(1.75, max(0.85, img.size.width / max(1.0, img.size.height)))
+                        Color.clear
+                            .aspectRatio(aspect, contentMode: .fit)
+                            .frame(maxWidth: .infinity)
+                            .overlay {
+                                Image(uiImage: img)
+                                    .resizable()
+                                    .scaledToFill()
+                            }
+                            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    }
                 }
             }
-            .padding(24)
-            .background(t.elevatedSurface.opacity(0.95), in: RoundedRectangle(cornerRadius: 26, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous).strokeBorder(t.hairline, lineWidth: 0.9))
-            .padding(22)
+
+            Divider().overlay(t.hairline)
+
+            HStack {
+                Text("Al-Qur'an · \(L.savedTitle(language))")
+                    .font(.system(size: 10.5, weight: .medium))
+                    .foregroundStyle(t.secondaryInk)
+                Spacer()
+                Text(note.updatedAt, style: .date)
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(t.secondaryInk.opacity(0.8))
+            }
         }
+        .padding(24)
+        .background(t.elevatedSurface.opacity(0.95), in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous).strokeBorder(t.hairline, lineWidth: 0.9))
+        .padding(22)
         .frame(width: width)
+        .fixedSize(horizontal: false, vertical: true)
+        .background {
+            ZStack {
+                t.canvas
+                RadialGradient(
+                    colors: [accent.opacity(isDark ? 0.22 : 0.12), .clear],
+                    center: .topLeading,
+                    startRadius: 10,
+                    endRadius: 280
+                )
+            }
+        }
     }
 }

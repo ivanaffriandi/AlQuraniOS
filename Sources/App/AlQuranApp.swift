@@ -18,8 +18,22 @@ struct AlQuranApp: App {
                 .environmentObject(qibla)
                 .task {
                     QuranPrayerNotifier.shared.configure()
-                    QuranPrayerNotifier.shared.onNotificationTapped = {
-                        store.openPrayerTimesPage()
+                    QuranPrayerNotifier.shared.onNotificationRoute = { kind in
+                        switch kind {
+                        case "fasting":
+                            store.openPrayerTimesPage()
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.16) {
+                                store.showFastingSheet = true
+                            }
+                        case "kahf":
+                            store.openSurah(18, ayah: 1, page: 293)
+                        case "mulk":
+                            store.openSurah(67, ayah: 1, page: 562)
+                        case "adhkar":
+                            store.openAdhkar(category: .morning)
+                        default:
+                            store.openPrayerTimesPage()
+                        }
                     }
                     await repository.loadIfNeeded()
                     audio.attach(
@@ -100,6 +114,15 @@ private struct AlQuranRootView: View {
             QuranHaptics.selection()
         }
         .onChange(of: store.prayerNotificationsEnabled) { _, _ in
+            store.syncPrayerNotifications()
+        }
+        .onChange(of: store.notifyPrayerTimes) { _, _ in
+            store.syncPrayerNotifications()
+        }
+        .onChange(of: store.notifyDailyReadingAndAdhkar) { _, _ in
+            store.syncPrayerNotifications()
+        }
+        .onChange(of: store.notifyFastingAndJumuah) { _, _ in
             store.syncPrayerNotifications()
         }
         .onChange(of: store.prayerCityPresetID) { _, _ in

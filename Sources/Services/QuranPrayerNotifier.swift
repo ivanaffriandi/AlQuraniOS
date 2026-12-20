@@ -53,10 +53,11 @@ final class QuranPrayerNotifier: NSObject, ObservableObject, UNUserNotificationC
     static let shared = QuranPrayerNotifier()
 
     @Published private(set) var authorizationStatus: UNAuthorizationStatus = .notDetermined
-    var onNotificationTapped: (() -> Void)?
+    var onNotificationRoute: ((String) -> Void)?
 
     private var playerCache: [PrayerAlertSound: AVAudioPlayer] = [:]
-    private let identifierPrefix = "alquran.prayer."
+    private let prayerPrefix = "alquran.prayer."
+    private let companionPrefix = "alquran.companion."
 
     private override init() {
         super.init()
@@ -87,16 +88,23 @@ final class QuranPrayerNotifier: NSObject, ObservableObject, UNUserNotificationC
         enabled: Bool,
         presetID: String,
         sound: PrayerAlertSound,
-        language: AppLanguage
+        language: AppLanguage,
+        includePrayers: Bool = true,
+        includeDailyReadingAndAdhkar: Bool = true,
+        includeFastingAndJumuah: Bool = true,
+        hijriMethod: HijriCalendarMethod = .kemenagMabims,
+        hijriDayOffset: Int = 0
     ) async {
         let center = UNUserNotificationCenter.current()
         let pending = await center.pendingNotificationRequests()
-        let oldIDs = pending.map(\.identifier).filter { $0.hasPrefix(identifierPrefix) }
+        let oldIDs = pending.map(\.identifier).filter {
+            $0.hasPrefix(prayerPrefix) || $0.hasPrefix(companionPrefix)
+        }
         if !oldIDs.isEmpty {
             center.removePendingNotificationRequests(withIdentifiers: oldIDs)
         }
 
-        guard enabled else { return }
+        guard enabled, (includePrayers || includeDailyReadingAndAdhkar || includeFastingAndJumuah) else { return }
 
         var settings = await center.notificationSettings()
         if settings.authorizationStatus == .notDetermined {
@@ -109,40 +117,218 @@ final class QuranPrayerNotifier: NSObject, ObservableObject, UNUserNotificationC
             return
         }
 
-        let upcoming = QuranPrayerCalculator.upcomingPrayers(from: Date(), days: 7, presetID: presetID)
-        let f = DateFormatter()
-        f.dateFormat = "HH:mm"
+        let isEN = (language == .english)
+        let now = Date()
+        let preset = PrayerCityPreset.resolve(presetID: presetID)
+        let tz = preset.resolvedTimeZone
+        var gCal = Calendar(identifier: .gregorian)
+        gCal.timeZone = tz
+        let timeFmt = DateFormatter()
+        timeFmt.dateFormat = "HH:mm"
+        timeFmt.timeZone = tz
 
-        for (entry, preset) in upcoming.prefix(35) {
-            let tz = preset.resolvedTimeZone
-            var cal = Calendar(identifier: .gregorian)
-            cal.timeZone = tz
-            f.timeZone = tz
+        var hCal = Calendar(identifier: hijriMethod.calendarIdentifier)
+        hCal.timeZone = tz
 
-            let comps = cal.dateComponents([.year, .month, .day, .hour, .minute], from: entry.time)
-            let trigger = UNCalendarNotificationTrigger(dateMatching: comps, repeats: false)
+        func hijriCompsNoon(_ date: Date) -> DateComponents {
+            let noon = gCal.date(byAdding: .hour, value: 12, to: gCal.startOfDay(for: date)) ?? date
+            let rawMonth = hCal.component(.month, from: noon)
+            let adjusted = (hijriDayOffset != 0 && (rawMonth == 8 || rawMonth == 9 || rawMonth == 10))
+                ? (gCal.date(byAdding: .day, value: hijriDayOffset, to: noon) ?? noon)
+                : noon
+            return hCal.dateComponents([.year, .month, .day], from: adjusted)
+        }
 
-            let content = UNMutableNotificationContent()
-            let prayerName = entry.kind.title(for: language)
-            let timeStr = f.string(from: entry.time)
-            content.title = language == .english
-                ? "\(prayerName) · \(timeStr)"
-                : "Waktu \(prayerName) · \(timeStr)"
-            content.body = language == .english
-                ? "It is time for \(prayerName) prayer in \(preset.cityName)."
-                : "Sudah masuk waktu sholat \(prayerName) untuk wilayah \(preset.cityName)."
-            content.sound = sound.notificationSound
-            content.interruptionLevel = .timeSensitive
-            content.threadIdentifier = "alquran.prayer"
-            content.userInfo = ["kind": "prayer", "prayer": entry.kind.rawValue]
+        var scheduledCount = 0
+        let maxTotalAlerts = 52
 
-            let stamp = "\(comps.year ?? 0)\(comps.month ?? 0)\(comps.day ?? 0).\(entry.kind.rawValue)"
-            let req = UNNotificationRequest(
-                identifier: "\(identifierPrefix)\(stamp)",
-                content: content,
-                trigger: trigger
-            )
-            try? await center.add(req)
+        // 1. Obligatory Prayer Alerts (5 days × 5 prayers = max 25 alerts)
+        if includePrayers {
+            let upcoming = QuranPrayerCalculator.upcomingPrayers(from: now, days: 5, presetID: presetID)
+            for (entry, resolvedPreset) in upcoming.prefix(25) {
+                guard scheduledCount < maxTotalAlerts else { break }
+                let comps = gCal.dateComponents([.year, .month, .day, .hour, .minute], from: entry.time)
+                let trigger = UNCalendarNotificationTrigger(dateMatching: comps, repeats: false)
+
+                let content = UNMutableNotificationContent()
+                let prayerName = entry.kind.title(for: language)
+                let timeStr = timeFmt.string(from: entry.time)
+                content.title = isEN ? "\(prayerName) · \(timeStr)" : "Waktu \(prayerName) · \(timeStr)"
+                content.body = isEN
+                    ? "It is time for \(prayerName) prayer in \(resolvedPreset.cityName)."
+                    : "Sudah masuk waktu sholat \(prayerName) untuk wilayah \(resolvedPreset.cityName)."
+                content.sound = sound.notificationSound
+                content.interruptionLevel = .timeSensitive
+                content.threadIdentifier = "alquran.prayer"
+                content.userInfo = ["kind": "prayer", "prayer": entry.kind.rawValue]
+
+                let stamp = "\(comps.year ?? 0)\(comps.month ?? 0)\(comps.day ?? 0).\(entry.kind.rawValue)"
+                try? await center.add(
+                    UNNotificationRequest(identifier: "\(prayerPrefix)\(stamp)", content: content, trigger: trigger)
+                )
+                scheduledCount += 1
+            }
+        }
+
+        // 2. Daily Morning Adhkar (06:15) & Evening Qur'an / Al-Mulk (20:30) for next 5 days
+        if includeDailyReadingAndAdhkar {
+            let startOfToday = gCal.startOfDay(for: now)
+            for dayOffset in 0..<5 {
+                guard let day = gCal.date(byAdding: .day, value: dayOffset, to: startOfToday) else { continue }
+                let ymd = gCal.dateComponents([.year, .month, .day], from: day)
+
+                if scheduledCount < maxTotalAlerts,
+                   let morningDate = gCal.date(bySettingHour: 6, minute: 15, second: 0, of: day),
+                   morningDate > now.addingTimeInterval(60) {
+                    let c = gCal.dateComponents([.year, .month, .day, .hour, .minute], from: morningDate)
+                    let content = UNMutableNotificationContent()
+                    content.title = isEN ? "Morning Adhkar" : "Dzikir Pagi"
+                    content.body = isEN
+                        ? "Begin your morning with remembrance and peace."
+                        : "Awali pagi hari dengan dzikir dan ketenangan hati."
+                    content.sound = sound.notificationSound
+                    content.threadIdentifier = "alquran.companion"
+                    content.userInfo = ["kind": "adhkar"]
+                    let id = "\(companionPrefix)adhkar.\(ymd.year ?? 0)\(ymd.month ?? 0)\(ymd.day ?? 0)"
+                    try? await center.add(
+                        UNNotificationRequest(identifier: id, content: content, trigger: UNCalendarNotificationTrigger(dateMatching: c, repeats: false))
+                    )
+                    scheduledCount += 1
+                }
+
+                if scheduledCount < maxTotalAlerts,
+                   let eveningDate = gCal.date(bySettingHour: 20, minute: 30, second: 0, of: day),
+                   eveningDate > now.addingTimeInterval(60) {
+                    let c = gCal.dateComponents([.year, .month, .day, .hour, .minute], from: eveningDate)
+                    let content = UNMutableNotificationContent()
+                    content.title = isEN ? "Evening Recitation · Al-Mulk" : "Tilawah Malam · Al-Mulk"
+                    content.body = isEN
+                        ? "A quiet moment for Qur'an and Surah Al-Mulk before rest."
+                        : "Luangkan waktu sejenak untuk tilawah dan Surah Al-Mulk sebelum tidur."
+                    content.sound = sound.notificationSound
+                    content.threadIdentifier = "alquran.companion"
+                    content.userInfo = ["kind": "mulk"]
+                    let id = "\(companionPrefix)mulk.\(ymd.year ?? 0)\(ymd.month ?? 0)\(ymd.day ?? 0)"
+                    try? await center.add(
+                        UNNotificationRequest(identifier: id, content: content, trigger: UNCalendarNotificationTrigger(dateMatching: c, repeats: false))
+                    )
+                    scheduledCount += 1
+                }
+            }
+        }
+
+        // 3. Sunnah Fasting Eve (19:45), Ramadan Suhoor (35m before Imsak) & Jumu'ah Reminders (7 days)
+        if includeFastingAndJumuah {
+            let startOfToday = gCal.startOfDay(for: now)
+            for dayOffset in 0..<7 {
+                guard scheduledCount < maxTotalAlerts,
+                      let day = gCal.date(byAdding: .day, value: dayOffset, to: startOfToday),
+                      let tomorrow = gCal.date(byAdding: .day, value: 1, to: day) else { continue }
+                let ymd = gCal.dateComponents([.year, .month, .day], from: day)
+                let stamp = "\(ymd.year ?? 0)\(ymd.month ?? 0)\(ymd.day ?? 0)"
+                let weekday = gCal.component(.weekday, from: day) // 5 = Thu, 6 = Fri
+
+                // Jumu'ah Mubarak reminders (Thu 18:45 & Fri 08:15)
+                if weekday == 5,
+                   let thuEve = gCal.date(bySettingHour: 18, minute: 45, second: 0, of: day),
+                   thuEve > now.addingTimeInterval(60),
+                   scheduledCount < maxTotalAlerts {
+                    let c = gCal.dateComponents([.year, .month, .day, .hour, .minute], from: thuEve)
+                    let content = UNMutableNotificationContent()
+                    content.title = isEN ? "Jumu'ah Eve · Surah Al-Kahf" : "Malam Jum'at · Surah Al-Kahfi"
+                    content.body = isEN
+                        ? "Send Salawat and begin reading Surah Al-Kahf tonight."
+                        : "Perbanyak shalawat dan sempatkan membaca Surah Al-Kahfi malam ini."
+                    content.sound = sound.notificationSound
+                    content.threadIdentifier = "alquran.companion"
+                    content.userInfo = ["kind": "kahf"]
+                    try? await center.add(
+                        UNNotificationRequest(identifier: "\(companionPrefix)kahf.thu.\(stamp)", content: content, trigger: UNCalendarNotificationTrigger(dateMatching: c, repeats: false))
+                    )
+                    scheduledCount += 1
+                }
+
+                if weekday == 6,
+                   let friMorning = gCal.date(bySettingHour: 8, minute: 15, second: 0, of: day),
+                   friMorning > now.addingTimeInterval(60),
+                   scheduledCount < maxTotalAlerts {
+                    let c = gCal.dateComponents([.year, .month, .day, .hour, .minute], from: friMorning)
+                    let content = UNMutableNotificationContent()
+                    content.title = isEN ? "Jumu'ah Mubarak" : "Jum'at Berkah"
+                    content.body = isEN
+                        ? "Illuminate your Friday with Surah Al-Kahf and heartfelt du'a."
+                        : "Hidupkan hari Jum'at dengan Surah Al-Kahfi, shalawat, dan doa."
+                    content.sound = sound.notificationSound
+                    content.threadIdentifier = "alquran.companion"
+                    content.userInfo = ["kind": "kahf"]
+                    try? await center.add(
+                        UNNotificationRequest(identifier: "\(companionPrefix)kahf.fri.\(stamp)", content: content, trigger: UNCalendarNotificationTrigger(dateMatching: c, repeats: false))
+                    )
+                    scheduledCount += 1
+                }
+
+                // Ramadan Suhoor Alert (35 min before Imsak)
+                let todayH = hijriCompsNoon(day)
+                if todayH.month == 9, scheduledCount < maxTotalAlerts {
+                    let noon = gCal.date(byAdding: .hour, value: 12, to: day) ?? day
+                    let snap = QuranPrayerCalculator.snapshot(now: noon, presetID: presetID)
+                    let suhoorTime = snap.imsakTime.addingTimeInterval(-35 * 60)
+                    if suhoorTime > now.addingTimeInterval(60) {
+                        let c = gCal.dateComponents([.year, .month, .day, .hour, .minute], from: suhoorTime)
+                        let content = UNMutableNotificationContent()
+                        content.title = isEN ? "Suhoor Time · Ramadan" : "Waktu Sahur · Ramadhan"
+                        content.body = isEN
+                            ? "Imsak is at \(timeFmt.string(from: snap.imsakTime)) in \(preset.cityName)."
+                            : "Waktu Imsak pukul \(timeFmt.string(from: snap.imsakTime)) untuk \(preset.cityName)."
+                        content.sound = sound.notificationSound
+                        content.interruptionLevel = .timeSensitive
+                        content.threadIdentifier = "alquran.companion"
+                        content.userInfo = ["kind": "fasting"]
+                        try? await center.add(
+                            UNNotificationRequest(identifier: "\(companionPrefix)suhoor.\(stamp)", content: content, trigger: UNCalendarNotificationTrigger(dateMatching: c, repeats: false))
+                        )
+                        scheduledCount += 1
+                    }
+                }
+
+                // Sunnah Fasting Eve (19:45) if tomorrow is Mon/Thu/Ayyamul Bidh/Arafah/Tasu'a/Ashura
+                let tmrH = hijriCompsNoon(tomorrow)
+                let tmrM = tmrH.month ?? 1
+                let tmrD = tmrH.day ?? 1
+                let tmrW = gCal.component(.weekday, from: tomorrow)
+                let isForbidden = (tmrM == 10 && tmrD == 1) || (tmrM == 12 && (10...13).contains(tmrD))
+                let sunnahLabel: String? = {
+                    guard !isForbidden && tmrM != 9 else { return nil }
+                    if tmrM == 12 && tmrD == 9 { return isEN ? "'Arafah Sunnah Fast" : "Puasa Sunnah Arafah" }
+                    if tmrM == 1 && tmrD == 9 { return isEN ? "Tasu'a Sunnah Fast" : "Puasa Sunnah Tasu'a" }
+                    if tmrM == 1 && tmrD == 10 { return isEN ? "'Ashura Sunnah Fast" : "Puasa Sunnah 'Asyura" }
+                    if (13...15).contains(tmrD) { return isEN ? "Ayyamul Bidh Fast" : "Puasa Ayyamul Bidh" }
+                    if tmrW == 2 { return isEN ? "Monday Sunnah Fast" : "Puasa Sunnah Senin" }
+                    if tmrW == 5 { return isEN ? "Thursday Sunnah Fast" : "Puasa Sunnah Kamis" }
+                    return nil
+                }()
+
+                if let sunnahLabel,
+                   let eveDate = gCal.date(bySettingHour: 19, minute: 45, second: 0, of: day),
+                   eveDate > now.addingTimeInterval(60),
+                   scheduledCount < maxTotalAlerts {
+                    let tmrNoon = gCal.date(byAdding: .hour, value: 12, to: tomorrow) ?? tomorrow
+                    let tmrSnap = QuranPrayerCalculator.snapshot(now: tmrNoon, presetID: presetID)
+                    let c = gCal.dateComponents([.year, .month, .day, .hour, .minute], from: eveDate)
+                    let content = UNMutableNotificationContent()
+                    content.title = isEN ? "Tomorrow · \(sunnahLabel)" : "Besok · \(sunnahLabel)"
+                    content.body = isEN
+                        ? "Imsak is at \(timeFmt.string(from: tmrSnap.imsakTime)) in \(preset.cityName)."
+                        : "Imsak besok pukul \(timeFmt.string(from: tmrSnap.imsakTime)) untuk \(preset.cityName)."
+                    content.sound = sound.notificationSound
+                    content.threadIdentifier = "alquran.companion"
+                    content.userInfo = ["kind": "fasting"]
+                    try? await center.add(
+                        UNNotificationRequest(identifier: "\(companionPrefix)fast.\(stamp)", content: content, trigger: UNCalendarNotificationTrigger(dateMatching: c, repeats: false))
+                    )
+                    scheduledCount += 1
+                }
+            }
         }
     }
 
@@ -200,12 +386,10 @@ final class QuranPrayerNotifier: NSObject, ObservableObject, UNUserNotificationC
         didReceive response: UNNotificationResponse,
         withCompletionHandler completionHandler: @escaping () -> Void
     ) {
-        let isPrayer = (response.notification.request.content.userInfo["kind"] as? String) == "prayer"
+        let kind = (response.notification.request.content.userInfo["kind"] as? String) ?? "prayer"
         completionHandler()
-        if isPrayer {
-            Task { @MainActor in
-                self.onNotificationTapped?()
-            }
+        Task { @MainActor in
+            self.onNotificationRoute?(kind)
         }
     }
 }

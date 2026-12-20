@@ -42,7 +42,6 @@ struct BookmarksView: View {
     private enum NotesTabFilter: String, CaseIterable, Identifiable {
         case journal
         case highlights
-        case recent
 
         var id: String { rawValue }
 
@@ -50,7 +49,6 @@ struct BookmarksView: View {
             switch self {
             case .journal: return L.filterJournal(lang)
             case .highlights: return L.filterAll(lang)
-            case .recent: return L.filterRecent(lang)
             }
         }
     }
@@ -145,8 +143,6 @@ struct BookmarksView: View {
                                 journalNotesSection(tokens: t, lang: lang)
                             case .highlights:
                                 highlightsSection(tokens: t, lang: lang)
-                            case .recent:
-                                recentSection(tokens: t, lang: lang)
                             }
                         }
                         .padding(.horizontal, 18)
@@ -156,7 +152,7 @@ struct BookmarksView: View {
                         .containerRelativeFrame(.horizontal)
                     }
                     .scrollDismissesKeyboard(.interactively)
-                    .quranStatusBarScrollBlur(extraHeight: 40)
+                    .quranStatusBarScrollBlur(extraHeight: 22)
                     .transition(
                         .asymmetric(
                             insertion: AnyTransition(.blurReplace),
@@ -174,9 +170,18 @@ struct BookmarksView: View {
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: NoteEditorRoute.self) { route in
                 let liveNote = store.journalNotes.first(where: { $0.id == route.id }) ?? route.note
-                NativeJournalEditorView(initialNote: liveNote)
-                    .toolbar(.hidden, for: .navigationBar)
-                    .quranEnableNativeSwipeBack()
+                NativeJournalEditorView(
+                    initialNote: liveNote,
+                    onCloseEditor: {
+                        if !notesNavPath.isEmpty {
+                            notesNavPath.removeLast()
+                        } else {
+                            store.isEditingJournalNote = false
+                        }
+                    }
+                )
+                .toolbar(.hidden, for: .navigationBar)
+                .quranEnableNativeSwipeBack()
             }
         }
         .onChange(of: store.showNewNoteEditor) { _, shouldOpen in
@@ -453,7 +458,7 @@ struct BookmarksView: View {
             .containerRelativeFrame(.horizontal)
         }
         .scrollDismissesKeyboard(.interactively)
-        .quranStatusBarScrollBlur(extraHeight: 40)
+        .quranStatusBarScrollBlur(extraHeight: 22)
     }
 
     // MARK: Journal Notes List
@@ -570,15 +575,13 @@ struct BookmarksView: View {
             Label(note.isPinned ? L.unpinLabel(lang) : L.pinLabel(lang), systemImage: note.isPinned ? "pin.slash" : "pin")
         }
         Button {
-            if let img = QuranShareCardRenderer.renderNoteImage(
+            QuranShareCardRenderer.shareNote(
                 note: note,
                 theme: store.effectiveTheme,
                 isDark: isDark,
                 fontChoice: store.arabicFontChoice,
                 language: lang
-            ) {
-                QuranShareCardRenderer.presentSystemShare(items: [img])
-            }
+            )
         } label: {
             Label(L.shareCard(lang), systemImage: "square.and.arrow.up")
         }
@@ -591,6 +594,59 @@ struct BookmarksView: View {
         }
     }
 
+    private enum NotePreviewSlice: Identifiable {
+        case text(id: UUID, content: String)
+        case checklist(id: UUID, items: [JournalTodoItem], doneCount: Int, totalCount: Int)
+        case quote(id: UUID, verse: QuotedVerse)
+        case photos(id: UUID, fileNames: [String])
+
+        var id: UUID {
+            switch self {
+            case .text(let id, _), .checklist(let id, _, _, _), .quote(let id, _), .photos(let id, _):
+                return id
+            }
+        }
+    }
+
+    private func orderedPreviewSlices(for note: QuranJournalNote) -> [NotePreviewSlice] {
+        var slices: [NotePreviewSlice] = []
+        var bufferedPhotos: [String] = []
+        var bufferedPhotoID = UUID()
+
+        func flushPhotos() {
+            if !bufferedPhotos.isEmpty {
+                slices.append(.photos(id: bufferedPhotoID, fileNames: bufferedPhotos))
+                bufferedPhotos = []
+            }
+        }
+
+        for block in note.blocks {
+            switch block {
+            case .text(let id, let plain, _):
+                let trimmed = plain.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !trimmed.isEmpty {
+                    flushPhotos()
+                    slices.append(.text(id: id, content: trimmed))
+                }
+            case .checklist(let id, let items):
+                let meaningful = items.filter { !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+                if !meaningful.isEmpty {
+                    flushPhotos()
+                    let done = meaningful.filter(\.isCompleted).count
+                    slices.append(.checklist(id: id, items: meaningful, doneCount: done, totalCount: meaningful.count))
+                }
+            case .quote(let id, let verse):
+                flushPhotos()
+                slices.append(.quote(id: id, verse: verse))
+            case .photo(let id, let fileName, _):
+                if bufferedPhotos.isEmpty { bufferedPhotoID = id }
+                bufferedPhotos.append(fileName)
+            }
+        }
+        flushPhotos()
+        return Array(slices.prefix(4))
+    }
+
     private func noteCardBody(
         _ note: QuranJournalNote,
         accent: Color,
@@ -599,154 +655,145 @@ struct BookmarksView: View {
         tokens t: QuranThemeTokens,
         lang: AppLanguage
     ) -> some View {
-        let photoNames = note.photoFileNames
-        let todos = note.allTodoItems
-        let doneCount = todos.filter(\.isCompleted).count
-        let plainTextSnippet = note.blocks.compactMap { block -> String? in
-            if case .text(_, let txt, _) = block {
-                let tr = txt.trimmingCharacters(in: .whitespacesAndNewlines)
-                return tr.isEmpty ? nil : tr
+        let previewSlices = orderedPreviewSlices(for: note)
+
+        return VStack(alignment: .leading, spacing: 9) {
+            // Card Header: Pin / Tint + Title + Date + Crisp Quick-Action Menu (Pin / Share / Delete)
+            HStack(alignment: .center, spacing: 7) {
+                if note.isPinned {
+                    Image(systemName: "pin.fill")
+                        .font(.system(size: 10.5, weight: .semibold))
+                        .foregroundStyle(accent)
+                        .rotationEffect(.degrees(38))
+                } else if note.tint != .none {
+                    Circle()
+                        .fill(accent)
+                        .frame(width: 7.5, height: 7.5)
+                }
+
+                Text(note.displayTitle)
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(t.primaryInk)
+                    .lineLimit(1)
+
+                Spacer(minLength: 4)
+
+                if note.paperStyle != .plain {
+                    Image(systemName: note.paperStyle.systemIcon)
+                        .font(.system(size: 9.5, weight: .semibold))
+                        .foregroundStyle(t.secondaryInk.opacity(0.75))
+                        .frame(width: 20, height: 20)
+                        .background(t.insetSurface.opacity(0.85), in: Circle())
+                }
+
+                Text(note.updatedAt, style: .date)
+                    .font(.system(size: 11).monospacedDigit())
+                    .foregroundStyle(t.secondaryInk.opacity(0.82))
+
+                Menu {
+                    noteContextMenu(note, isDark: isDark, lang: lang)
+                } label: {
+                    Image(systemName: "ellipsis")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(t.secondaryInk)
+                        .frame(width: 28, height: 28)
+                        .background(t.insetSurface.opacity(0.8), in: Circle())
+                        .contentShape(Circle())
+                }
             }
-            return nil
-        }.joined(separator: " ")
 
-        return VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .top, spacing: 11) {
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack(alignment: .center, spacing: 7) {
-                        if note.isPinned {
-                            Image(systemName: "pin.fill")
-                                .font(.system(size: 10.5, weight: .semibold))
-                                .foregroundStyle(accent)
-                        } else if note.tint != .none {
-                            Circle()
-                                .fill(accent)
-                                .frame(width: 8, height: 8)
-                        }
+            // Exact Block-Order Preview Slices (Matches Order Authored Inside Note!)
+            ForEach(previewSlices) { slice in
+                switch slice {
+                case .text(_, let content):
+                    Text(content)
+                        .font(.system(size: 13))
+                        .foregroundStyle(t.secondaryInk)
+                        .lineSpacing(3.2)
+                        .lineLimit(2)
+                        .frame(maxWidth: .infinity, alignment: .leading)
 
-                        Text(note.displayTitle)
-                            .font(.system(size: 15, weight: .semibold))
-                            .foregroundStyle(t.primaryInk)
-                            .lineLimit(1)
-
-                        Spacer(minLength: 4)
-
-                        if note.paperStyle != .plain {
-                            Image(systemName: note.paperStyle.systemIcon)
-                                .font(.system(size: 10, weight: .semibold))
-                                .foregroundStyle(t.secondaryInk.opacity(0.75))
-                                .frame(width: 20, height: 20)
-                                .background(t.insetSurface.opacity(0.85), in: Circle())
-                        }
-
-                        if !todos.isEmpty {
-                            HStack(spacing: 3.5) {
-                                Image(systemName: doneCount == todos.count ? "checkmark.circle.fill" : "checklist")
-                                    .font(.system(size: 10, weight: .semibold))
-                                Text("\(doneCount)/\(todos.count)")
-                                    .font(.system(size: 10.5, weight: .semibold).monospacedDigit())
+                case .checklist(_, let items, let doneCount, let totalCount):
+                    VStack(alignment: .leading, spacing: 5) {
+                        ForEach(items.prefix(2)) { item in
+                            HStack(spacing: 7) {
+                                Image(systemName: item.isCompleted ? "checkmark.circle.fill" : "circle")
+                                    .font(.system(size: 12.5, weight: .medium))
+                                    .foregroundStyle(item.isCompleted ? accent : t.secondaryInk.opacity(0.65))
+                                Text(item.text)
+                                    .font(.system(size: 12.5))
+                                    .strikethrough(item.isCompleted, color: t.secondaryInk.opacity(0.6))
+                                    .foregroundStyle(item.isCompleted ? t.secondaryInk.opacity(0.65) : t.primaryInk.opacity(0.88))
+                                    .lineLimit(1)
                             }
-                            .foregroundStyle(doneCount == todos.count ? accent : t.secondaryInk)
-                            .padding(.horizontal, 7.5)
-                            .padding(.vertical, 2.5)
-                            .background(t.insetSurface, in: Capsule())
                         }
-
-                        Text(note.updatedAt, style: .date)
-                            .font(.system(size: 11).monospacedDigit())
-                            .foregroundStyle(t.secondaryInk.opacity(0.85))
+                        if totalCount > 2 {
+                            Text("+\(totalCount - 2) · \(doneCount)/\(totalCount)")
+                                .font(.system(size: 10.5, weight: .semibold).monospacedDigit())
+                                .foregroundStyle(t.secondaryInk.opacity(0.72))
+                        }
                     }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 8)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(t.insetSurface.opacity(0.55), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
 
-                    if !plainTextSnippet.isEmpty {
-                        Text(plainTextSnippet)
-                            .font(.system(size: 13))
-                            .foregroundStyle(t.secondaryInk)
-                            .lineSpacing(3.2)
-                            .lineLimit(2)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                }
+                case .quote(_, let quote):
+                    quotedSnippetChip(quote, accent: accent, isDark: isDark, tokens: t, lang: lang)
 
-                if photoNames.count == 1,
-                   let singleThumb = JournalPhotoStorage.loadThumbnail(named: photoNames[0], maxPixelSize: 200) {
-                    Image(uiImage: singleThumb)
-                        .resizable()
-                        .scaledToFill()
-                        .frame(width: 62, height: 62)
-                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                .strokeBorder(t.hairline, lineWidth: 0.7)
-                        )
-                }
-            }
+                case .photos(_, let fileNames):
+                    if fileNames.count == 1,
+                       let thumb = JournalPhotoStorage.loadThumbnail(named: fileNames[0], maxPixelSize: 420) {
+                        Color.clear
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 82)
+                            .overlay {
+                                Image(uiImage: thumb)
+                                    .resizable()
+                                    .scaledToFill()
+                            }
+                            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                    .strokeBorder(t.hairline, lineWidth: 0.7)
+                            )
+                    } else if fileNames.count > 1 {
+                        HStack(spacing: 7) {
+                            ForEach(Array(fileNames.prefix(3).enumerated()), id: \.offset) { idx, fName in
+                                if let thumb = JournalPhotoStorage.loadThumbnail(named: fName, maxPixelSize: 260) {
+                                    ZStack(alignment: .bottomTrailing) {
+                                        Color.clear
+                                            .frame(maxWidth: .infinity)
+                                            .frame(height: 72)
+                                            .overlay {
+                                                Image(uiImage: thumb)
+                                                    .resizable()
+                                                    .scaledToFill()
+                                            }
+                                            .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
+                                            .overlay(
+                                                RoundedRectangle(cornerRadius: 11, style: .continuous)
+                                                    .strokeBorder(t.hairline, lineWidth: 0.7)
+                                            )
 
-            // Multi-Photo Editorial Filmstrip Preview (when 2+ photos attached)
-            if photoNames.count > 1 {
-                HStack(spacing: 7) {
-                    ForEach(Array(photoNames.prefix(3).enumerated()), id: \.offset) { idx, fName in
-                        if let thumb = JournalPhotoStorage.loadThumbnail(named: fName, maxPixelSize: 260) {
-                            ZStack(alignment: .bottomTrailing) {
-                                Color.clear
-                                    .frame(maxWidth: .infinity)
-                                    .frame(height: 76)
-                                    .overlay {
-                                        Image(uiImage: thumb)
-                                            .resizable()
-                                            .scaledToFill()
+                                        if idx == 2 && fileNames.count > 3 {
+                                            Text("+\(fileNames.count - 3)")
+                                                .font(.system(size: 10, weight: .bold).monospacedDigit())
+                                                .foregroundStyle(.white)
+                                                .padding(.horizontal, 6)
+                                                .padding(.vertical, 2)
+                                                .background(Color.black.opacity(0.62), in: Capsule())
+                                                .padding(5)
+                                        }
                                     }
-                                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                                    .overlay(
-                                        RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                            .strokeBorder(t.hairline, lineWidth: 0.7)
-                                    )
-
-                                if idx == 2 && photoNames.count > 3 {
-                                    Text("+\(photoNames.count - 3)")
-                                        .font(.system(size: 10, weight: .bold).monospacedDigit())
-                                        .foregroundStyle(.white)
-                                        .padding(.horizontal, 6)
-                                        .padding(.vertical, 2)
-                                        .background(Color.black.opacity(0.62), in: Capsule())
-                                        .padding(5)
                                 }
                             }
                         }
                     }
                 }
             }
-
-            // Clean Native To-Do Preview Rows inside Note Card
-            if !todos.isEmpty {
-                VStack(alignment: .leading, spacing: 5) {
-                    ForEach(todos.prefix(3)) { item in
-                        HStack(spacing: 7) {
-                            Image(systemName: item.isCompleted ? "checkmark.circle.fill" : "circle")
-                                .font(.system(size: 12.5, weight: .medium))
-                                .foregroundStyle(item.isCompleted ? accent : t.secondaryInk.opacity(0.65))
-                            Text(item.text)
-                                .font(.system(size: 12.5))
-                                .strikethrough(item.isCompleted, color: t.secondaryInk.opacity(0.6))
-                                .foregroundStyle(item.isCompleted ? t.secondaryInk.opacity(0.65) : t.primaryInk.opacity(0.88))
-                                .lineLimit(1)
-                        }
-                    }
-                }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 8)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(t.insetSurface.opacity(0.55), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
-            }
-
-            if !note.quotedVerses.isEmpty {
-                VStack(alignment: .leading, spacing: 6) {
-                    ForEach(note.quotedVerses.prefix(2)) { quote in
-                        quotedSnippetChip(quote, accent: accent, isDark: isDark, tokens: t, lang: lang)
-                    }
-                }
-            }
         }
-        .padding(15)
+        .padding(14)
         .background {
             ZStack {
                 wash
@@ -882,60 +929,7 @@ struct BookmarksView: View {
         }
     }
 
-    // MARK: Reading History
-
-    private func recentSection(tokens t: QuranThemeTokens, lang: AppLanguage) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            if store.recentPositions.isEmpty {
-                VStack(spacing: 8) {
-                    Image(systemName: "clock")
-                        .font(.system(size: 24))
-                        .foregroundStyle(t.secondaryInk.opacity(0.6))
-                    Text(lang == .english ? "No recent history yet" : "Belum ada riwayat bacaan")
-                        .font(.system(size: 13.5, weight: .medium))
-                        .foregroundStyle(t.primaryInk)
-                }
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 40)
-                .quranEditorialSurface(cornerRadius: 18)
-            } else {
-                LazyVStack(spacing: 9) {
-                    ForEach(store.recentPositions) { pos in
-                        let s = repository.surah(pos.surahNumber)
-                        Button {
-                            QuranHaptics.light()
-                            store.openSurah(pos.surahNumber, ayah: pos.ayahNumber, page: pos.page)
-                        } label: {
-                            HStack(spacing: 12) {
-                                Text("\(pos.surahNumber)")
-                                    .font(.system(size: 12.5, weight: .semibold).monospacedDigit())
-                                    .foregroundStyle(t.secondaryInk)
-                                    .frame(width: 36, height: 36)
-                                    .background(t.insetSurface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                                VStack(alignment: .leading, spacing: 2.5) {
-                                    Text(s?.name ?? "Surah \(pos.surahNumber)")
-                                        .font(.system(size: 14, weight: .semibold))
-                                        .foregroundStyle(t.primaryInk)
-                                    Text("\(L.verse(lang)) \(pos.ayahNumber) · Juz \(pos.juz) · \(L.pageShort(lang)) \(pos.page)")
-                                        .font(.system(size: 11.5).monospacedDigit())
-                                        .foregroundStyle(t.secondaryInk)
-                                }
-                                Spacer()
-                                Text(s?.arabicName ?? "")
-                                    .font(store.arabicFontChoice.swiftUIFont(size: 21))
-                                    .foregroundStyle(t.accent)
-                                    .environment(\.layoutDirection, .rightToLeft)
-                            }
-                            .padding(.horizontal, 14)
-                            .padding(.vertical, 12)
-                            .quranEditorialSurface(cornerRadius: 16)
-                        }
-                        .quranElasticCardPress()
-                    }
-                }
-            }
-        }
-    }
+    // MARK: - Reading History removed (accessible cleanly from Last Read card on Read tab)
 }
 
 // MARK: - Rich Text Commands, Active Style State & RTF Persistence Codec
@@ -1100,6 +1094,14 @@ private final class RichEditorCoordinator: ObservableObject {
                 self.focus(blockID: id, moveCursorToEnd: true)
             }
         }
+    }
+
+    func flushActiveTextView(update: (UUID, String, String?) -> Void) {
+        guard let blockID = activeBlockID,
+              let tv = mountedTextViews[blockID]?.view ?? activeTextView else { return }
+        let plain = tv.text ?? ""
+        let rtf = RichTextCodec.encodeRTF(tv.attributedText ?? NSAttributedString())
+        update(blockID, plain, rtf)
     }
 
     func snapshotCursorForInsertion() {
@@ -1828,12 +1830,14 @@ private struct NativeJournalEditorView: View {
     @Environment(\.dismiss) private var dismiss
 
     let initialNote: QuranJournalNote
+    var onCloseEditor: () -> Void = {}
 
     @State private var draft: QuranJournalNote
     @State private var lastPersistedSnapshot: QuranJournalNote
     @StateObject private var richCoordinator = RichEditorCoordinator()
     @State private var showVersePicker: Bool = false
     @State private var showFormatBar: Bool = false
+    @State private var showDeleteConfirm: Bool = false
     @State private var pickedPhotoItems: [PhotosPickerItem] = []
     @State private var fullscreenPhoto: FullscreenPhotoItem? = nil
     @State private var expandedQuoteBlockIDs: Set<UUID> = []
@@ -1843,7 +1847,9 @@ private struct NativeJournalEditorView: View {
     @FocusState private var focusedTodoID: UUID?
     @FocusState private var focusedPhotoCaptionID: UUID?
 
-    init(initialNote: QuranJournalNote) {
+    init(initialNote: QuranJournalNote, onCloseEditor: @escaping () -> Void = {}) {
+        self.initialNote = initialNote
+        self.onCloseEditor = onCloseEditor
         self.initialNote = initialNote
         var seeded = initialNote
         if seeded.blocks.isEmpty {
@@ -2107,6 +2113,19 @@ private struct NativeJournalEditorView: View {
         }
         .fullScreenCover(item: $fullscreenPhoto) { item in
             FullscreenPhotoPreview(fileName: item.fileName, caption: item.caption)
+        }
+        .confirmationDialog(
+            lang == .english ? "Delete this note?" : "Hapus catatan ini?",
+            isPresented: $showDeleteConfirm,
+            titleVisibility: .visible
+        ) {
+            Button(L.deleteLabel(lang), role: .destructive) {
+                didDelete = true
+                dismissAllKeyboards()
+                store.deleteJournalNote(id: draft.id)
+                onCloseEditor()
+            }
+            Button(L.cancelLabel(lang), role: .cancel) {}
         }
     }
 
@@ -2430,69 +2449,102 @@ private struct NativeJournalEditorView: View {
         draft.blocks = merged
     }
 
-    // MARK: - Top Bar (NO Save Checkmark Here — Save Lives at Bottom-Right!)
+    // MARK: - Top Bar (Working Pin, Share & Delete Controls — Save Lives at Bottom-Right!)
 
     private func editorTopBar(accent: Color, tokens t: QuranThemeTokens, lang: AppLanguage) -> some View {
-        HStack(spacing: 8) {
-            QuranHeaderOrb(glyph: .backArrow, size: 42, iconSize: 16, accessibilityTitle: L.savedTitle(lang)) {
+        let isEN = (lang == .english)
+        let canShare = draft.isMeaningful
+        let showTrash = isExisting || draft.isMeaningful
+
+        return HStack(spacing: 8) {
+            QuranHeaderOrb(glyph: .backArrow, size: 40, iconSize: 15.5, accessibilityTitle: L.savedTitle(lang)) {
                 saveAndClose()
             }
 
             Spacer()
 
-            QuranHeaderPillGroup(height: 42) {
+            QuranHeaderPillGroup(height: 40) {
                 Button {
+                    richCoordinator.flushActiveTextView { id, plain, rtf in
+                        updateTextBlock(id: id, plainText: plain, rtfBase64: rtf)
+                    }
                     QuranHaptics.selection()
                     withAnimation(QuranLiquidSpring.dropletPop) {
                         draft.isPinned.toggle()
                     }
+                    var clean = draft
+                    clean.syncDerivedFields()
+                    if clean.isMeaningful || isExisting {
+                        store.saveJournalNote(clean, silent: true)
+                        lastPersistedSnapshot = clean
+                        store.showToast(
+                            clean.isPinned
+                                ? (isEN ? "Note pinned" : "Catatan disematkan")
+                                : (isEN ? "Note unpinned" : "Semat dilepas")
+                        )
+                    }
                 } label: {
                     Image(systemName: draft.isPinned ? "pin.fill" : "pin")
-                        .font(.system(size: 14.5, weight: .medium))
+                        .font(.system(size: 14.5, weight: .semibold))
+                        .rotationEffect(.degrees(draft.isPinned ? 0 : 35))
                         .foregroundStyle(draft.isPinned ? accent : t.primaryInk)
-                        .frame(width: 38, height: 42)
+                        .frame(width: 40, height: 40)
                         .contentShape(Rectangle())
                 }
-                .quranLiquidPress(intensity: 1.1)
+                .buttonStyle(.plain)
+                .accessibilityLabel(draft.isPinned ? L.unpinLabel(lang) : L.pinLabel(lang))
 
-                if draft.isMeaningful {
-                    Button {
-                        dismissAllKeyboards()
-                        var shareNote = draft
-                        shareNote.syncDerivedFields()
-                        if let img = QuranShareCardRenderer.renderNoteImage(
+                Divider().frame(height: 16).overlay(t.hairline)
+
+                Button {
+                    richCoordinator.flushActiveTextView { id, plain, rtf in
+                        updateTextBlock(id: id, plainText: plain, rtfBase64: rtf)
+                    }
+                    dismissAllKeyboards()
+                    var shareNote = draft
+                    shareNote.syncDerivedFields()
+                    guard shareNote.isMeaningful else { return }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.10) {
+                        QuranShareCardRenderer.shareNote(
                             note: shareNote,
                             theme: store.effectiveTheme,
                             isDark: isDarkResolved,
                             fontChoice: store.arabicFontChoice,
                             language: lang
-                        ) {
-                            QuranShareCardRenderer.presentSystemShare(items: [img])
+                        )
+                    }
+                } label: {
+                    Image(systemName: "square.and.arrow.up")
+                        .font(.system(size: 14.5, weight: .semibold))
+                        .foregroundStyle(canShare ? t.primaryInk : t.secondaryInk.opacity(0.35))
+                        .frame(width: 40, height: 40)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .disabled(!canShare)
+                .accessibilityLabel(L.shareCard(lang))
+
+                if showTrash {
+                    Divider().frame(height: 16).overlay(t.hairline)
+
+                    Button {
+                        QuranHaptics.light()
+                        if isExisting {
+                            showDeleteConfirm = true
+                        } else {
+                            didDelete = true
+                            dismissAllKeyboards()
+                            onCloseEditor()
                         }
                     } label: {
-                        Image(systemName: "square.and.arrow.up")
-                            .font(.system(size: 14.5, weight: .medium))
-                            .foregroundStyle(t.primaryInk)
-                            .frame(width: 38, height: 42)
-                            .contentShape(Rectangle())
-                    }
-                    .quranLiquidPress(intensity: 1.1)
-                }
-
-                if isExisting {
-                    Button {
-                        didDelete = true
-                        dismissAllKeyboards()
-                        store.deleteJournalNote(id: draft.id)
-                        dismiss()
-                    } label: {
                         Image(systemName: "trash")
-                            .font(.system(size: 14.5, weight: .medium))
-                            .foregroundStyle(Color.red.opacity(0.88))
-                            .frame(width: 38, height: 42)
+                            .font(.system(size: 14.5, weight: .semibold))
+                            .foregroundStyle(Color.red.opacity(0.86))
+                            .frame(width: 40, height: 40)
                             .contentShape(Rectangle())
                     }
-                    .quranLiquidPress(intensity: 1.1)
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(L.deleteLabel(lang))
                 }
             }
         }
@@ -2845,6 +2897,9 @@ private struct NativeJournalEditorView: View {
     }
 
     private func explicitSaveButtonTapped() {
+        richCoordinator.flushActiveTextView { id, plain, rtf in
+            updateTextBlock(id: id, plainText: plain, rtfBase64: rtf)
+        }
         dismissAllKeyboards()
         var clean = draft
         clean.syncDerivedFields()
@@ -2852,13 +2907,16 @@ private struct NativeJournalEditorView: View {
             didSaveExplicitly = true
             store.saveJournalNote(clean, silent: false)
             lastPersistedSnapshot = clean
-            dismiss()
+            onCloseEditor()
         } else {
-            dismiss()
+            onCloseEditor()
         }
     }
 
     private func saveAndClose() {
+        richCoordinator.flushActiveTextView { id, plain, rtf in
+            updateTextBlock(id: id, plainText: plain, rtfBase64: rtf)
+        }
         dismissAllKeyboards()
         var clean = draft
         clean.syncDerivedFields()
@@ -2867,7 +2925,7 @@ private struct NativeJournalEditorView: View {
             store.saveJournalNote(clean, silent: false)
             lastPersistedSnapshot = clean
         }
-        dismiss()
+        onCloseEditor()
     }
 }
 
@@ -3451,13 +3509,14 @@ private struct VerseQuotePickerSheet: View {
             Text(label)
                 .font(.system(size: 11.5, weight: .medium))
                 .foregroundStyle(t.secondaryInk)
+                .lineLimit(1)
 
-            HStack(spacing: 8) {
+            HStack(spacing: 4) {
                 Button(action: onDec) {
                     Image(systemName: "minus")
-                        .font(.system(size: 12, weight: .bold))
+                        .font(.system(size: 11.5, weight: .bold))
                         .foregroundStyle(canDec ? t.primaryInk : t.secondaryInk.opacity(0.32))
-                        .frame(width: 32, height: 32)
+                        .frame(width: 28, height: 28)
                         .background(t.insetSurface, in: Circle())
                 }
                 .buttonStyle(.plain)
@@ -3466,24 +3525,27 @@ private struct VerseQuotePickerSheet: View {
                 Spacer(minLength: 2)
 
                 Text("\(value)")
-                    .font(.system(size: 17, weight: .bold).monospacedDigit())
+                    .font(.system(size: 16, weight: .bold).monospacedDigit())
                     .foregroundStyle(t.primaryInk)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.70)
+                    .fixedSize(horizontal: true, vertical: false)
                     .contentTransition(.numericText())
 
                 Spacer(minLength: 2)
 
                 Button(action: onInc) {
                     Image(systemName: "plus")
-                        .font(.system(size: 12, weight: .bold))
+                        .font(.system(size: 11.5, weight: .bold))
                         .foregroundStyle(canInc ? t.primaryInk : t.secondaryInk.opacity(0.32))
-                        .frame(width: 32, height: 32)
+                        .frame(width: 28, height: 28)
                         .background(t.insetSurface, in: Circle())
                 }
                 .buttonStyle(.plain)
                 .disabled(!canInc)
             }
         }
-        .padding(.horizontal, 12)
+        .padding(.horizontal, 10)
         .padding(.vertical, 10)
         .frame(maxWidth: .infinity)
         .background(t.elevatedSurface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))

@@ -17,7 +17,7 @@ struct HilalSettingsSheet: View {
 
         QuranAutosizingSheet(prefersFullWhenRich: false) {
             QuranSheetHeader(
-                title: isEN ? "Hijri & Hilal" : "Hijriah & Hilal",
+                title: isEN ? "Hijri Calendar" : "Kalender Hijriah",
                 onClose: { dismiss() }
             )
         } content: {
@@ -95,9 +95,9 @@ struct HilalSettingsSheet: View {
                     .quranEditorialSurface(cornerRadius: 18)
                 }
 
-                // Segmented Hilal Day Offset (-2 | -1 | 0 | +1 | +2)
+                // Segmented Ramadan Hilal Day Offset (-2 | -1 | 0 | +1 | +2)
                 VStack(alignment: .leading, spacing: 8) {
-                    Text(isEN ? "Hilal Day Adjustment" : "Penyesuaian Hari Hilal")
+                    Text(isEN ? "Ramadan Hilal Offset" : "Penyesuaian Hilal Ramadhan")
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(t.secondaryInk)
                         .padding(.leading, 4)
@@ -125,8 +125,8 @@ struct HilalSettingsSheet: View {
 
                     Text(
                         isEN
-                            ? "Shift ±1–2 days if local Sidang Isbat or crescent sighting differs from the astronomical table."
-                            : "Geser ±1–2 hari bila ketetapan Sidang Isbat, maklumat organisasi, atau rukyatul hilal setempat berbeda."
+                            ? "Adjusts ±1–2 days for Ramadan & Eid hilal determination."
+                            : "Geser ±1–2 hari khusus penentuan awal Ramadhan & Syawal."
                     )
                     .font(.system(size: 11.5))
                     .foregroundStyle(t.secondaryInk)
@@ -152,7 +152,7 @@ struct HilalSettingsSheet: View {
     }
 }
 
-// MARK: - 2. Festive Animated Islamic Special Days, Jumu'ah & Ramadan Welcome Overlay (Native Liquid Glass Slide!)
+// MARK: - 2. Native iOS 26 Liquid Glass Special-Day Welcome Screen (Zero Top Badge, Zero X, Zero Icon Clutter!)
 
 struct RamadanWelcomeCelebrationView: View {
     let onDismiss: () -> Void
@@ -165,206 +165,112 @@ struct RamadanWelcomeCelebrationView: View {
 struct SpecialOccasionWelcomeView: View {
     @EnvironmentObject private var store: QuranStore
     @EnvironmentObject private var repository: QuranRepository
+    @Environment(\.colorScheme) private var systemScheme
     let occasion: IslamicSpecialOccasion
     let onDismiss: () -> Void
 
     @State private var revealTitle: Bool = false
     @State private var revealDetails: Bool = false
 
+    private var isDarkResolved: Bool {
+        (store.appearanceMode.preferredColorScheme ?? systemScheme) == .dark
+    }
+
     var body: some View {
         let lang = store.language
         let isEN = (lang == .english)
-        let gold = occasion.primaryAccentGold
-        let softCream = Color(red: 0.97, green: 0.95, blue: 0.91)
-        let emeraldTint = Color(red: 0.32, green: 0.80, blue: 0.60)
+        let isDark = isDarkResolved
+        let occasionTheme = occasion.recommendedTheme
+        let t = occasionTheme.previewTokens(isDark: isDark)
         let hijriStr = store.hijriDateString()
 
         ZStack {
-            LinearGradient(
-                colors: occasion.backdropColors,
-                startPoint: .top,
-                endPoint: .bottom
-            )
-            .ignoresSafeArea()
+            // Pure Native Theme Canvas + Architectural Islamic Vector Canopy
+            QuranLiquidCanvas(readingFocus: false)
 
-            TimelineView(.animation) { timeline in
-                let t = timeline.date.timeIntervalSinceReferenceDate
+            // Subtle Living Ambient Liquid Blooms
+            TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { timeline in
+                let time = timeline.date.timeIntervalSinceReferenceDate
                 Canvas { ctx, size in
-                    // Ambient Upper Canopy Bloom
-                    let glowRect = CGRect(x: size.width * 0.08, y: size.height * 0.03, width: size.width * 0.84, height: size.width * 0.84)
+                    let w = size.width
+                    let h = size.height
+                    let minDim = min(w, h)
+                    let p1 = CGPoint(
+                        x: w * (0.50 + 0.14 * CGFloat(sin(time * 0.48))),
+                        y: h * (0.42 + 0.06 * CGFloat(cos(time * 0.36)))
+                    )
+                    let p2 = CGPoint(
+                        x: w * (0.48 + 0.16 * CGFloat(cos(time * 0.42 + 1.2))),
+                        y: h * (0.48 + 0.07 * CGFloat(sin(time * 0.50 + 0.6)))
+                    )
+                    let r1 = minDim * 0.58
+                    let r2 = minDim * 0.48
+
                     ctx.fill(
-                        Path(ellipseIn: glowRect),
+                        Path(ellipseIn: CGRect(x: p1.x - r1, y: p1.y - r1, width: r1 * 2, height: r1 * 2)),
                         with: .radialGradient(
-                            Gradient(colors: [gold.opacity(0.20), Color.clear]),
-                            center: CGPoint(x: size.width * 0.5, y: size.height * 0.23),
+                            Gradient(colors: [t.accent.opacity(isDark ? 0.13 : 0.09), Color.clear]),
+                            center: p1,
                             startRadius: 6,
-                            endRadius: size.width * 0.46
+                            endRadius: r1
                         )
                     )
 
-                    if occasion == .jumuah {
-                        // Soft Diagonal Sanctuary Sunbeams & Ascending Emerald-Gold Motes
-                        for b in 0..<3 {
-                            let beamX = size.width * (0.24 + CGFloat(b) * 0.26) + CGFloat(sin(t * 0.35 + Double(b)) * 12)
-                            var ray = Path()
-                            ray.move(to: CGPoint(x: beamX - 24, y: 0))
-                            ray.addLine(to: CGPoint(x: beamX + 24, y: 0))
-                            ray.addLine(to: CGPoint(x: beamX + 78, y: size.height * 0.62))
-                            ray.addLine(to: CGPoint(x: beamX - 42, y: size.height * 0.62))
-                            ray.closeSubpath()
-                            ctx.fill(
-                                ray,
-                                with: .linearGradient(
-                                    Gradient(colors: [gold.opacity(0.085), emeraldTint.opacity(0.03), Color.clear]),
-                                    startPoint: CGPoint(x: beamX, y: 0),
-                                    endPoint: CGPoint(x: beamX + 20, y: size.height * 0.62)
-                                )
-                            )
-                        }
-                    }
-
-                    // Rising Celestial / Sanctuary Motes
-                    for i in 0..<24 {
-                        let seed = Double(i) * 1.731
-                        let speed = 9.0 + Double(i % 5) * 4.0
-                        let rawY = (size.height + 40) - ((t * speed + seed * 47.0).truncatingRemainder(dividingBy: Double(size.height + 60)))
-                        let x = size.width * (0.08 + 0.84 * abs(sin(seed * 2.17))) + CGFloat(sin(t * 0.85 + seed) * 9.0)
-                        let twinkle = 0.22 + 0.62 * (0.5 + 0.5 * sin(t * 1.9 + seed * 3.1))
-                        let r: CGFloat = (i % 4 == 0) ? 2.1 : 1.35
-                        let moteColor = (occasion == .jumuah && i % 3 == 0) ? emeraldTint : gold
-                        ctx.fill(
-                            Path(ellipseIn: CGRect(x: x - r, y: CGFloat(rawY) - r, width: r * 2, height: r * 2)),
-                            with: .color(moteColor.opacity(twinkle))
+                    ctx.fill(
+                        Path(ellipseIn: CGRect(x: p2.x - r2, y: p2.y - r2, width: r2 * 2, height: r2 * 2)),
+                        with: .radialGradient(
+                            Gradient(colors: [t.softGold.opacity(isDark ? 0.12 : 0.085), Color.clear]),
+                            center: p2,
+                            startRadius: 6,
+                            endRadius: r2
                         )
-                    }
-
-                    // Swaying Ceremonial Fanous Lanterns on Ramadan & Eid Occasions
-                    if occasion.showsLanterns {
-                        let lanternSpecs: [(xFrac: CGFloat, cordLen: CGFloat, scale: CGFloat, phase: Double)] = [
-                            (0.18, 92, 0.84, 0.0),
-                            (0.50, 64, 1.04, 1.4),
-                            (0.82, 108, 0.80, 2.7)
-                        ]
-
-                        for spec in lanternSpecs {
-                            let anchorX = size.width * spec.xFrac
-                            let swayAngle = sin(t * 1.32 + spec.phase) * 0.062
-                            let lanternX = anchorX + sin(CGFloat(swayAngle)) * spec.cordLen
-                            let lanternY = cos(CGFloat(swayAngle)) * spec.cordLen
-
-                            var cord = Path()
-                            cord.move(to: CGPoint(x: anchorX, y: 0))
-                            cord.addLine(to: CGPoint(x: lanternX, y: lanternY))
-                            ctx.stroke(cord, with: .color(gold.opacity(0.45)), lineWidth: 1.0)
-
-                            let w: CGFloat = 22 * spec.scale
-                            let h: CGFloat = 34 * spec.scale
-                            let haloRect = CGRect(x: lanternX - w * 1.4, y: lanternY - h * 0.3, width: w * 2.8, height: w * 2.8)
-                            ctx.fill(
-                                Path(ellipseIn: haloRect),
-                                with: .radialGradient(
-                                    Gradient(colors: [gold.opacity(0.28), Color.clear]),
-                                    center: CGPoint(x: lanternX, y: lanternY + h * 0.45),
-                                    startRadius: 1,
-                                    endRadius: w * 1.4
-                                )
-                            )
-
-                            var body = Path()
-                            body.move(to: CGPoint(x: lanternX, y: lanternY))
-                            body.addLine(to: CGPoint(x: lanternX + w * 0.46, y: lanternY + h * 0.25))
-                            body.addLine(to: CGPoint(x: lanternX + w * 0.34, y: lanternY + h * 0.82))
-                            body.addLine(to: CGPoint(x: lanternX, y: lanternY + h))
-                            body.addLine(to: CGPoint(x: lanternX - w * 0.34, y: lanternY + h * 0.82))
-                            body.addLine(to: CGPoint(x: lanternX - w * 0.46, y: lanternY + h * 0.25))
-                            body.closeSubpath()
-                            ctx.fill(body, with: .color(gold.opacity(0.20)))
-                            ctx.stroke(body, with: .color(gold.opacity(0.85)), lineWidth: 1.2)
-
-                            let flameR: CGFloat = 3.2 * spec.scale
-                            ctx.fill(
-                                Path(ellipseIn: CGRect(x: lanternX - flameR, y: lanternY + h * 0.46 - flameR, width: flameR * 2, height: flameR * 2.4)),
-                                with: .color(softCream.opacity(0.92))
-                            )
-                        }
-                    }
+                    )
                 }
             }
             .ignoresSafeArea()
             .allowsHitTesting(false)
 
-            VStack(spacing: 18) {
-                // Top Theme Indicator Pill
-                HStack {
-                    HStack(spacing: 6) {
-                        Circle()
-                            .fill(gold)
-                            .frame(width: 6.5, height: 6.5)
-                        Text(
-                            isEN
-                                ? "Theme · \(occasion.recommendedTheme.title(for: lang))"
-                                : "Tema · \(occasion.recommendedTheme.title(for: lang))"
-                        )
-                        .font(.system(size: 11.5, weight: .semibold))
-                        .foregroundStyle(softCream.opacity(0.88))
-                    }
-                    .padding(.horizontal, 12)
-                    .frame(height: 30)
-                    .background(Color.white.opacity(0.10), in: Capsule())
-                    .overlay(Capsule().strokeBorder(Color.white.opacity(0.15), lineWidth: 0.7))
+            VStack(spacing: 20) {
+                Spacer(minLength: 48)
 
-                    Spacer()
-
-                    Button {
-                        QuranHaptics.light()
-                        onDismiss()
-                    } label: {
-                        Image(systemName: "xmark")
-                            .font(.system(size: 12, weight: .bold))
-                            .foregroundStyle(softCream.opacity(0.82))
-                            .frame(width: 32, height: 32)
-                            .background(Color.white.opacity(0.11), in: Circle())
-                    }
-                    .buttonStyle(.plain)
-                }
-                .padding(.top, 10)
-                .opacity(revealTitle ? 1 : 0)
-
-                Spacer(minLength: 36)
-
-                Image(systemName: occasion.systemIcon)
-                    .font(.system(size: 32, weight: .regular))
-                    .foregroundStyle(gold)
-                    .opacity(revealTitle ? 1 : 0)
-                    .scaleEffect(revealTitle ? 1.0 : 0.78)
-
-                VStack(spacing: 12) {
+                // Pure Minimalist Calligraphy Centerpiece (No SF Symbol Icons, No Top Theme Label, No X Button!)
+                VStack(spacing: 14) {
                     Text(occasion.arabicCalligraphy)
-                        .font(ArabicFontChoice.amiriQuran.swiftUIFont(size: 48))
-                        .foregroundStyle(softCream)
+                        .font(ArabicFontChoice.amiriQuran.swiftUIFont(size: 44))
+                        .foregroundStyle(t.primaryInk)
+                        .shadow(color: t.softGold.opacity(isDark ? 0.18 : 0.10), radius: 14, x: 0, y: 2)
                         .multilineTextAlignment(.center)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.76)
                         .environment(\.layoutDirection, .rightToLeft)
                         .opacity(revealTitle ? 1 : 0)
                         .scaleEffect(revealTitle ? 1.0 : 0.94)
-                        .blur(radius: revealTitle ? 0 : 6)
+                        .blur(radius: revealTitle ? 0 : 8)
 
                     HStack(spacing: 10) {
-                        Rectangle().fill(gold.opacity(0.45)).frame(width: revealTitle ? 34 : 0, height: 0.8)
-                        Rectangle().fill(gold).frame(width: 4.5, height: 4.5).rotationEffect(.degrees(45))
-                        Rectangle().fill(gold.opacity(0.45)).frame(width: revealTitle ? 34 : 0, height: 0.8)
+                        Rectangle()
+                            .fill(t.softGold.opacity(0.45))
+                            .frame(width: revealTitle ? 28 : 0, height: 0.75)
+                        Circle()
+                            .fill(t.softGold.opacity(0.75))
+                            .frame(width: 4, height: 4)
+                        Rectangle()
+                            .fill(t.softGold.opacity(0.45))
+                            .frame(width: revealTitle ? 28 : 0, height: 0.75)
                     }
 
                     Text(occasion.headline(for: lang))
                         .font(.system(size: 16.5, weight: .semibold))
-                        .foregroundStyle(softCream)
+                        .tracking(-0.2)
+                        .foregroundStyle(t.primaryInk)
                         .multilineTextAlignment(.center)
 
                     Text(occasion.message(for: lang, hijriDate: hijriStr))
-                        .font(.system(size: 13))
-                        .foregroundStyle(softCream.opacity(0.78))
+                        .font(.system(size: 13.5))
+                        .foregroundStyle(t.secondaryInk)
                         .multilineTextAlignment(.center)
                         .lineSpacing(3.5)
-                        .frame(maxWidth: 308)
+                        .frame(maxWidth: 300)
                 }
                 .opacity(revealDetails ? 1 : 0)
                 .offset(y: revealDetails ? 0 : 10)
@@ -379,20 +285,20 @@ struct SpecialOccasionWelcomeView: View {
                         }
                     } label: {
                         HStack(spacing: 7) {
-                            Image(systemName: "book.fill")
-                                .font(.system(size: 12, weight: .semibold))
-                                .foregroundStyle(gold)
+                            Image(systemName: "book")
+                                .font(.system(size: 12.5, weight: .semibold))
+                                .foregroundStyle(t.accent)
                             Text(isEN ? suggested.labelEN : suggested.labelID)
                                 .font(.system(size: 13, weight: .semibold))
-                                .foregroundStyle(softCream)
+                                .foregroundStyle(t.primaryInk)
                             Image(systemName: "arrow.up.right")
                                 .font(.system(size: 10, weight: .bold))
-                                .foregroundStyle(gold)
+                                .foregroundStyle(t.accent)
                         }
                         .padding(.horizontal, 16)
-                        .frame(height: 36)
-                        .background(Color.white.opacity(0.11), in: Capsule())
-                        .overlay(Capsule().strokeBorder(gold.opacity(0.38), lineWidth: 0.85))
+                        .frame(height: 38)
+                        .contentShape(Capsule(style: .continuous))
+                        .quranGlassCapsule(interactive: true)
                     }
                     .buttonStyle(.plain)
                     .opacity(revealDetails ? 1 : 0)
@@ -401,11 +307,12 @@ struct SpecialOccasionWelcomeView: View {
                 Spacer()
 
                 VStack(spacing: 16) {
+                    // Ramadan-Only Hilal Adjuster (Hidden on Muharram, Ashura, Jumu'ah, Isra' Mi'raj, Mawlid, etc.)
                     if occasion.showsHilalAdjuster {
                         HStack(spacing: 8) {
-                            Text(isEN ? "Hilal Date:" : "Tanggal Hilal:")
+                            Text(isEN ? "Hilal Date" : "Tanggal Hilal")
                                 .font(.system(size: 12, weight: .medium))
-                                .foregroundStyle(softCream.opacity(0.75))
+                                .foregroundStyle(t.secondaryInk)
 
                             Button {
                                 guard store.hijriDayOffset > -2 else { return }
@@ -414,16 +321,16 @@ struct SpecialOccasionWelcomeView: View {
                             } label: {
                                 Text("−1")
                                     .font(.system(size: 11.5, weight: .semibold).monospacedDigit())
-                                    .foregroundStyle(softCream)
+                                    .foregroundStyle(t.primaryInk)
                                     .padding(.horizontal, 9)
                                     .frame(height: 26)
-                                    .background(Color.white.opacity(0.12), in: Capsule())
+                                    .background(t.insetSurface, in: Capsule())
                             }
                             .buttonStyle(.plain)
 
                             Text(hijriStr)
                                 .font(.system(size: 12, weight: .semibold).monospacedDigit())
-                                .foregroundStyle(gold)
+                                .foregroundStyle(t.accent)
 
                             Button {
                                 guard store.hijriDayOffset < 2 else { return }
@@ -432,38 +339,41 @@ struct SpecialOccasionWelcomeView: View {
                             } label: {
                                 Text("+1")
                                     .font(.system(size: 11.5, weight: .semibold).monospacedDigit())
-                                    .foregroundStyle(softCream)
+                                    .foregroundStyle(t.primaryInk)
                                     .padding(.horizontal, 9)
                                     .frame(height: 26)
-                                    .background(Color.white.opacity(0.12), in: Capsule())
+                                    .background(t.insetSurface, in: Capsule())
                             }
                             .buttonStyle(.plain)
                         }
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
+                        .quranGlassCapsule()
                     }
 
-                    // Native Liquid Glass Slide-to-Begin Control!
+                    // Native Liquid Glass Slide-to-Begin Control
                     QuranLiquidSlideControl(
                         title: occasion.slideTitle(for: lang),
-                        trackTint: gold.opacity(0.24),
-                        labelColor: softCream.opacity(0.86),
-                        shimmerColor: Color.white,
-                        knobFill: gold,
-                        knobIconColor: Color(red: 0.06, green: 0.08, blue: 0.12),
-                        progressFill: gold.opacity(0.22)
+                        labelColor: t.secondaryInk,
+                        shimmerColor: t.primaryInk,
+                        knobFill: isDark ? Color.white.opacity(0.95) : Color.white,
+                        knobIconColor: isDark ? Color(white: 0.10) : t.primaryInk,
+                        progressFill: t.accent.opacity(0.12)
                     ) {
                         onDismiss()
                     }
                 }
-                .padding(.bottom, 26)
+                .padding(.bottom, 28)
                 .opacity(revealDetails ? 1 : 0)
             }
-            .padding(.horizontal, 24)
+            .padding(.horizontal, 26)
         }
+        .quranThemeRoot(occasionTheme, appearance: store.appearanceMode)
         .onAppear {
             withAnimation(.spring(duration: 0.72, bounce: 0.0).delay(0.08)) {
                 revealTitle = true
             }
-            withAnimation(.spring(duration: 0.65, bounce: 0.0).delay(0.24)) {
+            withAnimation(.spring(duration: 0.65, bounce: 0.0).delay(0.22)) {
                 revealDetails = true
             }
         }

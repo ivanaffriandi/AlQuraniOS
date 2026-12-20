@@ -248,13 +248,23 @@ final class QuranStore: ObservableObject {
     @Published var pendingPrefilledNoteDate: Date? = nil
     @Published var showNewNoteEditor: Bool = false
 
-    // Prayer Notification Preferences (noonios-style soft chimes, zero adhan!)
+    // Prayer & Companion Notification Preferences (noonios-style soft chimes, zero adhan!)
     @Published var prayerNotificationsEnabled: Bool {
         didSet { UserDefaults.standard.set(prayerNotificationsEnabled, forKey: Keys.prayerNotifEnabled) }
+    }
+    @Published var notifyPrayerTimes: Bool {
+        didSet { UserDefaults.standard.set(notifyPrayerTimes, forKey: Keys.notifyPrayerTimes) }
+    }
+    @Published var notifyDailyReadingAndAdhkar: Bool {
+        didSet { UserDefaults.standard.set(notifyDailyReadingAndAdhkar, forKey: Keys.notifyDailyReadingAndAdhkar) }
+    }
+    @Published var notifyFastingAndJumuah: Bool {
+        didSet { UserDefaults.standard.set(notifyFastingAndJumuah, forKey: Keys.notifyFastingAndJumuah) }
     }
     @Published var prayerAlertSound: PrayerAlertSound {
         didSet { UserDefaults.standard.set(prayerAlertSound.rawValue, forKey: Keys.prayerAlertSound) }
     }
+    @Published var activeReaderLiveSpot: QuranReadingPosition? = nil
 
     // Personal Notes & Journaling (with embedded quoted verses)
     @Published var journalNotes: [QuranJournalNote] {
@@ -296,6 +306,9 @@ final class QuranStore: ObservableObject {
         static let lastStreakDate = "alquran.lastStreakDate"
         static let journalNotes = "alquran.journalNotes"
         static let prayerNotifEnabled = "alquran.prayerNotifEnabled"
+        static let notifyPrayerTimes = "alquran.notifyPrayerTimes"
+        static let notifyDailyReadingAndAdhkar = "alquran.notifyDailyReadingAndAdhkar"
+        static let notifyFastingAndJumuah = "alquran.notifyFastingAndJumuah"
         static let prayerAlertSound = "alquran.prayerAlertSound"
         static let khatamTargetDays = "alquran.khatamTargetDays"
         static let showRamadanOnHome = "alquran.showRamadanOnHome"
@@ -329,6 +342,9 @@ final class QuranStore: ObservableObject {
         self.hasCompletedOnboarding = ud.bool(forKey: Keys.onboarding)
         self.prayerCityPresetID = ud.string(forKey: Keys.prayerCity) ?? PrayerCityPreset.autoID
         self.prayerNotificationsEnabled = ud.object(forKey: Keys.prayerNotifEnabled) as? Bool ?? false
+        self.notifyPrayerTimes = ud.object(forKey: Keys.notifyPrayerTimes) as? Bool ?? true
+        self.notifyDailyReadingAndAdhkar = ud.object(forKey: Keys.notifyDailyReadingAndAdhkar) as? Bool ?? true
+        self.notifyFastingAndJumuah = ud.object(forKey: Keys.notifyFastingAndJumuah) as? Bool ?? true
         self.prayerAlertSound = PrayerAlertSound(rawValue: ud.string(forKey: Keys.prayerAlertSound) ?? "") ?? .glassDew
         self.recentSearchQueries = Self.loadCodable([String].self, key: Keys.recentSearches) ?? []
         self.journalNotes = Self.loadCodable([QuranJournalNote].self, key: Keys.journalNotes) ?? []
@@ -456,6 +472,12 @@ final class QuranStore: ObservableObject {
     func adjustedDateForHijri(_ date: Date = Date()) -> Date {
         let base = noonAnchoredDate(date)
         guard hijriDayOffset != 0 else { return base }
+        // Apply Ramadan Hilal day adjustment ONLY around Ramadan & Eid al-Fitr (months 8, 9, 10)
+        // so non-Ramadan months stay untouched by Ramadan sighting tweaks!
+        let rawMonth = hijriCalendar().component(.month, from: base)
+        guard rawMonth == 8 || rawMonth == 9 || rawMonth == 10 else {
+            return base
+        }
         return Calendar.current.date(byAdding: .day, value: hijriDayOffset, to: base) ?? base
     }
 
@@ -1287,17 +1309,72 @@ final class QuranStore: ObservableObject {
         }
     }
 
+    func setHighlightRange(surah: Int, range: ClosedRange<Int>, color: VerseHighlightColor) {
+        let now = Date()
+        for ayah in range {
+            let id = "\(surah):\(ayah)"
+            if let idx = bookmarks.firstIndex(where: { $0.id == id }) {
+                bookmarks[idx].highlight = color
+                bookmarks[idx].updatedAt = now
+                if !bookmarks[idx].hasAnyContent {
+                    bookmarks.remove(at: idx)
+                }
+            } else if color != .none {
+                bookmarks.insert(
+                    QuranBookmark(surahNumber: surah, ayahNumber: ayah, highlight: color, isBookmarked: false),
+                    at: 0
+                )
+            }
+        }
+        QuranHaptics.selection()
+        if range.lowerBound == range.upperBound {
+            showToast(L.toastHighlighted(language, color))
+        } else {
+            let span = "\(surah):\(range.lowerBound)–\(range.upperBound)"
+            if color == .none {
+                showToast(language == .english ? "Removed highlight on \(span)" : "Sorotan \(span) dihapus")
+            } else {
+                showToast(
+                    language == .english
+                        ? "Highlighted \(span) in \(color.title(for: language))"
+                        : "Disorot \(span) · \(color.title(for: language))"
+                )
+            }
+        }
+    }
+
+    func startNoteWithQuoteRange(surah: Surah, startAyah: Int, endAyah: Int) {
+        pendingQuoteDraft = QuotedVerse(surah: surah, startAyah: startAyah, endAyah: endAyah)
+        pendingTafsirExcerpt = nil
+        isEditingJournalNote = true
+        selectedTab = .bookmarks
+        navigationPath.removeAll()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.14) {
+            self.showNewNoteEditor = true
+        }
+    }
+
     func syncPrayerNotifications() {
         let enabled = prayerNotificationsEnabled
+        let includePrayers = notifyPrayerTimes
+        let includeDaily = notifyDailyReadingAndAdhkar
+        let includeFasting = notifyFastingAndJumuah
         let preset = prayerCityPresetID
         let sound = prayerAlertSound
         let lang = language
+        let method = hijriMethod
+        let offset = hijriDayOffset
         Task {
             await QuranPrayerNotifier.shared.syncSchedule(
                 enabled: enabled,
                 presetID: preset,
                 sound: sound,
-                language: lang
+                language: lang,
+                includePrayers: includePrayers,
+                includeDailyReadingAndAdhkar: includeDaily,
+                includeFastingAndJumuah: includeFasting,
+                hijriMethod: method,
+                hijriDayOffset: offset
             )
         }
     }

@@ -27,6 +27,12 @@ struct PrayerTimesPageView: View {
                 )
                 let entered = snap.activeJustEnteredPrayer
                 let emerald = Color(red: 0.16, green: 0.72, blue: 0.48)
+                let worship = store.worshipEntry(for: now)
+                let isFastedToday = store.isDateFasted(now)
+                let dayCtx = store.islamicDayContext(for: now)
+                let inRamadan = store.isHijriRamadan(date: now)
+                let forbiddenFast = (dayCtx?.isFastingForbidden == true)
+                let fastingProgress = snap.fastingDayProgress(at: now)
 
                 ScrollView(showsIndicators: false) {
                     VStack(alignment: .leading, spacing: 16) {
@@ -155,19 +161,34 @@ struct PrayerTimesPageView: View {
                             .quranElasticCardPress()
                         }
 
-                        // 3. Today's Full 6-Time Schedule
+                        // 3. Today's Full 6-Time Schedule (with Inline Daily Prayer Check-In Log!)
                         VStack(alignment: .leading, spacing: 8) {
-                            Text(L.prayerTodayLabel(lang))
-                                .font(.system(size: 12, weight: .semibold))
-                                .foregroundStyle(t.secondaryInk)
-                                .padding(.leading, 4)
+                            HStack {
+                                Text(L.prayerTodayLabel(lang))
+                                    .font(.system(size: 12, weight: .semibold))
+                                    .foregroundStyle(t.secondaryInk)
+                                    .padding(.leading, 4)
+
+                                Spacer()
+
+                                Text("\(worship.obligatoryCompletedCount)/5")
+                                    .font(.system(size: 11, weight: .bold).monospacedDigit())
+                                    .foregroundStyle(worship.obligatoryCompletedCount == 5 ? t.primaryButtonLabel : t.accent)
+                                    .padding(.horizontal, 8)
+                                    .frame(height: 20)
+                                    .background(
+                                        worship.obligatoryCompletedCount == 5 ? t.accent : t.accent.opacity(0.12),
+                                        in: Capsule()
+                                    )
+                            }
 
                             VStack(spacing: 0) {
                                 ForEach(Array(snap.todayEntries.enumerated()), id: \.element.id) { idx, entry in
                                     let isNext = (entry.kind == snap.nextPrayer.kind && abs(entry.time.timeIntervalSince(snap.nextPrayer.time)) < 120)
                                     let hasPassed = entry.time <= now
+                                    let isLogged = worship.completedPrayers.contains(entry.kind.rawValue)
 
-                                    HStack(spacing: 13) {
+                                    HStack(spacing: 12) {
                                         Image(systemName: entry.kind.systemIcon)
                                             .font(.system(size: 14.5, weight: .medium))
                                             .foregroundStyle(isNext ? t.accent : (hasPassed ? t.secondaryInk.opacity(0.58) : t.primaryInk))
@@ -176,7 +197,7 @@ struct PrayerTimesPageView: View {
 
                                         Text(entry.kind.title(for: lang))
                                             .font(.system(size: 15, weight: isNext ? .semibold : .medium))
-                                            .foregroundStyle(hasPassed && !isNext ? t.secondaryInk : t.primaryInk)
+                                            .foregroundStyle(hasPassed && !isNext && !isLogged ? t.secondaryInk : t.primaryInk)
 
                                         Spacer()
 
@@ -184,17 +205,36 @@ struct PrayerTimesPageView: View {
                                             Text(L.prayerUpNext(lang))
                                                 .font(.system(size: 10.5, weight: .semibold))
                                                 .foregroundStyle(t.accent)
-                                                .padding(.horizontal, 9)
-                                                .padding(.vertical, 3.5)
+                                                .padding(.horizontal, 8.5)
+                                                .padding(.vertical, 3)
                                                 .background(t.accent.opacity(0.12), in: Capsule())
                                         }
 
                                         Text(snap.formattedTime(entry.time))
                                             .font(.system(size: 15, weight: isNext ? .bold : .medium).monospacedDigit())
                                             .foregroundStyle(isNext ? t.accent : (hasPassed ? t.secondaryInk.opacity(0.75) : t.primaryInk))
+
+                                        if entry.kind.isObligatory {
+                                            Button {
+                                                withAnimation(QuranLiquidSpring.morph) {
+                                                    store.toggleWorshipPrayer(entry.kind.rawValue, for: now)
+                                                }
+                                            } label: {
+                                                Image(systemName: isLogged ? "checkmark.circle.fill" : "circle")
+                                                    .font(.system(size: 20, weight: .medium))
+                                                    .foregroundStyle(isLogged ? t.accent : t.strongHairline)
+                                                    .contentTransition(.symbolEffect(.replace))
+                                                    .frame(width: 28, height: 28)
+                                                    .contentShape(Circle())
+                                            }
+                                            .buttonStyle(.plain)
+                                            .accessibilityLabel(entry.kind.title(for: lang))
+                                        } else {
+                                            Color.clear.frame(width: 28, height: 28)
+                                        }
                                     }
                                     .padding(.horizontal, 16)
-                                    .padding(.vertical, 13.5)
+                                    .padding(.vertical, 12.5)
                                     .background(isNext ? t.accent.opacity(0.06) : Color.clear)
 
                                     if idx < snap.todayEntries.count - 1 {
@@ -205,7 +245,92 @@ struct PrayerTimesPageView: View {
                             .quranEditorialSurface(cornerRadius: 20)
                         }
 
-                        // 4. Astronomical Sunnah Windows
+                        // 3B. Integrated Today's Fasting Log & Suhoor/Iftar Progress Card
+                        VStack(alignment: .leading, spacing: 11) {
+                            HStack(spacing: 10) {
+                                VStack(alignment: .leading, spacing: 2.5) {
+                                    Text(
+                                        inRamadan
+                                            ? (isEN ? "Ramadan Day \(store.hijriDayNumber(date: now))" : "Ramadhan Hari ke-\(store.hijriDayNumber(date: now))")
+                                            : (dayCtx?.label ?? (isEN ? "Sunnah / Qadha Fast" : "Puasa Sunnah / Qadha"))
+                                    )
+                                    .font(.system(size: 14.5, weight: .semibold))
+                                    .foregroundStyle(forbiddenFast ? Color.orange : t.primaryInk)
+                                    .lineLimit(1)
+
+                                    Text("Imsak \(snap.formattedTime(snap.imsakTime)) · Fajr \(snap.formattedTime(snap.fajrTime)) · Maghrib \(snap.formattedTime(snap.maghribTime))")
+                                        .font(.system(size: 11, weight: .medium).monospacedDigit())
+                                        .foregroundStyle(t.secondaryInk)
+                                        .lineLimit(1)
+                                        .minimumScaleFactor(0.85)
+                                }
+
+                                Spacer(minLength: 6)
+
+                                if !forbiddenFast {
+                                    Button {
+                                        withAnimation(QuranLiquidSpring.morph) {
+                                            store.toggleFastLogged(for: now)
+                                        }
+                                    } label: {
+                                        HStack(spacing: 5) {
+                                            Image(systemName: isFastedToday ? "checkmark.circle.fill" : "plus.circle")
+                                                .font(.system(size: 12, weight: .semibold))
+                                            Text(
+                                                isFastedToday
+                                                    ? (isEN ? "Fasting" : "Puasa")
+                                                    : (isEN ? "Log Fast" : "Catat Puasa")
+                                            )
+                                            .font(.system(size: 12, weight: .semibold))
+                                        }
+                                        .foregroundStyle(isFastedToday ? Color.white : t.accent)
+                                        .padding(.horizontal, 12)
+                                        .frame(height: 32)
+                                        .background(isFastedToday ? emerald : t.accent.opacity(0.12), in: Capsule())
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                            }
+
+                            if let fastingProgress {
+                                GeometryReader { geo in
+                                    ZStack(alignment: .leading) {
+                                        Capsule().fill(t.insetSurface)
+                                        Capsule()
+                                            .fill(LinearGradient(colors: [t.accent, t.softGold], startPoint: .leading, endPoint: .trailing))
+                                            .frame(width: max(8, geo.size.width * fastingProgress))
+                                    }
+                                }
+                                .frame(height: 4.5)
+                            }
+
+                            Divider().overlay(t.hairline)
+
+                            Button {
+                                QuranHaptics.selection()
+                                store.showFastingSheet = true
+                            } label: {
+                                HStack {
+                                    Text(
+                                        inRamadan
+                                            ? (isEN ? "30-Day Ramadan & Juz Log" : "Catatan Puasa 30 Hari & Juz")
+                                            : (isEN ? "Qadha & Sunnah Fasting Log" : "Catatan Qadha & Puasa Sunnah")
+                                    )
+                                    .font(.system(size: 12.5, weight: .medium))
+                                    .foregroundStyle(t.secondaryInk)
+                                    Spacer()
+                                    Image(systemName: "chevron.right")
+                                        .font(.system(size: 10.5, weight: .semibold))
+                                        .foregroundStyle(t.accent)
+                                }
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                        }
+                        .padding(16)
+                        .quranEditorialSurface(cornerRadius: 20)
+
+                        // 4. Astronomical Sunnah Windows (Tap Tahajjud / Dhuha / Tarawih to log!)
                         VStack(alignment: .leading, spacing: 8) {
                             Text(isEN ? "Sunnah Windows" : "Waktu Sunnah Harian")
                                 .font(.system(size: 12, weight: .semibold))
@@ -213,21 +338,57 @@ struct PrayerTimesPageView: View {
                                 .padding(.leading, 4)
 
                             HStack(spacing: 9) {
-                                sunnahTile(
-                                    title: isEN ? "Tahajjud" : "Sepertiga Malam",
+                                tappableSunnahTile(
+                                    title: isEN ? "Tahajjud" : "Tahajjud",
                                     time: snap.formattedTime(snap.lastThirdNightTime),
+                                    isLogged: worship.completedPrayers.contains("tahajjud"),
                                     tokens: t
-                                )
+                                ) {
+                                    withAnimation(QuranLiquidSpring.morph) {
+                                        store.toggleWorshipPrayer("tahajjud", for: now)
+                                    }
+                                }
                                 sunnahTile(
                                     title: "Imsak",
                                     time: snap.formattedTime(snap.imsakTime),
                                     tokens: t
                                 )
-                                sunnahTile(
+                                tappableSunnahTile(
                                     title: "Dhuha",
                                     time: snap.formattedTime(snap.dhuhaTime),
+                                    isLogged: worship.completedPrayers.contains("dhuha"),
                                     tokens: t
-                                )
+                                ) {
+                                    withAnimation(QuranLiquidSpring.morph) {
+                                        store.toggleWorshipPrayer("dhuha", for: now)
+                                    }
+                                }
+                            }
+
+                            if inRamadan {
+                                let tarawihDone = worship.completedPrayers.contains("tarawih")
+                                Button {
+                                    withAnimation(QuranLiquidSpring.morph) {
+                                        store.toggleWorshipPrayer("tarawih", for: now)
+                                    }
+                                } label: {
+                                    HStack {
+                                        Image(systemName: tarawihDone ? "checkmark.circle.fill" : "moon.stars")
+                                            .font(.system(size: 14, weight: .semibold))
+                                            .foregroundStyle(tarawihDone ? t.softGold : t.secondaryInk)
+                                        Text(isEN ? "Tarawih Prayer" : "Sholat Tarawih")
+                                            .font(.system(size: 13.5, weight: .semibold))
+                                            .foregroundStyle(t.primaryInk)
+                                        Spacer()
+                                        Text(tarawihDone ? (isEN ? "Logged" : "Tercatat") : (isEN ? "Mark Done" : "Tandai"))
+                                            .font(.system(size: 12, weight: .semibold))
+                                            .foregroundStyle(tarawihDone ? t.softGold : t.accent)
+                                    }
+                                    .padding(.horizontal, 14)
+                                    .padding(.vertical, 12)
+                                    .quranEditorialSurface(cornerRadius: 16)
+                                }
+                                .buttonStyle(.plain)
                             }
                         }
 
@@ -293,6 +454,23 @@ struct PrayerTimesPageView: View {
                                 if store.prayerNotificationsEnabled {
                                     Divider().overlay(t.hairline)
 
+                                    QuranToggleRow(
+                                        title: isEN ? "Prayer Time Alerts" : "Waktu Sholat 5 Waktu",
+                                        isOn: $store.notifyPrayerTimes
+                                    )
+
+                                    QuranToggleRow(
+                                        title: isEN ? "Daily Qur'an & Adhkar" : "Tilawah & Dzikir Harian",
+                                        isOn: $store.notifyDailyReadingAndAdhkar
+                                    )
+
+                                    QuranToggleRow(
+                                        title: isEN ? "Sunnah Fasting & Jumu'ah" : "Puasa Sunnah & Hari Jum'at",
+                                        isOn: $store.notifyFastingAndJumuah
+                                    )
+
+                                    Divider().overlay(t.hairline)
+
                                     QuranSettingsMenuRow(
                                         title: L.alertToneLabel(lang),
                                         valueText: store.prayerAlertSound.title(for: lang)
@@ -324,7 +502,7 @@ struct PrayerTimesPageView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .containerRelativeFrame(.horizontal)
                 }
-                .quranStatusBarScrollBlur()
+                .quranStatusBarScrollBlur(extraHeight: 22)
             }
 
             // Floating Top Liquid Glass Header
@@ -393,6 +571,37 @@ struct PrayerTimesPageView: View {
         .padding(.vertical, 12)
         .frame(maxWidth: .infinity, alignment: .leading)
         .quranEditorialSurface(cornerRadius: 16)
+    }
+
+    private func tappableSunnahTile(
+        title: String,
+        time: String,
+        isLogged: Bool,
+        tokens t: QuranThemeTokens,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 4) {
+                    Text(title)
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(isLogged ? t.accent : t.secondaryInk)
+                        .lineLimit(1)
+                    Spacer(minLength: 2)
+                    Image(systemName: isLogged ? "checkmark.circle.fill" : "circle")
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .foregroundStyle(isLogged ? t.accent : t.strongHairline)
+                }
+                Text(time)
+                    .font(.system(size: 15.5, weight: .bold).monospacedDigit())
+                    .foregroundStyle(t.primaryInk)
+            }
+            .padding(.horizontal, 13)
+            .padding(.vertical, 12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .quranEditorialSurface(cornerRadius: 16)
+        }
+        .buttonStyle(.plain)
     }
 }
 

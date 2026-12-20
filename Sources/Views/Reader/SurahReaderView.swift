@@ -68,6 +68,7 @@ struct SurahReaderView: View {
     @State private var lastTouchGlobalPoint: CGPoint = CGPoint(x: 196, y: 360)
     @State private var readerOpenedAt: Date = Date()
     @State private var lastReadCommitTask: Task<Void, Never>? = nil
+    @StateObject private var dragHighlight = ReaderDragHighlightController()
 
     init(route: ReaderRoute) {
         self.route = route
@@ -98,6 +99,7 @@ struct SurahReaderView: View {
                             visiblePageNumber: $visiblePageNumber,
                             visibleJuzNumber: $visibleJuzNumber,
                             visibleAyahNumber: $visibleAyahNumber,
+                            dragHighlight: dragHighlight,
                             onTapCanvas: handleCanvasTap,
                             onOpenSurahInfo: {
                                 lastInlineTapDate = Date()
@@ -118,6 +120,7 @@ struct SurahReaderView: View {
                             pendingJumpAyahNumber: $pendingJumpAyahNumber,
                             visiblePageNumber: $visiblePageNumber,
                             visibleJuzNumber: $visibleJuzNumber,
+                            dragHighlight: dragHighlight,
                             onTapCanvas: handleCanvasTap,
                             onOpenSurahInfo: {
                                 lastInlineTapDate = Date()
@@ -140,7 +143,10 @@ struct SurahReaderView: View {
                             forceTranslationOnly: false,
                             targetAyahNumber: route.surahNumber == surah.number ? route.targetAyahNumber : nil,
                             pendingJumpAyahNumber: $pendingJumpAyahNumber,
+                            visiblePageNumber: $visiblePageNumber,
+                            visibleJuzNumber: $visibleJuzNumber,
                             visibleAyahNumber: $visibleAyahNumber,
+                            dragHighlight: dragHighlight,
                             onTapCanvas: handleCanvasTap,
                             onOpenSurahInfo: {
                                 lastInlineTapDate = Date()
@@ -186,10 +192,39 @@ struct SurahReaderView: View {
                 .zIndex(15)
             }
 
-            // Bottom Floating Bar (aligned to exact Home TabView baseline, right above the iPhone Home Indicator)
+            // Bottom Floating Bar (Page·Juz pillbar in ALL modes; Translation button in Mushaf only!)
             if !showMushafTranslation {
                 VStack(spacing: 8) {
                     Spacer()
+
+                    if let range = dragHighlight.selectedRange, let surah {
+                        FloatingHighlightPaletteBar(
+                            surahNumber: surah.number,
+                            range: range,
+                            language: lang,
+                            onPickColor: { color in
+                                store.setHighlightRange(surah: surah.number, range: range, color: color)
+                                withAnimation(QuranLiquidSpring.morph) {
+                                    dragHighlight.clearSelection()
+                                }
+                            },
+                            onQuoteRange: {
+                                let lo = range.lowerBound
+                                let hi = range.upperBound
+                                withAnimation(QuranLiquidSpring.morph) {
+                                    dragHighlight.clearSelection()
+                                }
+                                store.startNoteWithQuoteRange(surah: surah, startAyah: lo, endAyah: hi)
+                            },
+                            onDismiss: {
+                                withAnimation(QuranLiquidSpring.morph) {
+                                    dragHighlight.clearSelection()
+                                }
+                            }
+                        )
+                        .padding(.horizontal, 16)
+                        .transition(QuranTransition.glassFloatBottom)
+                    }
 
                     if showChrome {
                         if audio.hasActiveTrack {
@@ -198,11 +233,13 @@ struct SurahReaderView: View {
                                 .transition(QuranTransition.glassFloatBottom)
                         }
 
-                        if displayMode == .mushafPage && store.showArabic {
-                            mushafBottomBar(lang: lang, tokens: t)
-                                .padding(.horizontal, 18)
-                                .transition(QuranTransition.glassFloatBottom)
-                        }
+                        readerBottomBar(
+                            lang: lang,
+                            tokens: t,
+                            showTranslationButton: displayMode == .mushafPage && store.showArabic
+                        )
+                        .padding(.horizontal, 18)
+                        .transition(QuranTransition.glassFloatBottom)
                     } else {
                         Text(zenStatusLabel)
                             .font(.system(size: 11, weight: .medium).monospacedDigit())
@@ -214,6 +251,7 @@ struct SurahReaderView: View {
                 .ignoresSafeArea(.container, edges: .bottom)
                 .animation(QuranLiquidSpring.viscous, value: showChrome)
                 .animation(QuranLiquidSpring.viscous, value: audio.hasActiveTrack)
+                .animation(QuranLiquidSpring.morph, value: dragHighlight.selectedRange)
                 .zIndex(16)
             }
 
@@ -271,19 +309,48 @@ struct SurahReaderView: View {
                 }
             }
             scheduleSettledInitialReadCommit()
+            syncLiveReaderSpot()
         }
         .onDisappear {
             lastReadCommitTask?.cancel()
+            store.activeReaderLiveSpot = nil
             // If the reader stayed open meaningfully (>= 2.0s), persist the exact verse currently in view
             if Date().timeIntervalSince(readerOpenedAt) >= 2.0 {
                 commitCurrentReadingSpotImmediately()
             }
         }
+        .onChange(of: route) { _, nextRoute in
+            dragHighlight.clearSelection()
+            activeTajwidInfo = nil
+            if let preferred = nextRoute.preferredMode {
+                displayMode = preferred
+            }
+            if nextRoute.surahNumber != currentSurahNumber {
+                surahSlideForward = (nextRoute.surahNumber > currentSurahNumber)
+                currentSurahNumber = nextRoute.surahNumber
+            }
+            if let s = repository.surah(nextRoute.surahNumber) {
+                let targetA = nextRoute.targetAyahNumber ?? 1
+                if let aObj = repository.ayah(surah: s.number, ayah: targetA) {
+                    visiblePageNumber = aObj.page
+                    visibleJuzNumber = aObj.juz
+                    visibleAyahNumber = aObj.number
+                } else {
+                    visiblePageNumber = nextRoute.initialPage ?? s.startPage
+                    visibleJuzNumber = s.startJuz
+                    visibleAyahNumber = 1
+                }
+                pendingJumpAyahNumber = visibleAyahNumber
+            }
+            syncLiveReaderSpot()
+        }
         .onChange(of: visibleAyahNumber) { _, nextAyah in
+            syncLiveReaderSpot()
             guard Date().timeIntervalSince(readerOpenedAt) >= 0.95 else { return }
             scheduleDebouncedReadCommit(ayahNumber: nextAyah)
         }
         .onChange(of: visiblePageNumber) { _, nextPage in
+            syncLiveReaderSpot()
             guard displayMode == .mushafPage,
                   Date().timeIntervalSince(readerOpenedAt) >= 0.95,
                   let s = surah,
@@ -371,6 +438,7 @@ struct SurahReaderView: View {
     private func switchToSurah(_ nextNum: Int) {
         surahSlideForward = (nextNum > currentSurahNumber)
         activeTajwidInfo = nil
+        dragHighlight.clearSelection()
         readerOpenedAt = Date()
         withAnimation(QuranLiquidSpring.surahPush) {
             currentSurahNumber = nextNum
@@ -380,7 +448,18 @@ struct SurahReaderView: View {
                 visibleJuzNumber = s.startJuz
             }
         }
+        syncLiveReaderSpot()
         scheduleSettledInitialReadCommit()
+    }
+
+    private func syncLiveReaderSpot() {
+        store.activeReaderLiveSpot = QuranReadingPosition(
+            surahNumber: currentSurahNumber,
+            ayahNumber: max(1, visibleAyahNumber),
+            page: max(1, visiblePageNumber),
+            juz: max(1, visibleJuzNumber),
+            updatedAt: Date()
+        )
     }
 
     private func scheduleSettledInitialReadCommit() {
@@ -427,41 +506,55 @@ struct SurahReaderView: View {
         }
     }
 
-    private func mushafBottomBar(lang: AppLanguage, tokens t: QuranThemeTokens) -> some View {
+    private func readerBottomBar(lang: AppLanguage, tokens t: QuranThemeTokens, showTranslationButton: Bool) -> some View {
         HStack(spacing: 10) {
-            HStack(spacing: 6) {
-                Text("\(L.page(lang)) \(visiblePageNumber)")
-                    .font(.system(size: 12.5, weight: .semibold).monospacedDigit())
-                    .foregroundStyle(t.primaryInk)
-                    .contentTransition(.numericText())
-                Text("· Juz \(visibleJuzNumber)")
-                    .font(.system(size: 12).monospacedDigit())
-                    .foregroundStyle(t.secondaryInk)
-                    .contentTransition(.numericText())
+            if !showTranslationButton {
+                Spacer(minLength: 0)
             }
-            .animation(QuranLiquidSpring.morph, value: visiblePageNumber)
-            .padding(.horizontal, 15)
-            .frame(height: 44)
-            .quranGlassCapsule()
-
-            Spacer()
 
             Button {
                 QuranHaptics.selection()
-                showMushafTranslation = true
+                syncLiveReaderSpot()
+                store.showQuickJumpSheet = true
             } label: {
                 HStack(spacing: 6) {
-                    QuranRoundedIcon(glyph: .translateBubble, size: 14, weight: .medium)
-                    Text(L.translationLabel(lang))
-                        .font(.system(size: 13, weight: .semibold))
+                    Text("\(L.page(lang)) \(visiblePageNumber)")
+                        .font(.system(size: 12.5, weight: .semibold).monospacedDigit())
+                        .foregroundStyle(t.primaryInk)
+                        .contentTransition(.numericText())
+                    Text("· Juz \(visibleJuzNumber)")
+                        .font(.system(size: 12).monospacedDigit())
+                        .foregroundStyle(t.secondaryInk)
+                        .contentTransition(.numericText())
                 }
-                .foregroundStyle(t.primaryInk)
-                .padding(.horizontal, 17)
+                .animation(QuranLiquidSpring.morph, value: visiblePageNumber)
+                .padding(.horizontal, 16)
                 .frame(height: 44)
                 .contentShape(Capsule(style: .continuous))
                 .quranGlassCapsule(interactive: true)
             }
             .buttonStyle(.plain)
+
+            Spacer(minLength: 0)
+
+            if showTranslationButton {
+                Button {
+                    QuranHaptics.selection()
+                    showMushafTranslation = true
+                } label: {
+                    HStack(spacing: 6) {
+                        QuranRoundedIcon(glyph: .translateBubble, size: 14, weight: .medium)
+                        Text(L.translationLabel(lang))
+                            .font(.system(size: 13, weight: .semibold))
+                    }
+                    .foregroundStyle(t.primaryInk)
+                    .padding(.horizontal, 17)
+                    .frame(height: 44)
+                    .contentShape(Capsule(style: .continuous))
+                    .quranGlassCapsule(interactive: true)
+                }
+                .buttonStyle(.plain)
+            }
         }
     }
 
@@ -672,7 +765,10 @@ private struct AyahListReaderView: View {
     let forceTranslationOnly: Bool
     let targetAyahNumber: Int?
     @Binding var pendingJumpAyahNumber: Int?
+    @Binding var visiblePageNumber: Int
+    @Binding var visibleJuzNumber: Int
     @Binding var visibleAyahNumber: Int
+    @ObservedObject var dragHighlight: ReaderDragHighlightController
     let onTapCanvas: () -> Void
     let onOpenSurahInfo: () -> Void
     let onSelectAyah: (Ayah) -> Void
@@ -750,9 +846,16 @@ private struct AyahListReaderView: View {
                                         onSelectTajwid: onSelectTajwid
                                     )
                                     .onAppear {
+                                        visiblePageNumber = group.page
+                                        visibleJuzNumber = group.juz
                                         if let first = group.ayahs.first {
                                             visibleAyahNumber = first.number
                                         }
+                                    }
+                                    .onGeometryChange(for: CGRect.self) { proxy in
+                                        proxy.frame(in: .global)
+                                    } action: { rect in
+                                        dragHighlight.registerPageGroup(page: group.page, rect: rect, ayahNumbers: group.ayahs.map(\.number))
                                     }
                                 }
                                 .id("page-\(group.page)")
@@ -781,6 +884,7 @@ private struct AyahListReaderView: View {
                                 let isAudioActive = (activeAyahInSurah == ayah.number)
                                 let entry = bookmarksByAyah[ayah.number]
                                 let isLastRead = (lastReadAyah == ayah.number)
+                                let isDragSelected = dragHighlight.selectedRange?.contains(ayah.number) == true
 
                                 AyahRowView(
                                     surahNumber: surah.number,
@@ -796,6 +900,7 @@ private struct AyahListReaderView: View {
                                     showTransliteration: showTranslit,
                                     showTajwid: showTajwid,
                                     isAudioActive: isAudioActive,
+                                    isDragSelected: isDragSelected,
                                     isDark: isDark,
                                     entry: entry,
                                     isLastRead: isLastRead,
@@ -805,41 +910,24 @@ private struct AyahListReaderView: View {
                                 )
                                 .id(ayah.number)
                                 .contentShape(Rectangle())
-                                .onTapGesture { onSelectAyah(ayah) }
-                                .contextMenu {
-                                    Button {
-                                        onSelectTafsir(ayah)
-                                    } label: {
-                                        Label(L.tafsirTitle(lang), systemImage: "text.book.closed")
+                                .onTapGesture {
+                                    if dragHighlight.selectedRange != nil {
+                                        withAnimation(QuranLiquidSpring.morph) {
+                                            dragHighlight.clearSelection()
+                                        }
+                                    } else {
+                                        onSelectAyah(ayah)
                                     }
-                                    Button {
-                                        store.toggleBookmark(surah: surah.number, ayah: ayah.number)
-                                    } label: {
-                                        Label(
-                                            entry?.isBookmarked == true ? L.bookmarked(lang) : L.bookmark(lang),
-                                            systemImage: entry?.isBookmarked == true ? "bookmark.fill" : "bookmark"
-                                        )
-                                    }
-                                    Button {
-                                        store.markRead(surahNumber: surah.number, ayahNumber: ayah.number, page: ayah.page, juz: ayah.juz, silent: false)
-                                    } label: {
-                                        Label(L.markLastRead(lang), systemImage: "bookmark.square")
-                                    }
-                                    Button {
-                                        audio.play(surah: surah.number, ayah: ayah.number)
-                                    } label: {
-                                        Label(L.playVerse(lang), systemImage: "play.fill")
-                                    }
-                                    Button {
-                                        UIPasteboard.general.string = "\(ayah.arabic)\n\n“\(ayah.translation(for: lang))”\n— QS. \(surah.name) : \(ayah.number)"
-                                        QuranHaptics.success()
-                                        store.showToast(L.toastCopied(lang))
-                                    } label: {
-                                        Label(L.copyBoth(lang), systemImage: "doc.on.doc")
-                                    }
+                                }
+                                .onGeometryChange(for: CGRect.self) { proxy in
+                                    proxy.frame(in: .global)
+                                } action: { rect in
+                                    dragHighlight.registerAyah(ayah.number, rect: rect)
                                 }
                                 .onAppear {
                                     visibleAyahNumber = ayah.number
+                                    visiblePageNumber = ayah.page
+                                    visibleJuzNumber = ayah.juz
                                 }
 
                                 if idx < surah.ayahs.count - 1 {
@@ -854,12 +942,13 @@ private struct AyahListReaderView: View {
                     SurahFooterNavigation(surahNumber: surah.number, onOpenSurah: onOpenSurah)
                         .padding(.horizontal, 18)
                         .padding(.top, 22)
-                        .padding(.bottom, audio.hasActiveTrack ? 76 : 18)
+                        .padding(.bottom, audio.hasActiveTrack ? 116 : 68)
                 }
                 .frame(maxWidth: .infinity)
                 .containerRelativeFrame(.horizontal)
+                .background(ReaderScrollHoldDragInstaller(controller: dragHighlight))
             }
-            .quranStatusBarScrollBlur()
+            .quranStatusBarScrollBlur(extraHeight: 22)
             .task(id: "\(surah.number)-\(lang.rawValue)-\(store.showWordByWord)") {
                 if store.showWordByWord && !isTranslationOnly {
                     await QuranWordByWordService.shared.ensureChapterLoaded(surah: surah.number, language: lang)
@@ -938,6 +1027,7 @@ private struct MushafSurahScrollReaderView: View {
     @Binding var pendingJumpAyahNumber: Int?
     @Binding var visiblePageNumber: Int
     @Binding var visibleJuzNumber: Int
+    @ObservedObject var dragHighlight: ReaderDragHighlightController
     let onTapCanvas: () -> Void
     let onOpenSurahInfo: () -> Void
     let onSelectAyah: (Ayah) -> Void
@@ -990,6 +1080,16 @@ private struct MushafSurahScrollReaderView: View {
                                     .onTapGesture(perform: onTapCanvas)
                                 }
 
+                                let dragWash = Color(red: 0.92, green: 0.72, blue: 0.24).opacity(isDark ? 0.28 : 0.22)
+                                let mergedHighlightMap: [Int: Color] = {
+                                    guard let sel = dragHighlight.selectedRange else { return highlightMap }
+                                    var next = highlightMap
+                                    for a in group.ayahs where sel.contains(a.number) {
+                                        next[a.number] = dragWash
+                                    }
+                                    return next
+                                }()
+
                                 QuranContinuousArabicFlow(
                                     surahNumber: surah.number,
                                     ayahs: group.ayahs,
@@ -1002,12 +1102,17 @@ private struct MushafSurahScrollReaderView: View {
                                     lineSpacing: effectiveSpacing,
                                     activeAyahNumber: activeAyahInSurah,
                                     bookmarkedAyahNumbers: bookmarkedNumbersInSurah,
-                                    verseHighlightColors: highlightMap,
+                                    verseHighlightColors: mergedHighlightMap,
                                     isDark: isDark,
                                     showTajwid: store.showTajwid,
                                     onSelectAyah: onSelectAyah,
                                     onSelectTajwid: onSelectTajwid
                                 )
+                                .onGeometryChange(for: CGRect.self) { proxy in
+                                    proxy.frame(in: .global)
+                                } action: { rect in
+                                    dragHighlight.registerPageGroup(page: group.page, rect: rect, ayahNumbers: group.ayahs.map(\.number))
+                                }
                                 .onAppear {
                                     visiblePageNumber = group.page
                                     visibleJuzNumber = group.juz
@@ -1036,17 +1141,18 @@ private struct MushafSurahScrollReaderView: View {
                     SurahFooterNavigation(surahNumber: surah.number, onOpenSurah: onOpenSurah)
                         .padding(.horizontal, 18)
                         .padding(.top, 18)
-                        .padding(.bottom, audio.hasActiveTrack ? 112 : 62)
+                        .padding(.bottom, audio.hasActiveTrack ? 116 : 68)
                 }
                 .frame(maxWidth: .infinity)
                 .containerRelativeFrame(.horizontal)
+                .background(ReaderScrollHoldDragInstaller(controller: dragHighlight))
             }
             .background {
                 Color.clear
                     .contentShape(Rectangle())
                     .onTapGesture(perform: onTapCanvas)
             }
-            .quranStatusBarScrollBlur()
+            .quranStatusBarScrollBlur(extraHeight: 22)
             .onAppear {
                 visiblePageNumber = surah.startPage
                 visibleJuzNumber = surah.startJuz
@@ -1110,6 +1216,7 @@ private struct MushafTranslationFlowReaderView: View {
     @Binding var visiblePageNumber: Int
     @Binding var visibleJuzNumber: Int
     @Binding var visibleAyahNumber: Int
+    @ObservedObject var dragHighlight: ReaderDragHighlightController
     let onTapCanvas: () -> Void
     let onOpenSurahInfo: () -> Void
     let onSelectAyah: (Ayah) -> Void
@@ -1160,6 +1267,16 @@ private struct MushafTranslationFlowReaderView: View {
                                     .onTapGesture(perform: onTapCanvas)
                                 }
 
+                                let dragWash = Color(red: 0.92, green: 0.72, blue: 0.24).opacity(isDark ? 0.28 : 0.22)
+                                let mergedHighlightMap: [Int: Color] = {
+                                    guard let sel = dragHighlight.selectedRange else { return highlightMap }
+                                    var next = highlightMap
+                                    for a in group.ayahs where sel.contains(a.number) {
+                                        next[a.number] = dragWash
+                                    }
+                                    return next
+                                }()
+
                                 QuranContinuousTranslationFlow(
                                     surahNumber: surah.number,
                                     ayahs: group.ayahs,
@@ -1171,9 +1288,14 @@ private struct MushafTranslationFlowReaderView: View {
                                     activeHighlightColor: t.accent.opacity(0.18),
                                     activeAyahNumber: activeAyahInSurah,
                                     bookmarkedAyahNumbers: bookmarkedNumbersInSurah,
-                                    verseHighlightColors: highlightMap,
+                                    verseHighlightColors: mergedHighlightMap,
                                     onSelectAyah: onSelectAyah
                                 )
+                                .onGeometryChange(for: CGRect.self) { proxy in
+                                    proxy.frame(in: .global)
+                                } action: { rect in
+                                    dragHighlight.registerPageGroup(page: group.page, rect: rect, ayahNumbers: group.ayahs.map(\.number))
+                                }
                                 .onAppear {
                                     visiblePageNumber = group.page
                                     visibleJuzNumber = group.juz
@@ -1209,17 +1331,18 @@ private struct MushafTranslationFlowReaderView: View {
                     )
                     .padding(.horizontal, 18)
                     .padding(.top, 18)
-                    .padding(.bottom, audio.hasActiveTrack ? 86 : 28)
+                    .padding(.bottom, audio.hasActiveTrack ? 116 : 68)
                 }
                 .frame(maxWidth: .infinity)
                 .containerRelativeFrame(.horizontal)
+                .background(ReaderScrollHoldDragInstaller(controller: dragHighlight))
             }
             .background {
                 Color.clear
                     .contentShape(Rectangle())
                     .onTapGesture(perform: onTapCanvas)
             }
-            .quranStatusBarScrollBlur()
+            .quranStatusBarScrollBlur(extraHeight: 22)
             .onAppear {
                 visiblePageNumber = surah.startPage
                 visibleJuzNumber = surah.startJuz
@@ -1529,6 +1652,7 @@ private struct AyahRowView: View {
     let showTransliteration: Bool
     let showTajwid: Bool
     let isAudioActive: Bool
+    var isDragSelected: Bool = false
     let isDark: Bool
     let entry: QuranBookmark?
     let isLastRead: Bool
@@ -1542,6 +1666,7 @@ private struct AyahRowView: View {
         let isBookmarked = entry?.isBookmarked == true
         let hasNote = entry?.hasNote == true
         let rowBG: Color = {
+            if isDragSelected { return Color(red: 0.92, green: 0.72, blue: 0.24).opacity(isDark ? 0.28 : 0.22) }
             if isAudioActive { return t.accent.opacity(0.10) }
             if highlight != .none { return highlight.washColor(isDark: isDark) }
             return Color.clear
@@ -1679,5 +1804,267 @@ private struct AyahRowView: View {
         }
         .animation(QuranLiquidSpring.viscous, value: isAudioActive)
         .animation(QuranLiquidSpring.morph, value: highlight)
+        .animation(QuranLiquidSpring.morph, value: isDragSelected)
+    }
+}
+
+// MARK: - Direct Hold-and-Drag Verse Block Highlight Controller, Gesture & Palette Bar
+
+@MainActor
+final class ReaderDragHighlightController: ObservableObject {
+    @Published var selectedRange: ClosedRange<Int>? = nil
+    @Published var isDraggingSelection: Bool = false
+
+    private var ayahFrames: [Int: CGRect] = [:]
+    private var pageGroupFrames: [Int: (rect: CGRect, ayahNumbers: [Int])] = [:]
+    private var anchorAyah: Int? = nil
+
+    func registerAyah(_ ayahNumber: Int, rect: CGRect) {
+        ayahFrames[ayahNumber] = rect
+    }
+
+    func registerPageGroup(page: Int, rect: CGRect, ayahNumbers: [Int]) {
+        guard !ayahNumbers.isEmpty else { return }
+        pageGroupFrames[page] = (rect, ayahNumbers)
+    }
+
+    func clearSelection() {
+        anchorAyah = nil
+        isDraggingSelection = false
+        selectedRange = nil
+    }
+
+    func beginDrag(at globalPoint: CGPoint) {
+        guard let hit = ayahAt(globalPoint: globalPoint) else { return }
+        anchorAyah = hit
+        isDraggingSelection = true
+        selectedRange = hit...hit
+        QuranHaptics.selection()
+    }
+
+    func updateDrag(at globalPoint: CGPoint) {
+        guard isDraggingSelection,
+              let anchor = anchorAyah,
+              let hit = ayahAt(globalPoint: globalPoint) else { return }
+        let lo = min(anchor, hit)
+        let hi = max(anchor, hit)
+        let nextRange = lo...hi
+        if selectedRange != nextRange {
+            selectedRange = nextRange
+            QuranHaptics.selection()
+        }
+    }
+
+    func endDrag() {
+        isDraggingSelection = false
+    }
+
+    func ayahAt(globalPoint: CGPoint) -> Int? {
+        // 1. Exact row hit test (for Ayah List mode)
+        if !ayahFrames.isEmpty {
+            if let exact = ayahFrames.first(where: { $0.value.minY <= globalPoint.y && globalPoint.y <= $0.value.maxY }) {
+                return exact.key
+            }
+            if let nearest = ayahFrames.min(by: {
+                let d0 = min(abs($0.value.minY - globalPoint.y), abs($0.value.maxY - globalPoint.y))
+                let d1 = min(abs($1.value.minY - globalPoint.y), abs($1.value.maxY - globalPoint.y))
+                return d0 < d1
+            }) {
+                let dist = min(abs(nearest.value.minY - globalPoint.y), abs(nearest.value.maxY - globalPoint.y))
+                if dist <= 28 {
+                    return nearest.key
+                }
+            }
+        }
+
+        // 2. Proportional line mapping inside Mushaf / Full-Translation page group blocks
+        if !pageGroupFrames.isEmpty {
+            if let match = pageGroupFrames.values.first(where: { $0.rect.minY <= globalPoint.y && globalPoint.y <= $0.rect.maxY }) {
+                let frac = min(0.999, max(0.0, (globalPoint.y - match.rect.minY) / max(1.0, match.rect.height)))
+                let idx = min(match.ayahNumbers.count - 1, max(0, Int(frac * Double(match.ayahNumbers.count))))
+                return match.ayahNumbers[idx]
+            }
+        }
+        return nil
+    }
+}
+
+private struct ReaderScrollHoldDragInstaller: UIViewRepresentable {
+    @ObservedObject var controller: ReaderDragHighlightController
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(controller: controller)
+    }
+
+    func makeUIView(context: Context) -> InstallerView {
+        let v = InstallerView()
+        v.coordinator = context.coordinator
+        v.backgroundColor = .clear
+        v.isUserInteractionEnabled = false
+        return v
+    }
+
+    func updateUIView(_ uiView: InstallerView, context: Context) {
+        context.coordinator.controller = controller
+        uiView.coordinator = context.coordinator
+        uiView.attachIfNeeded()
+    }
+
+    final class InstallerView: UIView {
+        weak var coordinator: Coordinator?
+
+        override func didMoveToSuperview() {
+            super.didMoveToSuperview()
+            attachIfNeeded()
+        }
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            attachIfNeeded()
+        }
+
+        func attachIfNeeded() {
+            var cur = superview
+            while let view = cur {
+                if let sv = view as? UIScrollView {
+                    coordinator?.attach(to: sv)
+                    return
+                }
+                cur = view.superview
+            }
+        }
+    }
+
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        weak var controller: ReaderDragHighlightController?
+        private weak var attachedScrollView: UIScrollView?
+        private var holdRecognizer: UILongPressGestureRecognizer?
+
+        init(controller: ReaderDragHighlightController) {
+            self.controller = controller
+        }
+
+        func attach(to scrollView: UIScrollView) {
+            guard attachedScrollView !== scrollView else { return }
+            if let old = holdRecognizer, let oldSV = attachedScrollView {
+                oldSV.removeGestureRecognizer(old)
+            }
+            let gr = UILongPressGestureRecognizer(target: self, action: #selector(handleHoldDrag(_:)))
+            gr.minimumPressDuration = 0.32
+            gr.allowableMovement = 14
+            gr.delaysTouchesBegan = false
+            gr.cancelsTouchesInView = false
+            gr.delegate = self
+            scrollView.addGestureRecognizer(gr)
+            attachedScrollView = scrollView
+            holdRecognizer = gr
+        }
+
+        @objc private func handleHoldDrag(_ gr: UILongPressGestureRecognizer) {
+            guard let window = gr.view?.window else { return }
+            let globalPt = gr.location(in: window)
+            Task { @MainActor [weak self] in
+                guard let controller = self?.controller else { return }
+                switch gr.state {
+                case .began:
+                    controller.beginDrag(at: globalPt)
+                    self?.attachedScrollView?.panGestureRecognizer.isEnabled = false
+                case .changed:
+                    controller.updateDrag(at: globalPt)
+                case .ended, .cancelled, .failed:
+                    self?.attachedScrollView?.panGestureRecognizer.isEnabled = true
+                    controller.endDrag()
+                default:
+                    break
+                }
+            }
+        }
+
+        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool {
+            if otherGestureRecognizer is UIPanGestureRecognizer {
+                return false
+            }
+            return true
+        }
+    }
+}
+
+private struct FloatingHighlightPaletteBar: View {
+    @Environment(\.quranTheme) private var theme
+    let surahNumber: Int
+    let range: ClosedRange<Int>
+    let language: AppLanguage
+    let onPickColor: (VerseHighlightColor) -> Void
+    let onQuoteRange: () -> Void
+    let onDismiss: () -> Void
+
+    private var spanLabel: String {
+        if range.lowerBound == range.upperBound {
+            return "\(surahNumber):\(range.lowerBound)"
+        }
+        return "\(surahNumber):\(range.lowerBound)–\(range.upperBound)"
+    }
+
+    var body: some View {
+        let t = theme.tokens
+        let paletteColors: [VerseHighlightColor] = [.amber, .sage, .sky, .rose, .lavender]
+
+        HStack(spacing: 8) {
+            Text(spanLabel)
+                .font(.system(size: 12, weight: .bold).monospacedDigit())
+                .foregroundStyle(t.primaryInk)
+                .padding(.horizontal, 9)
+                .frame(height: 26)
+                .background(t.insetSurface, in: Capsule())
+
+            HStack(spacing: 7) {
+                ForEach(paletteColors) { color in
+                    Button {
+                        onPickColor(color)
+                    } label: {
+                        Circle()
+                            .fill(color.swatchColor)
+                            .frame(width: 24, height: 24)
+                            .overlay(Circle().strokeBorder(Color.white.opacity(0.45), lineWidth: 0.7))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(color.title(for: language))
+                }
+
+                Button {
+                    onPickColor(.none)
+                } label: {
+                    Image(systemName: "nosign")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(t.secondaryInk)
+                        .frame(width: 24, height: 24)
+                        .background(t.insetSurface, in: Circle())
+                }
+                .buttonStyle(.plain)
+            }
+
+            Divider().frame(height: 18).overlay(t.hairline)
+
+            Button(action: onQuoteRange) {
+                Image(systemName: "square.and.pencil")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(t.accent)
+                    .frame(width: 30, height: 30)
+                    .contentShape(Circle())
+            }
+            .buttonStyle(.plain)
+
+            Button(action: onDismiss) {
+                Image(systemName: "xmark")
+                    .font(.system(size: 11.5, weight: .bold))
+                    .foregroundStyle(t.secondaryInk)
+                    .frame(width: 26, height: 26)
+                    .background(t.insetSurface, in: Circle())
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .quranGlassCapsule(interactive: false)
     }
 }

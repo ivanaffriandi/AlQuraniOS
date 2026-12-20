@@ -41,7 +41,7 @@ struct SettingsView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .containerRelativeFrame(.horizontal)
             }
-            .quranStatusBarScrollBlur(extraHeight: 36)
+            .quranStatusBarScrollBlur(extraHeight: 22)
         }
         .confirmationDialog(
             L.resetConfirmTitle(lang),
@@ -109,6 +109,23 @@ struct SettingsView: View {
                 )
 
                 if store.prayerNotificationsEnabled {
+                    Divider().overlay(t.hairline)
+
+                    QuranToggleRow(
+                        title: lang == .english ? "Prayer Time Alerts" : "Waktu Sholat 5 Waktu",
+                        isOn: $store.notifyPrayerTimes
+                    )
+
+                    QuranToggleRow(
+                        title: lang == .english ? "Daily Qur'an & Adhkar" : "Tilawah & Dzikir Harian",
+                        isOn: $store.notifyDailyReadingAndAdhkar
+                    )
+
+                    QuranToggleRow(
+                        title: lang == .english ? "Sunnah Fasting & Jumu'ah" : "Puasa Sunnah & Hari Jum'at",
+                        isOn: $store.notifyFastingAndJumuah
+                    )
+
                     Divider().overlay(t.hairline)
 
                     QuranSettingsMenuRow(
@@ -804,7 +821,7 @@ struct SettingsView: View {
                 .buttonStyle(.plain)
 
                 Divider().overlay(t.hairline)
-                infoRow(label: L.versionLabel(lang), value: "2.9.0")
+                infoRow(label: L.versionLabel(lang), value: "3.0.0")
                 Divider().overlay(t.hairline)
                 infoRow(label: L.createdByLabel(lang), value: L.authorName)
                 Divider().overlay(t.hairline)

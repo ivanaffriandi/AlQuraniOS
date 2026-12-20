@@ -1,6 +1,6 @@
 import SwiftUI
 
-// MARK: - Native iOS 26 / 27 Weekly-Expandable Calendar & Integrated Buku Agenda Ramadhan (Navbar Tab 2)
+// MARK: - Clean Native iOS 26 / 27 Calendar & Personal Agenda (Navbar Tab 2 — Zero Worship/Notes Duplication!)
 
 struct QuranAgendaView: View {
     @EnvironmentObject private var repository: QuranRepository
@@ -9,7 +9,6 @@ struct QuranAgendaView: View {
     @Environment(\.quranAppearance) private var appearance
     @Environment(\.colorScheme) private var systemScheme
 
-    // Weekly by default, smoothly expandable to full Month!
     @State private var isMonthExpanded: Bool = false
     @State private var displayedMonthOffset: Int = 0
     @State private var calendarSlideForward: Bool = true
@@ -42,29 +41,30 @@ struct QuranAgendaView: View {
             QuranLiquidCanvas()
 
             ScrollView(showsIndicators: false) {
-                VStack(alignment: .leading, spacing: 16) {
-                    // 1. Default Weekly Strip -> Expandable Full Monthly Dual Hijri-Gregorian Calendar
+                VStack(alignment: .leading, spacing: 18) {
+                    // 1. Weekly-Default Expandable Dual Hijri-Gregorian Calendar
                     expandableCalendarCard(tokens: t, lang: lang, isEN: isEN)
 
-                    // 2. Integrated Daily Worship, Buku Kegiatan Ramadhan, Tadarus, Kultum Notes & Checklist
-                    selectedDayIntegratedAgenda(tokens: t, lang: lang, isEN: isEN)
+                    // 2. Focused Selected-Day Event & Personal Reminders (No Duplicate Worship/Notes Cards!)
+                    selectedDayAgendaSection(tokens: t, lang: lang, isEN: isEN)
 
-                    // 3. Apple Calendar-Style Upcoming Islamic & Sunnah Dates (Includes Next 1 Ramadan!)
+                    // 3. Upcoming Islamic Landmarks
                     upcomingEventsSection(tokens: t, isEN: isEN)
                 }
                 .padding(.horizontal, 18)
-                .padding(.top, 64)
-                .padding(.bottom, 26)
+                .padding(.top, 8)
+                .padding(.bottom, 28)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .containerRelativeFrame(.horizontal)
             }
             .scrollDismissesKeyboard(.interactively)
-            .quranStatusBarScrollBlur(extraHeight: 58)
-
-            headerBar(tokens: t, lang: lang, isEN: isEN)
-                .padding(.horizontal, 18)
-                .padding(.top, 6)
-                .zIndex(12)
+            .quranStatusBarScrollBlur(extraHeight: 22)
+            .safeAreaInset(edge: .top, spacing: 6) {
+                headerBar(tokens: t, lang: lang, isEN: isEN)
+                    .padding(.horizontal, 18)
+                    .padding(.top, 4)
+                    .padding(.bottom, 4)
+            }
         }
         .onChange(of: store.selectedTab) { _, tab in
             if tab != .search {
@@ -111,7 +111,7 @@ struct QuranAgendaView: View {
         return store.isHijriRamadan(date: selectedDate)
     }
 
-    // MARK: - Top Sticky Native Liquid Glass Header
+    // MARK: - Top Safe-Area-Inset Header (Guaranteed Zero Wrap & Zero Overlap!)
 
     private func headerBar(tokens t: QuranThemeTokens, lang: AppLanguage, isEN: Bool) -> some View {
         let todayStart = Calendar.current.startOfDay(for: Date())
@@ -127,31 +127,34 @@ struct QuranAgendaView: View {
                 toggleCalendarExpansion()
             } label: {
                 VStack(alignment: .leading, spacing: 1.5) {
-                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    HStack(alignment: .firstTextBaseline, spacing: 5) {
                         Text(parts.month)
-                            .font(.system(size: 23, weight: .bold))
-                            .tracking(-0.5)
+                            .font(.system(size: 21, weight: .bold))
+                            .tracking(-0.45)
                             .foregroundStyle(t.primaryInk)
 
                         Text(parts.year)
-                            .font(.system(size: 20, weight: .regular))
-                            .tracking(-0.3)
+                            .font(.system(size: 18.5, weight: .regular))
+                            .tracking(-0.25)
                             .foregroundStyle(t.secondaryInk)
 
                         Image(systemName: "chevron.down")
-                            .font(.system(size: 11.5, weight: .bold))
+                            .font(.system(size: 10.5, weight: .bold))
                             .foregroundStyle(t.accent)
                             .rotationEffect(.degrees(isMonthExpanded ? 180 : 0))
                             .offset(y: -1)
                     }
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.72)
                     .id("hdr-\(headerKey)")
                     .transition(.blurReplace)
 
                     Text(hijriSpan)
                         .id("hijri-span-\(hijriSpan)")
-                        .font(.system(size: 12, weight: .semibold))
+                        .font(.system(size: 11.5, weight: .semibold))
                         .foregroundStyle(visibleSpanTouchesRamadan ? t.softGold : t.accent)
                         .lineLimit(1)
+                        .minimumScaleFactor(0.8)
                         .transition(.blurReplace)
                 }
                 .contentShape(Rectangle())
@@ -171,34 +174,33 @@ struct QuranAgendaView: View {
                     }
                 } label: {
                     Text(L.today(lang))
-                        .font(.system(size: 12.5, weight: .semibold))
+                        .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(t.accent)
-                        .padding(.horizontal, 12)
+                        .padding(.horizontal, 11)
                         .frame(height: 36)
                         .quranGlassCapsule(interactive: true)
                 }
                 .buttonStyle(.plain)
+                .fixedSize()
                 .transition(QuranTransition.microPop)
             }
 
-            // Hilal & Hijri Calculation Standard Orb (Bespoke Astronomical Crescent-Over-Horizon Icon!)
             Button {
                 QuranHaptics.selection()
                 isTaskInputFocused = false
                 store.showHilalSettingsSheet = true
             } label: {
                 QuranHilalHorizonIcon(
-                    size: 17,
+                    size: 16.5,
                     color: store.hijriDayOffset == 0 ? t.primaryInk : t.accent
                 )
-                .frame(width: 40, height: 40)
+                .frame(width: 38, height: 38)
                 .contentShape(Circle())
                 .quranGlassOrb(interactive: true)
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(isEN ? "Hijri & Hilal" : "Hijriah & Hilal")
+            .accessibilityLabel(isEN ? "Hijri Calendar" : "Kalender Hijriah")
 
-            // Quick Add Reminder Orb (Sole Entry Point to Add Personal Reminders!)
             Button {
                 QuranHaptics.soft()
                 withAnimation(QuranLiquidSpring.morph) {
@@ -209,9 +211,9 @@ struct QuranAgendaView: View {
                 }
             } label: {
                 Image(systemName: "plus")
-                    .font(.system(size: 15.5, weight: .semibold))
+                    .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(t.accent)
-                    .frame(width: 40, height: 40)
+                    .frame(width: 38, height: 38)
                     .contentShape(Circle())
                     .quranGlassOrb(interactive: true)
             }
@@ -222,7 +224,7 @@ struct QuranAgendaView: View {
         .animation(QuranLiquidSpring.islandMorph, value: isMonthExpanded)
     }
 
-    // MARK: - 1. Default Weekly Strip -> Smoothly Expandable Full Monthly Calendar
+    // MARK: - 1. Default Weekly Strip -> Expandable Full Monthly Calendar
 
     private func expandableCalendarCard(tokens t: QuranThemeTokens, lang: AppLanguage, isEN: Bool) -> some View {
         let cal = Calendar.current
@@ -232,7 +234,6 @@ struct QuranAgendaView: View {
             : ["MIN", "SEN", "SEL", "RAB", "KAM", "JUM", "SAB"]
 
         return VStack(spacing: 10) {
-            // Weekday Header Row (Friday subtly accented)
             HStack(spacing: 0) {
                 ForEach(0..<7, id: \.self) { idx in
                     Text(weekdays[idx])
@@ -246,7 +247,7 @@ struct QuranAgendaView: View {
                         .frame(maxWidth: .infinity)
                 }
             }
-            .padding(.top, 4)
+            .padding(.top, 2)
 
             if isMonthExpanded {
                 expandedMonthGrid(todayStart: todayStart, tokens: t, isEN: isEN)
@@ -266,7 +267,6 @@ struct QuranAgendaView: View {
                     )
             }
 
-            // Interactive Bottom Grabber & Expand/Collapse Pill (Supports Both Tap & Vertical Pull!)
             Button {
                 QuranHaptics.selection()
                 isTaskInputFocused = false
@@ -368,29 +368,19 @@ struct QuranAgendaView: View {
         let dots = activityDotColors(for: dayStart, tokens: t)
 
         let pillFill: Color = {
-            if isSelected {
-                return isToday ? t.accent : t.primaryInk
-            }
-            if isToday {
-                return t.accent.opacity(0.11)
-            }
+            if isSelected { return isToday ? t.accent : t.primaryInk }
+            if isToday { return t.accent.opacity(0.11) }
             return t.insetSurface.opacity(isDarkResolved ? 0.52 : 0.48)
         }()
 
         let numberColor: Color = {
-            if isSelected {
-                return isToday ? t.primaryButtonLabel : t.canvas
-            }
-            if isToday {
-                return t.accent
-            }
+            if isSelected { return isToday ? t.primaryButtonLabel : t.canvas }
+            if isToday { return t.accent }
             return t.primaryInk
         }()
 
         let hijriColor: Color = {
-            if isSelected {
-                return (isToday ? t.primaryButtonLabel : t.canvas).opacity(0.84)
-            }
+            if isSelected { return (isToday ? t.primaryButtonLabel : t.canvas).opacity(0.84) }
             if isRamadanDay { return t.softGold }
             if hDay == 1 { return t.accent }
             return t.secondaryInk.opacity(0.72)
@@ -417,9 +407,7 @@ struct QuranAgendaView: View {
 
                 HStack(spacing: 2.5) {
                     if dots.isEmpty {
-                        Circle()
-                            .fill(Color.clear)
-                            .frame(width: 4, height: 4)
+                        Circle().fill(Color.clear).frame(width: 4, height: 4)
                     } else {
                         ForEach(Array(dots.prefix(3).enumerated()), id: \.offset) { _, c in
                             Circle()
@@ -487,7 +475,6 @@ struct QuranAgendaView: View {
                     }
             )
 
-            // Compact Adjacent Month Stepper Row
             HStack {
                 Button {
                     QuranHaptics.selection()
@@ -541,19 +528,13 @@ struct QuranAgendaView: View {
         let dots = activityDotColors(for: dayStart, tokens: t)
 
         let circleFill: Color = {
-            if isSelected {
-                return isToday ? t.accent : t.primaryInk
-            }
+            if isSelected { return isToday ? t.accent : t.primaryInk }
             return .clear
         }()
 
         let numberColor: Color = {
-            if isSelected {
-                return isToday ? t.primaryButtonLabel : t.canvas
-            }
-            if isToday {
-                return t.accent
-            }
+            if isSelected { return isToday ? t.primaryButtonLabel : t.canvas }
+            if isToday { return t.accent }
             return t.primaryInk
         }()
 
@@ -566,10 +547,7 @@ struct QuranAgendaView: View {
         } label: {
             VStack(spacing: 1.5) {
                 ZStack {
-                    Circle()
-                        .fill(circleFill)
-                        .frame(width: 32, height: 32)
-
+                    Circle().fill(circleFill).frame(width: 32, height: 32)
                     Text("\(gDay)")
                         .font(.system(size: 14.5, weight: (isSelected || isToday) ? .semibold : .regular).monospacedDigit())
                         .foregroundStyle(numberColor)
@@ -583,9 +561,7 @@ struct QuranAgendaView: View {
                         .minimumScaleFactor(0.75)
 
                     if let firstDot = dots.first {
-                        Circle()
-                            .fill(firstDot)
-                            .frame(width: 3.6, height: 3.6)
+                        Circle().fill(firstDot).frame(width: 3.6, height: 3.6)
                     }
                 }
                 .frame(height: 11)
@@ -599,21 +575,15 @@ struct QuranAgendaView: View {
 
     private func activityDotColors(for dayStart: Date, tokens t: QuranThemeTokens) -> [Color] {
         var colors: [Color] = []
-        let emerald = Color(red: 0.16, green: 0.72, blue: 0.48)
         let key = QuranStore.dateKey(for: dayStart)
-        let worship = store.worshipEntry(for: dayStart)
         let hasTasks = !(store.agendaTasksByDate[key] ?? []).isEmpty
-
-        if store.isDateFasted(dayStart) {
-            colors.append(emerald)
-        }
-        if worship.obligatoryCompletedCount > 0 || hasTasks {
+        if hasTasks {
             colors.append(t.accent)
         }
-        if !worship.readPages.isEmpty
-            || store.journalNotes.contains(where: { Calendar.current.isDate($0.createdAt, inSameDayAs: dayStart) })
-            || store.islamicDayContext(for: dayStart)?.isMajorEvent == true {
+        if let ctx = store.islamicDayContext(for: dayStart), ctx.isMajorEvent {
             colors.append(t.softGold)
+        } else if let ctx = store.islamicDayContext(for: dayStart), ctx.isSunnahFast {
+            colors.append(t.secondaryInk.opacity(0.55))
         }
         return colors
     }
@@ -630,9 +600,8 @@ struct QuranAgendaView: View {
         let cal = Calendar.current
         let nowComps = cal.dateComponents([.year, .month], from: Date())
         let targetComps = cal.dateComponents([.year, .month], from: date)
-        let diff = ((targetComps.year ?? 2026) - (nowComps.year ?? 2026)) * 12
+        displayedMonthOffset = ((targetComps.year ?? 2026) - (nowComps.year ?? 2026)) * 12
             + ((targetComps.month ?? 1) - (nowComps.month ?? 1))
-        displayedMonthOffset = diff
     }
 
     private func stepWeek(by deltaWeeks: Int) {
@@ -656,735 +625,185 @@ struct QuranAgendaView: View {
         }
     }
 
-    // MARK: - 2. Seamlessly Integrated Daily Worship & Childhood "Buku Kegiatan Ramadhan"
+    // MARK: - 2. Calm, Focused Selected-Day Agenda (Zero Duplicate Bloat!)
 
-    private func selectedDayIntegratedAgenda(tokens t: QuranThemeTokens, lang: AppLanguage, isEN: Bool) -> some View {
-        let midDay = selectedDate.addingTimeInterval(12 * 3600)
-        let snap = QuranPrayerCalculator.snapshot(now: midDay, presetID: store.prayerCityPresetID)
+    private func selectedDayAgendaSection(tokens t: QuranThemeTokens, lang: AppLanguage, isEN: Bool) -> some View {
         let ctx = store.islamicDayContext(for: selectedDate)
-        let inRamadan = store.isHijriRamadan(date: selectedDate)
-        let hDay = store.hijriDayNumber(date: selectedDate)
-        let isFasted = store.isDateFasted(selectedDate)
-        let forbidden = (ctx?.isFastingForbidden == true)
-        let worship = store.worshipEntry(for: selectedDate)
         let tasks = store.agendaTasks(for: selectedDate)
-        let notesOnDate = store.journalNotes.filter { Calendar.current.isDate($0.createdAt, inSameDayAs: selectedDate) }
-
-        let totalDeeds = inRamadan ? 8 : 7
-        let completedDeeds: Int = {
-            var count = worship.obligatoryCompletedCount
-            if isFasted { count += 1 }
-            if !worship.readPages.isEmpty { count += 1 }
-            if inRamadan && worship.completedPrayers.contains("tarawih") { count += 1 }
-            return min(totalDeeds, count)
-        }()
-
-        return VStack(alignment: .leading, spacing: 12) {
-            if inRamadan {
-                ramadanWorkbookHeaderCard(
-                    hDay: hDay,
-                    completedDeeds: completedDeeds,
-                    totalDeeds: totalDeeds,
-                    tokens: t,
-                    isEN: isEN
-                )
-            } else {
-                HStack(alignment: .center) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(selectedDayHeading(for: selectedDate, isEN: isEN))
-                            .font(.system(size: 16, weight: .bold))
-                            .tracking(-0.2)
-                            .foregroundStyle(t.primaryInk)
-
-                        Text(store.hijriDateString(date: selectedDate))
-                            .font(.system(size: 12, weight: .medium))
-                            .foregroundStyle(t.secondaryInk)
-                    }
-
-                    Spacer()
-
-                    HStack(spacing: 5) {
-                        Image(systemName: completedDeeds == totalDeeds ? "checkmark.seal.fill" : "circle.dotted")
-                            .font(.system(size: 11.5, weight: .semibold))
-                            .foregroundStyle(completedDeeds > 0 ? t.accent : t.secondaryInk)
-                        Text("\(completedDeeds)/\(totalDeeds)")
-                            .font(.system(size: 12, weight: .semibold).monospacedDigit())
-                            .foregroundStyle(t.primaryInk)
-                    }
-                    .padding(.horizontal, 10)
-                    .frame(height: 26)
-                    .background(t.insetSurface, in: Capsule())
-                }
-                .padding(.horizontal, 2)
-            }
-
-            // A. 5 Daily Obligatory Prayers + Sunnah / Tarawih / Charity Stamp Card
-            dailyPrayersStampCard(
-                snap: snap,
-                worship: worship,
-                inRamadan: inRamadan,
-                tokens: t,
-                lang: lang,
-                isEN: isEN
-            )
-
-            // B. Integrated 2-Column Bento: Puasa (Synced w/ Fasting) + Tadarus Al-Qur'an (Auto-Synced w/ Read!)
-            HStack(spacing: 10) {
-                fastingIntegratedTile(
-                    snap: snap,
-                    ctx: ctx,
-                    inRamadan: inRamadan,
-                    hDay: hDay,
-                    isFasted: isFasted,
-                    forbidden: forbidden,
-                    tokens: t,
-                    isEN: isEN
-                )
-
-                tadarusIntegratedTile(
-                    worship: worship,
-                    tokens: t,
-                    lang: lang,
-                    isEN: isEN
-                )
-            }
-
-            // C. Integrated Catatan Kultum / Ceramah & Tadabbur Card (100% Synced w/ Notes Journal!)
-            kultumAndReflectionNotesCard(
-                notesOnDate: notesOnDate,
-                inRamadan: inRamadan,
-                hDay: hDay,
-                tokens: t,
-                isEN: isEN
-            )
-
-            // D. Native Apple Reminders-Style Personal Agenda Checklist
-            personalChecklistCard(tasks: tasks, tokens: t, lang: lang, isEN: isEN)
-        }
-    }
-
-    private func ramadanWorkbookHeaderCard(
-        hDay: Int,
-        completedDeeds: Int,
-        totalDeeds: Int,
-        tokens t: QuranThemeTokens,
-        isEN: Bool
-    ) -> some View {
-        let frac = Double(completedDeeds) / Double(max(1, totalDeeds))
-        let isOddLastTen = (hDay >= 21 && hDay % 2 == 1)
-
-        return VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .center, spacing: 10) {
-                ZStack {
-                    Circle()
-                        .fill(t.softGold.opacity(isDarkResolved ? 0.22 : 0.16))
-                        .frame(width: 36, height: 36)
-                    Image(systemName: "moon.stars.fill")
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(t.softGold)
-                }
-
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack(spacing: 6) {
-                        Text(
-                            isEN
-                                ? "Ramadan Journal · Day \(hDay)"
-                                : "Buku Agenda Ramadhan · Hari ke-\(hDay)"
-                        )
-                        .font(.system(size: 15, weight: .bold))
-                        .tracking(-0.2)
-                        .foregroundStyle(t.primaryInk)
-
-                        if isOddLastTen {
-                            Text(isEN ? "Odd Night" : "Malam Ganjil")
-                                .font(.system(size: 10, weight: .bold))
-                                .foregroundStyle(t.softGold)
-                                .padding(.horizontal, 7)
-                                .frame(height: 18)
-                                .background(t.softGold.opacity(0.15), in: Capsule())
-                        }
-                    }
-
-                    Text("\(selectedDayHeading(for: selectedDate, isEN: isEN)) · \(store.hijriDateString(date: selectedDate))")
-                        .font(.system(size: 11.5, weight: .medium))
-                        .foregroundStyle(t.secondaryInk)
-                }
-
-                Spacer(minLength: 4)
-
-                Text("\(completedDeeds)/\(totalDeeds)")
-                    .font(.system(size: 13, weight: .bold).monospacedDigit())
-                    .foregroundStyle(t.softGold)
-                    .padding(.horizontal, 10)
-                    .frame(height: 27)
-                    .background(t.softGold.opacity(0.14), in: Capsule())
-            }
-
-            GeometryReader { geo in
-                ZStack(alignment: .leading) {
-                    Capsule().fill(t.insetSurface)
-                    Capsule()
-                        .fill(
-                            LinearGradient(
-                                colors: [t.accent, t.softGold],
-                                startPoint: .leading,
-                                endPoint: .trailing
-                            )
-                        )
-                        .frame(width: max(completedDeeds > 0 ? 10 : 0, geo.size.width * frac))
-                        .animation(QuranLiquidSpring.morph, value: frac)
-                }
-            }
-            .frame(height: 4.5)
-        }
-        .padding(14)
-        .quranEditorialSurface(cornerRadius: 18)
-        .overlay(
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .strokeBorder(t.softGold.opacity(0.32), lineWidth: 0.9)
-        )
-    }
-
-    private func dailyPrayersStampCard(
-        snap: PrayerSnapshot,
-        worship: DailyWorshipEntry,
-        inRamadan: Bool,
-        tokens t: QuranThemeTokens,
-        lang: AppLanguage,
-        isEN: Bool
-    ) -> some View {
-        let fardhuSpecs: [(id: String, kind: PrayerKind, time: Date)] = snap.todayEntries
-            .filter(\.kind.isObligatory)
-            .map { ($0.kind.rawValue, $0.kind, $0.time) }
-
-        var sunnahSpecs: [(id: String, label: String, isGold: Bool)] = []
-        if inRamadan {
-            sunnahSpecs.append(("tarawih", "Tarawih", true))
-        }
-        sunnahSpecs.append(("tahajjud", "Tahajjud", false))
-        sunnahSpecs.append(("dhuha", "Dhuha", false))
+        let showComposer = isAddingReminder || isTaskInputFocused || !newTaskTitle.isEmpty
 
         return VStack(alignment: .leading, spacing: 11) {
-            HStack(alignment: .center) {
-                HStack(spacing: 6) {
-                    Text(isEN ? "Daily Prayers" : "Sholat & Amalan")
-                        .font(.system(size: 13.5, weight: .semibold))
-                        .foregroundStyle(t.primaryInk)
-
-                    Text("\(worship.obligatoryCompletedCount)/5")
-                        .font(.system(size: 11, weight: .bold).monospacedDigit())
-                        .foregroundStyle(worship.obligatoryCompletedCount == 5 ? t.primaryButtonLabel : t.accent)
-                        .padding(.horizontal, 7)
-                        .frame(height: 19)
-                        .background(
-                            worship.obligatoryCompletedCount == 5 ? t.accent : t.accent.opacity(0.12),
-                            in: Capsule()
-                        )
-                }
-
-                Spacer()
-
-                Button {
-                    QuranHaptics.light()
-                    store.openPrayerTimesPage()
-                } label: {
-                    HStack(spacing: 3) {
-                        Text(isEN ? "Schedule" : "Jadwal")
-                            .font(.system(size: 11.5, weight: .semibold))
-                        Image(systemName: "chevron.right")
-                            .font(.system(size: 9.5, weight: .bold))
-                    }
-                    .foregroundStyle(t.accent)
-                }
-                .buttonStyle(.plain)
-            }
-
-            // 5-Column Fardhu Prayer Stamp Grid
-            HStack(spacing: 6) {
-                ForEach(fardhuSpecs, id: \.id) { spec in
-                    let done = worship.completedPrayers.contains(spec.id)
-                    Button {
-                        withAnimation(QuranLiquidSpring.morph) {
-                            store.toggleWorshipPrayer(spec.id, for: selectedDate)
-                        }
-                    } label: {
-                        VStack(spacing: 4) {
-                            Image(systemName: done ? "checkmark.circle.fill" : "circle")
-                                .font(.system(size: 16, weight: .semibold))
-                                .foregroundStyle(done ? t.primaryButtonLabel : t.accent)
-
-                            Text(spec.kind.title(for: lang))
-                                .font(.system(size: 11, weight: .semibold))
-                                .foregroundStyle(done ? t.primaryButtonLabel : t.primaryInk)
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.8)
-
-                            Text(snap.formattedTime(spec.time))
-                                .font(.system(size: 9.5, weight: .medium).monospacedDigit())
-                                .foregroundStyle(done ? t.primaryButtonLabel.opacity(0.84) : t.secondaryInk)
-                        }
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 8.5)
-                        .background(
-                            done ? t.accent : t.insetSurface.opacity(isDarkResolved ? 0.72 : 0.65),
-                            in: RoundedRectangle(cornerRadius: 13, style: .continuous)
-                        )
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-
-            Divider().overlay(t.hairline)
-
-            // Sunnah & Sedekah Pills Row
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 7) {
-                    ForEach(sunnahSpecs, id: \.id) { item in
-                        let done = worship.completedPrayers.contains(item.id)
-                        let activeTint = item.isGold ? t.softGold : t.accent
-                        Button {
-                            withAnimation(QuranLiquidSpring.morph) {
-                                store.toggleWorshipPrayer(item.id, for: selectedDate)
-                            }
-                        } label: {
-                            HStack(spacing: 5) {
-                                Image(systemName: done ? "checkmark.circle.fill" : (item.isGold ? "moon.stars" : "circle"))
-                                    .font(.system(size: 11.5, weight: .semibold))
-                                Text(item.label)
-                                    .font(.system(size: 12, weight: .semibold))
-                            }
-                            .foregroundStyle(done ? (item.isGold ? Color.black.opacity(0.86) : t.primaryButtonLabel) : (item.isGold ? t.softGold : t.primaryInk))
-                            .padding(.horizontal, 11)
-                            .frame(height: 30)
-                            .background(
-                                done
-                                    ? activeTint
-                                    : (item.isGold ? t.softGold.opacity(0.13) : t.insetSurface),
-                                in: Capsule()
-                            )
-                        }
-                        .buttonStyle(.plain)
-                    }
-
-                    // Charity / Sedekah Stamp Pill
-                    Button {
-                        withAnimation(QuranLiquidSpring.morph) {
-                            store.toggleDailyCharity(for: selectedDate)
-                        }
-                    } label: {
-                        HStack(spacing: 5) {
-                            Image(systemName: worship.charityDone ? "checkmark.circle.fill" : "heart")
-                                .font(.system(size: 11.5, weight: .semibold))
-                            Text(isEN ? "Charity" : "Sedekah")
-                                .font(.system(size: 12, weight: .semibold))
-                        }
-                        .foregroundStyle(worship.charityDone ? t.primaryButtonLabel : t.primaryInk)
-                        .padding(.horizontal, 11)
-                        .frame(height: 30)
-                        .background(worship.charityDone ? t.accent : t.insetSurface, in: Capsule())
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-        }
-        .padding(14)
-        .quranEditorialSurface(cornerRadius: 18)
-    }
-
-    private func fastingIntegratedTile(
-        snap: PrayerSnapshot,
-        ctx: QuranStore.IslamicDayContext?,
-        inRamadan: Bool,
-        hDay: Int,
-        isFasted: Bool,
-        forbidden: Bool,
-        tokens t: QuranThemeTokens,
-        isEN: Bool
-    ) -> some View {
-        let emerald = Color(red: 0.16, green: 0.72, blue: 0.48)
-        let subtitle: String = {
-            if forbidden {
-                return isEN ? "No fasting day" : "Hari tidak puasa"
-            }
-            if inRamadan {
-                return isEN ? "Ramadan Day \(hDay)" : "Ramadhan ke-\(hDay)"
-            }
-            if let ctx, ctx.isSunnahFast {
-                return ctx.label
-            }
-            return isEN ? "Sunnah / Qadha" : "Sunnah / Qadha"
-        }()
-
-        return VStack(alignment: .leading, spacing: 9) {
-            HStack {
-                Image(systemName: "moon.stars.fill")
-                    .font(.system(size: 12.5, weight: .semibold))
-                    .foregroundStyle(isFasted ? emerald : (inRamadan ? t.softGold : t.accent))
-
-                Text(isEN ? "Fasting" : "Puasa")
-                    .font(.system(size: 13, weight: .semibold))
+            HStack(alignment: .firstTextBaseline) {
+                Text(selectedDayHeading(for: selectedDate, isEN: isEN))
+                    .font(.system(size: 15.5, weight: .bold))
+                    .tracking(-0.2)
                     .foregroundStyle(t.primaryInk)
 
                 Spacer()
 
+                Text(store.hijriDateString(date: selectedDate))
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(t.secondaryInk)
+            }
+            .padding(.horizontal, 2)
+
+            // Single-row Islamic Day Context Banner (only when the date is a Sunnah fast / major Islamic day!)
+            if let ctx {
                 Button {
                     QuranHaptics.light()
-                    store.showFastingSheet = true
+                    store.openPrayerTimesPage()
                 } label: {
-                    Image(systemName: "arrow.up.right")
-                        .font(.system(size: 10, weight: .bold))
-                        .foregroundStyle(t.secondaryInk)
-                }
-                .buttonStyle(.plain)
-            }
+                    HStack(spacing: 11) {
+                        RoundedRectangle(cornerRadius: 2, style: .continuous)
+                            .fill(ctx.isMajorEvent ? t.softGold : t.accent)
+                            .frame(width: 3, height: 22)
 
-            VStack(alignment: .leading, spacing: 2) {
-                Text(subtitle)
-                    .font(.system(size: 12.5, weight: .semibold))
-                    .foregroundStyle(forbidden ? Color.orange : t.primaryInk)
-                    .lineLimit(1)
+                        Text(ctx.label)
+                            .font(.system(size: 13.5, weight: .semibold))
+                            .foregroundStyle(ctx.isFastingForbidden ? Color.orange : t.primaryInk)
+                            .lineLimit(1)
 
-                Text("Imsak \(snap.formattedTime(snap.imsakTime)) · Maghrib \(snap.formattedTime(snap.maghribTime))")
-                    .font(.system(size: 10.5, weight: .medium).monospacedDigit())
-                    .foregroundStyle(t.secondaryInk)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.85)
-            }
+                        Spacer(minLength: 6)
 
-            Spacer(minLength: 0)
-
-            if forbidden {
-                Text(isEN ? "Eid / Tashreeq" : "Hari Raya / Tasyrik")
-                    .font(.system(size: 11.5, weight: .semibold))
-                    .foregroundStyle(Color.orange)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 32)
-                    .background(Color.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-            } else {
-                Button {
-                    withAnimation(QuranLiquidSpring.morph) {
-                        store.toggleFastLogged(for: selectedDate)
-                    }
-                } label: {
-                    HStack(spacing: 5) {
-                        Image(systemName: isFasted ? "checkmark.circle.fill" : "plus.circle")
-                            .font(.system(size: 12, weight: .semibold))
-                        Text(
-                            isFasted
-                                ? (isEN ? "Fasting Logged" : "Tercatat Puasa")
-                                : (isEN ? "Log Fast" : "Catat Puasa")
-                        )
-                        .font(.system(size: 12, weight: .semibold))
-                    }
-                    .foregroundStyle(isFasted ? Color.white : t.accent)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 32)
-                    .background(
-                        isFasted ? emerald : t.accent.opacity(0.12),
-                        in: RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    )
-                }
-                .buttonStyle(.plain)
-            }
-        }
-        .padding(13)
-        .frame(maxWidth: .infinity, minHeight: 124, alignment: .topLeading)
-        .quranEditorialSurface(cornerRadius: 18)
-    }
-
-    private func tadarusIntegratedTile(
-        worship: DailyWorshipEntry,
-        tokens t: QuranThemeTokens,
-        lang: AppLanguage,
-        isEN: Bool
-    ) -> some View {
-        let pagesDone = worship.readPages.count
-        let goal = max(1, store.dailyPageGoal)
-        let frac = min(1.0, Double(pagesDone) / Double(goal))
-        let targetSurahNum = worship.lastSurahNumber ?? store.lastRead?.surahNumber ?? 1
-        let targetAyahNum = worship.lastAyahNumber ?? store.lastRead?.ayahNumber ?? 1
-        let surahTitle: String = {
-            if let s = repository.surah(targetSurahNum) {
-                return store.isTranslationOnlyActive ? s.meaning(for: lang) : s.name
-            }
-            return "Al-Fatihah"
-        }()
-
-        return Button {
-            QuranHaptics.light()
-            store.openLastRead()
-        } label: {
-            VStack(alignment: .leading, spacing: 9) {
-                HStack {
-                    Image(systemName: "book.fill")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(pagesDone >= goal ? t.softGold : t.accent)
-
-                    Text(isEN ? "Tadarus" : "Tadarus")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(t.primaryInk)
-
-                    Spacer()
-
-                    Text("\(pagesDone)/\(goal) \(L.pagesUnit(lang))")
-                        .font(.system(size: 11, weight: .bold).monospacedDigit())
-                        .foregroundStyle(pagesDone >= goal ? t.softGold : t.accent)
-                }
-
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("\(surahTitle) : \(targetAyahNum)")
-                        .font(.system(size: 12.5, weight: .semibold).monospacedDigit())
-                        .foregroundStyle(t.primaryInk)
-                        .lineLimit(1)
-
-                    GeometryReader { geo in
-                        ZStack(alignment: .leading) {
-                            Capsule().fill(t.insetSurface)
-                            Capsule()
-                                .fill(pagesDone >= goal ? t.softGold : t.accent)
-                                .frame(width: max(pagesDone > 0 ? 7 : 0, geo.size.width * frac))
+                        HStack(spacing: 3.5) {
+                            Text(isEN ? "Prayer & Fasting" : "Sholat & Puasa")
+                                .font(.system(size: 11.5, weight: .medium))
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 9.5, weight: .semibold))
                         }
-                    }
-                    .frame(height: 4)
-                }
-
-                Spacer(minLength: 0)
-
-                HStack(spacing: 4) {
-                    Text(isEN ? "Continue Reading" : "Lanjut Tadarus")
-                        .font(.system(size: 12, weight: .semibold))
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 9.5, weight: .bold))
-                }
-                .foregroundStyle(t.accent)
-                .frame(maxWidth: .infinity)
-                .frame(height: 32)
-                .background(t.accent.opacity(0.11), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-            }
-            .padding(13)
-            .frame(maxWidth: .infinity, minHeight: 124, alignment: .topLeading)
-            .quranEditorialSurface(cornerRadius: 18)
-        }
-        .buttonStyle(.plain)
-    }
-
-    private func kultumAndReflectionNotesCard(
-        notesOnDate: [QuranJournalNote],
-        inRamadan: Bool,
-        hDay: Int,
-        tokens t: QuranThemeTokens,
-        isEN: Bool
-    ) -> some View {
-        let heading = inRamadan
-            ? (isEN ? "Sermon & Tadabbur Notes" : "Catatan Kultum & Tadabbur")
-            : (isEN ? "Reflection Notes" : "Catatan & Tadabbur")
-
-        let writeCTA = inRamadan
-            ? (isEN ? "Write Day \(hDay) Sermon or Reflection" : "Tulis Catatan Kultum / Tadabbur")
-            : (isEN ? "Write Daily Reflection" : "Tulis Catatan Tadabbur")
-
-        return VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                HStack(spacing: 6) {
-                    Image(systemName: "text.book.closed.fill")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(t.softGold)
-                    Text(heading)
-                        .font(.system(size: 13.5, weight: .semibold))
-                        .foregroundStyle(t.primaryInk)
-                }
-
-                Spacer()
-
-                if !notesOnDate.isEmpty {
-                    Text("\(notesOnDate.count)")
-                        .font(.system(size: 11, weight: .bold).monospacedDigit())
-                        .foregroundStyle(t.softGold)
-                        .padding(.horizontal, 7)
-                        .frame(height: 19)
-                        .background(t.softGold.opacity(0.14), in: Capsule())
-                }
-            }
-
-            if !notesOnDate.isEmpty {
-                VStack(spacing: 7) {
-                    ForEach(notesOnDate) { note in
-                        Button {
-                            QuranHaptics.light()
-                            store.openOrCreateAgendaNote(for: selectedDate, existingNote: note)
-                        } label: {
-                            HStack(spacing: 10) {
-                                RoundedRectangle(cornerRadius: 2, style: .continuous)
-                                    .fill(t.softGold)
-                                    .frame(width: 3, height: 32)
-
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(note.title.isEmpty ? (isEN ? "Journal Note" : "Catatan Jurnal") : note.title)
-                                        .font(.system(size: 13.5, weight: .semibold))
-                                        .foregroundStyle(t.primaryInk)
-                                        .lineLimit(1)
-
-                                    if !note.body.isEmpty {
-                                        Text(note.body.replacingOccurrences(of: "\n", with: " "))
-                                            .font(.system(size: 11.5))
-                                            .foregroundStyle(t.secondaryInk)
-                                            .lineLimit(1)
-                                    } else {
-                                        Text(note.createdAt.formatted(date: .omitted, time: .shortened))
-                                            .font(.system(size: 11).monospacedDigit())
-                                            .foregroundStyle(t.secondaryInk)
-                                    }
-                                }
-
-                                Spacer(minLength: 4)
-
-                                if let firstQuote = note.quotedVerses.first {
-                                    Text("QS. \(firstQuote.referenceBadge)")
-                                        .font(.system(size: 10.5, weight: .semibold).monospacedDigit())
-                                        .foregroundStyle(t.accent)
-                                        .padding(.horizontal, 7.5)
-                                        .frame(height: 21)
-                                        .background(t.accent.opacity(0.11), in: Capsule())
-                                }
-
-                                Image(systemName: "chevron.right")
-                                    .font(.system(size: 10, weight: .bold))
-                                    .foregroundStyle(t.secondaryInk.opacity(0.6))
-                            }
-                            .padding(.horizontal, 11)
-                            .padding(.vertical, 9)
-                            .background(t.insetSurface.opacity(0.6), in: RoundedRectangle(cornerRadius: 13, style: .continuous))
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-            }
-
-            Button {
-                QuranHaptics.selection()
-                store.openOrCreateAgendaNote(for: selectedDate)
-            } label: {
-                HStack(spacing: 6) {
-                    Image(systemName: "square.and.pencil")
-                        .font(.system(size: 12.5, weight: .semibold))
-                    Text(writeCTA)
-                        .font(.system(size: 12.5, weight: .semibold))
-                    Spacer()
-                    Text(L.tabSaved(store.language))
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(t.secondaryInk)
-                    Image(systemName: "arrow.up.right")
-                        .font(.system(size: 10, weight: .bold))
-                        .foregroundStyle(t.secondaryInk)
-                }
-                .foregroundStyle(t.primaryInk)
-                .padding(.horizontal, 12)
-                .frame(height: 36)
-                .background(t.insetSurface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-            }
-            .buttonStyle(.plain)
-        }
-        .padding(14)
-        .quranEditorialSurface(cornerRadius: 18)
-    }
-
-    @ViewBuilder
-    private func personalChecklistCard(
-        tasks: [AgendaTaskItem],
-        tokens t: QuranThemeTokens,
-        lang: AppLanguage,
-        isEN: Bool
-    ) -> some View {
-        let showComposer = isAddingReminder || isTaskInputFocused || !newTaskTitle.isEmpty
-        if !tasks.isEmpty || showComposer {
-            VStack(spacing: 0) {
-                ForEach(Array(tasks.enumerated()), id: \.element.id) { idx, item in
-                    HStack(spacing: 12) {
-                        Button {
-                            withAnimation(QuranLiquidSpring.morph) {
-                                store.toggleAgendaTask(id: item.id, for: selectedDate)
-                            }
-                        } label: {
-                            Image(systemName: item.isCompleted ? "checkmark.circle.fill" : "circle")
-                                .font(.system(size: 20, weight: .regular))
-                                .foregroundStyle(item.isCompleted ? t.accent : t.secondaryInk.opacity(0.45))
-                                .contentTransition(.symbolEffect(.replace))
-                        }
-                        .buttonStyle(.plain)
-
-                        Text(item.title)
-                            .font(.system(size: 14.5))
-                            .strikethrough(item.isCompleted, color: t.secondaryInk.opacity(0.6))
-                            .foregroundStyle(item.isCompleted ? t.secondaryInk : t.primaryInk)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-
-                        Button {
-                            withAnimation(QuranLiquidSpring.morph) {
-                                store.deleteAgendaTask(id: item.id, for: selectedDate)
-                            }
-                        } label: {
-                            Image(systemName: "minus.circle.fill")
-                                .font(.system(size: 16))
-                                .foregroundStyle(t.secondaryInk.opacity(0.35))
-                        }
-                        .buttonStyle(.plain)
+                        .foregroundStyle(t.accent)
                     }
                     .padding(.horizontal, 14)
-                    .frame(minHeight: 46)
-
-                    if idx < tasks.count - 1 || showComposer {
-                        Divider()
-                            .overlay(t.hairline)
-                            .padding(.leading, 46)
-                    }
+                    .padding(.vertical, 12)
+                    .quranEditorialSurface(cornerRadius: 16)
                 }
+                .buttonStyle(.plain)
+            }
 
-                // Temporary Inline Composer (Appears ONLY When Top-Right `+` Orb Is Pressed — Zero Permanent Bottom Button!)
-                if showComposer {
-                    HStack(spacing: 12) {
-                        Image(systemName: "circle.dotted")
-                            .font(.system(size: 20, weight: .regular))
-                            .foregroundStyle(t.accent)
-
-                        TextField(
-                            isEN ? "Write reminder" : "Tulis agenda",
-                            text: $newTaskTitle
-                        )
-                        .font(.system(size: 14.5))
-                        .foregroundStyle(t.primaryInk)
-                        .focused($isTaskInputFocused)
-                        .submitLabel(.done)
-                        .onSubmit {
-                            submitNewReminder()
-                        }
-
-                        if !newTaskTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                            Button(action: submitNewReminder) {
-                                Text(isEN ? "Add" : "Tambah")
-                                    .font(.system(size: 13, weight: .semibold))
-                                    .foregroundStyle(t.accent)
-                            }
-                            .buttonStyle(.plain)
-                        } else {
+            // Personal Reminders Card
+            if !tasks.isEmpty || showComposer {
+                VStack(spacing: 0) {
+                    ForEach(Array(tasks.enumerated()), id: \.element.id) { idx, item in
+                        HStack(spacing: 12) {
                             Button {
-                                isTaskInputFocused = false
                                 withAnimation(QuranLiquidSpring.morph) {
-                                    isAddingReminder = false
+                                    store.toggleAgendaTask(id: item.id, for: selectedDate)
                                 }
                             } label: {
-                                Text(L.cancelLabelShort(lang))
-                                    .font(.system(size: 12.5, weight: .medium))
-                                    .foregroundStyle(t.secondaryInk)
+                                Image(systemName: item.isCompleted ? "checkmark.circle.fill" : "circle")
+                                    .font(.system(size: 20, weight: .regular))
+                                    .foregroundStyle(item.isCompleted ? t.accent : t.secondaryInk.opacity(0.45))
+                                    .contentTransition(.symbolEffect(.replace))
+                            }
+                            .buttonStyle(.plain)
+
+                            Text(item.title)
+                                .font(.system(size: 14.5))
+                                .strikethrough(item.isCompleted, color: t.secondaryInk.opacity(0.6))
+                                .foregroundStyle(item.isCompleted ? t.secondaryInk : t.primaryInk)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+
+                            Button {
+                                withAnimation(QuranLiquidSpring.morph) {
+                                    store.deleteAgendaTask(id: item.id, for: selectedDate)
+                                }
+                            } label: {
+                                Image(systemName: "minus.circle.fill")
+                                    .font(.system(size: 16))
+                                    .foregroundStyle(t.secondaryInk.opacity(0.35))
                             }
                             .buttonStyle(.plain)
                         }
+                        .padding(.horizontal, 14)
+                        .frame(minHeight: 46)
+
+                        if idx < tasks.count - 1 || showComposer {
+                            Divider()
+                                .overlay(t.hairline)
+                                .padding(.leading, 46)
+                        }
                     }
-                    .padding(.horizontal, 14)
-                    .frame(height: 46)
-                    .transition(QuranTransition.glassReveal)
+
+                    if showComposer {
+                        HStack(spacing: 12) {
+                            Image(systemName: "circle.dotted")
+                                .font(.system(size: 20, weight: .regular))
+                                .foregroundStyle(t.accent)
+
+                            TextField(
+                                isEN ? "Write reminder" : "Tulis agenda",
+                                text: $newTaskTitle
+                            )
+                            .font(.system(size: 14.5))
+                            .foregroundStyle(t.primaryInk)
+                            .focused($isTaskInputFocused)
+                            .submitLabel(.done)
+                            .onSubmit {
+                                submitNewReminder()
+                            }
+
+                            if !newTaskTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                                Button(action: submitNewReminder) {
+                                    Text(isEN ? "Add" : "Tambah")
+                                        .font(.system(size: 13, weight: .semibold))
+                                        .foregroundStyle(t.accent)
+                                }
+                                .buttonStyle(.plain)
+                            } else {
+                                Button {
+                                    isTaskInputFocused = false
+                                    withAnimation(QuranLiquidSpring.morph) {
+                                        isAddingReminder = false
+                                    }
+                                } label: {
+                                    Text(L.cancelLabelShort(lang))
+                                        .font(.system(size: 12.5, weight: .medium))
+                                        .foregroundStyle(t.secondaryInk)
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                        .padding(.horizontal, 14)
+                        .frame(height: 46)
+                        .transition(QuranTransition.glassReveal)
+                    }
                 }
+                .quranEditorialSurface(cornerRadius: 18)
+            } else {
+                // Airy, Minimalist Empty-Day Row
+                HStack(spacing: 10) {
+                    Image(systemName: "calendar")
+                        .font(.system(size: 13.5, weight: .medium))
+                        .foregroundStyle(t.secondaryInk.opacity(0.65))
+
+                    Text(isEN ? "No agenda for this day" : "Belum ada agenda di hari ini")
+                        .font(.system(size: 13.5))
+                        .foregroundStyle(t.secondaryInk)
+
+                    Spacer()
+
+                    Button {
+                        QuranHaptics.soft()
+                        withAnimation(QuranLiquidSpring.morph) {
+                            isAddingReminder = true
+                        }
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.06) {
+                            isTaskInputFocused = true
+                        }
+                    } label: {
+                        Text(isEN ? "Add" : "Tambah")
+                            .font(.system(size: 12.5, weight: .semibold))
+                            .foregroundStyle(t.accent)
+                            .padding(.horizontal, 11)
+                            .frame(height: 28)
+                            .background(t.accent.opacity(0.11), in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 13)
+                .quranEditorialSurface(cornerRadius: 16)
             }
-            .quranEditorialSurface(cornerRadius: 18)
         }
     }
 
@@ -1405,10 +824,10 @@ struct QuranAgendaView: View {
         isTaskInputFocused = false
     }
 
-    // MARK: - 3. Native Apple Calendar-Style Upcoming Dates (Includes Next 1 Ramadan Landmark!)
+    // MARK: - 3. Upcoming Islamic Landmarks
 
     private func upcomingEventsSection(tokens t: QuranThemeTokens, isEN: Bool) -> some View {
-        let upcoming = upcomingIslamicDays(limit: 5)
+        let upcoming = upcomingIslamicDays(limit: 4)
 
         return VStack(alignment: .leading, spacing: 10) {
             HStack {
@@ -1509,9 +928,7 @@ struct QuranAgendaView: View {
         let cal = Calendar.current
         let isEN = (store.language == .english)
         let start = cal.startOfDay(for: Date())
-        let mFmt = DateFormatter()
-        mFmt.locale = Locale(identifier: isEN ? "en_US" : "id_ID")
-        mFmt.dateFormat = "MMM"
+        let mFmt = Self.formatter(format: "MMM", isEN: isEN)
 
         var results: [UpcomingEventRow] = []
         var includesRamadan = false
@@ -1541,7 +958,6 @@ struct QuranAgendaView: View {
             }
         }
 
-        // Always surface the next 1 Ramadan landmark at the bottom of Upcoming when outside Ramadan!
         if !includesRamadan && !store.isHijriRamadan(date: start) {
             for offset in 1...360 {
                 guard let d = cal.date(byAdding: .day, value: offset, to: start) else { continue }
@@ -1551,7 +967,7 @@ struct QuranAgendaView: View {
                         date: d,
                         monthAbbrev: mFmt.string(from: d),
                         dayNum: cal.component(.day, from: d),
-                        title: isEN ? "1st of Ramadan · Buku Agenda" : "1 Ramadhan · Buku Agenda",
+                        title: isEN ? "1st of Ramadan" : "1 Ramadhan",
                         isMajor: true,
                         relativeBadge: isEN ? "In \(offset)d" : "\(offset) hr lagi"
                     )
@@ -1571,7 +987,7 @@ struct QuranAgendaView: View {
     private func buildWeekDates(containing date: Date) -> [Date] {
         let cal = Calendar.current
         let dayStart = cal.startOfDay(for: date)
-        let weekday = cal.component(.weekday, from: dayStart) // 1 = Sun ... 7 = Sat
+        let weekday = cal.component(.weekday, from: dayStart)
         let sundayOffset = -(weekday - 1)
         let sunday = cal.date(byAdding: .day, value: sundayOffset, to: dayStart) ?? dayStart
         return (0..<7).compactMap { cal.date(byAdding: .day, value: $0, to: sunday) }
@@ -1584,9 +1000,7 @@ struct QuranAgendaView: View {
         let key = "\(isEN ? "en" : "id")|\(format)"
         cachedFormattersLock.lock()
         defer { cachedFormattersLock.unlock() }
-        if let existing = cachedFormatters[key] {
-            return existing
-        }
+        if let existing = cachedFormatters[key] { return existing }
         let f = DateFormatter()
         f.locale = Locale(identifier: isEN ? "en_US" : "id_ID")
         f.dateFormat = format
@@ -1600,19 +1014,6 @@ struct QuranAgendaView: View {
         let hDay = hComps.day ?? 1
         let hMonth = QuranStore.canonicalHijriMonthName(hComps.month ?? 1, short: false, language: store.language)
         return "\(gStr) · \(hDay) \(hMonth)"
-    }
-
-    private func selectedWeekRangeLabel(isEN: Bool) -> String {
-        let days = buildWeekDates(containing: selectedDate)
-        guard let first = days.first, let last = days.last else { return "" }
-        let cal = Calendar.current
-        if cal.component(.month, from: first) == cal.component(.month, from: last) {
-            let mStr = Self.formatter(format: "MMM", isEN: isEN).string(from: first)
-            return "\(cal.component(.day, from: first))–\(cal.component(.day, from: last)) \(mStr)"
-        } else {
-            let f = Self.formatter(format: "d MMM", isEN: isEN)
-            return "\(f.string(from: first)) – \(f.string(from: last))"
-        }
     }
 
     private func monthAndYearParts(for date: Date, isEN: Bool) -> (month: String, year: String) {

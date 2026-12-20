@@ -1358,17 +1358,15 @@ enum IslamicSpecialOccasion: String, CaseIterable, Identifiable, Codable, Sendab
 
     var recommendedTheme: QuranAppTheme {
         switch self {
-        case .jumuah, .eidAlFitr: return .jumuah
+        case .jumuah: return .jumuah
         case .ramadan, .laylatulQadr, .nuzululQuran: return .ramadan
-        case .dayOfArafah: return .dune
-        case .eidAlAdha, .mawlidNabi: return .madinah
-        case .islamicNewYear, .dayOfAshura: return .mist
-        case .israMiraj: return .dusk
+        case .eidAlFitr, .eidAlAdha, .dayOfArafah, .islamicNewYear, .dayOfAshura, .mawlidNabi, .israMiraj:
+            return .eid
         }
     }
 
     var showsHilalAdjuster: Bool {
-        self != .jumuah
+        self == .ramadan
     }
 
     var showsLanterns: Bool {
@@ -1402,7 +1400,7 @@ enum IslamicSpecialOccasion: String, CaseIterable, Identifiable, Codable, Sendab
         case .ramadan, .laylatulQadr, .nuzululQuran: return "moon.stars.fill"
         case .eidAlFitr, .eidAlAdha: return "moon.circle.fill"
         case .dayOfArafah: return "sun.horizon.fill"
-        case .islamicNewYear, .dayOfAshura: return "calendar.circle.fill"
+        case .islamicNewYear, .dayOfAshura: return "moon.stars"
         case .mawlidNabi: return "heart.circle.fill"
         case .israMiraj: return "star.circle.fill"
         }
@@ -1447,48 +1445,48 @@ enum IslamicSpecialOccasion: String, CaseIterable, Identifiable, Codable, Sendab
         switch self {
         case .jumuah:
             return isEN
-                ? "\(hijriDate) · Illuminate your Friday with Surah Al-Kahf, abundant Salawat, and heartfelt Du'a before Maghrib."
-                : "\(hijriDate) · Hidupkan sunnah hari Jum'at dengan membaca Surah Al-Kahfi, memperbanyak shalawat, dan doa di waktu mustajab."
+                ? "\(hijriDate) · Read Surah Al-Kahf and send Salawat today."
+                : "\(hijriDate) · Baca Surah Al-Kahfi dan perbanyak shalawat hari ini."
         case .ramadan:
             return isEN
-                ? "\(hijriDate) · Fasting, Buku Agenda Ramadhan, 30-Juz Tadarus, and Imsak/Iftar schedules are active."
-                : "\(hijriDate) · Jadwal Imsak & Buka, Buku Agenda Ramadhan, serta target Khatam 30 Juz kini aktif otomatis."
+                ? "\(hijriDate) · Fasting, Imsak, and Iftar schedules are now active."
+                : "\(hijriDate) · Jadwal Imsak, buka puasa, dan catatan Ramadhan kini aktif."
         case .laylatulQadr:
             return isEN
-                ? "\(hijriDate) · Better than a thousand months. Increase night recitation, Qiyam, and seeking forgiveness."
-                : "\(hijriDate) · Malam yang lebih baik dari seribu bulan. Perbanyak tilawah, qiyamul lail, dan doa ampunan."
+                ? "\(hijriDate) · An odd night of the last ten. Increase recitation and du'a."
+                : "\(hijriDate) · Malam ganjil sepuluh terakhir. Perbanyak tilawah dan doa."
         case .nuzululQuran:
             return isEN
-                ? "\(hijriDate) · The month in which the Qur'an was revealed as guidance and criterion for mankind."
-                : "\(hijriDate) · Momentum kembali mendekat, membaca, dan mentadabburi petunjuk Al-Qur'an."
+                ? "\(hijriDate) · Commemorating the revelation of the Qur'an."
+                : "\(hijriDate) · Memperingati malam diturunkannya Al-Qur'an."
         case .eidAlFitr:
             return isEN
-                ? "\(hijriDate) · May Allah accept our fasting, recitation, and good deeds throughout Ramadan."
-                : "\(hijriDate) · Taqabbalallahu minna wa minkum. Semoga Allah menerima puasa, tilawah, dan amal ibadah kita."
+                ? "\(hijriDate) · May Allah accept our fasting and recitation."
+                : "\(hijriDate) · Taqabbalallahu minna wa minkum."
         case .dayOfArafah:
             return isEN
-                ? "\(hijriDate) · Sunnah fasting expiates two years, and the finest Du'a is the Du'a on the Day of 'Arafah."
-                : "\(hijriDate) · Puasa sunnah Arafah menghapus dosa dua tahun, dan sebaik-baik doa adalah doa di hari Arafah."
+                ? "\(hijriDate) · A blessed day for fasting and sincere supplication."
+                : "\(hijriDate) · Hari terbaik untuk berpuasa sunnah dan memanjatkan doa."
         case .eidAlAdha:
             return isEN
-                ? "\(hijriDate) · Remembering Prophet Ibrahim's sincere devotion, Takbir, gratitude, and sharing with others."
-                : "\(hijriDate) · Meneladani keikhlasan Nabi Ibrahim AS dengan takbir, syukur, dan berbagi kebaikan."
+                ? "\(hijriDate) · A day of gratitude, takbir, and sincere devotion."
+                : "\(hijriDate) · Hari syukur, takbir, dan berbagi kebaikan."
         case .islamicNewYear:
             return isEN
-                ? "\(hijriDate) · Begin the new Hijri year with renewed intention, consistent daily tilawah, and reflection."
-                : "\(hijriDate) · Awali tahun baru Hijriah dengan niat yang bersih, tilawah yang istiqamah, dan muhasabah."
+                ? "\(hijriDate) · Begin the new Hijri year with renewed intention."
+                : "\(hijriDate) · Awali tahun baru Hijriah dengan niat dan tilawah baru."
         case .dayOfAshura:
             return isEN
-                ? "\(hijriDate) · A blessed day of deliverance and recommended Sunnah fasting in Muharram."
-                : "\(hijriDate) · Hari penuh syukur di bulan Muharram yang disunnahkan berpuasa dan memperbanyak sedekah."
+                ? "\(hijriDate) · A blessed day of gratitude and Sunnah fasting."
+                : "\(hijriDate) · Hari penuh syukur yang disunnahkan untuk berpuasa."
         case .mawlidNabi:
             return isEN
-                ? "\(hijriDate) · Reflect upon the noble character of the Prophet ﷺ whose character was the living Qur'an."
-                : "\(hijriDate) · Meneladani akhlak mulia Rasulullah ﷺ yang akhlaknya adalah cerminan Al-Qur'an."
+                ? "\(hijriDate) · Send abundant Salawat upon the Prophet ﷺ."
+                : "\(hijriDate) · Perbanyak shalawat dan teladani akhlak Rasulullah ﷺ."
         case .israMiraj:
             return isEN
-                ? "\(hijriDate) · Guarding the five daily prayers—the direct gift connecting every believer to Allah."
-                : "\(hijriDate) · Menjaga kemuliaan sholat lima waktu sebagai mi'raj dan penyejuk hati seorang mukmin."
+                ? "\(hijriDate) · Remembering the gift of the five daily prayers."
+                : "\(hijriDate) · Mengenang hadiah sholat lima waktu bagi umat Islam."
         }
     }
 

@@ -157,11 +157,20 @@ struct QuranStartView: View {
                             .transition(.blurReplace)
                         }
 
-                        Text("القرآن الكريم")
-                            .font(ArabicFontChoice.amiriQuran.swiftUIFont(size: 64))
+                        StartCalligraphyOrnament(color: t.softGold.opacity(isDark ? 0.72 : 0.62))
+
+                        Text("ٱلْقُرْءَانُ ٱلْكَرِيمُ")
+                            .font(ArabicFontChoice.amiriQuran.swiftUIFont(size: 44))
                             .foregroundStyle(t.primaryInk)
+                            .shadow(color: t.softGold.opacity(isDark ? 0.18 : 0.10), radius: 14, x: 0, y: 2)
                             .multilineTextAlignment(.center)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.82)
                             .environment(\.layoutDirection, .rightToLeft)
+                            .padding(.vertical, 2)
+
+                        StartCalligraphyOrnament(color: t.softGold.opacity(isDark ? 0.56 : 0.48))
+                            .scaleEffect(y: -1)
                     }
                     .offset(y: showCalligraphy ? floatY : 16)
                     .scaleEffect(showCalligraphy ? (isLaunching ? 1.04 : breathScale) : 0.91)
@@ -332,5 +341,48 @@ struct QuranStartView: View {
         withAnimation(QuranLiquidSpring.startReveal.delay(0.32)) {
             showBottomControls = true
         }
+    }
+}
+
+// MARK: - Classical Mushaf Calligraphic Shajara Finial
+
+private struct StartCalligraphyOrnament: View {
+    let color: Color
+
+    var body: some View {
+        Canvas { ctx, size in
+            let cx = size.width * 0.5
+            let cy = size.height * 0.5
+
+            // Tapered left & right calligraphic strokes
+            for side in [-1.0, 1.0] {
+                var arm = Path()
+                arm.move(to: CGPoint(x: cx + CGFloat(side * 10), y: cy))
+                arm.addQuadCurve(
+                    to: CGPoint(x: cx + CGFloat(side * 56), y: cy),
+                    control: CGPoint(x: cx + CGFloat(side * 34), y: cy - 1.8)
+                )
+                arm.addQuadCurve(
+                    to: CGPoint(x: cx + CGFloat(side * 10), y: cy),
+                    control: CGPoint(x: cx + CGFloat(side * 34), y: cy + 1.8)
+                )
+                arm.closeSubpath()
+                ctx.fill(arm, with: .color(color.opacity(0.65)))
+            }
+
+            // Center 8-point Rub el Hizb star jewel
+            let r: CGFloat = 4.2
+            for rot in [0.0, Double.pi / 4.0] {
+                var sq = Path()
+                for k in 0..<4 {
+                    let a = rot + Double(k) * (Double.pi / 2.0)
+                    let pt = CGPoint(x: cx + CGFloat(cos(a)) * r, y: cy + CGFloat(sin(a)) * r)
+                    if k == 0 { sq.move(to: pt) } else { sq.addLine(to: pt) }
+                }
+                sq.closeSubpath()
+                ctx.fill(sq, with: .color(color))
+            }
+        }
+        .frame(width: 120, height: 10)
     }
 }

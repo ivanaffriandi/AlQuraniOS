@@ -143,6 +143,7 @@ enum QuranAppTheme: String, CaseIterable, Identifiable, Codable, Sendable {
     case dune
     case jumuah
     case ramadan
+    case eid
 
     static let storageKey = "alquran.selectedTheme.v4"
     private static let legacyStorageKey = "alquran.selectedTheme.v3"
@@ -190,6 +191,8 @@ enum QuranAppTheme: String, CaseIterable, Identifiable, Codable, Sendable {
         case (.jumuah, .indonesian): return "Jum'at"
         case (.ramadan, .english): return "Ramadan"
         case (.ramadan, .indonesian): return "Ramadhan"
+        case (.eid, .english): return "Eid & Holidays"
+        case (.eid, .indonesian): return "Hari Besar"
         }
     }
 
@@ -244,12 +247,17 @@ enum QuranAppTheme: String, CaseIterable, Identifiable, Codable, Sendable {
         case (.ramadan, false, .indonesian): return "Cahaya lentera emas & sutra Ramadhan"
         case (.ramadan, true, .english): return "Laylatul Qadr night & glowing fanous"
         case (.ramadan, true, .indonesian): return "Malam Lailatul Qadr & lentera emas"
+
+        case (.eid, false, .english): return "Pearl silk & festive champagne gold"
+        case (.eid, false, .indonesian): return "Sutra mutiara & cahaya hari raya"
+        case (.eid, true, .english): return "Royal emerald & celebratory gold"
+        case (.eid, true, .indonesian): return "Zamrud malam & kilau hari raya"
         }
     }
 
     static let essentialThemes: [QuranAppTheme] = [.ivory, .madinah, .linen, .ink]
     static let atmosphericThemes: [QuranAppTheme] = [.mist, .sage, .dusk, .dune]
-    static let specialOccasionThemes: [QuranAppTheme] = [.jumuah, .ramadan]
+    static let specialOccasionThemes: [QuranAppTheme] = [.jumuah, .ramadan, .eid]
     static let startPageQuickThemes: [QuranAppTheme] = [.ivory, .madinah, .mist, .jumuah, .dusk, .ramadan]
 
     static var persisted: QuranAppTheme {
@@ -447,6 +455,23 @@ enum QuranAppTheme: String, CaseIterable, Identifiable, Codable, Sendable {
                 lightBtnText: Self.hexColor(0xFDF6E4), darkBtnText: Self.hexColor(0x0B1221),
                 lightAccent: 0xA36D12, darkAccent: 0xF2C363,
                 lightGold: 0xC88F1E, darkGold: 0xF5CC73
+            )
+
+        case .eid:
+            return Self.adaptive(
+                lightCanvas: 0xF8F6EE, darkCanvas: 0x0C1514,
+                lightGlow: Color(red: 0.11, green: 0.42, blue: 0.35).opacity(0.16),
+                darkGlow: Color(red: 0.95, green: 0.80, blue: 0.45).opacity(0.18),
+                lightGlow2: Color(red: 0.78, green: 0.58, blue: 0.16).opacity(0.14),
+                darkGlow2: Color(red: 0.22, green: 0.62, blue: 0.52).opacity(0.18),
+                lightCard: 0xFFFDF8, darkCard: 0x142220,
+                lightInset: 0xEAE6D7, darkInset: 0x1D2F2C,
+                lightInk: 0x15221F, darkInk: 0xF5F2E8,
+                lightSec: 0x56645F, darkSec: 0x9BB0A9,
+                lightBtn: 0x1B6B5A, darkBtn: 0x68D6B4,
+                lightBtnText: .white, darkBtnText: Self.hexColor(0x091715),
+                lightAccent: 0x1B6B5A, darkAccent: 0x68D6B4,
+                lightGold: 0xC69328, darkGold: 0xF2CC74
             )
         }
     }

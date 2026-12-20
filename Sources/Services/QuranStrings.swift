@@ -28,7 +28,7 @@ enum L {
     static func chooseAtmosphere(_ l: AppLanguage) -> String { t(l, "Atmosphere", "Suasana") }
 
     // Prayer Times
-    static func prayerTimesTitle(_ l: AppLanguage) -> String { t(l, "Prayer Times", "Jadwal Sholat") }
+    static func prayerTimesTitle(_ l: AppLanguage) -> String { t(l, "Prayer & Fasting", "Sholat & Puasa") }
     static func nextPrayerLabel(_ l: AppLanguage) -> String { t(l, "Next Prayer", "Sholat Berikutnya") }
     static func prayerLeft(_ l: AppLanguage) -> String { t(l, "left", "lagi") }
     static func prayerZoneAuto(_ l: AppLanguage) -> String { t(l, "Auto · Device Time Zone", "Otomatis · Zona Waktu") }

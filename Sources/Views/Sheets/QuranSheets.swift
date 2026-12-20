@@ -328,6 +328,14 @@ struct ThemeAtelierSheet: View {
                     badgeTint: QuranAppTheme.ramadan.previewTokens(isDark: isDark).softGold,
                     isDark: isDark
                 )
+
+                specialThemeRow(
+                    themeOption: .eid,
+                    arabicBadge: "عيد",
+                    icon: "moon.stars",
+                    badgeTint: QuranAppTheme.eid.previewTokens(isDark: isDark).softGold,
+                    isDark: isDark
+                )
             }
         }
     }
@@ -1625,11 +1633,11 @@ struct QuickJumpSheet: View {
             .animation(QuranLiquidSpring.morph, value: parsedRef != nil)
         }
         .onAppear {
-            if let lr = store.lastRead {
-                selectedSurah = lr.surahNumber
-                selectedAyah = lr.ayahNumber
-                selectedJuz = lr.juz
-                selectedPage = lr.page
+            if let live = store.activeReaderLiveSpot ?? store.lastRead {
+                selectedSurah = live.surahNumber
+                selectedAyah = live.ayahNumber
+                selectedJuz = live.juz
+                selectedPage = live.page
             }
         }
     }
