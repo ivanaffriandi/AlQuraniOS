@@ -38,6 +38,9 @@ enum QuranGlyph: Sendable {
     case adhkarBeads
     case calendarAgenda
     case plusSign
+    case hifzVeil
+    case hifzVeilActive
+    case readerStudioCluster
 
     var systemName: String {
         switch self {
@@ -75,6 +78,9 @@ enum QuranGlyph: Sendable {
         case .adhkarBeads: return "circle.dotted"
         case .calendarAgenda: return "calendar"
         case .plusSign: return "plus"
+        case .hifzVeil: return "eye.slash"
+        case .hifzVeilActive: return "eye.slash.fill"
+        case .readerStudioCluster: return "slider.horizontal.2.square"
         }
     }
 
@@ -100,12 +106,26 @@ struct QuranRoundedIcon: View {
         switch glyph {
         case .pagesMode:
             QuranMushafModeIcon(size: size, strokeWidth: strokeWidth)
+        case .listMode:
+            QuranVerseListModeIcon(size: size, strokeWidth: strokeWidth)
         case .tafsirBook:
             QuranTafsirModeIcon(size: size, strokeWidth: strokeWidth)
         case .translateBubble, .translateBubbleFilled:
             QuranTranslationModeIcon(size: size, strokeWidth: strokeWidth)
         case .adhkarBeads:
             QuranAdhkarBeadsIcon(size: size, strokeWidth: strokeWidth)
+        case .typeAa:
+            QuranRoundedTypographyIcon(size: size, strokeWidth: strokeWidth)
+        case .playTriangle:
+            QuranSoftPlayPauseIcon(size: size, isPause: false)
+        case .pauseBars:
+            QuranSoftPlayPauseIcon(size: size, isPause: true)
+        case .hifzVeil:
+            QuranHifzVeilIcon(size: size, isActive: false, strokeWidth: strokeWidth)
+        case .hifzVeilActive:
+            QuranHifzVeilIcon(size: size, isActive: true, strokeWidth: strokeWidth)
+        case .readerStudioCluster:
+            QuranReaderStudioClusterIcon(size: size, strokeWidth: strokeWidth)
         default:
             let resolvedWeight: Font.Weight = {
                 if let weight { return weight }
@@ -296,6 +316,176 @@ struct QuranAdhkarBeadsIcon: View {
             tassel.move(to: CGPoint(x: cx, y: 4.1 * s))
             tassel.addLine(to: CGPoint(x: 13.45 * s, y: 2.85 * s))
             ctx.stroke(tassel, with: .foreground, style: StrokeStyle(lineWidth: lw * 0.90, lineCap: .round, lineJoin: .round))
+        }
+        .frame(width: size, height: size)
+    }
+}
+
+struct QuranVerseListModeIcon: View {
+    var size: CGFloat = 16
+    var strokeWidth: CGFloat = 1.72
+
+    var body: some View {
+        Canvas { ctx, sz in
+            let s = min(sz.width, sz.height) / 24.0
+            let lw = strokeWidth * s
+            for row in 0..<3 {
+                let y = (6.4 + Double(row) * 5.6) * s
+                let dotR = 1.45 * s
+                ctx.fill(Path(ellipseIn: CGRect(x: 4.8 * s - dotR, y: y - dotR, width: dotR * 2, height: dotR * 2)), with: .foreground)
+
+                var line = Path()
+                line.move(to: CGPoint(x: 8.8 * s, y: y))
+                line.addLine(to: CGPoint(x: (row == 2 ? 16.8 : 19.4) * s, y: y))
+                ctx.stroke(line, with: .foreground, style: StrokeStyle(lineWidth: lw, lineCap: .round))
+            }
+        }
+        .frame(width: size, height: size)
+    }
+}
+
+struct QuranRoundedTypographyIcon: View {
+    var size: CGFloat = 16
+    var strokeWidth: CGFloat = 1.72
+
+    var body: some View {
+        Canvas { ctx, sz in
+            let s = min(sz.width, sz.height) / 24.0
+            let lw = strokeWidth * s
+
+            // Soft rounded capital 'A'
+            var bigA = Path()
+            bigA.move(to: CGPoint(x: 3.4 * s, y: 18.2 * s))
+            bigA.addLine(to: CGPoint(x: 7.7 * s, y: 6.2 * s))
+            bigA.addQuadCurve(to: CGPoint(x: 8.7 * s, y: 6.2 * s), control: CGPoint(x: 8.2 * s, y: 5.2 * s))
+            bigA.addLine(to: CGPoint(x: 13.0 * s, y: 18.2 * s))
+            bigA.move(to: CGPoint(x: 5.0 * s, y: 14.2 * s))
+            bigA.addLine(to: CGPoint(x: 11.4 * s, y: 14.2 * s))
+            ctx.stroke(bigA, with: .foreground, style: StrokeStyle(lineWidth: lw, lineCap: .round, lineJoin: .round))
+
+            // Soft rounded lowercase 'a'
+            let bowlRect = CGRect(x: 14.8 * s, y: 11.4 * s, width: 5.2 * s, height: 6.6 * s)
+            ctx.stroke(Path(roundedRect: bowlRect, cornerRadius: 2.6 * s, style: .continuous), with: .foreground, style: StrokeStyle(lineWidth: lw * 0.94, lineCap: .round))
+            var stem = Path()
+            stem.move(to: CGPoint(x: 20.0 * s, y: 11.2 * s))
+            stem.addLine(to: CGPoint(x: 20.0 * s, y: 18.2 * s))
+            ctx.stroke(stem, with: .foreground, style: StrokeStyle(lineWidth: lw * 0.94, lineCap: .round))
+        }
+        .frame(width: size, height: size)
+    }
+}
+
+struct QuranSoftPlayPauseIcon: View {
+    var size: CGFloat = 15
+    var isPause: Bool = false
+
+    var body: some View {
+        Canvas { ctx, sz in
+            let s = min(sz.width, sz.height) / 24.0
+            if isPause {
+                let barW = 3.6 * s
+                let barH = 13.6 * s
+                let y = 5.2 * s
+                let left = Path(roundedRect: CGRect(x: 6.4 * s, y: y, width: barW, height: barH), cornerRadius: barW * 0.5, style: .continuous)
+                let right = Path(roundedRect: CGRect(x: 14.0 * s, y: y, width: barW, height: barH), cornerRadius: barW * 0.5, style: .continuous)
+                ctx.fill(left, with: .foreground)
+                ctx.fill(right, with: .foreground)
+            } else {
+                var p = Path()
+                p.move(to: CGPoint(x: 7.2 * s, y: 6.4 * s))
+                p.addQuadCurve(to: CGPoint(x: 9.2 * s, y: 5.2 * s), control: CGPoint(x: 7.2 * s, y: 4.4 * s))
+                p.addLine(to: CGPoint(x: 18.2 * s, y: 10.6 * s))
+                p.addQuadCurve(to: CGPoint(x: 18.2 * s, y: 13.4 * s), control: CGPoint(x: 20.0 * s, y: 12.0 * s))
+                p.addLine(to: CGPoint(x: 9.2 * s, y: 18.8 * s))
+                p.addQuadCurve(to: CGPoint(x: 7.2 * s, y: 17.6 * s), control: CGPoint(x: 7.2 * s, y: 19.6 * s))
+                p.closeSubpath()
+                ctx.fill(p, with: .foreground)
+            }
+        }
+        .frame(width: size, height: size)
+    }
+}
+
+/// Bespoke Soft-Rounded Hifz / Muraja'ah Memorization Veil Icon (Arched Mushaf Brow + Veiled Dashed Verse Lines)
+struct QuranHifzVeilIcon: View {
+    var size: CGFloat = 16
+    var isActive: Bool = false
+    var strokeWidth: CGFloat = 1.72
+
+    var body: some View {
+        Canvas { ctx, sz in
+            let s = min(sz.width, sz.height) / 24.0
+            let lw = strokeWidth * s
+
+            // Upper curved crescent/veil brow
+            var arch = Path()
+            arch.move(to: CGPoint(x: 3.8 * s, y: 10.6 * s))
+            arch.addQuadCurve(to: CGPoint(x: 20.2 * s, y: 10.6 * s), control: CGPoint(x: 12.0 * s, y: 3.8 * s))
+            ctx.stroke(arch, with: .foreground, style: StrokeStyle(lineWidth: lw, lineCap: .round))
+
+            // Memory pearl droplet under the arch
+            let pearlR = (isActive ? 2.25 : 1.75) * s
+            let pearlRect = CGRect(x: 12.0 * s - pearlR, y: 10.2 * s - pearlR, width: pearlR * 2, height: pearlR * 2)
+            if isActive {
+                ctx.fill(Path(ellipseIn: pearlRect), with: .foreground)
+            } else {
+                ctx.stroke(Path(ellipseIn: pearlRect), with: .foreground, style: StrokeStyle(lineWidth: lw * 0.9, lineCap: .round))
+            }
+
+            // Softly veiled dashed verse lines below
+            var veilLines = Path()
+            veilLines.move(to: CGPoint(x: 5.0 * s, y: 15.2 * s))
+            veilLines.addLine(to: CGPoint(x: 10.4 * s, y: 15.2 * s))
+            veilLines.move(to: CGPoint(x: 13.6 * s, y: 15.2 * s))
+            veilLines.addLine(to: CGPoint(x: 19.0 * s, y: 15.2 * s))
+
+            veilLines.move(to: CGPoint(x: 7.2 * s, y: 18.8 * s))
+            veilLines.addLine(to: CGPoint(x: 11.2 * s, y: 18.8 * s))
+            veilLines.move(to: CGPoint(x: 14.2 * s, y: 18.8 * s))
+            veilLines.addLine(to: CGPoint(x: 16.8 * s, y: 18.8 * s))
+
+            ctx.stroke(veilLines, with: .foreground, style: StrokeStyle(lineWidth: lw * 0.92, lineCap: .round))
+        }
+        .frame(width: size, height: size)
+    }
+}
+
+/// Soft-Rounded 2-Slider Reader Studio Icon (Replaces crowded multi-button row!)
+struct QuranReaderStudioClusterIcon: View {
+    var size: CGFloat = 16
+    var strokeWidth: CGFloat = 1.72
+
+    var body: some View {
+        Canvas { ctx, sz in
+            let s = min(sz.width, sz.height) / 24.0
+            let lw = strokeWidth * s
+            let r = 2.15 * s
+
+            // Top slider track + rounded thumb
+            var top = Path()
+            top.move(to: CGPoint(x: 4.2 * s, y: 8.2 * s))
+            top.addLine(to: CGPoint(x: 11.6 * s, y: 8.2 * s))
+            top.move(to: CGPoint(x: 17.8 * s, y: 8.2 * s))
+            top.addLine(to: CGPoint(x: 19.8 * s, y: 8.2 * s))
+            ctx.stroke(top, with: .foreground, style: StrokeStyle(lineWidth: lw, lineCap: .round))
+            ctx.stroke(
+                Path(ellipseIn: CGRect(x: 14.7 * s - r, y: 8.2 * s - r, width: r * 2, height: r * 2)),
+                with: .foreground,
+                style: StrokeStyle(lineWidth: lw * 0.94)
+            )
+
+            // Bottom slider track + rounded thumb
+            var bot = Path()
+            bot.move(to: CGPoint(x: 4.2 * s, y: 15.8 * s))
+            bot.addLine(to: CGPoint(x: 6.2 * s, y: 15.8 * s))
+            bot.move(to: CGPoint(x: 12.4 * s, y: 15.8 * s))
+            bot.addLine(to: CGPoint(x: 19.8 * s, y: 15.8 * s))
+            ctx.stroke(bot, with: .foreground, style: StrokeStyle(lineWidth: lw, lineCap: .round))
+            ctx.stroke(
+                Path(ellipseIn: CGRect(x: 9.3 * s - r, y: 15.8 * s - r, width: r * 2, height: r * 2)),
+                with: .foreground,
+                style: StrokeStyle(lineWidth: lw * 0.94)
+            )
         }
         .frame(width: size, height: size)
     }

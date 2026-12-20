@@ -47,6 +47,7 @@ struct AlQuranApp: App {
                         bookmarks: store.bookmarks,
                         highlights: store.textHighlights,
                         notes: store.journalNotes,
+                        agendaTasksByDate: store.agendaTasksByDate,
                         surahNamesByNumber: nameMap
                     )
                     store.ingestInteractiveWidgetUpdates()
@@ -240,20 +241,7 @@ private struct AlQuranRootView: View {
                 if !store.hasCompletedOnboarding {
                     store.hasCompletedOnboarding = true
                 }
-                switch route {
-                case .surah(let sNum):
-                    let p = repository.surah(sNum)?.startPage
-                    store.openSurah(sNum, ayah: 1, page: p)
-                case .ayah(let sNum, let aNum):
-                    let p = repository.ayah(surah: sNum, ayah: aNum)?.page
-                    store.openSurah(sNum, ayah: aNum, page: p)
-                case .journalNote(let noteID):
-                    store.selectedTab = .bookmarks
-                    store.navigationPath.removeAll()
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
-                        store.pendingOpenNoteID = noteID
-                    }
-                }
+                handleSpotlightRoute(route)
             }
             .onReceive(NotificationCenter.default.publisher(for: .quranShortcutCommandTriggered)) { _ in
                 consumePendingShortcutIfAny()
@@ -445,6 +433,15 @@ private struct AlQuranRootView: View {
             store.openFastingPage()
         case "adhkar":
             store.openAdhkar()
+        case "qibla":
+            store.showQiblaSheet = true
+        case "khatam":
+            store.showKhatamSheet = true
+        case "tajwid":
+            store.showTajwidGuideSheet = true
+        case "search":
+            let q = parts.first ?? ""
+            openSmartSearchOrFeature(query: q)
         case "agenda":
             store.selectedTab = .search
         case "ayah":
@@ -470,8 +467,122 @@ private struct AlQuranRootView: View {
             bookmarks: bookmarks,
             highlights: highlights,
             notes: notes,
+            agendaTasksByDate: store.agendaTasksByDate,
             surahNamesByNumber: nameMap
         )
+    }
+
+    private func handleSpotlightRoute(_ route: QuranSpotlightRoute) {
+        switch route {
+        case .surah(let sNum):
+            let p = repository.surah(sNum)?.startPage
+            store.openSurah(sNum, ayah: 1, page: p)
+        case .ayah(let sNum, let aNum):
+            let p = repository.ayah(surah: sNum, ayah: aNum)?.page
+            store.openSurah(sNum, ayah: aNum, page: p)
+        case .juz(let jNum):
+            if let jInfo = repository.juzSummaries.first(where: { $0.juz == jNum }) {
+                store.openSurah(jInfo.startSurahNumber, ayah: jInfo.startAyahNumber, page: jInfo.startPage)
+            }
+        case .feature(let feat):
+            routeToNamedFeature(feat)
+        case .searchQuery(let q):
+            openSmartSearchOrFeature(query: q)
+        case .journalNote(let noteID):
+            store.selectedTab = .bookmarks
+            store.navigationPath.removeAll()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
+                store.pendingOpenNoteID = noteID
+            }
+        }
+    }
+
+    private func routeToNamedFeature(_ feat: String) {
+        switch feat {
+        case "lastread":
+            store.openLastRead()
+        case "prayer":
+            store.openPrayerTimesPage()
+        case "fasting":
+            store.openFastingPage()
+        case "qibla":
+            store.showQiblaSheet = true
+        case "adhkar":
+            store.openAdhkar()
+        case "hifz":
+            if !store.hifzBlurMode.isActive {
+                store.hifzBlurMode = .arabicOnly
+            }
+            store.openLastRead()
+        case "khatam":
+            store.showKhatamSheet = true
+        case "tajwid":
+            store.showTajwidGuideSheet = true
+        case "agenda":
+            store.selectedTab = .search
+            store.navigationPath.removeAll()
+        case "journal":
+            store.selectedTab = .bookmarks
+            store.navigationPath.removeAll()
+        case "highlights":
+            store.selectedTab = .bookmarks
+            store.navigationPath.removeAll()
+        case "search":
+            openSmartSearchOrFeature(query: "")
+        default:
+            store.openLastRead()
+        }
+    }
+
+    private func openSmartSearchOrFeature(query raw: String) {
+        let q = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        let low = q.lowercased()
+
+        // Feature keyword shortcuts ("kiblat", "sholat", "puasa", "dzikir", "tajwid", "khatam", "jurnal", "kalender", "hafalan")
+        if !low.isEmpty {
+            if low.contains("kiblat") || low.contains("qibla") {
+                routeToNamedFeature("qibla")
+                return
+            } else if low == "sholat" || low == "jadwal sholat" || low == "prayer" || low == "prayer times" || low == "adzan" {
+                routeToNamedFeature("prayer")
+                return
+            } else if low == "puasa" || low.contains("qadha") || low == "imsak" || low == "fasting" {
+                routeToNamedFeature("fasting")
+                return
+            } else if low == "dzikir" || low == "tasbih" || low == "adhkar" {
+                routeToNamedFeature("adhkar")
+                return
+            } else if low == "tajwid" || low == "tajweed" {
+                routeToNamedFeature("tajwid")
+                return
+            } else if low == "khatam" {
+                routeToNamedFeature("khatam")
+                return
+            } else if low == "hafalan" || low == "hifz" || low == "murajaah" {
+                routeToNamedFeature("hifz")
+                return
+            }
+
+            if let target = repository.parseSmartJump(q, contextSurahNumber: store.lastRead?.surahNumber) {
+                switch target {
+                case .ayah(let s, let a, _, _):
+                    store.openSurah(s.number, ayah: a.number, page: a.page)
+                    return
+                case .surah(let s):
+                    store.openSurah(s.number, ayah: 1, page: s.startPage)
+                    return
+                case .juz(let jInfo):
+                    store.openSurah(jInfo.startSurahNumber, ayah: jInfo.startAyahNumber, page: jInfo.startPage)
+                    return
+                }
+            }
+        }
+
+        store.selectedTab = .read
+        store.navigationPath.removeAll()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
+            store.pendingSmartSearchQuery = q
+        }
     }
 
     private func consumePendingShortcutIfAny() {
@@ -487,6 +598,12 @@ private struct AlQuranRootView: View {
             let clamped = max(1, min(114, num))
             let p = ayah.flatMap { repository.ayah(surah: clamped, ayah: $0)?.page } ?? repository.surah(clamped)?.startPage
             store.openSurah(clamped, ayah: ayah ?? 1, page: p)
+        case .openJuz(let jNum):
+            if let jInfo = repository.juzSummaries.first(where: { $0.juz == jNum }) {
+                store.openSurah(jInfo.startSurahNumber, ayah: jInfo.startAyahNumber, page: jInfo.startPage)
+            }
+        case .smartSearch(let query):
+            openSmartSearchOrFeature(query: query)
         case .playRecitation(let sOpt, let aOpt):
             let sNum = sOpt ?? store.lastRead?.surahNumber ?? 1
             let aNum = aOpt ?? (sOpt == nil ? (store.lastRead?.ayahNumber ?? 1) : 1)
@@ -503,6 +620,8 @@ private struct AlQuranRootView: View {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.14) {
                 store.showNewNoteEditor = true
             }
+        case .openFeature(let feat):
+            routeToNamedFeature(feat)
         }
     }
 
@@ -510,11 +629,14 @@ private struct AlQuranRootView: View {
         let t = store.selectedTheme.tokens
         return ZStack {
             QuranLiquidCanvas(readingFocus: true)
-            VStack(spacing: 12) {
-                Text("القرآن الكريم")
-                    .font(ArabicFontChoice.amiriQuran.swiftUIFont(size: 40))
+            VStack(spacing: 14) {
+                Image("ThuluthCalligraphyMark")
+                    .renderingMode(.template)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(height: 164)
                     .foregroundStyle(t.primaryInk)
-                    .environment(\.layoutDirection, .rightToLeft)
+                    .shadow(color: t.softGold.opacity(0.14), radius: 14, x: 0, y: 3)
 
                 if let err = repository.loadError {
                     Text(err)

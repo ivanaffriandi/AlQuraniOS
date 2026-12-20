@@ -2073,9 +2073,57 @@ private var quranTabBarTapObserverAssocKey: UInt8 = 0
 
 enum QuranTabReselectBroadcaster {
     private static var lastBroadcastUptime: TimeInterval = 0
+    fileprivate static var wasExpandedOnLastTouchDown: Bool = true
+    fileprivate static var lastTouchDownUptime: TimeInterval = 0
+
+    /// Measures whether `UITabBar` is currently expanded (showing all tabs) vs minimized (single collapsed bottom-left orb on scroll down).
+    fileprivate static func isTabBarCurrentlyExpanded(_ tabBar: UITabBar) -> Bool {
+        let barW = tabBar.bounds.width
+        guard barW > 180 else { return false }
+
+        var itemCentersX: [CGFloat] = []
+        func collectVisibleTabItems(in view: UIView, depth: Int) {
+            guard depth <= 5, !view.isHidden, view.alpha > 0.18 else { return }
+            let rect = view.convert(view.bounds, to: tabBar)
+            let cls = NSStringFromClass(type(of: view))
+            let isCandidateItem = (view is UIControl || cls.contains("TabBarButton") || cls.contains("TabButton") || cls.contains("TabItem"))
+                && rect.width >= 24 && rect.width <= barW * 0.45 && rect.height >= 20
+            if isCandidateItem {
+                itemCentersX.append(rect.midX)
+                return
+            }
+            for sub in view.subviews {
+                collectVisibleTabItems(in: sub, depth: depth + 1)
+            }
+        }
+        collectVisibleTabItems(in: tabBar, depth: 0)
+
+        if let minX = itemCentersX.min(), let maxX = itemCentersX.max(), itemCentersX.count >= 2 {
+            // Expanded 4-tab bar spans ~60-75% of bar width; minimized single-tab pill spans < 25%.
+            return (maxX - minX) >= barW * 0.36
+        }
+
+        // Fallback: check horizontal span of any visible floating glass platter subview inside UITabBar
+        let platterWidths = tabBar.subviews
+            .filter { !$0.isHidden && $0.alpha > 0.18 && $0.bounds.height >= 28 }
+            .map { $0.bounds.width }
+        if let widest = platterWidths.max() {
+            return widest >= barW * 0.48
+        }
+        return true
+    }
+
+    fileprivate static func recordTouchDown(on tabBar: UITabBar) {
+        wasExpandedOnLastTouchDown = isTabBarCurrentlyExpanded(tabBar)
+        lastTouchDownUptime = ProcessInfo.processInfo.systemUptime
+    }
 
     static func notifyReselected(index: Int) {
         let now = ProcessInfo.processInfo.systemUptime
+        // If the user tapped a minimized tab bar just to expand it, do NOT scroll to top!
+        if now - lastTouchDownUptime < 0.85 && !wasExpandedOnLastTouchDown {
+            return
+        }
         guard now - lastBroadcastUptime > 0.18 else { return }
         lastBroadcastUptime = now
         NotificationCenter.default.post(
@@ -2091,6 +2139,7 @@ private final class QuranTabBarReselectDelegateProxy: NSObject, UITabBarControll
 
     func tabBarController(_ tabBarController: UITabBarController, shouldSelect viewController: UIViewController) -> Bool {
         if tabBarController.selectedViewController === viewController,
+           QuranTabReselectBroadcaster.isTabBarCurrentlyExpanded(tabBarController.tabBar),
            let idx = tabBarController.viewControllers?.firstIndex(of: viewController) {
             QuranTabReselectBroadcaster.notifyReselected(index: idx)
         }
@@ -2117,9 +2166,17 @@ private final class QuranTabBarReselectDelegateProxy: NSObject, UITabBarControll
 private final class QuranTabBarTapReselectObserver: NSObject, UIGestureRecognizerDelegate {
     weak var tabBarController: UITabBarController?
     private var preTapSelectedIndex: Int = -1
+    private var wasExpandedBeforeTap: Bool = false
 
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
-        preTapSelectedIndex = tabBarController?.selectedIndex ?? -1
+        if let tbc = tabBarController {
+            preTapSelectedIndex = tbc.selectedIndex
+            QuranTabReselectBroadcaster.recordTouchDown(on: tbc.tabBar)
+            wasExpandedBeforeTap = QuranTabReselectBroadcaster.wasExpandedOnLastTouchDown
+        } else {
+            preTapSelectedIndex = -1
+            wasExpandedBeforeTap = false
+        }
         return true
     }
 
@@ -2132,6 +2189,7 @@ private final class QuranTabBarTapReselectObserver: NSObject, UIGestureRecognize
 
     @objc func handleTap(_ recognizer: UITapGestureRecognizer) {
         guard recognizer.state == .ended,
+              wasExpandedBeforeTap,
               let tbc = tabBarController else { return }
         let tabBar = tbc.tabBar
         let tabCount = max(tbc.viewControllers?.count ?? 0, tabBar.items?.count ?? 0)
@@ -2143,7 +2201,6 @@ private final class QuranTabBarTapReselectObserver: NSObject, UIGestureRecognize
         let priorIdx = preTapSelectedIndex
         guard priorIdx >= 0 && priorIdx < tabCount else { return }
 
-        // Locate visible tab item subviews sorted left-to-right (works on both classic UITabBar & iOS 26 floating glass pill)
         let candidateViews = tabBar.subviews
             .filter { !$0.isHidden && $0.alpha > 0.1 && $0.bounds.width > 24 && $0.bounds.width < tabBar.bounds.width * 0.65 }
             .sorted { $0.frame.minX < $1.frame.minX }

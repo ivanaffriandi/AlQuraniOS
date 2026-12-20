@@ -945,6 +945,7 @@ final class QuranAudioPlayer: ObservableObject {
             MPNowPlayingInfoPropertyPlaybackRate: isPlaying ? playbackRate : 0.0
         ]
         let aObj = repository?.ayah(surah: sNum, ayah: aNum)
+        let transSnippet = aObj?.translation(for: activeLanguage) ?? ""
         QuranLiveActivityManager.shared.updateRecitationLiveActivity(
             surahNumber: sNum,
             surahName: titleSurah,
@@ -954,7 +955,9 @@ final class QuranAudioPlayer: ObservableObject {
             pageNumber: aObj?.page ?? sObj?.startPage ?? 1,
             juzNumber: aObj?.juz ?? sObj?.startJuz ?? 1,
             reciterShortName: reciter.shortName,
-            isPlaying: isPlaying
+            isPlaying: isPlaying,
+            ayahArabicSnippet: aObj?.arabic ?? "",
+            ayahTranslationSnippet: transSnippet
         )
     }
 }

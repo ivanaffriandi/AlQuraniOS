@@ -307,6 +307,7 @@ final class QuranStore: ObservableObject {
     @Published var pendingQuoteDraft: QuotedVerse? = nil
     @Published var pendingTafsirExcerpt: String? = nil
     @Published var pendingOpenNoteID: UUID? = nil
+    @Published var pendingSmartSearchQuery: String? = nil
     @Published var pendingPrefilledNoteTitle: String? = nil
     @Published var pendingPrefilledNoteDate: Date? = nil
     @Published var showNewNoteEditor: Bool = false

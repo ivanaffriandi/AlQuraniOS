@@ -1536,6 +1536,33 @@ struct QuickJumpSheet: View {
                 .frame(height: 42)
                 .quranEditorialSurface(cornerRadius: 999)
 
+                // Quick Landmark & Reference Chips when empty
+                if trimmedQuery.isEmpty {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 6) {
+                            ForEach(QuranRepository.popularShortcuts, id: \.label) { item in
+                                Button {
+                                    QuranHaptics.selection()
+                                    jumpTo(surah: item.surah, ayah: item.ayah)
+                                } label: {
+                                    HStack(spacing: 4.5) {
+                                        Text(item.label)
+                                            .font(.system(size: 11.5, weight: .semibold))
+                                            .foregroundStyle(t.primaryInk)
+                                        Text("\(item.surah):\(item.ayah)")
+                                            .font(.system(size: 10.5, weight: .medium).monospacedDigit())
+                                            .foregroundStyle(t.accent)
+                                    }
+                                    .padding(.horizontal, 11)
+                                    .frame(height: 29)
+                                    .quranGlassCapsule(interactive: true)
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                    }
+                }
+
                 // Instant 1-Tap Pinpoint Jump Banner ("2:255", "Baqarah 255", "Kahfi 10", "Ayat Kursi", "Verse 45", "Juz 30")
                 if let target = smartTarget {
                     smartTargetBanner(target, tokens: t, lang: lang)
@@ -1704,7 +1731,30 @@ struct QuickJumpSheet: View {
             .buttonStyle(.plain)
 
         case .surah(let s):
-            EmptyView().id(s.id)
+            Button {
+                QuranHaptics.success()
+                executeSmartTarget(target)
+            } label: {
+                HStack(spacing: 10) {
+                    QuranRubElHizbBadge(number: s.number, size: 32, highlighted: true)
+                    VStack(alignment: .leading, spacing: 1.5) {
+                        Text(store.isTranslationOnlyActive ? s.meaning(for: lang) : s.name)
+                            .font(.system(size: 13.5, weight: .semibold))
+                            .foregroundStyle(t.primaryInk)
+                        Text("\(s.meaning(for: lang)) · \(s.ayahCount) \(L.verses(lang))")
+                            .font(.system(size: 11.5).monospacedDigit())
+                            .foregroundStyle(t.secondaryInk)
+                    }
+                    Spacer()
+                    QuranRoundedIcon(glyph: .chevronRight, size: 12.5, strokeWidth: 2.0)
+                        .foregroundStyle(t.accent)
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 9)
+                .background(t.accent.opacity(0.11), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(t.accent.opacity(0.32), lineWidth: 0.9))
+            }
+            .buttonStyle(.plain)
         }
     }
 
@@ -1837,6 +1887,30 @@ struct QuickJumpSheet: View {
                 }
 
                 if maxAyah > 1 {
+                    if maxAyah >= 10 {
+                        let marks = Array(Set([1, min(maxAyah, 10), max(1, maxAyah / 2), maxAyah])).sorted()
+                        HStack(spacing: 6) {
+                            ForEach(marks, id: \.self) { m in
+                                let picked = (selectedAyah == m)
+                                Button {
+                                    QuranHaptics.selection()
+                                    withAnimation(QuranLiquidSpring.morph) {
+                                        selectedAyah = m
+                                    }
+                                } label: {
+                                    Text("\(L.verse(lang)) \(m)")
+                                        .font(.system(size: 11, weight: picked ? .semibold : .medium).monospacedDigit())
+                                        .foregroundStyle(picked ? t.accent : t.secondaryInk)
+                                        .padding(.horizontal, 9)
+                                        .frame(height: 24)
+                                        .background(picked ? t.accent.opacity(0.14) : t.insetSurface, in: Capsule())
+                                }
+                                .buttonStyle(.plain)
+                            }
+                            Spacer(minLength: 0)
+                        }
+                    }
+
                     Slider(
                         value: Binding(
                             get: { Double(selectedAyah) },

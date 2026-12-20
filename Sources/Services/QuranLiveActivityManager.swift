@@ -76,7 +76,8 @@ final class QuranLiveActivityManager: ObservableObject {
             formattedTargetTime: snap.formattedTime(next.time),
             hijriDateText: hijriDateText,
             completedObligatoryCount: completedObligatoryCount,
-            scheduleLine: obligatorySummary
+            scheduleLine: obligatorySummary,
+            qiblaLabel: "\(Int(snap.qiblaBearingDegrees.rounded()))° \(snap.qiblaCardinalLabel)"
         )
         let content = ActivityContent(state: state, staleDate: next.time.addingTimeInterval(120))
 
@@ -128,7 +129,9 @@ final class QuranLiveActivityManager: ObservableObject {
         pageNumber: Int,
         juzNumber: Int,
         reciterShortName: String,
-        isPlaying: Bool
+        isPlaying: Bool,
+        ayahArabicSnippet: String = "",
+        ayahTranslationSnippet: String = ""
     ) {
         refreshSystemAuthorization()
         guard isSystemLiveActivitiesAllowed else { return }
@@ -142,7 +145,9 @@ final class QuranLiveActivityManager: ObservableObject {
             pageNumber: max(1, pageNumber),
             juzNumber: max(1, juzNumber),
             reciterShortName: reciterShortName,
-            isPlaying: isPlaying
+            isPlaying: isPlaying,
+            ayahArabicSnippet: String(ayahArabicSnippet.prefix(110)),
+            ayahTranslationSnippet: String(ayahTranslationSnippet.prefix(120))
         )
         let content = ActivityContent(
             state: state,

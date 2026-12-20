@@ -14,6 +14,7 @@ struct QuranPrayerActivityAttributes: ActivityAttributes {
         var hijriDateText: String
         var completedObligatoryCount: Int
         var scheduleLine: String
+        var qiblaLabel: String
     }
 
     var cityName: String
@@ -33,8 +34,9 @@ struct QuranRecitationActivityAttributes: ActivityAttributes {
         var juzNumber: Int
         var reciterShortName: String
         var isPlaying: Bool
+        var ayahArabicSnippet: String
+        var ayahTranslationSnippet: String
     }
 
     var sessionID: String
 }
-

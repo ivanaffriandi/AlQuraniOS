@@ -1784,6 +1784,21 @@ struct QuranPrayerLiveActivityWidget: Widget {
 
                     Spacer(minLength: 4)
 
+                    if let qiblaURL = URL(string: "alquran://qibla") {
+                        Link(destination: qiblaURL) {
+                            HStack(spacing: 3.5) {
+                                Image(systemName: "location.north.line")
+                                    .font(.system(size: 9.5, weight: .bold))
+                                Text(state.qiblaLabel)
+                                    .font(.system(size: 10, weight: .semibold).monospacedDigit())
+                            }
+                            .foregroundStyle(gold)
+                            .padding(.horizontal, 7.5)
+                            .frame(height: 19)
+                            .background(gold.opacity(0.15), in: Capsule())
+                        }
+                    }
+
                     Text("\(state.completedObligatoryCount)/5")
                         .font(.system(size: 10.5, weight: .bold).monospacedDigit())
                         .foregroundStyle(emerald)
@@ -1835,18 +1850,52 @@ struct QuranPrayerLiveActivityWidget: Widget {
                 }
 
                 DynamicIslandExpandedRegion(.bottom) {
-                    HStack {
-                        Text(state.scheduleLine)
-                            .font(.system(size: 10.5, weight: .medium).monospacedDigit())
-                            .foregroundStyle(.white.opacity(0.72))
-                            .lineLimit(1)
-                        Spacer(minLength: 4)
-                        Text("\(state.completedObligatoryCount)/5")
-                            .font(.system(size: 10.5, weight: .bold).monospacedDigit())
-                            .foregroundStyle(emerald)
+                    VStack(spacing: 5) {
+                        HStack {
+                            Text(state.scheduleLine)
+                                .font(.system(size: 10.5, weight: .medium).monospacedDigit())
+                                .foregroundStyle(.white.opacity(0.74))
+                                .lineLimit(1)
+                            Spacer(minLength: 4)
+                            Text("\(state.completedObligatoryCount)/5")
+                                .font(.system(size: 10.5, weight: .bold).monospacedDigit())
+                                .foregroundStyle(emerald)
+                        }
+
+                        HStack(spacing: 6) {
+                            if let qiblaURL = URL(string: "alquran://qibla") {
+                                Link(destination: qiblaURL) {
+                                    HStack(spacing: 4) {
+                                        Image(systemName: "location.north.line")
+                                            .font(.system(size: 9.5, weight: .bold))
+                                        Text("Qibla \(state.qiblaLabel)")
+                                            .font(.system(size: 10, weight: .semibold).monospacedDigit())
+                                    }
+                                    .foregroundStyle(gold)
+                                    .padding(.horizontal, 9)
+                                    .frame(height: 21)
+                                    .background(gold.opacity(0.15), in: Capsule())
+                                }
+                            }
+                            if let adhkarURL = URL(string: "alquran://adhkar") {
+                                Link(destination: adhkarURL) {
+                                    HStack(spacing: 4) {
+                                        Image(systemName: "sparkles")
+                                            .font(.system(size: 9.5, weight: .bold))
+                                        Text(context.attributes.isEnglish ? "Adhkar" : "Dzikir")
+                                            .font(.system(size: 10, weight: .semibold))
+                                    }
+                                    .foregroundStyle(emerald)
+                                    .padding(.horizontal, 9)
+                                    .frame(height: 21)
+                                    .background(emerald.opacity(0.15), in: Capsule())
+                                }
+                            }
+                            Spacer(minLength: 0)
+                        }
                     }
                     .padding(.horizontal, 6)
-                    .padding(.top, 4)
+                    .padding(.top, 3)
                 }
             } compactLeading: {
                 HStack(spacing: 4) {
@@ -1917,6 +1966,21 @@ struct QuranRecitationLiveActivityWidget: Widget {
                         .foregroundStyle(gold)
                 }
 
+                if !s.ayahArabicSnippet.isEmpty {
+                    Text(s.ayahArabicSnippet)
+                        .font(.custom("AmiriQuran-Regular", size: 17.5))
+                        .foregroundStyle(.white.opacity(0.95))
+                        .lineLimit(1)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .environment(\.layoutDirection, .rightToLeft)
+                }
+                if !s.ayahTranslationSnippet.isEmpty {
+                    Text(s.ayahTranslationSnippet)
+                        .font(.system(size: 11.5, weight: .regular))
+                        .foregroundStyle(.white.opacity(0.72))
+                        .lineLimit(1)
+                }
+
                 ProgressView(value: frac)
                     .tint(gold)
             }
@@ -1965,7 +2029,15 @@ struct QuranRecitationLiveActivityWidget: Widget {
                 }
 
                 DynamicIslandExpandedRegion(.bottom) {
-                    VStack(spacing: 4) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        if !s.ayahArabicSnippet.isEmpty {
+                            Text(s.ayahArabicSnippet)
+                                .font(.custom("AmiriQuran-Regular", size: 16))
+                                .foregroundStyle(.white.opacity(0.94))
+                                .lineLimit(1)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .environment(\.layoutDirection, .rightToLeft)
+                        }
                         ProgressView(value: frac)
                             .tint(gold)
                         HStack {

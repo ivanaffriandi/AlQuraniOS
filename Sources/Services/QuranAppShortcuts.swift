@@ -1,14 +1,17 @@
 import Foundation
 import AppIntents
 
-// MARK: - Siri & Apple Shortcuts Integration (AppIntents + AppShortcutsProvider)
+// MARK: - Superpowered Siri & Apple Shortcuts Integration (AppIntents + AppShortcutsProvider)
 
 enum QuranPendingShortcutCommand: Equatable, Sendable {
     case continueLastRead
     case openSurah(number: Int, ayah: Int?)
+    case openJuz(number: Int)
+    case smartSearch(query: String)
     case playRecitation(surahNumber: Int?, ayahNumber: Int?)
     case toggleHifzMode
     case openJournalNewNote
+    case openFeature(String)
 }
 
 extension Notification.Name {
@@ -187,6 +190,7 @@ struct QuranSurahEntityQuery: EntityStringQuery, EnumerableEntityQuery {
         guard !q.isEmpty else { return QuranSurahShortcutEntity.allSurahs }
         return QuranSurahShortcutEntity.allSurahs.filter {
             $0.name.lowercased().contains(q)
+                || $0.name.lowercased().replacingOccurrences(of: "-", with: " ").replacingOccurrences(of: "'", with: "").contains(q)
                 || $0.arabicName.contains(q)
                 || $0.id == q
         }
@@ -199,7 +203,25 @@ struct QuranSurahEntityQuery: EntityStringQuery, EnumerableEntityQuery {
     }
 }
 
-// MARK: - App Intents
+// MARK: - Superpowered App Intents
+
+struct SearchQuranAppIntent: AppIntent {
+    static var title: LocalizedStringResource = "Search Anything in Al-Qur'an"
+    static var description = IntentDescription("Search any keyword, topic (patience, peace, sustenance), Surah, Juz, feature, or verse reference like 2:255.")
+    static var openAppWhenRun: Bool = true
+
+    @Parameter(
+        title: "Keyword, Topic, Surah, Juz, or Reference",
+        requestValueDialog: IntentDialog("What verse, topic, Surah, or feature would you like to find?")
+    )
+    var query: String?
+
+    @MainActor
+    func perform() async throws -> some IntentResult {
+        QuranShortcutBridge.shared.dispatch(.smartSearch(query: query ?? ""))
+        return .result()
+    }
+}
 
 struct ContinueLastReadAppIntent: AppIntent {
     static var title: LocalizedStringResource = "Continue Last Read"
@@ -215,13 +237,13 @@ struct ContinueLastReadAppIntent: AppIntent {
 
 struct OpenSurahAppIntent: AppIntent {
     static var title: LocalizedStringResource = "Open Surah"
-    static var description = IntentDescription("Opens a specific Surah in Al-Qur'an.")
+    static var description = IntentDescription("Opens a specific Surah and optional verse in Al-Qur'an.")
     static var openAppWhenRun: Bool = true
 
     @Parameter(title: "Surah")
     var surah: QuranSurahShortcutEntity
 
-    @Parameter(title: "Verse (Optional)")
+    @Parameter(title: "Verse")
     var ayahNumber: Int?
 
     @MainActor
@@ -231,12 +253,27 @@ struct OpenSurahAppIntent: AppIntent {
     }
 }
 
+struct JumpToJuzAppIntent: AppIntent {
+    static var title: LocalizedStringResource = "Open Juz (1–30)"
+    static var description = IntentDescription("Opens any Juz from 1 to 30 directly in Al-Qur'an.")
+    static var openAppWhenRun: Bool = true
+
+    @Parameter(title: "Juz Number (1–30)", default: 30)
+    var juzNumber: Int
+
+    @MainActor
+    func perform() async throws -> some IntentResult {
+        QuranShortcutBridge.shared.dispatch(.openJuz(number: max(1, min(30, juzNumber))))
+        return .result()
+    }
+}
+
 struct PlayRecitationAppIntent: AppIntent {
     static var title: LocalizedStringResource = "Play Qur'an Recitation"
     static var description = IntentDescription("Starts Murattal recitation in Al-Qur'an.")
     static var openAppWhenRun: Bool = true
 
-    @Parameter(title: "Surah (Optional — defaults to Last Read)")
+    @Parameter(title: "Surah")
     var surah: QuranSurahShortcutEntity?
 
     @MainActor
@@ -247,8 +284,8 @@ struct PlayRecitationAppIntent: AppIntent {
 }
 
 struct CheckNextPrayerAppIntent: AppIntent {
-    static var title: LocalizedStringResource = "Check Next Prayer Time"
-    static var description = IntentDescription("Tells you the next prayer time and remaining countdown.")
+    static var title: LocalizedStringResource = "Check Prayer Schedule"
+    static var description = IntentDescription("Speaks the next prayer time, countdown, and today's 5-prayer schedule.")
     static var openAppWhenRun: Bool = false
 
     func perform() async throws -> some IntentResult & ProvidesDialog {
@@ -259,17 +296,82 @@ struct CheckNextPrayerAppIntent: AppIntent {
         let nextName = snap.nextPrayer.kind.title(for: lang)
         let nextClock = snap.formattedTime(snap.nextPrayer.time)
         let left = snap.formattedCountdown
+        let fullSchedule = snap.todayEntries
+            .filter(\.kind.isObligatory)
+            .map { "\($0.kind.title(for: lang)) \(snap.formattedTime($0.time))" }
+            .joined(separator: " · ")
 
         let msg: IntentDialog = (lang == .english)
-            ? IntentDialog("\(nextName) in \(snap.preset.cityName) is at \(nextClock) (\(left) remaining).")
-            : IntentDialog("Waktu \(nextName) di \(snap.preset.cityName) pukul \(nextClock) (\(left) lagi).")
+            ? IntentDialog("\(nextName) in \(snap.preset.cityName) is at \(nextClock) (\(left) left). Today: \(fullSchedule).")
+            : IntentDialog("Waktu \(nextName) di \(snap.preset.cityName) pukul \(nextClock) (\(left) lagi). Hari ini: \(fullSchedule).")
         return .result(dialog: msg)
     }
 }
 
+struct AskDailyVerseAppIntent: AppIntent {
+    static var title: LocalizedStringResource = "Today's Qur'an Verse"
+    static var description = IntentDescription("Reads a curated daily Qur'anic verse and translation aloud in Siri.")
+    static var openAppWhenRun: Bool = false
+
+    func perform() async throws -> some IntentResult & ProvidesDialog {
+        let ud = UserDefaults.standard
+        let lang = AppLanguage(rawValue: ud.string(forKey: "alquran.language") ?? "") ?? .english
+        let curated: [(ref: String, en: String, id: String)] = [
+            ("QS. Ar-Ra'd 13:28", "Unquestionably, by the remembrance of Allah hearts are assured.", "Ingatlah, hanya dengan mengingat Allah hati menjadi tenteram."),
+            ("QS. Ash-Sharh 94:5–6", "For indeed, with hardship will be ease. Indeed, with hardship will be ease.", "Maka sesungguhnya beserta kesulitan ada kemudahan."),
+            ("QS. Al-Baqarah 2:186", "Indeed I am near. I respond to the invocation of the supplicant when he calls upon Me.", "Sesungguhnya Aku dekat. Aku mengabulkan permohonan orang yang berdoa apabila ia memohon kepada-Ku."),
+            ("QS. Al-Baqarah 2:286", "Allah does not charge a soul except within its capacity.", "Allah tidak membebani seseorang melainkan sesuai dengan kesanggupannya."),
+            ("QS. Ibrahim 14:7", "If you are grateful, I will surely increase you in favor.", "Sesungguhnya jika kamu bersyukur, niscaya Aku akan menambah nikmat kepadamu."),
+            ("QS. At-Talaq 65:3", "And whoever relies upon Allah, then He is sufficient for him.", "Dan barangsiapa bertawakal kepada Allah, niscaya Allah akan mencukupkan keperluannya.")
+        ]
+        let day = Calendar.current.ordinality(of: .day, in: .year, for: Date()) ?? 1
+        let pick = curated[abs(day - 1) % curated.count]
+        let dialog: IntentDialog = (lang == .english)
+            ? IntentDialog("\(pick.en) (\(pick.ref))")
+            : IntentDialog("\(pick.id) (\(pick.ref))")
+        return .result(dialog: dialog)
+    }
+}
+
+struct OpenQiblaCompassAppIntent: AppIntent {
+    static var title: LocalizedStringResource = "Open Qibla Compass"
+    static var description = IntentDescription("Opens the live Qibla direction compass toward Makkah.")
+    static var openAppWhenRun: Bool = true
+
+    @MainActor
+    func perform() async throws -> some IntentResult {
+        QuranShortcutBridge.shared.dispatch(.openFeature("qibla"))
+        return .result()
+    }
+}
+
+struct OpenFastingQadhaAppIntent: AppIntent {
+    static var title: LocalizedStringResource = "Open Fasting & Qadha"
+    static var description = IntentDescription("Opens Imsak, Iftar, Sunnah Fasting, and Qadha tracker.")
+    static var openAppWhenRun: Bool = true
+
+    @MainActor
+    func perform() async throws -> some IntentResult {
+        QuranShortcutBridge.shared.dispatch(.openFeature("fasting"))
+        return .result()
+    }
+}
+
+struct OpenAdhkarTasbihAppIntent: AppIntent {
+    static var title: LocalizedStringResource = "Open Adhkar & Tasbih"
+    static var description = IntentDescription("Opens Morning & Evening Adhkar, Du'a, and 33-bead Tasbih.")
+    static var openAppWhenRun: Bool = true
+
+    @MainActor
+    func perform() async throws -> some IntentResult {
+        QuranShortcutBridge.shared.dispatch(.openFeature("adhkar"))
+        return .result()
+    }
+}
+
 struct ToggleHifzBlurAppIntent: AppIntent {
-    static var title: LocalizedStringResource = "Toggle Hifz Memorization Blur"
-    static var description = IntentDescription("Activates or toggles Hifz / Muraja'ah verse blur mode for memorization review.")
+    static var title: LocalizedStringResource = "Toggle Hifz Memorization Veil"
+    static var description = IntentDescription("Activates or toggles Hifz / Muraja'ah memorization veil mode.")
     static var openAppWhenRun: Bool = true
 
     @MainActor
@@ -291,10 +393,20 @@ struct NewJournalReflectionAppIntent: AppIntent {
     }
 }
 
-// MARK: - App Shortcuts Provider (Surfaced Automatically in Siri, Spotlight & Shortcuts App!)
+// MARK: - App Shortcuts Provider (Surfaced Automatically in Siri, Spotlight & Apple Shortcuts!)
 
 struct QuranAppShortcutsProvider: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
+        AppShortcut(
+            intent: SearchQuranAppIntent(),
+            phrases: [
+                "Search in \(.applicationName)",
+                "Find verse in \(.applicationName)",
+                "Cari ayat di \(.applicationName)"
+            ],
+            shortTitle: "Search Qur'an",
+            systemImageName: "magnifyingglass"
+        )
         AppShortcut(
             intent: ContinueLastReadAppIntent(),
             phrases: [
@@ -320,8 +432,44 @@ struct QuranAppShortcutsProvider: AppShortcutsProvider {
                 "Next prayer time in \(.applicationName)",
                 "Check prayer schedule in \(.applicationName)"
             ],
-            shortTitle: "Next Prayer Time",
+            shortTitle: "Prayer Schedule",
             systemImageName: "sun.max"
+        )
+        AppShortcut(
+            intent: AskDailyVerseAppIntent(),
+            phrases: [
+                "Daily verse in \(.applicationName)",
+                "Today's verse from \(.applicationName)"
+            ],
+            shortTitle: "Daily Verse",
+            systemImageName: "sparkles"
+        )
+        AppShortcut(
+            intent: OpenQiblaCompassAppIntent(),
+            phrases: [
+                "Find Qibla in \(.applicationName)",
+                "Qibla compass in \(.applicationName)"
+            ],
+            shortTitle: "Qibla Compass",
+            systemImageName: "location.north.line"
+        )
+        AppShortcut(
+            intent: OpenAdhkarTasbihAppIntent(),
+            phrases: [
+                "Open Adhkar in \(.applicationName)",
+                "Open Tasbih in \(.applicationName)"
+            ],
+            shortTitle: "Adhkar & Tasbih",
+            systemImageName: "circle.dotted"
+        )
+        AppShortcut(
+            intent: OpenFastingQadhaAppIntent(),
+            phrases: [
+                "Fasting schedule in \(.applicationName)",
+                "Open Qadha tracker in \(.applicationName)"
+            ],
+            shortTitle: "Fasting & Qadha",
+            systemImageName: "moon.stars"
         )
         AppShortcut(
             intent: ToggleHifzBlurAppIntent(),
@@ -329,7 +477,7 @@ struct QuranAppShortcutsProvider: AppShortcutsProvider {
                 "Start Hifz mode in \(.applicationName)",
                 "Murajaah mode in \(.applicationName)"
             ],
-            shortTitle: "Hifz Blur Mode",
+            shortTitle: "Hifz Mode",
             systemImageName: "eye.slash"
         )
         AppShortcut(
@@ -343,4 +491,3 @@ struct QuranAppShortcutsProvider: AppShortcutsProvider {
         )
     }
 }
-

@@ -172,7 +172,7 @@ struct SettingsView: View {
                             settingsNavRow(
                                 icon: "info.circle",
                                 title: isEN ? "About & Sources" : "Tentang & Sumber",
-                                value: "v3.9.0"
+                                value: "v4.0.0"
                             ) {
                                 settingsPath = [.about]
                             }
@@ -1949,7 +1949,7 @@ private struct SettingsSubpageHostView: View {
             let device = UIDevice.current
             lines.append("")
             lines.append("--- Diagnostics ---")
-            lines.append("App: Al-Qur'an v3.9.0 (Build 30)")
+            lines.append("App: Al-Qur'an v4.0.0 (Build 31)")
             lines.append("System: \(device.systemName) \(device.systemVersion) (\(device.model))")
             lines.append("Theme: \(store.effectiveTheme.rawValue) (\(store.appearanceMode.rawValue))")
             lines.append("Reading Mode: \(store.readerDisplayMode.rawValue) · Font: \(store.arabicFontChoice.rawValue)")
@@ -1978,52 +1978,11 @@ private struct SettingsSubpageHostView: View {
         let t = theme.tokens
         let trimmedMsg = reportMessageText.trimmingCharacters(in: .whitespacesAndNewlines)
         let canSubmit = !trimmedMsg.isEmpty
-        let contextQuickTags: [String] = {
-            var base = isEN
-                ? ["Read", "Reader", "Audio", "Prayer", "Fasting", "Agenda", "Journal", "Settings"]
-                : ["Baca", "Ayat/Mushaf", "Audio", "Sholat", "Puasa", "Agenda", "Jurnal", "Pengaturan"]
-            if let lr = store.lastRead {
-                base.insert("QS \(lr.surahNumber):\(lr.ayahNumber)", at: 0)
-            }
-            return base
-        }()
-        let cols = [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)]
 
-        return VStack(alignment: .leading, spacing: 16) {
-            // 1. Editorial Support Header Card
-            HStack(alignment: .top, spacing: 12) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .fill(t.accent.opacity(0.13))
-                        .frame(width: 40, height: 40)
-                    Image(systemName: "envelope.badge.shield.half.filled")
-                        .font(.system(size: 17, weight: .semibold))
-                        .foregroundStyle(t.accent)
-                }
-
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(isEN ? "Direct Bug & Feedback Desk" : "Laporan Bug & Masukan Langsung")
-                        .font(.system(size: 14.5, weight: .bold))
-                        .foregroundStyle(t.primaryInk)
-                    Text(
-                        isEN
-                            ? "Spot a visual glitch, audio sync issue, script typo, or have an idea? Send it straight to the developer — a backup copy is also saved locally."
-                            : "Menemukan tampilan kurang rapi, sinkronisasi audio, koreksi teks, atau punya ide fitur? Kirim langsung ke pengembang — salinannya juga otomatis tersimpan."
-                    )
-                    .font(.system(size: 12))
-                    .foregroundStyle(t.secondaryInk)
-                    .lineSpacing(2.6)
-                    .fixedSize(horizontal: false, vertical: true)
-                }
-            }
-            .padding(15)
-            .quranEditorialSurface(cornerRadius: 18)
-
-            // 2. Icon-Badged Category Grid
-            VStack(alignment: .leading, spacing: 8) {
-                sectionTitle(isEN ? "What is this about?" : "Pilih Kategori")
-
-                LazyVGrid(columns: cols, spacing: 8) {
+        return VStack(alignment: .leading, spacing: 14) {
+            // 1. Minimalist Clean Horizontal Category Pills
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 7) {
                     ForEach(IssueReportCategory.allCases) { cat in
                         let selected = (reportCategory == cat)
                         Button {
@@ -2032,181 +1991,74 @@ private struct SettingsSubpageHostView: View {
                                 reportCategory = cat
                             }
                         } label: {
-                            HStack(spacing: 8) {
-                                Image(systemName: cat.systemIcon)
-                                    .font(.system(size: 13, weight: .semibold))
-                                    .foregroundStyle(selected ? t.primaryButtonLabel : t.accent)
-                                    .frame(width: 24, height: 24)
-                                    .background(
-                                        selected ? Color.white.opacity(0.18) : t.accent.opacity(0.12),
-                                        in: RoundedRectangle(cornerRadius: 7, style: .continuous)
-                                    )
-
-                                Text(cat.title(isEN: isEN))
-                                    .font(.system(size: 12.5, weight: selected ? .semibold : .medium))
-                                    .foregroundStyle(selected ? t.primaryButtonLabel : t.primaryInk)
-                                    .lineLimit(1)
-
-                                Spacer(minLength: 0)
-                            }
-                            .padding(.horizontal, 10)
-                            .frame(height: 40)
-                            .background(
-                                selected ? t.accent : t.elevatedSurface,
-                                in: RoundedRectangle(cornerRadius: 13, style: .continuous)
-                            )
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 13, style: .continuous)
-                                    .strokeBorder(selected ? Color.clear : t.hairline, lineWidth: 0.75)
-                            )
+                            Text(cat.title(isEN: isEN))
+                                .font(.system(size: 12.5, weight: selected ? .semibold : .medium))
+                                .foregroundStyle(selected ? t.primaryButtonLabel : t.primaryInk)
+                                .padding(.horizontal, 13)
+                                .frame(height: 33)
+                                .background(
+                                    selected ? t.accent : t.elevatedSurface,
+                                    in: Capsule()
+                                )
+                                .overlay(
+                                    Capsule()
+                                        .strokeBorder(selected ? Color.clear : t.hairline, lineWidth: 0.75)
+                                )
                         }
                         .buttonStyle(.plain)
                     }
                 }
             }
 
-            // 3. Where & What Happened Composer
-            VStack(alignment: .leading, spacing: 8) {
-                sectionTitle(isEN ? "Where & Details" : "Lokasi Halaman & Detail")
+            // 2. Clean Minimalist Form Card
+            VStack(alignment: .leading, spacing: 11) {
+                TextField(
+                    isEN ? "Screen or verse" : "Halaman atau ayat",
+                    text: $reportContextText
+                )
+                .font(.system(size: 14))
+                .foregroundStyle(t.primaryInk)
+                .focused($isReportFieldFocused)
 
-                VStack(alignment: .leading, spacing: 12) {
-                    // Quick One-Tap Context Chips
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 6) {
-                            ForEach(contextQuickTags, id: \.self) { chip in
-                                let isPicked = reportContextText.localizedCaseInsensitiveContains(chip)
-                                Button {
-                                    QuranHaptics.selection()
-                                    if isPicked {
-                                        reportContextText = reportContextText
-                                            .replacingOccurrences(of: chip, with: "")
-                                            .trimmingCharacters(in: CharacterSet(charactersIn: " ·,"))
-                                    } else if reportContextText.trimmingCharacters(in: .whitespaces).isEmpty {
-                                        reportContextText = chip
-                                    } else {
-                                        reportContextText += " · \(chip)"
-                                    }
-                                } label: {
-                                    Text(chip)
-                                        .font(.system(size: 11.5, weight: isPicked ? .semibold : .medium))
-                                        .foregroundStyle(isPicked ? t.accent : t.secondaryInk)
-                                        .padding(.horizontal, 10)
-                                        .frame(height: 27)
-                                        .background(
-                                            isPicked ? t.accent.opacity(0.14) : t.insetSurface,
-                                            in: Capsule()
-                                        )
-                                }
-                                .buttonStyle(.plain)
-                            }
-                        }
-                    }
+                Divider().overlay(t.hairline)
 
-                    HStack(spacing: 8) {
-                        Image(systemName: "mappin.and.ellipse")
-                            .font(.system(size: 12.5, weight: .medium))
-                            .foregroundStyle(t.secondaryInk)
-
-                        TextField(
-                            isEN ? "Screen or Surah / Verse (optional)" : "Halaman atau Surah / Ayat (opsional)",
-                            text: $reportContextText
-                        )
-                        .font(.system(size: 13.5))
-                        .foregroundStyle(t.primaryInk)
-                        .focused($isReportFieldFocused)
-
-                        if !reportContextText.isEmpty {
-                            Button {
-                                reportContextText = ""
-                            } label: {
-                                Image(systemName: "xmark.circle.fill")
-                                    .font(.system(size: 13))
-                                    .foregroundStyle(t.secondaryInk.opacity(0.6))
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
-
-                    Divider().overlay(t.hairline)
-
-                    ZStack(alignment: .topLeading) {
-                        if reportMessageText.isEmpty {
-                            Text(
-                                isEN
-                                    ? "Describe what happened, what felt off, or how you'd like it improved…"
-                                    : "Tulis detail kendala yang dialami, bagian yang terasa kurang pas, atau usulan perbaikan…"
-                            )
+                ZStack(alignment: .topLeading) {
+                    if reportMessageText.isEmpty {
+                        Text(isEN ? "Write issue or feedback" : "Tulis kendala atau masukan")
                             .font(.system(size: 14))
-                            .foregroundStyle(t.secondaryInk.opacity(0.62))
+                            .foregroundStyle(t.secondaryInk.opacity(0.55))
                             .padding(.top, 8)
                             .padding(.leading, 4)
                             .allowsHitTesting(false)
-                        }
-
-                        TextEditor(text: $reportMessageText)
-                            .font(.system(size: 14))
-                            .foregroundStyle(t.primaryInk)
-                            .scrollContentBackground(.hidden)
-                            .focused($isReportFieldFocused)
-                            .frame(minHeight: 134)
                     }
 
-                    HStack {
-                        Text("\(trimmedMsg.count) \(isEN ? "chars" : "karakter")")
-                            .font(.system(size: 11, weight: .medium).monospacedDigit())
-                            .foregroundStyle(t.secondaryInk.opacity(0.68))
-
-                        Spacer()
-
-                        if !reportMessageText.isEmpty {
-                            Button {
-                                QuranHaptics.light()
-                                reportMessageText = ""
-                            } label: {
-                                Text(isEN ? "Clear" : "Bersihkan")
-                                    .font(.system(size: 11.5, weight: .semibold))
-                                    .foregroundStyle(t.secondaryInk)
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
-
-                    Divider().overlay(t.hairline)
-
-                    QuranToggleRow(
-                        title: isEN ? "Attach Technical Snapshot" : "Sertakan Diagnostik Perangkat",
-                        subtitle: isEN ? "App version, iOS, theme & active reader mode" : "Versi aplikasi, iOS, tema & mode baca aktif",
-                        isOn: $includeDiagnostics
-                    )
-
-                    if includeDiagnostics {
-                        HStack(spacing: 6) {
-                            Image(systemName: "cpu")
-                                .font(.system(size: 10.5, weight: .semibold))
-                                .foregroundStyle(t.accent)
-                            Text("v3.9.0 · \(UIDevice.current.systemName) \(UIDevice.current.systemVersion) · \(store.effectiveTheme.title(for: store.language)) · \(store.readerDisplayMode.title(for: store.language))")
-                                .font(.system(size: 11, weight: .medium).monospacedDigit())
-                                .foregroundStyle(t.secondaryInk)
-                                .lineLimit(1)
-                        }
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 7)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(t.insetSurface.opacity(0.75), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                    }
+                    TextEditor(text: $reportMessageText)
+                        .font(.system(size: 14))
+                        .foregroundStyle(t.primaryInk)
+                        .scrollContentBackground(.hidden)
+                        .focused($isReportFieldFocused)
+                        .frame(minHeight: 132)
                 }
-                .padding(15)
-                .quranEditorialSurface(cornerRadius: 18)
-            }
 
-            // 4. Primary Send via Mail & Secondary Share / Copy Actions
-            HStack(spacing: 10) {
+                Divider().overlay(t.hairline)
+
+                QuranToggleRow(
+                    title: isEN ? "Include device info" : "Sertakan info perangkat",
+                    subtitle: nil,
+                    isOn: $includeDiagnostics
+                )
+            }
+            .padding(15)
+            .quranEditorialSurface(cornerRadius: 18)
+
+            // 3. Clean Minimalist Actions
+            HStack(spacing: 9) {
                 Button {
                     guard canSubmit else { return }
                     isReportFieldFocused = false
                     quranDismissKeyboard()
                     let reportBody = formattedIssueReportBody(isEN: isEN)
-                    let subject = "[Al-Qur'an v3.9.0] \(reportCategory.title(isEN: true))"
+                    let subject = "[Al-Qur'an v4.0.0] \(reportCategory.title(isEN: true))"
                     recordLocalReportEntry()
                     UIPasteboard.general.string = reportBody
 
@@ -2220,21 +2072,17 @@ private struct SettingsSubpageHostView: View {
                     }
                     reportMessageText = ""
                     reportContextText = ""
-                    store.showSavedFeedback(isEN ? "Report ready to send" : "Laporan siap dikirim")
+                    store.showSavedFeedback(isEN ? "Sent" : "Siap dikirim")
                 } label: {
-                    HStack(spacing: 6) {
-                        Image(systemName: "paperplane.fill")
-                            .font(.system(size: 12.5, weight: .semibold))
-                        Text(isEN ? "Send via Mail" : "Kirim Laporan")
-                            .font(.system(size: 13.5, weight: .semibold))
-                    }
-                    .foregroundStyle(canSubmit ? t.primaryButtonLabel : t.secondaryInk.opacity(0.5))
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 44)
-                    .background(
-                        canSubmit ? t.accent : t.insetSurface,
-                        in: RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    )
+                    Text(isEN ? "Send" : "Kirim")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(canSubmit ? t.primaryButtonLabel : t.secondaryInk.opacity(0.45))
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 44)
+                        .background(
+                            canSubmit ? t.accent : t.insetSurface,
+                            in: Capsule()
+                        )
                 }
                 .buttonStyle(.plain)
                 .disabled(!canSubmit)
@@ -2243,7 +2091,7 @@ private struct SettingsSubpageHostView: View {
                     guard canSubmit else { return }
                     isReportFieldFocused = false
                     quranDismissKeyboard()
-                    let subject = "[Al-Qur'an v3.9.0] \(reportCategory.title(isEN: true))"
+                    let subject = "[Al-Qur'an v4.0.0] \(reportCategory.title(isEN: true))"
                     let reportBody = formattedIssueReportBody(isEN: isEN)
                     recordLocalReportEntry()
                     UIPasteboard.general.string = "\(subject)\n\n\(reportBody)"
@@ -2252,112 +2100,69 @@ private struct SettingsSubpageHostView: View {
                     reportContextText = ""
                     QuranHaptics.success()
                 } label: {
-                    HStack(spacing: 6) {
-                        Image(systemName: "square.and.arrow.up")
-                            .font(.system(size: 12.5, weight: .semibold))
-                        Text(isEN ? "Share / Copy" : "Bagikan / Salin")
-                            .font(.system(size: 13.5, weight: .semibold))
-                    }
-                    .foregroundStyle(canSubmit ? t.primaryInk : t.secondaryInk.opacity(0.5))
-                    .padding(.horizontal, 15)
-                    .frame(height: 44)
-                    .quranGlassCapsule(interactive: true)
+                    QuranRoundedIcon(glyph: .shareUp, size: 15, weight: .medium)
+                        .foregroundStyle(canSubmit ? t.primaryInk : t.secondaryInk.opacity(0.4))
+                        .frame(width: 44, height: 44)
+                        .contentShape(Circle())
+                        .quranGlassOrb(interactive: true)
                 }
                 .buttonStyle(.plain)
                 .disabled(!canSubmit)
+                .accessibilityLabel(isEN ? "Share" : "Bagikan")
             }
 
-            // 5. Saved Report History with Copy & Delete Controls
+            // 4. Minimal Saved History (Only When Present)
             if !savedReports.isEmpty {
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack {
-                        sectionTitle(isEN ? "Saved Reports" : "Riwayat Laporan Tersimpan")
-                        Spacer()
-                        Button {
-                            QuranHaptics.light()
-                            withAnimation(QuranLiquidSpring.morph) {
-                                persistSavedIssueReports([])
-                            }
-                        } label: {
-                            Text(isEN ? "Clear All" : "Hapus Semua")
-                                .font(.system(size: 11.5, weight: .semibold))
-                                .foregroundStyle(t.secondaryInk)
-                        }
-                        .buttonStyle(.plain)
-                    }
-
-                    VStack(spacing: 0) {
-                        ForEach(Array(savedReports.enumerated()), id: \.element.id) { idx, item in
-                            let cat = IssueReportCategory(rawValue: item.categoryRaw) ?? .uiBug
-                            HStack(alignment: .top, spacing: 10) {
-                                Image(systemName: cat.systemIcon)
-                                    .font(.system(size: 12.5, weight: .semibold))
-                                    .foregroundStyle(t.accent)
-                                    .frame(width: 26, height: 26)
-                                    .background(t.accent.opacity(0.11), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                                    .padding(.top, 1)
-
-                                VStack(alignment: .leading, spacing: 3) {
-                                    HStack(spacing: 6) {
-                                        Text(cat.title(isEN: isEN))
-                                            .font(.system(size: 12, weight: .semibold))
-                                            .foregroundStyle(t.accent)
-                                        if !item.locationContext.isEmpty {
-                                            Text("· \(item.locationContext)")
-                                                .font(.system(size: 11.5, weight: .medium))
-                                                .foregroundStyle(t.secondaryInk)
-                                                .lineLimit(1)
-                                        }
-                                        Spacer()
-                                        Text(item.createdAt, style: .date)
-                                            .font(.system(size: 10.5).monospacedDigit())
-                                            .foregroundStyle(t.secondaryInk.opacity(0.75))
-                                    }
-
-                                    Text(item.message)
-                                        .font(.system(size: 13))
-                                        .foregroundStyle(t.primaryInk)
-                                        .fixedSize(horizontal: false, vertical: true)
-                                }
-
-                                HStack(spacing: 5) {
-                                    Button {
-                                        UIPasteboard.general.string = item.message
-                                        QuranHaptics.light()
-                                        store.showToast(L.toastCopied(store.language))
-                                    } label: {
-                                        QuranRoundedIcon(glyph: .copyStack, size: 12)
+                VStack(spacing: 0) {
+                    ForEach(Array(savedReports.enumerated()), id: \.element.id) { idx, item in
+                        let cat = IssueReportCategory(rawValue: item.categoryRaw) ?? .uiBug
+                        HStack(alignment: .top, spacing: 10) {
+                            VStack(alignment: .leading, spacing: 2.5) {
+                                HStack(spacing: 6) {
+                                    Text(cat.title(isEN: isEN))
+                                        .font(.system(size: 11.5, weight: .semibold))
+                                        .foregroundStyle(t.accent)
+                                    if !item.locationContext.isEmpty {
+                                        Text("· \(item.locationContext)")
+                                            .font(.system(size: 11.5))
                                             .foregroundStyle(t.secondaryInk)
-                                            .frame(width: 28, height: 28)
-                                            .background(t.insetSurface, in: Circle())
+                                            .lineLimit(1)
                                     }
-                                    .buttonStyle(.plain)
-
-                                    Button {
-                                        QuranHaptics.light()
-                                        withAnimation(QuranLiquidSpring.morph) {
-                                            let next = savedReports.filter { $0.id != item.id }
-                                            persistSavedIssueReports(next)
-                                        }
-                                    } label: {
-                                        QuranRoundedIcon(glyph: .trashBin, size: 11.5)
-                                            .foregroundStyle(t.secondaryInk.opacity(0.8))
-                                            .frame(width: 28, height: 28)
-                                            .background(t.insetSurface, in: Circle())
-                                    }
-                                    .buttonStyle(.plain)
+                                    Spacer()
+                                    Text(item.createdAt, style: .date)
+                                        .font(.system(size: 10.5).monospacedDigit())
+                                        .foregroundStyle(t.secondaryInk.opacity(0.7))
                                 }
-                            }
-                            .padding(.horizontal, 14)
-                            .padding(.vertical, 12)
 
-                            if idx < savedReports.count - 1 {
-                                Divider().overlay(t.hairline).padding(.horizontal, 14)
+                                Text(item.message)
+                                    .font(.system(size: 13))
+                                    .foregroundStyle(t.primaryInk)
+                                    .fixedSize(horizontal: false, vertical: true)
                             }
+
+                            Button {
+                                QuranHaptics.light()
+                                withAnimation(QuranLiquidSpring.morph) {
+                                    let next = savedReports.filter { $0.id != item.id }
+                                    persistSavedIssueReports(next)
+                                }
+                            } label: {
+                                QuranRoundedIcon(glyph: .closeCross, size: 10.5, strokeWidth: 1.9)
+                                    .foregroundStyle(t.secondaryInk.opacity(0.75))
+                                    .frame(width: 26, height: 26)
+                                    .background(t.insetSurface, in: Circle())
+                            }
+                            .buttonStyle(.plain)
+                        }
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 11)
+
+                        if idx < savedReports.count - 1 {
+                            Divider().overlay(t.hairline).padding(.horizontal, 14)
                         }
                     }
-                    .quranEditorialSurface(cornerRadius: 16)
                 }
+                .quranEditorialSurface(cornerRadius: 16)
             }
         }
     }

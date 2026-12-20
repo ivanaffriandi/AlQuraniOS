@@ -159,13 +159,22 @@ struct QuranStartView: View {
                             .transition(.blurReplace)
                         }
 
-                        Text("القرآن الكريم")
-                            .font(ArabicFontChoice.amiriQuran.swiftUIFont(size: 33))
-                            .foregroundStyle(t.primaryInk)
-                            .multilineTextAlignment(.center)
+                        Image("ThuluthCalligraphyMark")
+                            .renderingMode(.template)
+                            .resizable()
+                            .scaledToFit()
+                            .frame(height: 176)
+                            .foregroundStyle(
+                                LinearGradient(
+                                    colors: isDark
+                                        ? [t.primaryInk, t.softGold.opacity(0.92), t.primaryInk]
+                                        : [t.primaryInk, t.primaryInk.opacity(0.88)],
+                                    startPoint: .topLeading,
+                                    endPoint: .bottomTrailing
+                                )
+                            )
+                            .shadow(color: t.softGold.opacity(isDark ? 0.18 : 0.08), radius: 16, x: 0, y: 4)
                             .padding(.vertical, 6)
-                            .environment(\.layoutDirection, .rightToLeft)
-                            .shadow(color: t.softGold.opacity(isDark ? 0.14 : 0.07), radius: 12, x: 0, y: 2)
                             .accessibilityLabel("Al-Qur'an al-Karim")
                     }
                     .offset(y: showCalligraphy ? floatY : 16)

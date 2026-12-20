@@ -42,6 +42,7 @@ struct BookmarksView: View {
     @Environment(\.quranAppearance) private var appearance
     @Environment(\.colorScheme) private var systemScheme
     @Namespace private var notesSearchMorphNamespace
+    @Namespace private var journalHeaderMorphNamespace
 
     @State private var notesNavPath: [JournalNavRoute] = []
     @State private var searchText: String = ""
@@ -51,6 +52,7 @@ struct BookmarksView: View {
     @State private var isScrollingJournal: Bool = false
     @State private var scrollHideTask: Task<Void, Never>? = nil
     @State private var journalScrollProgress: CGFloat = 0
+    @State private var journalScrollOffsetY: CGFloat = 0
     @State private var journalViewportHeight: CGFloat = 680
     @State private var noteMidYByID: [UUID: CGFloat] = [:]
     @FocusState private var isSearchFocused: Bool
@@ -159,10 +161,9 @@ struct BookmarksView: View {
                             }
                         }
                         .onScrollPhaseChange { _, newPhase in
-                        let unpinnedCount = filteredJournalNotes.filter { !$0.isPinned }.count
-                        guard unpinnedCount > 0 else {
+                        guard !filteredJournalNotes.isEmpty else {
                             if isScrollingJournal {
-                                withAnimation(QuranLiquidSpring.viscous) {
+                                withAnimation(QuranLiquidSpring.islandMorph) {
                                     isScrollingJournal = false
                                 }
                             }
@@ -171,7 +172,7 @@ struct BookmarksView: View {
                         if newPhase == .interacting || newPhase == .decelerating || newPhase == .animating {
                             scrollHideTask?.cancel()
                             if !isScrollingJournal {
-                                withAnimation(QuranLiquidSpring.viscous) {
+                                withAnimation(QuranLiquidSpring.islandMorph) {
                                     isScrollingJournal = true
                                 }
                             }
@@ -184,14 +185,25 @@ struct BookmarksView: View {
                         let maxScroll = max(1, geo.contentSize.height - geo.containerSize.height)
                         let progress = geo.contentSize.height > geo.containerSize.height + 6
                             ? min(1, max(0, y / maxScroll))
-                            : 0
+                            : min(1, y / 160.0)
                         return JournalScrollMetrics(
+                            offsetY: y,
                             progress: progress,
                             viewportHeight: max(320, geo.containerSize.height)
                         )
-                    } action: { _, metrics in
+                    } action: { oldMetrics, metrics in
+                        journalScrollOffsetY = metrics.offsetY
                         journalScrollProgress = metrics.progress
                         journalViewportHeight = metrics.viewportHeight
+                        if !filteredJournalNotes.isEmpty && abs(metrics.offsetY - oldMetrics.offsetY) > 1.5 && metrics.offsetY > 4 {
+                            scrollHideTask?.cancel()
+                            if !isScrollingJournal {
+                                withAnimation(QuranLiquidSpring.islandMorph) {
+                                    isScrollingJournal = true
+                                }
+                            }
+                            scheduleTimelineAutoHide()
+                        }
                     }
                     .quranStatusBarScrollBlur()
                     }
@@ -407,28 +419,40 @@ struct BookmarksView: View {
                     .transition(QuranTransition.microPop)
                     .accessibilityLabel(L.cancelLabelShort(lang))
                 } else {
-                    Group {
-                        if isScrollingJournal && journalScrollProgress > 0.015,
-                           let activeDate = activeScrollingTimelineDate {
+                    let showTimelineHeader = isScrollingJournal && (journalScrollOffsetY > 4 || journalScrollProgress > 0.005)
+                    ZStack {
+                        if showTimelineHeader, let activeDate = activeScrollingTimelineDate {
                             JournalHeaderTimelinePillContent(
                                 date: activeDate,
                                 language: lang,
                                 tokens: t
                             )
-                            .transition(.blurReplace)
+                            .id("journal-header-timeline")
+                            .transition(
+                                .asymmetric(
+                                    insertion: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.90, anchor: .leading)),
+                                    removal: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.92, anchor: .leading))
+                                )
+                            )
                         } else {
                             Text(L.savedTitle(lang))
+                                .id("journal-header-title")
                                 .font(.system(size: 15.5, weight: .semibold))
                                 .tracking(-0.2)
                                 .foregroundStyle(t.primaryInk)
                                 .lineLimit(1)
-                                .transition(.blurReplace)
+                                .transition(
+                                    .asymmetric(
+                                        insertion: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.92, anchor: .leading)),
+                                        removal: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.90, anchor: .leading))
+                                    )
+                                )
                         }
                     }
                     .padding(.horizontal, 15)
                     .frame(height: 40)
-                    .quranGlassCapsule(interactive: false)
-                    .animation(QuranLiquidSpring.islandMorph, value: isScrollingJournal && journalScrollProgress > 0.015)
+                    .modifier(JournalHeaderMorphGlassModifier(glassID: "journal-title-pill-glass", namespace: journalHeaderMorphNamespace))
+                    .animation(.spring(response: 0.42, dampingRatio: 0.74), value: showTimelineHeader)
                     .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .leading)))
 
                     Spacer()
@@ -640,46 +664,25 @@ struct BookmarksView: View {
                 }
             } else {
                 if !pinned.isEmpty {
-                    HStack(spacing: 6) {
-                        QuranSymmetricalPinIcon(size: 11.5, filled: true)
-                            .foregroundStyle(t.accent)
-
-                        Text(L.pinnedLabel(lang))
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(t.secondaryInk)
-
-                        Text("\(pinned.count)")
-                            .font(.system(size: 10.5, weight: .semibold).monospacedDigit())
-                            .foregroundStyle(t.accent)
-                            .padding(.horizontal, 6.5)
-                            .frame(height: 17)
-                            .background(t.accent.opacity(isDarkResolved ? 0.18 : 0.10), in: Capsule())
-                    }
-                    .padding(.leading, 2)
-
                     LazyVStack(spacing: 10) {
                         ForEach(pinned) { note in
                             swipeableNoteRow(note, tokens: t, lang: lang)
+                                .onGeometryChange(for: CGFloat.self) { proxy in
+                                    proxy.frame(in: .named("journalScrollViewport")).midY
+                                } action: { midY in
+                                    noteMidYByID[note.id] = midY
+                                }
                         }
                     }
                 }
 
-                // Native iOS 26 / 27 Liquid Glass Daily Mood Pillbar + Mood Trail:
-                // Placed right below Pinned (when pinned exists) and directly above unpinned Journal entries!
+                // Native iOS 26 / 27 Liquid Glass Daily Mood Pillbar (Selected Mood Morphs Beside Today Bubble!)
                 if trimmedSearch.isEmpty {
                     DailyMoodLiquidGlassBar(tokens: t, lang: lang, isDark: isDarkResolved)
                         .padding(.top, pinned.isEmpty ? 0 : 2)
                 }
 
                 if !others.isEmpty {
-                    if !pinned.isEmpty {
-                        Text(L.allNotesLabel(lang))
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(t.secondaryInk)
-                            .padding(.leading, 2)
-                            .padding(.top, 2)
-                    }
-
                     journalScrollRevealList(others, tokens: t, lang: lang)
                 }
             }
@@ -687,25 +690,28 @@ struct BookmarksView: View {
     }
 
     private struct JournalScrollMetrics: Equatable {
+        let offsetY: CGFloat
         let progress: CGFloat
         let viewportHeight: CGFloat
     }
 
     private var floatingTimelineTrackY: CGFloat {
-        let minY: CGFloat = 94
+        let minY: CGFloat = 104
         let maxY: CGFloat = max(minY + 40, journalViewportHeight - 126)
         return minY + journalScrollProgress * (maxY - minY)
     }
 
     private var activeScrollingTimelineDate: Date? {
-        let others = filteredJournalNotes.filter { !$0.isPinned }
-        guard !others.isEmpty else { return nil }
+        let allVisible = filteredJournalNotes
+        guard !allVisible.isEmpty else { return nil }
+        let pool = allVisible.filter { !$0.isPinned }
+        let candidates = pool.isEmpty ? allVisible : allVisible
         let targetY = floatingTimelineTrackY
         var closestNote: QuranJournalNote? = nil
         var bestDist = CGFloat.greatestFiniteMagnitude
-        for note in others {
+        for note in candidates {
             if let midY = noteMidYByID[note.id],
-               midY > -120 && midY < journalViewportHeight + 120 {
+               midY > -140 && midY < journalViewportHeight + 140 {
                 let dist = abs(midY - targetY)
                 if dist < bestDist {
                     bestDist = dist
@@ -716,19 +722,20 @@ struct BookmarksView: View {
         if let closestNote {
             return closestNote.updatedAt
         }
+        let fallbackList = pool.isEmpty ? allVisible : pool
         let fallbackIdx = min(
-            others.count - 1,
-            max(0, Int((journalScrollProgress * CGFloat(max(0, others.count - 1))).rounded()))
+            fallbackList.count - 1,
+            max(0, Int((journalScrollProgress * CGFloat(max(0, fallbackList.count - 1))).rounded()))
         )
-        return others[fallbackIdx].updatedAt
+        return fallbackList[fallbackIdx].updatedAt
     }
 
     private func scheduleTimelineAutoHide() {
         scrollHideTask?.cancel()
         scrollHideTask = Task { @MainActor in
-            try? await Task.sleep(nanoseconds: 650_000_000)
+            try? await Task.sleep(nanoseconds: 1_150_000_000)
             guard !Task.isCancelled else { return }
-            withAnimation(QuranLiquidSpring.viscous) {
+            withAnimation(.spring(response: 0.44, dampingRatio: 0.76)) {
                 isScrollingJournal = false
             }
         }
@@ -4063,11 +4070,6 @@ private struct HighlightsSubpageView: View {
                         .quranEditorialSurface(cornerRadius: 18)
                     } else {
                         if !pinnedHighlights.isEmpty {
-                            Text(L.pinnedLabel(lang))
-                                .font(.system(size: 12, weight: .semibold))
-                                .foregroundStyle(t.secondaryInk)
-                                .padding(.leading, 2)
-
                             LazyVStack(spacing: 10) {
                                 ForEach(pinnedHighlights) { h in
                                     highlightRow(h, tokens: t, lang: lang)
@@ -4960,7 +4962,52 @@ private struct JournalCardPaperMotif: View {
     }
 }
 
-// MARK: - Native iOS 26 / 27 Liquid Glass Daily Mood Pillbar & Logged Mood Trail
+// MARK: - Native iOS 26 / 27 Liquid Glass Daily Mood Bubbles (Selected Mood Morphs Beside Today Bubble!)
+
+private struct JournalHeaderMorphGlassModifier: ViewModifier {
+    let glassID: String
+    let namespace: Namespace.ID
+
+    func body(content: Content) -> some View {
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            content
+                .glassEffect(.regular, in: .capsule)
+                .glassEffectID(glassID, in: namespace)
+        } else {
+            content.quranGlassCapsule(interactive: false)
+        }
+        #else
+        content.quranGlassCapsule(interactive: false)
+        #endif
+    }
+}
+
+private struct MoodBubbleGlassModifier: ViewModifier {
+    let glassID: String
+    let tint: Color?
+    let namespace: Namespace.ID
+
+    func body(content: Content) -> some View {
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            if let tint {
+                content
+                    .glassEffect(.regular.tint(tint).interactive(), in: .capsule)
+                    .glassEffectID(glassID, in: namespace)
+            } else {
+                content
+                    .glassEffect(.regular.interactive(), in: .capsule)
+                    .glassEffectID(glassID, in: namespace)
+            }
+        } else {
+            content.quranGlassCapsule(prominentTint: tint, interactive: true)
+        }
+        #else
+        content.quranGlassCapsule(prominentTint: tint, interactive: true)
+        #endif
+    }
+}
 
 private struct DailyMoodLiquidGlassBar: View {
     @EnvironmentObject private var store: QuranStore
@@ -4968,31 +5015,17 @@ private struct DailyMoodLiquidGlassBar: View {
     let lang: AppLanguage
     let isDark: Bool
 
-    @State private var focusedDate: Date = Date()
+    @Namespace private var moodLiquidNamespace
 
-    private var isFocusedToday: Bool {
-        Calendar.current.isDateInToday(focusedDate)
-    }
-
-    private func dayChipLabel(for date: Date) -> String {
-        let cal = Calendar.current
-        let isEN = (lang == .english)
-        if cal.isDateInToday(date) {
-            return isEN ? "Today" : "Hari Ini"
-        } else if cal.isDateInYesterday(date) {
-            return isEN ? "Yesterday" : "Kemarin"
-        }
-        let fmt = DateFormatter()
-        fmt.locale = Locale(identifier: isEN ? "en_US" : "id_ID")
-        fmt.dateFormat = "d MMM"
-        return fmt.string(from: date)
+    private var kenyalMoodSpring: Animation {
+        .spring(response: 0.42, dampingRatio: 0.68, blendDuration: 0.12)
     }
 
     @ViewBuilder
     private func moodGlassContainer<Content: View>(@ViewBuilder content: () -> Content) -> some View {
         #if compiler(>=6.2)
         if #available(iOS 26.0, *) {
-            GlassEffectContainer(spacing: 6) {
+            GlassEffectContainer(spacing: 8) {
                 content()
             }
         } else {
@@ -5005,164 +5038,135 @@ private struct DailyMoodLiquidGlassBar: View {
 
     var body: some View {
         let isEN = (lang == .english)
-        let activeMood = store.dailyMood(for: focusedDate)
-        let trail = store.sortedDailyMoodTrail
+        let today = Date()
+        let activeMood = store.dailyMood(for: today)
 
-        VStack(alignment: .leading, spacing: 8) {
-            // 1. Primary Native Liquid Glass Daily Mood Selector Pillbar
-            moodGlassContainer {
-                HStack(spacing: 8) {
+        moodGlassContainer {
+            HStack(spacing: 8) {
+                // 1. Liquid Glass "Today" Bubble on the Left
+                HStack(spacing: 5.5) {
+                    Circle()
+                        .fill(activeMood?.tintColor ?? tokens.accent)
+                        .frame(width: 6.5, height: 6.5)
+                        .animation(kenyalMoodSpring, value: activeMood)
+
+                    Text(isEN ? "Today" : "Hari Ini")
+                        .font(.system(size: 12.5, weight: .semibold))
+                        .foregroundStyle(tokens.primaryInk)
+                        .lineLimit(1)
+                }
+                .padding(.horizontal, 13)
+                .frame(height: 38)
+                .modifier(
+                    MoodBubbleGlassModifier(
+                        glassID: "mood-today-anchor",
+                        tint: nil,
+                        namespace: moodLiquidNamespace
+                    )
+                )
+
+                // 2. Right of Today: ONLY the Selected Mood Bubble (tap to cancel/expand), OR Full Kenyal Mood Bubbles when unselected!
+                if let selected = activeMood {
+                    let tint = selected.tintColor
                     Button {
-                        if !isFocusedToday {
-                            QuranHaptics.selection()
-                            withAnimation(QuranLiquidSpring.morph) {
-                                focusedDate = Date()
-                            }
+                        QuranHaptics.selection()
+                        withAnimation(kenyalMoodSpring) {
+                            store.toggleDailyMood(selected, for: today)
                         }
                     } label: {
-                        HStack(spacing: 4.5) {
-                            if !isFocusedToday {
-                                Image(systemName: "arrow.uturn.backward")
-                                    .font(.system(size: 9.5, weight: .bold))
-                                    .foregroundStyle(tokens.accent)
-                            }
-                            Text(dayChipLabel(for: focusedDate))
-                                .font(.system(size: 11.5, weight: .semibold))
-                                .foregroundStyle(isFocusedToday ? tokens.secondaryInk : tokens.accent)
+                        HStack(spacing: 6) {
+                            Image(systemName: "\(selected.systemIcon).fill")
+                                .font(.system(size: 12.5, weight: .semibold))
+                                .foregroundStyle(tint)
+                                .symbolRenderingMode(.hierarchical)
+
+                            Text(selected.title(for: lang))
+                                .font(.system(size: 12.5, weight: .semibold))
+                                .foregroundStyle(tokens.primaryInk)
                                 .lineLimit(1)
                         }
-                        .padding(.leading, 8)
-                        .padding(.trailing, 2)
+                        .padding(.horizontal, 14)
+                        .frame(height: 38)
+                        .contentShape(Capsule(style: .continuous))
+                        .matchedGeometryEffect(id: "mood-pill-\(selected.rawValue)", in: moodLiquidNamespace)
+                        .modifier(
+                            MoodBubbleGlassModifier(
+                                glassID: "mood-item-\(selected.rawValue)",
+                                tint: tint.opacity(isDark ? 0.28 : 0.18),
+                                namespace: moodLiquidNamespace
+                            )
+                        )
                     }
-                    .buttonStyle(.plain)
+                    .quranLiquidPress(intensity: 1.35)
+                    .transition(
+                        .asymmetric(
+                            insertion: AnyTransition(.blurReplace)
+                                .combined(with: .scale(scale: 0.78, anchor: .leading)),
+                            removal: AnyTransition(.blurReplace)
+                                .combined(with: .scale(scale: 0.74, anchor: .leading))
+                        )
+                    )
 
-                    Rectangle()
-                        .fill(tokens.hairline)
-                        .frame(width: 0.8, height: 18)
-
+                    Spacer(minLength: 0)
+                } else {
                     ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 5) {
+                        HStack(spacing: 7) {
                             ForEach(DailyJournalMood.allCases) { mood in
-                                let isSelected = (activeMood == mood)
                                 let tint = mood.tintColor
 
                                 Button {
-                                    withAnimation(QuranLiquidSpring.dropletPop) {
-                                        store.toggleDailyMood(mood, for: focusedDate)
+                                    QuranHaptics.selection()
+                                    withAnimation(kenyalMoodSpring) {
+                                        store.toggleDailyMood(mood, for: today)
                                     }
                                 } label: {
-                                    HStack(spacing: 5) {
-                                        Image(systemName: isSelected ? "\(mood.systemIcon).fill" : mood.systemIcon)
-                                            .font(.system(size: 11.5, weight: isSelected ? .semibold : .medium))
-                                            .foregroundStyle(isSelected ? tint : tokens.secondaryInk)
+                                    HStack(spacing: 5.5) {
+                                        Image(systemName: mood.systemIcon)
+                                            .font(.system(size: 12, weight: .medium))
+                                            .foregroundStyle(tint)
                                             .symbolRenderingMode(.hierarchical)
 
                                         Text(mood.title(for: lang))
-                                            .font(.system(size: 12, weight: isSelected ? .semibold : .medium))
-                                            .foregroundStyle(isSelected ? tokens.primaryInk : tokens.primaryInk.opacity(0.80))
+                                            .font(.system(size: 12, weight: .medium))
+                                            .foregroundStyle(tokens.primaryInk.opacity(0.88))
                                             .lineLimit(1)
                                     }
-                                    .padding(.horizontal, 10)
-                                    .frame(height: 31)
-                                    .background(
-                                        Capsule(style: .continuous)
-                                            .fill(isSelected ? tint.opacity(isDark ? 0.24 : 0.15) : Color.clear)
-                                    )
-                                    .overlay(
-                                        Capsule(style: .continuous)
-                                            .strokeBorder(
-                                                isSelected ? tint.opacity(isDark ? 0.44 : 0.30) : tokens.hairline.opacity(0.55),
-                                                lineWidth: isSelected ? 0.9 : 0.6
-                                            )
-                                    )
-                                }
-                                .buttonStyle(.plain)
-                            }
-                        }
-                        .padding(.trailing, 6)
-                    }
-                }
-                .padding(.horizontal, 6)
-                .frame(height: 44)
-                .quranGlassCapsule(interactive: true)
-            }
-
-            // 2. Daily Mood Trail ("Jejak Mood") — Every Day With a Logged Mood Leaves a Trace!
-            if !trail.isEmpty {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 6) {
-                        if !isFocusedToday && store.dailyMood(for: Date()) == nil {
-                            Button {
-                                QuranHaptics.selection()
-                                withAnimation(QuranLiquidSpring.morph) {
-                                    focusedDate = Date()
-                                }
-                            } label: {
-                                HStack(spacing: 4) {
-                                    Image(systemName: "plus")
-                                        .font(.system(size: 9.5, weight: .bold))
-                                    Text(isEN ? "Today" : "Hari Ini")
-                                        .font(.system(size: 11, weight: .semibold))
-                                }
-                                .foregroundStyle(tokens.accent)
-                                .padding(.horizontal, 9.5)
-                                .frame(height: 27)
-                                .quranGlassCapsule(interactive: true)
-                            }
-                            .buttonStyle(.plain)
-                        }
-
-                        ForEach(trail.prefix(30), id: \.key) { entry in
-                            let isFocusedEntry = Calendar.current.isDate(entry.date, inSameDayAs: focusedDate)
-                            let tint = entry.mood.tintColor
-
-                            Button {
-                                QuranHaptics.selection()
-                                withAnimation(QuranLiquidSpring.morph) {
-                                    if isFocusedEntry && !Calendar.current.isDateInToday(entry.date) {
-                                        focusedDate = Date()
-                                    } else {
-                                        focusedDate = entry.date
-                                    }
-                                }
-                            } label: {
-                                HStack(spacing: 5) {
-                                    Circle()
-                                        .fill(tint)
-                                        .frame(width: 6, height: 6)
-
-                                    Text(dayChipLabel(for: entry.date))
-                                        .font(.system(size: 11, weight: isFocusedEntry ? .semibold : .medium).monospacedDigit())
-                                        .foregroundStyle(tokens.primaryInk.opacity(isFocusedEntry ? 0.96 : 0.78))
-
-                                    Text("· \(entry.mood.title(for: lang))")
-                                        .font(.system(size: 11, weight: .medium))
-                                        .foregroundStyle(isFocusedEntry ? tint : tokens.secondaryInk)
-                                }
-                                .padding(.horizontal, 10)
-                                .frame(height: 27)
-                                .background(
-                                    Capsule(style: .continuous)
-                                        .fill(isFocusedEntry ? tint.opacity(isDark ? 0.20 : 0.12) : Color.clear)
-                                )
-                                .quranGlassCapsule(interactive: true)
-                                .overlay(
-                                    Capsule(style: .continuous)
-                                        .strokeBorder(
-                                            isFocusedEntry ? tint.opacity(isDark ? 0.45 : 0.30) : Color.clear,
-                                            lineWidth: 0.85
+                                    .padding(.horizontal, 12)
+                                    .frame(height: 38)
+                                    .contentShape(Capsule(style: .continuous))
+                                    .matchedGeometryEffect(id: "mood-pill-\(mood.rawValue)", in: moodLiquidNamespace)
+                                    .modifier(
+                                        MoodBubbleGlassModifier(
+                                            glassID: "mood-item-\(mood.rawValue)",
+                                            tint: nil,
+                                            namespace: moodLiquidNamespace
                                         )
+                                    )
+                                }
+                                .quranLiquidPress(intensity: 1.30)
+                                .transition(
+                                    .asymmetric(
+                                        insertion: AnyTransition(.blurReplace)
+                                            .combined(with: .scale(scale: 0.72, anchor: .leading)),
+                                        removal: AnyTransition(.blurReplace)
+                                            .combined(with: .scale(scale: 0.66, anchor: .leading))
+                                    )
                                 )
                             }
-                            .buttonStyle(.plain)
                         }
+                        .padding(.trailing, 4)
                     }
-                    .padding(.horizontal, 1)
+                    .transition(
+                        .asymmetric(
+                            insertion: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.90, anchor: .leading)),
+                            removal: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.86, anchor: .leading))
+                        )
+                    )
                 }
-                .transition(QuranTransition.glassReveal)
             }
         }
-        .animation(QuranLiquidSpring.morph, value: trail.count)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .animation(kenyalMoodSpring, value: activeMood)
     }
 }
 

@@ -16,7 +16,14 @@ struct PrayerTimesPageView: View {
 
     var scope: DisplayScope = .prayerOnly
 
+    @Namespace private var pageModeNamespace
     @Namespace private var fastingSubTabNamespace
+
+    private enum PageSection: String, CaseIterable, Identifiable {
+        case prayer
+        case fasting
+        var id: String { rawValue }
+    }
 
     private enum FastingSubTab: String, CaseIterable, Identifiable {
         case main
@@ -25,6 +32,8 @@ struct PrayerTimesPageView: View {
         var id: String { rawValue }
     }
 
+    @State private var activeSection: PageSection = .prayer
+    @State private var didSeedInitialSection: Bool = false
     @State private var fastingSubTab: FastingSubTab = .main
     @State private var currentTimeZone: TimeZone = .current
 
@@ -50,7 +59,45 @@ struct PrayerTimesPageView: View {
 
                 ScrollView(showsIndicators: false) {
                     VStack(alignment: .leading, spacing: 16) {
-                        if scope == .prayerOnly {
+                        // Top Liquid Glass Switcher: [ Prayer Times | Fasting & Qadha ] (Strictly Separated Content Inside Each!)
+                        QuranSegmentedPillTrack {
+                            ForEach(PageSection.allCases) { sec in
+                                let selected = (activeSection == sec)
+                                let title: String = {
+                                    switch sec {
+                                    case .prayer:
+                                        return isEN ? "Prayer Times" : "Waktu Sholat"
+                                    case .fasting:
+                                        return inRamadan
+                                            ? (isEN ? "Ramadan & Fasting" : "Ramadhan & Puasa")
+                                            : (isEN ? "Fasting & Qadha" : "Puasa & Qadha")
+                                    }
+                                }()
+                                let icon: String = (sec == .prayer) ? "sun.max" : "moon.stars"
+
+                                Button {
+                                    QuranHaptics.selection()
+                                    withAnimation(QuranLiquidSpring.islandMorph) {
+                                        activeSection = sec
+                                    }
+                                } label: {
+                                    HStack(spacing: 6) {
+                                        Image(systemName: icon)
+                                            .font(.system(size: 12, weight: .semibold))
+                                        Text(title)
+                                            .font(.system(size: 13, weight: selected ? .semibold : .medium))
+                                            .lineLimit(1)
+                                    }
+                                    .foregroundStyle(selected ? t.primaryInk : t.secondaryInk)
+                                    .frame(maxWidth: .infinity)
+                                    .frame(height: 36)
+                                    .modifier(ActiveGlassPillModifier(isActive: selected, id: "prayerFastingPageSeg", namespace: pageModeNamespace))
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+
+                        if activeSection == .prayer {
                             prayerSectionContent(
                                 now: now,
                                 snap: snap,
@@ -89,6 +136,30 @@ struct PrayerTimesPageView: View {
                 .zIndex(20)
         }
         .ignoresSafeArea(edges: .bottom)
+        .onAppear {
+            if !didSeedInitialSection {
+                didSeedInitialSection = true
+                if scope == .fastingOnly || store.initialPrayerPageFocusFasting {
+                    activeSection = .fasting
+                    store.initialPrayerPageFocusFasting = false
+                } else {
+                    activeSection = .prayer
+                }
+            } else if store.initialPrayerPageFocusFasting {
+                withAnimation(QuranLiquidSpring.islandMorph) {
+                    activeSection = .fasting
+                }
+                store.initialPrayerPageFocusFasting = false
+            }
+        }
+        .onChange(of: store.initialPrayerPageFocusFasting) { _, focusFast in
+            if focusFast {
+                withAnimation(QuranLiquidSpring.islandMorph) {
+                    activeSection = .fasting
+                }
+                store.initialPrayerPageFocusFasting = false
+            }
+        }
         .onReceive(NotificationCenter.default.publisher(for: .NSSystemTimeZoneDidChange)) { _ in
             currentTimeZone = .current
         }
@@ -1096,13 +1167,13 @@ struct PrayerTimesPageView: View {
 
     private func topHeaderBar(tokens t: QuranThemeTokens, lang: AppLanguage, isEN: Bool) -> some View {
         let titleText: String = {
-            if scope == .fastingOnly {
+            if activeSection == .fasting {
                 if store.isHijriRamadan() {
                     return isEN ? "Ramadan & Fasting" : "Ramadhan & Puasa"
                 }
                 return isEN ? "Fasting & Qadha" : "Puasa & Qadha"
             }
-            return L.prayerTimesTitle(lang)
+            return isEN ? "Prayer Times" : "Waktu Sholat"
         }()
 
         return prayerGlassHeaderContainer {
@@ -1113,13 +1184,16 @@ struct PrayerTimesPageView: View {
                 }
 
                 Text(titleText)
+                    .id("prayer-header-title-\(activeSection.rawValue)")
                     .font(.system(size: 15.5, weight: .semibold))
                     .tracking(-0.15)
                     .foregroundStyle(t.primaryInk)
                     .lineLimit(1)
+                    .transition(.blurReplace)
                     .padding(.horizontal, 16)
                     .frame(height: 40)
                     .quranGlassCapsule(interactive: false)
+                    .animation(QuranLiquidSpring.islandMorph, value: activeSection)
 
                 Spacer()
 
