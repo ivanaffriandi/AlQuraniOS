@@ -972,14 +972,22 @@ enum SmartQuranJumpTarget: Equatable, Sendable {
     case juz(QuranJuzInfo)
 }
 
+struct SurahContextRoute: Hashable, Identifiable, Sendable {
+    let surahNumber: Int
+    let isTranslationOnly: Bool
+    var id: String { "\(surahNumber)-\(isTranslationOnly ? "tr" : "ar")" }
+}
+
 enum HomeRoute: Hashable, Identifiable, Sendable {
     case reader(ReaderRoute)
+    case surahContext(SurahContextRoute)
     case prayerTimes
     case adhkarDua
 
     var id: String {
         switch self {
         case .reader(let r): return "reader-\(r.id)"
+        case .surahContext(let c): return "surah-context-\(c.id)"
         case .prayerTimes: return "prayer-times-page"
         case .adhkarDua: return "adhkar-dua-page"
         }

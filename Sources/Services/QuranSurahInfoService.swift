@@ -738,242 +738,310 @@ final class QuranSurahInfoService: ObservableObject {
     }
 }
 
-// MARK: - Spacious Native iOS 26 / 27 Asbabun Nuzul & Surah Context Drawer (Zero Subtitle!)
+// MARK: - Dedicated Full-Screen Native iOS 26 / 27 Surah Context & Asbabun Nuzul Page (Zero Drawer!)
 
-struct SurahAsbabunNuzulSheet: View {
+struct SurahContextPageView: View {
+    @EnvironmentObject private var repository: QuranRepository
     @EnvironmentObject private var store: QuranStore
     @Environment(\.quranTheme) private var theme
-    @Environment(\.quranDismiss) private var dismiss
+    @Environment(\.dismiss) private var dismiss
     @ObservedObject private var infoService = QuranSurahInfoService.shared
 
-    let surah: Surah
-    let onJumpToVerse: ((Int) -> Void)?
+    let route: SurahContextRoute
 
     @State private var extendedContext: SurahExtendedContextPayload? = nil
+
+    @ViewBuilder
+    private func headerGlassContainer<Content: View>(@ViewBuilder content: () -> Content) -> some View {
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            GlassEffectContainer(spacing: 8) {
+                content()
+            }
+        } else {
+            content()
+        }
+        #else
+        content()
+        #endif
+    }
 
     var body: some View {
         let t = theme.tokens
         let lang = store.language
         let isEN = (lang == .english)
-        let narrations = QuranSurahInfoService.curatedNarrations(for: surah.number)
-        let loading = infoService.isLoading(surah: surah.number, language: lang)
+        let pureTranslation = route.isTranslationOnly || !store.showArabic
+        let surah = repository.surah(route.surahNumber)
+        let narrations = QuranSurahInfoService.curatedNarrations(for: route.surahNumber)
+        let loading = infoService.isLoading(surah: route.surahNumber, language: lang)
 
-        QuranAutosizingSheet(prefersFullWhenRich: true) {
-            QuranSheetHeader(
-                title: isEN ? "Asbabun Nuzul & Context" : "Asbabun Nuzul & Konteks",
-                onClose: { dismiss() }
-            )
-        } content: {
-            VStack(alignment: .leading, spacing: 16) {
-                // 1. Compact Surah Identity & Revelation Metadata Card
-                VStack(alignment: .leading, spacing: 12) {
-                    HStack(alignment: .center, spacing: 12) {
-                        Text("\(surah.number)")
-                            .font(.system(size: 13.5, weight: .bold).monospacedDigit())
-                            .foregroundStyle(t.accent)
-                            .frame(width: 38, height: 38)
-                            .background(t.accent.opacity(0.14), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        let pageHeaderTitle: String = {
+            if pureTranslation {
+                return isEN ? "Revelation Context" : "Sebab Turunnya Ayat"
+            }
+            return isEN ? "Asbabun Nuzul & Context" : "Asbabun Nuzul & Konteks"
+        }()
 
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(surah.name)
-                                .font(.system(size: 17, weight: .bold))
-                                .foregroundStyle(t.primaryInk)
-                            Text(surah.meaning(for: lang))
-                                .font(.system(size: 13))
-                                .foregroundStyle(t.secondaryInk)
-                        }
+        ZStack(alignment: .top) {
+            QuranLiquidCanvas()
 
-                        Spacer(minLength: 8)
+            if let surah {
+                ScrollView(showsIndicators: false) {
+                    VStack(alignment: .leading, spacing: 16) {
+                        // 1. Surah Identity & Revelation Metadata Card (Translated Primary Title in Translation-Only Mode!)
+                        VStack(alignment: .leading, spacing: 12) {
+                            HStack(alignment: .center, spacing: 12) {
+                                QuranSurahMedallionBadge(number: surah.number, size: 40, isHighlighted: true)
 
-                        Text("سورة \(surah.arabicName)")
-                            .font(store.arabicFontChoice.swiftUIFont(size: 25))
-                            .foregroundStyle(t.primaryInk)
-                            .environment(\.layoutDirection, .rightToLeft)
-                    }
-
-                    Divider().overlay(t.hairline)
-
-                    HStack(spacing: 8) {
-                        metaBadge(
-                            icon: surah.isMakkiyah ? "sun.max" : "building.columns",
-                            text: surah.revelationLabel(for: lang),
-                            accent: true,
-                            tokens: t
-                        )
-                        metaBadge(
-                            icon: "list.number",
-                            text: "\(surah.ayahCount) \(L.versesLabel(lang))",
-                            accent: false,
-                            tokens: t
-                        )
-                        metaBadge(
-                            icon: "book.closed",
-                            text: "Juz \(surah.startJuz) · \(L.pageShort(lang)) \(surah.startPage)",
-                            accent: false,
-                            tokens: t
-                        )
-                    }
-                }
-                .padding(16)
-                .quranEditorialSurface(cornerRadius: 20)
-
-                // 2. Curated Classical Asbabun Nuzul Narrations (Sababi Revelations)
-                if !narrations.isEmpty {
-                    VStack(alignment: .leading, spacing: 11) {
-                        Text(isEN ? "Classical Asbabun Nuzul" : "Riwayat Asbabun Nuzul")
-                            .font(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(t.secondaryInk)
-                            .padding(.leading, 2)
-
-                        ForEach(narrations) { item in
-                            VStack(alignment: .leading, spacing: 11) {
-                                HStack(spacing: 8) {
-                                    Text(item.verseBadge)
-                                        .font(.system(size: 11.5, weight: .bold).monospacedDigit())
-                                        .foregroundStyle(t.accent)
-                                        .padding(.horizontal, 10)
-                                        .frame(height: 24)
-                                        .background(t.accent.opacity(0.13), in: Capsule())
-
-                                    Spacer()
-
-                                    if let ayahNum = item.targetAyah, let onJumpToVerse {
-                                        Button {
-                                            QuranHaptics.light()
-                                            dismiss()
-                                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) {
-                                                onJumpToVerse(ayahNum)
-                                            }
-                                        } label: {
-                                            HStack(spacing: 4) {
-                                                Text("\(L.verse(lang)) \(ayahNum)")
-                                                    .font(.system(size: 11.5, weight: .semibold).monospacedDigit())
-                                                Image(systemName: "arrow.up.right")
-                                                    .font(.system(size: 9.5, weight: .bold))
-                                            }
-                                            .foregroundStyle(t.primaryInk.opacity(0.85))
-                                            .padding(.horizontal, 10)
-                                            .frame(height: 24)
-                                            .background(t.insetSurface, in: Capsule())
-                                        }
-                                        .buttonStyle(.plain)
-                                    }
-                                }
-
-                                Text(item.title(for: lang))
-                                    .font(.system(size: 15.5, weight: .semibold))
-                                    .foregroundStyle(t.primaryInk)
-                                    .fixedSize(horizontal: false, vertical: true)
-
-                                Text(item.narrative(for: lang))
-                                    .font(.system(size: 14.5, weight: .regular))
-                                    .foregroundStyle(t.primaryInk.opacity(0.90))
-                                    .lineSpacing(5.2)
-                                    .fixedSize(horizontal: false, vertical: true)
-
-                                HStack(spacing: 6) {
-                                    Image(systemName: "books.vertical")
-                                        .font(.system(size: 11, weight: .semibold))
-                                        .foregroundStyle(t.softGold)
-                                    Text(item.source(for: lang))
-                                        .font(.system(size: 12, weight: .medium))
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(pureTranslation ? surah.meaning(for: lang) : surah.name)
+                                        .font(.system(size: 18, weight: .bold))
+                                        .tracking(-0.25)
+                                        .foregroundStyle(t.primaryInk)
+                                    Text(pureTranslation ? surah.name : surah.meaning(for: lang))
+                                        .font(.system(size: 13))
                                         .foregroundStyle(t.secondaryInk)
                                 }
-                                .padding(.top, 2)
-                            }
-                            .padding(16)
-                            .quranEditorialSurface(cornerRadius: 20)
-                        }
-                    }
-                }
 
-                // 3. Historical Context & Surah Introduction (Muqaddimah Kemenag RI / Quran.com Classical Archive + Offline Overview)
-                VStack(alignment: .leading, spacing: 11) {
-                    HStack {
-                        Text(isEN ? "Historical Context & Overview" : "Konteks Turunnya Surah & Ikhtisar")
-                            .font(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(t.secondaryInk)
-                        Spacer()
-                        if loading {
-                            ProgressView()
-                                .scaleEffect(0.78)
-                        }
-                    }
-                    .padding(.leading, 2)
+                                Spacer(minLength: 8)
 
-                    VStack(alignment: .leading, spacing: 13) {
-                        if let ext = extendedContext, !ext.paragraphs.isEmpty {
-                            ForEach(Array(ext.paragraphs.enumerated()), id: \.offset) { _, para in
-                                Text(para)
-                                    .font(.system(size: 14.5, weight: .regular))
-                                    .foregroundStyle(t.primaryInk.opacity(0.90))
-                                    .lineSpacing(5.2)
-                                    .fixedSize(horizontal: false, vertical: true)
+                                if !pureTranslation {
+                                    Text("سورة \(surah.arabicName)")
+                                        .font(store.arabicFontChoice.swiftUIFont(size: 25))
+                                        .foregroundStyle(t.primaryInk)
+                                        .environment(\.layoutDirection, .rightToLeft)
+                                }
                             }
 
                             Divider().overlay(t.hairline)
 
-                            HStack(spacing: 6) {
-                                Image(systemName: "checkmark.seal")
-                                    .font(.system(size: 11.5, weight: .semibold))
-                                    .foregroundStyle(t.accent)
-                                Text(ext.sourceLabel)
-                                    .font(.system(size: 12, weight: .medium))
-                                    .foregroundStyle(t.secondaryInk)
-                            }
-                        } else {
-                            Text(QuranSurahInfoService.offlinePeriodSummary(for: surah, language: lang))
-                                .font(.system(size: 14.5, weight: .regular))
-                                .foregroundStyle(t.primaryInk.opacity(0.90))
-                                .lineSpacing(5.2)
-                                .fixedSize(horizontal: false, vertical: true)
-
-                            if narrations.isEmpty {
-                                Divider().overlay(t.hairline)
-
-                                Text(
-                                    isEN
-                                        ? "In classical sciences of the Qur'an ('Ulumul Qur'an), scholars such as Imam Al-Wahidi and Imam As-Suyuthi explain that revelation descended in two forms: Ibtida'i (direct divine guidance on faith, creation, and ethics without a specific incident trigger) and Sababi (revealed in response to an event or question)."
-                                        : "Dalam 'Ulumul Qur'an, para ulama seperti Imam Al-Wahidi dan Imam As-Suyuthi menjelaskan bahwa ayat-ayat Al-Qur'an turun dalam dua bentuk: Ibtida'i (diturunkan langsung sebagai petunjuk akidah, kisah umat terdahulu, dan akhlak tanpa didahului peristiwa khusus) serta Sababi (diturunkan menjawab peristiwa atau pertanyaan tertentu)."
+                            HStack(spacing: 8) {
+                                metaBadge(
+                                    icon: surah.isMakkiyah ? "sun.max" : "building.columns",
+                                    text: surah.revelationLabel(for: lang),
+                                    accent: true,
+                                    tokens: t
                                 )
-                                .font(.system(size: 13.5, weight: .regular))
-                                .foregroundStyle(t.secondaryInk)
-                                .lineSpacing(4.5)
-                                .fixedSize(horizontal: false, vertical: true)
+                                metaBadge(
+                                    icon: "list.number",
+                                    text: "\(surah.ayahCount) \(L.versesLabel(lang))",
+                                    accent: false,
+                                    tokens: t
+                                )
+                                metaBadge(
+                                    icon: "book.closed",
+                                    text: "Juz \(surah.startJuz) · \(L.pageShort(lang)) \(surah.startPage)",
+                                    accent: false,
+                                    tokens: t
+                                )
                             }
                         }
+                        .padding(16)
+                        .quranEditorialSurface(cornerRadius: 20)
+
+                        // 2. Curated Classical Narrations (Uses Translated Section Title in Translation-Only Mode!)
+                        if !narrations.isEmpty {
+                            VStack(alignment: .leading, spacing: 11) {
+                                Text(
+                                    pureTranslation
+                                        ? (isEN ? "Context of Revelation" : "Riwayat Sebab Turunnya Ayat")
+                                        : (isEN ? "Classical Asbabun Nuzul" : "Riwayat Asbabun Nuzul")
+                                )
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundStyle(t.secondaryInk)
+                                .padding(.leading, 2)
+
+                                ForEach(narrations) { item in
+                                    VStack(alignment: .leading, spacing: 11) {
+                                        HStack(spacing: 8) {
+                                            Text(item.verseBadge)
+                                                .font(.system(size: 11.5, weight: .bold).monospacedDigit())
+                                                .foregroundStyle(t.accent)
+                                                .padding(.horizontal, 10)
+                                                .frame(height: 24)
+                                                .background(t.accent.opacity(0.13), in: Capsule())
+
+                                            Spacer()
+
+                                            if let ayahNum = item.targetAyah {
+                                                Button {
+                                                    QuranHaptics.light()
+                                                    let p = repository.ayah(surah: surah.number, ayah: ayahNum)?.page
+                                                    dismiss()
+                                                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
+                                                        store.openSurah(surah.number, ayah: ayahNum, page: p)
+                                                    }
+                                                } label: {
+                                                    HStack(spacing: 4) {
+                                                        Text("\(L.verse(lang)) \(ayahNum)")
+                                                            .font(.system(size: 11.5, weight: .semibold).monospacedDigit())
+                                                        Image(systemName: "arrow.up.right")
+                                                            .font(.system(size: 9.5, weight: .bold))
+                                                    }
+                                                    .foregroundStyle(t.primaryInk.opacity(0.85))
+                                                    .padding(.horizontal, 10)
+                                                    .frame(height: 24)
+                                                    .background(t.insetSurface, in: Capsule())
+                                                }
+                                                .buttonStyle(.plain)
+                                            }
+                                        }
+
+                                        Text(item.title(for: lang))
+                                            .font(.system(size: 15.5, weight: .semibold))
+                                            .foregroundStyle(t.primaryInk)
+                                            .fixedSize(horizontal: false, vertical: true)
+
+                                        Text(item.narrative(for: lang))
+                                            .font(.system(size: 14.5, weight: .regular))
+                                            .foregroundStyle(t.primaryInk.opacity(0.90))
+                                            .lineSpacing(5.2)
+                                            .fixedSize(horizontal: false, vertical: true)
+
+                                        HStack(spacing: 6) {
+                                            QuranTafsirModeIcon(size: 12, strokeWidth: 1.7)
+                                                .foregroundStyle(t.softGold)
+                                            Text(item.source(for: lang))
+                                                .font(.system(size: 12, weight: .medium))
+                                                .foregroundStyle(t.secondaryInk)
+                                        }
+                                        .padding(.top, 2)
+                                    }
+                                    .padding(16)
+                                    .quranEditorialSurface(cornerRadius: 20)
+                                }
+                            }
+                        }
+
+                        // 3. Historical Context & Surah Introduction
+                        VStack(alignment: .leading, spacing: 11) {
+                            HStack {
+                                Text(isEN ? "Historical Context & Overview" : "Konteks Turunnya Surah & Ikhtisar")
+                                    .font(.system(size: 13, weight: .semibold))
+                                    .foregroundStyle(t.secondaryInk)
+                                Spacer()
+                                if loading {
+                                    ProgressView()
+                                        .scaleEffect(0.78)
+                                }
+                            }
+                            .padding(.leading, 2)
+
+                            VStack(alignment: .leading, spacing: 13) {
+                                if let ext = extendedContext, !ext.paragraphs.isEmpty {
+                                    ForEach(Array(ext.paragraphs.enumerated()), id: \.offset) { _, para in
+                                        Text(para)
+                                            .font(.system(size: 14.5, weight: .regular))
+                                            .foregroundStyle(t.primaryInk.opacity(0.90))
+                                            .lineSpacing(5.2)
+                                            .fixedSize(horizontal: false, vertical: true)
+                                    }
+
+                                    Divider().overlay(t.hairline)
+
+                                    HStack(spacing: 6) {
+                                        Image(systemName: "checkmark.seal")
+                                            .font(.system(size: 11.5, weight: .semibold))
+                                            .foregroundStyle(t.accent)
+                                        Text(ext.sourceLabel)
+                                            .font(.system(size: 12, weight: .medium))
+                                            .foregroundStyle(t.secondaryInk)
+                                    }
+                                } else {
+                                    Text(QuranSurahInfoService.offlinePeriodSummary(for: surah, language: lang))
+                                        .font(.system(size: 14.5, weight: .regular))
+                                        .foregroundStyle(t.primaryInk.opacity(0.90))
+                                        .lineSpacing(5.2)
+                                        .fixedSize(horizontal: false, vertical: true)
+
+                                    if narrations.isEmpty {
+                                        Divider().overlay(t.hairline)
+
+                                        Text(
+                                            isEN
+                                                ? "In classical sciences of the Qur'an, scholars such as Imam Al-Wahidi and Imam As-Suyuthi explain that revelation descended in two forms: direct divine guidance on faith, creation, and ethics without a specific incident trigger, and verses revealed in response to an event or question."
+                                                : "Dalam ilmu-ilmu Al-Qur'an klasik, para ulama seperti Imam Al-Wahidi dan Imam As-Suyuthi menjelaskan bahwa wahyu turun dalam dua bentuk: petunjuk langsung mengenai akidah, kisah umat terdahulu, dan akhlak tanpa didahului peristiwa khusus, serta ayat yang turun menjawab peristiwa atau pertanyaan tertentu."
+                                        )
+                                        .font(.system(size: 13.5, weight: .regular))
+                                        .foregroundStyle(t.secondaryInk)
+                                        .lineSpacing(4.5)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                    }
+                                }
+                            }
+                            .padding(16)
+                            .quranEditorialSurface(cornerRadius: 20)
+                        }
+
+                        // 4. Respectful Scholarly Verification Note
+                        HStack(alignment: .top, spacing: 10) {
+                            Image(systemName: "info.circle")
+                                .font(.system(size: 13.5, weight: .semibold))
+                                .foregroundStyle(t.secondaryInk)
+                                .padding(.top, 1)
+
+                            Text(
+                                pureTranslation
+                                    ? (isEN
+                                        ? "Summaries reference classical revelation-context collections (Lubabun Nuqul, Sahihayn), Muqaddimah Tafsir Kemenag RI, and Quran.com Chapter Info. For rulings and deeper study, consult qualified teachers and scholars."
+                                        : "Ringkasan merujuk kitab klasik sebab turunnya ayat (Lubabun Nuqul, Shahihain), Muqaddimah Tafsir Kemenag RI, dan arsip ilmiah Quran.com. Untuk hukum syariat dan pendalaman tafsir, rujuklah guru serta ulama yang berkompeten.")
+                                    : (isEN
+                                        ? "Summaries reference classical Asbabun Nuzul collections (Lubabun Nuqul, Sahihayn), Muqaddimah Tafsir Kemenag RI, and Quran.com Chapter Info. For rulings and deeper study, consult qualified teachers and scholars."
+                                        : "Ringkasan merujuk kitab klasik Asbabun Nuzul (Lubabun Nuqul, Shahihain), Muqaddimah Tafsir Kemenag RI, dan arsip ilmiah Quran.com. Untuk hukum syariat dan pendalaman tafsir, rujuklah guru serta ulama yang berkompeten.")
+                            )
+                            .font(.system(size: 12))
+                            .foregroundStyle(t.secondaryInk.opacity(0.85))
+                            .lineSpacing(3.2)
+                            .fixedSize(horizontal: false, vertical: true)
+                        }
+                        .padding(.horizontal, 4)
+                        .padding(.top, 2)
                     }
-                    .padding(16)
-                    .quranEditorialSurface(cornerRadius: 20)
+                    .padding(.horizontal, 18)
+                    .padding(.top, 64)
+                    .padding(.bottom, max(68, QuranDeviceMetrics.rawBottomInset + 40))
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
-
-                // 4. Respectful Scholarly Verification Note
-                HStack(alignment: .top, spacing: 10) {
-                    Image(systemName: "info.circle")
-                        .font(.system(size: 13.5, weight: .semibold))
-                        .foregroundStyle(t.secondaryInk)
-                        .padding(.top, 1)
-
-                    Text(
-                        isEN
-                            ? "Summaries reference classical Asbabun Nuzul collections (Lubabun Nuqul, Sahihayn), Muqaddimah Tafsir Kemenag RI, and Quran.com Chapter Info. For rulings and deeper study, consult qualified teachers and scholars."
-                            : "Ringkasan merujuk kitab klasik Asbabun Nuzul (Lubabun Nuqul, Shahihain), Muqaddimah Tafsir Kemenag RI, dan arsip ilmiah Quran.com. Untuk hukum syariat dan pendalaman tafsir, rujuklah guru serta ulama yang berkompeten."
-                    )
-                    .font(.system(size: 12))
-                    .foregroundStyle(t.secondaryInk.opacity(0.85))
-                    .lineSpacing(3.2)
-                    .fixedSize(horizontal: false, vertical: true)
-                }
-                .padding(.horizontal, 4)
-                .padding(.top, 2)
+                .ignoresSafeArea(edges: .bottom)
+                .quranStatusBarScrollBlur()
             }
-            .padding(.horizontal, 20)
+
+            // Floating Native iOS 26 / 27 Liquid Glass Header Bar
+            headerGlassContainer {
+                HStack(spacing: 8) {
+                    Button {
+                        QuranHaptics.light()
+                        dismiss()
+                    } label: {
+                        QuranRoundedIcon(glyph: .backArrow, size: 15, strokeWidth: 2.0)
+                            .foregroundStyle(t.primaryInk)
+                            .frame(width: 40, height: 40)
+                            .contentShape(Circle())
+                            .quranGlassOrb(interactive: true)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(isEN ? "Back" : "Kembali")
+
+                    Text(pageHeaderTitle)
+                        .font(.system(size: 15, weight: .semibold))
+                        .tracking(-0.15)
+                        .foregroundStyle(t.primaryInk)
+                        .lineLimit(1)
+                        .padding(.horizontal, 15)
+                        .frame(height: 40)
+                        .quranGlassCapsule(interactive: false)
+
+                    Spacer()
+                }
+            }
+            .padding(.horizontal, 18)
             .padding(.top, 6)
-            .padding(.bottom, 20)
+            .zIndex(20)
         }
-        .task(id: "\(surah.number)-\(lang.rawValue)") {
-            extendedContext = infoService.cachedContext(surah: surah.number, language: lang)
-            if let loaded = await infoService.loadExtendedContext(surah: surah.number, language: lang) {
+        .ignoresSafeArea(edges: .bottom)
+        .task(id: "\(route.surahNumber)-\(lang.rawValue)") {
+            extendedContext = infoService.cachedContext(surah: route.surahNumber, language: lang)
+            if let loaded = await infoService.loadExtendedContext(surah: route.surahNumber, language: lang) {
                 extendedContext = loaded
             }
         }

@@ -71,9 +71,14 @@ struct SettingsView: View {
             ZStack(alignment: .top) {
                 QuranLiquidCanvas()
 
-                ScrollView(showsIndicators: false) {
-                    VStack(alignment: .leading, spacing: 18) {
-                        // Group 1: Visual, Reading & Audio
+                ScrollViewReader { settingsScrollProxy in
+                    ScrollView(showsIndicators: false) {
+                        VStack(alignment: .leading, spacing: 18) {
+                            Color.clear
+                                .frame(height: 0)
+                                .id("settings-root-top")
+
+                            // Group 1: Visual, Reading & Audio
                         VStack(spacing: 0) {
                             settingsNavRow(
                                 icon: "swatchpalette",
@@ -142,7 +147,7 @@ struct SettingsView: View {
                             settingsNavRow(
                                 icon: "info.circle",
                                 title: isEN ? "About & Sources" : "Tentang & Sumber",
-                                value: "v3.7.0"
+                                value: "v3.8.0"
                             ) {
                                 settingsPath = [.about]
                             }
@@ -160,7 +165,16 @@ struct SettingsView: View {
                     .padding(.bottom, 102)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
+                .onReceive(NotificationCenter.default.publisher(for: .quranActiveTabReselected)) { note in
+                    guard (note.userInfo?["index"] as? Int) == 3,
+                          settingsPath.isEmpty else { return }
+                    QuranHaptics.selection()
+                    withAnimation(QuranLiquidSpring.viscous) {
+                        settingsScrollProxy.scrollTo("settings-root-top", anchor: .top)
+                    }
+                }
                 .quranStatusBarScrollBlur()
+                }
 
                 // Floating Top-Corner Native iOS 26 / 27 Liquid Glass Title Bar
                 settingsRootGlassContainer {
@@ -1625,7 +1639,7 @@ private struct SettingsSubpageHostView: View {
                 sectionTitle(L.secAbout(lang))
 
                 VStack(alignment: .leading, spacing: 12) {
-                    infoRow(label: L.versionLabel(lang), value: "3.7.0")
+                    infoRow(label: L.versionLabel(lang), value: "3.8.0")
                     Divider().overlay(t.hairline)
                     infoRow(label: L.createdByLabel(lang), value: L.authorName)
                     Divider().overlay(t.hairline)
@@ -1740,7 +1754,7 @@ private struct SettingsSubpageHostView: View {
             let device = UIDevice.current
             lines.append("")
             lines.append("--- Diagnostics ---")
-            lines.append("App: Al-Qur'an v3.7.0 (Build 28)")
+            lines.append("App: Al-Qur'an v3.8.0 (Build 29)")
             lines.append("System: \(device.systemName) \(device.systemVersion) (\(device.model))")
             lines.append("Theme: \(store.effectiveTheme.rawValue) (\(store.appearanceMode.rawValue))")
             lines.append("Reading Mode: \(store.readerDisplayMode.rawValue) · Font: \(store.arabicFontChoice.rawValue)")
@@ -1854,7 +1868,7 @@ private struct SettingsSubpageHostView: View {
                     isReportFieldFocused = false
                     quranDismissKeyboard()
                     let reportBody = formattedIssueReportBody(isEN: isEN)
-                    let subject = "[Al-Qur'an v3.7.0] \(reportCategory.title(isEN: true))"
+                    let subject = "[Al-Qur'an v3.8.0] \(reportCategory.title(isEN: true))"
                     recordLocalReportEntry()
                     UIPasteboard.general.string = reportBody
 

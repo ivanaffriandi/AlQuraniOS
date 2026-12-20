@@ -297,7 +297,7 @@ struct MiniAudioPlayerBar: View {
 
 // MARK: - 1C. Compact Native iOS 26 / 27 Liquid Glass Context Menu on Audio Pillbar Hold
 
-private struct AudioPillbarContextMenuItems: View {
+struct AudioPillbarContextMenuItems: View {
     @EnvironmentObject private var repository: QuranRepository
     @EnvironmentObject private var store: QuranStore
     @EnvironmentObject private var audio: QuranAudioPlayer
@@ -774,229 +774,263 @@ private struct ThemeSwatchCard: View {
     }
 }
 
-// MARK: - 3. Reading Display & Typography Drawer ("AA")
+// MARK: - 3. Compact Native iOS 26 / 27 Reading Display & Typography Drawer ("AA")
 
 struct ReadingSettingsSheet: View {
     @EnvironmentObject private var store: QuranStore
     @Environment(\.quranTheme) private var theme
     @Environment(\.quranDismiss) private var dismiss
     @Namespace private var modeNamespace
+    @Namespace private var fontNamespace
 
     var body: some View {
         let t = theme.tokens
         let lang = store.language
-        QuranAutosizingSheet(prefersFullWhenRich: true) {
+        let isEN = (lang == .english)
+
+        QuranAutosizingSheet(prefersFullWhenRich: false) {
             QuranSheetHeader(
                 title: L.sheetDisplay(lang),
                 onClose: { dismiss() }
             )
         } content: {
-            VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: 11) {
+                // 1. Compact Live Typography Preview
                 previewCard
 
-                VStack(alignment: .leading, spacing: 8) {
-                    sectionLabel(L.readingMode(lang))
+                // 2. Compact 3-Mode Segmented Pill Track (Unified Icons!)
+                QuranSegmentedPillTrack {
+                    ForEach(ReaderDisplayMode.allCases) { mode in
+                        let glyph: QuranGlyph = {
+                            switch mode {
+                            case .ayahList: return .listMode
+                            case .mushafPage: return .pagesMode
+                            case .translationOnly: return .translateBubble
+                            }
+                        }()
+                        let active = (store.readerDisplayMode == mode)
+                        Button {
+                            QuranHaptics.selection()
+                            withAnimation(QuranLiquidSpring.morph) {
+                                store.readerDisplayMode = mode
+                                if mode == .translationOnly {
+                                    store.showTranslation = true
+                                } else if !store.showArabic {
+                                    store.showArabic = true
+                                }
+                            }
+                        } label: {
+                            HStack(spacing: 5) {
+                                QuranRoundedIcon(glyph: glyph, size: 12.5, strokeWidth: 1.72)
+                                Text(mode.title(for: lang))
+                                    .font(.system(size: 12, weight: active ? .semibold : .medium))
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.82)
+                            }
+                            .foregroundStyle(active ? t.primaryInk : t.secondaryInk)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 32)
+                            .modifier(ActiveGlassPillModifier(isActive: active, id: "readerModePill", namespace: modeNamespace))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+
+                // 3. Compact Horizontal Arabic Font Selector Track
+                if !store.isTranslationOnlyActive {
                     QuranSegmentedPillTrack {
-                        ForEach(ReaderDisplayMode.allCases) { mode in
-                            let glyph: QuranGlyph = {
-                                switch mode {
-                                case .ayahList: return .listMode
-                                case .mushafPage: return .pagesMode
-                                case .translationOnly: return .translateBubble
-                                }
-                            }()
+                        ForEach(ArabicFontChoice.allCases) { choice in
+                            let selected = (store.arabicFontChoice == choice)
                             Button {
                                 QuranHaptics.selection()
                                 withAnimation(QuranLiquidSpring.morph) {
-                                    store.readerDisplayMode = mode
-                                    if mode == .translationOnly {
-                                        store.showTranslation = true
-                                    } else if !store.showArabic {
-                                        store.showArabic = true
-                                    }
+                                    store.arabicFontChoice = choice
                                 }
                             } label: {
-                                HStack(spacing: 5) {
-                                    QuranRoundedIcon(glyph: glyph, size: 12, weight: .medium)
-                                    Text(mode.title(for: lang))
-                                        .font(.system(size: 12.5, weight: store.readerDisplayMode == mode ? .semibold : .medium))
-                                        .lineLimit(1)
-                                }
-                                .foregroundStyle(store.readerDisplayMode == mode ? t.primaryInk : t.secondaryInk)
-                                .frame(maxWidth: .infinity)
-                                .frame(height: 34)
-                                .modifier(ActiveGlassPillModifier(isActive: store.readerDisplayMode == mode, id: "readerModePill", namespace: modeNamespace))
+                                Text(choice.title(for: lang))
+                                    .font(.system(size: 11.5, weight: selected ? .semibold : .medium))
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.80)
+                                    .foregroundStyle(selected ? t.primaryInk : t.secondaryInk)
+                                    .frame(maxWidth: .infinity)
+                                    .frame(height: 30)
+                                    .modifier(ActiveGlassPillModifier(isActive: selected, id: "readerFontPill", namespace: fontNamespace))
                             }
                             .buttonStyle(.plain)
                         }
                     }
                 }
 
-                VStack(alignment: .leading, spacing: 14) {
-                    sliderRow(title: L.arabicSize(lang), valueText: "\(Int(store.arabicFontSize))", value: $store.arabicFontSize, range: 22...46, step: 1)
-                    Divider().overlay(t.hairline)
-                    sliderRow(title: L.arabicSpacing(lang), valueText: "\(Int(store.arabicLineSpacing))", value: $store.arabicLineSpacing, range: 4...22, step: 1)
-                    Divider().overlay(t.hairline)
-                    sliderRow(title: L.translationSize(lang), valueText: String(format: "%.1f", store.translationFontSize), value: $store.translationFontSize, range: 12...20, step: 0.5)
-                }
-                .padding(16)
-                .quranEditorialSurface(cornerRadius: 18)
-
-                VStack(alignment: .leading, spacing: 8) {
-                    sectionLabel(L.arabicFont(lang))
-                    VStack(spacing: 0) {
-                        ForEach(Array(ArabicFontChoice.allCases.enumerated()), id: \.element.id) { idx, choice in
-                            Button {
-                                QuranHaptics.selection()
-                                withAnimation(QuranLiquidSpring.viscous) { store.arabicFontChoice = choice }
-                            } label: {
-                                HStack(spacing: 12) {
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text(choice.title(for: lang))
-                                            .font(.system(size: 14, weight: .medium))
-                                            .foregroundStyle(t.primaryInk)
-                                        Text(choice.subtitle(for: lang))
-                                            .font(.system(size: 12))
-                                            .foregroundStyle(t.secondaryInk)
-                                    }
-                                    Spacer()
-                                    Text("الله")
-                                        .font(choice.swiftUIFont(size: 21))
-                                        .foregroundStyle(t.primaryInk)
-                                    if store.arabicFontChoice == choice {
-                                        QuranRoundedIcon(glyph: .checkMark, size: 13, weight: .bold)
-                                            .foregroundStyle(t.accent)
-                                    }
-                                }
-                                .padding(.horizontal, 15)
-                                .padding(.vertical, 12)
-                                .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-                            if idx < ArabicFontChoice.allCases.count - 1 {
-                                Divider().overlay(t.hairline).padding(.leading, 15)
-                            }
-                        }
-                    }
-                    .quranEditorialSurface(cornerRadius: 18)
-                }
-
-                VStack(spacing: 12) {
-                    QuranToggleRow(
-                        title: L.showArabic(lang),
-                        subtitle: L.showArabicSub(lang),
-                        isOn: Binding(
-                            get: { store.readerDisplayMode != .translationOnly && store.showArabic },
-                            set: { newVal in
-                                withAnimation(QuranLiquidSpring.morph) {
-                                    store.showArabic = newVal
-                                    if !newVal {
-                                        store.showTranslation = true
-                                        store.readerDisplayMode = .translationOnly
-                                    } else if store.readerDisplayMode == .translationOnly {
-                                        store.readerDisplayMode = .ayahList
-                                    }
-                                }
-                            }
+                // 4. Compact Inline Typography Sliders (Single-Row Label + Slider + Value!)
+                VStack(spacing: 8) {
+                    if !store.isTranslationOnlyActive {
+                        compactSliderRow(
+                            icon: "character",
+                            title: L.arabicSize(lang),
+                            valueText: "\(Int(store.arabicFontSize))",
+                            value: $store.arabicFontSize,
+                            range: 22...46,
+                            step: 1
                         )
+                        Divider().overlay(t.hairline)
+                        compactSliderRow(
+                            icon: "arrow.up.and.down.text.horizontal",
+                            title: L.arabicSpacing(lang),
+                            valueText: "\(Int(store.arabicLineSpacing))",
+                            value: $store.arabicLineSpacing,
+                            range: 4...22,
+                            step: 1
+                        )
+                        Divider().overlay(t.hairline)
+                    }
+                    compactSliderRow(
+                        icon: "textformat.size.smaller",
+                        title: L.translationSize(lang),
+                        valueText: String(format: "%.1f", store.translationFontSize),
+                        value: $store.translationFontSize,
+                        range: 12...20,
+                        step: 0.5
                     )
-                    Divider().overlay(t.hairline)
-                    QuranToggleRow(
-                        title: L.showTajwid(lang),
-                        subtitle: L.showTajwidSub(lang),
-                        isOn: $store.showTajwid
-                    )
-                    Divider().overlay(t.hairline)
-                    QuranToggleRow(
-                        title: L.showWordByWord(lang),
-                        subtitle: L.showWordByWordSub(lang),
-                        isOn: $store.showWordByWord
-                    )
-                    .disabled(store.isTranslationOnlyActive)
-                    .opacity(store.isTranslationOnlyActive ? 0.45 : 1.0)
-                    Divider().overlay(t.hairline)
-                    QuranToggleRow(
+                }
+                .padding(.horizontal, 13)
+                .padding(.vertical, 10)
+                .quranEditorialSurface(cornerRadius: 16)
+
+                // 5. Compact 2-Column Pill Toggle Grid (Zero Bulky Subtitles!)
+                let cols = [GridItem(.flexible(), spacing: 7), GridItem(.flexible(), spacing: 7)]
+                LazyVGrid(columns: cols, spacing: 7) {
+                    compactFeatureChip(
+                        title: L.showArabic(lang),
+                        icon: "character.ar",
+                        isOn: store.readerDisplayMode != .translationOnly && store.showArabic,
+                        tokens: t
+                    ) {
+                        let next = !(store.readerDisplayMode != .translationOnly && store.showArabic)
+                        withAnimation(QuranLiquidSpring.morph) {
+                            store.showArabic = next
+                            if !next {
+                                store.showTranslation = true
+                                store.readerDisplayMode = .translationOnly
+                            } else if store.readerDisplayMode == .translationOnly {
+                                store.readerDisplayMode = .ayahList
+                            }
+                        }
+                    }
+
+                    compactFeatureChip(
                         title: L.showTranslation(lang),
-                        subtitle: L.showTranslationSub(lang),
-                        isOn: $store.showTranslation
-                    )
-                    Divider().overlay(t.hairline)
-                    QuranToggleRow(
+                        icon: "text.alignleft",
+                        isOn: store.showTranslation,
+                        tokens: t
+                    ) {
+                        withAnimation(QuranLiquidSpring.morph) {
+                            store.showTranslation.toggle()
+                            if !store.showTranslation && !store.showArabic {
+                                store.showArabic = true
+                                if store.readerDisplayMode == .translationOnly {
+                                    store.readerDisplayMode = .ayahList
+                                }
+                            }
+                        }
+                    }
+
+                    compactFeatureChip(
+                        title: L.showTajwid(lang),
+                        icon: "paintpalette",
+                        isOn: store.showTajwid,
+                        disabled: store.isTranslationOnlyActive,
+                        tokens: t
+                    ) {
+                        withAnimation(QuranLiquidSpring.morph) { store.showTajwid.toggle() }
+                    }
+
+                    compactFeatureChip(
+                        title: L.showWordByWord(lang),
+                        icon: "rectangle.split.3x1",
+                        isOn: store.showWordByWord,
+                        disabled: store.isTranslationOnlyActive,
+                        tokens: t
+                    ) {
+                        withAnimation(QuranLiquidSpring.morph) { store.showWordByWord.toggle() }
+                    }
+
+                    compactFeatureChip(
                         title: L.showTranslit(lang),
-                        subtitle: L.showTranslitSub(lang),
-                        isOn: $store.showTransliteration
-                    )
-                    Divider().overlay(t.hairline)
-                    QuranToggleRow(
-                        title: lang == .english ? "Live Word Sync" : "Sinkronisasi Perkata Live",
-                        subtitle: lang == .english
-                            ? "Highlight each Arabic word and meaning as audio plays."
-                            : "Sorot kata Arab dan artinya sesuai tempo audio.",
-                        isOn: $store.audioWordSyncEnabled
-                    )
-                }
-                .padding(16)
-                .quranEditorialSurface(cornerRadius: 18)
-
-                Button {
-                    QuranHaptics.selection()
-                    dismiss()
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.28) {
-                        store.showTajwidGuideSheet = true
+                        icon: "textformat.abc",
+                        isOn: store.showTransliteration,
+                        tokens: t
+                    ) {
+                        withAnimation(QuranLiquidSpring.morph) { store.showTransliteration.toggle() }
                     }
-                } label: {
-                    HStack(spacing: 12) {
-                        Image(systemName: "paintpalette")
-                            .font(.system(size: 14, weight: .semibold))
-                            .foregroundStyle(t.accent)
-                            .frame(width: 28, height: 28)
-                            .background(t.accent.opacity(0.13), in: Circle())
-                        VStack(alignment: .leading, spacing: 2) {
+
+                    compactFeatureChip(
+                        title: isEN ? "Word Sync" : "Teks Jalan",
+                        icon: "waveform",
+                        isOn: store.audioWordSyncEnabled,
+                        tokens: t
+                    ) {
+                        withAnimation(QuranLiquidSpring.morph) { store.audioWordSyncEnabled.toggle() }
+                    }
+                }
+
+                // 6. Side-by-Side Quick Shortcuts: Tajwid Guide & Theme Atelier
+                HStack(spacing: 8) {
+                    Button {
+                        QuranHaptics.selection()
+                        dismiss()
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.26) {
+                            store.showTajwidGuideSheet = true
+                        }
+                    } label: {
+                        HStack(spacing: 7) {
+                            Image(systemName: "paintpalette")
+                                .font(.system(size: 12.5, weight: .semibold))
+                                .foregroundStyle(t.accent)
                             Text(L.tajwidGuideTitle(lang))
-                                .font(.system(size: 14, weight: .medium))
+                                .font(.system(size: 12.5, weight: .semibold))
                                 .foregroundStyle(t.primaryInk)
-                            Text(L.tajwidGuideSub(lang))
-                                .font(.system(size: 12))
+                                .lineLimit(1)
+                            Spacer(minLength: 2)
+                            QuranRoundedIcon(glyph: .chevronRight, size: 10.5)
                                 .foregroundStyle(t.secondaryInk)
                         }
-                        Spacer()
-                        QuranRoundedIcon(glyph: .chevronRight, size: 13)
-                            .foregroundStyle(t.secondaryInk)
+                        .padding(.horizontal, 12)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 38)
+                        .quranEditorialSurface(cornerRadius: 14)
                     }
-                    .padding(15)
-                    .quranEditorialSurface(cornerRadius: 18)
-                }
-                .quranElasticCardPress()
+                    .buttonStyle(.plain)
 
-                Button {
-                    QuranHaptics.selection()
-                    dismiss()
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.28) {
-                        store.showThemeSheet = true
-                    }
-                } label: {
-                    HStack(spacing: 12) {
-                        Circle().fill(t.accent).frame(width: 24, height: 24)
-                        VStack(alignment: .leading, spacing: 2) {
+                    Button {
+                        QuranHaptics.selection()
+                        dismiss()
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.26) {
+                            store.showThemeSheet = true
+                        }
+                    } label: {
+                        HStack(spacing: 7) {
+                            Circle()
+                                .fill(t.accent)
+                                .frame(width: 13, height: 13)
                             Text(store.selectedTheme.title(for: lang))
-                                .font(.system(size: 14, weight: .medium))
+                                .font(.system(size: 12.5, weight: .semibold))
                                 .foregroundStyle(t.primaryInk)
-                            Text(L.themeRowSub(lang, QuranAppTheme.allCases.count))
-                                .font(.system(size: 12))
+                                .lineLimit(1)
+                            Spacer(minLength: 2)
+                            QuranRoundedIcon(glyph: .chevronRight, size: 10.5)
                                 .foregroundStyle(t.secondaryInk)
                         }
-                        Spacer()
-                        QuranRoundedIcon(glyph: .chevronRight, size: 13)
-                            .foregroundStyle(t.secondaryInk)
+                        .padding(.horizontal, 12)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 38)
+                        .quranEditorialSurface(cornerRadius: 14)
                     }
-                    .padding(15)
-                    .quranEditorialSurface(cornerRadius: 18)
+                    .buttonStyle(.plain)
                 }
-                .quranElasticCardPress()
             }
-            .padding(.horizontal, 20)
-            .padding(.top, 4)
-            .padding(.bottom, 14)
+            .padding(.horizontal, 18)
+            .padding(.top, 2)
+            .padding(.bottom, 10)
         }
     }
 
@@ -1004,21 +1038,23 @@ struct ReadingSettingsSheet: View {
         let t = theme.tokens
         let lang = store.language
         let translationOnly = (store.readerDisplayMode == .translationOnly || !store.showArabic)
-        return VStack(alignment: .leading, spacing: 10) {
+        return VStack(alignment: .leading, spacing: 6) {
             if !translationOnly {
                 QuranArabicText(
                     text: "ٱلْحَمْدُ لِلَّهِ رَبِّ ٱلْعَٰلَمِينَ \u{FD3F}٢\u{FD3E}",
-                    font: store.arabicFontChoice.swiftUIFont(size: store.arabicFontSize),
+                    font: store.arabicFontChoice.swiftUIFont(size: min(34, store.arabicFontSize)),
                     color: t.primaryInk,
-                    lineSpacing: store.arabicLineSpacing
+                    lineSpacing: min(14, store.arabicLineSpacing),
+                    lineLimit: 1
                 )
             }
 
             if store.showTransliteration {
                 Text("Al-hamdu lillaahi rabbil 'aalamiin")
-                    .font(.system(size: max(12, store.translationFontSize - 1)))
+                    .font(.system(size: max(11.5, store.translationFontSize - 1.5)))
                     .italic()
                     .foregroundStyle(t.accent)
+                    .lineLimit(1)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
 
@@ -1026,42 +1062,88 @@ struct ReadingSettingsSheet: View {
                 Text(lang == .english
                      ? "[All] praise is [due] to Allah, Lord of the worlds."
                      : "Segala puji bagi Allah, Tuhan seluruh alam.")
-                    .font(.system(size: translationOnly ? max(15.5, store.translationFontSize + 1.0) : store.translationFontSize))
+                    .font(.system(size: min(17.5, translationOnly ? max(15.0, store.translationFontSize + 0.5) : store.translationFontSize)))
                     .foregroundStyle(translationOnly ? t.primaryInk.opacity(0.93) : t.secondaryInk)
-                    .lineSpacing(translationOnly ? 5.2 : 3.5)
+                    .lineLimit(2)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
-        .padding(16)
-        .quranEditorialSurface(cornerRadius: 18)
+        .padding(.horizontal, 13)
+        .padding(.vertical, 10)
+        .quranEditorialSurface(cornerRadius: 15)
     }
 
-    private func sectionLabel(_ title: String) -> some View {
-        Text(title)
-            .font(.system(size: 12, weight: .semibold))
-            .foregroundStyle(theme.tokens.secondaryInk)
-            .padding(.leading, 2)
-    }
-
-    private func sliderRow(title: String, valueText: String, value: Binding<Double>, range: ClosedRange<Double>, step: Double) -> some View {
+    private func compactSliderRow(
+        icon: String,
+        title: String,
+        valueText: String,
+        value: Binding<Double>,
+        range: ClosedRange<Double>,
+        step: Double
+    ) -> some View {
         let t = theme.tokens
-        return VStack(spacing: 6) {
-            HStack {
-                Text(title)
-                    .font(.system(size: 14, weight: .medium))
-                    .foregroundStyle(t.primaryInk)
-                Spacer()
-                Text(valueText)
-                    .font(.system(size: 13, weight: .semibold).monospacedDigit())
-                    .foregroundStyle(t.accent)
-                    .quranNumericRoll()
-            }
-            Slider(value: value, in: range, step: step).tint(t.accent)
+        return HStack(spacing: 10) {
+            Text(title)
+                .font(.system(size: 12.5, weight: .medium))
+                .foregroundStyle(t.primaryInk)
+                .lineLimit(1)
+                .frame(width: 104, alignment: .leading)
+
+            Slider(value: value, in: range, step: step)
+                .tint(t.accent)
+
+            Text(valueText)
+                .font(.system(size: 12, weight: .semibold).monospacedDigit())
+                .foregroundStyle(t.accent)
+                .frame(width: 30, alignment: .trailing)
+                .quranNumericRoll()
         }
+    }
+
+    private func compactFeatureChip(
+        title: String,
+        icon: String,
+        isOn: Bool,
+        disabled: Bool = false,
+        tokens t: QuranThemeTokens,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button {
+            guard !disabled else { return }
+            QuranHaptics.selection()
+            action()
+        } label: {
+            HStack(spacing: 7) {
+                Image(systemName: isOn ? "checkmark.circle.fill" : "circle")
+                    .font(.system(size: 13.5, weight: .semibold))
+                    .foregroundStyle(isOn ? t.accent : t.secondaryInk.opacity(0.55))
+
+                Text(title)
+                    .font(.system(size: 12, weight: isOn ? .semibold : .medium))
+                    .foregroundStyle(isOn ? t.primaryInk : t.secondaryInk)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.80)
+
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 11)
+            .frame(height: 36)
+            .background(
+                isOn ? t.accent.opacity(0.12) : t.elevatedSurface,
+                in: RoundedRectangle(cornerRadius: 12, style: .continuous)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .strokeBorder(isOn ? t.accent.opacity(0.32) : t.hairline, lineWidth: 0.75)
+            )
+            .opacity(disabled ? 0.42 : 1.0)
+        }
+        .buttonStyle(.plain)
+        .disabled(disabled)
     }
 }
 
-// MARK: - 4. Compact Ayah Drawer (2 Tabs: Actions · Tafsir — Highlights Live Directly on Text!)
+// MARK: - 4. Compact Ayah Quick Actions Drawer (Zero Tafsir Option — Dedicated Tafsir Button Lives in Reader Header!)
 
 struct AyahActionSheet: View {
     @EnvironmentObject private var store: QuranStore
@@ -1071,14 +1153,10 @@ struct AyahActionSheet: View {
     @Environment(\.quranAppearance) private var appearance
     @Environment(\.colorScheme) private var systemScheme
     @Environment(\.quranDismiss) private var dismiss
-    @Namespace private var sheetTabNamespace
 
     let target: AyahActionTarget
     var onOpenFullTafsir: (() -> Void)? = nil
 
-    @State private var activeTab: AyahActionTarget.InitialTab = .actions
-    @State private var activeEdition: TafsirEdition = .ibnKathir
-    @State private var loadedTafsir: TafsirPayload? = nil
     @State private var storyImage: UIImage? = nil
     @State private var didSeedState: Bool = false
 
@@ -1102,32 +1180,15 @@ struct AyahActionSheet: View {
         let t = theme.tokens
         let lang = store.language
 
-        QuranAutosizingSheet(prefersFullWhenRich: activeTab != .actions) {
+        QuranAutosizingSheet(prefersFullWhenRich: false) {
             QuranSheetHeader(
                 title: "\(target.surah.name) · \(target.surah.number):\(target.ayah.number)",
                 onClose: { dismiss() }
             )
         } content: {
             VStack(alignment: .leading, spacing: 10) {
-                // Clean Native 2-Tab Switcher (Actions · Tafsir)
-                QuranSegmentedPillTrack {
-                    sheetTabButton(.actions, title: L.tabActions(lang), icon: "circle.grid.2x2")
-                    sheetTabButton(.tafsir, title: L.tabTafsir(lang), icon: "book.pages")
-                }
-
-                // Compact Verse Reference Preview
                 versePreviewCard(tokens: t, lang: lang)
-
-                // Synchronized Tab Body
-                Group {
-                    switch activeTab {
-                    case .actions:
-                        actionsTabContent(tokens: t, lang: lang)
-                    case .tafsir:
-                        tafsirTabContent(tokens: t, lang: lang)
-                    }
-                }
-                .transition(.opacity)
+                actionsTabContent(tokens: t, lang: lang)
             }
             .padding(.horizontal, 18)
             .padding(.top, 2)
@@ -1136,14 +1197,6 @@ struct AyahActionSheet: View {
         .onAppear {
             guard !didSeedState else { return }
             didSeedState = true
-            activeTab = target.initialTab
-            activeEdition = store.selectedTafsirEdition.resolved(for: store.language)
-            loadedTafsir = tafsir.cached(
-                edition: activeEdition,
-                language: store.language,
-                surah: target.surah.number,
-                ayah: target.ayah.number
-            )
             storyImage = QuranShareCardRenderer.renderStoryImage(
                 surah: target.surah,
                 ayah: target.ayah,
@@ -1152,54 +1205,25 @@ struct AyahActionSheet: View {
                 fontChoice: store.arabicFontChoice,
                 language: store.language
             )
-            if target.initialTab == .tafsir {
-                requestTafsirLoad()
-            }
         }
-        .onChange(of: activeTab) { _, nextTab in
-            if nextTab == .tafsir && loadedTafsir == nil {
-                requestTafsirLoad()
-            }
-        }
-    }
-
-    private func sheetTabButton(_ tab: AyahActionTarget.InitialTab, title: String, icon: String) -> some View {
-        let t = theme.tokens
-        let selected = activeTab == tab
-        return Button {
-            QuranHaptics.selection()
-            withAnimation(QuranLiquidSpring.sheetMorph) {
-                activeTab = tab
-            }
-        } label: {
-            HStack(spacing: 5) {
-                Image(systemName: icon)
-                    .font(.system(size: 11, weight: .medium))
-                Text(title)
-                    .font(.system(size: 12, weight: selected ? .semibold : .medium))
-            }
-            .foregroundStyle(selected ? t.primaryInk : t.secondaryInk)
-            .frame(maxWidth: .infinity)
-            .frame(height: 30)
-            .modifier(ActiveGlassPillModifier(isActive: selected, id: "ayahDrawerTab", namespace: sheetTabNamespace))
-        }
-        .buttonStyle(.plain)
     }
 
     private func versePreviewCard(tokens t: QuranThemeTokens, lang: AppLanguage) -> some View {
         VStack(alignment: .leading, spacing: 5) {
-            QuranArabicText(
-                text: target.ayah.arabic + " " + target.ayah.ornateMarker,
-                font: store.arabicFontChoice.swiftUIFont(size: 19.5),
-                color: t.primaryInk,
-                lineSpacing: store.arabicFontChoice.lineSpacingAdjustment(for: 5),
-                lineLimit: activeTab == .tafsir ? nil : 2
-            )
+            if store.showArabic {
+                QuranArabicText(
+                    text: target.ayah.arabic + " " + target.ayah.ornateMarker,
+                    font: store.arabicFontChoice.swiftUIFont(size: 19.5),
+                    color: t.primaryInk,
+                    lineSpacing: store.arabicFontChoice.lineSpacingAdjustment(for: 5),
+                    lineLimit: 2
+                )
+            }
 
             Text(target.ayah.translation(for: lang))
                 .font(.system(size: 12))
                 .foregroundStyle(t.secondaryInk)
-                .lineLimit(activeTab == .tafsir ? 4 : 2)
+                .lineLimit(2)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(.horizontal, 12)
@@ -1207,15 +1231,13 @@ struct AyahActionSheet: View {
         .quranEditorialSurface(cornerRadius: 14)
     }
 
-    // MARK: Compact Native Actions Tab (Zero Highlight Bar, Zero Inline Note Editor)
-
     private func actionsTabContent(tokens t: QuranThemeTokens, lang: AppLanguage) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            // 1. Compact 4-Tile Native Quick Action Grid
-            HStack(spacing: 7) {
+            // 1. Balanced 2-Tile Primary Quick Actions (Play / Pause · Bookmark — Zero Duplicate Tafsir!)
+            HStack(spacing: 8) {
                 compactActionTile(
                     icon: isPlayingThisVerse ? "pause.fill" : "play.fill",
-                    title: isPlayingThisVerse ? (lang == .english ? "Pause" : "Jeda") : (lang == .english ? "Play" : "Putar"),
+                    title: isPlayingThisVerse ? (lang == .english ? "Pause" : "Jeda") : (lang == .english ? "Play Verse" : "Putar Ayat"),
                     isActive: isPlayingThisVerse,
                     tokens: t
                 ) {
@@ -1236,26 +1258,9 @@ struct AyahActionSheet: View {
                 ) {
                     store.toggleBookmark(surah: target.surah.number, ayah: target.ayah.number)
                 }
-
-                compactActionTile(
-                    icon: "book.pages",
-                    title: L.tafsirTitle(lang),
-                    isActive: false,
-                    tokens: t
-                ) {
-                    QuranHaptics.selection()
-                    if let onOpenFullTafsir {
-                        dismiss()
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.22) {
-                            onOpenFullTafsir()
-                        }
-                    } else {
-                        withAnimation(QuranLiquidSpring.sheetMorph) { activeTab = .tafsir }
-                    }
-                }
             }
 
-            // 2. Compact Single-Line Secondary List (41pt rows, crisp native icons)
+            // 2. Compact Single-Line Secondary List (40pt rows, crisp native icons)
             VStack(spacing: 0) {
                 compactListRow(
                     systemIcon: "bookmark.square",
@@ -1341,27 +1346,27 @@ struct AyahActionSheet: View {
         action: @escaping () -> Void
     ) -> some View {
         Button(action: action) {
-            VStack(spacing: 4) {
+            HStack(spacing: 7) {
                 Image(systemName: icon)
-                    .font(.system(size: 14.5, weight: .semibold))
+                    .font(.system(size: 13.5, weight: .semibold))
                     .foregroundStyle(isActive ? t.primaryButtonLabel : t.accent)
                 Text(title)
-                    .font(.system(size: 10.5, weight: .semibold))
+                    .font(.system(size: 12.5, weight: .semibold))
                     .foregroundStyle(isActive ? t.primaryButtonLabel : t.primaryInk)
                     .lineLimit(1)
-                    .minimumScaleFactor(0.8)
+                    .minimumScaleFactor(0.85)
             }
             .frame(maxWidth: .infinity)
-            .frame(height: 50)
+            .frame(height: 42)
             .background(
                 isActive ? t.accent : t.elevatedSurface,
-                in: RoundedRectangle(cornerRadius: 14, style: .continuous)
+                in: RoundedRectangle(cornerRadius: 13, style: .continuous)
             )
             .overlay(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                RoundedRectangle(cornerRadius: 13, style: .continuous)
                     .strokeBorder(isActive ? Color.clear : t.hairline, lineWidth: 0.75)
             )
-            .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
         }
         .quranLiquidPress(intensity: 0.95)
     }
@@ -1376,7 +1381,7 @@ struct AyahActionSheet: View {
         Button(action: action) {
             HStack(spacing: 10) {
                 Image(systemName: systemIcon)
-                    .font(.system(size: 14, weight: .medium))
+                    .font(.system(size: 13.5, weight: .medium))
                     .foregroundStyle(t.accent)
                     .frame(width: 20)
 
@@ -1398,136 +1403,10 @@ struct AyahActionSheet: View {
                     .foregroundStyle(t.secondaryInk.opacity(0.55))
             }
             .padding(.horizontal, 13)
-            .frame(height: 41)
+            .frame(height: 40)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-    }
-
-    private func requestTafsirLoad(force: Bool = false) {
-        let ed = activeEdition
-        let lang = store.language
-        let s = target.surah.number
-        let a = target.ayah.number
-        if !force, let hit = tafsir.cached(edition: ed, language: lang, surah: s, ayah: a) {
-            loadedTafsir = hit
-            return
-        }
-        Task {
-            if let fetched = await tafsir.load(edition: ed, language: lang, surah: s, ayah: a, forceRefresh: force) {
-                loadedTafsir = fetched
-            }
-        }
-    }
-
-    private func tafsirTabContent(tokens t: QuranThemeTokens, lang: AppLanguage) -> some View {
-        let loading = tafsir.isLoading(edition: activeEdition, surah: target.surah.number, ayah: target.ayah.number)
-
-        return VStack(alignment: .leading, spacing: 11) {
-            HStack(spacing: 8) {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 6) {
-                        ForEach(TafsirEdition.selectableEditions) { ed in
-                            let selected = (activeEdition == ed)
-                            Button {
-                                QuranHaptics.selection()
-                                activeEdition = ed
-                                loadedTafsir = tafsir.cached(edition: ed, language: lang, surah: target.surah.number, ayah: target.ayah.number)
-                                if loadedTafsir == nil { requestTafsirLoad() }
-                            } label: {
-                                Text(ed.shortTitle(for: lang))
-                                    .font(.system(size: 12, weight: selected ? .semibold : .medium))
-                                    .foregroundStyle(selected ? t.primaryButtonLabel : t.secondaryInk)
-                                    .padding(.horizontal, 11)
-                                    .frame(height: 29)
-                                    .background(selected ? t.accent : t.insetSurface, in: Capsule())
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
-                }
-
-                if let onOpenFullTafsir {
-                    Button {
-                        QuranHaptics.selection()
-                        dismiss()
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.22) {
-                            onOpenFullTafsir()
-                        }
-                    } label: {
-                        Image(systemName: "arrow.up.left.and.arrow.down.right")
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(t.accent)
-                            .frame(width: 29, height: 29)
-                            .background(t.accent.opacity(0.12), in: Circle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(L.openFullTafsir(lang))
-                }
-            }
-
-            if let payload = loadedTafsir, payload.edition == activeEdition {
-                VStack(alignment: .leading, spacing: 12) {
-                    ForEach(Array(payload.paragraphs.enumerated()), id: \.offset) { _, para in
-                        Text(para)
-                            .font(.system(size: store.tafsirFontSize))
-                            .foregroundStyle(t.primaryInk.opacity(0.92))
-                            .lineSpacing(5.8)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-
-                    Divider().overlay(t.hairline)
-
-                    Text(L.tafsirSourceNote(lang, activeEdition.fullTitle(for: lang)))
-                        .font(.system(size: 11))
-                        .foregroundStyle(t.secondaryInk.opacity(0.82))
-                        .lineSpacing(2.5)
-                }
-                .padding(15)
-                .quranEditorialSurface(cornerRadius: 16)
-
-                HStack {
-                    QuranSecondaryPill(title: L.tafsirCopy(lang), glyph: .copyStack) {
-                        UIPasteboard.general.string = "\(target.surah.name) \(target.surah.number):\(target.ayah.number) — \(activeEdition.fullTitle(for: lang))\n\n\(payload.rawText)"
-                        QuranHaptics.success()
-                        store.showToast(L.tafsirCopiedToast(lang))
-                    }
-                    Spacer()
-                }
-            } else if loading {
-                HStack(spacing: 10) {
-                    ProgressView().tint(t.accent)
-                    Text(L.tafsirLoading(lang))
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundStyle(t.secondaryInk)
-                }
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 32)
-                .quranEditorialSurface(cornerRadius: 16)
-            } else {
-                VStack(spacing: 9) {
-                    Image(systemName: "icloud.and.arrow.down")
-                        .font(.system(size: 21))
-                        .foregroundStyle(t.secondaryInk.opacity(0.65))
-                    Text(L.tafsirOfflineTitle(lang))
-                        .font(.system(size: 13.5, weight: .semibold))
-                        .foregroundStyle(t.primaryInk)
-                    Text(L.tafsirOfflineHint(lang))
-                        .font(.system(size: 12))
-                        .foregroundStyle(t.secondaryInk)
-                        .multilineTextAlignment(.center)
-                        .padding(.horizontal, 16)
-                    QuranMicroPill(title: L.tafsirRetry(lang), isProminent: true) {
-                        QuranHaptics.light()
-                        requestTafsirLoad(force: true)
-                    }
-                    .padding(.top, 2)
-                }
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 24)
-                .quranEditorialSurface(cornerRadius: 16)
-            }
-        }
     }
 }
 

@@ -129,57 +129,72 @@ struct QuranHomeView: View {
                         )
                 } else {
                     // Main Read Feed
-                    ScrollView(showsIndicators: false) {
-                        VStack(alignment: .leading, spacing: 14) {
-                            if inRamadan {
-                                ramadanAtmosphericStrip
+                    ScrollViewReader { homeScrollProxy in
+                        ScrollView(showsIndicators: false) {
+                            VStack(alignment: .leading, spacing: 14) {
+                                Color.clear
+                                    .frame(height: 0)
+                                    .id("read-root-top")
+
+                                if inRamadan {
+                                    ramadanAtmosphericStrip
+                                }
+
+                                lastReadHeroCard
+
+                                iosWidgetStackGridSection
+
+                                browseAndFilterRow
+                                    .padding(.top, 2)
+
+                                if browseMode == .surah {
+                                    surahListSection
+                                } else {
+                                    juzListSection
+                                }
                             }
-
-                            lastReadHeroCard
-
-                            iosWidgetStackGridSection
-
-                            browseAndFilterRow
-                                .padding(.top, 2)
-
-                            if browseMode == .surah {
-                                surahListSection
-                            } else {
-                                juzListSection
+                            .padding(.horizontal, 18)
+                            .padding(.top, 62)
+                            .padding(.bottom, 92)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        .onReceive(NotificationCenter.default.publisher(for: .quranActiveTabReselected)) { note in
+                            guard (note.userInfo?["index"] as? Int) == 0,
+                                  store.navigationPath.isEmpty else { return }
+                            QuranHaptics.selection()
+                            withAnimation(QuranLiquidSpring.viscous) {
+                                isPrayerSlimPill = false
+                                homeScrollProxy.scrollTo("read-root-top", anchor: .top)
                             }
                         }
-                        .padding(.horizontal, 18)
-                        .padding(.top, 62)
-                        .padding(.bottom, 92)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                    .onScrollGeometryChange(for: Int.self) { geo in
-                        let y = max(0, geo.contentOffset.y + geo.contentInsets.top)
-                        let maxOffset = max(1, geo.contentSize.height - geo.containerSize.height)
-                        let clamped = min(y, maxOffset)
-                        return Int((clamped / 16.0).rounded(.down))
-                    } action: { _, nextBand in
-                        let delta = nextBand - lastScrollBand
-                        guard delta != 0 else { return }
-                        lastScrollBand = nextBand
+                        .onScrollGeometryChange(for: Int.self) { geo in
+                            let y = max(0, geo.contentOffset.y + geo.contentInsets.top)
+                            let maxOffset = max(1, geo.contentSize.height - geo.containerSize.height)
+                            let clamped = min(y, maxOffset)
+                            return Int((clamped / 16.0).rounded(.down))
+                        } action: { _, nextBand in
+                            let delta = nextBand - lastScrollBand
+                            guard delta != 0 else { return }
+                            lastScrollBand = nextBand
 
-                        if nextBand <= 2 {
-                            if isPrayerSlimPill {
+                            if nextBand <= 2 {
+                                if isPrayerSlimPill {
+                                    withAnimation(QuranLiquidSpring.islandMorph) {
+                                        isPrayerSlimPill = false
+                                    }
+                                }
+                            } else if delta >= 1 && nextBand >= 3 && !isPrayerSlimPill {
+                                withAnimation(QuranLiquidSpring.islandMorph) {
+                                    isPrayerSlimPill = true
+                                }
+                            } else if delta <= -2 && isPrayerSlimPill {
                                 withAnimation(QuranLiquidSpring.islandMorph) {
                                     isPrayerSlimPill = false
                                 }
                             }
-                        } else if delta >= 1 && nextBand >= 3 && !isPrayerSlimPill {
-                            withAnimation(QuranLiquidSpring.islandMorph) {
-                                isPrayerSlimPill = true
-                            }
-                        } else if delta <= -2 && isPrayerSlimPill {
-                            withAnimation(QuranLiquidSpring.islandMorph) {
-                                isPrayerSlimPill = false
-                            }
                         }
+                        .quranStatusBarScrollBlur()
                     }
-                    .quranStatusBarScrollBlur()
                     .transition(
                         .asymmetric(
                             insertion: AnyTransition(.blurReplace),
@@ -201,6 +216,16 @@ struct QuranHomeView: View {
                 case .reader(let readerRoute):
                     SurahReaderView(route: readerRoute)
                         .id(readerRoute.id)
+                        .quranEnableNativeSwipeBack()
+                        .toolbar(.hidden, for: .navigationBar)
+                        .toolbar(.hidden, for: .tabBar)
+                        .onAppear {
+                            quranDismissKeyboard()
+                        }
+                case .surahContext(let contextRoute):
+                    SurahContextPageView(route: contextRoute)
+                        .environmentObject(repository)
+                        .environmentObject(store)
                         .quranEnableNativeSwipeBack()
                         .toolbar(.hidden, for: .navigationBar)
                         .toolbar(.hidden, for: .tabBar)
@@ -2009,8 +2034,7 @@ struct QuranHomeView: View {
                                     QuranHaptics.selection()
                                     dailyTafsirTarget = TafsirSheetTarget(surah: s, initialAyahNumber: a.number)
                                 } label: {
-                                    Image(systemName: "text.book.closed")
-                                        .font(.system(size: 11, weight: .medium))
+                                    QuranTafsirModeIcon(size: 12.5, strokeWidth: 1.72)
                                         .foregroundStyle(t.secondaryInk)
                                         .frame(width: 26, height: 26)
                                         .background(t.insetSurface, in: Circle())
@@ -2060,17 +2084,25 @@ struct QuranHomeView: View {
         let total = max(1, items.count)
         let completed = items.filter { (store.adhkarCountsToday[$0.id] ?? 0) >= $0.targetCount }.count
         let frac = Double(completed) / Double(total)
-        let iconName = rec == .morning ? "sun.horizon.fill" : (rec == .evening ? "sunset.fill" : "circle.dotted")
 
         return Group {
             if isSquare {
                 VStack(alignment: .leading, spacing: 6) {
                     HStack(alignment: .center) {
-                        Image(systemName: iconName)
-                            .font(.system(size: 12.5, weight: .semibold))
-                            .foregroundStyle(t.accent)
-                            .frame(width: 28, height: 28)
-                            .background(t.accent.opacity(0.12), in: Circle())
+                        Group {
+                            if rec == .morning {
+                                Image(systemName: "sun.horizon.fill")
+                                    .font(.system(size: 12.5, weight: .semibold))
+                            } else if rec == .evening {
+                                Image(systemName: "sunset.fill")
+                                    .font(.system(size: 12.5, weight: .semibold))
+                            } else {
+                                QuranAdhkarBeadsIcon(size: 14, strokeWidth: 1.72)
+                            }
+                        }
+                        .foregroundStyle(t.accent)
+                        .frame(width: 28, height: 28)
+                        .background(t.accent.opacity(0.12), in: Circle())
 
                         Spacer()
 
@@ -2113,9 +2145,18 @@ struct QuranHomeView: View {
                 HStack(spacing: 14) {
                     VStack(alignment: .leading, spacing: 5) {
                         HStack(spacing: 6) {
-                            Image(systemName: iconName)
-                                .font(.system(size: 11.5, weight: .semibold))
-                                .foregroundStyle(t.accent)
+                            Group {
+                                if rec == .morning {
+                                    Image(systemName: "sun.horizon.fill")
+                                        .font(.system(size: 11.5, weight: .semibold))
+                                } else if rec == .evening {
+                                    Image(systemName: "sunset.fill")
+                                        .font(.system(size: 11.5, weight: .semibold))
+                                } else {
+                                    QuranAdhkarBeadsIcon(size: 13.5, strokeWidth: 1.72)
+                                }
+                            }
+                            .foregroundStyle(t.accent)
                             Text(isEN ? "Adhkar & Du'a" : "Dzikir & Doa")
                                 .font(.system(size: 11.5, weight: .semibold))
                                 .foregroundStyle(t.secondaryInk)

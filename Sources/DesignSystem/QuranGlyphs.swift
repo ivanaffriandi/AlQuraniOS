@@ -34,6 +34,8 @@ enum QuranGlyph: Sendable {
     case globeLang
     case translateBubble
     case translateBubbleFilled
+    case tafsirBook
+    case adhkarBeads
     case calendarAgenda
     case plusSign
 
@@ -69,6 +71,8 @@ enum QuranGlyph: Sendable {
         case .globeLang: return "globe"
         case .translateBubble: return "captions.bubble"
         case .translateBubbleFilled: return "captions.bubble.fill"
+        case .tafsirBook: return "text.book.closed"
+        case .adhkarBeads: return "circle.dotted"
         case .calendarAgenda: return "calendar"
         case .plusSign: return "plus"
         }
@@ -89,20 +93,211 @@ enum QuranGlyph: Sendable {
 struct QuranRoundedIcon: View {
     let glyph: QuranGlyph
     var size: CGFloat = 16
-    var strokeWidth: CGFloat = 1.7 // Kept for API compatibility; SF Symbols use optical weight.
+    var strokeWidth: CGFloat = 1.7
     var weight: Font.Weight? = nil
 
     var body: some View {
-        let resolvedWeight: Font.Weight = {
-            if let weight { return weight }
-            if strokeWidth >= 2.0 { return .semibold }
-            if strokeWidth <= 1.5 { return .regular }
-            return glyph.defaultWeight
-        }()
-        Image(systemName: glyph.systemName)
-            .font(.system(size: size, weight: resolvedWeight))
-            .symbolRenderingMode(.monochrome)
-            .imageScale(.medium)
+        switch glyph {
+        case .pagesMode:
+            QuranMushafModeIcon(size: size, strokeWidth: strokeWidth)
+        case .tafsirBook:
+            QuranTafsirModeIcon(size: size, strokeWidth: strokeWidth)
+        case .translateBubble, .translateBubbleFilled:
+            QuranTranslationModeIcon(size: size, strokeWidth: strokeWidth)
+        case .adhkarBeads:
+            QuranAdhkarBeadsIcon(size: size, strokeWidth: strokeWidth)
+        default:
+            let resolvedWeight: Font.Weight = {
+                if let weight { return weight }
+                if strokeWidth >= 2.0 { return .semibold }
+                if strokeWidth <= 1.5 { return .regular }
+                return glyph.defaultWeight
+            }()
+            Image(systemName: glyph.systemName)
+                .font(.system(size: size, weight: resolvedWeight))
+                .symbolRenderingMode(.monochrome)
+                .imageScale(.medium)
+        }
+    }
+}
+
+// MARK: - Unified 1.72pt Rounded Monoline Icon Suite (Mushaf · Tafsir · Translation · Adhkar)
+
+struct QuranMushafModeIcon: View {
+    var size: CGFloat = 16
+    var strokeWidth: CGFloat = 1.72
+
+    var body: some View {
+        Canvas { ctx, sz in
+            let s = min(sz.width, sz.height) / 24.0
+            let lw = strokeWidth * s
+            let subLw = max(1.25 * s, lw * 0.78)
+
+            var outline = Path()
+            // Left arched Mushaf page
+            outline.move(to: CGPoint(x: 12.0 * s, y: 6.2 * s))
+            outline.addQuadCurve(to: CGPoint(x: 3.6 * s, y: 5.2 * s), control: CGPoint(x: 8.0 * s, y: 4.1 * s))
+            outline.addLine(to: CGPoint(x: 3.6 * s, y: 17.8 * s))
+            outline.addQuadCurve(to: CGPoint(x: 12.0 * s, y: 18.8 * s), control: CGPoint(x: 8.0 * s, y: 16.7 * s))
+            // Right arched Mushaf page
+            outline.move(to: CGPoint(x: 12.0 * s, y: 6.2 * s))
+            outline.addQuadCurve(to: CGPoint(x: 20.4 * s, y: 5.2 * s), control: CGPoint(x: 16.0 * s, y: 4.1 * s))
+            outline.addLine(to: CGPoint(x: 20.4 * s, y: 17.8 * s))
+            outline.addQuadCurve(to: CGPoint(x: 12.0 * s, y: 18.8 * s), control: CGPoint(x: 16.0 * s, y: 16.7 * s))
+            // Spine
+            outline.move(to: CGPoint(x: 12.0 * s, y: 6.2 * s))
+            outline.addLine(to: CGPoint(x: 12.0 * s, y: 18.8 * s))
+
+            ctx.stroke(outline, with: .foreground, style: StrokeStyle(lineWidth: lw, lineCap: .round, lineJoin: .round))
+
+            // Delicate curved Mushaf script lines
+            var lines = Path()
+            lines.move(to: CGPoint(x: 9.4 * s, y: 9.7 * s))
+            lines.addQuadCurve(to: CGPoint(x: 6.1 * s, y: 9.3 * s), control: CGPoint(x: 7.7 * s, y: 9.0 * s))
+            lines.move(to: CGPoint(x: 9.4 * s, y: 13.1 * s))
+            lines.addQuadCurve(to: CGPoint(x: 6.1 * s, y: 12.7 * s), control: CGPoint(x: 7.7 * s, y: 12.4 * s))
+            lines.move(to: CGPoint(x: 14.6 * s, y: 9.7 * s))
+            lines.addQuadCurve(to: CGPoint(x: 17.9 * s, y: 9.3 * s), control: CGPoint(x: 16.3 * s, y: 9.0 * s))
+            lines.move(to: CGPoint(x: 14.6 * s, y: 13.1 * s))
+            lines.addQuadCurve(to: CGPoint(x: 17.9 * s, y: 12.7 * s), control: CGPoint(x: 16.3 * s, y: 12.4 * s))
+
+            ctx.stroke(lines, with: .foreground, style: StrokeStyle(lineWidth: subLw, lineCap: .round))
+        }
+        .frame(width: size, height: size)
+    }
+}
+
+struct QuranTafsirModeIcon: View {
+    var size: CGFloat = 16
+    var strokeWidth: CGFloat = 1.72
+
+    var body: some View {
+        Canvas { ctx, sz in
+            let s = min(sz.width, sz.height) / 24.0
+            let lw = strokeWidth * s
+            let subLw = max(1.30 * s, lw * 0.84)
+
+            let bookRect = CGRect(x: 4.8 * s, y: 3.6 * s, width: 14.4 * s, height: 16.8 * s)
+            let cover = Path(roundedRect: bookRect, cornerRadius: 3.0 * s, style: .continuous)
+            ctx.stroke(cover, with: .foreground, style: StrokeStyle(lineWidth: lw, lineCap: .round, lineJoin: .round))
+
+            var spine = Path()
+            spine.move(to: CGPoint(x: 8.4 * s, y: 3.8 * s))
+            spine.addLine(to: CGPoint(x: 8.4 * s, y: 20.2 * s))
+            ctx.stroke(spine, with: .foreground, style: StrokeStyle(lineWidth: lw * 0.94, lineCap: .round))
+
+            var ribbon = Path()
+            ribbon.move(to: CGPoint(x: 14.1 * s, y: 3.8 * s))
+            ribbon.addLine(to: CGPoint(x: 14.1 * s, y: 9.2 * s))
+            ribbon.addLine(to: CGPoint(x: 15.65 * s, y: 8.0 * s))
+            ribbon.addLine(to: CGPoint(x: 17.2 * s, y: 9.2 * s))
+            ribbon.addLine(to: CGPoint(x: 17.2 * s, y: 3.8 * s))
+            ctx.stroke(ribbon, with: .foreground, style: StrokeStyle(lineWidth: subLw, lineCap: .round, lineJoin: .round))
+
+            var lines = Path()
+            lines.move(to: CGPoint(x: 11.2 * s, y: 13.3 * s))
+            lines.addLine(to: CGPoint(x: 16.3 * s, y: 13.3 * s))
+            lines.move(to: CGPoint(x: 11.2 * s, y: 16.4 * s))
+            lines.addLine(to: CGPoint(x: 14.7 * s, y: 16.4 * s))
+            ctx.stroke(lines, with: .foreground, style: StrokeStyle(lineWidth: subLw, lineCap: .round))
+        }
+        .frame(width: size, height: size)
+    }
+}
+
+struct QuranTranslationModeIcon: View {
+    var size: CGFloat = 16
+    var strokeWidth: CGFloat = 1.70
+
+    var body: some View {
+        Canvas { ctx, sz in
+            let s = min(sz.width, sz.height) / 24.0
+            let lw = strokeWidth * s
+            let arcLw = max(1.30 * s, lw * 0.85)
+
+            // 1. Crisp rounded Latin 'A' at top-left
+            var latinA = Path()
+            latinA.move(to: CGPoint(x: 3.9 * s, y: 12.6 * s))
+            latinA.addLine(to: CGPoint(x: 6.85 * s, y: 4.5 * s))
+            latinA.addLine(to: CGPoint(x: 9.8 * s, y: 12.6 * s))
+            latinA.move(to: CGPoint(x: 4.95 * s, y: 10.1 * s))
+            latinA.addLine(to: CGPoint(x: 8.75 * s, y: 10.1 * s))
+            ctx.stroke(latinA, with: .foreground, style: StrokeStyle(lineWidth: lw, lineCap: .round, lineJoin: .round))
+
+            // 2. Calligraphic Arabic 'ع' ('Ayn) at bottom-right
+            var ayn = Path()
+            ayn.move(to: CGPoint(x: 18.4 * s, y: 11.4 * s))
+            ayn.addCurve(
+                to: CGPoint(x: 17.7 * s, y: 14.1 * s),
+                control1: CGPoint(x: 14.9 * s, y: 10.5 * s),
+                control2: CGPoint(x: 14.4 * s, y: 13.8 * s)
+            )
+            ayn.addCurve(
+                to: CGPoint(x: 19.3 * s, y: 19.2 * s),
+                control1: CGPoint(x: 13.5 * s, y: 14.6 * s),
+                control2: CGPoint(x: 13.6 * s, y: 19.9 * s)
+            )
+            ctx.stroke(ayn, with: .foreground, style: StrokeStyle(lineWidth: lw, lineCap: .round, lineJoin: .round))
+
+            // 3. Delicate curved translation bridge arrows
+            var bridges = Path()
+            bridges.move(to: CGPoint(x: 12.5 * s, y: 5.2 * s))
+            bridges.addQuadCurve(to: CGPoint(x: 17.3 * s, y: 8.5 * s), control: CGPoint(x: 16.6 * s, y: 5.2 * s))
+            bridges.move(to: CGPoint(x: 15.5 * s, y: 7.6 * s))
+            bridges.addLine(to: CGPoint(x: 17.3 * s, y: 8.7 * s))
+            bridges.addLine(to: CGPoint(x: 18.5 * s, y: 7.0 * s))
+
+            bridges.move(to: CGPoint(x: 11.2 * s, y: 18.8 * s))
+            bridges.addQuadCurve(to: CGPoint(x: 6.3 * s, y: 15.5 * s), control: CGPoint(x: 7.0 * s, y: 18.8 * s))
+            bridges.move(to: CGPoint(x: 8.1 * s, y: 16.4 * s))
+            bridges.addLine(to: CGPoint(x: 6.3 * s, y: 15.3 * s))
+            bridges.addLine(to: CGPoint(x: 5.1 * s, y: 17.0 * s))
+
+            ctx.stroke(bridges, with: .foreground, style: StrokeStyle(lineWidth: arcLw, lineCap: .round, lineJoin: .round))
+        }
+        .frame(width: size, height: size)
+    }
+}
+
+struct QuranAdhkarBeadsIcon: View {
+    var size: CGFloat = 16
+    var strokeWidth: CGFloat = 1.70
+
+    var body: some View {
+        Canvas { ctx, sz in
+            let s = min(sz.width, sz.height) / 24.0
+            let lw = strokeWidth * s
+            let cx = 12.0 * s
+            let cy = 13.5 * s
+            let ringR = 6.2 * s
+            let beadR = 1.24 * s
+
+            let slots = 10
+            for k in 1..<slots {
+                let ang = -Double.pi / 2.0 + (2.0 * Double.pi * Double(k) / Double(slots))
+                let bx = cx + CGFloat(cos(ang)) * ringR
+                let by = cy + CGFloat(sin(ang)) * ringR
+                let rect = CGRect(x: bx - beadR, y: by - beadR, width: beadR * 2, height: beadR * 2)
+                ctx.fill(Path(ellipseIn: rect), with: .foreground)
+            }
+
+            // Top Imame headstone + subtle tassel crown at 12 o'clock
+            let imameR = 1.42 * s
+            ctx.fill(
+                Path(ellipseIn: CGRect(x: cx - imameR, y: 6.8 * s - imameR, width: imameR * 2, height: imameR * 2)),
+                with: .foreground
+            )
+
+            var tassel = Path()
+            tassel.move(to: CGPoint(x: cx, y: 6.8 * s))
+            tassel.addLine(to: CGPoint(x: cx, y: 3.9 * s))
+            tassel.move(to: CGPoint(x: cx, y: 4.1 * s))
+            tassel.addLine(to: CGPoint(x: 10.55 * s, y: 2.85 * s))
+            tassel.move(to: CGPoint(x: cx, y: 4.1 * s))
+            tassel.addLine(to: CGPoint(x: 13.45 * s, y: 2.85 * s))
+            ctx.stroke(tassel, with: .foreground, style: StrokeStyle(lineWidth: lw * 0.90, lineCap: .round, lineJoin: .round))
+        }
+        .frame(width: size, height: size)
     }
 }
 

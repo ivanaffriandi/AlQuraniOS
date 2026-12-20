@@ -131,18 +131,31 @@ struct BookmarksView: View {
                             )
                         )
                 } else {
-                    ScrollView(showsIndicators: false) {
-                        VStack(alignment: .leading, spacing: 15) {
-                            journalNotesSection(tokens: t, lang: lang)
+                    ScrollViewReader { journalScrollProxy in
+                        ScrollView(showsIndicators: false) {
+                            VStack(alignment: .leading, spacing: 15) {
+                                Color.clear
+                                    .frame(height: 0)
+                                    .id("journal-root-top")
+
+                                journalNotesSection(tokens: t, lang: lang)
+                            }
+                            .padding(.horizontal, 18)
+                            .padding(.top, 60)
+                            .padding(.bottom, 96)
+                            .frame(maxWidth: .infinity, alignment: .leading)
                         }
-                        .padding(.horizontal, 18)
-                        .padding(.top, 60)
-                        .padding(.bottom, 96)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                    .coordinateSpace(name: "journalScrollViewport")
-                    .scrollDismissesKeyboard(.interactively)
-                    .onScrollPhaseChange { _, newPhase in
+                        .coordinateSpace(name: "journalScrollViewport")
+                        .scrollDismissesKeyboard(.interactively)
+                        .onReceive(NotificationCenter.default.publisher(for: .quranActiveTabReselected)) { note in
+                            guard (note.userInfo?["index"] as? Int) == 2,
+                                  notesNavPath.isEmpty else { return }
+                            QuranHaptics.selection()
+                            withAnimation(QuranLiquidSpring.viscous) {
+                                journalScrollProxy.scrollTo("journal-root-top", anchor: .top)
+                            }
+                        }
+                        .onScrollPhaseChange { _, newPhase in
                         let unpinnedCount = filteredJournalNotes.filter { !$0.isPinned }.count
                         guard unpinnedCount > 0 else {
                             if isScrollingJournal {
@@ -178,6 +191,7 @@ struct BookmarksView: View {
                         journalViewportHeight = metrics.viewportHeight
                     }
                     .quranStatusBarScrollBlur()
+                    }
                     .transition(
                         .asymmetric(
                             insertion: AnyTransition(.blurReplace),
@@ -874,17 +888,64 @@ struct BookmarksView: View {
     }
 
     private enum NotePreviewSlice: Identifiable {
-        case text(id: UUID, content: String)
+        case text(id: UUID, content: String, rtfBase64: String?)
         case checklist(id: UUID, items: [JournalTodoItem], doneCount: Int, totalCount: Int)
         case quote(id: UUID, verse: QuotedVerse)
         case photos(id: UUID, fileNames: [String])
 
         var id: UUID {
             switch self {
-            case .text(let id, _), .checklist(let id, _, _, _), .quote(let id, _), .photos(let id, _):
+            case .text(let id, _, _), .checklist(let id, _, _, _), .quote(let id, _), .photos(let id, _):
                 return id
             }
         }
+    }
+
+    private func inlinePreviewAttributedText(
+        content: String,
+        rtfBase64: String?,
+        ink: Color,
+        accent: Color,
+        isDark: Bool
+    ) -> AttributedString {
+        guard let rtfBase64 else {
+            var plain = AttributedString(content)
+            plain.foregroundColor = ink
+            return plain
+        }
+        let uiInk = RichTextCodec.resolvedUIColor(ink, isDark: isDark)
+        let uiAccent = RichTextCodec.resolvedUIColor(accent, isDark: isDark)
+        let nsAttr = RichTextCodec.decode(
+            plainText: content,
+            rtfBase64: rtfBase64,
+            inkColor: uiInk,
+            accentColor: uiAccent,
+            isDark: isDark
+        )
+        let trimmed = nsAttr.string.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else {
+            var plain = AttributedString(content)
+            plain.foregroundColor = ink
+            return plain
+        }
+        var out = AttributedString(trimmed)
+        out.foregroundColor = ink
+        let fullNS = nsAttr.string as NSString
+        let trimRangeInFull = fullNS.range(of: trimmed)
+        let highlightFill = accent.opacity(isDark ? 0.30 : 0.22)
+        nsAttr.enumerateAttribute(.backgroundColor, in: NSRange(location: 0, length: nsAttr.length), options: []) { val, range, _ in
+            guard val != nil, trimRangeInFull.location != NSNotFound else { return }
+            let inter = NSIntersectionRange(range, trimRangeInFull)
+            guard inter.length > 0 else { return }
+            let localStart = inter.location - trimRangeInFull.location
+            let localNS = NSRange(location: localStart, length: inter.length)
+            if let strRange = Range(localNS, in: trimmed),
+               let attrStart = AttributedString.Index(strRange.lowerBound, within: out),
+               let attrEnd = AttributedString.Index(strRange.upperBound, within: out) {
+                out[attrStart..<attrEnd].backgroundColor = highlightFill
+            }
+        }
+        return out
     }
 
     private func orderedPreviewSlices(for note: QuranJournalNote) -> [NotePreviewSlice] {
@@ -901,11 +962,11 @@ struct BookmarksView: View {
 
         for block in note.blocks {
             switch block {
-            case .text(let id, let plain, _):
+            case .text(let id, let plain, let rtf):
                 let trimmed = plain.trimmingCharacters(in: .whitespacesAndNewlines)
                 if !trimmed.isEmpty {
                     flushPhotos()
-                    slices.append(.text(id: id, content: trimmed))
+                    slices.append(.text(id: id, content: trimmed, rtfBase64: rtf))
                 }
             case .checklist(let id, let items):
                 let meaningful = items.filter { !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
@@ -976,16 +1037,23 @@ struct BookmarksView: View {
                     .padding(.top, note.isPinned ? 2 : 0)
             }
 
-            // Exact Block-Order Preview Slices (Matches Order Authored Inside Note!)
+            // Exact Block-Order Preview Slices (Matches Order Authored Inside Note — Inline Highlight Strictly on Highlighted Text!)
             ForEach(previewSlices) { slice in
                 switch slice {
-                case .text(_, let content):
-                    Text(content)
-                        .font(.system(size: 13))
-                        .foregroundStyle(t.primaryInk.opacity(isDark ? 0.88 : 0.80))
-                        .lineSpacing(3.2)
-                        .lineLimit(2)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                case .text(_, let content, let rtf):
+                    Text(
+                        inlinePreviewAttributedText(
+                            content: content,
+                            rtfBase64: rtf,
+                            ink: t.primaryInk.opacity(isDark ? 0.88 : 0.80),
+                            accent: accent,
+                            isDark: isDark
+                        )
+                    )
+                    .font(.system(size: 13))
+                    .lineSpacing(3.2)
+                    .lineLimit(2)
+                    .frame(maxWidth: .infinity, alignment: .leading)
 
                 case .checklist(_, let items, let doneCount, let totalCount):
                     VStack(alignment: .leading, spacing: 5) {
@@ -4231,10 +4299,50 @@ private struct TextHighlightRowCard: View {
     let onTogglePin: () -> Void
     let onDelete: () -> Void
 
-    private var passageText: String {
-        let trimmed = highlight.selectedText.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !trimmed.isEmpty { return trimmed }
-        return highlight.layer.isArabic ? ayah.arabic : ayah.translation(for: language)
+    private func inlineHighlightedPassage(
+        primaryInk: Color,
+        wash: Color
+    ) -> AttributedString {
+        let fullVerse = highlight.layer.isArabic ? ayah.arabic : ayah.translation(for: language)
+        let trimmedSel = highlight.selectedText.trimmingCharacters(in: .whitespacesAndNewlines)
+
+        // Multi-verse highlight span: highlight strictly the selected text characters inline (zero card/box fill!)
+        if highlight.endAyahNumber > highlight.ayahNumber && !trimmedSel.isEmpty {
+            var attr = AttributedString(trimmedSel)
+            attr.foregroundColor = primaryInk
+            attr.backgroundColor = wash
+            return attr
+        }
+
+        let nsFull = fullVerse as NSString
+        var highlightNSRange: NSRange? = nil
+        if highlight.endUTF16Offset > highlight.startUTF16Offset,
+           highlight.startUTF16Offset >= 0,
+           highlight.endUTF16Offset <= nsFull.length {
+            highlightNSRange = NSRange(
+                location: highlight.startUTF16Offset,
+                length: highlight.endUTF16Offset - highlight.startUTF16Offset
+            )
+        } else if !trimmedSel.isEmpty {
+            let found = nsFull.range(of: trimmedSel)
+            if found.location != NSNotFound {
+                highlightNSRange = found
+            }
+        }
+
+        var attr = AttributedString(fullVerse)
+        attr.foregroundColor = primaryInk.opacity(0.84)
+        if let nsR = highlightNSRange,
+           let strR = Range(nsR, in: fullVerse),
+           let sIdx = AttributedString.Index(strR.lowerBound, within: attr),
+           let eIdx = AttributedString.Index(strR.upperBound, within: attr) {
+            attr[sIdx..<eIdx].foregroundColor = primaryInk
+            attr[sIdx..<eIdx].backgroundColor = wash
+        } else {
+            attr.foregroundColor = primaryInk
+            attr.backgroundColor = wash
+        }
+        return attr
     }
 
     var body: some View {
@@ -4251,18 +4359,15 @@ private struct TextHighlightRowCard: View {
                     }
                     Circle()
                         .fill(swatch)
-                        .frame(width: 9, height: 9)
+                        .frame(width: 7.5, height: 7.5)
 
                     Text("\(surah.name) · \(highlight.referenceBadge)")
                         .font(.system(size: 12.5, weight: .semibold).monospacedDigit())
                         .foregroundStyle(t.primaryInk)
 
-                    Text(highlight.layer.badgeTitle(for: language))
-                        .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(swatch)
-                        .padding(.horizontal, 7.5)
-                        .frame(height: 19)
-                        .background(swatch.opacity(0.14), in: Capsule())
+                    Text("· \(highlight.layer.badgeTitle(for: language))")
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(t.secondaryInk)
 
                     Spacer()
                 }
@@ -4278,60 +4383,34 @@ private struct TextHighlightRowCard: View {
                 .quranLiquidPress(intensity: 1.05)
             }
 
+            // Strictly Inline Character-Level Highlight ONLY — Zero Colored Box / Zero Full-Card Wash!
             VStack(alignment: .leading, spacing: 9) {
                 if highlight.layer.isArabic {
-                    Text(passageText)
+                    Text(inlineHighlightedPassage(primaryInk: t.primaryInk, wash: wash))
                         .font(store.arabicFontChoice.swiftUIFont(size: 22))
-                        .foregroundStyle(t.primaryInk)
                         .lineSpacing(store.arabicFontChoice.lineSpacingAdjustment(for: 10))
                         .multilineTextAlignment(.leading)
                         .environment(\.layoutDirection, .rightToLeft)
                         .fixedSize(horizontal: false, vertical: true)
-                        .padding(.horizontal, 11)
-                        .padding(.vertical, 8)
-                        .background(
-                            wash.opacity(isDark ? 0.84 : 0.78),
-                            in: RoundedRectangle(cornerRadius: 11, style: .continuous)
-                        )
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 11, style: .continuous)
-                                .strokeBorder(swatch.opacity(isDark ? 0.30 : 0.20), lineWidth: 0.65)
-                        )
                         .frame(maxWidth: .infinity, alignment: .trailing)
                 } else {
-                    Text(passageText)
+                    Text(inlineHighlightedPassage(primaryInk: t.primaryInk, wash: wash))
                         .font(.system(size: 14))
-                        .foregroundStyle(t.primaryInk.opacity(0.94))
-                        .lineSpacing(4)
+                        .lineSpacing(4.2)
                         .multilineTextAlignment(.leading)
                         .fixedSize(horizontal: false, vertical: true)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 7)
-                        .background(
-                            wash.opacity(isDark ? 0.84 : 0.78),
-                            in: RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        )
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                .strokeBorder(swatch.opacity(isDark ? 0.30 : 0.20), lineWidth: 0.65)
-                        )
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
 
                 if highlight.hasNote {
-                    HStack(alignment: .top, spacing: 7) {
-                        RoundedRectangle(cornerRadius: 2)
-                            .fill(swatch)
-                            .frame(width: 2.5)
-                        Text(highlight.note)
-                            .font(.system(size: 12.5))
-                            .foregroundStyle(t.primaryInk.opacity(0.90))
-                            .fixedSize(horizontal: false, vertical: true)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                    .padding(.vertical, 7)
-                    .padding(.horizontal, 10)
-                    .background(swatch.opacity(0.10), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    Divider().overlay(t.hairline.opacity(0.75))
+
+                    Text(highlight.note)
+                        .font(.system(size: 13))
+                        .foregroundStyle(t.primaryInk.opacity(0.90))
+                        .lineSpacing(3.2)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
             .contentShape(Rectangle())
@@ -4339,13 +4418,6 @@ private struct TextHighlightRowCard: View {
         }
         .padding(14)
         .quranEditorialSurface(cornerRadius: 18)
-        .overlay(alignment: .leading) {
-            RoundedRectangle(cornerRadius: 2)
-                .fill(swatch)
-                .frame(width: 3)
-                .padding(.vertical, 14)
-                .padding(.leading, 1)
-        }
         .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 18, style: .continuous))
         .contextMenu {
             Button(action: onTogglePin) {
@@ -4407,39 +4479,34 @@ private struct HighlightQuickEditSheet: View {
             )
         } content: {
             VStack(alignment: .leading, spacing: 12) {
-                // Highlighted Passage Preview (Content-Hugging Size)
+                // Strictly Inline Highlighted Passage Preview (Zero Colored Box!)
                 Group {
+                    let inlineAttr: AttributedString = {
+                        var a = AttributedString(passageText)
+                        a.foregroundColor = t.primaryInk
+                        a.backgroundColor = selectedColor.washColor(isDark: isDarkResolved)
+                        return a
+                    }()
                     if highlight.layer.isArabic {
-                        Text(passageText)
+                        Text(inlineAttr)
                             .font(store.arabicFontChoice.swiftUIFont(size: 22))
-                            .foregroundStyle(t.primaryInk)
                             .lineSpacing(store.arabicFontChoice.lineSpacingAdjustment(for: 10))
                             .multilineTextAlignment(.leading)
                             .environment(\.layoutDirection, .rightToLeft)
                             .fixedSize(horizontal: false, vertical: true)
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 9)
-                            .background(
-                                selectedColor.washColor(isDark: isDarkResolved),
-                                in: RoundedRectangle(cornerRadius: 13, style: .continuous)
-                            )
                             .frame(maxWidth: .infinity, alignment: .trailing)
                     } else {
-                        Text(passageText)
+                        Text(inlineAttr)
                             .font(.system(size: 14))
-                            .foregroundStyle(t.primaryInk.opacity(0.94))
-                            .lineSpacing(4)
+                            .lineSpacing(4.2)
                             .multilineTextAlignment(.leading)
                             .fixedSize(horizontal: false, vertical: true)
-                            .padding(.horizontal, 11)
-                            .padding(.vertical, 8)
-                            .background(
-                                selectedColor.washColor(isDark: isDarkResolved),
-                                in: RoundedRectangle(cornerRadius: 12, style: .continuous)
-                            )
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 9)
+                .quranEditorialSurface(cornerRadius: 13)
                 .animation(QuranLiquidSpring.morph, value: selectedColor)
 
                 // Color Swatches + Delete

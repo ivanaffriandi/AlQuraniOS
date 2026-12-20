@@ -50,24 +50,37 @@ struct QuranAgendaView: View {
             ZStack(alignment: .top) {
                 QuranLiquidCanvas()
 
-                ScrollView(showsIndicators: false) {
-                    VStack(alignment: .leading, spacing: 18) {
-                        // 1. Weekly-Default Expandable Dual Hijri-Gregorian Calendar
-                        expandableCalendarCard(tokens: t, lang: lang, isEN: isEN)
+                ScrollViewReader { agendaScrollProxy in
+                    ScrollView(showsIndicators: false) {
+                        VStack(alignment: .leading, spacing: 18) {
+                            Color.clear
+                                .frame(height: 0)
+                                .id("agenda-root-top")
 
-                        // 2. Focused Selected-Day Event & Personal Reminders (No Duplicate Worship/Notes Cards!)
-                        selectedDayAgendaSection(tokens: t, lang: lang, isEN: isEN)
+                            // 1. Weekly-Default Expandable Dual Hijri-Gregorian Calendar
+                            expandableCalendarCard(tokens: t, lang: lang, isEN: isEN)
 
-                        // 3. Upcoming Islamic Landmarks
-                        upcomingEventsSection(tokens: t, isEN: isEN)
+                            // 2. Focused Selected-Day Event & Personal Reminders (No Duplicate Worship/Notes Cards!)
+                            selectedDayAgendaSection(tokens: t, lang: lang, isEN: isEN)
+
+                            // 3. Upcoming Islamic Landmarks
+                            upcomingEventsSection(tokens: t, isEN: isEN)
+                        }
+                        .padding(.horizontal, 18)
+                        .padding(.top, 58)
+                        .padding(.bottom, 96)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    .padding(.horizontal, 18)
-                    .padding(.top, 62)
-                    .padding(.bottom, 96)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                .scrollDismissesKeyboard(.interactively)
-                .onScrollGeometryChange(for: Int.self) { geo in
+                    .scrollDismissesKeyboard(.interactively)
+                    .onReceive(NotificationCenter.default.publisher(for: .quranActiveTabReselected)) { note in
+                        guard (note.userInfo?["index"] as? Int) == 1 else { return }
+                        QuranHaptics.selection()
+                        withAnimation(QuranLiquidSpring.viscous) {
+                            isAgendaSlimPill = false
+                            agendaScrollProxy.scrollTo("agenda-root-top", anchor: .top)
+                        }
+                    }
+                    .onScrollGeometryChange(for: Int.self) { geo in
                     let y = max(0, geo.contentOffset.y + geo.contentInsets.top)
                     let maxOffset = max(1, geo.contentSize.height - geo.containerSize.height)
                     let clamped = min(y, maxOffset)
@@ -94,6 +107,7 @@ struct QuranAgendaView: View {
                     }
                 }
                 .quranStatusBarScrollBlur()
+                }
 
                 headerBar(tokens: t, lang: lang, isEN: isEN)
                     .padding(.horizontal, 18)
@@ -343,7 +357,7 @@ struct QuranAgendaView: View {
             : ["MIN", "SEN", "SEL", "RAB", "KAM", "JUM", "SAB"]
 
         let rowCount = max(4, buildMonthCells(for: baseMonthDate).count / 7)
-        let fallbackExpandedH: CGFloat = CGFloat(rowCount * 46 + max(0, rowCount - 1) * 5 + 48)
+        let fallbackExpandedH: CGFloat = CGFloat(rowCount * 48 + max(0, rowCount - 1) * 4 + 44)
         let targetExpandedH = max(measuredCompactHeight + 90, isDraggingCalendarHandle ? max(measuredExpandedHeight, fallbackExpandedH) : measuredExpandedHeight)
         let span = max(80, targetExpandedH - measuredCompactHeight)
         let baseH = isMonthExpanded ? targetExpandedH : measuredCompactHeight
@@ -361,15 +375,16 @@ struct QuranAgendaView: View {
         let displayProgress = isDraggingCalendarHandle ? dragProgress : (isMonthExpanded ? 1.0 : 0.0)
 
         return VStack(spacing: 10) {
+            // Weekday Header Strip (Crisp optical spacing, Jumu'ah highlighted)
             HStack(spacing: 0) {
                 ForEach(0..<7, id: \.self) { idx in
                     Text(weekdays[idx])
-                        .font(.system(size: 10, weight: .semibold))
-                        .tracking(0.4)
+                        .font(.system(size: 10, weight: idx == 5 ? .bold : .semibold))
+                        .tracking(0.45)
                         .foregroundStyle(
                             idx == 5
                                 ? t.accent
-                                : ((idx == 0 || idx == 6) ? t.secondaryInk.opacity(0.62) : t.secondaryInk)
+                                : ((idx == 0 || idx == 6) ? t.secondaryInk.opacity(0.58) : t.secondaryInk.opacity(0.85))
                         )
                         .frame(maxWidth: .infinity)
                 }
@@ -378,11 +393,11 @@ struct QuranAgendaView: View {
 
             if isDraggingCalendarHandle {
                 ZStack(alignment: .top) {
-                    compactWeekStrip(todayStart: todayStart, tokens: t)
+                    compactWeekStrip(todayStart: todayStart, lang: lang, tokens: t)
                         .opacity(max(0.0, 1.0 - dragProgress * 1.45))
                         .offset(y: -dragProgress * 8)
 
-                    expandedMonthGrid(todayStart: todayStart, tokens: t, isEN: isEN)
+                    expandedMonthGrid(todayStart: todayStart, lang: lang, tokens: t, isEN: isEN)
                         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { h in
                             if h > 100 && abs(h - measuredExpandedHeight) > 1 {
                                 measuredExpandedHeight = h
@@ -393,7 +408,7 @@ struct QuranAgendaView: View {
                 .frame(height: max(measuredCompactHeight - 10, liveHeight), alignment: .top)
                 .clipped()
             } else if isMonthExpanded {
-                expandedMonthGrid(todayStart: todayStart, tokens: t, isEN: isEN)
+                expandedMonthGrid(todayStart: todayStart, lang: lang, tokens: t, isEN: isEN)
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { h in
                         if h > 100 && abs(h - measuredExpandedHeight) > 1 {
                             measuredExpandedHeight = h
@@ -406,7 +421,7 @@ struct QuranAgendaView: View {
                         )
                     )
             } else {
-                compactWeekStrip(todayStart: todayStart, tokens: t)
+                compactWeekStrip(todayStart: todayStart, lang: lang, tokens: t)
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { h in
                         if h > 40 && abs(h - measuredCompactHeight) > 1 {
                             measuredCompactHeight = h
@@ -420,30 +435,59 @@ struct QuranAgendaView: View {
                     )
             }
 
-            // Two-Tier Interactive Draggable Handle Zone (Date + Mode Row Above, Dedicated Handle Bar Below — Zero Overlap!)
-            VStack(spacing: 7) {
+            // Clean Native Two-Tier Footer & Draggable Grabber Handle (Zero Text Collision!)
+            VStack(spacing: 6) {
                 HStack(spacing: 8) {
-                    Text(selectedDualDateFooterLabel(isEN: isEN))
-                        .font(.system(size: 11, weight: .medium).monospacedDigit())
-                        .foregroundStyle(t.secondaryInk.opacity(0.86))
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.82)
-
-                    Spacer(minLength: 8)
-
-                    HStack(spacing: 3.5) {
-                        Text(
-                            displayProgress > 0.5
-                                ? (isEN ? "Week" : "Minggu")
-                                : (isEN ? "Month" : "Bulan")
-                        )
-                        .font(.system(size: 11, weight: .semibold))
-                        Image(systemName: "chevron.down")
-                            .font(.system(size: 9.5, weight: .bold))
-                            .rotationEffect(.degrees(displayProgress * 180))
+                    HStack(spacing: 5) {
+                        Circle()
+                            .fill(visibleSpanTouchesRamadan ? t.softGold : t.accent)
+                            .frame(width: 5.5, height: 5.5)
+                        Text(selectedDualDateFooterLabel(isEN: isEN))
+                            .font(.system(size: 11.5, weight: .medium).monospacedDigit())
+                            .foregroundStyle(t.secondaryInk.opacity(0.90))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.82)
                     }
-                    .foregroundStyle(t.accent)
-                    .fixedSize()
+
+                    Spacer(minLength: 6)
+
+                    if displayProgress > 0.55 {
+                        HStack(spacing: 5) {
+                            Button {
+                                QuranHaptics.selection()
+                                stepMonth(by: -1)
+                            } label: {
+                                Image(systemName: "chevron.left")
+                                    .font(.system(size: 10.5, weight: .bold))
+                                    .foregroundStyle(t.primaryInk)
+                                    .frame(width: 26, height: 26)
+                                    .background(t.insetSurface, in: Circle())
+                            }
+                            .buttonStyle(.plain)
+
+                            Button {
+                                QuranHaptics.selection()
+                                stepMonth(by: 1)
+                            } label: {
+                                Image(systemName: "chevron.right")
+                                    .font(.system(size: 10.5, weight: .bold))
+                                    .foregroundStyle(t.primaryInk)
+                                    .frame(width: 26, height: 26)
+                                    .background(t.insetSurface, in: Circle())
+                            }
+                            .buttonStyle(.plain)
+                        }
+                        .transition(.opacity.combined(with: .scale(scale: 0.85)))
+                    } else {
+                        HStack(spacing: 3.5) {
+                            Text(isEN ? "Month" : "Bulan")
+                                .font(.system(size: 11, weight: .semibold))
+                            Image(systemName: "chevron.down")
+                                .font(.system(size: 9.5, weight: .bold))
+                        }
+                        .foregroundStyle(t.accent)
+                        .fixedSize()
+                    }
                 }
 
                 Capsule(style: .continuous)
@@ -456,7 +500,7 @@ struct QuranAgendaView: View {
             }
             .padding(.horizontal, 4)
             .padding(.top, 2)
-            .padding(.bottom, 2)
+            .padding(.bottom, 3)
             .frame(maxWidth: .infinity)
             .contentShape(Rectangle())
             .onTapGesture {
@@ -519,13 +563,13 @@ struct QuranAgendaView: View {
         .quranEditorialSurface(cornerRadius: 22)
     }
 
-    private func compactWeekStrip(todayStart: Date, tokens t: QuranThemeTokens) -> some View {
+    private func compactWeekStrip(todayStart: Date, lang: AppLanguage, tokens t: QuranThemeTokens) -> some View {
         let weekDays = buildWeekDates(containing: selectedDate)
         let weekAnchorKey = QuranStore.dateKey(for: weekDays.first ?? selectedDate)
 
-        return HStack(spacing: 4) {
+        return HStack(spacing: 5) {
             ForEach(Array(weekDays.enumerated()), id: \.element) { idx, d in
-                weekDayPill(date: d, isFirstInStrip: idx == 0, todayStart: todayStart, tokens: t)
+                weekDayPill(date: d, isFirstInStrip: idx == 0, todayStart: todayStart, lang: lang, tokens: t)
             }
         }
         .id("week-strip-\(weekAnchorKey)")
@@ -551,22 +595,23 @@ struct QuranAgendaView: View {
         )
     }
 
-    private func weekDayPill(date d: Date, isFirstInStrip: Bool, todayStart: Date, tokens t: QuranThemeTokens) -> some View {
-        let cal = Calendar.current
-        let dayStart = cal.startOfDay(for: d)
-        let isSelected = (dayStart == selectedDate)
-        let isToday = (dayStart == todayStart)
-        let gDay = cal.component(.day, from: d)
-        let hComps = store.hijriComponents(for: d)
-        let hDay = hComps.day ?? 1
-        let isRamadanDay = (hComps.month == 9)
-        let hijriLabel = store.hijriCellLabel(for: d, showMonthWhenFirstOfGrid: isFirstInStrip)
-        let dots = activityDotColors(for: dayStart, tokens: t)
+    private func weekDayPill(
+        date d: Date,
+        isFirstInStrip: Bool,
+        todayStart: Date,
+        lang: AppLanguage,
+        tokens t: QuranThemeTokens
+    ) -> some View {
+        let meta = AgendaCalendarMemoCache.dayMeta(for: d, store: store, lang: lang)
+        let isSelected = (meta.dayStart == selectedDate)
+        let isToday = (meta.dayStart == todayStart)
+        let hijriLabel = (isFirstInStrip || meta.hDay == 1) ? meta.hijriWithMonthLabel : "\(meta.hDay)"
+        let dots = activityDotColors(meta: meta, tokens: t)
 
         let pillFill: Color = {
             if isSelected { return isToday ? t.accent : t.primaryInk }
-            if isToday { return t.accent.opacity(0.11) }
-            return t.insetSurface.opacity(isDarkResolved ? 0.52 : 0.48)
+            if isToday { return t.accent.opacity(isDarkResolved ? 0.16 : 0.10) }
+            return t.insetSurface.opacity(isDarkResolved ? 0.50 : 0.45)
         }()
 
         let numberColor: Color = {
@@ -576,27 +621,27 @@ struct QuranAgendaView: View {
         }()
 
         let hijriColor: Color = {
-            if isSelected { return (isToday ? t.primaryButtonLabel : t.canvas).opacity(0.84) }
-            if isRamadanDay { return t.softGold }
-            if hDay == 1 { return t.accent }
-            return t.secondaryInk.opacity(0.72)
+            if isSelected { return (isToday ? t.primaryButtonLabel : t.canvas).opacity(0.86) }
+            if meta.isRamadan { return t.softGold }
+            if meta.hDay == 1 { return t.accent }
+            return t.secondaryInk.opacity(0.75)
         }()
 
         return Button {
             QuranHaptics.selection()
             isTaskInputFocused = false
             withAnimation(QuranLiquidSpring.morph) {
-                selectedDate = dayStart
-                syncMonthOffset(to: dayStart)
+                selectedDate = meta.dayStart
+                syncMonthOffset(to: meta.dayStart)
             }
         } label: {
-            VStack(spacing: 3) {
-                Text("\(gDay)")
-                    .font(.system(size: 15.5, weight: (isSelected || isToday) ? .bold : .semibold).monospacedDigit())
+            VStack(spacing: 3.5) {
+                Text("\(meta.gDay)")
+                    .font(.system(size: 16, weight: (isSelected || isToday) ? .bold : .semibold).monospacedDigit())
                     .foregroundStyle(numberColor)
 
                 Text(hijriLabel)
-                    .font(.system(size: hDay == 1 || isFirstInStrip ? 8.5 : 9.5, weight: (hDay == 1 || isRamadanDay) ? .bold : .medium).monospacedDigit())
+                    .font(.system(size: (meta.hDay == 1 || isFirstInStrip) ? 8.5 : 9.5, weight: (meta.hDay == 1 || meta.isRamadan) ? .bold : .medium).monospacedDigit())
                     .foregroundStyle(hijriColor)
                     .lineLimit(1)
                     .minimumScaleFactor(0.75)
@@ -607,7 +652,7 @@ struct QuranAgendaView: View {
                     } else {
                         ForEach(Array(dots.prefix(3).enumerated()), id: \.offset) { _, c in
                             Circle()
-                                .fill(isSelected ? (isToday ? t.primaryButtonLabel : t.canvas).opacity(0.9) : c)
+                                .fill(isSelected ? (isToday ? t.primaryButtonLabel : t.canvas).opacity(0.92) : c)
                                 .frame(width: 4, height: 4)
                         }
                     }
@@ -615,14 +660,14 @@ struct QuranAgendaView: View {
                 .frame(height: 5)
             }
             .frame(maxWidth: .infinity)
-            .frame(height: 60)
-            .background(pillFill, in: RoundedRectangle(cornerRadius: 15, style: .continuous))
+            .frame(height: 62)
+            .background(pillFill, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             .overlay(
-                RoundedRectangle(cornerRadius: 15, style: .continuous)
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
                     .strokeBorder(
                         isToday && !isSelected
                             ? t.accent.opacity(0.45)
-                            : (isRamadanDay && !isSelected ? t.softGold.opacity(0.28) : Color.clear),
+                            : (meta.isRamadan && !isSelected ? t.softGold.opacity(0.28) : Color.clear),
                         lineWidth: 1.0
                     )
             )
@@ -631,21 +676,21 @@ struct QuranAgendaView: View {
         .buttonStyle(.plain)
     }
 
-    private func expandedMonthGrid(todayStart: Date, tokens t: QuranThemeTokens, isEN: Bool) -> some View {
+    private func expandedMonthGrid(todayStart: Date, lang: AppLanguage, tokens t: QuranThemeTokens, isEN: Bool) -> some View {
         let cells = buildMonthCells(for: baseMonthDate)
-        let cols = Array(repeating: GridItem(.flexible(), spacing: 2), count: 7)
+        let cols = Array(repeating: GridItem(.flexible(), spacing: 3), count: 7)
 
-        return VStack(spacing: 8) {
-            Divider().overlay(t.hairline)
+        return VStack(spacing: 6) {
+            Divider().overlay(t.hairline.opacity(0.75))
 
-            LazyVGrid(columns: cols, spacing: 5) {
+            LazyVGrid(columns: cols, spacing: 4) {
                 ForEach(Array(cells.enumerated()), id: \.offset) { _, cellDate in
                     if let d = cellDate {
-                        monthDayCell(date: d, todayStart: todayStart, tokens: t)
+                        monthDayCell(date: d, todayStart: todayStart, lang: lang, tokens: t)
                     } else {
                         Color.clear
                             .frame(maxWidth: .infinity)
-                            .frame(height: 46)
+                            .frame(height: 48)
                     }
                 }
             }
@@ -671,60 +716,25 @@ struct QuranAgendaView: View {
                     }
             )
 
-            HStack {
-                Button {
-                    QuranHaptics.selection()
-                    stepMonth(by: -1)
-                } label: {
-                    HStack(spacing: 4) {
-                        Image(systemName: "chevron.left")
-                            .font(.system(size: 10, weight: .semibold))
-                        Text(adjacentMonthShortName(offset: -1, isEN: isEN))
-                            .font(.system(size: 11.5, weight: .medium))
-                    }
-                    .foregroundStyle(t.secondaryInk)
-                    .padding(.vertical, 3)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-
-                Spacer()
-
-                Button {
-                    QuranHaptics.selection()
-                    stepMonth(by: 1)
-                } label: {
-                    HStack(spacing: 4) {
-                        Text(adjacentMonthShortName(offset: 1, isEN: isEN))
-                            .font(.system(size: 11.5, weight: .medium))
-                        Image(systemName: "chevron.right")
-                            .font(.system(size: 10, weight: .semibold))
-                    }
-                    .foregroundStyle(t.secondaryInk)
-                    .padding(.vertical, 3)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-            }
-            .padding(.horizontal, 4)
-
-            Divider().overlay(t.hairline)
+            Divider().overlay(t.hairline.opacity(0.75))
         }
     }
 
-    private func monthDayCell(date d: Date, todayStart: Date, tokens t: QuranThemeTokens) -> some View {
-        let cal = Calendar.current
-        let dayStart = cal.startOfDay(for: d)
-        let isSelected = (dayStart == selectedDate)
-        let isToday = (dayStart == todayStart)
-        let gDay = cal.component(.day, from: d)
-        let hComps = store.hijriComponents(for: d)
-        let hDay = hComps.day ?? 1
-        let isRamadanDay = (hComps.month == 9)
-        let dots = activityDotColors(for: dayStart, tokens: t)
+    private func monthDayCell(
+        date d: Date,
+        todayStart: Date,
+        lang: AppLanguage,
+        tokens t: QuranThemeTokens
+    ) -> some View {
+        let meta = AgendaCalendarMemoCache.dayMeta(for: d, store: store, lang: lang)
+        let isSelected = (meta.dayStart == selectedDate)
+        let isToday = (meta.dayStart == todayStart)
+        let dots = activityDotColors(meta: meta, tokens: t)
 
-        let circleFill: Color = {
+        let badgeFill: Color = {
             if isSelected { return isToday ? t.accent : t.primaryInk }
+            if isToday { return t.accent.opacity(isDarkResolved ? 0.14 : 0.09) }
+            if meta.hDay == 1 && meta.isRamadan { return t.softGold.opacity(0.14) }
             return .clear
         }()
 
@@ -734,51 +744,65 @@ struct QuranAgendaView: View {
             return t.primaryInk
         }()
 
+        let hijriText = (meta.hDay == 1 || meta.gDay == 1) ? meta.hijriWithMonthLabel : "\(meta.hDay)"
+
         return Button {
             QuranHaptics.selection()
             isTaskInputFocused = false
             withAnimation(.spring(duration: 0.24, bounce: 0.0)) {
-                selectedDate = dayStart
+                selectedDate = meta.dayStart
             }
         } label: {
-            VStack(spacing: 1.5) {
+            VStack(spacing: 2) {
                 ZStack {
-                    Circle().fill(circleFill).frame(width: 32, height: 32)
-                    Text("\(gDay)")
-                        .font(.system(size: 14.5, weight: (isSelected || isToday) ? .semibold : .regular).monospacedDigit())
+                    RoundedRectangle(cornerRadius: 11, style: .continuous)
+                        .fill(badgeFill)
+                        .frame(width: 33, height: 31)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 11, style: .continuous)
+                                .strokeBorder(
+                                    isToday && !isSelected ? t.accent.opacity(0.45) : Color.clear,
+                                    lineWidth: 1.0
+                                )
+                        )
+
+                    Text("\(meta.gDay)")
+                        .font(.system(size: 14.5, weight: (isSelected || isToday) ? .bold : .medium).monospacedDigit())
                         .foregroundStyle(numberColor)
                 }
 
-                HStack(spacing: 2) {
-                    Text(store.hijriCellLabel(for: d, showMonthWhenFirstOfGrid: gDay == 1))
-                        .font(.system(size: (hDay == 1 || gDay == 1) ? 8.0 : 9.0, weight: (hDay == 1 || isRamadanDay) ? .bold : .regular).monospacedDigit())
-                        .foregroundStyle(isRamadanDay ? t.softGold : (hDay == 1 ? t.accent : t.secondaryInk.opacity(0.72)))
+                HStack(spacing: 2.5) {
+                    Text(hijriText)
+                        .font(.system(size: (meta.hDay == 1 || meta.gDay == 1) ? 8.0 : 9.0, weight: (meta.hDay == 1 || meta.isRamadan) ? .bold : .regular).monospacedDigit())
+                        .foregroundStyle(meta.isRamadan ? t.softGold : (meta.hDay == 1 ? t.accent : t.secondaryInk.opacity(0.72)))
                         .lineLimit(1)
                         .minimumScaleFactor(0.75)
 
                     if let firstDot = dots.first {
-                        Circle().fill(firstDot).frame(width: 3.6, height: 3.6)
+                        Circle()
+                            .fill(firstDot)
+                            .frame(width: 3.6, height: 3.6)
                     }
                 }
                 .frame(height: 11)
             }
             .frame(maxWidth: .infinity)
-            .frame(height: 46)
+            .frame(height: 48)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
     }
 
-    private func activityDotColors(for dayStart: Date, tokens t: QuranThemeTokens) -> [Color] {
+    private func activityDotColors(meta: AgendaCachedDayMeta, tokens t: QuranThemeTokens) -> [Color] {
         var colors: [Color] = []
-        let key = QuranStore.dateKey(for: dayStart)
-        let hasTasks = !(store.agendaTasksByDate[key] ?? []).isEmpty
-        if hasTasks {
+        if !(store.agendaTasksByDate[meta.dateKey] ?? []).isEmpty {
             colors.append(t.accent)
         }
-        if let ctx = store.islamicDayContext(for: dayStart), ctx.isMajorEvent {
+        if meta.isMajorEvent {
             colors.append(t.softGold)
-        } else if let ctx = store.islamicDayContext(for: dayStart), ctx.isSunnahFast {
+        } else if store.fastedDateKeys.contains(meta.dateKey) {
+            colors.append(Color(red: 0.16, green: 0.72, blue: 0.48))
+        } else if meta.isSunnahFast {
             colors.append(t.secondaryInk.opacity(0.55))
         }
         return colors
@@ -943,9 +967,9 @@ struct QuranAgendaView: View {
 
                     if showComposer {
                         HStack(spacing: 12) {
-                            Image(systemName: "circle.dotted")
+                            Image(systemName: "circle")
                                 .font(.system(size: 20, weight: .regular))
-                                .foregroundStyle(t.accent)
+                                .foregroundStyle(t.accent.opacity(0.75))
 
                             TextField(
                                 isEN ? "Write reminder" : "Tulis agenda",
@@ -1132,7 +1156,7 @@ struct QuranAgendaView: View {
 
     // MARK: - Formatting & Calendar Helpers
 
-    private struct UpcomingEventRow {
+    fileprivate struct UpcomingEventRow {
         let date: Date
         let monthAbbrev: String
         let dayNum: Int
@@ -1142,63 +1166,7 @@ struct QuranAgendaView: View {
     }
 
     private func upcomingIslamicDays(limit: Int) -> [UpcomingEventRow] {
-        let cal = Calendar.current
-        let isEN = (store.language == .english)
-        let start = cal.startOfDay(for: Date())
-        let mFmt = Self.formatter(format: "MMM", isEN: isEN)
-
-        var results: [UpcomingEventRow] = []
-        var includesRamadan = false
-
-        for offset in 0...35 {
-            guard let d = cal.date(byAdding: .day, value: offset, to: start) else { continue }
-            if let ctx = store.islamicDayContext(for: d), (ctx.isMajorEvent || ctx.isSunnahFast) {
-                if store.isHijriRamadan(date: d) {
-                    includesRamadan = true
-                }
-                let rel: String = {
-                    if offset == 0 { return isEN ? "Today" : "Hari Ini" }
-                    if offset == 1 { return isEN ? "Tomorrow" : "Besok" }
-                    return isEN ? "In \(offset)d" : "\(offset) hr lagi"
-                }()
-                results.append(
-                    UpcomingEventRow(
-                        date: d,
-                        monthAbbrev: mFmt.string(from: d),
-                        dayNum: cal.component(.day, from: d),
-                        title: ctx.label,
-                        isMajor: ctx.isMajorEvent,
-                        relativeBadge: rel
-                    )
-                )
-                if results.count >= limit { break }
-            }
-        }
-
-        if !includesRamadan && !store.isHijriRamadan(date: start) {
-            for offset in 1...360 {
-                guard let d = cal.date(byAdding: .day, value: offset, to: start) else { continue }
-                let h = store.hijriComponents(for: d)
-                if h.month == 9 && h.day == 1 {
-                    let row = UpcomingEventRow(
-                        date: d,
-                        monthAbbrev: mFmt.string(from: d),
-                        dayNum: cal.component(.day, from: d),
-                        title: isEN ? "1st of Ramadan" : "1 Ramadhan",
-                        isMajor: true,
-                        relativeBadge: isEN ? "In \(offset)d" : "\(offset) hr lagi"
-                    )
-                    if results.count >= limit {
-                        results[results.count - 1] = row
-                    } else {
-                        results.append(row)
-                    }
-                    break
-                }
-            }
-        }
-
-        return results
+        AgendaCalendarMemoCache.upcomingIslamicDays(limit: limit, store: store, formatterProvider: Self.formatter)
     }
 
     private func buildWeekDates(containing date: Date) -> [Date] {
@@ -1289,5 +1257,143 @@ private struct AgendaDateCapsuleGlassModifier: ViewModifier {
         #else
         content.quranGlassCapsule(interactive: true)
         #endif
+    }
+}
+
+// MARK: - O(1) 120Hz Memoized Hijri & Islamic Event Cache for Smooth Handle Dragging & Swiping
+
+private struct AgendaCachedDayMeta {
+    let dayStart: Date
+    let dateKey: String
+    let gDay: Int
+    let hDay: Int
+    let hMonth: Int
+    let hijriWithMonthLabel: String
+    let isRamadan: Bool
+    let isMajorEvent: Bool
+    let isSunnahFast: Bool
+}
+
+@MainActor
+private enum AgendaCalendarMemoCache {
+    private static var activeSignature: String = ""
+    private static var dayMap: [String: AgendaCachedDayMeta] = [:]
+    private static var cachedUpcomingKey: String = ""
+    private static var cachedUpcomingRows: [QuranAgendaView.UpcomingEventRow] = []
+
+    private static func ensureSignature(store: QuranStore, lang: AppLanguage) {
+        let sig = "\(store.hijriMethod.rawValue)|\(store.hijriDayOffset)|\(lang.rawValue)"
+        if sig != activeSignature {
+            activeSignature = sig
+            dayMap.removeAll(keepingCapacity: true)
+            cachedUpcomingKey = ""
+            cachedUpcomingRows = []
+        }
+    }
+
+    static func dayMeta(for date: Date, store: QuranStore, lang: AppLanguage) -> AgendaCachedDayMeta {
+        ensureSignature(store: store, lang: lang)
+        let cal = Calendar.current
+        let dayStart = cal.startOfDay(for: date)
+        let key = QuranStore.dateKey(for: dayStart)
+        if let hit = dayMap[key] {
+            return hit
+        }
+
+        let gDay = cal.component(.day, from: dayStart)
+        let hComps = store.hijriComponents(for: dayStart)
+        let hDay = hComps.day ?? 1
+        let hMonth = hComps.month ?? 1
+        let hShort = QuranStore.canonicalHijriMonthName(hMonth, short: true, language: lang)
+        let ctx = store.islamicDayContext(for: dayStart)
+
+        let built = AgendaCachedDayMeta(
+            dayStart: dayStart,
+            dateKey: key,
+            gDay: gDay,
+            hDay: hDay,
+            hMonth: hMonth,
+            hijriWithMonthLabel: "\(hDay) \(hShort)",
+            isRamadan: hMonth == 9,
+            isMajorEvent: ctx?.isMajorEvent == true,
+            isSunnahFast: ctx?.isSunnahFast == true
+        )
+        if dayMap.count > 500 {
+            dayMap.removeAll(keepingCapacity: true)
+        }
+        dayMap[key] = built
+        return built
+    }
+
+    static func upcomingIslamicDays(
+        limit: Int,
+        store: QuranStore,
+        formatterProvider: (String, Bool) -> DateFormatter
+    ) -> [QuranAgendaView.UpcomingEventRow] {
+        let lang = store.language
+        ensureSignature(store: store, lang: lang)
+        let cal = Calendar.current
+        let start = cal.startOfDay(for: Date())
+        let upKey = "\(QuranStore.dateKey(for: start))|\(limit)|\(activeSignature)"
+        if upKey == cachedUpcomingKey && !cachedUpcomingRows.isEmpty {
+            return cachedUpcomingRows
+        }
+
+        let isEN = (lang == .english)
+        let mFmt = formatterProvider("MMM", isEN)
+        var results: [QuranAgendaView.UpcomingEventRow] = []
+        var includesRamadan = false
+
+        for offset in 0...35 {
+            guard let d = cal.date(byAdding: .day, value: offset, to: start) else { continue }
+            if let ctx = store.islamicDayContext(for: d), (ctx.isMajorEvent || ctx.isSunnahFast) {
+                if store.isHijriRamadan(date: d) {
+                    includesRamadan = true
+                }
+                let rel: String = {
+                    if offset == 0 { return isEN ? "Today" : "Hari Ini" }
+                    if offset == 1 { return isEN ? "Tomorrow" : "Besok" }
+                    return isEN ? "In \(offset)d" : "\(offset) hr lagi"
+                }()
+                results.append(
+                    QuranAgendaView.UpcomingEventRow(
+                        date: d,
+                        monthAbbrev: mFmt.string(from: d),
+                        dayNum: cal.component(.day, from: d),
+                        title: ctx.label,
+                        isMajor: ctx.isMajorEvent,
+                        relativeBadge: rel
+                    )
+                )
+                if results.count >= limit { break }
+            }
+        }
+
+        if !includesRamadan && !store.isHijriRamadan(date: start) {
+            for offset in 1...360 {
+                guard let d = cal.date(byAdding: .day, value: offset, to: start) else { continue }
+                let h = store.hijriComponents(for: d)
+                if h.month == 9 && h.day == 1 {
+                    let row = QuranAgendaView.UpcomingEventRow(
+                        date: d,
+                        monthAbbrev: mFmt.string(from: d),
+                        dayNum: cal.component(.day, from: d),
+                        title: isEN ? "1st of Ramadan" : "1 Ramadhan",
+                        isMajor: true,
+                        relativeBadge: isEN ? "In \(offset)d" : "\(offset) hr lagi"
+                    )
+                    if results.count >= limit {
+                        results[results.count - 1] = row
+                    } else {
+                        results.append(row)
+                    }
+                    break
+                }
+            }
+        }
+
+        cachedUpcomingKey = upKey
+        cachedUpcomingRows = results
+        return results
     }
 }

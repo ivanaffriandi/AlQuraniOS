@@ -5,13 +5,17 @@ import CoreImage.CIFilterBuiltins
 
 // MARK: - Viscous Liquid Spring Physics ("Liquid Kenyal" Adapted from noonios)
 
+extension Notification.Name {
+    static let quranActiveTabReselected = Notification.Name("QuranActiveTabReselected")
+}
+
 enum QuranLiquidSpring {
-    /// Native iOS 26 / 27 spring curves — crisp, smooth, natural deceleration without artificial wobble.
+    /// Native iOS 26 / 27 UIKit-calibrated spring curves — fluid physical glide without synthetic wobble.
     static let viscous = Animation.snappy(duration: 0.34, extraBounce: 0.02)
     static let surahPush = Animation.snappy(duration: 0.35, extraBounce: 0.0)
-    static let drawerPresent = Animation.spring(duration: 0.35, bounce: 0.0)
-    static let drawerExit = Animation.spring(duration: 0.25, bounce: 0.0)
-    static let sheetMorph = Animation.spring(duration: 0.32, bounce: 0.0)
+    static let drawerPresent = Animation.spring(response: 0.38, dampingFraction: 0.87, blendDuration: 0.04)
+    static let drawerExit = Animation.spring(response: 0.28, dampingFraction: 0.95, blendDuration: 0.02)
+    static let sheetMorph = Animation.spring(response: 0.34, dampingFraction: 0.88, blendDuration: 0.04)
     static let jellyPress = Animation.interpolatingSpring(mass: 0.44, stiffness: 380, damping: 18.0)
     static let cardSquish = Animation.interpolatingSpring(mass: 0.50, stiffness: 390, damping: 21.0)
     static let morph = Animation.snappy(duration: 0.27, extraBounce: 0.03)
@@ -1130,6 +1134,7 @@ final class QuranDrawerDismissController: ObservableObject, @unchecked Sendable 
     @Published var isClosingVisually: Bool = false
     @Published var activeTheme: QuranAppTheme
     @Published var activeAppearance: AppearanceMode
+    var pendingExitVelocity: Double = 0
     var requestClose: () -> Void = {}
     var onHeaderDragChanged: ((CGFloat) -> Void)?
     var onHeaderDragEnded: ((CGFloat, CGFloat) -> Void)?
@@ -1146,10 +1151,15 @@ final class QuranDrawerDismissController: ObservableObject, @unchecked Sendable 
         }
     }
 
-    func animateOut() {
+    func animateOut(initialVelocity: Double? = nil) {
         guard isPresentedVisually && !isClosingVisually else { return }
         isClosingVisually = true
-        withAnimation(QuranLiquidSpring.drawerExit) {
+        let vel = max(pendingExitVelocity, initialVelocity ?? 0)
+        pendingExitVelocity = 0
+        let anim: Animation = vel > 0.5
+            ? .interpolatingSpring(stiffness: 360, damping: 33, initialVelocity: min(14.0, vel))
+            : QuranLiquidSpring.drawerExit
+        withAnimation(anim) {
             isPresentedVisually = false
         }
     }
@@ -1328,7 +1338,11 @@ private struct QuranObservedAutosizingSheetBody<Header: View, Content: View>: Vi
 
             ZStack(alignment: .bottom) {
                 Color.black
-                    .opacity(isVisuallyOpen ? baseScrimAlpha * (1.0 - dismissDragProgress * 0.82) : 0.0)
+                    .opacity(isVisuallyOpen ? baseScrimAlpha * (1.0 - dismissDragProgress * 0.85) : 0.0)
+                    .animation(
+                        isVisuallyOpen ? QuranLiquidSpring.drawerPresent : QuranLiquidSpring.drawerExit,
+                        value: isVisuallyOpen
+                    )
                     .ignoresSafeArea()
                     .allowsHitTesting(false)
 
@@ -1348,13 +1362,27 @@ private struct QuranObservedAutosizingSheetBody<Header: View, Content: View>: Vi
                 VStack(spacing: 0) {
                     VStack(spacing: 0) {
                         Capsule(style: .continuous)
-                            .fill(t.strongHairline.opacity(0.75))
-                            .frame(width: 36, height: 4.5)
+                            .fill(dragOffset != 0 ? t.accent.opacity(0.85) : t.strongHairline.opacity(0.78))
+                            .frame(width: dragOffset != 0 ? 42 : 36, height: 4.5)
                             .padding(.top, 9)
+                            .animation(QuranLiquidSpring.morph, value: dragOffset != 0)
 
                         header()
                     }
                     .frame(width: cardWidth)
+                    .contentShape(Rectangle())
+                    .simultaneousGesture(
+                        DragGesture(minimumDistance: 5, coordinateSpace: .global)
+                            .onChanged { val in
+                                controller.onHeaderDragChanged?(val.translation.height)
+                            }
+                            .onEnded { val in
+                                controller.onHeaderDragEnded?(
+                                    val.translation.height,
+                                    val.predictedEndTranslation.height
+                                )
+                            }
+                    )
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { nextH in
                         if nextH > 0 && abs(nextH - headerHeight) >= 1 {
                             headerHeight = nextH
@@ -1496,18 +1524,12 @@ private struct QuranObservedAutosizingSheetBody<Header: View, Content: View>: Vi
                 .padding(.horizontal, outerGap)
                 .padding(.bottom, bottomGap)
                 .scaleEffect(
-                    x: isVisuallyOpen ? (1.0 - dismissDragProgress * 0.018) : 0.948,
-                    y: isVisuallyOpen ? (1.0 - dismissDragProgress * 0.018) : 0.925,
+                    1.0 - dismissDragProgress * 0.014,
                     anchor: .bottom
                 )
-                .opacity(isVisuallyOpen ? 1.0 : 0.0)
-                .offset(y: isVisuallyOpen ? liveTranslationY : (liveCardHeight + bottomGap + 56))
+                .offset(y: isVisuallyOpen ? liveTranslationY : (liveCardHeight + bottomGap + 36))
             }
             .frame(width: screenGeo.size.width, height: screenGeo.size.height, alignment: .bottom)
-            .animation(
-                isVisuallyOpen ? QuranLiquidSpring.drawerPresent : QuranLiquidSpring.drawerExit,
-                value: isVisuallyOpen
-            )
             .onAppear {
                 wireHeaderDragCallbacks(
                     canExpandToFull: canExpandToFull,
@@ -1577,7 +1599,7 @@ private struct QuranObservedAutosizingSheetBody<Header: View, Content: View>: Vi
                     }
                 } else if dy > min(96, baseHeight * 0.24) || projected > 220 {
                     QuranHaptics.light()
-                    triggerClose()
+                    triggerClose(initialVelocity: max(0, flickVelocity))
                 } else {
                     withAnimation(flickSpring) { dragOffset = 0 }
                 }
@@ -1585,7 +1607,7 @@ private struct QuranObservedAutosizingSheetBody<Header: View, Content: View>: Vi
                 let collapseSpan = max(80, fullHeight - halfHeight)
                 if dy > collapseSpan + 85 || projected > collapseSpan + 240 {
                     QuranHaptics.light()
-                    triggerClose()
+                    triggerClose(initialVelocity: max(0, flickVelocity))
                 } else if dy > 44 || projected > 135 {
                     QuranHaptics.selection()
                     lastDetentChangeDate = Date()
@@ -1599,7 +1621,7 @@ private struct QuranObservedAutosizingSheetBody<Header: View, Content: View>: Vi
             } else {
                 if dy > min(96, baseHeight * 0.25) || projected > 215 {
                     QuranHaptics.light()
-                    triggerClose()
+                    triggerClose(initialVelocity: max(0, flickVelocity))
                 } else {
                     withAnimation(flickSpring) { dragOffset = 0 }
                 }
@@ -1607,12 +1629,13 @@ private struct QuranObservedAutosizingSheetBody<Header: View, Content: View>: Vi
         }
     }
 
-    private func triggerClose() {
+    private func triggerClose(initialVelocity: Double = 0) {
+        controller.pendingExitVelocity = initialVelocity
         if !isStandalone {
             controller.requestClose()
         } else {
-            controller.animateOut()
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+            controller.animateOut(initialVelocity: initialVelocity)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.28) {
                 fallbackDismiss()
             }
         }
@@ -1680,7 +1703,7 @@ private final class QuranDrawerHostingController<Root: View>: UIHostingControlle
         view.endEditing(true)
         onBeginCloseAnimation?()
 
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.26) { [weak self] in
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.29) { [weak self] in
             self?.finishSuperDismiss()
         }
     }
@@ -1982,6 +2005,44 @@ enum QuranTabBarAnimator {
 }
 
 private var quranNavPopProxyAssocKey: UInt8 = 0
+private var quranTabReselectProxyAssocKey: UInt8 = 0
+
+private final class QuranTabBarReselectDelegateProxy: NSObject, UITabBarControllerDelegate {
+    weak var originalDelegate: UITabBarControllerDelegate?
+    private var lastReselectUptime: TimeInterval = 0
+
+    func tabBarController(_ tabBarController: UITabBarController, shouldSelect viewController: UIViewController) -> Bool {
+        if tabBarController.selectedViewController === viewController {
+            let now = ProcessInfo.processInfo.systemUptime
+            if now - lastReselectUptime > 0.16,
+               let idx = tabBarController.viewControllers?.firstIndex(of: viewController) {
+                lastReselectUptime = now
+                NotificationCenter.default.post(
+                    name: .quranActiveTabReselected,
+                    object: nil,
+                    userInfo: ["index": idx]
+                )
+            }
+        }
+        return originalDelegate?.tabBarController?(tabBarController, shouldSelect: viewController) ?? true
+    }
+
+    func tabBarController(_ tabBarController: UITabBarController, didSelect viewController: UIViewController) {
+        originalDelegate?.tabBarController?(tabBarController, didSelect: viewController)
+    }
+
+    override func responds(to aSelector: Selector!) -> Bool {
+        if super.responds(to: aSelector) { return true }
+        return originalDelegate?.responds(to: aSelector) ?? false
+    }
+
+    override func forwardingTarget(for aSelector: Selector!) -> Any? {
+        if let orig = originalDelegate, orig.responds(to: aSelector) {
+            return orig
+        }
+        return super.forwardingTarget(for: aSelector)
+    }
+}
 
 private final class QuranInteractivePopDelegateProxy: NSObject, UIGestureRecognizerDelegate {
     weak var navController: UINavigationController?
@@ -2020,6 +2081,7 @@ private struct QuranRootTabBarVisibilityCoordinator: UIViewControllerRepresentab
     final class RootTabAnchorController: UIViewController {
         override func viewWillAppear(_ animated: Bool) {
             super.viewWillAppear(animated)
+            installTabReselectObserverIfNeeded()
             if let tc = transitionCoordinator, tc.isInteractive {
                 tc.notifyWhenInteractionChanges { [weak self] ctx in
                     guard let self, !ctx.isCancelled else { return }
@@ -2032,8 +2094,26 @@ private struct QuranRootTabBarVisibilityCoordinator: UIViewControllerRepresentab
 
         override func viewDidAppear(_ animated: Bool) {
             super.viewDidAppear(animated)
+            installTabReselectObserverIfNeeded()
             if (navigationController?.viewControllers.count ?? 1) <= 1 {
                 QuranTabBarAnimator.setHidden(false, from: self, animated: animated)
+            }
+        }
+
+        private func installTabReselectObserverIfNeeded() {
+            guard let tbc = tabBarController else { return }
+            if let existing = objc_getAssociatedObject(tbc, &quranTabReselectProxyAssocKey) as? QuranTabBarReselectDelegateProxy {
+                if tbc.delegate !== existing {
+                    existing.originalDelegate = tbc.delegate
+                    tbc.delegate = existing
+                }
+            } else {
+                let proxy = QuranTabBarReselectDelegateProxy()
+                if !(tbc.delegate is QuranTabBarReselectDelegateProxy) {
+                    proxy.originalDelegate = tbc.delegate
+                }
+                objc_setAssociatedObject(tbc, &quranTabReselectProxyAssocKey, proxy, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+                tbc.delegate = proxy
             }
         }
     }
@@ -2324,42 +2404,55 @@ struct QuranSwipeActionRow<Content: View>: View {
 
     var body: some View {
         ZStack {
-            // Revealed Leading Action (Swipe Right -> Pin / Unpin / Priority — Both Full-Swipe AND Swipe-Then-Tap!)
-            if let leading = leadingAction, offsetX > 1 {
-                HStack {
+            // Revealed Leading Action (Swipe Right -> Pin / Unpin / Priority — Native iOS Progressive Gap-Clipped Morph!)
+            if let leading = leadingAction, offsetX > 1.5 {
+                let gapW = max(1, offsetX - 6)
+                let progress = min(1.0, max(0.0, (offsetX - 8) / (revealOffset - 8)))
+                let isArmed = offsetX >= fullSwipeThreshold
+
+                HStack(spacing: 0) {
                     Button {
                         stampSwipeActivity()
                         QuranHaptics.selection()
                         let fn = leading.action
                         closeSwipe()
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.10) {
                             fn()
                         }
                     } label: {
-                        VStack(spacing: 4.5) {
-                            if leading.systemIcon.hasPrefix("pin") {
-                                QuranSymmetricalPinIcon(
-                                    size: 16.5,
-                                    filled: true,
-                                    slashed: leading.systemIcon.contains("slash")
-                                )
-                            } else {
-                                Image(systemName: leading.systemIcon)
-                                    .font(.system(size: 16, weight: .semibold))
+                        ZStack(alignment: isArmed ? .trailing : .center) {
+                            RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                                .fill(leading.tint)
+
+                            VStack(spacing: 4) {
+                                if leading.systemIcon.hasPrefix("pin") {
+                                    QuranSymmetricalPinIcon(
+                                        size: 16,
+                                        filled: true,
+                                        slashed: leading.systemIcon.contains("slash")
+                                    )
+                                } else {
+                                    Image(systemName: leading.systemIcon)
+                                        .font(.system(size: 15.5, weight: .semibold))
+                                }
+                                Text(leading.title)
+                                    .font(.system(size: 10.5, weight: .semibold))
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.75)
                             }
-                            Text(leading.title)
-                                .font(.system(size: 10.5, weight: .semibold))
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.75)
+                            .foregroundStyle(.white)
+                            .frame(width: buttonWidth)
+                            .padding(.trailing, isArmed ? 10 : 0)
+                            .scaleEffect((0.72 + 0.28 * progress) * (isArmed ? 1.10 : 1.0))
+                            .opacity(Double(min(1.0, progress * 1.25)))
+                            .animation(.spring(response: 0.24, dampingFraction: 0.74), value: isArmed)
                         }
-                        .foregroundStyle(.white)
-                        .frame(width: max(buttonWidth, min(offsetX - 6, buttonWidth + 46)))
+                        .frame(width: gapW)
                         .frame(maxHeight: .infinity)
-                        .background(leading.tint, in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+                        .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
                         .contentShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
                     }
                     .buttonStyle(.plain)
-                    .transition(.opacity)
 
                     Spacer(minLength: 0)
                 }
@@ -2367,9 +2460,14 @@ struct QuranSwipeActionRow<Content: View>: View {
                 .zIndex(settledSide == 1 ? 2 : 0)
             }
 
-            // Revealed Trailing Action (Swipe Left -> Delete — Both Full-Swipe AND Swipe-Then-Tap!)
-            if let trailing = trailingAction, offsetX < -1 {
-                HStack {
+            // Revealed Trailing Action (Swipe Left -> Delete — Native iOS Progressive Gap-Clipped Morph!)
+            if let trailing = trailingAction, offsetX < -1.5 {
+                let mag = -offsetX
+                let gapW = max(1, mag - 6)
+                let progress = min(1.0, max(0.0, (mag - 8) / (revealOffset - 8)))
+                let isArmed = mag >= fullSwipeThreshold
+
+                HStack(spacing: 0) {
                     Spacer(minLength: 0)
 
                     Button {
@@ -2377,26 +2475,35 @@ struct QuranSwipeActionRow<Content: View>: View {
                         QuranHaptics.light()
                         let fn = trailing.action
                         closeSwipe()
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.10) {
                             fn()
                         }
                     } label: {
-                        VStack(spacing: 4.5) {
-                            Image(systemName: trailing.systemIcon)
-                                .font(.system(size: 16, weight: .semibold))
-                            Text(trailing.title)
-                                .font(.system(size: 10.5, weight: .semibold))
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.75)
+                        ZStack(alignment: isArmed ? .leading : .center) {
+                            RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                                .fill(trailing.tint)
+
+                            VStack(spacing: 4) {
+                                Image(systemName: trailing.systemIcon)
+                                    .font(.system(size: 15.5, weight: .semibold))
+                                Text(trailing.title)
+                                    .font(.system(size: 10.5, weight: .semibold))
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.75)
+                            }
+                            .foregroundStyle(.white)
+                            .frame(width: buttonWidth)
+                            .padding(.leading, isArmed ? 10 : 0)
+                            .scaleEffect((0.72 + 0.28 * progress) * (isArmed ? 1.10 : 1.0))
+                            .opacity(Double(min(1.0, progress * 1.25)))
+                            .animation(.spring(response: 0.24, dampingFraction: 0.74), value: isArmed)
                         }
-                        .foregroundStyle(.white)
-                        .frame(width: max(buttonWidth, min(-offsetX - 6, buttonWidth + 46)))
+                        .frame(width: gapW)
                         .frame(maxHeight: .infinity)
-                        .background(trailing.tint, in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+                        .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
                         .contentShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
                     }
                     .buttonStyle(.plain)
-                    .transition(.opacity)
                 }
                 .padding(.vertical, 1)
                 .zIndex(settledSide == -1 ? 2 : 0)
@@ -2510,40 +2617,44 @@ struct QuranSwipeActionRow<Content: View>: View {
                         }
                     }
 
+                    let velX = (val.predictedEndTranslation.width - val.translation.width) / 140.0
+                    let clampedVel = min(10.0, max(-10.0, velX))
+                    let releaseSpring = Animation.interpolatingSpring(stiffness: 380, damping: 32, initialVelocity: clampedVel)
+
                     // If user was closing an already-open action ("batal hapus" / "batal pin"), settle cleanly back to 0!
-                    if priorSettled == -1 && offsetX > -revealOffset * 0.65 {
-                        closeSwipe()
+                    if priorSettled == -1 && (offsetX > -revealOffset * 0.65 || velX > 2.2) {
+                        closeSwipe(animation: releaseSpring)
                         return
                     }
-                    if priorSettled == 1 && offsetX < revealOffset * 0.65 {
-                        closeSwipe()
+                    if priorSettled == 1 && (offsetX < revealOffset * 0.65 || velX < -2.2) {
+                        closeSwipe(animation: releaseSpring)
                         return
                     }
 
                     if offsetX >= fullSwipeThreshold, let leading = leadingAction {
                         let fn = leading.action
-                        closeSwipe()
+                        closeSwipe(animation: releaseSpring)
                         DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
                             fn()
                         }
                     } else if -offsetX >= fullSwipeThreshold, let trailing = trailingAction {
                         let fn = trailing.action
-                        closeSwipe()
+                        closeSwipe(animation: releaseSpring)
                         DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
                             fn()
                         }
-                    } else if offsetX > revealOffset * 0.42 && leadingAction != nil {
-                        withAnimation(QuranLiquidSpring.morph) {
+                    } else if (offsetX > revealOffset * 0.38 || (offsetX > 18 && velX > 2.6)) && leadingAction != nil {
+                        withAnimation(releaseSpring) {
                             offsetX = revealOffset
                             settledSide = 1
                         }
-                    } else if -offsetX > revealOffset * 0.42 && trailingAction != nil {
-                        withAnimation(QuranLiquidSpring.morph) {
+                    } else if (-offsetX > revealOffset * 0.38 || (-offsetX > 18 && velX < -2.6)) && trailingAction != nil {
+                        withAnimation(releaseSpring) {
                             offsetX = -revealOffset
                             settledSide = -1
                         }
                     } else {
-                        closeSwipe()
+                        closeSwipe(animation: releaseSpring)
                     }
                 }
         )
@@ -2576,12 +2687,12 @@ struct QuranSwipeActionRow<Content: View>: View {
         }
     }
 
-    private func closeSwipe() {
+    private func closeSwipe(animation: Animation = .interpolatingSpring(stiffness: 380, damping: 33)) {
         stampSwipeActivity()
         touchGuardToken &+= 1
         suppressContentTouches = true
         let token = touchGuardToken
-        withAnimation(QuranLiquidSpring.morph) {
+        withAnimation(animation) {
             offsetX = 0
             settledSide = 0
         }

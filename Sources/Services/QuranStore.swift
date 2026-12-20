@@ -275,7 +275,6 @@ final class QuranStore: ObservableObject {
     @Published var showTajwidGuideSheet: Bool = false
     @Published var showSourcesSheet: Bool = false
     @Published var showQiblaSheet: Bool = false
-    @Published var showAdhkarSheet: Bool = false
     @Published var initialAdhkarCategory: AdhkarCategory? = nil
     @Published var showKhatamSheet: Bool = false
     @Published var showHilalSettingsSheet: Bool = false
@@ -1079,7 +1078,6 @@ final class QuranStore: ObservableObject {
 
     func openAdhkar(category: AdhkarCategory? = nil) {
         initialAdhkarCategory = category
-        showAdhkarSheet = false
         selectedTab = .read
         if navigationPath.last != .adhkarDua {
             if navigationPath.isEmpty {
@@ -1148,6 +1146,16 @@ final class QuranStore: ObservableObject {
 
     func jumpToActiveAudioVerse(surah: Int, ayah: Int, page: Int? = nil) {
         openSurah(surah, ayah: ayah, page: page)
+    }
+
+    func openSurahContext(surahNumber: Int, isTranslationOnly: Bool) {
+        selectedTab = .read
+        let route = HomeRoute.surahContext(
+            SurahContextRoute(surahNumber: surahNumber, isTranslationOnly: isTranslationOnly)
+        )
+        if navigationPath.last != route {
+            navigationPath.append(route)
+        }
     }
 
     // MARK: - Agenda Tasks & Widget Stack Slot Helpers

@@ -661,9 +661,18 @@ struct HomeStackCustomizerSheet: View {
             let done = items.filter { (store.adhkarCountsToday[$0.id] ?? 0) >= $0.targetCount }.count
             VStack(alignment: .leading, spacing: 6) {
                 HStack {
-                    Image(systemName: rec == .morning ? "sun.horizon.fill" : (rec == .evening ? "sunset.fill" : "circle.dotted"))
-                        .font(.system(size: 12.5, weight: .semibold))
-                        .foregroundStyle(t.accent)
+                    Group {
+                        if rec == .morning {
+                            Image(systemName: "sun.horizon.fill")
+                                .font(.system(size: 12.5, weight: .semibold))
+                        } else if rec == .evening {
+                            Image(systemName: "sunset.fill")
+                                .font(.system(size: 12.5, weight: .semibold))
+                        } else {
+                            QuranAdhkarBeadsIcon(size: 14, strokeWidth: 1.72)
+                        }
+                    }
+                    .foregroundStyle(t.accent)
                     Spacer()
                     Text("\(done)/\(items.count)")
                         .font(.system(size: 11, weight: .bold).monospacedDigit())
