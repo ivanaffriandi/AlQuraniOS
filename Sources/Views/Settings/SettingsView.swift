@@ -1949,7 +1949,7 @@ private struct SettingsSubpageHostView: View {
             let device = UIDevice.current
             lines.append("")
             lines.append("--- Diagnostics ---")
-            lines.append("App: Al-Qur'an v3.9.0 (Build 29)")
+            lines.append("App: Al-Qur'an v3.9.0 (Build 30)")
             lines.append("System: \(device.systemName) \(device.systemVersion) (\(device.model))")
             lines.append("Theme: \(store.effectiveTheme.rawValue) (\(store.appearanceMode.rawValue))")
             lines.append("Reading Mode: \(store.readerDisplayMode.rawValue) · Font: \(store.arabicFontChoice.rawValue)")

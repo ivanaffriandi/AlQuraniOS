@@ -567,7 +567,7 @@ struct QuranSettingsMenuRow<MenuContent: View>: View {
                 VStack(alignment: .leading, spacing: 6) {
                     menuContent()
                 }
-                .buttonStyle(QuranDrawerMenuOptionButtonStyle(onPicked: {
+                .buttonStyle(QuranDrawerMenuOptionPrimitiveStyle(onPicked: {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.04) {
                         isPickerPresented = false
                     }
@@ -582,9 +582,22 @@ struct QuranSettingsMenuRow<MenuContent: View>: View {
     @State private var isPickerPresented: Bool = false
 }
 
-private struct QuranDrawerMenuOptionButtonStyle: ButtonStyle {
-    @Environment(\.quranTheme) private var theme
+private struct QuranDrawerMenuOptionPrimitiveStyle: PrimitiveButtonStyle {
     let onPicked: () -> Void
+
+    func makeBody(configuration: Configuration) -> some View {
+        Button {
+            configuration.trigger()
+            onPicked()
+        } label: {
+            configuration.label
+        }
+        .buttonStyle(QuranDrawerMenuOptionVisualStyle())
+    }
+}
+
+private struct QuranDrawerMenuOptionVisualStyle: ButtonStyle {
+    @Environment(\.quranTheme) private var theme
 
     func makeBody(configuration: Configuration) -> some View {
         let t = theme.tokens
@@ -604,11 +617,6 @@ private struct QuranDrawerMenuOptionButtonStyle: ButtonStyle {
             )
             .contentShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
             .scaleEffect(configuration.isPressed ? 0.985 : 1.0)
-            .onChange(of: configuration.isPressed) { wasPressed, isPressed in
-                if wasPressed && !isPressed {
-                    onPicked()
-                }
-            }
     }
 }
 
@@ -2061,6 +2069,7 @@ enum QuranTabBarAnimator {
 
 private var quranNavPopProxyAssocKey: UInt8 = 0
 private var quranTabReselectProxyAssocKey: UInt8 = 0
+private var quranTabBarTapObserverAssocKey: UInt8 = 0
 
 enum QuranTabReselectBroadcaster {
     private static var lastBroadcastUptime: TimeInterval = 0
@@ -2092,24 +2101,6 @@ private final class QuranTabBarReselectDelegateProxy: NSObject, UITabBarControll
         originalDelegate?.tabBarController?(tabBarController, didSelect: viewController)
     }
 
-    @available(iOS 18.0, *)
-    func tabBarController(_ tabBarController: UITabBarController, shouldSelectTab tab: UITab) -> Bool {
-        if tabBarController.selectedTab === tab,
-           let idx = tabBarController.tabs.firstIndex(of: tab) {
-            QuranTabReselectBroadcaster.notifyReselected(index: idx)
-        }
-        return originalDelegate?.tabBarController?(tabBarController, shouldSelectTab: tab) ?? true
-    }
-
-    @available(iOS 18.0, *)
-    func tabBarController(_ tabBarController: UITabBarController, didSelectTab selectedTab: UITab, previousTab: UITab?) {
-        if selectedTab === previousTab,
-           let idx = tabBarController.tabs.firstIndex(of: selectedTab) {
-            QuranTabReselectBroadcaster.notifyReselected(index: idx)
-        }
-        originalDelegate?.tabBarController?(tabBarController, didSelectTab: selectedTab, previousTab: previousTab)
-    }
-
     override func responds(to aSelector: Selector!) -> Bool {
         if super.responds(to: aSelector) { return true }
         return originalDelegate?.responds(to: aSelector) ?? false
@@ -2120,6 +2111,57 @@ private final class QuranTabBarReselectDelegateProxy: NSObject, UITabBarControll
             return orig
         }
         return super.forwardingTarget(for: aSelector)
+    }
+}
+
+private final class QuranTabBarTapReselectObserver: NSObject, UIGestureRecognizerDelegate {
+    weak var tabBarController: UITabBarController?
+    private var preTapSelectedIndex: Int = -1
+
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        preTapSelectedIndex = tabBarController?.selectedIndex ?? -1
+        return true
+    }
+
+    func gestureRecognizer(
+        _ gestureRecognizer: UIGestureRecognizer,
+        shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer
+    ) -> Bool {
+        true
+    }
+
+    @objc func handleTap(_ recognizer: UITapGestureRecognizer) {
+        guard recognizer.state == .ended,
+              let tbc = tabBarController else { return }
+        let tabBar = tbc.tabBar
+        let tabCount = max(tbc.viewControllers?.count ?? 0, tabBar.items?.count ?? 0)
+        guard tabCount > 1, tabBar.bounds.width > 180 else { return }
+
+        let pt = recognizer.location(in: tabBar)
+        guard tabBar.bounds.contains(pt) else { return }
+
+        let priorIdx = preTapSelectedIndex
+        guard priorIdx >= 0 && priorIdx < tabCount else { return }
+
+        // Locate visible tab item subviews sorted left-to-right (works on both classic UITabBar & iOS 26 floating glass pill)
+        let candidateViews = tabBar.subviews
+            .filter { !$0.isHidden && $0.alpha > 0.1 && $0.bounds.width > 24 && $0.bounds.width < tabBar.bounds.width * 0.65 }
+            .sorted { $0.frame.minX < $1.frame.minX }
+
+        let tappedIndex: Int
+        if candidateViews.count == tabCount {
+            guard let hitIdx = candidateViews.firstIndex(where: { $0.frame.insetBy(dx: -4, dy: -6).contains(pt) }) else { return }
+            tappedIndex = hitIdx
+        } else {
+            let slotWidth = tabBar.bounds.width / CGFloat(tabCount)
+            tappedIndex = min(tabCount - 1, max(0, Int(pt.x / max(1, slotWidth))))
+        }
+
+        guard tappedIndex == priorIdx else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.02) { [weak tbc] in
+            guard let tbc, tbc.selectedIndex == priorIdx else { return }
+            QuranTabReselectBroadcaster.notifyReselected(index: priorIdx)
+        }
     }
 }
 
@@ -2193,6 +2235,18 @@ private struct QuranRootTabBarVisibilityCoordinator: UIViewControllerRepresentab
                 }
                 objc_setAssociatedObject(tbc, &quranTabReselectProxyAssocKey, proxy, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
                 tbc.delegate = proxy
+            }
+
+            if objc_getAssociatedObject(tbc, &quranTabBarTapObserverAssocKey) == nil {
+                let tapObserver = QuranTabBarTapReselectObserver()
+                tapObserver.tabBarController = tbc
+                let recognizer = UITapGestureRecognizer(target: tapObserver, action: #selector(QuranTabBarTapReselectObserver.handleTap(_:)))
+                recognizer.cancelsTouchesInView = false
+                recognizer.delaysTouchesBegan = false
+                recognizer.delaysTouchesEnded = false
+                recognizer.delegate = tapObserver
+                tbc.tabBar.addGestureRecognizer(recognizer)
+                objc_setAssociatedObject(tbc, &quranTabBarTapObserverAssocKey, tapObserver, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
             }
         }
     }

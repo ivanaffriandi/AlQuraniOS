@@ -163,7 +163,7 @@ struct QuranHomeView: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .onGeometryChange(for: CGFloat.self) { geo in
                                 geo.size.width - 36
-                            } action: { _, nextW in
+                            } action: { nextW in
                                 if nextW > 180 && abs(nextW - widgetGridWidth) > 0.5 {
                                     widgetGridWidth = nextW
                                 }

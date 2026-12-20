@@ -196,7 +196,7 @@ private struct AlQuranRootView: View {
                 store.syncPrayerNotifications()
             }
 
-        return step1
+        let step2 = step1
             .onChange(of: store.notifyDailyReadingAndAdhkar) { _, _ in
                 store.syncPrayerNotifications()
             }
@@ -229,6 +229,8 @@ private struct AlQuranRootView: View {
                     QuranCloudSyncService.shared.pushNow()
                 }
             }
+
+        let step3 = step2
             .onOpenURL { url in
                 handleDeepLink(url)
             }
@@ -256,6 +258,8 @@ private struct AlQuranRootView: View {
             .onReceive(NotificationCenter.default.publisher(for: .quranShortcutCommandTriggered)) { _ in
                 consumePendingShortcutIfAny()
             }
+
+        return step3
             .onChange(of: store.bookmarks) { _, nextBMs in
                 reindexSpotlightUserItems(bookmarks: nextBMs, highlights: store.textHighlights, notes: store.journalNotes)
             }
