@@ -1,8 +1,7 @@
 import SwiftUI
 import UIKit
-import CoreImage
 
-// MARK: - Appearance Mode (Every Theme Has Both Light & Dark Editions!)
+// MARK: - Appearance Mode (Every Theme Has Handcrafted Light & Dark Editions!)
 
 enum AppearanceMode: String, CaseIterable, Identifiable, Codable, Sendable {
     case system
@@ -60,208 +59,6 @@ enum AppearanceMode: String, CaseIterable, Identifiable, Codable, Sendable {
     }
 }
 
-// MARK: - Pre-Blurred Photographic Sky Backdrop Cache (6 Luminous Sky Worlds × Light & Dark!)
-
-@MainActor
-enum QuranScenicBackdropCache {
-    private static var rawPhotoCache: [QuranAppTheme.ScenicKind: UIImage] = [:]
-    private static let sharedCIContext = CIContext(options: [.useSoftwareRenderer: false])
-    private static var canvasCache: [String: UIImage] = [:]
-    private static var thumbCache: [String: UIImage] = [:]
-
-    private static func rawPhoto(for kind: QuranAppTheme.ScenicKind) -> UIImage? {
-        if let cached = rawPhotoCache[kind] { return cached }
-        let name: String
-        switch kind {
-        case .sky: name = "backdrop_sky"
-        case .rose: name = "backdrop_rose"
-        case .amber: name = "backdrop_amber"
-        case .forest: name = "backdrop_forest"
-        case .ocean: name = "backdrop_ocean"
-        case .indigo: name = "backdrop_indigo"
-        }
-        let loaded = loadBundledJPEG(name)
-        if let loaded { rawPhotoCache[kind] = loaded }
-        return loaded
-    }
-
-    static func canvasImage(for kind: QuranAppTheme.ScenicKind, isDark: Bool) -> UIImage? {
-        let key = "\(kind.rawValue)-\(isDark ? "d" : "l")"
-        if let cached = canvasCache[key] { return cached }
-        // Light mode stays crisp & airy like Sky (subtle blur keeps soft photographic cloud detail).
-        let rendered = makePreBlurredAtmosphere(
-            for: kind,
-            isDark: isDark,
-            targetSize: CGSize(width: 440, height: 820),
-            radius: isDark ? 16 : 9
-        )
-        if let rendered { canvasCache[key] = rendered }
-        return rendered
-    }
-
-    static func previewThumb(for kind: QuranAppTheme.ScenicKind, isDark: Bool) -> UIImage? {
-        let key = "\(kind.rawValue)-\(isDark ? "d" : "l")"
-        if let cached = thumbCache[key] { return cached }
-        let rendered = makePreBlurredAtmosphere(
-            for: kind,
-            isDark: isDark,
-            targetSize: CGSize(width: 180, height: 100),
-            radius: 3
-        )
-        if let rendered { thumbCache[key] = rendered }
-        return rendered
-    }
-
-    static func veilColors(for kind: QuranAppTheme.ScenicKind, isDark: Bool) -> [Color] {
-        if isDark {
-            switch kind {
-            case .sky: return [Color(red: 0.04, green: 0.09, blue: 0.16).opacity(0.46), Color(red: 0.03, green: 0.06, blue: 0.12).opacity(0.72)]
-            case .rose: return [Color(red: 0.14, green: 0.05, blue: 0.10).opacity(0.48), Color(red: 0.09, green: 0.03, blue: 0.07).opacity(0.74)]
-            case .amber: return [Color(red: 0.14, green: 0.07, blue: 0.03).opacity(0.48), Color(red: 0.09, green: 0.04, blue: 0.02).opacity(0.74)]
-            case .forest: return [Color(red: 0.04, green: 0.10, blue: 0.08).opacity(0.48), Color(red: 0.03, green: 0.06, blue: 0.05).opacity(0.74)]
-            case .ocean: return [Color(red: 0.03, green: 0.10, blue: 0.15).opacity(0.48), Color(red: 0.02, green: 0.06, blue: 0.10).opacity(0.74)]
-            case .indigo: return [Color(red: 0.07, green: 0.06, blue: 0.18).opacity(0.48), Color(red: 0.04, green: 0.04, blue: 0.13).opacity(0.74)]
-            }
-        } else {
-            // Identical airy high-key veil across all 6 sky themes so clouds glow cleanly like Sky!
-            switch kind {
-            case .sky: return [Color(red: 0.90, green: 0.95, blue: 0.99).opacity(0.28), Color(red: 0.88, green: 0.93, blue: 0.98).opacity(0.46)]
-            case .rose: return [Color(red: 0.99, green: 0.92, blue: 0.94).opacity(0.28), Color(red: 0.97, green: 0.89, blue: 0.91).opacity(0.46)]
-            case .amber: return [Color(red: 0.99, green: 0.94, blue: 0.86).opacity(0.28), Color(red: 0.98, green: 0.90, blue: 0.80).opacity(0.46)]
-            case .forest: return [Color(red: 0.90, green: 0.95, blue: 0.91).opacity(0.28), Color(red: 0.87, green: 0.93, blue: 0.89).opacity(0.46)]
-            case .ocean: return [Color(red: 0.88, green: 0.96, blue: 0.97).opacity(0.28), Color(red: 0.85, green: 0.93, blue: 0.95).opacity(0.46)]
-            case .indigo: return [Color(red: 0.92, green: 0.91, blue: 0.99).opacity(0.28), Color(red: 0.89, green: 0.88, blue: 0.97).opacity(0.46)]
-            }
-        }
-    }
-
-    private static func loadBundledJPEG(_ name: String) -> UIImage? {
-        let candidates: [URL?] = [
-            Bundle.main.url(forResource: name, withExtension: "jpg"),
-            Bundle.main.url(forResource: name, withExtension: "jpg", subdirectory: "Backdrops")
-        ]
-        guard let url = candidates.compactMap({ $0 }).first,
-              let data = try? Data(contentsOf: url) else { return nil }
-        return UIImage(data: data)
-    }
-
-    private static func makePreBlurredAtmosphere(
-        for kind: QuranAppTheme.ScenicKind,
-        isDark: Bool,
-        targetSize: CGSize,
-        radius: Double
-    ) -> UIImage? {
-        let format = UIGraphicsImageRendererFormat()
-        format.scale = 2.0
-
-        let basePhoto: UIImage? = rawPhoto(for: kind) ?? rawPhoto(for: .sky)
-
-        let composed = UIGraphicsImageRenderer(size: targetSize, format: format).image { ctx in
-            let cg = ctx.cgContext
-            let rect = CGRect(origin: .zero, size: targetSize)
-
-            drawAtmosphericGradient(in: cg, rect: rect, kind: kind, isDark: isDark)
-
-            if let photo = basePhoto, photo.size.width > 0, photo.size.height > 0 {
-                let scale = max(targetSize.width / photo.size.width, targetSize.height / photo.size.height)
-                let drawW = photo.size.width * scale
-                let drawH = photo.size.height * scale
-                let drawRect = CGRect(
-                    x: (targetSize.width - drawW) * 0.5,
-                    y: (targetSize.height - drawH) * 0.5,
-                    width: drawW,
-                    height: drawH
-                )
-                if isDark {
-                    // Multiply bright sky clouds cleanly into each rich twilight palette so soft cloud depth glows naturally!
-                    photo.draw(in: drawRect, blendMode: .multiply, alpha: 0.58)
-                    photo.draw(in: drawRect, blendMode: .screen, alpha: 0.16)
-                } else {
-                    // Exact same clean luminous rendering as Sky across all 6 atmospheric themes!
-                    photo.draw(in: drawRect, blendMode: .normal, alpha: 0.94)
-                }
-            }
-
-            if isDark {
-                drawAtmosphericBlooms(in: cg, size: targetSize, kind: kind, isDark: true)
-            }
-        }
-
-        guard let ciInput = CIImage(image: composed),
-              let filter = CIFilter(name: "CIGaussianBlur") else { return composed }
-        filter.setValue(ciInput.clampedToExtent(), forKey: kCIInputImageKey)
-        filter.setValue(radius, forKey: kCIInputRadiusKey)
-        guard let output = filter.outputImage,
-              let cgImg = sharedCIContext.createCGImage(output, from: ciInput.extent) else { return composed }
-        return UIImage(cgImage: cgImg, scale: composed.scale, orientation: .up)
-    }
-
-    private static func drawAtmosphericGradient(in cg: CGContext, rect: CGRect, kind: QuranAppTheme.ScenicKind, isDark: Bool) {
-        let colors: [UIColor]
-        switch (kind, isDark) {
-        case (.sky, false):
-            colors = [UIColor(red: 0.46, green: 0.70, blue: 0.94, alpha: 1), UIColor(red: 0.84, green: 0.91, blue: 0.98, alpha: 1)]
-        case (.sky, true):
-            colors = [UIColor(red: 0.05, green: 0.13, blue: 0.24, alpha: 1), UIColor(red: 0.08, green: 0.18, blue: 0.30, alpha: 1), UIColor(red: 0.03, green: 0.07, blue: 0.14, alpha: 1)]
-        case (.rose, false):
-            colors = [UIColor(red: 0.95, green: 0.69, blue: 0.78, alpha: 1), UIColor(red: 0.99, green: 0.88, blue: 0.90, alpha: 1), UIColor(red: 0.94, green: 0.79, blue: 0.82, alpha: 1)]
-        case (.rose, true):
-            colors = [UIColor(red: 0.26, green: 0.07, blue: 0.15, alpha: 1), UIColor(red: 0.35, green: 0.11, blue: 0.20, alpha: 1), UIColor(red: 0.12, green: 0.03, blue: 0.08, alpha: 1)]
-        case (.amber, false):
-            colors = [UIColor(red: 0.96, green: 0.71, blue: 0.39, alpha: 1), UIColor(red: 0.99, green: 0.86, blue: 0.66, alpha: 1), UIColor(red: 0.92, green: 0.70, blue: 0.47, alpha: 1)]
-        case (.amber, true):
-            colors = [UIColor(red: 0.22, green: 0.10, blue: 0.04, alpha: 1), UIColor(red: 0.30, green: 0.14, blue: 0.05, alpha: 1), UIColor(red: 0.10, green: 0.04, blue: 0.02, alpha: 1)]
-        case (.forest, false):
-            colors = [UIColor(red: 0.62, green: 0.79, blue: 0.68, alpha: 1), UIColor(red: 0.85, green: 0.91, blue: 0.86, alpha: 1), UIColor(red: 0.68, green: 0.81, blue: 0.72, alpha: 1)]
-        case (.forest, true):
-            colors = [UIColor(red: 0.05, green: 0.14, blue: 0.10, alpha: 1), UIColor(red: 0.10, green: 0.22, blue: 0.15, alpha: 1), UIColor(red: 0.03, green: 0.07, blue: 0.05, alpha: 1)]
-        case (.ocean, false):
-            colors = [UIColor(red: 0.56, green: 0.84, blue: 0.88, alpha: 1), UIColor(red: 0.84, green: 0.94, blue: 0.96, alpha: 1), UIColor(red: 0.64, green: 0.86, blue: 0.90, alpha: 1)]
-        case (.ocean, true):
-            colors = [UIColor(red: 0.02, green: 0.18, blue: 0.26, alpha: 1), UIColor(red: 0.04, green: 0.29, blue: 0.37, alpha: 1), UIColor(red: 0.01, green: 0.09, blue: 0.14, alpha: 1)]
-        case (.indigo, false):
-            colors = [UIColor(red: 0.68, green: 0.66, blue: 0.94, alpha: 1), UIColor(red: 0.88, green: 0.87, blue: 0.98, alpha: 1), UIColor(red: 0.74, green: 0.72, blue: 0.95, alpha: 1)]
-        case (.indigo, true):
-            colors = [UIColor(red: 0.08, green: 0.07, blue: 0.24, alpha: 1), UIColor(red: 0.15, green: 0.12, blue: 0.36, alpha: 1), UIColor(red: 0.05, green: 0.05, blue: 0.16, alpha: 1)]
-        }
-        let space = CGColorSpaceCreateDeviceRGB()
-        if let grad = CGGradient(colorsSpace: space, colors: colors.map(\.cgColor) as CFArray, locations: nil) {
-            cg.drawLinearGradient(grad, start: CGPoint(x: rect.minX, y: rect.minY), end: CGPoint(x: rect.maxX * 0.7, y: rect.maxY), options: [.drawsBeforeStartLocation, .drawsAfterEndLocation])
-        }
-    }
-
-    private static func drawAtmosphericBlooms(in cg: CGContext, size: CGSize, kind: QuranAppTheme.ScenicKind, isDark: Bool) {
-        let bloomColor: UIColor = {
-            switch (kind, isDark) {
-            case (.sky, false): return UIColor.white.withAlphaComponent(0.35)
-            case (.sky, true): return UIColor(red: 0.32, green: 0.60, blue: 0.96, alpha: 0.32)
-            case (.rose, false): return UIColor(red: 1.0, green: 0.62, blue: 0.74, alpha: 0.50)
-            case (.rose, true): return UIColor(red: 0.90, green: 0.36, blue: 0.54, alpha: 0.42)
-            case (.amber, false): return UIColor(red: 1.0, green: 0.78, blue: 0.38, alpha: 0.64)
-            case (.amber, true): return UIColor(red: 0.96, green: 0.54, blue: 0.20, alpha: 0.38)
-            case (.forest, false): return UIColor(red: 0.46, green: 0.72, blue: 0.54, alpha: 0.34)
-            case (.forest, true): return UIColor(red: 0.44, green: 0.74, blue: 0.56, alpha: 0.30)
-            case (.ocean, false): return UIColor(red: 0.24, green: 0.78, blue: 0.86, alpha: 0.34)
-            case (.ocean, true): return UIColor(red: 0.14, green: 0.82, blue: 0.88, alpha: 0.40)
-            case (.indigo, false): return UIColor(red: 0.56, green: 0.48, blue: 0.96, alpha: 0.32)
-            case (.indigo, true): return UIColor(red: 0.56, green: 0.42, blue: 1.0, alpha: 0.46)
-            }
-        }()
-        let space = CGColorSpaceCreateDeviceRGB()
-        let colors = [bloomColor.cgColor, bloomColor.withAlphaComponent(0).cgColor] as CFArray
-        if let grad = CGGradient(colorsSpace: space, colors: colors, locations: [0.0, 1.0]) {
-            cg.drawRadialGradient(
-                grad,
-                startCenter: CGPoint(x: size.width * 0.65, y: size.height * 0.22),
-                startRadius: 0,
-                endCenter: CGPoint(x: size.width * 0.65, y: size.height * 0.22),
-                endRadius: size.width * 0.76,
-                options: []
-            )
-        }
-    }
-}
-
 // MARK: - Physical iPhone Concentric Screen Metrics
 
 @MainActor
@@ -310,8 +107,6 @@ enum QuranDeviceMetrics {
     }
 
     static var bottomSafeInset: CGFloat { max(20, rawBottomSafeInset) }
-
-    /// Exact raw bottom safe area inset (0 on Home-button devices, 34 on modern Face ID iPhones).
     static var rawBottomInset: CGFloat { rawBottomSafeInset }
 }
 
@@ -334,110 +129,123 @@ struct QuranThemeTokens: Sendable {
     let softGold: Color
 }
 
-// MARK: - 8 Distinct Color Worlds (EACH Supports Both Light AND Dark Mode!)
+// MARK: - 8 Curated Editorial Reading & Journaling Themes (Clean Minimalism × Light & Dark!)
+// Designed specifically for effortless long-form Qur'an reading & reflective journaling:
+// zero noisy photo wallpapers behind text, gentle low-glare paper surfaces, museum-grade ink contrast.
 
 enum QuranAppTheme: String, CaseIterable, Identifiable, Codable, Sendable {
-    case minimal
-    case parchment
-    case sky
-    case rose
-    case amber
-    case forest
-    case ocean
-    case indigo
+    case ivory
+    case madinah
+    case linen
+    case ink
+    case sage
+    case mist
+    case dusk
+    case dune
 
-    static let storageKey = "alquran.selectedTheme.v3"
+    static let storageKey = "alquran.selectedTheme.v4"
+    private static let legacyStorageKey = "alquran.selectedTheme.v3"
+
     var id: String { rawValue }
 
-    enum ScenicKind: String, Hashable, Sendable {
-        case sky
-        case rose
-        case amber
-        case forest
-        case ocean
-        case indigo
+    init(from decoder: Decoder) throws {
+        let c = try decoder.singleValueContainer()
+        let raw = (try? c.decode(String.self)) ?? ""
+        self = Self.migrate(rawValue: raw) ?? .ivory
     }
 
-    var scenicKind: ScenicKind? {
-        switch self {
-        case .sky: return .sky
-        case .rose: return .rose
-        case .amber: return .amber
-        case .forest: return .forest
-        case .ocean: return .ocean
-        case .indigo: return .indigo
+    private static func migrate(rawValue: String) -> QuranAppTheme? {
+        if let exact = QuranAppTheme(rawValue: rawValue) { return exact }
+        switch rawValue {
+        case "minimal": return .ivory
+        case "parchment": return .madinah
+        case "forest": return .sage
+        case "sky", "ocean": return .mist
+        case "rose", "indigo": return .dusk
+        case "amber": return .dune
         default: return nil
         }
     }
 
     func title(for language: AppLanguage) -> String {
         switch (self, language) {
-        case (.minimal, .english): return "Minimal"
-        case (.minimal, .indonesian): return "Minimal"
-        case (.parchment, .english): return "Parchment"
-        case (.parchment, .indonesian): return "Mushaf"
-        case (.sky, .english): return "Sky"
-        case (.sky, .indonesian): return "Langit"
-        case (.rose, .english): return "Rose"
-        case (.rose, .indonesian): return "Mawar"
-        case (.amber, .english): return "Amber"
-        case (.amber, .indonesian): return "Senja"
-        case (.forest, .english): return "Forest"
-        case (.forest, .indonesian): return "Hutan"
-        case (.ocean, .english): return "Ocean"
-        case (.ocean, .indonesian): return "Samudra"
-        case (.indigo, .english): return "Indigo"
-        case (.indigo, .indonesian): return "Indigo"
+        case (.ivory, .english): return "Ivory"
+        case (.ivory, .indonesian): return "Gading"
+        case (.madinah, .english): return "Madinah"
+        case (.madinah, .indonesian): return "Madinah"
+        case (.linen, .english): return "Linen"
+        case (.linen, .indonesian): return "Linen"
+        case (.ink, .english): return "Ink"
+        case (.ink, .indonesian): return "Tinta"
+        case (.sage, .english): return "Sage"
+        case (.sage, .indonesian): return "Sage"
+        case (.mist, .english): return "Mist"
+        case (.mist, .indonesian): return "Kabut"
+        case (.dusk, .english): return "Dusk"
+        case (.dusk, .indonesian): return "Senja"
+        case (.dune, .english): return "Dune"
+        case (.dune, .indonesian): return "Pasir"
         }
     }
 
     func subtitle(for language: AppLanguage, isDark: Bool) -> String {
         switch (self, isDark, language) {
-        case (.minimal, false, .english): return "Alabaster white & sapphire blue"
-        case (.minimal, false, .indonesian): return "Putih bersih & biru safir"
-        case (.minimal, true, .english): return "Midnight slate & sky blue"
-        case (.minimal, true, .indonesian): return "Slate malam & biru langit"
-        case (.parchment, false, .english): return "Warm sepia cream paper"
-        case (.parchment, false, .indonesian): return "Krem kertas hangat"
-        case (.parchment, true, .english): return "Roasted espresso & sand"
-        case (.parchment, true, .indonesian): return "Espresso gelap hangat"
-        case (.sky, false, .english): return "Clear cerulean cloud sky"
-        case (.sky, false, .indonesian): return "Langit biru awan cerah"
-        case (.sky, true, .english): return "Deep twilight sky blue"
-        case (.sky, true, .indonesian): return "Biru langit senja"
-        case (.rose, false, .english): return "Blush dawn cloud sky"
-        case (.rose, false, .indonesian): return "Langit fajar merah muda"
-        case (.rose, true, .english): return "Dusk velvet plum sky"
-        case (.rose, true, .indonesian): return "Langit senja plum lembut"
-        case (.amber, false, .english): return "Golden apricot cloud sky"
-        case (.amber, false, .indonesian): return "Langit emas hangat cerah"
-        case (.amber, true, .english): return "Amber twilight horizon"
-        case (.amber, true, .indonesian): return "Cakrawala senja hangat"
-        case (.forest, false, .english): return "Soft sage morning sky"
-        case (.forest, false, .indonesian): return "Langit pagi sage sejuk"
-        case (.forest, true, .english): return "Deep misty jade twilight"
-        case (.forest, true, .indonesian): return "Langit malam hijau teduh"
-        case (.ocean, false, .english): return "Coastal aqua cloud sky"
-        case (.ocean, false, .indonesian): return "Langit pantai pirus cerah"
-        case (.ocean, true, .english): return "Deep coastal teal sky"
-        case (.ocean, true, .indonesian): return "Langit malam biru laut"
-        case (.indigo, false, .english): return "Pastel lavender sky"
-        case (.indigo, false, .indonesian): return "Langit lavender tenang"
-        case (.indigo, true, .english): return "Deep indigo twilight sky"
-        case (.indigo, true, .indonesian): return "Langit malam indigo"
+        case (.ivory, false, .english): return "Warm porcelain paper & slate"
+        case (.ivory, false, .indonesian): return "Kertas porselen hangat & slate"
+        case (.ivory, true, .english): return "Warm obsidian & soft chalk"
+        case (.ivory, true, .indonesian): return "Obsidian hangat & kapur lembut"
+
+        case (.madinah, false, .english): return "Mushaf chamois cream & emerald"
+        case (.madinah, false, .indonesian): return "Krem Mushaf klasik & zamrud"
+        case (.madinah, true, .english): return "Deep olive night & jade"
+        case (.madinah, true, .indonesian): return "Zaitun malam & hijau giok"
+
+        case (.linen, false, .english): return "Oatmeal journal paper & sienna"
+        case (.linen, false, .indonesian): return "Kertas jurnal linen & terakota"
+        case (.linen, true, .english): return "Roasted espresso & warm sand"
+        case (.linen, true, .indonesian): return "Espresso hangat & pasir"
+
+        case (.ink, false, .english): return "Pure monochrome paper & ink"
+        case (.ink, false, .indonesian): return "Kertas monokrom murni & tinta"
+        case (.ink, true, .english): return "Matte carbon & crisp chalk"
+        case (.ink, true, .indonesian): return "Karbon matte & putih bersih"
+
+        case (.sage, false, .english): return "Botanical celadon mist & pine"
+        case (.sage, false, .indonesian): return "Hijau sage sejuk & pinus"
+        case (.sage, true, .english): return "Deep cypress & soft celadon"
+        case (.sage, true, .indonesian): return "Hijau cemara malam & celadon"
+
+        case (.mist, false, .english): return "Nordic alabaster & fjord blue"
+        case (.mist, false, .indonesian): return "Putih sejuk & biru fjord"
+        case (.mist, true, .english): return "Midnight slate & glacier blue"
+        case (.mist, true, .indonesian): return "Slate malam & biru glasier"
+
+        case (.dusk, false, .english): return "Mineral stone & quiet iris"
+        case (.dusk, false, .indonesian): return "Batu mineral & ungu iris"
+        case (.dusk, true, .english): return "Twilight plum & soft lilac"
+        case (.dusk, true, .indonesian): return "Senja plum & ungu lembut"
+
+        case (.dune, false, .english): return "Limestone sand & warm ochre"
+        case (.dune, false, .indonesian): return "Pasir kapur hangat & oker"
+        case (.dune, true, .english): return "Desert night & soft amber"
+        case (.dune, true, .indonesian): return "Malam gurun & amber lembut"
         }
     }
 
-    static let essentialThemes: [QuranAppTheme] = [.minimal, .parchment]
-    static let atmosphericThemes: [QuranAppTheme] = [.sky, .rose, .amber, .forest, .ocean, .indigo]
-    static let startPageQuickThemes: [QuranAppTheme] = [.minimal, .parchment, .sky, .forest, .indigo]
+    static let essentialThemes: [QuranAppTheme] = [.ivory, .madinah, .linen, .ink]
+    static let atmosphericThemes: [QuranAppTheme] = [.sage, .mist, .dusk, .dune]
+    static let startPageQuickThemes: [QuranAppTheme] = [.ivory, .madinah, .linen, .sage, .mist]
 
     static var persisted: QuranAppTheme {
-        guard let raw = UserDefaults.standard.string(forKey: storageKey),
-              let parsed = QuranAppTheme(rawValue: raw) else {
-            return .minimal
+        if let raw = UserDefaults.standard.string(forKey: storageKey),
+           let parsed = migrate(rawValue: raw) {
+            return parsed
         }
-        return parsed
+        if let legacy = UserDefaults.standard.string(forKey: legacyStorageKey),
+           let migrated = migrate(rawValue: legacy) {
+            return migrated
+        }
+        return .ivory
     }
 
     private static let cachedTokens: [QuranAppTheme: QuranThemeTokens] = {
@@ -455,109 +263,124 @@ enum QuranAppTheme: String, CaseIterable, Identifiable, Codable, Sendable {
 
     private func buildTokens() -> QuranThemeTokens {
         switch self {
-        case .minimal:
+        case .ivory:
             return Self.adaptive(
-                lightCanvas: 0xF3F6FB, darkCanvas: 0x111824,
-                lightGlow: Color(red: 0.22, green: 0.48, blue: 0.94).opacity(0.14), darkGlow: Color(red: 0.30, green: 0.56, blue: 0.98).opacity(0.18),
-                lightCard: 0xFFFFFF, darkCard: 0x1A2434,
-                lightInset: 0xE6ECF5, darkInset: 0x253247,
-                lightInk: 0x111A2B, darkInk: 0xEDF3FB,
-                lightSec: 0x58677E, darkSec: 0x96A7BF,
-                lightBtn: 0x1E4BA8, darkBtn: 0x76AEFF,
-                lightBtnText: .white, darkBtnText: Self.hexColor(0x0D192B),
-                lightAccent: 0x2563EB, darkAccent: 0x72ACFF,
-                lightGold: 0xB08944, darkGold: 0xE2C482
+                lightCanvas: 0xF8F6F1, darkCanvas: 0x131417,
+                lightGlow: Color(red: 0.78, green: 0.70, blue: 0.54).opacity(0.11),
+                darkGlow: Color(red: 0.45, green: 0.58, blue: 0.82).opacity(0.10),
+                lightCard: 0xFFFFFF, darkCard: 0x1B1D22,
+                lightInset: 0xECE9E1, darkInset: 0x25282F,
+                lightInk: 0x17181C, darkInk: 0xECEAE4,
+                lightSec: 0x66645E, darkSec: 0x9B9992,
+                lightBtn: 0x1D2D44, darkBtn: 0xDCE6F5,
+                lightBtnText: .white, darkBtnText: Self.hexColor(0x111824),
+                lightAccent: 0x264B7D, darkAccent: 0x88B2F0,
+                lightGold: 0xAE863B, darkGold: 0xDEC07C
             )
-        case .parchment:
+
+        case .madinah:
             return Self.adaptive(
-                lightCanvas: 0xF1E4CD, darkCanvas: 0x18110C,
-                lightGlow: Color(red: 0.84, green: 0.66, blue: 0.36).opacity(0.26), darkGlow: Color(red: 0.80, green: 0.56, blue: 0.30).opacity(0.18),
-                lightCard: 0xFCF5E8, darkCard: 0x241A13,
-                lightInset: 0xE5D3B3, darkInset: 0x33251B,
-                lightInk: 0x2B1E10, darkInk: 0xF6EEE4,
-                lightSec: 0x70583B, darkSec: 0xBDA38B,
-                lightBtn: 0x4E3317, darkBtn: 0xE6B985,
-                lightBtnText: .white, darkBtnText: Self.hexColor(0x1C1108),
-                lightAccent: 0x613E18, darkAccent: 0xE6B985,
-                lightGold: 0xB07A22, darkGold: 0xE6BE76
+                lightCanvas: 0xF4EDE0, darkCanvas: 0x131714,
+                lightGlow: Color(red: 0.14, green: 0.48, blue: 0.36).opacity(0.09),
+                darkGlow: Color(red: 0.30, green: 0.68, blue: 0.52).opacity(0.11),
+                lightCard: 0xFBF7EE, darkCard: 0x1B211D,
+                lightInset: 0xE7DEC9, darkInset: 0x252D27,
+                lightInk: 0x211C14, darkInk: 0xEFEAD9,
+                lightSec: 0x6B604E, darkSec: 0x9FA69B,
+                lightBtn: 0x1A5943, darkBtn: 0x6AC5A1,
+                lightBtnText: .white, darkBtnText: Self.hexColor(0x0D1B14),
+                lightAccent: 0x1B684E, darkAccent: 0x68C7A3,
+                lightGold: 0xB58429, darkGold: 0xE3BD72
             )
-        case .sky:
-            return Self.adaptiveScenic(
-                lightCanvas: 0xCCE0F5, darkCanvas: 0x0A1626,
-                lightGlow: Color.white.opacity(0.32), darkGlow: Color(red: 0.34, green: 0.62, blue: 0.96).opacity(0.20),
-                lightCard: UIColor.white.withAlphaComponent(0.76), darkCard: UIColor(red: 0.08, green: 0.16, blue: 0.26, alpha: 0.76),
-                lightInset: UIColor(red: 0.82, green: 0.89, blue: 0.97, alpha: 0.76), darkInset: UIColor.white.withAlphaComponent(0.10),
-                lightInk: 0x0D1F38, darkInk: 0xEDF4FC,
-                lightSec: 0x415B78, darkSec: 0x94B0CF,
-                lightBtn: 0x16467A, darkBtn: 0xA8CEFA,
-                darkBtnText: Self.hexColor(0x09182B),
-                lightAccent: 0x1C5BA1, darkAccent: 0x7CB4FA,
-                lightGold: 0x9E7830, darkGold: 0xE2C482
+
+        case .linen:
+            return Self.adaptive(
+                lightCanvas: 0xEFE9DF, darkCanvas: 0x171311,
+                lightGlow: Color(red: 0.72, green: 0.44, blue: 0.26).opacity(0.10),
+                darkGlow: Color(red: 0.84, green: 0.54, blue: 0.34).opacity(0.11),
+                lightCard: 0xF9F5EE, darkCard: 0x211B18,
+                lightInset: 0xE2D9CB, darkInset: 0x2E2621,
+                lightInk: 0x281F19, darkInk: 0xF2EAE1,
+                lightSec: 0x6E5D50, darkSec: 0xB09E90,
+                lightBtn: 0x7A4123, darkBtn: 0xE2A278,
+                lightBtnText: .white, darkBtnText: Self.hexColor(0x1F140E),
+                lightAccent: 0x8C4A27, darkAccent: 0xE29E72,
+                lightGold: 0xA87A31, darkGold: 0xDFB773
             )
-        case .rose:
-            return Self.adaptiveScenic(
-                lightCanvas: 0xF5D9E1, darkCanvas: 0x1E0812,
-                lightGlow: Color(red: 0.96, green: 0.62, blue: 0.74).opacity(0.26), darkGlow: Color(red: 0.86, green: 0.34, blue: 0.52).opacity(0.22),
-                lightCard: UIColor(red: 1, green: 0.975, blue: 0.985, alpha: 0.78), darkCard: UIColor(red: 0.21, green: 0.08, blue: 0.14, alpha: 0.76),
-                lightInset: UIColor(red: 0.93, green: 0.82, blue: 0.86, alpha: 0.76), darkInset: UIColor.white.withAlphaComponent(0.10),
-                lightInk: 0x30111E, darkInk: 0xFAF0F4,
-                lightSec: 0x784A5D, darkSec: 0xC99FB0,
-                lightBtn: 0x7F294A, darkBtn: 0xF2B5CA,
-                darkBtnText: Self.hexColor(0x280A17),
-                lightAccent: 0xA83661, darkAccent: 0xEE92B2,
-                lightGold: 0xA9723B, darkGold: 0xE8C288
+
+        case .ink:
+            return Self.adaptive(
+                lightCanvas: 0xF4F4F3, darkCanvas: 0x121212,
+                lightGlow: Color.black.opacity(0.03),
+                darkGlow: Color.white.opacity(0.04),
+                lightCard: 0xFFFFFF, darkCard: 0x1C1C1C,
+                lightInset: 0xE6E6E4, darkInset: 0x282828,
+                lightInk: 0x141414, darkInk: 0xEDEDEB,
+                lightSec: 0x666663, darkSec: 0x999995,
+                lightBtn: 0x181818, darkBtn: 0xEAEAE7,
+                lightBtnText: .white, darkBtnText: Self.hexColor(0x121212),
+                lightAccent: 0x242424, darkAccent: 0xE2E2DF,
+                lightGold: 0xA6833A, darkGold: 0xD8B66E
             )
-        case .amber:
-            return Self.adaptiveScenic(
-                lightCanvas: 0xF4DAB5, darkCanvas: 0x1C0E06,
-                lightGlow: Color(red: 0.98, green: 0.68, blue: 0.30).opacity(0.28), darkGlow: Color(red: 0.96, green: 0.52, blue: 0.20).opacity(0.22),
-                lightCard: UIColor(red: 1, green: 0.976, blue: 0.935, alpha: 0.78), darkCard: UIColor(red: 0.19, green: 0.11, blue: 0.06, alpha: 0.76),
-                lightInset: UIColor(red: 0.91, green: 0.80, blue: 0.64, alpha: 0.74), darkInset: UIColor.white.withAlphaComponent(0.10),
-                lightInk: 0x2C1706, darkInk: 0xFBF2E8,
-                lightSec: 0x754D28, darkSec: 0xCBA686,
-                lightBtn: 0x8A4610, darkBtn: 0xF4BE80,
-                darkBtnText: Self.hexColor(0x241205),
-                lightAccent: 0xB35A12, darkAccent: 0xF0A65A,
-                lightGold: 0xA66E12, darkGold: 0xE9C37B
+
+        case .sage:
+            return Self.adaptive(
+                lightCanvas: 0xEDF2EE, darkCanvas: 0x101714,
+                lightGlow: Color(red: 0.24, green: 0.52, blue: 0.36).opacity(0.10),
+                darkGlow: Color(red: 0.38, green: 0.72, blue: 0.54).opacity(0.11),
+                lightCard: 0xF8FBF9, darkCard: 0x17211D,
+                lightInset: 0xDFE8E1, darkInset: 0x223029,
+                lightInk: 0x15231B, darkInk: 0xE8F1EC,
+                lightSec: 0x52695B, darkSec: 0x93AC9D,
+                lightBtn: 0x23563C, darkBtn: 0x82C9A0,
+                lightBtnText: .white, darkBtnText: Self.hexColor(0x0C1A12),
+                lightAccent: 0x276244, darkAccent: 0x7EC79D,
+                lightGold: 0x9D8039, darkGold: 0xDCBE7A
             )
-        case .forest:
-            return Self.adaptiveScenic(
-                lightCanvas: 0xD3E3D7, darkCanvas: 0x0A1511,
-                lightGlow: Color(red: 0.44, green: 0.68, blue: 0.52).opacity(0.24), darkGlow: Color(red: 0.36, green: 0.68, blue: 0.52).opacity(0.20),
-                lightCard: UIColor(red: 0.97, green: 0.99, blue: 0.975, alpha: 0.78), darkCard: UIColor(red: 0.08, green: 0.15, blue: 0.12, alpha: 0.76),
-                lightInset: UIColor(red: 0.78, green: 0.86, blue: 0.80, alpha: 0.76), darkInset: UIColor.white.withAlphaComponent(0.10),
-                lightInk: 0x0E2416, darkInk: 0xECF5EF,
-                lightSec: 0x41614B, darkSec: 0x97B6A2,
-                lightBtn: 0x1D5433, darkBtn: 0xB4E2C4,
-                darkBtnText: Self.hexColor(0x0A1911),
-                lightAccent: 0x246B40, darkAccent: 0x7FD19E,
-                lightGold: 0x96752B, darkGold: 0xDFC17C
+
+        case .mist:
+            return Self.adaptive(
+                lightCanvas: 0xF1F5F9, darkCanvas: 0x101622,
+                lightGlow: Color(red: 0.22, green: 0.46, blue: 0.86).opacity(0.10),
+                darkGlow: Color(red: 0.34, green: 0.58, blue: 0.96).opacity(0.12),
+                lightCard: 0xFFFFFF, darkCard: 0x182131,
+                lightInset: 0xE2E9F2, darkInset: 0x232F44,
+                lightInk: 0x121C2D, darkInk: 0xEAF0F8,
+                lightSec: 0x57687F, darkSec: 0x94A6BF,
+                lightBtn: 0x1E4E96, darkBtn: 0x7AB0FA,
+                lightBtnText: .white, darkBtnText: Self.hexColor(0x0C1729),
+                lightAccent: 0x2359A8, darkAccent: 0x74AAFA,
+                lightGold: 0xA88744, darkGold: 0xDFC17E
             )
-        case .ocean:
-            return Self.adaptiveScenic(
-                lightCanvas: 0xCBE7EC, darkCanvas: 0x041720,
-                lightGlow: Color(red: 0.22, green: 0.76, blue: 0.84).opacity(0.22), darkGlow: Color(red: 0.14, green: 0.78, blue: 0.86).opacity(0.22),
-                lightCard: UIColor(red: 0.96, green: 0.99, blue: 0.995, alpha: 0.78), darkCard: UIColor(red: 0.05, green: 0.16, blue: 0.22, alpha: 0.76),
-                lightInset: UIColor(red: 0.76, green: 0.88, blue: 0.91, alpha: 0.76), darkInset: UIColor.white.withAlphaComponent(0.10),
-                lightInk: 0x08262F, darkInk: 0xEAF7FA,
-                lightSec: 0x39616E, darkSec: 0x88B9C6,
-                lightBtn: 0x0E5A6C, darkBtn: 0x9CE8F2,
-                darkBtnText: Self.hexColor(0x041821),
-                lightAccent: 0x12738A, darkAccent: 0x52D6E6,
-                lightGold: 0x9B7B32, darkGold: 0xE0C684
+
+        case .dusk:
+            return Self.adaptive(
+                lightCanvas: 0xF3F1F7, darkCanvas: 0x14121D,
+                lightGlow: Color(red: 0.44, green: 0.34, blue: 0.78).opacity(0.09),
+                darkGlow: Color(red: 0.58, green: 0.46, blue: 0.94).opacity(0.12),
+                lightCard: 0xFCFBFE, darkCard: 0x1D1A29,
+                lightInset: 0xE5E1EE, darkInset: 0x292439,
+                lightInk: 0x1D182B, darkInk: 0xEFEBF7,
+                lightSec: 0x625B76, darkSec: 0xA39BB8,
+                lightBtn: 0x4C3D87, darkBtn: 0xB3A3F7,
+                lightBtnText: .white, darkBtnText: Self.hexColor(0x161124),
+                lightAccent: 0x59479C, darkAccent: 0xAC9AF5,
+                lightGold: 0xAA8047, darkGold: 0xE0BE82
             )
-        case .indigo:
-            return Self.adaptiveScenic(
-                lightCanvas: 0xDBD9F4, darkCanvas: 0x0E0C24,
-                lightGlow: Color(red: 0.56, green: 0.48, blue: 0.96).opacity(0.22), darkGlow: Color(red: 0.56, green: 0.42, blue: 1.0).opacity(0.24),
-                lightCard: UIColor(red: 0.98, green: 0.98, blue: 1.0, alpha: 0.78), darkCard: UIColor(red: 0.11, green: 0.10, blue: 0.24, alpha: 0.76),
-                lightInset: UIColor(red: 0.84, green: 0.83, blue: 0.94, alpha: 0.76), darkInset: UIColor.white.withAlphaComponent(0.10),
-                lightInk: 0x17143A, darkInk: 0xF1EFFE,
-                lightSec: 0x4E4A7D, darkSec: 0xA49FD1,
-                lightBtn: 0x423699, darkBtn: 0xC6B8FF,
-                darkBtnText: Self.hexColor(0x130D2E),
-                lightAccent: 0x5445C2, darkAccent: 0xA892FF,
-                lightGold: 0x2F8578, darkGold: 0x7DE3C7
+
+        case .dune:
+            return Self.adaptive(
+                lightCanvas: 0xF4EFE7, darkCanvas: 0x171410,
+                lightGlow: Color(red: 0.80, green: 0.56, blue: 0.24).opacity(0.10),
+                darkGlow: Color(red: 0.88, green: 0.62, blue: 0.30).opacity(0.11),
+                lightCard: 0xFCF9F4, darkCard: 0x221D17,
+                lightInset: 0xE6DDD0, darkInset: 0x302820,
+                lightInk: 0x251E16, darkInk: 0xF3EBE0,
+                lightSec: 0x6D5F4E, darkSec: 0xB0A08D,
+                lightBtn: 0x874F1C, darkBtn: 0xE6AB68,
+                lightBtnText: .white, darkBtnText: Self.hexColor(0x1E150B),
+                lightAccent: 0x9B5A20, darkAccent: 0xE6A762,
+                lightGold: 0xB38126, darkGold: 0xE5BF73
             )
         }
     }
@@ -577,46 +400,16 @@ enum QuranAppTheme: String, CaseIterable, Identifiable, Codable, Sendable {
         QuranThemeTokens(
             canvas: dyn(lightCanvas, darkCanvas),
             ambientGlow: dynColor(lightGlow, darkGlow),
-            elevatedSurface: dyn(lightCard, darkCard, lightAlpha: 0.92, darkAlpha: 0.90),
-            insetSurface: dyn(lightInset, darkInset, lightAlpha: 0.88, darkAlpha: 0.88),
-            subtleFill: Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? UIColor.white.withAlphaComponent(0.09) : UIColor.black.withAlphaComponent(0.055) }),
-            closeButtonFill: Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? UIColor.white.withAlphaComponent(0.15) : UIColor.black.withAlphaComponent(0.075) }),
-            hairline: Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? UIColor.white.withAlphaComponent(0.11) : UIColor.black.withAlphaComponent(0.08) }),
-            strongHairline: Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? UIColor.white.withAlphaComponent(0.20) : UIColor.black.withAlphaComponent(0.15) }),
+            elevatedSurface: dyn(lightCard, darkCard, lightAlpha: 0.96, darkAlpha: 0.94),
+            insetSurface: dyn(lightInset, darkInset, lightAlpha: 0.90, darkAlpha: 0.90),
+            subtleFill: Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? UIColor.white.withAlphaComponent(0.08) : UIColor.black.withAlphaComponent(0.05) }),
+            closeButtonFill: Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? UIColor.white.withAlphaComponent(0.14) : UIColor.black.withAlphaComponent(0.07) }),
+            hairline: Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? UIColor.white.withAlphaComponent(0.09) : UIColor.black.withAlphaComponent(0.07) }),
+            strongHairline: Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? UIColor.white.withAlphaComponent(0.17) : UIColor.black.withAlphaComponent(0.13) }),
             primaryInk: dyn(lightInk, darkInk),
             secondaryInk: dyn(lightSec, darkSec),
             primaryButtonFill: dyn(lightBtn, darkBtn),
             primaryButtonLabel: dynColor(lightBtnText, darkBtnText),
-            accent: dyn(lightAccent, darkAccent),
-            softGold: dyn(lightGold, darkGold)
-        )
-    }
-
-    private static func adaptiveScenic(
-        lightCanvas: UInt32, darkCanvas: UInt32,
-        lightGlow: Color, darkGlow: Color,
-        lightCard: UIColor, darkCard: UIColor,
-        lightInset: UIColor, darkInset: UIColor,
-        lightInk: UInt32, darkInk: UInt32,
-        lightSec: UInt32, darkSec: UInt32,
-        lightBtn: UInt32, darkBtn: UInt32,
-        darkBtnText: Color,
-        lightAccent: UInt32, darkAccent: UInt32,
-        lightGold: UInt32, darkGold: UInt32
-    ) -> QuranThemeTokens {
-        QuranThemeTokens(
-            canvas: dyn(lightCanvas, darkCanvas),
-            ambientGlow: dynColor(lightGlow, darkGlow),
-            elevatedSurface: Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? darkCard : lightCard }),
-            insetSurface: Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? darkInset : lightInset }),
-            subtleFill: Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? UIColor.white.withAlphaComponent(0.09) : uiHex(lightInk).withAlphaComponent(0.075) }),
-            closeButtonFill: Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? UIColor.white.withAlphaComponent(0.16) : UIColor.white.withAlphaComponent(0.80) }),
-            hairline: Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? UIColor.white.withAlphaComponent(0.12) : uiHex(lightInk).withAlphaComponent(0.10) }),
-            strongHairline: Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? UIColor.white.withAlphaComponent(0.22) : uiHex(lightInk).withAlphaComponent(0.19) }),
-            primaryInk: dyn(lightInk, darkInk),
-            secondaryInk: dyn(lightSec, darkSec),
-            primaryButtonFill: dyn(lightBtn, darkBtn),
-            primaryButtonLabel: dynColor(.white, darkBtnText),
             accent: dyn(lightAccent, darkAccent),
             softGold: dyn(lightGold, darkGold)
         )
@@ -638,7 +431,7 @@ enum QuranAppTheme: String, CaseIterable, Identifiable, Codable, Sendable {
         Color(.sRGB, red: Double((hex >> 16) & 0xFF) / 255.0, green: Double((hex >> 8) & 0xFF) / 255.0, blue: Double(hex & 0xFF) / 255.0, opacity: 1.0)
     }
 
-    /// Concrete preview tokens for a specific mode (used in Theme Atelier swatch cards!).
+    /// Concrete preview tokens for a specific mode (used in Theme Atelier & Share cards).
     func previewTokens(isDark: Bool) -> QuranThemeTokens {
         let trait = UITraitCollection(userInterfaceStyle: isDark ? .dark : .light)
         let base = tokens
@@ -663,7 +456,7 @@ enum QuranAppTheme: String, CaseIterable, Identifiable, Codable, Sendable {
 }
 
 private struct QuranThemeKey: EnvironmentKey {
-    static let defaultValue: QuranAppTheme = .minimal
+    static let defaultValue: QuranAppTheme = .ivory
 }
 
 private struct QuranAppearanceKey: EnvironmentKey {

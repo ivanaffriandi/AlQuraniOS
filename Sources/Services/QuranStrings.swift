@@ -18,7 +18,7 @@ enum L {
         t(l, "In the name of Allah, the Entirely Merciful, the Especially Merciful.", "Dengan nama Allah Yang Maha Pengasih, Maha Penyayang.")
     }
     static func startSubtitle(_ l: AppLanguage) -> String {
-        t(l, "A quiet, thoughtful space to read, reflect, and remember.", "Ruang tenang untuk membaca, merenung, dan mengingat-Nya.")
+        t(l, "Read. Reflect.", "Baca. Renungi.")
     }
     static func startPreviewVerse(_ l: AppLanguage) -> String {
         t(l, "Guide us to the straight path.", "Tunjukilah kami jalan yang lurus.")
@@ -123,6 +123,10 @@ enum L {
     static func quoteVerseLabel(_ l: AppLanguage) -> String { t(l, "Quote", "Kutip") }
     static func addPhotoLabel(_ l: AppLanguage) -> String { t(l, "Photo", "Foto") }
     static func formatLabel(_ l: AppLanguage) -> String { t(l, "Format", "Format") }
+    static func checklistLabel(_ l: AppLanguage) -> String { t(l, "To-Do", "Daftar") }
+    static func addTodoItem(_ l: AppLanguage) -> String { t(l, "Add item", "Tambah baris") }
+    static func todoPlaceholder(_ l: AppLanguage) -> String { t(l, "To-do item…", "Tulis daftar…") }
+    static func photoCaptionPlaceholder(_ l: AppLanguage) -> String { t(l, "Add a caption…", "Tulis keterangan foto…") }
     static func nextSurahLabel(_ l: AppLanguage) -> String { t(l, "Next", "Berikutnya") }
     static func prevSurahLabel(_ l: AppLanguage) -> String { t(l, "Previous", "Sebelumnya") }
     static func quickJumpHint(_ l: AppLanguage) -> String { t(l, "Surah name, number, or 2:255…", "Nama surah, nomor, atau 2:255…") }
@@ -168,9 +172,23 @@ enum L {
         t(l, "Write your reflection, takeaway, or personal prayer…", "Tulis refleksi, pelajaran, atau doa pribadi…")
     }
 
-    // Ayah Drawer Tabs
+    // Ayah Drawer Tabs & Tafsir
     static func tabActions(_ l: AppLanguage) -> String { t(l, "Actions", "Aksi") }
+    static func tabTafsir(_ l: AppLanguage) -> String { t(l, "Tafsir", "Tafsir") }
     static func tabNote(_ l: AppLanguage) -> String { t(l, "Note", "Catatan") }
+    static func tafsirTitle(_ l: AppLanguage) -> String { t(l, "Tafsir", "Tafsir") }
+    static func tafsirEditionLabel(_ l: AppLanguage) -> String { t(l, "Commentary", "Sumber Tafsir") }
+    static func defaultTafsirLabel(_ l: AppLanguage) -> String { t(l, "Default Tafsir", "Tafsir Utama") }
+    static func tafsirLoading(_ l: AppLanguage) -> String { t(l, "Loading tafsir…", "Memuat tafsir…") }
+    static func tafsirOfflineTitle(_ l: AppLanguage) -> String { t(l, "Tafsir not downloaded yet", "Tafsir belum terunduh") }
+    static func tafsirOfflineHint(_ l: AppLanguage) -> String {
+        t(l, "Connect once to cache this commentary permanently for offline reading.", "Hubungkan internet sekali untuk menyimpan tafsir ini secara offline.")
+    }
+    static func tafsirRetry(_ l: AppLanguage) -> String { t(l, "Try Again", "Coba Lagi") }
+    static func tafsirCopy(_ l: AppLanguage) -> String { t(l, "Copy Tafsir", "Salin Tafsir") }
+    static func tafsirCopiedToast(_ l: AppLanguage) -> String { t(l, "Tafsir copied", "Tafsir disalin") }
+    static func tafsirQuoteToJournal(_ l: AppLanguage) -> String { t(l, "Journal Reflection", "Catat Tadabbur") }
+    static func openFullTafsir(_ l: AppLanguage) -> String { t(l, "Full Reader", "Baca Penuh") }
 
     // Settings
     static func settingsTitle(_ l: AppLanguage) -> String { t(l, "Settings", "Pengaturan") }
@@ -239,8 +257,8 @@ enum L {
     static func sheetEditions(_ l: AppLanguage, _ count: Int) -> String {
         t(l, "\(count) themes · Light & Dark", "\(count) tema · Terang & Gelap")
     }
-    static func secEssential(_ l: AppLanguage) -> String { t(l, "Essential", "Esensial") }
-    static func secAtmospheric(_ l: AppLanguage) -> String { t(l, "Atmospheric", "Atmosferik") }
+    static func secEssential(_ l: AppLanguage) -> String { t(l, "Paper & Ink", "Kertas & Tinta") }
+    static func secAtmospheric(_ l: AppLanguage) -> String { t(l, "Serene Tones", "Nuansa Teduh") }
     static func sheetDisplay(_ l: AppLanguage) -> String { t(l, "Display & Type", "Tampilan Bacaan") }
     static func themeRowSub(_ l: AppLanguage, _ count: Int) -> String {
         t(l, "\(count) themes, each with Light & Dark", "\(count) tema dengan mode Terang & Gelap")

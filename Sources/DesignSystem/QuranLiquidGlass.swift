@@ -6,34 +6,51 @@ import CoreImage.CIFilterBuiltins
 // MARK: - Viscous Liquid Spring Physics ("Liquid Kenyal" Adapted from noonios)
 
 enum QuranLiquidSpring {
-    /// Buoyant, genuinely elastic 120Hz springs tuned for native iOS 26 / 27 Liquid Glass feel.
-    static let viscous = Animation.spring(response: 0.34, dampingFraction: 0.76, blendDuration: 0.05)
-    static let drawerPresent = Animation.spring(response: 0.38, dampingFraction: 0.74, blendDuration: 0.05)
-    static let drawerExit = Animation.spring(response: 0.25, dampingFraction: 0.90, blendDuration: 0.02)
-    static let sheetMorph = Animation.spring(response: 0.31, dampingFraction: 0.76, blendDuration: 0.05)
-    static let jellyPress = Animation.interpolatingSpring(mass: 0.44, stiffness: 360, damping: 14.5)
-    static let cardSquish = Animation.interpolatingSpring(mass: 0.50, stiffness: 370, damping: 17.5)
-    static let morph = Animation.spring(response: 0.28, dampingFraction: 0.74, blendDuration: 0.04)
-    static let islandMorph = Animation.spring(response: 0.33, dampingFraction: 0.72, blendDuration: 0.05)
-    static let dropletPop = Animation.spring(response: 0.34, dampingFraction: 0.62, blendDuration: 0.04)
+    /// Native iOS 26 / 27 spring curves — crisp, smooth, natural deceleration without artificial wobble.
+    static let viscous = Animation.snappy(duration: 0.34, extraBounce: 0.02)
+    static let surahPush = Animation.snappy(duration: 0.35, extraBounce: 0.0)
+    static let drawerPresent = Animation.spring(response: 0.36, dampingFraction: 0.84, blendDuration: 0.04)
+    static let drawerExit = Animation.spring(response: 0.25, dampingFraction: 0.94, blendDuration: 0.02)
+    static let sheetMorph = Animation.snappy(duration: 0.30, extraBounce: 0.02)
+    static let jellyPress = Animation.interpolatingSpring(mass: 0.44, stiffness: 380, damping: 18.0)
+    static let cardSquish = Animation.interpolatingSpring(mass: 0.50, stiffness: 390, damping: 21.0)
+    static let morph = Animation.snappy(duration: 0.27, extraBounce: 0.03)
+    static let islandMorph = Animation.snappy(duration: 0.32, extraBounce: 0.04)
+    static let dropletPop = Animation.spring(response: 0.32, dampingFraction: 0.72, blendDuration: 0.04)
     static let breathe = Animation.easeInOut(duration: 1.6).repeatForever(autoreverses: true)
 }
 
 enum QuranTransition {
     static var glassExpandTop: AnyTransition {
-        AnyTransition(.blurReplace).combined(with: .scale(scale: 0.955, anchor: .top))
+        AnyTransition(.blurReplace).combined(with: .scale(scale: 0.97, anchor: .top))
     }
 
     static var glassFloatTop: AnyTransition {
-        AnyTransition(.blurReplace).combined(with: .move(edge: .top)).combined(with: .scale(scale: 0.94, anchor: .top))
+        AnyTransition.opacity.combined(with: .move(edge: .top))
     }
 
     static var glassFloatBottom: AnyTransition {
-        AnyTransition(.blurReplace).combined(with: .move(edge: .bottom)).combined(with: .scale(scale: 0.94, anchor: .bottom))
+        AnyTransition.opacity.combined(with: .move(edge: .bottom))
     }
 
     static var microPop: AnyTransition {
-        AnyTransition(.blurReplace).combined(with: .scale(scale: 0.72))
+        AnyTransition(.blurReplace).combined(with: .scale(scale: 0.80))
+    }
+
+    /// Authentic native iOS directional push/slide transition when moving between Surahs.
+    static func surahSlide(forwardToNextOnLeft: Bool) -> AnyTransition {
+        if forwardToNextOnLeft {
+            // Next surah in RTL Mushaf flow enters from leading/left, current exits toward trailing/right
+            return .asymmetric(
+                insertion: .move(edge: .leading).combined(with: .opacity),
+                removal: .move(edge: .trailing).combined(with: .opacity)
+            )
+        } else {
+            return .asymmetric(
+                insertion: .move(edge: .trailing).combined(with: .opacity),
+                removal: .move(edge: .leading).combined(with: .opacity)
+            )
+        }
     }
 }
 
@@ -135,8 +152,6 @@ struct ActiveGlassPillModifier: ViewModifier {
 
 struct QuranLiquidCanvas: View {
     @Environment(\.quranTheme) private var theme
-    @Environment(\.quranAppearance) private var appearance
-    @Environment(\.colorScheme) private var systemScheme
     var ignoresSafeAreaEdges: Bool = true
     var readingFocus: Bool = false
 
@@ -148,76 +163,24 @@ struct QuranLiquidCanvas: View {
         }
     }
 
-    private var isDarkResolved: Bool {
-        (appearance.preferredColorScheme ?? systemScheme) == .dark
-    }
-
     private var canvasBody: some View {
         let t = theme.tokens
-        let isDark = isDarkResolved
         return ZStack {
             t.canvas
 
-            if let scenic = theme.scenicKind {
-                GeometryReader { proxy in
-                    if let img = QuranScenicBackdropCache.canvasImage(for: scenic, isDark: isDark) {
-                        Image(uiImage: img)
-                            .resizable()
-                            .scaledToFill()
-                            .frame(width: proxy.size.width, height: proxy.size.height)
-                            .clipped()
-                    }
-                }
-                .allowsHitTesting(false)
+            // Whisper-subtle editorial paper ambient warmth (single lightweight pass, 120Hz locked!)
+            GeometryReader { proxy in
+                let w = proxy.size.width
+                let h = proxy.size.height
 
-                LinearGradient(
-                    colors: QuranScenicBackdropCache.veilColors(for: scenic, isDark: isDark),
-                    startPoint: .top,
-                    endPoint: .bottom
+                RadialGradient(
+                    colors: [t.ambientGlow.opacity(readingFocus ? 0.55 : 0.95), Color.clear],
+                    center: .topLeading,
+                    startRadius: 0,
+                    endRadius: max(w, h) * 0.78
                 )
-                .allowsHitTesting(false)
-
-                // Lightweight solid frost wash (NO live GPU .blur() per frame -> silky 120Hz scrolling!)
-                if readingFocus {
-                    t.canvas
-                        .opacity(isDark ? 0.84 : 0.86)
-                        .allowsHitTesting(false)
-                }
-            } else {
-                GeometryReader { proxy in
-                    let w = proxy.size.width
-                    let h = proxy.size.height
-
-                    ZStack {
-                        Circle()
-                            .fill(
-                                RadialGradient(
-                                    colors: [t.ambientGlow.opacity(readingFocus ? 0.50 : 0.92), Color.clear],
-                                    center: .center,
-                                    startRadius: 0,
-                                    endRadius: w * 0.92
-                                )
-                            )
-                            .frame(width: w * 1.45, height: w * 1.45)
-                            .offset(x: -w * 0.24, y: -h * 0.18)
-
-                        Circle()
-                            .fill(
-                                RadialGradient(
-                                    colors: [t.ambientGlow.opacity(readingFocus ? 0.32 : 0.60), Color.clear],
-                                    center: .center,
-                                    startRadius: 0,
-                                    endRadius: w * 0.82
-                                )
-                            )
-                            .frame(width: w * 1.30, height: w * 1.30)
-                            .offset(x: w * 0.28, y: h * 0.34)
-                    }
-                    .frame(width: w, height: h)
-                    .clipped()
-                }
-                .allowsHitTesting(false)
             }
+            .allowsHitTesting(false)
         }
     }
 }
@@ -234,26 +197,23 @@ private struct QuranEditorialSurfaceModifier: ViewModifier {
         let t = theme.tokens
         let isDark = (appearance.preferredColorScheme ?? systemScheme) == .dark
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-        // Performance-critical: avoid live `.ultraThinMaterial` inside dense scrolling list cells on iOS 26!
-        // Use a crisp frosted adaptive tint fill + delicate specular border for rock-solid 120Hz scrolling.
-        let fillAlpha: Double = theme.scenicKind != nil ? (isDark ? 0.80 : 0.86) : 1.0
         content
             .frame(maxWidth: .infinity, alignment: .leading)
             .background {
-                shape.fill(t.elevatedSurface.opacity(fillAlpha))
+                shape.fill(t.elevatedSurface)
             }
             .clipShape(shape)
             .overlay(
                 shape.strokeBorder(
                     LinearGradient(
                         colors: [
-                            isDark ? Color.white.opacity(0.18) : Color.white.opacity(0.72),
+                            isDark ? Color.white.opacity(0.14) : Color.white.opacity(0.75),
                             t.hairline
                         ],
                         startPoint: .top,
                         endPoint: .bottom
                     ),
-                    lineWidth: 0.8
+                    lineWidth: 0.75
                 )
             )
     }
@@ -916,7 +876,7 @@ final class QuranDrawerDismissController: ObservableObject, @unchecked Sendable 
     var onHeaderDragChanged: ((CGFloat) -> Void)?
     var onHeaderDragEnded: ((CGFloat, CGFloat) -> Void)?
 
-    init(activeTheme: QuranAppTheme = .minimal, activeAppearance: AppearanceMode = .system) {
+    init(activeTheme: QuranAppTheme = .ivory, activeAppearance: AppearanceMode = .system) {
         self.activeTheme = activeTheme
         self.activeAppearance = activeAppearance
     }

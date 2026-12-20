@@ -103,11 +103,10 @@ struct QuranStartView: View {
                     }
 
                     Text(L.startSubtitle(lang))
-                        .font(.system(size: 14, weight: .regular))
+                        .font(.system(size: 14.5, weight: .medium))
+                        .tracking(0.45)
                         .foregroundStyle(t.secondaryInk)
                         .multilineTextAlignment(.center)
-                        .lineSpacing(3.8)
-                        .frame(maxWidth: 272)
                 }
                 .frame(maxWidth: .infinity)
                 .opacity(appeared ? 1 : 0)
@@ -144,24 +143,14 @@ struct QuranStartView: View {
                                         Circle()
                                             .fill(preview.canvas)
                                             .frame(width: 26, height: 26)
-                                            .overlay {
-                                                if let scenic = option.scenicKind,
-                                                   let img = QuranScenicBackdropCache.previewThumb(for: scenic, isDark: isDark) {
-                                                    Image(uiImage: img)
-                                                        .resizable()
-                                                        .scaledToFill()
-                                                        .frame(width: 26, height: 26)
-                                                        .clipShape(Circle())
-                                                }
-                                            }
                                             .overlay(
                                                 Circle()
                                                     .fill(preview.accent)
-                                                    .frame(width: 7, height: 7)
+                                                    .frame(width: 8, height: 8)
                                             )
                                             .overlay(
                                                 Circle()
-                                                    .strokeBorder(t.strongHairline.opacity(0.65), lineWidth: 0.75)
+                                                    .strokeBorder(t.strongHairline.opacity(0.65), lineWidth: 0.8)
                                             )
 
                                         if selected {

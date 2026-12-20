@@ -204,7 +204,7 @@ struct QuranSearchView: View {
             .frame(height: 46)
             .background {
                 Capsule(style: .continuous)
-                    .fill(t.elevatedSurface.opacity(theme.scenicKind != nil ? 0.86 : 1.0))
+                    .fill(t.elevatedSurface)
             }
             .overlay(
                 Capsule(style: .continuous)

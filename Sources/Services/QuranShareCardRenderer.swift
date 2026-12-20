@@ -148,45 +148,21 @@ private struct ShareVerseCardView: View {
         }()
 
         ZStack {
-            // 1. Atmospheric Sky / Theme Full-Bleed Canvas
+            // 1. Clean Editorial Minimalist Canvas
             t.canvas
 
-            if let scenic = theme.scenicKind,
-               let bgImg = QuranScenicBackdropCache.canvasImage(for: scenic, isDark: isDark) {
-                Image(uiImage: bgImg)
-                    .resizable()
-                    .scaledToFill()
-                    .frame(width: cardW, height: cardH)
-                    .clipped()
-
-                LinearGradient(
-                    colors: QuranScenicBackdropCache.veilColors(for: scenic, isDark: isDark),
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
-            } else {
-                LinearGradient(
-                    colors: [
-                        t.canvas,
-                        t.ambientGlow.opacity(isDark ? 0.95 : 1.0),
-                        t.canvas
-                    ],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                )
-                RadialGradient(
-                    colors: [t.accent.opacity(isDark ? 0.22 : 0.14), .clear],
-                    center: .top,
-                    startRadius: 0,
-                    endRadius: cardW * 0.95
-                )
-                RadialGradient(
-                    colors: [t.softGold.opacity(isDark ? 0.16 : 0.18), .clear],
-                    center: .bottomTrailing,
-                    startRadius: 0,
-                    endRadius: cardW * 0.85
-                )
-            }
+            RadialGradient(
+                colors: [t.accent.opacity(isDark ? 0.16 : 0.10), .clear],
+                center: .topLeading,
+                startRadius: 0,
+                endRadius: cardW * 0.95
+            )
+            RadialGradient(
+                colors: [t.softGold.opacity(isDark ? 0.12 : 0.13), .clear],
+                center: .bottomTrailing,
+                startRadius: 0,
+                endRadius: cardW * 0.85
+            )
 
             if isStoryFormat {
                 storyEditorialLayout(tokens: t, cardW: cardW, arabSize: arabSize, transSize: transSize)
@@ -204,8 +180,7 @@ private struct ShareVerseCardView: View {
         arabSize: CGFloat,
         transSize: CGFloat
     ) -> some View {
-        let isScenic = theme.scenicKind != nil
-        let glassFillOpacity = isScenic ? (isDark ? 0.62 : 0.72) : (isDark ? 0.80 : 0.86)
+        let glassFillOpacity: Double = isDark ? 0.88 : 0.94
 
         return VStack(spacing: 0) {
             // IG Story safe top header (clears profile handle & progress bars)
@@ -392,7 +367,7 @@ private struct ShareVerseCardView: View {
         .frame(width: cardW - 44)
         .background {
             RoundedRectangle(cornerRadius: 28, style: .continuous)
-                .fill(t.elevatedSurface.opacity(theme.scenicKind != nil ? (isDark ? 0.78 : 0.84) : 0.96))
+                .fill(t.elevatedSurface.opacity(0.96))
         }
         .overlay(
             RoundedRectangle(cornerRadius: 28, style: .continuous)
@@ -455,11 +430,15 @@ private struct ShareNoteCardView: View {
 
                 if let firstPhoto = note.photoFileNames.first,
                    let img = JournalPhotoStorage.loadImage(named: firstPhoto) {
-                    Image(uiImage: img)
-                        .resizable()
-                        .scaledToFill()
+                    let aspect = min(1.75, max(0.85, img.size.width / max(1.0, img.size.height)))
+                    Color.clear
+                        .aspectRatio(aspect, contentMode: .fit)
                         .frame(maxWidth: .infinity)
-                        .frame(height: 150)
+                        .overlay {
+                            Image(uiImage: img)
+                                .resizable()
+                                .scaledToFill()
+                        }
                         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                 }
 

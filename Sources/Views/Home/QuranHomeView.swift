@@ -106,67 +106,77 @@ struct QuranHomeView: View {
             QuranHaptics.soft()
             store.openLastRead()
         } label: {
-            VStack(alignment: .leading, spacing: 14) {
-                HStack(alignment: .top) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        HStack(spacing: 6) {
-                            Circle()
-                                .fill(t.softGold)
-                                .frame(width: 6, height: 6)
-                            Text(last == nil ? L.startReading(lang) : L.lastRead(lang))
-                                .font(.system(size: 11.5, weight: .semibold))
-                                .foregroundStyle(t.secondaryInk)
-                        }
-
-                        Text(surah?.name ?? "Al-Fatihah")
-                            .font(.system(size: 22, weight: .semibold))
-                            .tracking(-0.4)
-                            .foregroundStyle(t.primaryInk)
-
-                        Text("\(L.verse(lang)) \(targetAyah) · Juz \(targetJuz) · \(L.page(lang)) \(targetPage)")
-                            .font(.system(size: 12.5).monospacedDigit())
+            VStack(alignment: .leading, spacing: 16) {
+                // Eyebrow: Last Read status + Hijri Date
+                HStack(alignment: .center) {
+                    HStack(spacing: 6) {
+                        Circle()
+                            .fill(t.softGold)
+                            .frame(width: 6, height: 6)
+                        Text(last == nil ? L.startReading(lang) : L.lastRead(lang))
+                            .font(.system(size: 11.5, weight: .semibold))
                             .foregroundStyle(t.secondaryInk)
                     }
 
                     Spacer()
 
+                    Text(store.hijriDateString())
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(t.secondaryInk.opacity(0.82))
+                        .lineLimit(1)
+                }
+
+                // Focal Surah Typography + Calligraphy
+                HStack(alignment: .center, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(surah?.name ?? "Al-Fatihah")
+                            .font(.system(size: 24, weight: .bold))
+                            .tracking(-0.5)
+                            .foregroundStyle(t.primaryInk)
+
+                        Text("\(surah?.meaning(for: lang) ?? "The Opening") · \(L.verse(lang)) \(targetAyah) · \(L.page(lang)) \(targetPage)")
+                            .font(.system(size: 12.5).monospacedDigit())
+                            .foregroundStyle(t.secondaryInk)
+                            .lineLimit(1)
+                    }
+
+                    Spacer(minLength: 8)
+
                     Text(surah?.arabicName ?? "الفاتحة")
-                        .font(store.arabicFontChoice.swiftUIFont(size: 32))
-                        .foregroundStyle(t.accent)
+                        .font(store.arabicFontChoice.swiftUIFont(size: 36))
+                        .foregroundStyle(t.primaryInk)
                         .environment(\.layoutDirection, .rightToLeft)
                 }
 
-                VStack(spacing: 8) {
-                    GeometryReader { geo in
-                        ZStack(alignment: .leading) {
-                            Capsule().fill(t.insetSurface)
-                            Capsule()
-                                .fill(
-                                    LinearGradient(
-                                        colors: [t.accent, t.softGold],
-                                        startPoint: .leading,
-                                        endPoint: .trailing
-                                    )
-                                )
-                                .frame(width: max(progress > 0 ? 8 : 0, geo.size.width * progress))
-                        }
-                    }
-                    .frame(height: 4.5)
+                Divider().overlay(t.hairline)
 
-                    HStack {
-                        Text("\(store.readPagesAllTime.count) / 604 \(L.pagesFull(lang)) · \(store.khatamPercentText)")
-                            .font(.system(size: 11.5, weight: .medium).monospacedDigit())
+                // Footer: Khatam Progress Bar + Compact Continue Pill
+                HStack(alignment: .center, spacing: 14) {
+                    VStack(alignment: .leading, spacing: 6) {
+                        GeometryReader { geo in
+                            ZStack(alignment: .leading) {
+                                Capsule().fill(t.insetSurface)
+                                Capsule()
+                                    .fill(t.accent)
+                                    .frame(width: max(progress > 0 ? 8 : 0, geo.size.width * progress))
+                            }
+                        }
+                        .frame(height: 4)
+
+                        Text("Juz \(targetJuz) · \(store.readPagesAllTime.count)/604 \(L.pagesUnit(lang)) (\(store.khatamPercentText))")
+                            .font(.system(size: 11, weight: .medium).monospacedDigit())
                             .foregroundStyle(t.secondaryInk)
-
-                        Spacer()
-
-                        HStack(spacing: 5) {
-                            Text(last == nil ? L.openLabel(lang) : L.continueLabel(lang))
-                                .font(.system(size: 12, weight: .semibold))
-                            QuranRoundedIcon(glyph: .chevronRight, size: 11.5, strokeWidth: 2.0)
-                        }
-                        .foregroundStyle(t.accent)
                     }
+
+                    HStack(spacing: 5) {
+                        Text(last == nil ? L.openLabel(lang) : L.continueLabel(lang))
+                            .font(.system(size: 12.5, weight: .semibold))
+                        QuranRoundedIcon(glyph: .chevronRight, size: 10.5, strokeWidth: 2.1)
+                    }
+                    .foregroundStyle(t.primaryButtonLabel)
+                    .padding(.horizontal, 14)
+                    .frame(height: 34)
+                    .background(t.primaryButtonFill, in: Capsule(style: .continuous))
                 }
             }
             .padding(18)
@@ -179,16 +189,57 @@ struct QuranHomeView: View {
         let t = theme.tokens
         let lang = store.language
         let todayCount = store.readPagesToday.count
-        let goal = store.dailyPageGoal
+        let goal = max(1, store.dailyPageGoal)
+        let goalFrac = min(1.0, Double(todayCount) / Double(goal))
+        let savedTotal = store.journalNotes.count + store.bookmarks.count
 
         return HStack(spacing: 0) {
-            readoutCell(title: L.today(lang), value: "\(todayCount)/\(goal) \(L.pagesUnit(lang))", accent: todayCount >= goal ? t.accent : t.primaryInk)
+            HStack(spacing: 9) {
+                ZStack {
+                    Circle()
+                        .stroke(t.insetSurface, lineWidth: 2.6)
+                    Circle()
+                        .trim(from: 0, to: max(0.06, goalFrac))
+                        .stroke(todayCount >= goal ? t.softGold : t.accent, style: StrokeStyle(lineWidth: 2.6, lineCap: .round))
+                        .rotationEffect(.degrees(-90))
+                }
+                .frame(width: 22, height: 22)
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(L.today(lang))
+                        .font(.system(size: 10.5, weight: .medium))
+                        .foregroundStyle(t.secondaryInk)
+                    Text("\(todayCount)/\(goal) \(L.pagesUnit(lang))")
+                        .font(.system(size: 13.5, weight: .semibold).monospacedDigit())
+                        .foregroundStyle(t.primaryInk)
+                        .quranNumericRoll()
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 13)
+            .padding(.vertical, 12)
+
             verticalHairline
-            readoutCell(title: L.streak(lang), value: "\(store.streakDays) \(L.daysUnit(lang))", accent: store.streakDays > 0 ? t.softGold : t.secondaryInk)
+
+            readoutCell(
+                title: L.streak(lang),
+                value: "\(store.streakDays) \(L.daysUnit(lang))",
+                accent: store.streakDays > 0 ? t.softGold : t.primaryInk
+            )
+
             verticalHairline
-            readoutCell(title: L.khatam(lang), value: store.khatamPercentText, accent: t.primaryInk)
-            verticalHairline
-            readoutCell(title: L.bookmarks(lang), value: "\(store.bookmarks.count)", accent: t.primaryInk)
+
+            Button {
+                QuranHaptics.selection()
+                store.selectedTab = .bookmarks
+            } label: {
+                readoutCell(
+                    title: L.savedTitle(lang),
+                    value: "\(savedTotal)",
+                    accent: t.primaryInk
+                )
+            }
+            .buttonStyle(.plain)
         }
         .quranEditorialSurface(cornerRadius: 18)
     }
@@ -434,13 +485,23 @@ private struct SurahRowCard: View {
 
     var body: some View {
         let t = theme.tokens
+        let active = isPlaying || isLastRead
+
         HStack(spacing: 13) {
-            QuranRubElHizbBadge(number: surah.number, size: 38, highlighted: isPlaying || isLastRead)
+            Text("\(surah.number)")
+                .font(.system(size: 13, weight: .semibold).monospacedDigit())
+                .foregroundStyle(isPlaying ? t.primaryButtonLabel : (isLastRead ? t.accent : t.secondaryInk))
+                .frame(width: 38, height: 38)
+                .background(
+                    isPlaying ? t.accent : (isLastRead ? t.accent.opacity(0.12) : t.insetSurface),
+                    in: RoundedRectangle(cornerRadius: 11, style: .continuous)
+                )
 
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
                     Text(surah.name)
-                        .font(.system(size: 14.5, weight: .semibold))
+                        .font(.system(size: 15, weight: .semibold))
+                        .tracking(-0.2)
                         .foregroundStyle(t.primaryInk)
                         .lineLimit(1)
 
@@ -465,16 +526,16 @@ private struct SurahRowCard: View {
             VStack(alignment: .trailing, spacing: 2) {
                 Text(surah.arabicName)
                     .font(arabicFont)
-                    .foregroundStyle(isPlaying ? t.accent : t.primaryInk)
+                    .foregroundStyle(active ? t.accent : t.primaryInk)
                     .environment(\.layoutDirection, .rightToLeft)
 
                 Text("\(L.pageShort(language)) \(surah.startPage)")
                     .font(.system(size: 10.5).monospacedDigit())
-                    .foregroundStyle(t.secondaryInk.opacity(0.78))
+                    .foregroundStyle(t.secondaryInk.opacity(0.75))
             }
         }
         .padding(.horizontal, 14)
-        .padding(.vertical, 11.5)
+        .padding(.vertical, 12)
         .quranEditorialSurface(cornerRadius: 18)
     }
 }

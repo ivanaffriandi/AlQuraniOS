@@ -5,6 +5,7 @@ struct AlQuranApp: App {
     @StateObject private var repository = QuranRepository()
     @StateObject private var store = QuranStore()
     @StateObject private var audio = QuranAudioPlayer()
+    @StateObject private var tafsir = QuranTafsirService()
 
     var body: some Scene {
         WindowGroup {
@@ -12,6 +13,7 @@ struct AlQuranApp: App {
                 .environmentObject(repository)
                 .environmentObject(store)
                 .environmentObject(audio)
+                .environmentObject(tafsir)
                 .task {
                     QuranPrayerNotifier.shared.configure()
                     QuranPrayerNotifier.shared.onNotificationTapped = {

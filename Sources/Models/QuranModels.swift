@@ -319,16 +319,30 @@ struct QuotedVerse: Codable, Identifiable, Equatable, Hashable, Sendable {
     }
 }
 
+struct JournalTodoItem: Codable, Identifiable, Equatable, Hashable, Sendable {
+    let id: UUID
+    var text: String
+    var isCompleted: Bool
+
+    init(id: UUID = UUID(), text: String = "", isCompleted: Bool = false) {
+        self.id = id
+        self.text = text
+        self.isCompleted = isCompleted
+    }
+}
+
 enum JournalContentBlock: Codable, Identifiable, Equatable, Sendable {
     case text(id: UUID, plainText: String, rtfBase64: String?)
+    case checklist(id: UUID, items: [JournalTodoItem])
     case quote(id: UUID, verse: QuotedVerse)
-    case photo(id: UUID, fileName: String)
+    case photo(id: UUID, fileName: String, caption: String?)
 
     var id: UUID {
         switch self {
         case .text(let id, _, _): return id
+        case .checklist(let id, _): return id
         case .quote(let id, _): return id
-        case .photo(let id, _): return id
+        case .photo(let id, _, _): return id
         }
     }
 
@@ -486,19 +500,37 @@ struct QuranJournalNote: Codable, Identifiable, Equatable, Sendable {
             case .text(_, let t, _):
                 let trimmed = t.trimmingCharacters(in: .whitespacesAndNewlines)
                 if !trimmed.isEmpty { textParts.append(trimmed) }
+            case .checklist(_, let items):
+                for item in items {
+                    let clean = item.text.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if !clean.isEmpty {
+                        textParts.append("\(item.isCompleted ? "✓" : "○") \(clean)")
+                    }
+                }
             case .quote(_, let v):
                 quotes.append(v)
-            case .photo:
-                break
+            case .photo(_, _, let caption):
+                if let cap = caption?.trimmingCharacters(in: .whitespacesAndNewlines), !cap.isEmpty {
+                    textParts.append(cap)
+                }
             }
         }
         self.body = textParts.joined(separator: "\n")
         self.quotedVerses = quotes
     }
 
+    var allTodoItems: [JournalTodoItem] {
+        blocks.flatMap { block -> [JournalTodoItem] in
+            if case .checklist(_, let items) = block {
+                return items.filter { !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+            }
+            return []
+        }
+    }
+
     var photoFileNames: [String] {
         blocks.compactMap {
-            if case .photo(_, let name) = $0 { return name }
+            if case .photo(_, let name, _) = $0 { return name }
             return nil
         }
     }
@@ -514,6 +546,8 @@ struct QuranJournalNote: Codable, Identifiable, Equatable, Sendable {
             || blocks.contains(where: { block in
                 switch block {
                 case .text(_, let t, _): return !t.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                case .checklist(_, let items):
+                    return items.contains { !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
                 case .quote, .photo: return true
                 }
             })
@@ -649,6 +683,7 @@ struct ReaderRoute: Identifiable, Hashable, Sendable {
 struct AyahActionTarget: Identifiable, Equatable, Sendable {
     enum InitialTab: String, Equatable, Sendable {
         case actions
+        case tafsir
         case note
     }
     let surah: Surah
@@ -660,6 +695,63 @@ struct AyahActionTarget: Identifiable, Equatable, Sendable {
         self.surah = surah
         self.ayah = ayah
         self.initialTab = initialTab
+    }
+}
+
+struct TafsirSheetTarget: Identifiable, Equatable, Sendable {
+    let surah: Surah
+    let initialAyahNumber: Int
+    var id: String { "\(surah.number):\(initialAyahNumber)" }
+}
+
+enum TafsirEdition: String, CaseIterable, Identifiable, Codable, Sendable {
+    case autoLanguage
+    case ibnKathir
+    case jalalayn
+    case maarif
+    case kemenag
+
+    var id: String { rawValue }
+
+    /// Concrete edition resolved for a given app language.
+    func resolved(for language: AppLanguage) -> TafsirEdition {
+        if self == .autoLanguage {
+            return language == .indonesian ? .kemenag : .ibnKathir
+        }
+        return self
+    }
+
+    static var selectableEditions: [TafsirEdition] {
+        [.ibnKathir, .jalalayn, .maarif, .kemenag]
+    }
+
+    func shortTitle(for language: AppLanguage) -> String {
+        switch self {
+        case .autoLanguage: return language == .english ? "Auto (By Language)" : "Otomatis (Sesuai Bahasa)"
+        case .ibnKathir: return "Ibn Kathir"
+        case .jalalayn: return "Al-Jalalayn"
+        case .maarif: return "Ma'ariful Qur'an"
+        case .kemenag: return "Kemenag RI"
+        }
+    }
+
+    func fullTitle(for language: AppLanguage) -> String {
+        switch self {
+        case .autoLanguage:
+            return language == .english ? "Auto · Ibn Kathir / Kemenag" : "Otomatis · Kemenag RI / Ibn Kathir"
+        case .ibnKathir:
+            return "Tafsir Ibn Kathir (EN)"
+        case .jalalayn:
+            return "Tafsir Al-Jalalayn (EN)"
+        case .maarif:
+            return "Ma'ariful Qur'an (EN)"
+        case .kemenag:
+            return "Tafsir Tahlili Kemenag RI (ID)"
+        }
+    }
+
+    var languageBadge: String {
+        self == .kemenag ? "ID" : "EN"
     }
 }
 

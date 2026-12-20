@@ -63,6 +63,12 @@ final class QuranStore: ObservableObject {
     @Published var selectedReciter: QuranReciter {
         didSet { UserDefaults.standard.set(selectedReciter.rawValue, forKey: Keys.reciter) }
     }
+    @Published var selectedTafsirEdition: TafsirEdition {
+        didSet { UserDefaults.standard.set(selectedTafsirEdition.rawValue, forKey: Keys.tafsirEdition) }
+    }
+    @Published var tafsirFontSize: Double {
+        didSet { UserDefaults.standard.set(tafsirFontSize, forKey: Keys.tafsirSize) }
+    }
     @Published var autoAdvanceSurah: Bool {
         didSet { UserDefaults.standard.set(autoAdvanceSurah, forKey: Keys.autoAdvance) }
     }
@@ -102,6 +108,7 @@ final class QuranStore: ObservableObject {
     @Published var showTajwidGuideSheet: Bool = false
     @Published var savedFeedbackText: String? = nil
     @Published var pendingQuoteDraft: QuotedVerse? = nil
+    @Published var pendingTafsirExcerpt: String? = nil
     @Published var showNewNoteEditor: Bool = false
 
     // Prayer Notification Preferences (noonios-style soft chimes, zero adhan!)
@@ -136,6 +143,8 @@ final class QuranStore: ObservableObject {
         static let showTajwid = "alquran.showTajwid"
         static let displayMode = "alquran.displayMode"
         static let reciter = "alquran.reciter"
+        static let tafsirEdition = "alquran.tafsirEdition"
+        static let tafsirSize = "alquran.tafsirSize"
         static let autoAdvance = "alquran.autoAdvance"
         static let dailyGoal = "alquran.dailyGoal"
         static let lastRead = "alquran.lastRead"
@@ -175,6 +184,9 @@ final class QuranStore: ObservableObject {
         self.showTajwid = ud.object(forKey: Keys.showTajwid) as? Bool ?? true
         self.readerDisplayMode = ReaderDisplayMode(rawValue: ud.string(forKey: Keys.displayMode) ?? "") ?? .ayahList
         self.selectedReciter = QuranReciter(rawValue: ud.string(forKey: Keys.reciter) ?? "") ?? .alafasy
+        self.selectedTafsirEdition = TafsirEdition(rawValue: ud.string(forKey: Keys.tafsirEdition) ?? "") ?? .autoLanguage
+        let savedTafsirSize = ud.double(forKey: Keys.tafsirSize)
+        self.tafsirFontSize = savedTafsirSize >= 12 ? savedTafsirSize : 15.0
         self.autoAdvanceSurah = ud.object(forKey: Keys.autoAdvance) as? Bool ?? true
         let goal = ud.integer(forKey: Keys.dailyGoal)
         self.dailyPageGoal = goal > 0 ? goal : 4
@@ -470,8 +482,9 @@ final class QuranStore: ObservableObject {
         QuranHaptics.selection()
     }
 
-    func startNoteWithQuote(surah: Surah, ayah: Ayah) {
+    func startNoteWithQuote(surah: Surah, ayah: Ayah, tafsirExcerpt: String? = nil) {
         pendingQuoteDraft = QuotedVerse(surah: surah, ayah: ayah)
+        pendingTafsirExcerpt = tafsirExcerpt
         selectedTab = .bookmarks
         navigationPath.removeAll()
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.14) {

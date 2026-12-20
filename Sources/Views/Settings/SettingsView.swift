@@ -212,15 +212,15 @@ struct SettingsView: View {
         let th = appTheme.previewTokens(isDark: isDark)
         return ZStack {
             th.canvas
-            if let scenic = appTheme.scenicKind,
-               let img = QuranScenicBackdropCache.previewThumb(for: scenic, isDark: isDark) {
-                Image(uiImage: img)
-                    .resizable()
-                    .scaledToFill()
-            }
+            Text("ع")
+                .font(store.arabicFontChoice.swiftUIFont(size: 18))
+                .foregroundStyle(th.primaryInk)
+                .offset(y: -1)
             Circle()
                 .fill(th.accent)
-                .frame(width: 10, height: 10)
+                .frame(width: 7, height: 7)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+                .padding(5)
         }
         .frame(width: 40, height: 40)
         .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
@@ -337,6 +337,25 @@ struct SettingsView: View {
                             HStack {
                                 Text(m.title(for: lang))
                                 if store.readerDisplayMode == m { Image(systemName: "checkmark") }
+                            }
+                        }
+                    }
+                }
+
+                Divider().overlay(t.hairline)
+
+                QuranSettingsMenuRow(
+                    title: L.defaultTafsirLabel(lang),
+                    valueText: store.selectedTafsirEdition.shortTitle(for: lang)
+                ) {
+                    ForEach(TafsirEdition.allCases) { ed in
+                        Button {
+                            QuranHaptics.selection()
+                            store.selectedTafsirEdition = ed
+                        } label: {
+                            HStack {
+                                Text(ed.fullTitle(for: lang))
+                                if store.selectedTafsirEdition == ed { Image(systemName: "checkmark") }
                             }
                         }
                     }
@@ -504,7 +523,7 @@ struct SettingsView: View {
             sectionTitle(L.secAbout(lang))
 
             VStack(alignment: .leading, spacing: 12) {
-                infoRow(label: L.versionLabel(lang), value: "2.1.0")
+                infoRow(label: L.versionLabel(lang), value: "2.2.0")
                 Divider().overlay(t.hairline)
                 infoRow(label: L.createdByLabel(lang), value: L.authorName)
                 Divider().overlay(t.hairline)

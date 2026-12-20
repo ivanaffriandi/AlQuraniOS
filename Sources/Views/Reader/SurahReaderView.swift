@@ -43,6 +43,7 @@ struct SurahReaderView: View {
     @EnvironmentObject private var repository: QuranRepository
     @EnvironmentObject private var store: QuranStore
     @EnvironmentObject private var audio: QuranAudioPlayer
+    @EnvironmentObject private var tafsir: QuranTafsirService
     @Environment(\.quranTheme) private var theme
     @Environment(\.dismiss) private var dismiss
 
@@ -56,7 +57,9 @@ struct SurahReaderView: View {
     @State private var showReadingSettings: Bool = false
     @State private var showMushafTranslation: Bool = false
     @State private var actionTarget: AyahActionTarget? = nil
+    @State private var tafsirTarget: TafsirSheetTarget? = nil
     @State private var activeTajwidInfo: TajwidTapInfo? = nil
+    @State private var surahSlideForward: Bool = true
     @State private var didInitializeRoute: Bool = false
     @State private var lastInlineTapDate: Date = .distantPast
     @State private var lastTouchGlobalPoint: CGPoint = CGPoint(x: 196, y: 360)
@@ -79,39 +82,48 @@ struct SurahReaderView: View {
             QuranLiquidCanvas(readingFocus: true)
 
             if let surah {
-                if displayMode == .mushafPage {
-                    MushafSurahScrollReaderView(
-                        surah: surah,
-                        targetAyahNumber: route.surahNumber == surah.number ? route.targetAyahNumber : nil,
-                        visiblePageNumber: $visiblePageNumber,
-                        visibleJuzNumber: $visibleJuzNumber,
-                        onTapCanvas: handleCanvasTap,
-                        onSelectAyah: { a in
-                            lastInlineTapDate = Date()
-                            QuranHaptics.light()
-                            actionTarget = AyahActionTarget(surah: surah, ayah: a)
-                        },
-                        onSelectTajwid: { a, rule, snippet in
-                            handleTajwidTap(surah: surah, ayah: a, rule: rule, snippet: snippet)
-                        },
-                        onOpenSurah: switchToSurah
-                    )
-                } else {
-                    AyahListReaderView(
-                        surah: surah,
-                        targetAyahNumber: route.surahNumber == surah.number ? route.targetAyahNumber : nil,
-                        onTapCanvas: handleCanvasTap,
-                        onSelectAyah: { a in
-                            lastInlineTapDate = Date()
-                            QuranHaptics.light()
-                            actionTarget = AyahActionTarget(surah: surah, ayah: a)
-                        },
-                        onSelectTajwid: { a, rule, snippet in
-                            handleTajwidTap(surah: surah, ayah: a, rule: rule, snippet: snippet)
-                        },
-                        onOpenSurah: switchToSurah
-                    )
+                Group {
+                    if displayMode == .mushafPage {
+                        MushafSurahScrollReaderView(
+                            surah: surah,
+                            targetAyahNumber: route.surahNumber == surah.number ? route.targetAyahNumber : nil,
+                            visiblePageNumber: $visiblePageNumber,
+                            visibleJuzNumber: $visibleJuzNumber,
+                            onTapCanvas: handleCanvasTap,
+                            onSelectAyah: { a in
+                                lastInlineTapDate = Date()
+                                QuranHaptics.light()
+                                actionTarget = AyahActionTarget(surah: surah, ayah: a)
+                            },
+                            onSelectTajwid: { a, rule, snippet in
+                                handleTajwidTap(surah: surah, ayah: a, rule: rule, snippet: snippet)
+                            },
+                            onOpenSurah: switchToSurah
+                        )
+                    } else {
+                        AyahListReaderView(
+                            surah: surah,
+                            targetAyahNumber: route.surahNumber == surah.number ? route.targetAyahNumber : nil,
+                            onTapCanvas: handleCanvasTap,
+                            onSelectAyah: { a in
+                                lastInlineTapDate = Date()
+                                QuranHaptics.light()
+                                actionTarget = AyahActionTarget(surah: surah, ayah: a)
+                            },
+                            onSelectTafsir: { a in
+                                lastInlineTapDate = Date()
+                                QuranHaptics.selection()
+                                tafsirTarget = TafsirSheetTarget(surah: surah, initialAyahNumber: a.number)
+                            },
+                            onSelectTajwid: { a, rule, snippet in
+                                handleTajwidTap(surah: surah, ayah: a, rule: rule, snippet: snippet)
+                            },
+                            onOpenSurah: switchToSurah
+                        )
+                    }
                 }
+                .id(surah.number)
+                .transition(QuranTransition.surahSlide(forwardToNextOnLeft: surahSlideForward))
             }
 
             // Passive touch coordinate observer (returns nil from hitTest so scrolling & links stay 100% native)
@@ -245,9 +257,20 @@ struct SurahReaderView: View {
             }
         }
         .quranDrawer(item: $actionTarget) { item in
-            AyahActionSheet(target: item)
+            AyahActionSheet(
+                target: item,
+                onOpenFullTafsir: {
+                    tafsirTarget = TafsirSheetTarget(surah: item.surah, initialAyahNumber: item.ayah.number)
+                }
+            )
+            .environmentObject(store)
+            .environmentObject(audio)
+            .environmentObject(tafsir)
+        }
+        .quranDrawer(item: $tafsirTarget) { item in
+            TafsirReaderSheet(surah: item.surah, initialAyahNumber: item.initialAyahNumber)
                 .environmentObject(store)
-                .environmentObject(audio)
+                .environmentObject(tafsir)
         }
     }
 
@@ -261,8 +284,9 @@ struct SurahReaderView: View {
     }
 
     private func switchToSurah(_ nextNum: Int) {
-        withAnimation(QuranLiquidSpring.viscous) {
-            activeTajwidInfo = nil
+        surahSlideForward = (nextNum > currentSurahNumber)
+        activeTajwidInfo = nil
+        withAnimation(QuranLiquidSpring.surahPush) {
             currentSurahNumber = nextNum
             if let s = repository.surah(nextNum) {
                 visiblePageNumber = s.startPage
@@ -477,6 +501,7 @@ private struct AyahListReaderView: View {
     let targetAyahNumber: Int?
     let onTapCanvas: () -> Void
     let onSelectAyah: (Ayah) -> Void
+    let onSelectTafsir: (Ayah) -> Void
     let onSelectTajwid: (Ayah, TajwidRule, String) -> Void
     let onOpenSurah: (Int) -> Void
 
@@ -589,12 +614,18 @@ private struct AyahListReaderView: View {
                                     isLastRead: isLastRead,
                                     effectiveArabicLineSpacing: effectiveSpacing,
                                     onSelectAyah: { onSelectAyah(ayah) },
+                                    onSelectTafsir: { onSelectTafsir(ayah) },
                                     onSelectTajwid: { rule, snippet in onSelectTajwid(ayah, rule, snippet) }
                                 )
                                 .id(ayah.number)
                                 .contentShape(Rectangle())
                                 .onTapGesture { onSelectAyah(ayah) }
                                 .contextMenu {
+                                    Button {
+                                        onSelectTafsir(ayah)
+                                    } label: {
+                                        Label(L.tafsirTitle(lang), systemImage: "text.book.closed")
+                                    }
                                     Button {
                                         store.toggleBookmark(surah: surah.number, ayah: ayah.number)
                                     } label: {
@@ -862,33 +893,33 @@ private struct SurahHeroHeaderBanner: View {
         let t = theme.tokens
         let lang = store.language
         VStack(spacing: 10) {
-            VStack(spacing: 6) {
-                HStack(spacing: 8) {
-                    Rectangle().fill(t.hairline).frame(width: 24, height: 0.75)
-                    Text("\(surah.number)")
-                        .font(.system(size: 11, weight: .semibold).monospacedDigit())
-                        .foregroundStyle(t.accent)
-                    Rectangle().fill(t.hairline).frame(width: 24, height: 0.75)
-                }
+            VStack(spacing: 7) {
+                Text("\(surah.revelationLabel(for: lang).uppercased())  ·  \(surah.ayahCount) \(L.verses(lang).uppercased())")
+                    .font(.system(size: 10.5, weight: .semibold).monospacedDigit())
+                    .tracking(1.1)
+                    .foregroundStyle(t.accent)
 
                 Text("سورة \(surah.arabicName)")
-                    .font(store.arabicFontChoice.swiftUIFont(size: 36))
+                    .font(store.arabicFontChoice.swiftUIFont(size: 38))
                     .foregroundStyle(t.primaryInk)
                     .environment(\.layoutDirection, .rightToLeft)
 
-                Text(surah.name)
-                    .font(.system(size: 17, weight: .semibold))
-                    .tracking(-0.2)
-                    .foregroundStyle(t.primaryInk)
-
-                Text(surah.shortMetaLine(for: lang))
-                    .font(.system(size: 12))
-                    .foregroundStyle(t.secondaryInk)
+                HStack(spacing: 6) {
+                    Text(surah.name)
+                        .font(.system(size: 17, weight: .semibold))
+                        .tracking(-0.2)
+                        .foregroundStyle(t.primaryInk)
+                    Text("·")
+                        .foregroundStyle(t.secondaryInk.opacity(0.5))
+                    Text(surah.meaning(for: lang))
+                        .font(.system(size: 13.5))
+                        .foregroundStyle(t.secondaryInk)
+                }
             }
             .padding(.vertical, 20)
             .padding(.horizontal, 20)
             .frame(maxWidth: .infinity)
-            .quranEditorialSurface(cornerRadius: 24)
+            .quranEditorialSurface(cornerRadius: 22)
             .padding(.horizontal, 18)
 
             if surah.showHeaderBismillah {
@@ -912,97 +943,57 @@ private struct SurahHeroHeaderBanner: View {
 
 private struct SurahFooterNavigation: View {
     @EnvironmentObject private var repository: QuranRepository
-    @EnvironmentObject private var store: QuranStore
     @Environment(\.quranTheme) private var theme
     let surahNumber: Int
     let onOpenSurah: (Int) -> Void
 
     var body: some View {
-        let lang = store.language
         let next = repository.nextSurah(after: surahNumber)
         let prev = repository.previousSurah(before: surahNumber)
 
-        navContainer {
-            HStack(spacing: 12) {
-                // RTL Quran flow: NEXT surah on the LEFT
-                if let next {
-                    navPill(
-                        surah: next,
-                        caption: L.nextSurahLabel(lang),
-                        isLeadingNext: true
-                    )
-                } else {
-                    Spacer(minLength: 0)
-                        .frame(maxWidth: .infinity)
-                }
+        HStack(spacing: 12) {
+            // RTL Quran flow: NEXT surah on the LEFT (clean single-line pill)
+            if let next {
+                simpleNavButton(surah: next, isLeadingNext: true)
+            } else {
+                Spacer(minLength: 0)
+            }
 
-                // RTL Quran flow: PREVIOUS surah on the RIGHT
-                if let prev {
-                    navPill(
-                        surah: prev,
-                        caption: L.prevSurahLabel(lang),
-                        isLeadingNext: false
-                    )
-                } else {
-                    Spacer(minLength: 0)
-                        .frame(maxWidth: .infinity)
-                }
+            Spacer(minLength: 8)
+
+            // RTL Quran flow: PREVIOUS surah on the RIGHT (clean single-line pill)
+            if let prev {
+                simpleNavButton(surah: prev, isLeadingNext: false)
+            } else {
+                Spacer(minLength: 0)
             }
         }
     }
 
-    @ViewBuilder
-    private func navContainer<Content: View>(@ViewBuilder content: () -> Content) -> some View {
-        #if compiler(>=6.2)
-        if #available(iOS 26.0, *) {
-            GlassEffectContainer(spacing: 12) {
-                content()
-            }
-        } else {
-            content()
-        }
-        #else
-        content()
-        #endif
-    }
-
-    private func navPill(surah: Surah, caption: String, isLeadingNext: Bool) -> some View {
+    private func simpleNavButton(surah: Surah, isLeadingNext: Bool) -> some View {
         let t = theme.tokens
         return Button {
             QuranHaptics.light()
             onOpenSurah(surah.number)
         } label: {
-            HStack(spacing: 9) {
+            HStack(spacing: 7) {
                 if isLeadingNext {
-                    QuranRoundedIcon(glyph: .chevronLeft, size: 13.5, strokeWidth: 2.1)
+                    QuranRoundedIcon(glyph: .chevronLeft, size: 12, strokeWidth: 2.0)
                         .foregroundStyle(t.accent)
-                        .frame(width: 26, height: 26)
-                        .background(t.accent.opacity(0.12), in: Circle())
                 }
 
-                VStack(alignment: isLeadingNext ? .leading : .trailing, spacing: 1.5) {
-                    Text(caption)
-                        .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(isLeadingNext ? t.accent : t.secondaryInk)
-                        .lineLimit(1)
-                    Text(surah.name)
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(t.primaryInk)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.82)
-                }
-                .frame(maxWidth: .infinity, alignment: isLeadingNext ? .leading : .trailing)
+                Text(surah.name)
+                    .font(.system(size: 13.5, weight: .semibold))
+                    .foregroundStyle(t.primaryInk)
+                    .lineLimit(1)
 
                 if !isLeadingNext {
-                    QuranRoundedIcon(glyph: .chevronRight, size: 13.5, strokeWidth: 2.1)
+                    QuranRoundedIcon(glyph: .chevronRight, size: 12, strokeWidth: 2.0)
                         .foregroundStyle(t.secondaryInk)
-                        .frame(width: 26, height: 26)
-                        .background(t.insetSurface, in: Circle())
                 }
             }
-            .padding(.horizontal, 12)
-            .frame(maxWidth: .infinity)
-            .frame(height: 54)
+            .padding(.horizontal, 16)
+            .frame(height: 42)
             .contentShape(Capsule(style: .continuous))
             .quranGlassCapsule(interactive: true)
         }
@@ -1028,6 +1019,7 @@ private struct AyahRowView: View {
     let isLastRead: Bool
     let effectiveArabicLineSpacing: CGFloat
     let onSelectAyah: () -> Void
+    let onSelectTafsir: () -> Void
     let onSelectTajwid: (TajwidRule, String) -> Void
 
     var body: some View {
@@ -1041,13 +1033,13 @@ private struct AyahRowView: View {
             return Color.clear
         }()
 
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 8) {
-                Text("\(ayah.number)")
+                Text("\(surahNumber):\(ayah.number)")
                     .font(.system(size: 11.5, weight: .semibold).monospacedDigit())
                     .foregroundStyle(isAudioActive ? t.primaryButtonLabel : (highlight != .none ? highlight.swatchColor : t.secondaryInk))
-                    .padding(.horizontal, 9)
-                    .frame(height: 22)
+                    .padding(.horizontal, 9.5)
+                    .frame(height: 23)
                     .background(
                         isAudioActive ? t.accent : (highlight != .none ? highlight.swatchColor.opacity(0.16) : t.insetSurface),
                         in: Capsule(style: .continuous)
@@ -1085,6 +1077,17 @@ private struct AyahRowView: View {
                     AnimatedRecitationEqualizer(isPlaying: true, tint: t.accent)
                         .scaleEffect(0.75)
                 }
+
+                // Direct 1-tap Tafsir micro-pill
+                Button(action: onSelectTafsir) {
+                    Text(L.tafsirTitle(language))
+                        .font(.system(size: 10.5, weight: .semibold))
+                        .foregroundStyle(t.secondaryInk)
+                        .padding(.horizontal, 9)
+                        .frame(height: 22)
+                        .background(t.subtleFill, in: Capsule(style: .continuous))
+                }
+                .buttonStyle(.plain)
             }
 
             // Physically RIGHT-aligned Arabic with interactive Tajwid colors + tap-to-explain!
