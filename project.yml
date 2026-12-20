@@ -79,7 +79,8 @@ targets:
         excludes:
           - Info.plist
       - path: Sources/Services/QuranPrayerTimes.swift
-      - path: Resources/AmiriQuran-Regular.ttf
+      - path: Resources/Fonts/AmiriQuran-Regular.ttf
+        buildPhase: resources
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.ivanaffriandi.alquran.widgets
