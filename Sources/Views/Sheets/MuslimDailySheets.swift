@@ -903,27 +903,7 @@ struct FastingAndRamadanSheet: View {
             QuranSheetHeader(
                 title: inRamadan ? (isEN ? "Ramadan" : "Ramadhan") : (isEN ? "Fasting" : "Puasa"),
                 onClose: { dismiss() }
-            ) {
-                Button {
-                    QuranHaptics.selection()
-                    dismiss()
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) {
-                        store.selectedTab = .search
-                    }
-                } label: {
-                    HStack(spacing: 5) {
-                        Image(systemName: "calendar")
-                            .font(.system(size: 12, weight: .semibold))
-                        Text(L.tabAgenda(lang))
-                            .font(.system(size: 12, weight: .semibold))
-                    }
-                    .foregroundStyle(t.accent)
-                    .padding(.horizontal, 11)
-                    .frame(height: 30)
-                    .background(t.accent.opacity(0.12), in: Capsule())
-                }
-                .buttonStyle(.plain)
-            }
+            )
         } content: {
             TimelineView(.periodic(from: .now, by: 1.0)) { context in
                 let now = context.date
@@ -1036,58 +1016,147 @@ struct FastingAndRamadanSheet: View {
         }
     }
 
-    // MARK: - Year-Round Sunnah Fasting & Upcoming Schedule
+    // MARK: - Year-Round Sunnah Fasting, Interactive 7-Day Week Log & Upcoming Schedule
 
     private func yearRoundSunnahSection(now: Date, tokens t: QuranThemeTokens, isEN: Bool) -> some View {
         let todayCtx = store.islamicDayContext(for: now)
         let fastedToday = store.isDateFasted(now)
         let forbiddenToday = (todayCtx?.isFastingForbidden == true)
         let upcoming = upcomingSunnahDates(from: now, limit: 5)
+        let monthPrefix: String = {
+            let f = DateFormatter()
+            f.dateFormat = "yyyy-MM"
+            return f.string(from: now)
+        }()
+        let monthCount = store.fastedDateKeys.filter { $0.hasPrefix(monthPrefix) }.count
+        let qadhaRemaining = max(0, store.qadhaTargetDays - store.qadhaCompletedDays)
+        let weekDays = currentWeekDates(around: now)
 
         return VStack(alignment: .leading, spacing: 12) {
-            // Today's Fasting Log Card
-            HStack(spacing: 12) {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(todayCtx?.label ?? (isEN ? "Voluntary / Qadha Fast" : "Puasa Sunnah / Qadha"))
-                        .font(.system(size: 13.5, weight: .semibold))
-                        .foregroundStyle(forbiddenToday ? Color.orange : t.primaryInk)
-                    Text(
-                        forbiddenToday
-                            ? (isEN ? "Fasting is prohibited on this day" : "Diharamkan berpuasa pada hari raya / tasyrik")
-                            : (fastedToday
-                                ? (isEN ? "Logged as fasting today" : "Tercatat berpuasa hari ini")
-                                : (isEN ? "Tap to record today's fast" : "Ketuk untuk catat puasa hari ini"))
-                    )
-                    .font(.system(size: 11.5))
-                    .foregroundStyle(t.secondaryInk)
+            // 1. Clean 3-Metric Fasting Overview Strip
+            HStack(spacing: 8) {
+                fastingStatTile(
+                    value: "\(monthCount)",
+                    label: isEN ? "This Month" : "Bulan Ini",
+                    tint: t.accent,
+                    tokens: t
+                )
+                fastingStatTile(
+                    value: "\(store.fastedDateKeys.count)",
+                    label: isEN ? "Total Logged" : "Total Puasa",
+                    tint: t.primaryInk,
+                    tokens: t
+                )
+                fastingStatTile(
+                    value: "\(qadhaRemaining)",
+                    label: isEN ? "Qadha Left" : "Sisa Qadha",
+                    tint: qadhaRemaining > 0 ? t.softGold : t.accent,
+                    tokens: t
+                )
+            }
+
+            // 2. Interactive 7-Day Week Fasting Log Card
+            VStack(alignment: .leading, spacing: 11) {
+                HStack(spacing: 8) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(todayCtx?.label ?? (isEN ? "Today's Fast" : "Puasa Hari Ini"))
+                            .font(.system(size: 13.5, weight: .semibold))
+                            .foregroundStyle(forbiddenToday ? Color.orange : t.primaryInk)
+                        Text(
+                            forbiddenToday
+                                ? (isEN ? "Fasting prohibited on Eid / Tashriq" : "Diharamkan puasa di hari raya / tasyrik")
+                                : (fastedToday
+                                    ? (isEN ? "Logged as fasting today" : "Tercatat berpuasa hari ini")
+                                    : (isEN ? "Tap today or any day this week to log" : "Ketuk hari ini atau hari di minggu ini untuk catat"))
+                        )
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(t.secondaryInk)
+                    }
+
+                    Spacer(minLength: 6)
+
+                    if !forbiddenToday {
+                        Button {
+                            withAnimation(QuranLiquidSpring.morph) {
+                                store.toggleFastLogged(for: now)
+                            }
+                        } label: {
+                            HStack(spacing: 5) {
+                                Image(systemName: fastedToday ? "checkmark.circle.fill" : "plus.circle.fill")
+                                    .font(.system(size: 13, weight: .semibold))
+                                Text(fastedToday ? (isEN ? "Fasting" : "Puasa") : (isEN ? "Log Today" : "Catat"))
+                                    .font(.system(size: 12.5, weight: .semibold))
+                            }
+                            .foregroundStyle(fastedToday ? t.primaryButtonLabel : t.accent)
+                            .padding(.horizontal, 13)
+                            .frame(height: 34)
+                            .background(fastedToday ? t.accent : t.accent.opacity(0.13), in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                    }
                 }
 
-                Spacer()
+                Divider().overlay(t.hairline)
 
-                if !forbiddenToday {
-                    Button {
-                        withAnimation(QuranLiquidSpring.morph) {
-                            store.toggleFastLogged(for: now)
+                HStack(spacing: 6) {
+                    ForEach(weekDays, id: \.self) { day in
+                        let cal = Calendar.current
+                        let isToday = cal.isDate(day, inSameDayAs: now)
+                        let logged = store.isDateFasted(day)
+                        let ctx = store.islamicDayContext(for: day)
+                        let isSunnah = (ctx?.isSunnahFast == true && ctx?.isFastingForbidden != true)
+                        let isForbidden = (ctx?.isFastingForbidden == true)
+
+                        Button {
+                            guard !isForbidden else { return }
+                            QuranHaptics.selection()
+                            withAnimation(QuranLiquidSpring.morph) {
+                                store.toggleFastLogged(for: day)
+                            }
+                        } label: {
+                            VStack(spacing: 5) {
+                                Text(shortWeekdaySymbol(for: day, isEN: isEN))
+                                    .font(.system(size: 10, weight: isToday ? .bold : .semibold))
+                                    .foregroundStyle(isToday ? t.accent : t.secondaryInk)
+
+                                ZStack {
+                                    Circle()
+                                        .fill(logged ? t.accent : (isToday ? t.accent.opacity(0.13) : t.insetSurface))
+                                        .frame(width: 33, height: 33)
+                                        .overlay(
+                                            Circle()
+                                                .strokeBorder(
+                                                    isToday && !logged ? t.accent : Color.clear,
+                                                    lineWidth: 1.2
+                                                )
+                                        )
+
+                                    if logged {
+                                        Image(systemName: "checkmark")
+                                            .font(.system(size: 11.5, weight: .bold))
+                                            .foregroundStyle(t.primaryButtonLabel)
+                                    } else {
+                                        Text("\(cal.component(.day, from: day))")
+                                            .font(.system(size: 12, weight: isToday ? .bold : .medium).monospacedDigit())
+                                            .foregroundStyle(isForbidden ? t.secondaryInk.opacity(0.4) : t.primaryInk)
+                                    }
+                                }
+
+                                Circle()
+                                    .fill(isSunnah ? t.softGold : Color.clear)
+                                    .frame(width: 4.5, height: 4.5)
+                            }
+                            .frame(maxWidth: .infinity)
                         }
-                    } label: {
-                        HStack(spacing: 5) {
-                            Image(systemName: fastedToday ? "checkmark.circle.fill" : "circle")
-                                .font(.system(size: 13, weight: .semibold))
-                            Text(fastedToday ? (isEN ? "Fasting" : "Puasa") : (isEN ? "Log Fast" : "Catat"))
-                                .font(.system(size: 12.5, weight: .semibold))
-                        }
-                        .foregroundStyle(fastedToday ? t.primaryButtonLabel : t.accent)
-                        .padding(.horizontal, 13)
-                        .frame(height: 34)
-                        .background(fastedToday ? t.accent : t.accent.opacity(0.12), in: Capsule())
+                        .buttonStyle(.plain)
+                        .disabled(isForbidden)
                     }
-                    .buttonStyle(.plain)
                 }
             }
             .padding(14)
-            .quranEditorialSurface(cornerRadius: 16)
+            .quranEditorialSurface(cornerRadius: 18)
 
-            // Upcoming Sunnah Fasting Opportunities
+            // 3. Upcoming Sunnah Fasting Opportunities
             VStack(alignment: .leading, spacing: 8) {
                 Text(isEN ? "Upcoming Sunnah Fasts" : "Jadwal Puasa Sunnah Terdekat")
                     .font(.system(size: 12, weight: .semibold))
@@ -1097,31 +1166,33 @@ struct FastingAndRamadanSheet: View {
                 VStack(spacing: 0) {
                     ForEach(Array(upcoming.enumerated()), id: \.offset) { idx, item in
                         let isLogged = store.isDateFasted(item.date)
-                        HStack(spacing: 10) {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(item.reason)
-                                    .font(.system(size: 13, weight: .semibold))
-                                    .foregroundStyle(t.primaryInk)
-                                Text("\(item.gregorianLabel) · \(store.hijriDateString(date: item.date))")
-                                    .font(.system(size: 11).monospacedDigit())
-                                    .foregroundStyle(t.secondaryInk)
+                        Button {
+                            QuranHaptics.selection()
+                            withAnimation(QuranLiquidSpring.morph) {
+                                store.toggleFastLogged(for: item.date)
                             }
-
-                            Spacer()
-
-                            Button {
-                                withAnimation(QuranLiquidSpring.morph) {
-                                    store.toggleFastLogged(for: item.date)
+                        } label: {
+                            HStack(spacing: 10) {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(item.reason)
+                                        .font(.system(size: 13, weight: .semibold))
+                                        .foregroundStyle(t.primaryInk)
+                                    Text("\(item.gregorianLabel) · \(store.hijriDateString(date: item.date))")
+                                        .font(.system(size: 11).monospacedDigit())
+                                        .foregroundStyle(t.secondaryInk)
                                 }
-                            } label: {
-                                Image(systemName: isLogged ? "checkmark.circle.fill" : "plus.circle")
-                                    .font(.system(size: 17, weight: .medium))
-                                    .foregroundStyle(isLogged ? t.accent : t.secondaryInk.opacity(0.55))
+
+                                Spacer()
+
+                                Image(systemName: isLogged ? "checkmark.circle.fill" : "circle")
+                                    .font(.system(size: 18, weight: .medium))
+                                    .foregroundStyle(isLogged ? t.accent : t.secondaryInk.opacity(0.45))
                             }
-                            .buttonStyle(.plain)
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 11.5)
+                            .contentShape(Rectangle())
                         }
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 11)
+                        .buttonStyle(.plain)
 
                         if idx < upcoming.count - 1 {
                             Divider().overlay(t.hairline).padding(.horizontal, 14)
@@ -1131,6 +1202,39 @@ struct FastingAndRamadanSheet: View {
                 .quranEditorialSurface(cornerRadius: 16)
             }
         }
+    }
+
+    private func fastingStatTile(value: String, label: String, tint: Color, tokens t: QuranThemeTokens) -> some View {
+        VStack(spacing: 2) {
+            Text(value)
+                .font(.system(size: 18, weight: .bold).monospacedDigit())
+                .foregroundStyle(tint)
+                .contentTransition(.numericText())
+            Text(label)
+                .font(.system(size: 10.5, weight: .medium))
+                .foregroundStyle(t.secondaryInk)
+                .lineLimit(1)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 10)
+        .quranEditorialSurface(cornerRadius: 14)
+    }
+
+    private func currentWeekDates(around anchor: Date) -> [Date] {
+        var cal = Calendar(identifier: .gregorian)
+        cal.firstWeekday = 2 // Monday-first week strip
+        let startOfAnchor = cal.startOfDay(for: anchor)
+        let weekday = cal.component(.weekday, from: startOfAnchor)
+        let diffToMon = (weekday + 5) % 7
+        let monday = cal.date(byAdding: .day, value: -diffToMon, to: startOfAnchor) ?? startOfAnchor
+        return (0..<7).compactMap { cal.date(byAdding: .day, value: $0, to: monday) }
+    }
+
+    private func shortWeekdaySymbol(for date: Date, isEN: Bool) -> String {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: isEN ? "en_US" : "id_ID")
+        f.dateFormat = "EEEEE"
+        return f.string(from: date).uppercased()
     }
 
     private func upcomingSunnahDates(from start: Date, limit: Int) -> [(date: Date, gregorianLabel: String, reason: String)] {
@@ -1154,13 +1258,15 @@ struct FastingAndRamadanSheet: View {
         let target = store.qadhaTargetDays
         let done = min(max(0, store.qadhaCompletedDays), max(target, store.qadhaCompletedDays))
         let remaining = max(0, target - done)
+        let frac = target > 0 ? min(1.0, Double(done) / Double(target)) : 0.0
+        let loggedHistory = recentLoggedFastDates(limit: 8)
 
-        return VStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 12) {
+        return VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 13) {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(isEN ? "Qadha Fasting Tracker" : "Catatan Hutang Puasa (Qadha)")
-                            .font(.system(size: 13.5, weight: .semibold))
+                            .font(.system(size: 14, weight: .semibold))
                             .foregroundStyle(t.primaryInk)
                         Text(
                             target == 0
@@ -1174,47 +1280,190 @@ struct FastingAndRamadanSheet: View {
                     }
                     Spacer()
                     Text("\(done)/\(target)")
-                        .font(.system(size: 17, weight: .bold).monospacedDigit())
+                        .font(.system(size: 18, weight: .bold).monospacedDigit())
                         .foregroundStyle(t.accent)
                         .contentTransition(.numericText())
                 }
 
+                if target > 0 {
+                    GeometryReader { geo in
+                        ZStack(alignment: .leading) {
+                            Capsule().fill(t.insetSurface)
+                            Capsule()
+                                .fill(t.accent)
+                                .frame(width: max(done > 0 ? 8 : 0, geo.size.width * frac))
+                                .animation(QuranLiquidSpring.morph, value: frac)
+                        }
+                    }
+                    .frame(height: 5)
+                }
+
                 Divider().overlay(t.hairline)
 
-                HStack {
-                    Text(isEN ? "Total Qadha Target" : "Target Qadha")
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundStyle(t.primaryInk)
-                    Spacer()
-                    Stepper("", value: $store.qadhaTargetDays, in: 0...60)
-                        .labelsHidden()
-                }
+                liquidCounterRow(
+                    title: isEN ? "Total Qadha Target" : "Target Qadha",
+                    value: store.qadhaTargetDays,
+                    tokens: t,
+                    onDec: {
+                        guard store.qadhaTargetDays > 0 else { return }
+                        QuranHaptics.selection()
+                        withAnimation(QuranLiquidSpring.morph) {
+                            store.qadhaTargetDays -= 1
+                            if store.qadhaCompletedDays > store.qadhaTargetDays {
+                                store.qadhaCompletedDays = store.qadhaTargetDays
+                            }
+                        }
+                    },
+                    onInc: {
+                        guard store.qadhaTargetDays < 60 else { return }
+                        QuranHaptics.selection()
+                        withAnimation(QuranLiquidSpring.morph) {
+                            store.qadhaTargetDays += 1
+                        }
+                    }
+                )
 
-                HStack {
-                    Text(isEN ? "Completed Qadha" : "Qadha Selesai")
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundStyle(t.primaryInk)
-                    Spacer()
-                    Stepper("", value: $store.qadhaCompletedDays, in: 0...60)
-                        .labelsHidden()
-                }
+                liquidCounterRow(
+                    title: isEN ? "Completed Qadha" : "Qadha Selesai",
+                    value: store.qadhaCompletedDays,
+                    tokens: t,
+                    onDec: {
+                        guard store.qadhaCompletedDays > 0 else { return }
+                        QuranHaptics.selection()
+                        withAnimation(QuranLiquidSpring.morph) {
+                            store.qadhaCompletedDays -= 1
+                        }
+                    },
+                    onInc: {
+                        guard store.qadhaCompletedDays < max(60, store.qadhaTargetDays) else { return }
+                        QuranHaptics.selection()
+                        withAnimation(QuranLiquidSpring.morph) {
+                            store.qadhaCompletedDays += 1
+                            if store.qadhaTargetDays < store.qadhaCompletedDays {
+                                store.qadhaTargetDays = store.qadhaCompletedDays
+                            }
+                        }
+                    }
+                )
             }
             .padding(15)
             .quranEditorialSurface(cornerRadius: 18)
 
-            HStack {
-                Text(isEN ? "Total Logged Fasting Days" : "Total Hari Puasa Tercatat")
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(t.secondaryInk)
-                Spacer()
-                Text("\(store.fastedDateKeys.count)")
-                    .font(.system(size: 14, weight: .semibold).monospacedDigit())
-                    .foregroundStyle(t.primaryInk)
+            if !loggedHistory.isEmpty {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack {
+                        Text(isEN ? "Logged Fasting History" : "Riwayat Hari Puasa")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(t.secondaryInk)
+                        Spacer()
+                        Text("\(store.fastedDateKeys.count) \(isEN ? "days" : "hari")")
+                            .font(.system(size: 11.5, weight: .semibold).monospacedDigit())
+                            .foregroundStyle(t.accent)
+                    }
+                    .padding(.horizontal, 2)
+
+                    VStack(spacing: 0) {
+                        ForEach(Array(loggedHistory.enumerated()), id: \.element.key) { idx, entry in
+                            HStack(spacing: 10) {
+                                Image(systemName: "checkmark.circle.fill")
+                                    .font(.system(size: 15, weight: .semibold))
+                                    .foregroundStyle(t.accent)
+
+                                VStack(alignment: .leading, spacing: 1.5) {
+                                    Text(entry.gregorianText)
+                                        .font(.system(size: 13, weight: .semibold))
+                                        .foregroundStyle(t.primaryInk)
+                                    Text(entry.hijriText)
+                                        .font(.system(size: 11))
+                                        .foregroundStyle(t.secondaryInk)
+                                }
+
+                                Spacer()
+
+                                Button {
+                                    QuranHaptics.light()
+                                    withAnimation(QuranLiquidSpring.morph) {
+                                        store.toggleFastLogged(for: entry.date)
+                                    }
+                                } label: {
+                                    Image(systemName: "xmark")
+                                        .font(.system(size: 10, weight: .bold))
+                                        .foregroundStyle(t.secondaryInk)
+                                        .frame(width: 26, height: 26)
+                                        .background(t.insetSurface, in: Circle())
+                                }
+                                .buttonStyle(.plain)
+                            }
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 10.5)
+
+                            if idx < loggedHistory.count - 1 {
+                                Divider().overlay(t.hairline).padding(.horizontal, 14)
+                            }
+                        }
+                    }
+                    .quranEditorialSurface(cornerRadius: 16)
+                }
             }
-            .padding(.horizontal, 15)
-            .padding(.vertical, 12)
-            .quranEditorialSurface(cornerRadius: 16)
         }
+    }
+
+    private func liquidCounterRow(
+        title: String,
+        value: Int,
+        tokens t: QuranThemeTokens,
+        onDec: @escaping () -> Void,
+        onInc: @escaping () -> Void
+    ) -> some View {
+        HStack {
+            Text(title)
+                .font(.system(size: 13.5, weight: .medium))
+                .foregroundStyle(t.primaryInk)
+            Spacer()
+            HStack(spacing: 8) {
+                Button(action: onDec) {
+                    Image(systemName: "minus")
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundStyle(t.primaryInk)
+                        .frame(width: 32, height: 32)
+                        .contentShape(Circle())
+                        .quranGlassOrb(interactive: true)
+                }
+                .buttonStyle(.plain)
+
+                Text("\(value)")
+                    .font(.system(size: 14.5, weight: .bold).monospacedDigit())
+                    .foregroundStyle(t.accent)
+                    .frame(minWidth: 28)
+                    .contentTransition(.numericText())
+
+                Button(action: onInc) {
+                    Image(systemName: "plus")
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundStyle(t.primaryInk)
+                        .frame(width: 32, height: 32)
+                        .contentShape(Circle())
+                        .quranGlassOrb(interactive: true)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+
+    private func recentLoggedFastDates(limit: Int) -> [(key: String, date: Date, gregorianText: String, hijriText: String)] {
+        let parser = DateFormatter()
+        parser.dateFormat = "yyyy-MM-dd"
+        let display = DateFormatter()
+        display.locale = Locale(identifier: store.language == .english ? "en_US" : "id_ID")
+        display.dateFormat = "EEEE, d MMM yyyy"
+
+        return store.fastedDateKeys
+            .sorted(by: >)
+            .prefix(limit)
+            .compactMap { key in
+                guard let d = parser.date(from: key) else { return nil }
+                return (key, d, display.string(from: d), store.hijriDateString(date: d))
+            }
     }
 
     private func fastingTimeColumn(label: String, time: String, highlight: Bool, tokens t: QuranThemeTokens) -> some View {

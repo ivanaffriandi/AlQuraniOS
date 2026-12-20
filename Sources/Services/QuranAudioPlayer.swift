@@ -9,6 +9,8 @@ import Combine
 final class QuranAudioScrubberState: ObservableObject {
     @Published var currentTimeMs: Double = 0
     @Published var durationMs: Double = 0
+    @Published var activeWordPosition: Int? = nil
+    @Published var activeWordFill: Double = 0
 
     var progress: Double {
         guard durationMs > 1 else { return 0 }
@@ -18,6 +20,8 @@ final class QuranAudioScrubberState: ObservableObject {
     func reset() {
         currentTimeMs = 0
         durationMs = 0
+        activeWordPosition = nil
+        activeWordFill = 0
     }
 }
 
@@ -113,6 +117,8 @@ final class QuranAudioPlayer: ObservableObject {
         )
         activeTimeline = instant
         activeWordPosition = instant.segments.first?.position
+        scrubber.activeWordPosition = instant.segments.first?.position
+        scrubber.activeWordFill = 0
         scrubber.durationMs = instant.durationMs
 
         let currentLang = activeLanguage
@@ -179,6 +185,8 @@ final class QuranAudioPlayer: ObservableObject {
         let cmTime = CMTime(seconds: targetMs / 1000.0, preferredTimescale: 600)
         scrubber.currentTimeMs = targetMs
         activeWordPosition = position
+        scrubber.activeWordPosition = position
+        scrubber.activeWordFill = 0
         player.seek(to: cmTime, toleranceBefore: .zero, toleranceAfter: CMTime(seconds: 0.04, preferredTimescale: 600))
     }
 
@@ -455,9 +463,13 @@ final class QuranAudioPlayer: ObservableObject {
 
     private func updateActiveWordForCurrentTime(_ timeMs: Double) {
         guard let timeline = activeTimeline else { return }
-        guard let nextPos = QuranWordSyncEngine.wordPosition(at: timeMs, in: timeline) else { return }
+        guard let (nextPos, nextFill) = QuranWordSyncEngine.wordProgress(at: timeMs, in: timeline) else { return }
         if activeWordPosition != nextPos {
             activeWordPosition = nextPos
+        }
+        if scrubber.activeWordPosition != nextPos || abs(scrubber.activeWordFill - nextFill) >= 0.012 {
+            scrubber.activeWordPosition = nextPos
+            scrubber.activeWordFill = nextFill
         }
     }
 

@@ -1032,20 +1032,6 @@ struct AyahActionSheet: View {
                         withAnimation(QuranLiquidSpring.sheetMorph) { activeTab = .tafsir }
                     }
                 }
-
-                compactActionTile(
-                    icon: "quote.opening",
-                    title: L.quoteVerseLabel(lang),
-                    isActive: false,
-                    tokens: t
-                ) {
-                    let s = target.surah
-                    let a = target.ayah
-                    dismiss()
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.22) {
-                        store.startNoteWithQuote(surah: s, ayah: a)
-                    }
-                }
             }
 
             // 2. Compact Single-Line Secondary List (41pt rows, crisp native icons)
@@ -1279,26 +1265,13 @@ struct AyahActionSheet: View {
                 .padding(15)
                 .quranEditorialSurface(cornerRadius: 16)
 
-                HStack(spacing: 10) {
-                    QuranPrimaryPill(title: L.tafsirQuoteToJournal(lang), glyph: .notePen) {
-                        let s = target.surah
-                        let a = target.ayah
-                        let excerpt = String(payload.paragraphs.first?.prefix(280) ?? "")
-                        dismiss()
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.22) {
-                            store.startNoteWithQuote(
-                                surah: s,
-                                ayah: a,
-                                tafsirExcerpt: excerpt.isEmpty ? nil : "[\(activeEdition.shortTitle(for: lang))] \(excerpt)"
-                            )
-                        }
-                    }
-
+                HStack {
                     QuranSecondaryPill(title: L.tafsirCopy(lang), glyph: .copyStack) {
                         UIPasteboard.general.string = "\(target.surah.name) \(target.surah.number):\(target.ayah.number) — \(activeEdition.fullTitle(for: lang))\n\n\(payload.rawText)"
                         QuranHaptics.success()
                         store.showToast(L.tafsirCopiedToast(lang))
                     }
+                    Spacer()
                 }
             } else if loading {
                 HStack(spacing: 10) {
@@ -3058,26 +3031,14 @@ struct TafsirReaderSheet: View {
                     .padding(18)
                     .quranEditorialSurface(cornerRadius: 20)
 
-                    // Action Footer: Quote + Tafsir into Journal or Copy
-                    HStack(spacing: 10) {
-                        if let ayah = currentAyah {
-                            QuranPrimaryPill(title: L.tafsirQuoteToJournal(lang), glyph: .notePen) {
-                                let excerpt = String(data.paragraphs.first?.prefix(280) ?? "")
-                                let formatted = excerpt.isEmpty
-                                    ? nil
-                                    : "[\(activeEdition.shortTitle(for: lang))] \(excerpt)"
-                                dismiss()
-                                DispatchQueue.main.asyncAfter(deadline: .now() + 0.22) {
-                                    store.startNoteWithQuote(surah: surah, ayah: ayah, tafsirExcerpt: formatted)
-                                }
-                            }
-                        }
-
+                    // Action Footer: Copy Tafsir
+                    HStack {
                         QuranSecondaryPill(title: L.tafsirCopy(lang), glyph: .copyStack) {
                             UIPasteboard.general.string = "\(surah.name) \(surah.number):\(currentAyahNumber) — \(activeEdition.fullTitle(for: lang))\n\n\(data.rawText)"
                             QuranHaptics.success()
                             store.showToast(L.tafsirCopiedToast(lang))
                         }
+                        Spacer()
                     }
                 } else if isLoading {
                     VStack(spacing: 12) {

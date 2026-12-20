@@ -304,13 +304,22 @@ final class QuranWordSyncEngine: ObservableObject {
         )
     }
 
-    // MARK: - Binary Search Active Word Lookup
+    // MARK: - Binary Search Active Word & Sub-Word Progressive Fill Lookup
 
     nonisolated static func wordPosition(at timeMs: Double, in timeline: AyahWordTimeline) -> Int? {
+        wordProgress(at: timeMs, in: timeline)?.position
+    }
+
+    /// Returns both the 1-indexed active word position and its continuous `0.0...1.0` intra-word fill fraction matching exact recitation tempo.
+    nonisolated static func wordProgress(at timeMs: Double, in timeline: AyahWordTimeline) -> (position: Int, fill: Double)? {
         let segs = timeline.segments
         guard !segs.isEmpty else { return nil }
-        if timeMs < segs[0].startMs { return segs[0].position }
-        if timeMs >= segs[segs.count - 1].endMs { return segs[segs.count - 1].position }
+        if timeMs <= segs[0].startMs {
+            return (segs[0].position, 0.0)
+        }
+        if timeMs >= segs[segs.count - 1].endMs {
+            return (segs[segs.count - 1].position, 1.0)
+        }
 
         var lo = 0
         var hi = segs.count - 1
@@ -322,10 +331,13 @@ final class QuranWordSyncEngine: ObservableObject {
             } else if timeMs > s.endMs {
                 lo = mid + 1
             } else {
-                return s.position
+                let span = max(55.0, s.endMs - s.startMs)
+                let fill = min(1.0, max(0.0, (timeMs - s.startMs) / span))
+                return (s.position, fill)
             }
         }
-        return segs[max(0, min(segs.count - 1, hi))].position
+        let settledIdx = max(0, min(segs.count - 1, hi))
+        return (segs[settledIdx].position, 1.0)
     }
 
     // MARK: - Tier 2: On-Device AVAssetReader 16 kHz Mono PCM Acoustic Analyzer
@@ -683,41 +695,50 @@ final class QuranWordSyncEngine: ObservableObject {
         }
     }
 
-    // MARK: - Monotonic Keyword Translation Karaoke Aligner
+    // MARK: - Monotonic Keyword Translation Progressive Span Aligner
 
-    nonisolated static func alignedTranslationAttributedString(
+    nonisolated static func translationActiveUTF16Range(
         fullTranslation: String,
         words: [QuranWordItem],
-        activeWordPosition: Int?,
-        primaryInk: Color,
-        secondaryInk: Color,
-        accent: Color,
-        isDark: Bool,
-        fontSize: Double,
-        isArabicHidden: Bool = false
-    ) -> AttributedString {
-        let baseFont = Font.system(size: fontSize, weight: .regular)
-        let activeFont = Font.system(size: fontSize, weight: .semibold)
-
-        guard let activePos = activeWordPosition, activePos >= 1, !words.isEmpty else {
-            var plain = AttributedString(fullTranslation)
-            plain.font = baseFont
-            plain.foregroundColor = isArabicHidden ? primaryInk.opacity(0.93) : secondaryInk
-            return plain
-        }
-
+        activeWordPosition: Int
+    ) -> NSRange? {
+        guard activeWordPosition >= 1, !words.isEmpty else { return nil }
         let tokens = fullTranslation.split(separator: " ", omittingEmptySubsequences: false).map(String.init)
-        guard !tokens.isEmpty else {
-            var plain = AttributedString(fullTranslation)
-            plain.font = baseFont
-            plain.foregroundColor = secondaryInk
-            return plain
-        }
+        guard !tokens.isEmpty else { return nil }
 
+        let (clampedStart, clampedEnd) = resolveTranslationTokenBounds(
+            tokens: tokens,
+            words: words,
+            activeWordPosition: activeWordPosition
+        )
+
+        var utf16Cursor = 0
+        var rangeStart = 0
+        var rangeEnd = 0
+        for (i, tok) in tokens.enumerated() {
+            if i == clampedStart {
+                rangeStart = utf16Cursor
+            }
+            utf16Cursor += tok.utf16.count
+            if i == clampedEnd - 1 {
+                rangeEnd = utf16Cursor
+                break
+            }
+            if i < tokens.count - 1 {
+                utf16Cursor += 1
+            }
+        }
+        guard rangeEnd > rangeStart else { return nil }
+        return NSRange(location: rangeStart, length: rangeEnd - rangeStart)
+    }
+
+    private nonisolated static func resolveTranslationTokenBounds(
+        tokens: [String],
+        words: [QuranWordItem],
+        activeWordPosition: Int
+    ) -> (start: Int, end: Int) {
         let wordCount = words.count
         let tokenCount = tokens.count
-
-        // Map each Arabic word position (0..<wordCount) monotonically onto a translation token index range
         let normalizedTokens = tokens.map { cleanKeyword($0) }
         var anchors: [(wordIdx: Int, tokenIdx: Int)] = []
         var searchStart = 0
@@ -745,9 +766,8 @@ final class QuranWordSyncEngine: ObservableObject {
             }
         }
 
-        let activeIdx = min(wordCount - 1, max(0, activePos - 1))
+        let activeIdx = min(wordCount - 1, max(0, activeWordPosition - 1))
 
-        // Interpolate the token span for `activeIdx` using matched anchors + fallback proportional ratio
         func tokenIndexForWord(_ wIdx: Int) -> Double {
             if let exact = anchors.first(where: { $0.wordIdx == wIdx }) {
                 return Double(exact.tokenIdx)
@@ -772,30 +792,59 @@ final class QuranWordSyncEngine: ObservableObject {
         let nextWordTok = (activeIdx + 1 < wordCount) ? Int(ceil(tokenIndexForWord(activeIdx + 1))) : tokenCount
         let clampedStart = min(tokenCount - 1, max(0, startTok))
         let clampedEnd = min(tokenCount, max(clampedStart + 1, nextWordTok))
-        let activeHighlightBG = accent.opacity(isDark ? 0.24 : 0.14)
+        return (clampedStart, clampedEnd)
+    }
+
+    nonisolated static func alignedTranslationAttributedString(
+        fullTranslation: String,
+        words: [QuranWordItem],
+        activeWordPosition: Int?,
+        primaryInk: Color,
+        secondaryInk: Color,
+        accent: Color,
+        isDark: Bool,
+        fontSize: Double,
+        isArabicHidden: Bool = false
+    ) -> AttributedString {
+        let baseFont = Font.system(size: fontSize, weight: .regular)
+
+        guard let activePos = activeWordPosition, activePos >= 1, !words.isEmpty else {
+            var plain = AttributedString(fullTranslation)
+            plain.font = baseFont
+            plain.foregroundColor = isArabicHidden ? primaryInk.opacity(0.93) : secondaryInk
+            return plain
+        }
+
+        let tokens = fullTranslation.split(separator: " ", omittingEmptySubsequences: false).map(String.init)
+        guard !tokens.isEmpty else {
+            var plain = AttributedString(fullTranslation)
+            plain.font = baseFont
+            plain.foregroundColor = secondaryInk
+            return plain
+        }
+
+        let (clampedStart, clampedEnd) = resolveTranslationTokenBounds(
+            tokens: tokens,
+            words: words,
+            activeWordPosition: activePos
+        )
 
         var out = AttributedString()
         for (i, tok) in tokens.enumerated() {
             var run = AttributedString(tok)
-            if i >= clampedStart && i < clampedEnd {
-                run.font = activeFont
+            run.font = baseFont
+            if i < clampedStart {
+                run.foregroundColor = isArabicHidden ? primaryInk.opacity(0.94) : primaryInk.opacity(isDark ? 0.88 : 0.84)
+            } else if i >= clampedStart && i < clampedEnd {
                 run.foregroundColor = accent
-                run.backgroundColor = activeHighlightBG
-            } else if i < clampedStart {
-                run.font = baseFont
-                run.foregroundColor = primaryInk.opacity(isDark ? 0.90 : 0.86)
             } else {
-                run.font = baseFont
-                run.foregroundColor = isArabicHidden ? primaryInk.opacity(0.55) : secondaryInk.opacity(0.72)
+                run.foregroundColor = isArabicHidden ? primaryInk.opacity(0.38) : secondaryInk.opacity(0.45)
             }
             out.append(run)
 
             if i < tokens.count - 1 {
                 var sp = AttributedString(" ")
                 sp.font = baseFont
-                if i >= clampedStart && i < clampedEnd - 1 {
-                    sp.backgroundColor = activeHighlightBG
-                }
                 out.append(sp)
             }
         }

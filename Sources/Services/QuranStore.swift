@@ -995,7 +995,15 @@ final class QuranStore: ObservableObject {
 
     func openAdhkar(category: AdhkarCategory? = nil) {
         initialAdhkarCategory = category
-        showAdhkarSheet = true
+        showAdhkarSheet = false
+        selectedTab = .read
+        if navigationPath.last != .adhkarDua {
+            if navigationPath.isEmpty {
+                navigationPath.append(.adhkarDua)
+            } else {
+                navigationPath = [.adhkarDua]
+            }
+        }
     }
 
     func incrementAdhkar(id: String, target: Int) {

@@ -207,6 +207,15 @@ struct QuranHomeView: View {
                         .onAppear {
                             quranDismissKeyboard()
                         }
+                case .adhkarDua:
+                    AdhkarDuaPageView()
+                        .environmentObject(repository)
+                        .environmentObject(store)
+                        .quranEnableNativeSwipeBack()
+                        .toolbar(.hidden, for: .navigationBar)
+                        .onAppear {
+                            quranDismissKeyboard()
+                        }
                 }
             }
             .onReceive(NotificationCenter.default.publisher(for: .NSSystemTimeZoneDidChange)) { _ in

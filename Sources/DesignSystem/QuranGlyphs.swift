@@ -180,6 +180,125 @@ struct QuranHeaderBrandMark: View {
     }
 }
 
+// MARK: - Bespoke Symmetrical Slightly-Rounded Pin & Uniform Rounded Bookmark Icons
+
+struct QuranSymmetricalPinIcon: View {
+    var size: CGFloat = 14
+    var filled: Bool = true
+    var slashed: Bool = false
+    var strokeWidth: CGFloat = 1.65
+
+    var body: some View {
+        Canvas { ctx, sz in
+            let s = min(sz.width, sz.height) / 24.0
+            let lw = strokeWidth * s
+
+            // 1. Bilaterally Symmetrical Upright Rounded Pin Body (0° tilt!)
+            var head = Path()
+            // Top softly rounded cap (x: 7.4 ... 16.6, y: 3.2 ... 5.8)
+            head.move(to: CGPoint(x: 8.6 * s, y: 3.2 * s))
+            head.addLine(to: CGPoint(x: 15.4 * s, y: 3.2 * s))
+            head.addQuadCurve(to: CGPoint(x: 16.7 * s, y: 4.5 * s), control: CGPoint(x: 16.7 * s, y: 3.2 * s))
+            head.addQuadCurve(to: CGPoint(x: 15.5 * s, y: 5.9 * s), control: CGPoint(x: 16.7 * s, y: 5.7 * s))
+            // Right smooth inward waist flaring to rounded lower shoulder
+            head.addCurve(
+                to: CGPoint(x: 17.6 * s, y: 12.6 * s),
+                control1: CGPoint(x: 14.9 * s, y: 8.2 * s),
+                control2: CGPoint(x: 17.2 * s, y: 10.6 * s)
+            )
+            head.addQuadCurve(to: CGPoint(x: 16.0 * s, y: 14.6 * s), control: CGPoint(x: 18.0 * s, y: 14.6 * s))
+            // Flat symmetrical base shoulder
+            head.addLine(to: CGPoint(x: 8.0 * s, y: 14.6 * s))
+            head.addQuadCurve(to: CGPoint(x: 6.4 * s, y: 12.6 * s), control: CGPoint(x: 6.0 * s, y: 14.6 * s))
+            // Left mirror waist back up to top cap
+            head.addCurve(
+                to: CGPoint(x: 8.5 * s, y: 5.9 * s),
+                control1: CGPoint(x: 6.8 * s, y: 10.6 * s),
+                control2: CGPoint(x: 9.1 * s, y: 8.2 * s)
+            )
+            head.addQuadCurve(to: CGPoint(x: 7.3 * s, y: 4.5 * s), control: CGPoint(x: 7.3 * s, y: 5.7 * s))
+            head.addQuadCurve(to: CGPoint(x: 8.6 * s, y: 3.2 * s), control: CGPoint(x: 7.3 * s, y: 3.2 * s))
+            head.closeSubpath()
+
+            if filled {
+                ctx.fill(head, with: .foreground)
+            } else {
+                ctx.stroke(
+                    head,
+                    with: .foreground,
+                    style: StrokeStyle(lineWidth: lw, lineCap: .round, lineJoin: .round)
+                )
+            }
+
+            // 2. Centered Rounded-Tip Vertical Stem
+            var stem = Path()
+            stem.move(to: CGPoint(x: 12.0 * s, y: 14.6 * s))
+            stem.addLine(to: CGPoint(x: 12.0 * s, y: 20.6 * s))
+            ctx.stroke(
+                stem,
+                with: .foreground,
+                style: StrokeStyle(lineWidth: max(1.75 * s, lw * 1.08), lineCap: .round)
+            )
+
+            // 3. Optional Clean Unpin Diagonal Slash
+            if slashed {
+                var slash = Path()
+                slash.move(to: CGPoint(x: 4.4 * s, y: 4.4 * s))
+                slash.addLine(to: CGPoint(x: 19.6 * s, y: 19.6 * s))
+                ctx.stroke(
+                    slash,
+                    with: .foreground,
+                    style: StrokeStyle(lineWidth: lw * 1.05, lineCap: .round)
+                )
+            }
+        }
+        .frame(width: size, height: size)
+    }
+}
+
+struct QuranRoundedBookmarkIcon: View {
+    var size: CGFloat = 16
+    var filled: Bool = false
+    var strokeWidth: CGFloat = 1.75
+
+    var body: some View {
+        Canvas { ctx, sz in
+            let s = min(sz.width, sz.height) / 24.0
+            let lw = strokeWidth * s
+            let left = 5.6 * s
+            let right = 18.4 * s
+            let top = 3.6 * s
+            let bottom = 20.2 * s
+            let r = 3.4 * s
+
+            var p = Path()
+            p.move(to: CGPoint(x: left + r, y: top))
+            p.addLine(to: CGPoint(x: right - r, y: top))
+            p.addQuadCurve(to: CGPoint(x: right, y: top + r), control: CGPoint(x: right, y: top))
+            p.addLine(to: CGPoint(x: right, y: bottom - 1.2 * s))
+            p.addQuadCurve(to: CGPoint(x: right - 1.5 * s, y: bottom - 0.3 * s), control: CGPoint(x: right, y: bottom + 0.4 * s))
+            p.addLine(to: CGPoint(x: 12.8 * s, y: 15.6 * s))
+            p.addQuadCurve(to: CGPoint(x: 11.2 * s, y: 15.6 * s), control: CGPoint(x: 12.0 * s, y: 15.0 * s))
+            p.addLine(to: CGPoint(x: left + 1.5 * s, y: bottom - 0.3 * s))
+            p.addQuadCurve(to: CGPoint(x: left, y: bottom - 1.2 * s), control: CGPoint(x: left, y: bottom + 0.4 * s))
+            p.addLine(to: CGPoint(x: left, y: top + r))
+            p.addQuadCurve(to: CGPoint(x: left + r, y: top), control: CGPoint(x: left, y: top))
+            p.closeSubpath()
+
+            if filled {
+                ctx.fill(p, with: .foreground)
+            } else {
+                ctx.stroke(
+                    p,
+                    with: .foreground,
+                    style: StrokeStyle(lineWidth: lw, lineCap: .round, lineJoin: .round)
+                )
+            }
+        }
+        .frame(width: size, height: size)
+    }
+}
+
 // MARK: - Bespoke Precision Hilal Horizon Icon (Clean Astronomical Crescent Over Horizon, Zero Sparkle!)
 
 struct QuranHilalHorizonIcon: View {
@@ -660,9 +779,9 @@ enum QuranRoundedTabIcon {
                 let cx: CGFloat = 12.0
                 let cy: CGFloat = 12.0
                 let teeth = 8
-                let rOuter: CGFloat = 8.45
-                let rRoot: CGFloat = 6.55
-                let rHub: CGFloat = 2.85
+                let rOuter: CGFloat = 8.15
+                let rRoot: CGFloat = 6.30
+                let rHub: CGFloat = 2.75
                 let step = (2.0 * Double.pi) / Double(teeth)
                 let halfTip = step * 0.17
                 let halfBase = step * 0.26

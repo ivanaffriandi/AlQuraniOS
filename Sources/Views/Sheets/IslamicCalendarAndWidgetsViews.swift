@@ -171,6 +171,8 @@ struct SpecialOccasionWelcomeView: View {
 
     @State private var revealTitle: Bool = false
     @State private var revealDetails: Bool = false
+    @State private var isSlidingIn: Bool = false
+    @State private var showBismillahInterlude: Bool = false
 
     private var isDarkResolved: Bool {
         (store.appearanceMode.preferredColorScheme ?? systemScheme) == .dark
@@ -233,18 +235,21 @@ struct SpecialOccasionWelcomeView: View {
             VStack(spacing: 20) {
                 Spacer(minLength: 48)
 
-                // Authentic Diwan Thuluth Vector Calligraphy Centerpiece (Zero Separate Surah Button!)
-                VStack(spacing: 16) {
-                    QuranOccasionCalligraphyView(occasion: occasion, color: t.primaryInk)
-                        .frame(maxWidth: 288, maxHeight: 96)
-                        .shadow(color: t.softGold.opacity(isDark ? 0.16 : 0.08), radius: 14, x: 0, y: 2)
-                        .accessibilityLabel(occasion.arabicCalligraphy)
+                // Refined Understated Amiri Calligraphy Centerpiece (Zero Separate Surah Button!)
+                VStack(spacing: 14) {
+                    Text(occasion.arabicCalligraphy)
+                        .font(ArabicFontChoice.amiriQuran.swiftUIFont(size: 31))
+                        .foregroundStyle(t.primaryInk)
+                        .multilineTextAlignment(.center)
+                        .padding(.vertical, 4)
+                        .environment(\.layoutDirection, .rightToLeft)
+                        .shadow(color: t.softGold.opacity(isDark ? 0.15 : 0.07), radius: 12, x: 0, y: 2)
                         .opacity(revealTitle ? 1 : 0)
                         .scaleEffect(revealTitle ? 1.0 : 0.94)
                         .blur(radius: revealTitle ? 0 : 8)
 
                     Text(occasion.headline(for: lang))
-                        .font(.system(size: 16.5, weight: .semibold))
+                        .font(.system(size: 16, weight: .semibold))
                         .tracking(-0.2)
                         .foregroundStyle(t.primaryInk)
                         .multilineTextAlignment(.center)
@@ -256,7 +261,7 @@ struct SpecialOccasionWelcomeView: View {
                         .lineSpacing(3.5)
                         .frame(maxWidth: 300)
                 }
-                .opacity(revealDetails ? 1 : 0)
+                .opacity(revealDetails && !isSlidingIn ? 1 : 0)
                 .offset(y: revealDetails ? 0 : 10)
 
                 Spacer()
@@ -306,7 +311,7 @@ struct SpecialOccasionWelcomeView: View {
                         .quranGlassCapsule()
                     }
 
-                    // Native Liquid Glass Slide Control (Slides directly into any occasion's suggested Surah/Ayah!)
+                    // Native Liquid Glass Slide Control (Reveals pure English Bismillah then enters app / suggested Surah!)
                     QuranLiquidSlideControl(
                         title: occasion.slideTitle(for: lang),
                         labelColor: t.secondaryInk,
@@ -315,25 +320,50 @@ struct SpecialOccasionWelcomeView: View {
                         knobIconColor: isDark ? Color(white: 0.10) : t.primaryInk,
                         progressFill: t.accent.opacity(0.12)
                     ) {
-                        onDismiss()
-                        if let suggested = occasion.suggestedReading {
-                            let targetAyah: Int
-                            if occasion == .jumuah {
-                                targetAyah = store.recentPositions.first(where: { $0.surahNumber == suggested.surah })?.ayahNumber ?? suggested.ayah
-                            } else {
-                                targetAyah = suggested.ayah
+                        guard !isSlidingIn else { return }
+                        withAnimation(.easeInOut(duration: 0.28)) {
+                            isSlidingIn = true
+                        }
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.20) {
+                            withAnimation(.spring(duration: 0.58, bounce: 0.0)) {
+                                showBismillahInterlude = true
                             }
-                            let page = repository.ayah(surah: suggested.surah, ayah: targetAyah)?.page
-                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.14) {
-                                store.openSurah(suggested.surah, ayah: targetAyah, page: page)
+                        }
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 1.38) {
+                            onDismiss()
+                            if let suggested = occasion.suggestedReading {
+                                let targetAyah: Int
+                                if occasion == .jumuah {
+                                    targetAyah = store.recentPositions.first(where: { $0.surahNumber == suggested.surah })?.ayahNumber ?? suggested.ayah
+                                } else {
+                                    targetAyah = suggested.ayah
+                                }
+                                let page = repository.ayah(surah: suggested.surah, ayah: targetAyah)?.page
+                                DispatchQueue.main.asyncAfter(deadline: .now() + 0.14) {
+                                    store.openSurah(suggested.surah, ayah: targetAyah, page: page)
+                                }
                             }
                         }
                     }
                 }
                 .padding(.bottom, 28)
-                .opacity(revealDetails ? 1 : 0)
+                .opacity(revealDetails && !isSlidingIn ? 1 : 0)
             }
             .padding(.horizontal, 26)
+            .allowsHitTesting(!isSlidingIn)
+
+            if showBismillahInterlude {
+                Text("In the name of Allah, the Entirely Merciful, the Especially Merciful.")
+                    .font(.system(size: 16, weight: .regular))
+                    .tracking(0.1)
+                    .lineSpacing(4.5)
+                    .foregroundStyle(t.primaryInk.opacity(isDark ? 0.94 : 0.88))
+                    .multilineTextAlignment(.center)
+                    .frame(maxWidth: 292)
+                    .padding(.horizontal, 28)
+                    .transition(.opacity.combined(with: .scale(scale: 0.96)).combined(with: AnyTransition(.blurReplace)))
+                    .allowsHitTesting(false)
+            }
         }
         .quranThemeRoot(occasionTheme, appearance: store.appearanceMode)
         .onAppear {

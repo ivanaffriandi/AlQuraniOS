@@ -10,8 +10,8 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "3.4.0"
-    CURRENT_PROJECT_VERSION: "25"
+    MARKETING_VERSION: "3.5.0"
+    CURRENT_PROJECT_VERSION: "26"
     DEVELOPMENT_TEAM: ""
     TARGETED_DEVICE_FAMILY: "1,2"
     IPHONEOS_DEPLOYMENT_TARGET: "18.0"
@@ -47,6 +47,7 @@ targets:
       path: Resources/Info.plist
       properties:
         CFBundleDisplayName: "Al-Qur'an"
+        CFBundleIconName: AppIcon
         CFBundleShortVersionString: "$(MARKETING_VERSION)"
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         CADisableMinimumFrameDurationOnPhone: true
@@ -96,6 +97,7 @@ targets:
       path: Widgets/Info.plist
       properties:
         CFBundleDisplayName: "Al-Qur'an"
+        CFBundleIconName: AppIcon
         CFBundleShortVersionString: "$(MARKETING_VERSION)"
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         UIAppFonts:

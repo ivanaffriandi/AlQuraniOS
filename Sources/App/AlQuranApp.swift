@@ -115,6 +115,18 @@ private struct AlQuranRootView: View {
         .onChange(of: store.selectedTab) { _, _ in
             quranDismissKeyboard()
             QuranHaptics.selection()
+            if !store.isInsideFullSubscreen {
+                QuranTabBarAnimator.forceRevealActiveTabBar(animated: true)
+            }
+        }
+        .onChange(of: store.isInsideFullSubscreen) { _, insideSubscreen in
+            if !insideSubscreen {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
+                    if !store.isInsideFullSubscreen {
+                        QuranTabBarAnimator.forceRevealActiveTabBar(animated: true)
+                    }
+                }
+            }
         }
         .onChange(of: store.prayerNotificationsEnabled) { _, _ in
             store.syncPrayerNotifications()
@@ -221,11 +233,6 @@ private struct AlQuranRootView: View {
                 .environmentObject(store)
                 .environmentObject(qibla)
         }
-        .quranDrawer(isPresented: $store.showAdhkarSheet) {
-            MuslimAdhkarSheet()
-                .environmentObject(repository)
-                .environmentObject(store)
-        }
         .quranDrawer(isPresented: $store.showKhatamSheet) {
             KhatamPlannerSheet()
                 .environmentObject(repository)
@@ -278,6 +285,7 @@ private struct AlQuranRootView: View {
                         Text(L.tabRead(lang))
                     } icon: {
                         Image(uiImage: QuranRoundedTabIcon.image(for: .mushafBook))
+                            .renderingMode(.template)
                     }
                 }
                 .tag(QuranTab.read)
@@ -288,6 +296,7 @@ private struct AlQuranRootView: View {
                         Text(L.tabAgenda(lang))
                     } icon: {
                         Image(uiImage: QuranRoundedTabIcon.image(for: .calendarAgenda))
+                            .renderingMode(.template)
                     }
                 }
                 .tag(QuranTab.search)
@@ -298,6 +307,7 @@ private struct AlQuranRootView: View {
                         Text(L.tabSaved(lang))
                     } icon: {
                         Image(uiImage: QuranRoundedTabIcon.image(for: .bookmarkRibbon))
+                            .renderingMode(.template)
                     }
                 }
                 .tag(QuranTab.bookmarks)
@@ -308,6 +318,7 @@ private struct AlQuranRootView: View {
                         Text(L.tabSettings(lang))
                     } icon: {
                         Image(uiImage: QuranRoundedTabIcon.image(for: .settingsSliders))
+                            .renderingMode(.template)
                     }
                 }
                 .tag(QuranTab.settings)

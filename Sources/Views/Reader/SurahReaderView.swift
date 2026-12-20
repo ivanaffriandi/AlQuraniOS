@@ -230,16 +230,6 @@ struct SurahReaderView: View {
                                     textSelection.clearSelection()
                                 }
                             } : nil,
-                            onQuoteRange: {
-                                let lo = draft.ayahNumber
-                                let hi = draft.endAyahNumber
-                                isHighlightNoteFocused = false
-                                quranDismissKeyboard()
-                                withAnimation(QuranLiquidSpring.morph) {
-                                    textSelection.clearSelection()
-                                }
-                                store.startNoteWithQuoteRange(surah: surah, startAyah: lo, endAyah: hi)
-                            },
                             onDismiss: {
                                 isHighlightNoteFocused = false
                                 quranDismissKeyboard()
@@ -884,10 +874,8 @@ private struct AyahListReaderView: View {
                                         baseColor: UIColor(t.primaryInk),
                                         markerColor: UIColor(t.softGold),
                                         bookmarkColor: UIColor(t.accent),
-                                        activeAyahNumber: activeAyahInSurah,
-                                        activeAyahBG: UIColor(t.accent.opacity(0.14)),
+                                        activeAyahNumber: store.audioWordSyncEnabled ? activeAyahInSurah : nil,
                                         activeWordPosition: store.audioWordSyncEnabled ? audio.activeWordPosition : nil,
-                                        activeWordBG: UIColor(t.accent.opacity(isDark ? 0.30 : 0.22)),
                                         lineSpacing: effectiveSpacing,
                                         isDark: isDark,
                                         showTajwid: store.showTajwid,
@@ -901,6 +889,8 @@ private struct AyahListReaderView: View {
                                         layer: .arabic,
                                         attributedText: built.attributed,
                                         segments: built.segments,
+                                        activeAudioWordRange: built.activeWordRange,
+                                        audioScrubber: built.activeWordRange != nil ? audio.scrubber : nil,
                                         fingerprint: built.fingerprint,
                                         selectionTint: t.accent,
                                         selectionController: textSelection,
@@ -976,6 +966,7 @@ private struct AyahListReaderView: View {
                                     showTajwid: showTajwid,
                                     isAudioActive: isAudioActive,
                                     activeWordPosition: (isAudioActive && store.audioWordSyncEnabled) ? audio.activeWordPosition : nil,
+                                    audioScrubber: (isAudioActive && store.audioWordSyncEnabled) ? audio.scrubber : nil,
                                     isDark: isDark,
                                     entry: entry,
                                     isLastRead: isLastRead,
@@ -1159,10 +1150,8 @@ private struct MushafSurahScrollReaderView: View {
                                     baseColor: UIColor(t.primaryInk),
                                     markerColor: UIColor(t.softGold),
                                     bookmarkColor: UIColor(t.accent),
-                                    activeAyahNumber: activeAyahInSurah,
-                                    activeAyahBG: UIColor(t.accent.opacity(0.14)),
+                                    activeAyahNumber: store.audioWordSyncEnabled ? activeAyahInSurah : nil,
                                     activeWordPosition: store.audioWordSyncEnabled ? audio.activeWordPosition : nil,
-                                    activeWordBG: UIColor(t.accent.opacity(isDark ? 0.30 : 0.22)),
                                     lineSpacing: effectiveSpacing,
                                     isDark: isDark,
                                     showTajwid: store.showTajwid,
@@ -1176,6 +1165,8 @@ private struct MushafSurahScrollReaderView: View {
                                     layer: .arabic,
                                     attributedText: built.attributed,
                                     segments: built.segments,
+                                    activeAudioWordRange: built.activeWordRange,
+                                    audioScrubber: built.activeWordRange != nil ? audio.scrubber : nil,
                                     fingerprint: built.fingerprint,
                                     selectionTint: t.accent,
                                     selectionController: textSelection,
@@ -1367,16 +1358,13 @@ private struct MushafTranslationFlowReaderView: View {
                                     includeInlineMarkers: true,
                                     fontSize: max(16.0, store.translationFontSize + 1.5),
                                     baseColor: UIColor(t.primaryInk.opacity(0.94)),
-                                    activeWordColor: UIColor(t.accent),
                                     markerColor: UIColor(t.softGold),
                                     bookmarkColor: UIColor(t.accent),
-                                    activeAyahNumber: activeAyahInSurah,
-                                    activeAyahBG: UIColor(t.accent.opacity(0.14)),
+                                    activeAyahNumber: store.audioWordSyncEnabled ? activeAyahInSurah : nil,
                                     activeWordPosition: store.audioWordSyncEnabled ? audio.activeWordPosition : nil,
                                     wbwWordsByAyah: wbwMap,
                                     lineSpacing: 7.5,
                                     isDark: isDark,
-                                    isArabicHidden: true,
                                     bookmarkedAyahNumbers: bookmarkedNumbersInSurah,
                                     highlights: transHighlights,
                                     activeDraft: textSelection.activeDraft?.layer == transLayer ? textSelection.activeDraft : nil
@@ -1387,6 +1375,8 @@ private struct MushafTranslationFlowReaderView: View {
                                     layer: transLayer,
                                     attributedText: built.attributed,
                                     segments: built.segments,
+                                    activeAudioWordRange: built.activeWordRange,
+                                    audioScrubber: built.activeWordRange != nil ? audio.scrubber : nil,
                                     fingerprint: built.fingerprint,
                                     selectionTint: t.accent,
                                     selectionController: textSelection,
@@ -1782,6 +1772,7 @@ private struct AyahRowView: View {
     let showTajwid: Bool
     let isAudioActive: Bool
     var activeWordPosition: Int? = nil
+    var audioScrubber: QuranAudioScrubberState? = nil
     let isDark: Bool
     let entry: QuranBookmark?
     let isLastRead: Bool
@@ -1800,7 +1791,6 @@ private struct AyahRowView: View {
         let isBookmarked = entry?.isBookmarked == true
         let notesList = allAyahHighlights.filter(\.hasNote)
         let transLayer = HighlightTextLayer.translation(for: language)
-        let rowBG: Color = isAudioActive ? t.accent.opacity(0.09) : Color.clear
 
         VStack(alignment: .leading, spacing: 12) {
             // Tappable Metadata Header Row (opens compact 2-tab AyahActionSheet)
@@ -1868,6 +1858,7 @@ private struct AyahRowView: View {
                         showTajwid: showTajwid,
                         showTransliteration: showTransliteration,
                         activeWordPosition: isAudioActive ? activeWordPosition : nil,
+                        audioScrubber: isAudioActive ? audioScrubber : nil,
                         onTapWord: isAudioActive ? onTapWord : nil,
                         onSelectAyah: onSelectAyah,
                         onSelectTajwid: onSelectTajwid
@@ -1881,10 +1872,8 @@ private struct AyahRowView: View {
                         baseColor: UIColor(t.primaryInk),
                         markerColor: UIColor(t.softGold),
                         bookmarkColor: UIColor(t.accent),
-                        activeAyahNumber: isAudioActive ? ayah.number : nil,
-                        activeAyahBG: UIColor(t.accent.opacity(0.12)),
+                        activeAyahNumber: (isAudioActive && activeWordPosition != nil) ? ayah.number : nil,
                         activeWordPosition: isAudioActive ? activeWordPosition : nil,
-                        activeWordBG: UIColor(t.accent.opacity(isDark ? 0.30 : 0.21)),
                         lineSpacing: effectiveArabicLineSpacing,
                         isDark: isDark,
                         showTajwid: showTajwid,
@@ -1898,6 +1887,8 @@ private struct AyahRowView: View {
                         layer: .arabic,
                         attributedText: builtAr.attributed,
                         segments: builtAr.segments,
+                        activeAudioWordRange: builtAr.activeWordRange,
+                        audioScrubber: builtAr.activeWordRange != nil ? audioScrubber : nil,
                         fingerprint: builtAr.fingerprint,
                         selectionTint: t.accent,
                         selectionController: textSelection,
@@ -1930,7 +1921,7 @@ private struct AyahRowView: View {
 
                     if showTranslation {
                         let _ = wbwService.revision
-                        let wbwMap: [Int: [QuranWordItem]] = isAudioActive
+                        let wbwMap: [Int: [QuranWordItem]] = (isAudioActive && activeWordPosition != nil)
                             ? [ayah.number: wbwService.words(surah: surahNumber, ayah: ayah, language: language)]
                             : [:]
                         let transSize = showArabic ? translationFontSize : max(15.5, translationFontSize + 1.0)
@@ -1941,16 +1932,13 @@ private struct AyahRowView: View {
                             includeInlineMarkers: false,
                             fontSize: CGFloat(transSize),
                             baseColor: UIColor(showArabic ? t.secondaryInk : t.primaryInk.opacity(0.93)),
-                            activeWordColor: UIColor(t.accent),
                             markerColor: UIColor(t.softGold),
                             bookmarkColor: UIColor(t.accent),
-                            activeAyahNumber: isAudioActive ? ayah.number : nil,
-                            activeAyahBG: UIColor(t.accent.opacity(0.10)),
+                            activeAyahNumber: (isAudioActive && activeWordPosition != nil) ? ayah.number : nil,
                             activeWordPosition: isAudioActive ? activeWordPosition : nil,
                             wbwWordsByAyah: wbwMap,
                             lineSpacing: showArabic ? 4.2 : 5.6,
                             isDark: isDark,
-                            isArabicHidden: !showArabic,
                             bookmarkedAyahNumbers: isBookmarked ? [ayah.number] : [],
                             highlights: translationHighlights,
                             activeDraft: textSelection.activeDraft?.layer == transLayer ? textSelection.activeDraft : nil
@@ -1961,6 +1949,8 @@ private struct AyahRowView: View {
                             layer: transLayer,
                             attributedText: builtTr.attributed,
                             segments: builtTr.segments,
+                            activeAudioWordRange: builtTr.activeWordRange,
+                            audioScrubber: builtTr.activeWordRange != nil ? audioScrubber : nil,
                             fingerprint: builtTr.fingerprint,
                             selectionTint: t.accent,
                             selectionController: textSelection,
@@ -2007,7 +1997,6 @@ private struct AyahRowView: View {
         }
         .padding(.horizontal, 20)
         .padding(.vertical, 15)
-        .background(rowBG)
         .animation(QuranLiquidSpring.viscous, value: isAudioActive)
     }
 }
@@ -2024,7 +2013,6 @@ private struct FloatingLiquidHighlightNoteBar: View {
     let onChangeNote: (String) -> Void
     let onSave: () -> Void
     let onDelete: (() -> Void)?
-    let onQuoteRange: () -> Void
     let onDismiss: () -> Void
 
     @ViewBuilder
@@ -2099,17 +2087,9 @@ private struct FloatingLiquidHighlightNoteBar: View {
                     }
                 }
 
-                Divider().frame(height: 16).overlay(t.hairline)
-
-                Button(action: onQuoteRange) {
-                    Image(systemName: "quote.opening")
-                        .font(.system(size: 12.5, weight: .semibold))
-                        .foregroundStyle(t.accent)
-                        .frame(width: 26, height: 26)
-                }
-                .buttonStyle(.plain)
-
                 if let onDelete {
+                    Divider().frame(height: 16).overlay(t.hairline)
+
                     Button(action: onDelete) {
                         Image(systemName: "trash")
                             .font(.system(size: 12.5, weight: .semibold))
@@ -2199,7 +2179,6 @@ struct QuranLiveWordGlossBar: View {
         let words = wbwService.words(surah: surahNumber, ayah: ayah, language: language)
         let idx = max(0, min(words.count - 1, (activeWordPosition ?? 1) - 1))
         let current = words.isEmpty ? nil : words[idx]
-        let progress = words.isEmpty ? 0.0 : Double(idx + 1) / Double(words.count)
 
         if let current {
             HStack(spacing: 11) {

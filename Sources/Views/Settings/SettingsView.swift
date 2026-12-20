@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 private enum SettingsSubpage: String, Hashable, Identifiable {
     case appearance
@@ -6,9 +7,38 @@ private enum SettingsSubpage: String, Hashable, Identifiable {
     case audio
     case prayerAndHijri
     case widgetsAndGoals
+    case reportIssue
     case about
 
     var id: String { rawValue }
+}
+
+private enum IssueReportCategory: String, CaseIterable, Identifiable, Codable {
+    case uiBug
+    case audioSync
+    case quranText
+    case prayerHijri
+    case suggestion
+
+    var id: String { rawValue }
+
+    func title(isEN: Bool) -> String {
+        switch self {
+        case .uiBug: return isEN ? "UI & Layout Bug" : "Tampilan & UI"
+        case .audioSync: return isEN ? "Audio & Word Sync" : "Audio & Perkata"
+        case .quranText: return isEN ? "Qur'an Text & Tajwid" : "Teks & Tajwid"
+        case .prayerHijri: return isEN ? "Prayer & Calendar" : "Sholat & Kalender"
+        case .suggestion: return isEN ? "Suggestion" : "Saran Fitur"
+        }
+    }
+}
+
+private struct SavedIssueReportEntry: Codable, Identifiable, Equatable {
+    let id: UUID
+    let categoryRaw: String
+    let locationContext: String
+    let message: String
+    let createdAt: Date
 }
 
 struct SettingsView: View {
@@ -18,10 +48,17 @@ struct SettingsView: View {
     @Environment(\.quranTheme) private var theme
     @Environment(\.quranAppearance) private var appearance
     @Environment(\.colorScheme) private var systemScheme
+    @Environment(\.openURL) private var openURL
     @Namespace private var modeNamespace
 
     @State private var settingsPath: [SettingsSubpage] = []
     @State private var showResetConfirm: Bool = false
+    @State private var reportCategory: IssueReportCategory = .uiBug
+    @State private var reportContextText: String = ""
+    @State private var reportMessageText: String = ""
+    @State private var includeDiagnostics: Bool = true
+    @State private var savedReports: [SavedIssueReportEntry] = []
+    @FocusState private var isReportFieldFocused: Bool
 
     private var isDarkResolved: Bool {
         (appearance.preferredColorScheme ?? systemScheme) == .dark
@@ -99,12 +136,22 @@ struct SettingsView: View {
                         }
                         .quranEditorialSurface(cornerRadius: 20)
 
-                        // Group 3: About & Sources
+                        // Group 3: Support, Report & About
                         VStack(spacing: 0) {
+                            settingsNavRow(
+                                icon: "exclamationmark.bubble",
+                                title: isEN ? "Report an Issue" : "Laporkan Masalah",
+                                value: isEN ? "Bug & Feedback" : "Bug & Masukan"
+                            ) {
+                                settingsPath.append(.reportIssue)
+                            }
+
+                            rowDivider
+
                             settingsNavRow(
                                 icon: "info.circle",
                                 title: isEN ? "About & Sources" : "Tentang & Sumber",
-                                value: "v3.4.0"
+                                value: "v3.5.0"
                             ) {
                                 settingsPath.append(.about)
                             }
@@ -121,7 +168,6 @@ struct SettingsView: View {
                     .padding(.top, 8)
                     .padding(.bottom, 96)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .containerRelativeFrame(.horizontal)
                 }
                 .quranStatusBarScrollBlur()
             }
@@ -135,6 +181,10 @@ struct SettingsView: View {
         }
         .onAppear {
             store.isInsideSettingsSubpage = !settingsPath.isEmpty
+            if settingsPath.isEmpty {
+                QuranTabBarAnimator.forceRevealActiveTabBar(animated: false)
+            }
+            loadSavedIssueReports()
         }
         .onChange(of: settingsPath) { _, newPath in
             withAnimation(QuranLiquidSpring.viscous) {
@@ -180,6 +230,10 @@ struct SettingsView: View {
             settingsSubpageContainer(title: isEN ? "Widgets & Reading Goals" : "Widget & Target Baca", lang: lang) {
                 khatamGoalCard
             }
+        case .reportIssue:
+            settingsSubpageContainer(title: isEN ? "Report an Issue" : "Laporkan Masalah", lang: lang) {
+                reportIssueCard(isEN: isEN)
+            }
         case .about:
             settingsSubpageContainer(title: isEN ? "About & Sources" : "Tentang & Sumber", lang: lang) {
                 aboutCard
@@ -202,10 +256,10 @@ struct SettingsView: View {
                 }
                 .padding(.horizontal, 18)
                 .padding(.top, 64)
-                .padding(.bottom, max(52, QuranDeviceMetrics.rawBottomInset + 32))
+                .padding(.bottom, max(54, QuranDeviceMetrics.rawBottomInset + 32))
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .containerRelativeFrame(.horizontal)
             }
+            .scrollDismissesKeyboard(.interactively)
             .ignoresSafeArea(.container, edges: .bottom)
             .quranStatusBarScrollBlur()
 
@@ -1182,7 +1236,7 @@ struct SettingsView: View {
                 sectionTitle(L.secAbout(lang))
 
                 VStack(alignment: .leading, spacing: 12) {
-                    infoRow(label: L.versionLabel(lang), value: "3.4.0")
+                    infoRow(label: L.versionLabel(lang), value: "3.5.0")
                     Divider().overlay(t.hairline)
                     infoRow(label: L.createdByLabel(lang), value: L.authorName)
                     Divider().overlay(t.hairline)
@@ -1261,5 +1315,268 @@ struct SettingsView: View {
             .font(.system(size: 12, weight: .semibold))
             .foregroundStyle(theme.tokens.secondaryInk)
             .padding(.leading, 4)
+    }
+
+    // MARK: - Report an Issue & Feedback Subpage
+
+    private static let savedReportsStorageKey = "quran.settings.savedIssueReports.v1"
+
+    private func loadSavedIssueReports() {
+        guard let data = UserDefaults.standard.data(forKey: Self.savedReportsStorageKey),
+              let decoded = try? JSONDecoder().decode([SavedIssueReportEntry].self, from: data) else {
+            return
+        }
+        savedReports = decoded
+    }
+
+    private func persistSavedIssueReports(_ list: [SavedIssueReportEntry]) {
+        savedReports = list
+        if let encoded = try? JSONEncoder().encode(list) {
+            UserDefaults.standard.set(encoded, forKey: Self.savedReportsStorageKey)
+        }
+    }
+
+    private func formattedIssueReportBody(isEN: Bool) -> String {
+        let trimmedMsg = reportMessageText.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmedCtx = reportContextText.trimmingCharacters(in: .whitespacesAndNewlines)
+        var lines: [String] = []
+        lines.append("Category: \(reportCategory.title(isEN: true))")
+        if !trimmedCtx.isEmpty {
+            lines.append("Screen / Verse: \(trimmedCtx)")
+        }
+        lines.append("")
+        lines.append(trimmedMsg)
+        if includeDiagnostics {
+            let device = UIDevice.current
+            lines.append("")
+            lines.append("--- Diagnostics ---")
+            lines.append("App: Al-Qur'an v3.5.0 (Build 26)")
+            lines.append("System: \(device.systemName) \(device.systemVersion) (\(device.model))")
+            lines.append("Theme: \(store.effectiveTheme.rawValue) (\(store.appearanceMode.rawValue))")
+            lines.append("Reading Mode: \(store.readerDisplayMode.rawValue) · Font: \(store.arabicFontChoice.rawValue)")
+            if let lr = store.lastRead {
+                lines.append("Last Read: QS \(lr.surahNumber):\(lr.ayahNumber) (p. \(lr.page))")
+            }
+        }
+        return lines.joined(separator: "\n")
+    }
+
+    private func recordLocalReportEntry() {
+        let trimmed = reportMessageText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        let entry = SavedIssueReportEntry(
+            id: UUID(),
+            categoryRaw: reportCategory.rawValue,
+            locationContext: reportContextText.trimmingCharacters(in: .whitespacesAndNewlines),
+            message: trimmed,
+            createdAt: Date()
+        )
+        let updated = [entry] + savedReports.prefix(9)
+        persistSavedIssueReports(Array(updated))
+    }
+
+    private func reportIssueCard(isEN: Bool) -> some View {
+        let t = theme.tokens
+        let canSubmit = !reportMessageText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+
+        return VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: 8) {
+                sectionTitle(isEN ? "Category" : "Kategori Laporan")
+
+                QuranScrollablePillTrack(bleedLeading: 2, bleedTrailing: 2, featherWidth: 16) {
+                    HStack(spacing: 8) {
+                        ForEach(IssueReportCategory.allCases) { cat in
+                            let selected = (reportCategory == cat)
+                            Button {
+                                QuranHaptics.selection()
+                                withAnimation(QuranLiquidSpring.morph) {
+                                    reportCategory = cat
+                                }
+                            } label: {
+                                Text(cat.title(isEN: isEN))
+                                    .font(.system(size: 12.5, weight: selected ? .semibold : .medium))
+                                    .foregroundStyle(selected ? t.primaryButtonLabel : t.primaryInk)
+                                    .padding(.horizontal, 13)
+                                    .frame(height: 34)
+                                    .background(selected ? t.accent : t.elevatedSurface, in: Capsule())
+                                    .overlay(
+                                        Capsule()
+                                            .strokeBorder(selected ? Color.clear : t.hairline, lineWidth: 0.75)
+                                    )
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+            }
+
+            VStack(alignment: .leading, spacing: 8) {
+                sectionTitle(isEN ? "Details" : "Detail Masalah / Masukan")
+
+                VStack(alignment: .leading, spacing: 12) {
+                    TextField(
+                        isEN ? "Screen or Surah / Verse (optional)" : "Halaman atau Surah / Ayat (opsional)",
+                        text: $reportContextText
+                    )
+                    .font(.system(size: 14))
+                    .foregroundStyle(t.primaryInk)
+                    .focused($isReportFieldFocused)
+
+                    Divider().overlay(t.hairline)
+
+                    ZStack(alignment: .topLeading) {
+                        if reportMessageText.isEmpty {
+                            Text(
+                                isEN
+                                    ? "Describe the bug, visual glitch, text correction, or idea so we can fix it cleanly."
+                                    : "Ceritakan bug, tampilan yang kurang pas, koreksi teks, atau saran perbaikan secara jelas."
+                            )
+                            .font(.system(size: 14))
+                            .foregroundStyle(t.secondaryInk.opacity(0.65))
+                            .padding(.top, 8)
+                            .padding(.leading, 4)
+                            .allowsHitTesting(false)
+                        }
+
+                        TextEditor(text: $reportMessageText)
+                            .font(.system(size: 14))
+                            .foregroundStyle(t.primaryInk)
+                            .scrollContentBackground(.hidden)
+                            .focused($isReportFieldFocused)
+                            .frame(minHeight: 128)
+                    }
+
+                    Divider().overlay(t.hairline)
+
+                    QuranToggleRow(
+                        title: isEN ? "Include App & Device Info" : "Sertakan Info Aplikasi & Perangkat",
+                        subtitle: isEN ? "Attaches version, iOS, theme & reading mode" : "Lampirkan versi aplikasi, iOS, tema & mode baca",
+                        isOn: $includeDiagnostics
+                    )
+                }
+                .padding(15)
+                .quranEditorialSurface(cornerRadius: 18)
+            }
+
+            HStack(spacing: 10) {
+                Button {
+                    guard canSubmit else { return }
+                    isReportFieldFocused = false
+                    quranDismissKeyboard()
+                    let reportBody = formattedIssueReportBody(isEN: isEN)
+                    let subject = "[Al-Qur'an v3.5.0] \(reportCategory.title(isEN: true))"
+                    recordLocalReportEntry()
+                    UIPasteboard.general.string = reportBody
+
+                    let subjEnc = subject.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? ""
+                    let bodyEnc = reportBody.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? ""
+                    if let mailURL = URL(string: "mailto:ivanaffriandi@icloud.com?subject=\(subjEnc)&body=\(bodyEnc)"),
+                       UIApplication.shared.canOpenURL(mailURL) {
+                        openURL(mailURL)
+                    } else {
+                        QuranShareCardRenderer.presentSystemShare(items: ["\(subject)\n\n\(reportBody)"])
+                    }
+                    reportMessageText = ""
+                    reportContextText = ""
+                    store.showSavedFeedback(isEN ? "Report prepared" : "Laporan disiapkan")
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "paperplane")
+                            .font(.system(size: 13, weight: .semibold))
+                        Text(isEN ? "Send Report" : "Kirim Laporan")
+                            .font(.system(size: 13.5, weight: .semibold))
+                    }
+                    .foregroundStyle(canSubmit ? t.primaryButtonLabel : t.secondaryInk.opacity(0.5))
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 44)
+                    .background(
+                        canSubmit ? t.accent : t.insetSurface,
+                        in: RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    )
+                }
+                .buttonStyle(.plain)
+                .disabled(!canSubmit)
+
+                Button {
+                    guard canSubmit else { return }
+                    isReportFieldFocused = false
+                    quranDismissKeyboard()
+                    let reportBody = formattedIssueReportBody(isEN: isEN)
+                    recordLocalReportEntry()
+                    UIPasteboard.general.string = reportBody
+                    reportMessageText = ""
+                    reportContextText = ""
+                    QuranHaptics.success()
+                    store.showSavedFeedback(isEN ? "Saved & copied" : "Tersimpan & disalin")
+                } label: {
+                    HStack(spacing: 6) {
+                        QuranRoundedIcon(glyph: .copyStack, size: 13, weight: .semibold)
+                        Text(isEN ? "Save & Copy" : "Simpan & Salin")
+                            .font(.system(size: 13.5, weight: .semibold))
+                    }
+                    .foregroundStyle(canSubmit ? t.primaryInk : t.secondaryInk.opacity(0.5))
+                    .padding(.horizontal, 16)
+                    .frame(height: 44)
+                    .quranGlassCapsule(interactive: true)
+                }
+                .buttonStyle(.plain)
+                .disabled(!canSubmit)
+            }
+
+            if !savedReports.isEmpty {
+                VStack(alignment: .leading, spacing: 8) {
+                    sectionTitle(isEN ? "Recent Reports" : "Riwayat Laporan")
+
+                    VStack(spacing: 0) {
+                        ForEach(Array(savedReports.enumerated()), id: \.element.id) { idx, item in
+                            let cat = IssueReportCategory(rawValue: item.categoryRaw) ?? .uiBug
+                            HStack(alignment: .top, spacing: 10) {
+                                VStack(alignment: .leading, spacing: 3) {
+                                    HStack(spacing: 6) {
+                                        Text(cat.title(isEN: isEN))
+                                            .font(.system(size: 12, weight: .semibold))
+                                            .foregroundStyle(t.accent)
+                                        if !item.locationContext.isEmpty {
+                                            Text("· \(item.locationContext)")
+                                                .font(.system(size: 11.5, weight: .medium))
+                                                .foregroundStyle(t.secondaryInk)
+                                                .lineLimit(1)
+                                        }
+                                        Spacer()
+                                        Text(item.createdAt, style: .date)
+                                            .font(.system(size: 10.5).monospacedDigit())
+                                            .foregroundStyle(t.secondaryInk.opacity(0.75))
+                                    }
+
+                                    Text(item.message)
+                                        .font(.system(size: 13))
+                                        .foregroundStyle(t.primaryInk)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                }
+
+                                Button {
+                                    UIPasteboard.general.string = item.message
+                                    QuranHaptics.light()
+                                    store.showToast(L.toastCopied(store.language))
+                                } label: {
+                                    QuranRoundedIcon(glyph: .copyStack, size: 12.5)
+                                        .foregroundStyle(t.secondaryInk)
+                                        .frame(width: 28, height: 28)
+                                        .background(t.insetSurface, in: Circle())
+                                }
+                                .buttonStyle(.plain)
+                            }
+                            .padding(.horizontal, 15)
+                            .padding(.vertical, 12)
+
+                            if idx < savedReports.count - 1 {
+                                Divider().overlay(t.hairline).padding(.horizontal, 15)
+                            }
+                        }
+                    }
+                    .quranEditorialSurface(cornerRadius: 18)
+                }
+            }
+        }
     }
 }

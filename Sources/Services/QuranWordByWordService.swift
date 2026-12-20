@@ -342,6 +342,29 @@ struct QuranRTLFlowLayout: Layout {
     }
 }
 
+private struct ProgressiveWordMaskOverlay<Content: View>: View {
+    @ObservedObject var scrubber: QuranAudioScrubberState
+    let wordPosition: Int
+    let isRTL: Bool
+    @ViewBuilder let filledContent: () -> Content
+
+    var body: some View {
+        let fill: CGFloat = (scrubber.activeWordPosition == wordPosition)
+            ? CGFloat(min(1.0, max(0.0, scrubber.activeWordFill)))
+            : 0
+
+        filledContent()
+            .mask(alignment: isRTL ? .trailing : .leading) {
+                GeometryReader { geo in
+                    Rectangle()
+                        .frame(width: max(0, geo.size.width * fill))
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: isRTL ? .trailing : .leading)
+                }
+            }
+            .allowsHitTesting(false)
+    }
+}
+
 struct QuranWordByWordAyahView: View {
     @Environment(\.quranTheme) private var theme
     @ObservedObject private var wbwService = QuranWordByWordService.shared
@@ -354,6 +377,7 @@ struct QuranWordByWordAyahView: View {
     let showTajwid: Bool
     let showTransliteration: Bool
     var activeWordPosition: Int? = nil
+    var audioScrubber: QuranAudioScrubberState? = nil
     var onTapWord: ((Int) -> Void)? = nil
     let onSelectAyah: () -> Void
     let onSelectTajwid: (TajwidRule, String) -> Void
@@ -362,6 +386,7 @@ struct QuranWordByWordAyahView: View {
         let t = theme.tokens
         let _ = wbwService.revision
         let wordItems = wbwService.words(surah: surahNumber, ayah: ayah, language: language)
+        let isAyahReciting = (activeWordPosition != nil)
 
         QuranRTLFlowLayout(horizontalSpacing: 7, verticalSpacing: 9) {
             ForEach(wordItems) { item in
@@ -370,20 +395,40 @@ struct QuranWordByWordAyahView: View {
                     guard let pos = activeWordPosition else { return false }
                     return item.position < pos
                 }()
+                let baseWordAlpha: Double = {
+                    guard isAyahReciting else { return 1.0 }
+                    return isSpokenWord ? 1.0 : 0.35
+                }()
                 let coloredWord = QuranTajwidEngine.attributedSingleWord(
                     surahNumber: surahNumber,
                     ayahNumber: ayah.number,
                     wordText: item.arabic,
                     font: arabicFont,
-                    baseColor: isCurrentWord ? t.accent : t.primaryInk,
+                    baseColor: t.primaryInk,
                     isDark: isDark,
-                    showTajwid: showTajwid && !isCurrentWord
+                    showTajwid: showTajwid
                 )
 
                 VStack(spacing: 3.5) {
                     Text(coloredWord)
+                        .opacity(baseWordAlpha)
                         .multilineTextAlignment(.center)
                         .environment(\.layoutDirection, .rightToLeft)
+                        .overlay {
+                            if isCurrentWord, let scrubber = audioScrubber {
+                                ProgressiveWordMaskOverlay(
+                                    scrubber: scrubber,
+                                    wordPosition: item.position,
+                                    isRTL: true
+                                ) {
+                                    Text(item.arabic)
+                                        .font(arabicFont)
+                                        .foregroundStyle(t.accent)
+                                        .multilineTextAlignment(.center)
+                                        .environment(\.layoutDirection, .rightToLeft)
+                                }
+                            }
+                        }
                         .environment(\.openURL, OpenURLAction { url in
                             if let parsed = QuranTajwidEngine.parseTajwidURL(url) {
                                 onSelectTajwid(parsed.rule, parsed.snippet)
@@ -399,38 +444,65 @@ struct QuranWordByWordAyahView: View {
 
                     if showTransliteration && !item.transliteration.isEmpty {
                         Text(item.transliteration)
-                            .font(.system(size: 10.5, weight: isCurrentWord ? .semibold : .regular))
+                            .font(.system(size: 10.5, weight: .regular))
                             .italic()
-                            .foregroundStyle(t.accent.opacity(isCurrentWord ? 1.0 : 0.88))
+                            .foregroundStyle(t.accent.opacity(isAyahReciting ? (isSpokenWord ? 0.90 : 0.38) : 0.88))
                             .lineLimit(1)
+                            .overlay {
+                                if isCurrentWord, let scrubber = audioScrubber {
+                                    ProgressiveWordMaskOverlay(
+                                        scrubber: scrubber,
+                                        wordPosition: item.position,
+                                        isRTL: false
+                                    ) {
+                                        Text(item.transliteration)
+                                            .font(.system(size: 10.5, weight: .regular))
+                                            .italic()
+                                            .foregroundStyle(t.accent)
+                                            .lineLimit(1)
+                                    }
+                                }
+                            }
                     }
 
                     if !item.translation.isEmpty {
                         Text(item.translation)
-                            .font(.system(size: 11, weight: isCurrentWord ? .bold : .medium))
-                            .foregroundStyle(isCurrentWord ? t.accent : (isSpokenWord ? t.primaryInk.opacity(0.86) : t.secondaryInk))
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(
+                                isAyahReciting
+                                    ? (isSpokenWord ? t.primaryInk.opacity(0.90) : t.secondaryInk.opacity(0.40))
+                                    : t.secondaryInk
+                            )
                             .multilineTextAlignment(.center)
                             .lineLimit(2)
+                            .overlay {
+                                if isCurrentWord, let scrubber = audioScrubber {
+                                    ProgressiveWordMaskOverlay(
+                                        scrubber: scrubber,
+                                        wordPosition: item.position,
+                                        isRTL: false
+                                    ) {
+                                        Text(item.translation)
+                                            .font(.system(size: 11, weight: .medium))
+                                            .foregroundStyle(t.accent)
+                                            .multilineTextAlignment(.center)
+                                            .lineLimit(2)
+                                    }
+                                }
+                            }
                     }
                 }
                 .padding(.horizontal, 9)
                 .padding(.vertical, 7)
                 .frame(minWidth: 46)
                 .background(
-                    isCurrentWord
-                        ? t.accent.opacity(isDark ? 0.25 : 0.16)
-                        : (isSpokenWord ? t.accent.opacity(isDark ? 0.10 : 0.065) : t.insetSurface.opacity(isDark ? 0.42 : 0.52)),
+                    t.insetSurface.opacity(isDark ? 0.38 : 0.48),
                     in: RoundedRectangle(cornerRadius: 11, style: .continuous)
                 )
                 .overlay(
                     RoundedRectangle(cornerRadius: 11, style: .continuous)
-                        .strokeBorder(
-                            isCurrentWord ? t.accent : t.hairline.opacity(0.65),
-                            lineWidth: isCurrentWord ? 1.35 : 0.65
-                        )
+                        .strokeBorder(t.hairline.opacity(0.65), lineWidth: 0.65)
                 )
-                .scaleEffect(isCurrentWord ? 1.04 : 1.0)
-                .animation(.spring(duration: 0.24, bounce: 0.18), value: isCurrentWord)
                 .contentShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
                 .onTapGesture {
                     if let onTapWord, activeWordPosition != nil {

@@ -14,6 +14,8 @@ struct QuranStartView: View {
     @State private var showCalligraphy: Bool = false
     @State private var showBottomControls: Bool = false
     @State private var isLaunching: Bool = false
+    @State private var showBismillahInterlude: Bool = false
+    @State private var fadeOutBismillah: Bool = false
 
     let onContinue: () -> Void
 
@@ -157,10 +159,13 @@ struct QuranStartView: View {
                             .transition(.blurReplace)
                         }
 
-                        QuranMasterCalligraphyView(color: t.primaryInk)
-                            .frame(maxWidth: 292)
-                            .aspectRatio(QuranMasterCalligraphyView.aspectRatio, contentMode: .fit)
-                            .shadow(color: t.softGold.opacity(isDark ? 0.16 : 0.08), radius: 14, x: 0, y: 2)
+                        Text("القرآن الكريم")
+                            .font(ArabicFontChoice.amiriQuran.swiftUIFont(size: 33))
+                            .foregroundStyle(t.primaryInk)
+                            .multilineTextAlignment(.center)
+                            .padding(.vertical, 6)
+                            .environment(\.layoutDirection, .rightToLeft)
+                            .shadow(color: t.softGold.opacity(isDark ? 0.14 : 0.07), radius: 12, x: 0, y: 2)
                             .accessibilityLabel("Al-Qur'an al-Karim")
                     }
                     .offset(y: showCalligraphy ? floatY : 16)
@@ -180,6 +185,29 @@ struct QuranStartView: View {
                     .offset(y: showBottomControls ? 0 : 16)
             }
             .padding(.horizontal, 26)
+            .allowsHitTesting(!isLaunching)
+
+            // Post-Slide Pure English Bismillah Interlude (Zero Arabic, Zero Transliteration!)
+            if showBismillahInterlude {
+                Text("In the name of Allah, the Entirely Merciful, the Especially Merciful.")
+                    .font(.system(size: 16, weight: .regular))
+                    .tracking(0.1)
+                    .lineSpacing(4.5)
+                    .foregroundStyle(t.primaryInk.opacity(isDark ? 0.94 : 0.88))
+                    .multilineTextAlignment(.center)
+                    .frame(maxWidth: 292)
+                    .padding(.horizontal, 28)
+                    .opacity(fadeOutBismillah ? 0 : 1)
+                    .scaleEffect(fadeOutBismillah ? 1.02 : 1.0)
+                    .blur(radius: fadeOutBismillah ? 4 : 0)
+                    .transition(
+                        .asymmetric(
+                            insertion: .opacity.combined(with: .scale(scale: 0.96)).combined(with: AnyTransition(.blurReplace)),
+                            removal: .opacity
+                        )
+                    )
+                    .allowsHitTesting(false)
+            }
         }
         .onAppear(perform: runEntranceChoreography)
     }
@@ -307,10 +335,20 @@ struct QuranStartView: View {
                 progressFill: t.primaryInk.opacity(isDark ? 0.11 : 0.06)
             ) {
                 guard !isLaunching else { return }
-                withAnimation(.spring(duration: 0.28, bounce: 0.0)) {
+                withAnimation(.easeInOut(duration: 0.32)) {
                     isLaunching = true
                 }
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.16) {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.24) {
+                    withAnimation(.spring(duration: 0.65, bounce: 0.0)) {
+                        showBismillahInterlude = true
+                    }
+                }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.56) {
+                    withAnimation(.easeInOut(duration: 0.30)) {
+                        fadeOutBismillah = true
+                    }
+                }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.84) {
                     onContinue()
                 }
             }

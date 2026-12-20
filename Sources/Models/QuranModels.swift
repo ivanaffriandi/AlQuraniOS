@@ -242,6 +242,34 @@ enum VerseHighlightColor: String, CaseIterable, Identifiable, Codable, Sendable 
         swatchColor.opacity(isDark ? 0.22 : 0.16)
     }
 
+    /// Full stationery page background color for Journal editor & Journal card previews.
+    func journalPageColor(isDark: Bool, fallback: Color) -> Color {
+        switch self {
+        case .none:
+            return fallback
+        case .amber:
+            return isDark
+                ? Color(red: 0.172, green: 0.142, blue: 0.092)
+                : Color(red: 0.988, green: 0.958, blue: 0.892)
+        case .sage:
+            return isDark
+                ? Color(red: 0.100, green: 0.156, blue: 0.122)
+                : Color(red: 0.924, green: 0.965, blue: 0.932)
+        case .sky:
+            return isDark
+                ? Color(red: 0.095, green: 0.138, blue: 0.186)
+                : Color(red: 0.920, green: 0.955, blue: 0.990)
+        case .rose:
+            return isDark
+                ? Color(red: 0.176, green: 0.108, blue: 0.134)
+                : Color(red: 0.988, green: 0.934, blue: 0.948)
+        case .lavender:
+            return isDark
+                ? Color(red: 0.136, green: 0.116, blue: 0.188)
+                : Color(red: 0.945, green: 0.934, blue: 0.990)
+        }
+    }
+
     func title(for language: AppLanguage) -> String {
         switch (self, language) {
         case (.none, .english): return "None"
@@ -552,6 +580,113 @@ enum JournalPaperStyle: String, CaseIterable, Identifiable, Codable, Sendable {
     }
 }
 
+struct JournalEmotionLog: Codable, Equatable, Hashable, Sendable {
+    /// Continuous Apple State-of-Mind valence spectrum from `-1.0` (Very Unpleasant) to `+1.0` (Very Pleasant).
+    var valence: Double
+    var feelings: [String]
+    var loggedAt: Date
+
+    init(valence: Double = 0.35, feelings: [String] = [], loggedAt: Date = Date()) {
+        self.valence = min(1.0, max(-1.0, valence))
+        self.feelings = feelings
+        self.loggedAt = loggedAt
+    }
+
+    var tierIndex: Int {
+        switch valence {
+        case ..<(-0.72): return 0
+        case -0.72..<(-0.42): return 1
+        case -0.42..<(-0.14): return 2
+        case -0.14...0.14: return 3
+        case 0.14..<0.42: return 4
+        case 0.42..<0.72: return 5
+        default: return 6
+        }
+    }
+
+    func valenceTitle(for lang: AppLanguage) -> String {
+        let isEN = (lang == .english)
+        switch tierIndex {
+        case 0: return isEN ? "Very Unpleasant" : "Sangat Berat"
+        case 1: return isEN ? "Unpleasant" : "Kurang Nyaman"
+        case 2: return isEN ? "Slightly Unpleasant" : "Agak Berat"
+        case 3: return isEN ? "Neutral" : "Tenang & Netral"
+        case 4: return isEN ? "Slightly Pleasant" : "Cukup Nyaman"
+        case 5: return isEN ? "Pleasant" : "Nyaman & Lega"
+        default: return isEN ? "Very Pleasant" : "Sangat Bersyukur"
+        }
+    }
+
+    var primaryColor: Color {
+        switch tierIndex {
+        case 0: return Color(red: 0.35, green: 0.34, blue: 0.68)
+        case 1: return Color(red: 0.42, green: 0.44, blue: 0.78)
+        case 2: return Color(red: 0.36, green: 0.56, blue: 0.84)
+        case 3: return Color(red: 0.28, green: 0.68, blue: 0.74)
+        case 4: return Color(red: 0.28, green: 0.72, blue: 0.56)
+        case 5: return Color(red: 0.56, green: 0.74, blue: 0.34)
+        default: return Color(red: 0.92, green: 0.64, blue: 0.24)
+        }
+    }
+
+    var secondaryColor: Color {
+        switch tierIndex {
+        case 0: return Color(red: 0.22, green: 0.24, blue: 0.48)
+        case 1: return Color(red: 0.54, green: 0.38, blue: 0.76)
+        case 2: return Color(red: 0.30, green: 0.66, blue: 0.86)
+        case 3: return Color(red: 0.42, green: 0.78, blue: 0.72)
+        case 4: return Color(red: 0.46, green: 0.82, blue: 0.64)
+        case 5: return Color(red: 0.88, green: 0.76, blue: 0.32)
+        default: return Color(red: 0.95, green: 0.46, blue: 0.38)
+        }
+    }
+
+    static func suggestedFeelings(for valence: Double, lang: AppLanguage) -> [(id: String, label: String)] {
+        let isEN = (lang == .english)
+        if valence < -0.14 {
+            return [
+                ("anxious", isEN ? "Anxious" : "Cemas"),
+                ("tired", isEN ? "Tired" : "Lelah"),
+                ("overwhelmed", isEN ? "Overwhelmed" : "Kewalahan"),
+                ("sad", isEN ? "Heavy-Hearted" : "Sedih"),
+                ("restless", isEN ? "Restless" : "Gelisah"),
+                ("seeking_help", isEN ? "Seeking Strength" : "Butuh Kuat"),
+                ("repentant", isEN ? "Repentant" : "Muhasabah"),
+                ("lonely", isEN ? "Lonely" : "Sepi")
+            ]
+        } else if valence <= 0.14 {
+            return [
+                ("calm", isEN ? "Calm" : "Tenang"),
+                ("reflective", isEN ? "Reflective" : "Merenung"),
+                ("still", isEN ? "Still" : "Hening"),
+                ("patient", isEN ? "Patient" : "Sabar"),
+                ("present", isEN ? "Mindful" : "Sadar Penuh"),
+                ("accepting", isEN ? "Accepting" : "Ikhlas"),
+                ("focused", isEN ? "Focused" : "Fokus"),
+                ("humble", isEN ? "Humble" : "Rendah Hati")
+            ]
+        } else {
+            return [
+                ("grateful", isEN ? "Grateful" : "Bersyukur"),
+                ("peaceful", isEN ? "Peaceful" : "Damai"),
+                ("hopeful", isEN ? "Hopeful" : "Penuh Harap"),
+                ("content", isEN ? "Content" : "Tentram"),
+                ("relieved", isEN ? "Relieved" : "Lega"),
+                ("inspired", isEN ? "Inspired" : "Terinspirasi"),
+                ("joyful", isEN ? "Joyful" : "Bahagia"),
+                ("blessed", isEN ? "Blessed" : "Diberkahi")
+            ]
+        }
+    }
+
+    static func localizedFeelingLabel(_ key: String, lang: AppLanguage) -> String {
+        let all = suggestedFeelings(for: -0.6, lang: lang)
+            + suggestedFeelings(for: 0.0, lang: lang)
+            + suggestedFeelings(for: 0.6, lang: lang)
+        return all.first(where: { $0.id == key })?.label ?? key.capitalized
+    }
+}
+
 struct QuranJournalNote: Codable, Identifiable, Equatable, Sendable {
     let id: UUID
     var title: String
@@ -559,6 +694,7 @@ struct QuranJournalNote: Codable, Identifiable, Equatable, Sendable {
     var tags: [String]
     var tint: VerseHighlightColor
     var paperStyle: JournalPaperStyle
+    var emotionLog: JournalEmotionLog?
     var quotedVerses: [QuotedVerse]
     var blocks: [JournalContentBlock]
     var isPinned: Bool
@@ -572,6 +708,7 @@ struct QuranJournalNote: Codable, Identifiable, Equatable, Sendable {
         tags: [String] = [],
         tint: VerseHighlightColor = .none,
         paperStyle: JournalPaperStyle = .plain,
+        emotionLog: JournalEmotionLog? = nil,
         quotedVerses: [QuotedVerse] = [],
         blocks: [JournalContentBlock]? = nil,
         isPinned: Bool = false,
@@ -584,6 +721,7 @@ struct QuranJournalNote: Codable, Identifiable, Equatable, Sendable {
         self.tags = tags
         self.tint = tint
         self.paperStyle = paperStyle
+        self.emotionLog = emotionLog
         self.quotedVerses = quotedVerses
         self.blocks = blocks ?? Self.buildInitialBlocks(body: body, quotes: quotedVerses)
         self.isPinned = isPinned
@@ -653,6 +791,7 @@ struct QuranJournalNote: Codable, Identifiable, Equatable, Sendable {
     var isMeaningful: Bool {
         !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             || !body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            || emotionLog != nil
             || !quotedVerses.isEmpty
             || blocks.contains(where: { block in
                 switch block {
@@ -675,12 +814,15 @@ struct QuranJournalNote: Codable, Identifiable, Equatable, Sendable {
         if let firstQuote = quotedVerses.first {
             return "\(firstQuote.surahName) · \(firstQuote.referenceBadge)"
         }
+        if let emotion = emotionLog {
+            return emotion.valenceTitle(for: .english)
+        }
         if hasPhotos { return "Photo Note" }
         return "Untitled Note"
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, title, body, tags, tint, paperStyle, quotedVerses, blocks, isPinned, createdAt, updatedAt
+        case id, title, body, tags, tint, paperStyle, emotionLog, quotedVerses, blocks, isPinned, createdAt, updatedAt
     }
 
     init(from decoder: Decoder) throws {
@@ -692,6 +834,7 @@ struct QuranJournalNote: Codable, Identifiable, Equatable, Sendable {
         self.tags = (try? c.decode([String].self, forKey: .tags)) ?? []
         self.tint = (try? c.decode(VerseHighlightColor.self, forKey: .tint)) ?? .none
         self.paperStyle = (try? c.decode(JournalPaperStyle.self, forKey: .paperStyle)) ?? .plain
+        self.emotionLog = try? c.decodeIfPresent(JournalEmotionLog.self, forKey: .emotionLog)
         let decodedQuotes = (try? c.decode([QuotedVerse].self, forKey: .quotedVerses)) ?? []
         self.quotedVerses = decodedQuotes
         if let savedBlocks = try? c.decode([JournalContentBlock].self, forKey: .blocks), !savedBlocks.isEmpty {
@@ -882,11 +1025,13 @@ struct ReaderRoute: Identifiable, Hashable, Sendable {
 enum HomeRoute: Hashable, Identifiable, Sendable {
     case reader(ReaderRoute)
     case prayerTimes
+    case adhkarDua
 
     var id: String {
         switch self {
         case .reader(let r): return "reader-\(r.id)"
         case .prayerTimes: return "prayer-times-page"
+        case .adhkarDua: return "adhkar-dua-page"
         }
     }
 }

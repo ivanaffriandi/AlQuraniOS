@@ -67,6 +67,42 @@ struct ResetWidgetTasbihIntent: AppIntent {
     }
 }
 
+struct CycleWidgetTasbihPhraseIntent: AppIntent {
+    static var title: LocalizedStringResource = "Switch Dhikr Phrase"
+    static var description = IntentDescription("Cycle between SubhanAllah, Alhamdulillah, Allahu Akbar, and Astaghfirullah.")
+
+    func perform() async throws -> some IntentResult {
+        let ud = WidgetStoreBridge.readDefaults
+        let next = (max(0, ud.integer(forKey: "widget.tasbihPhraseIdx")) + 1) % 4
+        WidgetStoreBridge.setValue(next, forKey: "widget.tasbihPhraseIdx")
+        WidgetCenter.shared.reloadTimelines(ofKind: "AlQuranTasbihWidget")
+        return .result()
+    }
+}
+
+struct CountWidgetAdhkarIntent: AppIntent {
+    static var title: LocalizedStringResource = "Count Adhkar"
+    static var description = IntentDescription("Tap to count Morning & Evening Adhkar directly on your Home Screen.")
+
+    func perform() async throws -> some IntentResult {
+        let ud = WidgetStoreBridge.readDefaults
+        let today = WidgetStoreBridge.todayKey()
+        var idx = (ud.string(forKey: "widget.adhkarDate") == today) ? max(0, ud.integer(forKey: "widget.adhkarIdx")) : 0
+        var count = (ud.string(forKey: "widget.adhkarDate") == today) ? max(0, ud.integer(forKey: "widget.adhkarCount")) : 0
+        let target = 3
+        count += 1
+        if count >= target {
+            count = 0
+            idx = (idx + 1) % 4
+        }
+        WidgetStoreBridge.setValue(today, forKey: "widget.adhkarDate")
+        WidgetStoreBridge.setValue(idx, forKey: "widget.adhkarIdx")
+        WidgetStoreBridge.setValue(count, forKey: "widget.adhkarCount")
+        WidgetCenter.shared.reloadTimelines(ofKind: "AlQuranAdhkarWidget")
+        return .result()
+    }
+}
+
 struct CycleWidgetDailyVerseIntent: AppIntent {
     static var title: LocalizedStringResource = "Next Verse"
     static var description = IntentDescription("Show another curated Qur'anic verse in the widget.")
@@ -482,21 +518,17 @@ private struct PrayerWidgetView: View {
                 }
                 .widgetAccentable()
 
-                Text(snap.nextPrayer.time, style: .timer)
-                    .font(.system(size: 12, weight: .semibold).monospacedDigit())
+                Text(timerInterval: window, countsDown: true)
+                    .font(.system(size: 12.5, weight: .semibold).monospacedDigit())
+                    .contentTransition(.numericText(countsDown: true))
                     .foregroundStyle(.secondary)
-
-                ProgressView(timerInterval: window, countsDown: false) {
-                    EmptyView()
-                }
-                .progressViewStyle(.linear)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .widgetURL(URL(string: "alquran://prayer"))
             .containerBackground(.clear, for: .widget)
 
         case .systemLarge:
-            VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: 11) {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
                         HStack(spacing: 5) {
@@ -512,29 +544,34 @@ private struct PrayerWidgetView: View {
                     }
                     Spacer()
                     Text(snap.formattedTime(snap.nextPrayer.time))
-                        .font(.system(size: 28, weight: .bold).monospacedDigit())
+                        .font(.system(size: 27, weight: .bold).monospacedDigit())
                         .tracking(-0.7)
                         .foregroundStyle(p.accent)
                         .widgetAccentable()
                 }
 
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack {
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
                         Text(snap.nextPrayer.kind.title(for: lang))
-                            .font(.system(size: 18, weight: .bold))
+                            .font(.system(size: 17, weight: .bold))
                             .foregroundStyle(p.primaryInk)
-                        Spacer()
-                        Text(snap.nextPrayer.time, style: .timer)
-                            .font(.system(size: 15, weight: .semibold).monospacedDigit())
-                            .foregroundStyle(p.accent)
+                        Text(entry.language == .english ? "Time remaining" : "Sisa waktu menuju adzan")
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(p.secondaryInk)
                     }
-                    ProgressView(timerInterval: window, countsDown: false) { EmptyView() }
-                        .tint(p.accent)
+                    Spacer()
+                    Text(timerInterval: window, countsDown: true)
+                        .font(.system(size: 15, weight: .bold).monospacedDigit())
+                        .contentTransition(.numericText(countsDown: true))
+                        .foregroundStyle(p.accent)
+                        .padding(.horizontal, 11)
+                        .frame(height: 30)
+                        .background(p.accent.opacity(colorScheme == .dark ? 0.18 : 0.10), in: Capsule())
                 }
-                .padding(14)
-                .background(p.elevatedFill, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .padding(12)
+                .background(p.elevatedFill, in: RoundedRectangle(cornerRadius: 15, style: .continuous))
 
-                VStack(spacing: 6) {
+                VStack(spacing: 4) {
                     ForEach(snap.todayEntries.filter(\.kind.isObligatory)) { item in
                         let pid = item.kind.rawValue
                         let checked = entry.completedPrayers.contains(pid)
@@ -543,21 +580,22 @@ private struct PrayerWidgetView: View {
                         Button(intent: ToggleWidgetPrayerIntent(prayerID: pid)) {
                             HStack(spacing: 10) {
                                 Image(systemName: checked ? "checkmark.circle.fill" : "circle")
-                                    .font(.system(size: 16, weight: .semibold))
+                                    .font(.system(size: 15.5, weight: .semibold))
                                     .foregroundStyle(checked ? p.emerald : (isNext ? p.accent : p.secondaryInk.opacity(0.6)))
                                 Text(item.kind.title(for: lang))
-                                    .font(.system(size: 14, weight: isNext ? .bold : .medium))
+                                    .font(.system(size: 13.5, weight: isNext ? .bold : .medium))
                                     .foregroundStyle(checked ? p.secondaryInk : (isNext ? p.accent : p.primaryInk))
                                 Spacer()
                                 Text(snap.formattedTime(item.time))
-                                    .font(.system(size: 14, weight: isNext ? .bold : .semibold).monospacedDigit())
+                                    .font(.system(size: 13.5, weight: isNext ? .bold : .semibold).monospacedDigit())
                                     .foregroundStyle(isNext ? p.primaryInk : p.secondaryInk)
                             }
-                            .padding(.horizontal, 12)
-                            .frame(height: 36)
-                            .background(isNext ? p.accent.opacity(colorScheme == .dark ? 0.18 : 0.10) : Color.clear, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+                            .padding(.horizontal, 11)
+                            .frame(height: 32)
+                            .background(isNext ? p.accent.opacity(colorScheme == .dark ? 0.18 : 0.10) : Color.clear, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                         }
                         .buttonStyle(.plain)
+                        .invalidatableContent()
                     }
                 }
                 Spacer(minLength: 0)
@@ -566,7 +604,7 @@ private struct PrayerWidgetView: View {
             .containerBackground(p.background, for: .widget)
 
         case .systemMedium:
-            HStack(spacing: 14) {
+            HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 5) {
                         Image(systemName: snap.nextPrayer.kind.systemIcon)
@@ -591,13 +629,18 @@ private struct PrayerWidgetView: View {
                         .foregroundStyle(p.accent)
                         .widgetAccentable()
 
-                    Text(snap.nextPrayer.time, style: .timer)
-                        .font(.system(size: 11.5, weight: .semibold).monospacedDigit())
-                        .foregroundStyle(p.secondaryInk)
-                        .lineLimit(1)
-
-                    ProgressView(timerInterval: window, countsDown: false) { EmptyView() }
-                        .tint(p.accent)
+                    HStack(spacing: 4) {
+                        Image(systemName: "timer")
+                            .font(.system(size: 9.5, weight: .semibold))
+                        Text(timerInterval: window, countsDown: true)
+                            .font(.system(size: 11, weight: .semibold).monospacedDigit())
+                            .contentTransition(.numericText(countsDown: true))
+                            .lineLimit(1)
+                    }
+                    .foregroundStyle(p.accent)
+                    .padding(.horizontal, 8.5)
+                    .frame(height: 21)
+                    .background(p.accent.opacity(colorScheme == .dark ? 0.18 : 0.10), in: Capsule())
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
 
@@ -637,41 +680,54 @@ private struct PrayerWidgetView: View {
             .containerBackground(p.background, for: .widget)
 
         default:
-            // .systemSmall with Live Ticking Countdown & Timer Progress
-            VStack(alignment: .leading, spacing: 5) {
+            // .systemSmall with Live Ticking Countdown Pill & Interactive Check-In (Zero Bottom Loading Bar!)
+            VStack(alignment: .leading, spacing: 4) {
                 HStack {
-                    Image(systemName: snap.nextPrayer.kind.systemIcon)
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(p.accent)
-                        .widgetAccentable()
-                    Spacer()
+                    HStack(spacing: 4) {
+                        Image(systemName: snap.nextPrayer.kind.systemIcon)
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(p.accent)
+                            .widgetAccentable()
+                        Text(snap.preset.cityName)
+                            .font(.system(size: 10, weight: .medium))
+                            .foregroundStyle(p.secondaryInk)
+                            .lineLimit(1)
+                    }
+                    Spacer(minLength: 4)
                     Button(intent: ToggleWidgetPrayerIntent(prayerID: nextID)) {
                         Image(systemName: isMarkedDone ? "checkmark.circle.fill" : "circle")
-                            .font(.system(size: 14, weight: .semibold))
+                            .font(.system(size: 15, weight: .semibold))
                             .foregroundStyle(isMarkedDone ? p.emerald : p.secondaryInk.opacity(0.55))
                     }
                     .buttonStyle(.plain)
+                    .invalidatableContent()
                 }
 
                 Spacer(minLength: 2)
 
                 Text(snap.nextPrayer.kind.title(for: lang))
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(.system(size: 14.5, weight: .semibold))
                     .foregroundStyle(p.primaryInk)
+                    .lineLimit(1)
 
                 Text(snap.formattedTime(snap.nextPrayer.time))
-                    .font(.system(size: 27, weight: .bold).monospacedDigit())
+                    .font(.system(size: 26, weight: .bold).monospacedDigit())
                     .tracking(-0.7)
                     .foregroundStyle(p.accent)
                     .widgetAccentable()
 
-                Text(snap.nextPrayer.time, style: .timer)
-                    .font(.system(size: 11.5, weight: .semibold).monospacedDigit())
-                    .foregroundStyle(p.secondaryInk)
-                    .lineLimit(1)
-
-                ProgressView(timerInterval: window, countsDown: false) { EmptyView() }
-                    .tint(p.accent)
+                HStack(spacing: 4) {
+                    Image(systemName: "timer")
+                        .font(.system(size: 9.5, weight: .semibold))
+                    Text(timerInterval: window, countsDown: true)
+                        .font(.system(size: 11, weight: .semibold).monospacedDigit())
+                        .contentTransition(.numericText(countsDown: true))
+                        .lineLimit(1)
+                }
+                .foregroundStyle(p.accent)
+                .padding(.horizontal, 8.5)
+                .frame(height: 21)
+                .background(p.accent.opacity(colorScheme == .dark ? 0.18 : 0.10), in: Capsule())
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .widgetURL(URL(string: "alquran://prayer"))
@@ -699,6 +755,7 @@ private struct TasbihWidgetEntry: TimelineEntry {
     let date: Date
     let count: Int
     let cycle: Int
+    let phraseOverrideIndex: Int
     let language: AppLanguage
 }
 
@@ -720,10 +777,12 @@ private struct TasbihProvider: TimelineProvider {
         let ud = WidgetStoreBridge.readDefaults
         let count = max(0, ud.integer(forKey: "widget.tasbihCount"))
         let cycle = ud.integer(forKey: "widget.tasbihCycle")
+        let phraseIdx = max(0, ud.integer(forKey: "widget.tasbihPhraseIdx"))
         return TasbihWidgetEntry(
             date: Date(),
             count: count,
             cycle: [33, 99, 100].contains(cycle) ? cycle : 33,
+            phraseOverrideIndex: phraseIdx,
             language: AlQuranWidgetData.currentLanguage()
         )
     }
@@ -735,18 +794,19 @@ private struct TasbihWidgetView: View {
     let entry: TasbihWidgetEntry
 
     private var phrase: (arabic: String, latin: String) {
-        let step = (entry.count / max(1, entry.cycle)) % 3
+        let step = ((entry.count / max(1, entry.cycle)) + entry.phraseOverrideIndex) % 4
         switch step {
         case 0: return ("سُبْحَانَ اللَّهِ", "SubhanAllah")
         case 1: return ("الْحَمْدُ لِلَّهِ", "Alhamdulillah")
-        default: return ("اللَّهُ أَكْبَرُ", "Allahu Akbar")
+        case 2: return ("اللَّهُ أَكْبَرُ", "Allahu Akbar")
+        default: return ("أَسْتَغْفِرُ اللَّهَ", "Astaghfirullah")
         }
     }
 
     var body: some View {
         let p = WidgetSurfacePalette(isDark: colorScheme == .dark)
         let inCycle = entry.count % max(1, entry.cycle)
-        let frac = Double(inCycle) / Double(max(1, entry.cycle))
+        let frac = (entry.count > 0 && inCycle == 0) ? 1.0 : Double(inCycle) / Double(max(1, entry.cycle))
 
         switch family {
         case .accessoryCircular:
@@ -763,19 +823,32 @@ private struct TasbihWidgetView: View {
                 .widgetAccentable()
             }
             .buttonStyle(.plain)
+            .invalidatableContent()
             .containerBackground(.clear, for: .widget)
 
         case .systemMedium:
-            HStack(spacing: 14) {
-                VStack(alignment: .leading, spacing: 5) {
-                    HStack {
-                        Text(entry.language == .english ? "Tasbih" : "Tasbih")
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(p.secondaryInk)
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(spacing: 6) {
+                        Button(intent: CycleWidgetTasbihPhraseIntent()) {
+                            HStack(spacing: 4) {
+                                Text(phrase.latin)
+                                    .font(.system(size: 11, weight: .bold))
+                                Image(systemName: "arrow.triangle.2.circlepath")
+                                    .font(.system(size: 9, weight: .bold))
+                            }
+                            .foregroundStyle(p.emerald)
+                            .padding(.horizontal, 9)
+                            .frame(height: 23)
+                            .background(p.emerald.opacity(colorScheme == .dark ? 0.18 : 0.10), in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+
                         Spacer()
+
                         Button(intent: ResetWidgetTasbihIntent()) {
                             Image(systemName: "arrow.counterclockwise")
-                                .font(.system(size: 11.5, weight: .semibold))
+                                .font(.system(size: 11, weight: .semibold))
                                 .foregroundStyle(p.secondaryInk)
                                 .frame(width: 24, height: 24)
                                 .background(p.elevatedFill, in: Circle())
@@ -783,78 +856,109 @@ private struct TasbihWidgetView: View {
                         .buttonStyle(.plain)
                     }
 
+                    Spacer(minLength: 0)
+
                     Text(phrase.arabic)
                         .font(.custom("AmiriQuran-Regular", size: 22))
                         .foregroundStyle(p.primaryInk)
+                        .padding(.vertical, 2)
                         .environment(\.layoutDirection, .rightToLeft)
                         .lineLimit(1)
+                        .minimumScaleFactor(0.8)
 
-                    Text("\(phrase.latin) · \(inCycle)/\(entry.cycle)")
-                        .font(.system(size: 12, weight: .semibold).monospacedDigit())
+                    Text("\(inCycle) / \(entry.cycle) · \(entry.language == .english ? "Total" : "Total") \(entry.count)")
+                        .font(.system(size: 11, weight: .semibold).monospacedDigit())
                         .foregroundStyle(p.gold)
+                        .contentTransition(.numericText())
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
 
                 Button(intent: IncrementWidgetTasbihIntent()) {
                     ZStack {
                         Circle()
+                            .fill(p.elevatedFill)
+                        Circle()
                             .stroke(p.hairline, lineWidth: 5)
                         Circle()
                             .trim(from: 0, to: max(0.03, frac))
                             .stroke(p.emerald, style: StrokeStyle(lineWidth: 5, lineCap: .round))
                             .rotationEffect(.degrees(-90))
+                            .animation(.spring(duration: 0.32), value: frac)
                         VStack(spacing: 1) {
                             Text("\(inCycle)")
-                                .font(.system(size: 28, weight: .bold).monospacedDigit())
+                                .font(.system(size: 26, weight: .bold).monospacedDigit())
                                 .foregroundStyle(p.primaryInk)
                                 .contentTransition(.numericText())
                             Text("+1")
-                                .font(.system(size: 10.5, weight: .bold))
+                                .font(.system(size: 10, weight: .bold))
                                 .foregroundStyle(p.emerald)
                         }
                     }
-                    .frame(width: 96, height: 96)
+                    .frame(width: 88, height: 88)
                 }
                 .buttonStyle(.plain)
+                .invalidatableContent()
             }
-            .padding(2)
+            .widgetURL(URL(string: "alquran://adhkar"))
             .containerBackground(p.background, for: .widget)
 
         default:
-            Button(intent: IncrementWidgetTasbihIntent()) {
-                VStack(spacing: 6) {
-                    HStack {
-                        Text(phrase.latin)
-                            .font(.system(size: 11, weight: .bold))
-                            .foregroundStyle(p.emerald)
-                            .lineLimit(1)
-                        Spacer()
-                        Text("\(entry.count)")
-                            .font(.system(size: 10, weight: .semibold).monospacedDigit())
+            VStack(spacing: 5) {
+                HStack(spacing: 4) {
+                    Button(intent: CycleWidgetTasbihPhraseIntent()) {
+                        HStack(spacing: 3) {
+                            Text(phrase.latin)
+                                .font(.system(size: 10.5, weight: .bold))
+                                .lineLimit(1)
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 8, weight: .bold))
+                        }
+                        .foregroundStyle(p.emerald)
+                    }
+                    .buttonStyle(.plain)
+
+                    Spacer(minLength: 2)
+
+                    Button(intent: ResetWidgetTasbihIntent()) {
+                        Image(systemName: "arrow.counterclockwise")
+                            .font(.system(size: 9.5, weight: .bold))
                             .foregroundStyle(p.secondaryInk)
+                            .frame(width: 20, height: 20)
+                            .background(p.elevatedFill, in: Circle())
                     }
-
-                    ZStack {
-                        Circle()
-                            .stroke(p.hairline, lineWidth: 4.5)
-                        Circle()
-                            .trim(from: 0, to: max(0.03, frac))
-                            .stroke(p.emerald, style: StrokeStyle(lineWidth: 4.5, lineCap: .round))
-                            .rotationEffect(.degrees(-90))
-                        Text("\(inCycle)")
-                            .font(.system(size: 28, weight: .bold).monospacedDigit())
-                            .foregroundStyle(p.primaryInk)
-                            .contentTransition(.numericText())
-                    }
-                    .frame(width: 74, height: 74)
-
-                    Text(phrase.arabic)
-                        .font(.custom("AmiriQuran-Regular", size: 15))
-                        .foregroundStyle(p.primaryInk.opacity(0.88))
-                        .lineLimit(1)
+                    .buttonStyle(.plain)
                 }
+
+                Button(intent: IncrementWidgetTasbihIntent()) {
+                    VStack(spacing: 4) {
+                        ZStack {
+                            Circle()
+                                .fill(p.elevatedFill)
+                            Circle()
+                                .stroke(p.hairline, lineWidth: 4)
+                            Circle()
+                                .trim(from: 0, to: max(0.04, frac))
+                                .stroke(p.emerald, style: StrokeStyle(lineWidth: 4, lineCap: .round))
+                                .rotationEffect(.degrees(-90))
+                                .animation(.spring(duration: 0.32), value: frac)
+                            Text("\(inCycle)")
+                                .font(.system(size: 22, weight: .bold).monospacedDigit())
+                                .foregroundStyle(p.primaryInk)
+                                .contentTransition(.numericText())
+                        }
+                        .frame(width: 62, height: 62)
+
+                        Text(phrase.arabic)
+                            .font(.custom("AmiriQuran-Regular", size: 14.5))
+                            .foregroundStyle(p.primaryInk.opacity(0.90))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.75)
+                    }
+                    .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.plain)
+                .invalidatableContent()
             }
-            .buttonStyle(.plain)
             .containerBackground(p.background, for: .widget)
         }
     }
@@ -1428,13 +1532,210 @@ struct AlQuranHijriCalendarWidget: Widget {
     }
 }
 
-// MARK: - Widget Bundle Entry Point (6 Interactive & Live-Animated Widgets!)
+// MARK: - 7. Interactive Morning & Evening Adhkar Counter Widget (Small + Medium)
+
+private struct AdhkarWidgetCardItem {
+    let titleEN: String
+    let titleID: String
+    let arabic: String
+    let meaningEN: String
+    let meaningID: String
+    let target: Int
+}
+
+private struct AdhkarWidgetEntry: TimelineEntry {
+    let date: Date
+    let itemIndex: Int
+    let count: Int
+    let language: AppLanguage
+}
+
+private struct AdhkarWidgetProvider: TimelineProvider {
+    static let items: [AdhkarWidgetCardItem] = [
+        AdhkarWidgetCardItem(
+            titleEN: "Morning & Evening",
+            titleID: "Dzikir Pagi & Petang",
+            arabic: "سُبْحَانَ اللَّهِ وَبِحَمْدِهِ",
+            meaningEN: "Glory is to Allah and praise is to Him.",
+            meaningID: "Mahasuci Allah dan segala puji bagi-Nya.",
+            target: 3
+        ),
+        AdhkarWidgetCardItem(
+            titleEN: "Remembrance",
+            titleID: "Dzikir Harian",
+            arabic: "سُبْحَانَ اللَّهِ الْعَظِيمِ",
+            meaningEN: "Glory is to Allah, the Most Great.",
+            meaningID: "Mahasuci Allah Yang Maha Agung.",
+            target: 3
+        ),
+        AdhkarWidgetCardItem(
+            titleEN: "Seeking Forgiveness",
+            titleID: "Istighfar",
+            arabic: "أَسْتَغْفِرُ اللَّهَ وَأَتُوبُ إِلَيْهِ",
+            meaningEN: "I seek Allah's forgiveness and turn to Him.",
+            meaningID: "Aku memohon ampun kepada Allah dan bertaubat kepada-Nya.",
+            target: 3
+        ),
+        AdhkarWidgetCardItem(
+            titleEN: "Reliance",
+            titleID: "Tawakkal",
+            arabic: "حَسْبِيَ اللَّهُ لَا إِلَٰهَ إِلَّا هُوَ",
+            meaningEN: "Sufficient for me is Allah; there is no deity except Him.",
+            meaningID: "Cukuplah Allah bagiku; tiada Tuhan selain Dia.",
+            target: 3
+        )
+    ]
+
+    func placeholder(in context: Context) -> AdhkarWidgetEntry { loadEntry() }
+    func getSnapshot(in context: Context, completion: @escaping (AdhkarWidgetEntry) -> Void) { completion(loadEntry()) }
+    func getTimeline(in context: Context, completion: @escaping (Timeline<AdhkarWidgetEntry>) -> Void) {
+        let nextDay = Calendar.current.startOfDay(for: Date().addingTimeInterval(86400)).addingTimeInterval(60)
+        completion(Timeline(entries: [loadEntry()], policy: .after(nextDay)))
+    }
+
+    private func loadEntry() -> AdhkarWidgetEntry {
+        let ud = WidgetStoreBridge.readDefaults
+        let today = WidgetStoreBridge.todayKey()
+        let isToday = (ud.string(forKey: "widget.adhkarDate") == today)
+        let idx = isToday ? (max(0, ud.integer(forKey: "widget.adhkarIdx")) % Self.items.count) : 0
+        let count = isToday ? max(0, ud.integer(forKey: "widget.adhkarCount")) : 0
+        return AdhkarWidgetEntry(
+            date: Date(),
+            itemIndex: idx,
+            count: count,
+            language: AlQuranWidgetData.currentLanguage()
+        )
+    }
+}
+
+private struct AdhkarWidgetView: View {
+    @Environment(\.widgetFamily) private var family
+    @Environment(\.colorScheme) private var colorScheme
+    let entry: AdhkarWidgetEntry
+
+    var body: some View {
+        let p = WidgetSurfacePalette(isDark: colorScheme == .dark)
+        let isEN = (entry.language == .english)
+        let list = AdhkarWidgetProvider.items
+        let item = list[entry.itemIndex % list.count]
+
+        if family == .systemMedium {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack {
+                    Text(isEN ? item.titleEN : item.titleID)
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(p.emerald)
+                    Spacer()
+                    Text("\(entry.itemIndex + 1)/\(list.count)")
+                        .font(.system(size: 10.5, weight: .semibold).monospacedDigit())
+                        .foregroundStyle(p.secondaryInk)
+                }
+
+                Spacer(minLength: 0)
+
+                Text(item.arabic)
+                    .font(.custom("AmiriQuran-Regular", size: 21))
+                    .foregroundStyle(p.primaryInk)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .environment(\.layoutDirection, .rightToLeft)
+
+                Text(isEN ? item.meaningEN : item.meaningID)
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(p.secondaryInk)
+                    .lineLimit(1)
+
+                Button(intent: CountWidgetAdhkarIntent()) {
+                    HStack {
+                        Image(systemName: "hand.tap")
+                            .font(.system(size: 11, weight: .semibold))
+                        Text(isEN ? "Tap to Count Dhikr" : "Ketuk Hitung Dzikir")
+                            .font(.system(size: 11.5, weight: .bold))
+                        Spacer()
+                        Text("\(entry.count) / \(item.target)×")
+                            .font(.system(size: 11.5, weight: .bold).monospacedDigit())
+                            .contentTransition(.numericText())
+                    }
+                    .foregroundStyle(p.emerald)
+                    .padding(.horizontal, 11)
+                    .frame(height: 28)
+                    .background(p.emerald.opacity(colorScheme == .dark ? 0.18 : 0.11), in: Capsule())
+                }
+                .buttonStyle(.plain)
+                .invalidatableContent()
+            }
+            .widgetURL(URL(string: "alquran://adhkar"))
+            .containerBackground(p.background, for: .widget)
+        } else {
+            VStack(alignment: .leading, spacing: 5) {
+                HStack {
+                    Text(isEN ? "Adhkar" : "Dzikir")
+                        .font(.system(size: 10.5, weight: .bold))
+                        .foregroundStyle(p.emerald)
+                    Spacer()
+                    Text("\(entry.itemIndex + 1)/\(list.count)")
+                        .font(.system(size: 10, weight: .semibold).monospacedDigit())
+                        .foregroundStyle(p.secondaryInk)
+                }
+
+                Spacer(minLength: 0)
+
+                Text(item.arabic)
+                    .font(.custom("AmiriQuran-Regular", size: 17.5))
+                    .foregroundStyle(p.primaryInk)
+                    .multilineTextAlignment(.leading)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.8)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .environment(\.layoutDirection, .rightToLeft)
+
+                Spacer(minLength: 0)
+
+                Button(intent: CountWidgetAdhkarIntent()) {
+                    HStack {
+                        Text(isEN ? "Count" : "Hitung")
+                            .font(.system(size: 11, weight: .bold))
+                        Spacer()
+                        Text("\(entry.count)/\(item.target)×")
+                            .font(.system(size: 11, weight: .bold).monospacedDigit())
+                            .contentTransition(.numericText())
+                    }
+                    .foregroundStyle(p.emerald)
+                    .padding(.horizontal, 10)
+                    .frame(height: 26)
+                    .background(p.emerald.opacity(colorScheme == .dark ? 0.18 : 0.11), in: Capsule())
+                }
+                .buttonStyle(.plain)
+                .invalidatableContent()
+            }
+            .widgetURL(URL(string: "alquran://adhkar"))
+            .containerBackground(p.background, for: .widget)
+        }
+    }
+}
+
+struct AlQuranAdhkarWidget: Widget {
+    let kind: String = "AlQuranAdhkarWidget"
+
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: kind, provider: AdhkarWidgetProvider()) { entry in
+            AdhkarWidgetView(entry: entry)
+        }
+        .configurationDisplayName("Interactive Adhkar")
+        .description("Count daily Morning & Evening Adhkar directly on your Home Screen.")
+        .supportedFamilies([.systemSmall, .systemMedium])
+    }
+}
+
+// MARK: - Widget Bundle Entry Point (7 Interactive & Live-Animated Widgets!)
 
 @main
 struct AlQuranWidgetBundle: WidgetBundle {
     var body: some Widget {
         AlQuranPrayerWidget()
         AlQuranTasbihWidget()
+        AlQuranAdhkarWidget()
         AlQuranDailyVerseWidget()
         AlQuranReadingWidget()
         AlQuranWorshipTrackerWidget()

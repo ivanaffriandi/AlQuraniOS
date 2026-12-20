@@ -1939,10 +1939,39 @@ extension View {
 
 // MARK: - Liquid Tab Bar Show/Hide & Native Interactive Edge-Swipe Back Coordinators
 
-private enum QuranTabBarAnimator {
+enum QuranTabBarAnimator {
     @MainActor
     static func setHidden(_ hidden: Bool, from vc: UIViewController, animated: Bool) {
         guard let tbc = vc.tabBarController else { return }
+        applyHidden(hidden, on: tbc, animated: animated)
+    }
+
+    @MainActor
+    static func forceRevealActiveTabBar(animated: Bool = true) {
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        for scene in scenes {
+            for window in scene.windows where window.isKeyWindow || !window.isHidden {
+                if let tbc = findTabBarController(from: window.rootViewController) {
+                    applyHidden(false, on: tbc, animated: animated)
+                }
+            }
+        }
+    }
+
+    @MainActor
+    private static func findTabBarController(from root: UIViewController?) -> UITabBarController? {
+        guard let root else { return nil }
+        if let tbc = root as? UITabBarController { return tbc }
+        for child in root.children {
+            if let found = findTabBarController(from: child) {
+                return found
+            }
+        }
+        return nil
+    }
+
+    @MainActor
+    private static func applyHidden(_ hidden: Bool, on tbc: UITabBarController, animated: Bool) {
         if #available(iOS 18.0, *) {
             guard tbc.isTabBarHidden != hidden else { return }
             if animated {
@@ -2287,19 +2316,28 @@ struct QuranSwipeActionRow<Content: View>: View {
 
     var body: some View {
         ZStack {
-            // Revealed Leading Action (Swipe Right -> Pin / Unpin / Priority)
+            // Revealed Leading Action (Swipe Right -> Pin / Unpin / Priority — Both Full-Swipe AND Swipe-Then-Tap!)
             if let leading = leadingAction, offsetX > 1 {
                 HStack {
                     Button {
+                        QuranHaptics.selection()
                         let fn = leading.action
                         closeSwipe()
                         DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
                             fn()
                         }
                     } label: {
-                        VStack(spacing: 4) {
-                            Image(systemName: leading.systemIcon)
-                                .font(.system(size: 16, weight: .semibold))
+                        VStack(spacing: 4.5) {
+                            if leading.systemIcon.hasPrefix("pin") {
+                                QuranSymmetricalPinIcon(
+                                    size: 16.5,
+                                    filled: true,
+                                    slashed: leading.systemIcon.contains("slash")
+                                )
+                            } else {
+                                Image(systemName: leading.systemIcon)
+                                    .font(.system(size: 16, weight: .semibold))
+                            }
                             Text(leading.title)
                                 .font(.system(size: 10.5, weight: .semibold))
                                 .lineLimit(1)
@@ -2309,6 +2347,7 @@ struct QuranSwipeActionRow<Content: View>: View {
                         .frame(width: max(buttonWidth, min(offsetX - 6, buttonWidth + 46)))
                         .frame(maxHeight: .infinity)
                         .background(leading.tint, in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+                        .contentShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
                     }
                     .buttonStyle(.plain)
                     .transition(.opacity)
@@ -2316,21 +2355,23 @@ struct QuranSwipeActionRow<Content: View>: View {
                     Spacer(minLength: 0)
                 }
                 .padding(.vertical, 1)
+                .zIndex(settledSide == 1 ? 2 : 0)
             }
 
-            // Revealed Trailing Action (Swipe Left -> Delete)
+            // Revealed Trailing Action (Swipe Left -> Delete — Both Full-Swipe AND Swipe-Then-Tap!)
             if let trailing = trailingAction, offsetX < -1 {
                 HStack {
                     Spacer(minLength: 0)
 
                     Button {
+                        QuranHaptics.light()
                         let fn = trailing.action
                         closeSwipe()
                         DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
                             fn()
                         }
                     } label: {
-                        VStack(spacing: 4) {
+                        VStack(spacing: 4.5) {
                             Image(systemName: trailing.systemIcon)
                                 .font(.system(size: 16, weight: .semibold))
                             Text(trailing.title)
@@ -2342,16 +2383,18 @@ struct QuranSwipeActionRow<Content: View>: View {
                         .frame(width: max(buttonWidth, min(-offsetX - 6, buttonWidth + 46)))
                         .frame(maxHeight: .infinity)
                         .background(trailing.tint, in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+                        .contentShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
                     }
                     .buttonStyle(.plain)
                     .transition(.opacity)
                 }
                 .padding(.vertical, 1)
+                .zIndex(settledSide == -1 ? 2 : 0)
             }
 
-            // Row Foreground Content (disables inner Button hit-testing immediately on horizontal swipe so releasing never opens the card!)
+            // Row Foreground Content — CRITICAL: `.offset(x: offsetX)` MUST sit AFTER `.overlay`
+            // so the tap-to-close overlay shifts aside with the card and NEVER blocks tapping the revealed buttons!
             content()
-                .offset(x: offsetX)
                 .allowsHitTesting(settledSide == 0 && !suppressContentTouches && abs(offsetX) < 1.5)
                 .overlay {
                     if settledSide != 0 {
@@ -2362,6 +2405,8 @@ struct QuranSwipeActionRow<Content: View>: View {
                             }
                     }
                 }
+                .offset(x: offsetX)
+                .zIndex(1)
         }
         .simultaneousGesture(
             DragGesture(minimumDistance: 10, coordinateSpace: .local)

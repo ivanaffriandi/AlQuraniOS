@@ -139,7 +139,6 @@ struct BookmarksView: View {
                         .padding(.top, 60)
                         .padding(.bottom, 96)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .containerRelativeFrame(.horizontal)
                     }
                     .coordinateSpace(name: "journalScrollViewport")
                     .scrollDismissesKeyboard(.interactively)
@@ -277,7 +276,6 @@ struct BookmarksView: View {
                     .quote(id: UUID(), verse: quoted),
                     .text(id: UUID(), plainText: trailingText, rtfBase64: nil)
                 ]
-                draft.tint = .sky
                 draft.syncDerivedFields()
                 store.pendingQuoteDraft = nil
                 store.pendingTafsirExcerpt = nil
@@ -415,8 +413,7 @@ struct BookmarksView: View {
                         isSearchFocused = false
                         notesNavPath.append(.highlights)
                     } label: {
-                        Image(systemName: "highlighter")
-                            .font(.system(size: 14.5, weight: .semibold))
+                        QuranRoundedBookmarkIcon(size: 17, filled: false, strokeWidth: 1.75)
                             .foregroundStyle(t.primaryInk)
                             .frame(width: 42, height: 42)
                             .contentShape(Circle())
@@ -620,10 +617,8 @@ struct BookmarksView: View {
             } else {
                 if !pinned.isEmpty {
                     HStack(spacing: 6) {
-                        Image(systemName: "pin.fill")
-                            .font(.system(size: 10, weight: .semibold))
+                        QuranSymmetricalPinIcon(size: 11.5, filled: true)
                             .foregroundStyle(t.accent)
-                            .rotationEffect(.degrees(36))
 
                         Text(L.pinnedLabel(lang))
                             .font(.system(size: 12, weight: .semibold))
@@ -931,25 +926,21 @@ struct BookmarksView: View {
     ) -> some View {
         let allPreviewSlices = orderedPreviewSlices(for: note)
         let previewSlices = note.isPinned ? Array(allPreviewSlices.prefix(2)) : allPreviewSlices
+        let pageFill = note.tint.journalPageColor(isDark: isDark, fallback: t.elevatedSurface)
+        let cardShape = RoundedRectangle(cornerRadius: 18, style: .continuous)
 
         return VStack(alignment: .leading, spacing: 9) {
-            // Card Header: Elevated Pin Orb / Tint + Full Title (Never Truncated When Pinned!) + Date
+            // Card Header: Symmetrical Rounded Pin Orb + Full Title (Never Truncated When Pinned!) + Date
             HStack(alignment: note.isPinned ? .top : .center, spacing: 8) {
                 if note.isPinned {
                     ZStack {
                         Circle()
-                            .fill(accent.opacity(isDark ? 0.20 : 0.12))
-                        Image(systemName: "pin.fill")
-                            .font(.system(size: 9.5, weight: .semibold))
+                            .fill(accent.opacity(isDark ? 0.22 : 0.13))
+                        QuranSymmetricalPinIcon(size: 11, filled: true)
                             .foregroundStyle(accent)
-                            .rotationEffect(.degrees(38))
                     }
                     .frame(width: 22, height: 22)
                     .padding(.top, 1)
-                } else if note.tint != .none {
-                    Circle()
-                        .fill(accent)
-                        .frame(width: 7.5, height: 7.5)
                 }
 
                 Text(note.displayTitle)
@@ -966,13 +957,17 @@ struct BookmarksView: View {
                         .font(.system(size: 9.5, weight: .semibold))
                         .foregroundStyle(t.secondaryInk.opacity(0.75))
                         .frame(width: 20, height: 20)
-                        .background(t.insetSurface.opacity(0.85), in: Circle())
+                        .background(t.primaryInk.opacity(isDark ? 0.08 : 0.05), in: Circle())
                 }
 
                 Text(note.updatedAt, style: .date)
                     .font(.system(size: 11).monospacedDigit())
                     .foregroundStyle(t.secondaryInk.opacity(0.82))
                     .padding(.top, note.isPinned ? 2 : 0)
+            }
+
+            if let emotion = note.emotionLog {
+                JournalEmotionCompactPill(emotion: emotion, language: lang, tokens: t, isDark: isDark)
             }
 
             // Exact Block-Order Preview Slices (Matches Order Authored Inside Note!)
@@ -1067,41 +1062,36 @@ struct BookmarksView: View {
             }
         }
         .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .background {
             ZStack {
-                if note.tint != .none {
-                    wash
-                } else if note.isPinned {
-                    LinearGradient(
-                        colors: [
-                            accent.opacity(isDark ? 0.11 : 0.055),
-                            Color.clear
-                        ],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
+                cardShape.fill(pageFill)
+                if note.isPinned && note.tint == .none {
+                    cardShape.fill(
+                        LinearGradient(
+                            colors: [
+                                accent.opacity(isDark ? 0.10 : 0.05),
+                                Color.clear
+                            ],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        )
                     )
                 }
                 if note.paperStyle != .plain {
-                    JournalCardPaperMotif(style: note.paperStyle, isDark: isDark, ink: t.primaryInk)
+                    JournalCardPaperMotif(style: note.paperStyle, accent: accent, isDark: isDark, ink: t.primaryInk)
                 }
             }
         }
-        .quranEditorialSurface(cornerRadius: 18)
-        .overlay {
-            if note.isPinned {
-                RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .strokeBorder(accent.opacity(isDark ? 0.28 : 0.18), lineWidth: 0.85)
-            }
-        }
-        .overlay(alignment: .leading) {
-            if note.tint != .none {
-                RoundedRectangle(cornerRadius: 2)
-                    .fill(accent)
-                    .frame(width: 3)
-                    .padding(.vertical, 14)
-                    .padding(.leading, 1)
-            }
-        }
+        .clipShape(cardShape)
+        .overlay(
+            cardShape.strokeBorder(
+                note.isPinned
+                    ? accent.opacity(isDark ? 0.34 : 0.22)
+                    : (note.tint != .none ? accent.opacity(isDark ? 0.26 : 0.18) : t.hairline),
+                lineWidth: note.isPinned ? 0.95 : 0.75
+            )
+        )
     }
 
     private func quotedSnippetChip(
@@ -2200,6 +2190,7 @@ private struct NativeJournalEditorView: View {
     @State private var lastPersistedSnapshot: QuranJournalNote
     @StateObject private var richCoordinator = RichEditorCoordinator()
     @State private var showVersePicker: Bool = false
+    @State private var showEmotionLogger: Bool = false
     @State private var showFormatBar: Bool = false
     @State private var showDeleteConfirm: Bool = false
     @State private var pickedPhotoItems: [PhotosPickerItem] = []
@@ -2259,60 +2250,64 @@ private struct NativeJournalEditorView: View {
         let lang = store.language
         let isDark = isDarkResolved
         let accent = draft.tint != .none ? draft.tint.swatchColor : t.accent
+        let pageColor = draft.tint.journalPageColor(isDark: isDark, fallback: t.canvas)
 
         ZStack(alignment: .top) {
-            QuranLiquidCanvas(readingFocus: true)
+            Group {
+                if draft.tint == .none {
+                    QuranLiquidCanvas(readingFocus: true)
+                } else {
+                    ZStack {
+                        pageColor.ignoresSafeArea()
+                        LinearGradient(
+                            colors: [
+                                Color.white.opacity(isDark ? 0.035 : 0.32),
+                                Color.clear
+                            ],
+                            startPoint: .top,
+                            endPoint: .center
+                        )
+                        .ignoresSafeArea()
+                        .allowsHitTesting(false)
+                    }
+                }
+            }
+            .animation(.easeInOut(duration: 0.28), value: draft.tint)
 
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 0) {
-                    // Editorial Header Margin (Unruled Top Stationery Margin for Date, Paper Badge & Title)
+                    // Editorial Header Margin (Date, Word Count, State of Mind Emotion Pill & Title — NO Top-Right Paper Button!)
                     VStack(alignment: .leading, spacing: 10) {
                         HStack(spacing: 8) {
                             Text(draft.updatedAt.formatted(date: .abbreviated, time: .shortened))
                                 .font(.system(size: 12, weight: .medium).monospacedDigit())
                                 .foregroundStyle(t.secondaryInk.opacity(0.85))
 
-                            if draft.tint != .none {
-                                Circle()
-                                    .fill(accent)
-                                    .frame(width: 7, height: 7)
-                            }
-
                             Spacer()
 
                             if totalWordCount > 0 {
                                 Text("\(totalWordCount) \(lang == .english ? "words" : "kata")")
                                     .font(.system(size: 11.5).monospacedDigit())
-                                    .foregroundStyle(t.secondaryInk.opacity(0.65))
+                                    .foregroundStyle(t.secondaryInk.opacity(0.68))
                             }
+                        }
 
-                            Menu {
-                                ForEach(JournalPaperStyle.allCases) { style in
-                                    Button {
-                                        QuranHaptics.selection()
-                                        withAnimation(QuranLiquidSpring.morph) {
-                                            draft.paperStyle = style
-                                            store.defaultJournalPaperStyle = style
-                                        }
-                                    } label: {
-                                        Label(style.title(for: lang), systemImage: style.systemIcon)
-                                    }
-                                }
+                        if let emotion = draft.emotionLog {
+                            Button {
+                                QuranHaptics.selection()
+                                dismissAllKeyboards()
+                                showEmotionLogger = true
                             } label: {
-                                HStack(spacing: 4.5) {
-                                    Image(systemName: draft.paperStyle.systemIcon)
-                                        .font(.system(size: 10.5, weight: .semibold))
-                                    Text(draft.paperStyle.title(for: lang))
-                                        .font(.system(size: 11, weight: .semibold))
-                                }
-                                .foregroundStyle(draft.paperStyle == .plain ? t.secondaryInk : accent)
-                                .padding(.horizontal, 9)
-                                .frame(height: 24)
-                                .background(
-                                    draft.paperStyle == .plain ? t.insetSurface.opacity(0.8) : accent.opacity(0.13),
-                                    in: Capsule()
+                                JournalEmotionCompactPill(
+                                    emotion: emotion,
+                                    language: lang,
+                                    tokens: t,
+                                    isDark: isDark,
+                                    showChevron: true
                                 )
                             }
+                            .buttonStyle(.plain)
+                            .transition(QuranTransition.glassReveal)
                         }
 
                         TextField(L.noteTitlePlaceholder(lang), text: $draft.title, axis: .vertical)
@@ -2380,7 +2375,6 @@ private struct NativeJournalEditorView: View {
                 .padding(.top, 64)
                 .padding(.bottom, 120)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .containerRelativeFrame(.horizontal)
             }
             .scrollDismissesKeyboard(.interactively)
             .quranStatusBarScrollBlur()
@@ -2479,6 +2473,22 @@ private struct NativeJournalEditorView: View {
                 }
             }
             .environmentObject(repository)
+            .environmentObject(store)
+        }
+        .quranDrawer(isPresented: $showEmotionLogger) {
+            JournalEmotionLoggerSheet(
+                initialEmotion: draft.emotionLog,
+                onSave: { logged in
+                    withAnimation(QuranLiquidSpring.morph) {
+                        draft.emotionLog = logged
+                    }
+                },
+                onRemove: draft.emotionLog != nil ? {
+                    withAnimation(QuranLiquidSpring.morph) {
+                        draft.emotionLog = nil
+                    }
+                } : nil
+            )
             .environmentObject(store)
         }
         .fullScreenCover(item: $fullscreenPhoto) { item in
@@ -2858,9 +2868,7 @@ private struct NativeJournalEditorView: View {
                         )
                     }
                 } label: {
-                    Image(systemName: draft.isPinned ? "pin.fill" : "pin")
-                        .font(.system(size: 14.5, weight: .semibold))
-                        .rotationEffect(.degrees(draft.isPinned ? 0 : 35))
+                    QuranSymmetricalPinIcon(size: 15, filled: draft.isPinned, strokeWidth: 1.70)
                         .foregroundStyle(draft.isPinned ? accent : t.primaryInk)
                         .frame(width: 40, height: 40)
                         .contentShape(Rectangle())
@@ -3090,7 +3098,30 @@ private struct NativeJournalEditorView: View {
 
                 Divider().frame(height: 16).overlay(t.hairline)
 
-                // Paper Style Menu (Plain / Lined / Grid / Dotted)
+                // Apple Journal-Style State of Mind / Emotion Log
+                Button {
+                    QuranHaptics.selection()
+                    dismissAllKeyboards()
+                    showEmotionLogger = true
+                } label: {
+                    Group {
+                        if let emotion = draft.emotionLog {
+                            AppleStateOfMindOrbView(valence: emotion.valence, animated: false, size: 17)
+                        } else {
+                            Image(systemName: "circle.hexagongrid")
+                                .font(.system(size: 13.5, weight: .medium))
+                                .foregroundStyle(t.primaryInk)
+                        }
+                    }
+                    .frame(width: 34, height: 42)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(lang == .english ? "Log Emotion" : "Catat Emosi")
+
+                Divider().frame(height: 16).overlay(t.hairline)
+
+                // Single Paper Style Menu (Plain / Lined / Grid / Dotted)
                 Menu {
                     ForEach(JournalPaperStyle.allCases) { style in
                         Button {
@@ -3110,36 +3141,46 @@ private struct NativeJournalEditorView: View {
                     Image(systemName: draft.paperStyle.systemIcon)
                         .font(.system(size: 13.5, weight: draft.paperStyle == .plain ? .medium : .semibold))
                         .foregroundStyle(draft.paperStyle == .plain ? t.primaryInk : accent)
-                        .frame(width: 34, height: 42)
+                        .frame(width: 33, height: 42)
                         .contentShape(Rectangle())
                 }
                 .accessibilityLabel(lang == .english ? "Paper Style" : "Motif Kertas")
 
                 Divider().frame(height: 16).overlay(t.hairline)
 
-                // Note Color Tint Menu
+                // Page / Paper Color Menu (Affects Full Editor Canvas & List Preview Card!)
                 Menu {
-                    ForEach(VerseHighlightColor.allCases) { color in
-                        Button {
-                            QuranHaptics.selection()
-                            withAnimation(QuranLiquidSpring.dropletPop) {
-                                draft.tint = color
-                            }
-                        } label: {
-                            HStack {
-                                Text(color.title(for: lang))
-                                if draft.tint == color { Image(systemName: "checkmark") }
+                    Section(lang == .english ? "Page Color" : "Warna Kertas") {
+                        ForEach(VerseHighlightColor.allCases) { color in
+                            Button {
+                                QuranHaptics.selection()
+                                withAnimation(QuranLiquidSpring.dropletPop) {
+                                    draft.tint = color
+                                }
+                            } label: {
+                                HStack {
+                                    Text(color == .none ? (lang == .english ? "Default Paper" : "Kertas Bawaan") : color.title(for: lang))
+                                    if draft.tint == color { Image(systemName: "checkmark") }
+                                }
                             }
                         }
                     }
                 } label: {
-                    Circle()
-                        .fill(draft.tint == .none ? t.secondaryInk.opacity(0.35) : draft.tint.swatchColor)
-                        .frame(width: 15, height: 15)
-                        .overlay(Circle().strokeBorder(t.strongHairline, lineWidth: 0.7))
-                        .frame(width: 36, height: 42)
+                    RoundedRectangle(cornerRadius: 4.5, style: .continuous)
+                        .fill(
+                            draft.tint == .none
+                                ? t.elevatedSurface
+                                : draft.tint.journalPageColor(isDark: isDarkResolved, fallback: t.elevatedSurface)
+                        )
+                        .frame(width: 15.5, height: 15.5)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 4.5, style: .continuous)
+                                .strokeBorder(draft.tint == .none ? t.strongHairline : draft.tint.swatchColor, lineWidth: 1.1)
+                        )
+                        .frame(width: 34, height: 42)
                         .contentShape(Rectangle())
                 }
+                .accessibilityLabel(lang == .english ? "Page Color" : "Warna Kertas")
             }
             .padding(.horizontal, 5)
             .quranGlassCapsule(interactive: true)
@@ -4047,7 +4088,6 @@ private struct HighlightsSubpageView: View {
                 .padding(.top, 64)
                 .padding(.bottom, max(54, QuranDeviceMetrics.rawBottomInset + 32))
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .containerRelativeFrame(.horizontal)
             }
             .ignoresSafeArea(.container, edges: .bottom)
             .quranStatusBarScrollBlur()
@@ -4068,8 +4108,7 @@ private struct HighlightsSubpageView: View {
                 .accessibilityLabel(lang == .english ? "Back" : "Kembali")
 
                 HStack(spacing: 7) {
-                    Image(systemName: "highlighter")
-                        .font(.system(size: 12.5, weight: .semibold))
+                    QuranRoundedBookmarkIcon(size: 14.5, filled: false, strokeWidth: 1.75)
                         .foregroundStyle(t.accent)
                     Text(L.filterAll(lang))
                         .font(.system(size: 15, weight: .semibold))
@@ -4234,10 +4273,8 @@ private struct TextHighlightRowCard: View {
             HStack(spacing: 8) {
                 HStack(spacing: 7) {
                     if highlight.isPinned {
-                        Image(systemName: "pin.fill")
-                            .font(.system(size: 10, weight: .semibold))
+                        QuranSymmetricalPinIcon(size: 11, filled: true)
                             .foregroundStyle(t.accent)
-                            .rotationEffect(.degrees(38))
                     }
                     Circle()
                         .fill(swatch)
@@ -4549,10 +4586,8 @@ private struct BookmarkRowCard: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 7) {
                 if bookmark.isPinned {
-                    Image(systemName: "pin.fill")
-                        .font(.system(size: 10, weight: .semibold))
+                    QuranSymmetricalPinIcon(size: 11, filled: true)
                         .foregroundStyle(t.accent)
-                        .rotationEffect(.degrees(38))
                 }
                 QuranRoundedIcon(glyph: .bookmarkFilled, size: 12)
                     .foregroundStyle(t.accent)
@@ -4693,8 +4728,9 @@ private struct JournalStationeryBackdrop: View {
 
     var body: some View {
         Canvas { ctx, size in
-            let lineTint = tokens.primaryInk.opacity(isDark ? 0.115 : 0.088)
-            let dotTint = tokens.primaryInk.opacity(isDark ? 0.22 : 0.165)
+            let majorRuleTint = tokens.primaryInk.opacity(isDark ? 0.145 : 0.105)
+            let minorRuleTint = tokens.primaryInk.opacity(isDark ? 0.078 : 0.058)
+            let dotTint = tokens.primaryInk.opacity(isDark ? 0.25 : 0.185)
 
             switch style {
             case .plain:
@@ -4708,51 +4744,89 @@ private struct JournalStationeryBackdrop: View {
                     rulePath.addLine(to: CGPoint(x: size.width, y: y))
                     y += pitch
                 }
-                ctx.stroke(rulePath, with: .color(lineTint), lineWidth: 0.75)
+                ctx.stroke(rulePath, with: .color(majorRuleTint), lineWidth: 0.75)
 
-                // Classic Subtle Left Stationery Margin Line
-                var marginPath = Path()
-                marginPath.move(to: CGPoint(x: marginX, y: 0))
-                marginPath.addLine(to: CGPoint(x: marginX, y: size.height))
-                ctx.stroke(marginPath, with: .color(accent.opacity(isDark ? 0.22 : 0.18)), lineWidth: 0.8)
+                // Classic Twin Atelier Stationery Left Margin Rules
+                var marginPrimary = Path()
+                marginPrimary.move(to: CGPoint(x: marginX, y: 0))
+                marginPrimary.addLine(to: CGPoint(x: marginX, y: size.height))
+                ctx.stroke(marginPrimary, with: .color(accent.opacity(isDark ? 0.28 : 0.22)), lineWidth: 0.85)
+
+                var marginSecondary = Path()
+                marginSecondary.move(to: CGPoint(x: marginX + 2.4, y: 0))
+                marginSecondary.addLine(to: CGPoint(x: marginX + 2.4, y: size.height))
+                ctx.stroke(marginSecondary, with: .color(accent.opacity(isDark ? 0.14 : 0.10)), lineWidth: 0.55)
 
             case .grid:
-                var gridPath = Path()
-                var y = firstRuleY
+                // Refined Two-Weight Architectural Graph Grid (14pt sub-grid + 28pt baseline major grid)
+                let subPitch = pitch * 0.5
+                var minorPath = Path()
+                var majorPath = Path()
+
+                var rowIdx = 0
+                var y = firstRuleY - subPitch
+                while y < 0 { y += subPitch }
                 while y <= size.height {
-                    gridPath.move(to: CGPoint(x: 0, y: y))
-                    gridPath.addLine(to: CGPoint(x: size.width, y: y))
-                    y += pitch
+                    let isBaseline = abs((y - firstRuleY).remainder(dividingBy: pitch)) < 1.0
+                    if isBaseline {
+                        majorPath.move(to: CGPoint(x: 0, y: y))
+                        majorPath.addLine(to: CGPoint(x: size.width, y: y))
+                    } else {
+                        minorPath.move(to: CGPoint(x: 0, y: y))
+                        minorPath.addLine(to: CGPoint(x: size.width, y: y))
+                    }
+                    y += subPitch
+                    rowIdx += 1
                 }
-                // Vertical 28pt square grid columns aligned cleanly to the writing inset (gridOriginX)
-                var x = gridOriginX
-                while x - pitch >= 0 {
-                    x -= pitch
-                }
+
+                var startX = gridOriginX
+                while startX - subPitch >= 0 { startX -= subPitch }
+                var x = startX
                 while x <= size.width {
-                    gridPath.move(to: CGPoint(x: x, y: 0))
-                    gridPath.addLine(to: CGPoint(x: x, y: size.height))
-                    x += pitch
+                    let isMajorCol = abs((x - gridOriginX).remainder(dividingBy: pitch)) < 1.0
+                    if isMajorCol {
+                        majorPath.move(to: CGPoint(x: x, y: 0))
+                        majorPath.addLine(to: CGPoint(x: x, y: size.height))
+                    } else {
+                        minorPath.move(to: CGPoint(x: x, y: 0))
+                        minorPath.addLine(to: CGPoint(x: x, y: size.height))
+                    }
+                    x += subPitch
                 }
-                ctx.stroke(gridPath, with: .color(lineTint), lineWidth: 0.65)
+
+                ctx.stroke(minorPath, with: .color(minorRuleTint), lineWidth: 0.48)
+                ctx.stroke(majorPath, with: .color(majorRuleTint), lineWidth: 0.72)
 
             case .dotted:
-                var dotPath = Path()
-                let r: CGFloat = 1.15
+                // Fine Rhodia / Leuchtturm1917 14pt Half-Pitch Micro-Dot Matrix Aligned to 28pt Baselines
+                let dotPitch = pitch * 0.5
+                var majorDots = Path()
+                var minorDots = Path()
+                let rMajor: CGFloat = 1.10
+                let rMinor: CGFloat = 0.78
+
                 var startX = gridOriginX
-                while startX - pitch >= 8 {
-                    startX -= pitch
-                }
-                var y = firstRuleY
+                while startX - dotPitch >= 10 { startX -= dotPitch }
+                var startY = firstRuleY
+                while startY - dotPitch >= 8 { startY -= dotPitch }
+
+                var y = startY
                 while y <= size.height {
+                    let isBaselineY = abs((y - firstRuleY).remainder(dividingBy: pitch)) < 1.0
                     var x = startX
-                    while x <= size.width - 8 {
-                        dotPath.addEllipse(in: CGRect(x: x - r, y: y - r, width: r * 2, height: r * 2))
-                        x += pitch
+                    while x <= size.width - 10 {
+                        let isMajorX = abs((x - gridOriginX).remainder(dividingBy: pitch)) < 1.0
+                        if isBaselineY && isMajorX {
+                            majorDots.addEllipse(in: CGRect(x: x - rMajor, y: y - rMajor, width: rMajor * 2, height: rMajor * 2))
+                        } else {
+                            minorDots.addEllipse(in: CGRect(x: x - rMinor, y: y - rMinor, width: rMinor * 2, height: rMinor * 2))
+                        }
+                        x += dotPitch
                     }
-                    y += pitch
+                    y += dotPitch
                 }
-                ctx.fill(dotPath, with: .color(dotTint))
+                ctx.fill(minorDots, with: .color(dotTint.opacity(0.62)))
+                ctx.fill(majorDots, with: .color(dotTint))
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -4761,58 +4835,428 @@ private struct JournalStationeryBackdrop: View {
 
 private struct JournalCardPaperMotif: View {
     let style: JournalPaperStyle
+    var accent: Color = .accentColor
     let isDark: Bool
     let ink: Color
 
     var body: some View {
         Canvas { ctx, size in
-            let step: CGFloat = 16
-            let strokeTint = ink.opacity(isDark ? 0.065 : 0.048)
-            let dotTint = ink.opacity(isDark ? 0.12 : 0.095)
+            let step: CGFloat = 18
+            let strokeTint = ink.opacity(isDark ? 0.085 : 0.062)
+            let subTint = ink.opacity(isDark ? 0.042 : 0.032)
+            let dotTint = ink.opacity(isDark ? 0.16 : 0.125)
 
             switch style {
             case .plain:
                 break
             case .lined:
                 var p = Path()
-                var y: CGFloat = step
+                var y: CGFloat = 22
                 while y < size.height {
                     p.move(to: CGPoint(x: 0, y: y))
                     p.addLine(to: CGPoint(x: size.width, y: y))
                     y += step
                 }
-                ctx.stroke(p, with: .color(strokeTint), lineWidth: 0.6)
+                ctx.stroke(p, with: .color(strokeTint), lineWidth: 0.65)
+
+                var margin = Path()
+                margin.move(to: CGPoint(x: 11, y: 0))
+                margin.addLine(to: CGPoint(x: 11, y: size.height))
+                ctx.stroke(margin, with: .color(accent.opacity(isDark ? 0.22 : 0.16)), lineWidth: 0.65)
+
             case .grid:
-                var p = Path()
-                var y: CGFloat = step
+                var major = Path()
+                var minor = Path()
+                let half = step * 0.5
+                var idxY = 0
+                var y: CGFloat = half
                 while y < size.height {
-                    p.move(to: CGPoint(x: 0, y: y))
-                    p.addLine(to: CGPoint(x: size.width, y: y))
-                    y += step
+                    if idxY % 2 == 1 {
+                        major.move(to: CGPoint(x: 0, y: y))
+                        major.addLine(to: CGPoint(x: size.width, y: y))
+                    } else {
+                        minor.move(to: CGPoint(x: 0, y: y))
+                        minor.addLine(to: CGPoint(x: size.width, y: y))
+                    }
+                    y += half
+                    idxY += 1
                 }
-                var x: CGFloat = step
+                var idxX = 0
+                var x: CGFloat = half
                 while x < size.width {
-                    p.move(to: CGPoint(x: x, y: 0))
-                    p.addLine(to: CGPoint(x: x, y: size.height))
-                    x += step
+                    if idxX % 2 == 1 {
+                        major.move(to: CGPoint(x: x, y: 0))
+                        major.addLine(to: CGPoint(x: x, y: size.height))
+                    } else {
+                        minor.move(to: CGPoint(x: x, y: 0))
+                        minor.addLine(to: CGPoint(x: x, y: size.height))
+                    }
+                    x += half
+                    idxX += 1
                 }
-                ctx.stroke(p, with: .color(strokeTint), lineWidth: 0.55)
+                ctx.stroke(minor, with: .color(subTint), lineWidth: 0.45)
+                ctx.stroke(major, with: .color(strokeTint), lineWidth: 0.60)
+
             case .dotted:
                 var p = Path()
                 let r: CGFloat = 0.85
-                var y: CGFloat = step
-                while y < size.height {
-                    var x: CGFloat = step
-                    while x < size.width {
+                let dotStep: CGFloat = 12
+                var y: CGFloat = dotStep
+                while y < size.height - 4 {
+                    var x: CGFloat = dotStep
+                    while x < size.width - 4 {
                         p.addEllipse(in: CGRect(x: x - r, y: y - r, width: r * 2, height: r * 2))
-                        x += step
+                        x += dotStep
                     }
-                    y += step
+                    y += dotStep
                 }
                 ctx.fill(p, with: .color(dotTint))
             }
         }
         .allowsHitTesting(false)
+    }
+}
+
+// MARK: - Apple iOS Journal-Style State of Mind / Emotion Harmonic Bloom & Logger
+
+private struct AppleStateOfMindOrbView: View {
+    let valence: Double
+    var animated: Bool = true
+    var size: CGFloat = 120
+
+    var body: some View {
+        let model = JournalEmotionLog(valence: valence)
+        if animated {
+            TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { timeline in
+                let phase = timeline.date.timeIntervalSinceReferenceDate
+                orbCanvas(model: model, phase: phase)
+            }
+            .frame(width: size, height: size)
+        } else {
+            orbCanvas(model: model, phase: 0.8)
+                .frame(width: size, height: size)
+        }
+    }
+
+    private func orbCanvas(model: JournalEmotionLog, phase: Double) -> some View {
+        Canvas { ctx, sz in
+            let cx = sz.width * 0.5
+            let cy = sz.height * 0.5
+            let baseR = min(sz.width, sz.height) * 0.43
+            let v = min(1.0, max(-1.0, valence))
+
+            // Continuous polar harmonic parameters matching Apple State of Mind:
+            // Negative valence -> 7–8 sharper faceted/wave ridges
+            // Neutral (0) -> pure calm concentric circles (amplitude ~ 0.025)
+            // Positive valence -> 5–6 lush rounded flower petals
+            let lobes: Double = v < -0.1 ? 8.0 : (v > 0.1 ? 6.0 : 5.0)
+            let ampMag: Double = abs(v) < 0.12 ? 0.028 : (0.045 + abs(v) * 0.135)
+            let sharpness: Double = v < 0 ? (1.0 + abs(v) * 0.85) : 0.72
+
+            let layers: [(scale: CGFloat, alpha: Double, rotSpeed: Double, useSecondary: Bool)] = [
+                (1.00, 0.24, 0.22, true),
+                (0.80, 0.36, -0.30, false),
+                (0.60, 0.56, 0.38, true),
+                (0.38, 0.88, -0.25, false)
+            ]
+
+            for (idx, layer) in layers.enumerated() {
+                let r0 = Double(baseR * layer.scale) * (1.0 + 0.018 * sin(phase * 1.4 + Double(idx)))
+                let rot = phase * layer.rotSpeed + Double(idx) * 0.42
+                let steps = 96
+                var p = Path()
+
+                for step in 0...steps {
+                    let theta = (Double(step) / Double(steps)) * 2.0 * Double.pi
+                    let rawWave = cos(lobes * (theta + rot))
+                    let shaped: Double
+                    if v < -0.15 {
+                        // Slightly crisper inner valleys for unpleasant states
+                        shaped = -pow(abs(min(0, rawWave)), sharpness) + max(0, rawWave) * 0.65
+                    } else {
+                        // Lush rounded petals for neutral/pleasant states
+                        shaped = sin((rawWave + 1.0) * 0.5 * Double.pi) * 2.0 - 1.0
+                    }
+                    let r = r0 * (1.0 + ampMag * shaped * (1.0 - Double(idx) * 0.12))
+                    let pt = CGPoint(
+                        x: cx + CGFloat(cos(theta) * r),
+                        y: cy + CGFloat(sin(theta) * r)
+                    )
+                    if step == 0 {
+                        p.move(to: pt)
+                    } else {
+                        p.addLine(to: pt)
+                    }
+                }
+                p.closeSubpath()
+
+                let c1 = layer.useSecondary ? model.secondaryColor : model.primaryColor
+                let c2 = layer.useSecondary ? model.primaryColor : model.secondaryColor
+                ctx.fill(
+                    p,
+                    with: .radialGradient(
+                        Gradient(colors: [c1.opacity(layer.alpha * 1.1), c2.opacity(layer.alpha * 0.82)]),
+                        center: CGPoint(x: cx, y: cy),
+                        startRadius: 1,
+                        endRadius: baseR * layer.scale * 1.15
+                    )
+                )
+                ctx.stroke(
+                    p,
+                    with: .color(Color.white.opacity(0.22 * layer.alpha + 0.06)),
+                    lineWidth: size > 40 ? 0.85 : 0.45
+                )
+            }
+        }
+    }
+}
+
+private struct JournalEmotionCompactPill: View {
+    let emotion: JournalEmotionLog
+    let language: AppLanguage
+    let tokens: QuranThemeTokens
+    let isDark: Bool
+    var showChevron: Bool = false
+
+    var body: some View {
+        let feelingLabels = emotion.feelings
+            .prefix(2)
+            .map { JournalEmotionLog.localizedFeelingLabel($0, lang: language) }
+            .joined(separator: ", ")
+
+        HStack(spacing: 6.5) {
+            AppleStateOfMindOrbView(valence: emotion.valence, animated: false, size: 17)
+
+            Text(emotion.valenceTitle(for: language))
+                .font(.system(size: 11.5, weight: .semibold))
+                .foregroundStyle(tokens.primaryInk)
+
+            if !feelingLabels.isEmpty {
+                Text("· \(feelingLabels)")
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(tokens.secondaryInk)
+                    .lineLimit(1)
+            }
+
+            if showChevron {
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 9, weight: .bold))
+                    .foregroundStyle(tokens.secondaryInk.opacity(0.6))
+            }
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 5)
+        .background(
+            emotion.primaryColor.opacity(isDark ? 0.18 : 0.11),
+            in: Capsule(style: .continuous)
+        )
+        .overlay(
+            Capsule(style: .continuous)
+                .strokeBorder(emotion.primaryColor.opacity(isDark ? 0.30 : 0.20), lineWidth: 0.65)
+        )
+    }
+}
+
+private struct JournalEmotionLoggerSheet: View {
+    @EnvironmentObject private var store: QuranStore
+    @Environment(\.quranTheme) private var theme
+    @Environment(\.quranAppearance) private var appearance
+    @Environment(\.colorScheme) private var systemScheme
+    @Environment(\.quranDismiss) private var dismiss
+
+    let initialEmotion: JournalEmotionLog?
+    let onSave: (JournalEmotionLog) -> Void
+    let onRemove: (() -> Void)?
+
+    @State private var valence: Double
+    @State private var selectedFeelings: [String]
+    @State private var lastTierHaptic: Int
+
+    init(
+        initialEmotion: JournalEmotionLog?,
+        onSave: @escaping (JournalEmotionLog) -> Void,
+        onRemove: (() -> Void)?
+    ) {
+        let seededValence = initialEmotion?.valence ?? 0.32
+        self.initialEmotion = initialEmotion
+        self.onSave = onSave
+        self.onRemove = onRemove
+        _valence = State(initialValue: seededValence)
+        _selectedFeelings = State(initialValue: initialEmotion?.feelings ?? [])
+        _lastTierHaptic = State(initialValue: JournalEmotionLog(valence: seededValence).tierIndex)
+    }
+
+    private var isDarkResolved: Bool {
+        (appearance.preferredColorScheme ?? systemScheme) == .dark
+    }
+
+    var body: some View {
+        let t = theme.tokens
+        let lang = store.language
+        let isEN = (lang == .english)
+        let isDark = isDarkResolved
+        let liveModel = JournalEmotionLog(valence: valence, feelings: selectedFeelings)
+        let suggestions = JournalEmotionLog.suggestedFeelings(for: valence, lang: lang)
+
+        QuranAutosizingSheet(prefersFullWhenRich: false) {
+            QuranSheetHeader(
+                title: isEN ? "State of Mind" : "Suasana Hati",
+                onClose: { dismiss() }
+            ) {
+                if let onRemove {
+                    Button {
+                        QuranHaptics.light()
+                        onRemove()
+                        dismiss()
+                    } label: {
+                        Image(systemName: "trash")
+                            .font(.system(size: 12.5, weight: .semibold))
+                            .foregroundStyle(Color(red: 0.86, green: 0.27, blue: 0.25))
+                            .frame(width: 30, height: 30)
+                            .background(t.insetSurface, in: Circle())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        } content: {
+            VStack(spacing: 18) {
+                // 1. Living Apple State-of-Mind Multi-Petal Harmonic Bloom
+                VStack(spacing: 10) {
+                    ZStack {
+                        Circle()
+                            .fill(
+                                RadialGradient(
+                                    colors: [
+                                        liveModel.primaryColor.opacity(isDark ? 0.26 : 0.18),
+                                        Color.clear
+                                    ],
+                                    center: .center,
+                                    startRadius: 6,
+                                    endRadius: 88
+                                )
+                            )
+                            .frame(width: 168, height: 168)
+
+                        AppleStateOfMindOrbView(valence: valence, animated: true, size: 132)
+                    }
+
+                    Text(liveModel.valenceTitle(for: lang))
+                        .id("som-tier-\(liveModel.tierIndex)-\(lang.rawValue)")
+                        .font(.system(size: 20, weight: .bold))
+                        .tracking(-0.3)
+                        .foregroundStyle(t.primaryInk)
+                        .transition(.blurReplace)
+                }
+                .animation(QuranLiquidSpring.morph, value: liveModel.tierIndex)
+
+                // 2. Smooth Continuous Valence Slider
+                VStack(spacing: 7) {
+                    Slider(
+                        value: Binding(
+                            get: { valence },
+                            set: { nextVal in
+                                valence = nextVal
+                                let nextTier = JournalEmotionLog(valence: nextVal).tierIndex
+                                if nextTier != lastTierHaptic {
+                                    lastTierHaptic = nextTier
+                                    QuranHaptics.selection()
+                                }
+                            }
+                        ),
+                        in: -1.0...1.0
+                    )
+                    .tint(liveModel.primaryColor)
+
+                    HStack {
+                        Text(isEN ? "VERY UNPLEASANT" : "SANGAT BERAT")
+                            .font(.system(size: 9.5, weight: .semibold))
+                            .tracking(0.3)
+                            .foregroundStyle(t.secondaryInk)
+                        Spacer()
+                        Text(isEN ? "VERY PLEASANT" : "SANGAT BERSYUKUR")
+                            .font(.system(size: 9.5, weight: .semibold))
+                            .tracking(0.3)
+                            .foregroundStyle(t.secondaryInk)
+                    }
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 12)
+                .quranEditorialSurface(cornerRadius: 16)
+
+                // 3. Adaptive Feeling Descriptors (Up to 3)
+                VStack(alignment: .leading, spacing: 9) {
+                    Text(isEN ? "What best describes this feeling?" : "Apa yang paling menggambarkan perasaanmu?")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(t.secondaryInk)
+                        .padding(.leading, 2)
+
+                    let cols = [GridItem(.adaptive(minimum: 94), spacing: 8)]
+                    LazyVGrid(columns: cols, alignment: .leading, spacing: 8) {
+                        ForEach(suggestions, id: \.id) { item in
+                            let isSelected = selectedFeelings.contains(item.id)
+                            Button {
+                                QuranHaptics.selection()
+                                withAnimation(QuranLiquidSpring.morph) {
+                                    if let idx = selectedFeelings.firstIndex(of: item.id) {
+                                        selectedFeelings.remove(at: idx)
+                                    } else {
+                                        if selectedFeelings.count >= 3 {
+                                            selectedFeelings.removeFirst()
+                                        }
+                                        selectedFeelings.append(item.id)
+                                    }
+                                }
+                            } label: {
+                                Text(item.label)
+                                    .font(.system(size: 12.5, weight: isSelected ? .semibold : .medium))
+                                    .foregroundStyle(isSelected ? .white : t.primaryInk)
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.82)
+                                    .frame(maxWidth: .infinity)
+                                    .frame(height: 34)
+                                    .background(
+                                        isSelected ? liveModel.primaryColor : t.elevatedSurface,
+                                        in: Capsule(style: .continuous)
+                                    )
+                                    .overlay(
+                                        Capsule(style: .continuous)
+                                            .strokeBorder(isSelected ? Color.clear : t.hairline, lineWidth: 0.75)
+                                    )
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+
+                // 4. Save State of Mind CTA
+                Button {
+                    QuranHaptics.success()
+                    onSave(
+                        JournalEmotionLog(
+                            valence: valence,
+                            feelings: selectedFeelings,
+                            loggedAt: Date()
+                        )
+                    )
+                    dismiss()
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "checkmark")
+                            .font(.system(size: 13.5, weight: .bold))
+                        Text(isEN ? "Log State of Mind" : "Simpan Suasana Hati")
+                            .font(.system(size: 14, weight: .semibold))
+                    }
+                    .foregroundStyle(.white)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 46)
+                    .background(liveModel.primaryColor, in: Capsule(style: .continuous))
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(.horizontal, 20)
+            .padding(.top, 4)
+            .padding(.bottom, 18)
+        }
     }
 }
 
