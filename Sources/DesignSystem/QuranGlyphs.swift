@@ -3,7 +3,7 @@ import UIKit
 
 // MARK: - Native SF Symbol Icon System (Cohesive iOS 26 / 27 Optical Weight)
 
-enum QuranGlyph: Sendable {
+enum QuranGlyph: Hashable, Sendable {
     case mushafBook
     case searchLens
     case bookmarkRibbon
@@ -117,9 +117,9 @@ struct QuranRoundedIcon: View {
         case .typeAa:
             QuranRoundedTypographyIcon(size: size, strokeWidth: strokeWidth)
         case .playTriangle:
-            QuranSoftPlayPauseIcon(size: size, isPause: false)
+            QuranSoftPlayPauseIcon(size: size, isPause: false, strokeWidth: strokeWidth)
         case .pauseBars:
-            QuranSoftPlayPauseIcon(size: size, isPause: true)
+            QuranSoftPlayPauseIcon(size: size, isPause: true, strokeWidth: strokeWidth)
         case .hifzVeil:
             QuranHifzVeilIcon(size: size, isActive: false, strokeWidth: strokeWidth)
         case .hifzVeilActive:
@@ -233,47 +233,40 @@ struct QuranTranslationModeIcon: View {
         Canvas { ctx, sz in
             let s = min(sz.width, sz.height) / 24.0
             let lw = strokeWidth * s
-            let arcLw = max(1.30 * s, lw * 0.85)
+            let arcLw = max(1.22 * s, lw * 0.78)
 
-            // 1. Crisp rounded Latin 'A' at top-left
+            // 1. Clean open rounded Latin 'A' at top-left (generous spacing, zero crowding)
             var latinA = Path()
-            latinA.move(to: CGPoint(x: 3.9 * s, y: 12.6 * s))
-            latinA.addLine(to: CGPoint(x: 6.85 * s, y: 4.5 * s))
-            latinA.addLine(to: CGPoint(x: 9.8 * s, y: 12.6 * s))
-            latinA.move(to: CGPoint(x: 4.95 * s, y: 10.1 * s))
-            latinA.addLine(to: CGPoint(x: 8.75 * s, y: 10.1 * s))
+            latinA.move(to: CGPoint(x: 3.5 * s, y: 13.0 * s))
+            latinA.addLine(to: CGPoint(x: 6.6 * s, y: 4.8 * s))
+            latinA.addQuadCurve(to: CGPoint(x: 7.4 * s, y: 4.8 * s), control: CGPoint(x: 7.0 * s, y: 4.1 * s))
+            latinA.addLine(to: CGPoint(x: 10.5 * s, y: 13.0 * s))
+            latinA.move(to: CGPoint(x: 4.8 * s, y: 10.3 * s))
+            latinA.addLine(to: CGPoint(x: 9.2 * s, y: 10.3 * s))
             ctx.stroke(latinA, with: .foreground, style: StrokeStyle(lineWidth: lw, lineCap: .round, lineJoin: .round))
 
-            // 2. Calligraphic Arabic 'ع' ('Ayn) at bottom-right
+            // 2. Graceful open calligraphic Arabic 'ع' ('Ayn) at bottom-right
             var ayn = Path()
-            ayn.move(to: CGPoint(x: 18.4 * s, y: 11.4 * s))
+            ayn.move(to: CGPoint(x: 19.0 * s, y: 11.2 * s))
             ayn.addCurve(
-                to: CGPoint(x: 17.7 * s, y: 14.1 * s),
-                control1: CGPoint(x: 14.9 * s, y: 10.5 * s),
-                control2: CGPoint(x: 14.4 * s, y: 13.8 * s)
+                to: CGPoint(x: 18.2 * s, y: 14.1 * s),
+                control1: CGPoint(x: 15.3 * s, y: 10.3 * s),
+                control2: CGPoint(x: 14.8 * s, y: 13.8 * s)
             )
             ayn.addCurve(
-                to: CGPoint(x: 19.3 * s, y: 19.2 * s),
-                control1: CGPoint(x: 13.5 * s, y: 14.6 * s),
-                control2: CGPoint(x: 13.6 * s, y: 19.9 * s)
+                to: CGPoint(x: 19.8 * s, y: 19.3 * s),
+                control1: CGPoint(x: 13.8 * s, y: 14.8 * s),
+                control2: CGPoint(x: 14.0 * s, y: 20.0 * s)
             )
             ctx.stroke(ayn, with: .foreground, style: StrokeStyle(lineWidth: lw, lineCap: .round, lineJoin: .round))
 
-            // 3. Delicate curved translation bridge arrows
-            var bridges = Path()
-            bridges.move(to: CGPoint(x: 12.5 * s, y: 5.2 * s))
-            bridges.addQuadCurve(to: CGPoint(x: 17.3 * s, y: 8.5 * s), control: CGPoint(x: 16.6 * s, y: 5.2 * s))
-            bridges.move(to: CGPoint(x: 15.5 * s, y: 7.6 * s))
-            bridges.addLine(to: CGPoint(x: 17.3 * s, y: 8.7 * s))
-            bridges.addLine(to: CGPoint(x: 18.5 * s, y: 7.0 * s))
-
-            bridges.move(to: CGPoint(x: 11.2 * s, y: 18.8 * s))
-            bridges.addQuadCurve(to: CGPoint(x: 6.3 * s, y: 15.5 * s), control: CGPoint(x: 7.0 * s, y: 18.8 * s))
-            bridges.move(to: CGPoint(x: 8.1 * s, y: 16.4 * s))
-            bridges.addLine(to: CGPoint(x: 6.3 * s, y: 15.3 * s))
-            bridges.addLine(to: CGPoint(x: 5.1 * s, y: 17.0 * s))
-
-            ctx.stroke(bridges, with: .foreground, style: StrokeStyle(lineWidth: arcLw, lineCap: .round, lineJoin: .round))
+            // 3. Minimalist whisper arcs (no cramped multi-wing arrowheads!)
+            var arcs = Path()
+            arcs.move(to: CGPoint(x: 13.4 * s, y: 5.4 * s))
+            arcs.addQuadCurve(to: CGPoint(x: 17.8 * s, y: 8.2 * s), control: CGPoint(x: 16.8 * s, y: 5.4 * s))
+            arcs.move(to: CGPoint(x: 10.6 * s, y: 18.6 * s))
+            arcs.addQuadCurve(to: CGPoint(x: 6.2 * s, y: 15.8 * s), control: CGPoint(x: 7.2 * s, y: 18.6 * s))
+            ctx.stroke(arcs, with: .foreground, style: StrokeStyle(lineWidth: arcLw, lineCap: .round))
         }
         .frame(width: size, height: size)
     }
@@ -329,16 +322,17 @@ struct QuranVerseListModeIcon: View {
         Canvas { ctx, sz in
             let s = min(sz.width, sz.height) / 24.0
             let lw = strokeWidth * s
+            var p = Path()
             for row in 0..<3 {
                 let y = (6.4 + Double(row) * 5.6) * s
-                let dotR = 1.45 * s
-                ctx.fill(Path(ellipseIn: CGRect(x: 4.8 * s - dotR, y: y - dotR, width: dotR * 2, height: dotR * 2)), with: .foreground)
-
-                var line = Path()
-                line.move(to: CGPoint(x: 8.8 * s, y: y))
-                line.addLine(to: CGPoint(x: (row == 2 ? 16.8 : 19.4) * s, y: y))
-                ctx.stroke(line, with: .foreground, style: StrokeStyle(lineWidth: lw, lineCap: .round))
+                // Short soft-rounded verse marker pill
+                p.move(to: CGPoint(x: 4.2 * s, y: y))
+                p.addLine(to: CGPoint(x: 6.5 * s, y: y))
+                // Balanced verse body line
+                p.move(to: CGPoint(x: 9.8 * s, y: y))
+                p.addLine(to: CGPoint(x: (row == 2 ? 16.4 : 19.6) * s, y: y))
             }
+            ctx.stroke(p, with: .foreground, style: StrokeStyle(lineWidth: lw, lineCap: .round))
         }
         .frame(width: size, height: size)
     }
@@ -378,35 +372,45 @@ struct QuranRoundedTypographyIcon: View {
 struct QuranSoftPlayPauseIcon: View {
     var size: CGFloat = 15
     var isPause: Bool = false
+    var strokeWidth: CGFloat = 1.74
 
     var body: some View {
         Canvas { ctx, sz in
             let s = min(sz.width, sz.height) / 24.0
+            let lw = strokeWidth * s
             if isPause {
-                let barW = 3.6 * s
-                let barH = 13.6 * s
-                let y = 5.2 * s
-                let left = Path(roundedRect: CGRect(x: 6.4 * s, y: y, width: barW, height: barH), cornerRadius: barW * 0.5, style: .continuous)
-                let right = Path(roundedRect: CGRect(x: 14.0 * s, y: y, width: barW, height: barH), cornerRadius: barW * 0.5, style: .continuous)
-                ctx.fill(left, with: .foreground)
-                ctx.fill(right, with: .foreground)
+                var bars = Path()
+                bars.move(to: CGPoint(x: 8.4 * s, y: 5.8 * s))
+                bars.addLine(to: CGPoint(x: 8.4 * s, y: 18.2 * s))
+                bars.move(to: CGPoint(x: 15.6 * s, y: 5.8 * s))
+                bars.addLine(to: CGPoint(x: 15.6 * s, y: 18.2 * s))
+                ctx.stroke(
+                    bars,
+                    with: .foreground,
+                    style: StrokeStyle(lineWidth: lw * 1.32, lineCap: .round)
+                )
             } else {
+                // Optically centered, soft-rounded monoline play triangle matching sibling 1.72pt icons!
                 var p = Path()
-                p.move(to: CGPoint(x: 7.2 * s, y: 6.4 * s))
-                p.addQuadCurve(to: CGPoint(x: 9.2 * s, y: 5.2 * s), control: CGPoint(x: 7.2 * s, y: 4.4 * s))
-                p.addLine(to: CGPoint(x: 18.2 * s, y: 10.6 * s))
-                p.addQuadCurve(to: CGPoint(x: 18.2 * s, y: 13.4 * s), control: CGPoint(x: 20.0 * s, y: 12.0 * s))
-                p.addLine(to: CGPoint(x: 9.2 * s, y: 18.8 * s))
-                p.addQuadCurve(to: CGPoint(x: 7.2 * s, y: 17.6 * s), control: CGPoint(x: 7.2 * s, y: 19.6 * s))
+                p.move(to: CGPoint(x: 7.4 * s, y: 6.8 * s))
+                p.addQuadCurve(to: CGPoint(x: 9.7 * s, y: 5.5 * s), control: CGPoint(x: 7.4 * s, y: 4.5 * s))
+                p.addLine(to: CGPoint(x: 17.8 * s, y: 10.5 * s))
+                p.addQuadCurve(to: CGPoint(x: 17.8 * s, y: 13.5 * s), control: CGPoint(x: 19.8 * s, y: 12.0 * s))
+                p.addLine(to: CGPoint(x: 9.7 * s, y: 18.5 * s))
+                p.addQuadCurve(to: CGPoint(x: 7.4 * s, y: 17.2 * s), control: CGPoint(x: 7.4 * s, y: 19.5 * s))
                 p.closeSubpath()
-                ctx.fill(p, with: .foreground)
+                ctx.stroke(
+                    p,
+                    with: .foreground,
+                    style: StrokeStyle(lineWidth: lw, lineCap: .round, lineJoin: .round)
+                )
             }
         }
         .frame(width: size, height: size)
     }
 }
 
-/// Bespoke Soft-Rounded Hifz / Muraja'ah Memorization Icon (Layered Frosted Mushaf Memory Cards + Tucked Bookmark Ribbon, Zero Eye Shape!)
+/// Minimalist Soft-Rounded Hifz Memorization Icon (Clean single rounded card + cue & veiled line, zero clutter)
 struct QuranHifzVeilIcon: View {
     var size: CGFloat = 16
     var isActive: Bool = false
@@ -416,70 +420,29 @@ struct QuranHifzVeilIcon: View {
         Canvas { ctx, sz in
             let s = min(sz.width, sz.height) / 24.0
             let lw = strokeWidth * s
-
-            // 1. Subtle Trailing Memory Card Layer Behind (Top-Right Offset)
-            var backCard = Path()
-            backCard.move(to: CGPoint(x: 8.6 * s, y: 5.2 * s))
-            backCard.addLine(to: CGPoint(x: 8.6 * s, y: 4.5 * s))
-            backCard.addQuadCurve(to: CGPoint(x: 10.6 * s, y: 2.8 * s), control: CGPoint(x: 8.6 * s, y: 2.8 * s))
-            backCard.addLine(to: CGPoint(x: 17.6 * s, y: 2.8 * s))
-            backCard.addQuadCurve(to: CGPoint(x: 20.0 * s, y: 5.2 * s), control: CGPoint(x: 20.0 * s, y: 2.8 * s))
-            backCard.addLine(to: CGPoint(x: 20.0 * s, y: 15.6 * s))
-            backCard.addQuadCurve(to: CGPoint(x: 18.0 * s, y: 17.6 * s), control: CGPoint(x: 20.0 * s, y: 17.6 * s))
-            backCard.addLine(to: CGPoint(x: 17.2 * s, y: 17.6 * s))
-            ctx.stroke(
-                backCard,
-                with: .foreground,
-                style: StrokeStyle(lineWidth: lw * 0.88, lineCap: .round, lineJoin: .round)
-            )
-
-            // 2. Primary Soft-Rounded Mushaf Memory Card (Front)
-            let frontRect = CGRect(x: 4.0 * s, y: 5.4 * s, width: 13.2 * s, height: 15.4 * s)
-            let frontPath = Path(roundedRect: frontRect, cornerRadius: 3.6 * s, style: .continuous)
+            let rect = CGRect(x: 4.6 * s, y: 4.2 * s, width: 14.8 * s, height: 15.6 * s)
+            let card = Path(roundedRect: rect, cornerRadius: 4.2 * s, style: .continuous)
             if isActive {
-                var tintedCtx = ctx
-                tintedCtx.opacity = 0.16
-                tintedCtx.fill(frontPath, with: .foreground)
+                var tinted = ctx
+                tinted.opacity = 0.14
+                tinted.fill(card, with: .foreground)
             }
-            ctx.stroke(
-                frontPath,
-                with: .foreground,
-                style: StrokeStyle(lineWidth: lw, lineCap: .round, lineJoin: .round)
-            )
+            ctx.stroke(card, with: .foreground, style: StrokeStyle(lineWidth: lw, lineCap: .round, lineJoin: .round))
 
-            // 3. Tucked Top Bookmark Ribbon Inside Front Card
-            var ribbon = Path()
-            ribbon.move(to: CGPoint(x: 11.4 * s, y: 5.5 * s))
-            ribbon.addLine(to: CGPoint(x: 14.4 * s, y: 5.5 * s))
-            ribbon.addLine(to: CGPoint(x: 14.4 * s, y: 10.6 * s))
-            ribbon.addLine(to: CGPoint(x: 12.9 * s, y: 9.5 * s))
-            ribbon.addLine(to: CGPoint(x: 11.4 * s, y: 10.6 * s))
-            ribbon.closeSubpath()
-            if isActive {
-                ctx.fill(ribbon, with: .foreground)
-            } else {
-                ctx.stroke(ribbon, with: .foreground, style: StrokeStyle(lineWidth: lw * 0.86, lineCap: .round, lineJoin: .round))
-            }
-
-            // 4. Veiled Dashed Verse Memory Lines Inside Front Card
             var lines = Path()
-            lines.move(to: CGPoint(x: 6.8 * s, y: 14.0 * s))
-            lines.addLine(to: CGPoint(x: 10.4 * s, y: 14.0 * s))
-            lines.move(to: CGPoint(x: 12.4 * s, y: 14.0 * s))
-            lines.addLine(to: CGPoint(x: 14.4 * s, y: 14.0 * s))
-
-            lines.move(to: CGPoint(x: 6.8 * s, y: 17.1 * s))
-            lines.addLine(to: CGPoint(x: 9.2 * s, y: 17.1 * s))
-            lines.move(to: CGPoint(x: 11.2 * s, y: 17.1 * s))
-            lines.addLine(to: CGPoint(x: 14.4 * s, y: 17.1 * s))
-
-            ctx.stroke(lines, with: .foreground, style: StrokeStyle(lineWidth: lw * 0.90, lineCap: .round))
+            lines.move(to: CGPoint(x: 8.2 * s, y: 9.6 * s))
+            lines.addLine(to: CGPoint(x: 15.8 * s, y: 9.6 * s))
+            lines.move(to: CGPoint(x: 8.2 * s, y: 14.4 * s))
+            lines.addLine(to: CGPoint(x: 10.6 * s, y: 14.4 * s))
+            lines.move(to: CGPoint(x: 13.4 * s, y: 14.4 * s))
+            lines.addLine(to: CGPoint(x: 15.8 * s, y: 14.4 * s))
+            ctx.stroke(lines, with: .foreground, style: StrokeStyle(lineWidth: lw * 0.92, lineCap: .round))
         }
         .frame(width: size, height: size)
     }
 }
 
-/// Soft-Rounded 2-Slider Reader Studio Icon (Replaces crowded multi-button row!)
+/// Soft-Rounded 2-Slider Reader Options Icon (Clean hollow thumbs & symmetrical tracks)
 struct QuranReaderStudioClusterIcon: View {
     var size: CGFloat = 16
     var strokeWidth: CGFloat = 1.72
@@ -488,32 +451,32 @@ struct QuranReaderStudioClusterIcon: View {
         Canvas { ctx, sz in
             let s = min(sz.width, sz.height) / 24.0
             let lw = strokeWidth * s
-            let r = 2.15 * s
+            let r = 2.30 * s
 
-            // Top slider track + rounded thumb
+            // Top slider track + crisp hollow thumb
             var top = Path()
-            top.move(to: CGPoint(x: 4.2 * s, y: 8.2 * s))
-            top.addLine(to: CGPoint(x: 11.6 * s, y: 8.2 * s))
-            top.move(to: CGPoint(x: 17.8 * s, y: 8.2 * s))
-            top.addLine(to: CGPoint(x: 19.8 * s, y: 8.2 * s))
+            top.move(to: CGPoint(x: 4.0 * s, y: 8.0 * s))
+            top.addLine(to: CGPoint(x: 11.8 * s, y: 8.0 * s))
+            top.move(to: CGPoint(x: 18.0 * s, y: 8.0 * s))
+            top.addLine(to: CGPoint(x: 20.0 * s, y: 8.0 * s))
             ctx.stroke(top, with: .foreground, style: StrokeStyle(lineWidth: lw, lineCap: .round))
             ctx.stroke(
-                Path(ellipseIn: CGRect(x: 14.7 * s - r, y: 8.2 * s - r, width: r * 2, height: r * 2)),
+                Path(ellipseIn: CGRect(x: 14.9 * s - r, y: 8.0 * s - r, width: r * 2, height: r * 2)),
                 with: .foreground,
-                style: StrokeStyle(lineWidth: lw * 0.94)
+                style: StrokeStyle(lineWidth: lw * 0.95)
             )
 
-            // Bottom slider track + rounded thumb
+            // Bottom slider track + crisp hollow thumb
             var bot = Path()
-            bot.move(to: CGPoint(x: 4.2 * s, y: 15.8 * s))
-            bot.addLine(to: CGPoint(x: 6.2 * s, y: 15.8 * s))
-            bot.move(to: CGPoint(x: 12.4 * s, y: 15.8 * s))
-            bot.addLine(to: CGPoint(x: 19.8 * s, y: 15.8 * s))
+            bot.move(to: CGPoint(x: 4.0 * s, y: 16.0 * s))
+            bot.addLine(to: CGPoint(x: 6.0 * s, y: 16.0 * s))
+            bot.move(to: CGPoint(x: 12.2 * s, y: 16.0 * s))
+            bot.addLine(to: CGPoint(x: 20.0 * s, y: 16.0 * s))
             ctx.stroke(bot, with: .foreground, style: StrokeStyle(lineWidth: lw, lineCap: .round))
             ctx.stroke(
-                Path(ellipseIn: CGRect(x: 9.3 * s - r, y: 15.8 * s - r, width: r * 2, height: r * 2)),
+                Path(ellipseIn: CGRect(x: 9.1 * s - r, y: 16.0 * s - r, width: r * 2, height: r * 2)),
                 with: .foreground,
-                style: StrokeStyle(lineWidth: lw * 0.94)
+                style: StrokeStyle(lineWidth: lw * 0.95)
             )
         }
         .frame(width: size, height: size)

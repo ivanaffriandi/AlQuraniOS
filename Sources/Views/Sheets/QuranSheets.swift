@@ -35,7 +35,8 @@ struct AdaptiveTabAudioAccessory: View {
             .transition(.blurReplace)
         } else if let sNum = audio.currentSurahNumber, let aNum = audio.currentAyahNumber {
             let surahObj = repository.surah(sNum)
-            let surahName = surahObj?.name ?? "Surah \(sNum)"
+            let useTranslated = store.isTranslationOnlyActive
+            let surahName = surahObj?.displayTitle(for: store.language, translationOnly: useTranslated) ?? "Surah \(sNum)"
             let dlProg = audio.surahActiveDownloadProgress(sNum)
             let isOffline = audio.isSurahDownloaded(sNum)
 
@@ -89,7 +90,12 @@ struct AdaptiveTabAudioAccessory: View {
                 .padding(.vertical, 6)
                 .contentShape(.contextMenuPreview, Capsule(style: .continuous))
                 .contextMenu {
-                    AudioPillbarContextMenuItems(surahNumber: sNum, ayahNumber: aNum, surah: surahObj)
+                    AudioPillbarContextMenuItems(
+                        surahNumber: sNum,
+                        ayahNumber: aNum,
+                        surah: surahObj,
+                        useTranslatedNames: useTranslated
+                    )
                 }
             } else {
                 expandedAccessoryContent(
@@ -99,6 +105,7 @@ struct AdaptiveTabAudioAccessory: View {
                     ayahNumber: aNum,
                     dlProg: dlProg,
                     isOffline: isOffline,
+                    useTranslated: useTranslated,
                     tokens: t
                 )
             }
@@ -112,6 +119,7 @@ struct AdaptiveTabAudioAccessory: View {
         ayahNumber: Int,
         dlProg: Double?,
         isOffline: Bool,
+        useTranslated: Bool,
         tokens t: QuranThemeTokens
     ) -> some View {
         HStack(spacing: 11) {
@@ -199,7 +207,12 @@ struct AdaptiveTabAudioAccessory: View {
         .padding(.vertical, 6)
         .contentShape(.contextMenuPreview, Capsule(style: .continuous))
         .contextMenu {
-            AudioPillbarContextMenuItems(surahNumber: surahNumber, ayahNumber: ayahNumber, surah: surahObj)
+            AudioPillbarContextMenuItems(
+                surahNumber: surahNumber,
+                ayahNumber: ayahNumber,
+                surah: surahObj,
+                useTranslatedNames: useTranslated
+            )
         }
     }
 }
@@ -237,7 +250,8 @@ struct MiniAudioPlayerBar: View {
             .transition(.blurReplace)
         } else if let sNum = audio.currentSurahNumber, let aNum = audio.currentAyahNumber {
             let surahObj = repository.surah(sNum)
-            let surahName = surahObj?.name ?? "Surah \(sNum)"
+            let useTranslated = store.isTranslationOnlyActive
+            let surahName = surahObj?.displayTitle(for: store.language, translationOnly: useTranslated) ?? "Surah \(sNum)"
             let dlProg = audio.surahActiveDownloadProgress(sNum)
             let isOffline = audio.isSurahDownloaded(sNum)
 
@@ -328,7 +342,12 @@ struct MiniAudioPlayerBar: View {
             .shadow(color: Color.black.opacity(0.11), radius: 16, x: 0, y: 6)
             .contentShape(.contextMenuPreview, Capsule(style: .continuous))
             .contextMenu {
-                AudioPillbarContextMenuItems(surahNumber: sNum, ayahNumber: aNum, surah: surahObj)
+                AudioPillbarContextMenuItems(
+                    surahNumber: sNum,
+                    ayahNumber: aNum,
+                    surah: surahObj,
+                    useTranslatedNames: useTranslated
+                )
             }
         }
     }
@@ -344,13 +363,15 @@ struct AudioPillbarContextMenuItems: View {
     let surahNumber: Int
     let ayahNumber: Int
     let surah: Surah?
+    var useTranslatedNames: Bool? = nil
 
     private let rates: [Float] = [0.75, 1.0, 1.25, 1.5]
 
     var body: some View {
         let lang = store.language
         let isEN = (lang == .english)
-        let sName = surah?.name ?? "Surah \(surahNumber)"
+        let resolvedTranslated = useTranslatedNames ?? store.isTranslationOnlyActive
+        let sName = surah?.displayTitle(for: lang, translationOnly: resolvedTranslated) ?? "Surah \(surahNumber)"
 
         Button {
             QuranHaptics.selection()
@@ -422,7 +443,12 @@ struct AudioPillbarContextMenuItems: View {
                 Button {
                     QuranHaptics.selection()
                     store.selectedReciter = qari
-                    audio.updatePreferences(reciter: qari, autoAdvance: store.autoAdvanceSurah, language: lang)
+                    audio.updatePreferences(
+                        reciter: qari,
+                        autoAdvance: store.autoAdvanceSurah,
+                        language: lang,
+                        useTranslatedNames: resolvedTranslated
+                    )
                 } label: {
                     if store.selectedReciter == qari {
                         Label(qari.name, systemImage: "checkmark")
@@ -1070,14 +1096,10 @@ struct ReadingSettingsSheet: View {
 
                 // 5C. Hifz / Muraja'ah Memorization Blur Selector
                 VStack(alignment: .leading, spacing: 6) {
-                    HStack(spacing: 5.5) {
-                        QuranHifzVeilIcon(size: 13.5, isActive: store.hifzBlurMode.isActive, strokeWidth: 1.75)
-                            .foregroundStyle(t.accent)
-                        Text(isEN ? "Hifz / Muraja'ah Mode" : "Mode Hafalan (Hifz / Muraja'ah)")
-                            .font(.system(size: 11.5, weight: .semibold))
-                            .foregroundStyle(t.secondaryInk)
-                    }
-                    .padding(.leading, 2)
+                    Text(isEN ? "Memorize (Hifz / Muraja'ah)" : "Mode Hafalan (Hifz / Muraja'ah)")
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .foregroundStyle(t.secondaryInk)
+                        .padding(.leading, 2)
 
                     QuranSegmentedPillTrack {
                         ForEach(HifzBlurMode.allCases) { hMode in
@@ -1318,7 +1340,7 @@ struct AyahActionSheet: View {
 
         QuranAutosizingSheet(prefersFullWhenRich: false) {
             QuranSheetHeader(
-                title: "\(target.surah.name) · \(target.surah.number):\(target.ayah.number)",
+                title: "\(target.surah.displayTitle(for: lang, translationOnly: store.isTranslationOnlyActive)) · \(target.surah.number):\(target.ayah.number)",
                 onClose: { dismiss() }
             )
         } content: {

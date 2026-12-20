@@ -43,7 +43,8 @@ struct AlQuranApp: App {
                         repository: repository,
                         reciter: store.selectedReciter,
                         autoAdvance: store.autoAdvanceSurah,
-                        language: store.language
+                        language: store.language,
+                        useTranslatedNames: store.isTranslationOnlyActive
                     )
                     QuranCloudSyncService.shared.attach(to: store)
                     QuranSpotlightService.shared.indexCatalogIfNeeded(surahs: repository.surahs)
@@ -272,7 +273,12 @@ private struct AlQuranRootView: View {
                 store.syncPrayerNotifications()
             }
             .onChange(of: store.language) { _, next in
-                audio.updatePreferences(reciter: store.selectedReciter, autoAdvance: store.autoAdvanceSurah, language: next)
+                audio.updatePreferences(
+                    reciter: store.selectedReciter,
+                    autoAdvance: store.autoAdvanceSurah,
+                    language: next,
+                    useTranslatedNames: store.isTranslationOnlyActive
+                )
                 store.syncPrayerNotifications()
                 store.syncWidgetSharedDefaults()
                 store.syncPrayerLiveActivity()
@@ -307,7 +313,7 @@ private struct AlQuranRootView: View {
                 consumePendingShortcutIfAny()
             }
 
-        return step3
+        let step4 = step3
             .onChange(of: store.bookmarks) { _, nextBMs in
                 reindexSpotlightUserItems(bookmarks: nextBMs, highlights: store.textHighlights, notes: store.journalNotes)
             }
@@ -318,10 +324,38 @@ private struct AlQuranRootView: View {
                 reindexSpotlightUserItems(bookmarks: store.bookmarks, highlights: store.textHighlights, notes: nextNotes)
             }
             .onChange(of: store.selectedReciter) { _, next in
-                audio.updatePreferences(reciter: next, autoAdvance: store.autoAdvanceSurah, language: store.language)
+                audio.updatePreferences(
+                    reciter: next,
+                    autoAdvance: store.autoAdvanceSurah,
+                    language: store.language,
+                    useTranslatedNames: store.isTranslationOnlyActive
+                )
             }
             .onChange(of: store.autoAdvanceSurah) { _, next in
-                audio.updatePreferences(reciter: store.selectedReciter, autoAdvance: next, language: store.language)
+                audio.updatePreferences(
+                    reciter: store.selectedReciter,
+                    autoAdvance: next,
+                    language: store.language,
+                    useTranslatedNames: store.isTranslationOnlyActive
+                )
+            }
+
+        return step4
+            .onChange(of: store.readerDisplayMode) { _, _ in
+                audio.updatePreferences(
+                    reciter: store.selectedReciter,
+                    autoAdvance: store.autoAdvanceSurah,
+                    language: store.language,
+                    useTranslatedNames: store.isTranslationOnlyActive
+                )
+            }
+            .onChange(of: store.showArabic) { _, _ in
+                audio.updatePreferences(
+                    reciter: store.selectedReciter,
+                    autoAdvance: store.autoAdvanceSurah,
+                    language: store.language,
+                    useTranslatedNames: store.isTranslationOnlyActive
+                )
             }
     }
 

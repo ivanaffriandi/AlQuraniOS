@@ -60,6 +60,10 @@ struct Surah: Codable, Identifiable, Equatable, Hashable, Sendable {
         }
     }
 
+    func displayTitle(for language: AppLanguage, translationOnly: Bool) -> String {
+        translationOnly ? meaning(for: language) : name
+    }
+
     func revelationLabel(for language: AppLanguage) -> String {
         switch language {
         case .english: return isMakkiyah ? "Meccan" : "Medinan"

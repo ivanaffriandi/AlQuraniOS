@@ -93,6 +93,7 @@ final class QuranAudioPlayer: ObservableObject {
     private weak var repository: QuranRepository?
     private var autoAdvanceSurah: Bool = true
     private var activeLanguage: AppLanguage = .english
+    private var useTranslatedSurahNames: Bool = false
     private var commandsConfigured: Bool = false
 
     // Persistent Offline Audio Vault in Application Support (Never silently filled during online streaming; never randomly purged by OS!)
@@ -119,22 +120,44 @@ final class QuranAudioPlayer: ObservableObject {
         }
     }
 
-    func attach(repository: QuranRepository, reciter: QuranReciter, autoAdvance: Bool, language: AppLanguage = .english) {
+    func attach(
+        repository: QuranRepository,
+        reciter: QuranReciter,
+        autoAdvance: Bool,
+        language: AppLanguage = .english,
+        useTranslatedNames: Bool = false
+    ) {
         self.repository = repository
         self.reciter = reciter
         self.autoAdvanceSurah = autoAdvance
         self.activeLanguage = language
+        self.useTranslatedSurahNames = useTranslatedNames
         configureRemoteCommandsIfNeeded()
         Task { await refreshOfflineInventory() }
     }
 
-    func updatePreferences(reciter newReciter: QuranReciter, autoAdvance: Bool, language: AppLanguage? = nil) {
+    func updatePreferences(
+        reciter newReciter: QuranReciter,
+        autoAdvance: Bool,
+        language: AppLanguage? = nil,
+        useTranslatedNames: Bool? = nil
+    ) {
         self.autoAdvanceSurah = autoAdvance
-        if let language { self.activeLanguage = language }
-        let changed = (self.reciter != newReciter)
+        var metadataChanged = false
+        if let language, self.activeLanguage != language {
+            self.activeLanguage = language
+            metadataChanged = true
+        }
+        if let useTranslatedNames, self.useTranslatedSurahNames != useTranslatedNames {
+            self.useTranslatedSurahNames = useTranslatedNames
+            metadataChanged = true
+        }
+        let reciterChanged = (self.reciter != newReciter)
         self.reciter = newReciter
-        if changed, let s = currentSurahNumber, let a = currentAyahNumber {
+        if reciterChanged, let s = currentSurahNumber, let a = currentAyahNumber {
             play(surah: s, ayah: a)
+        } else if metadataChanged, hasActiveTrack {
+            updateNowPlayingInfo()
         }
     }
 
@@ -951,17 +974,22 @@ final class QuranAudioPlayer: ObservableObject {
         let aNum = ayah ?? currentAyahNumber
         guard let sNum, let aNum else { return }
         let sObj = surah ?? repository?.surah(sNum)
-        let titleSurah = sObj?.name ?? "Surah \(sNum)"
+        let titleSurah = sObj?.displayTitle(for: activeLanguage, translationOnly: useTranslatedSurahNames) ?? "Surah \(sNum)"
+        let verseWord = (activeLanguage == .english) ? "Verse" : "Ayat"
+        let revelationText = sObj?.revelationLabel(for: activeLanguage) ?? (sObj?.revelation ?? "")
+        let arabicForDisplay = useTranslatedSurahNames ? "" : (sObj?.arabicName ?? "")
         let artwork = QuranNowPlayingArtworkRenderer.artwork(
             surahNumber: sNum,
             surahName: titleSurah,
-            surahArabic: sObj?.arabicName ?? "",
-            revelation: sObj?.revelation ?? "",
-            reciter: reciter
+            surahArabic: arabicForDisplay,
+            revelation: revelationText,
+            reciter: reciter,
+            isTranslatedMode: useTranslatedSurahNames,
+            languageCode: activeLanguage.rawValue
         )
 
         var info: [String: Any] = [
-            MPMediaItemPropertyTitle: "\(titleSurah) · Ayat \(aNum)",
+            MPMediaItemPropertyTitle: "\(titleSurah) · \(verseWord) \(aNum)",
             MPMediaItemPropertyArtist: reciter.name,
             MPMediaItemPropertyAlbumTitle: "Al-Qur'an al-Karim",
             MPMediaItemPropertyArtwork: artwork,
@@ -978,14 +1006,14 @@ final class QuranAudioPlayer: ObservableObject {
         QuranLiveActivityManager.shared.updateRecitationLiveActivity(
             surahNumber: sNum,
             surahName: titleSurah,
-            surahArabic: sObj?.arabicName ?? "",
+            surahArabic: arabicForDisplay,
             ayahNumber: aNum,
             totalAyahs: sObj?.ayahCount ?? 1,
             pageNumber: aObj?.page ?? sObj?.startPage ?? 1,
             juzNumber: aObj?.juz ?? sObj?.startJuz ?? 1,
             reciterShortName: reciter.shortName,
             isPlaying: isPlaying,
-            ayahArabicSnippet: aObj?.arabic ?? "",
+            ayahArabicSnippet: useTranslatedSurahNames ? "" : (aObj?.arabic ?? ""),
             ayahTranslationSnippet: transSnippet
         )
     }
@@ -1002,9 +1030,11 @@ private enum QuranNowPlayingArtworkRenderer {
         surahName: String,
         surahArabic: String,
         revelation: String,
-        reciter: QuranReciter
+        reciter: QuranReciter,
+        isTranslatedMode: Bool = false,
+        languageCode: String = "en"
     ) -> MPMediaItemArtwork {
-        let key = "\(surahNumber)-\(reciter.rawValue)"
+        let key = "\(surahNumber)-\(reciter.rawValue)-\(languageCode)-\(isTranslatedMode ? "tr" : "ar")"
         if let existing = cache[key] {
             return existing
         }
@@ -1115,44 +1145,67 @@ private enum QuranNowPlayingArtworkRenderer {
             centerPara.alignment = .center
             centerPara.lineBreakMode = .byTruncatingTail
 
-            // 6. Hero Calligraphic Surah Arabic Name
-            let displayArabic = surahArabic.isEmpty ? "القرآن" : surahArabic
-            let arFont = UIFont(name: "AmiriQuran-Regular", size: 96)
-                ?? UIFont(name: "KFGQPCUthmanicScriptHAFS", size: 92)
-                ?? UIFont(name: "GeezaPro-Bold", size: 84)
-                ?? UIFont.boldSystemFont(ofSize: 82)
-            let arShadow = NSShadow()
-            arShadow.shadowColor = goldPrimary.withAlphaComponent(0.28)
-            arShadow.shadowBlurRadius = 18
-            arShadow.shadowOffset = CGSize(width: 0, height: 3)
+            // 6. Hero Surah Title (Translated Hero Title in Translation-Only Mode; Calligraphic Arabic + Latin Name Otherwise)
+            if isTranslatedMode {
+                let heroFont = UIFont.systemFont(ofSize: 56, weight: .semibold)
+                let heroShadow = NSShadow()
+                heroShadow.shadowColor = goldPrimary.withAlphaComponent(0.24)
+                heroShadow.shadowBlurRadius = 14
+                heroShadow.shadowOffset = CGSize(width: 0, height: 2)
+                let heroAttrs: [NSAttributedString.Key: Any] = [
+                    .font: heroFont,
+                    .foregroundColor: ivoryInk,
+                    .paragraphStyle: centerPara,
+                    .kern: -0.6,
+                    .shadow: heroShadow
+                ]
+                let heroSize = (surahName as NSString).size(withAttributes: heroAttrs)
+                let heroRect = CGRect(
+                    x: 56,
+                    y: 396 - heroSize.height * 0.5,
+                    width: side - 112,
+                    height: max(76, heroSize.height + 12)
+                )
+                (surahName as NSString).draw(in: heroRect, withAttributes: heroAttrs)
+            } else {
+                let displayArabic = surahArabic.isEmpty ? "القرآن" : surahArabic
+                let arFont = UIFont(name: "AmiriQuran-Regular", size: 96)
+                    ?? UIFont(name: "KFGQPCUthmanicScriptHAFS", size: 92)
+                    ?? UIFont(name: "GeezaPro-Bold", size: 84)
+                    ?? UIFont.boldSystemFont(ofSize: 82)
+                let arShadow = NSShadow()
+                arShadow.shadowColor = goldPrimary.withAlphaComponent(0.28)
+                arShadow.shadowBlurRadius = 18
+                arShadow.shadowOffset = CGSize(width: 0, height: 3)
 
-            let arAttrs: [NSAttributedString.Key: Any] = [
-                .font: arFont,
-                .foregroundColor: ivoryInk,
-                .paragraphStyle: centerPara,
-                .shadow: arShadow
-            ]
-            let arSize = (displayArabic as NSString).size(withAttributes: arAttrs)
-            let arRect = CGRect(
-                x: 64,
-                y: 356 - arSize.height * 0.5,
-                width: side - 128,
-                height: max(120, arSize.height + 16)
-            )
-            (displayArabic as NSString).draw(in: arRect, withAttributes: arAttrs)
+                let arAttrs: [NSAttributedString.Key: Any] = [
+                    .font: arFont,
+                    .foregroundColor: ivoryInk,
+                    .paragraphStyle: centerPara,
+                    .shadow: arShadow
+                ]
+                let arSize = (displayArabic as NSString).size(withAttributes: arAttrs)
+                let arRect = CGRect(
+                    x: 64,
+                    y: 356 - arSize.height * 0.5,
+                    width: side - 128,
+                    height: max(120, arSize.height + 16)
+                )
+                (displayArabic as NSString).draw(in: arRect, withAttributes: arAttrs)
 
-            // 7. Crisp Latin Surah Name
-            let titleFont = UIFont.systemFont(ofSize: 36, weight: .semibold)
-            let titleAttrs: [NSAttributedString.Key: Any] = [
-                .font: titleFont,
-                .foregroundColor: ivoryInk.withAlphaComponent(0.96),
-                .paragraphStyle: centerPara,
-                .kern: -0.4
-            ]
-            (surahName as NSString).draw(
-                in: CGRect(x: 64, y: 472, width: side - 128, height: 48),
-                withAttributes: titleAttrs
-            )
+                // 7. Crisp Latin Surah Name
+                let titleFont = UIFont.systemFont(ofSize: 36, weight: .semibold)
+                let titleAttrs: [NSAttributedString.Key: Any] = [
+                    .font: titleFont,
+                    .foregroundColor: ivoryInk.withAlphaComponent(0.96),
+                    .paragraphStyle: centerPara,
+                    .kern: -0.4
+                ]
+                (surahName as NSString).draw(
+                    in: CGRect(x: 64, y: 472, width: side - 128, height: 48),
+                    withAttributes: titleAttrs
+                )
+            }
 
             // 8. Gold Metadata Capsule ("SURAH N · REVELATION")
             let metaRaw = revelation.isEmpty ? "SURAH \(surahNumber)" : "SURAH \(surahNumber)  ·  \(revelation.uppercased())"
