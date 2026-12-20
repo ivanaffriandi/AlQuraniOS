@@ -388,11 +388,11 @@ final class QuranStore: ObservableObject {
 
         self.lastRead = Self.loadCodable(QuranReadingPosition.self, key: Keys.lastRead)
         self.recentPositions = Self.loadCodable([QuranReadingPosition].self, key: Keys.recentPositions) ?? []
-        self.bookmarks = Self.loadCodable([QuranBookmark].self, key: Keys.bookmarks) ?? []
+        var loadedBookmarks = Self.loadCodable([QuranBookmark].self, key: Keys.bookmarks) ?? []
         var loadedHighlights = Self.loadCodable([QuranTextHighlight].self, key: Keys.textHighlights) ?? []
         if !ud.bool(forKey: Keys.didMigrateTextHighlights) {
             var remainingBookmarks: [QuranBookmark] = []
-            for var bm in self.bookmarks {
+            for var bm in loadedBookmarks {
                 if bm.highlight != .none || bm.hasNote {
                     let alreadyExists = loadedHighlights.contains {
                         $0.surahNumber == bm.surahNumber &&
@@ -425,12 +425,16 @@ final class QuranStore: ObservableObject {
                     remainingBookmarks.append(bm)
                 }
             }
-            self.bookmarks = remainingBookmarks
+            loadedBookmarks = remainingBookmarks
             ud.set(true, forKey: Keys.didMigrateTextHighlights)
+            if let data = try? JSONEncoder().encode(loadedBookmarks) {
+                ud.set(data, forKey: Keys.bookmarks)
+            }
             if let data = try? JSONEncoder().encode(loadedHighlights) {
                 ud.set(data, forKey: Keys.textHighlights)
             }
         }
+        self.bookmarks = loadedBookmarks
         self.textHighlights = loadedHighlights
         let allPages = Self.loadCodable([Int].self, key: Keys.readPagesAll) ?? []
         self.readPagesAllTime = Set(allPages)
