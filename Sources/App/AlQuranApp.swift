@@ -297,7 +297,7 @@ private struct AlQuranRootView: View {
                     Label {
                         Text(L.tabSaved(lang))
                     } icon: {
-                        Image(uiImage: QuranRoundedTabIcon.image(for: .bookmarkRibbon))
+                        Image(systemName: "book.closed")
                     }
                 }
                 .tag(QuranTab.bookmarks)
@@ -307,7 +307,7 @@ private struct AlQuranRootView: View {
                     Label {
                         Text(L.tabSettings(lang))
                     } icon: {
-                        Image(uiImage: QuranRoundedTabIcon.image(for: .settingsSliders))
+                        Image(systemName: "gearshape")
                     }
                 }
                 .tag(QuranTab.settings)

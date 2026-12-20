@@ -992,7 +992,21 @@ final class QuranStore: ObservableObject {
     // MARK: - Agenda Tasks & Widget Stack Slot Helpers
 
     func agendaTasks(for date: Date) -> [AgendaTaskItem] {
-        agendaTasksByDate[Self.dateKey(for: date)] ?? []
+        let items = agendaTasksByDate[Self.dateKey(for: date)] ?? []
+        return items.sorted { a, b in
+            if a.isCompleted != b.isCompleted { return !a.isCompleted && b.isCompleted }
+            if a.isPriority != b.isPriority { return a.isPriority && !b.isPriority }
+            return a.createdAt < b.createdAt
+        }
+    }
+
+    func togglePriorityAgendaTask(id: UUID, for date: Date) {
+        let key = Self.dateKey(for: date)
+        guard var list = agendaTasksByDate[key],
+              let idx = list.firstIndex(where: { $0.id == id }) else { return }
+        list[idx].isPriority.toggle()
+        agendaTasksByDate[key] = list
+        QuranHaptics.selection()
     }
 
     func addAgendaTask(title: String, for date: Date) {
@@ -1322,6 +1336,13 @@ final class QuranStore: ObservableObject {
     func removeBookmark(id: String) {
         bookmarks.removeAll { $0.id == id }
         QuranHaptics.light()
+    }
+
+    func togglePinBookmark(id: String) {
+        guard let idx = bookmarks.firstIndex(where: { $0.id == id }) else { return }
+        bookmarks[idx].isPinned.toggle()
+        bookmarks[idx].updatedAt = Date()
+        QuranHaptics.selection()
     }
 
     // MARK: - Journal Notes & Verse Quoting

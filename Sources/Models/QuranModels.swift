@@ -716,6 +716,7 @@ struct QuranBookmark: Codable, Identifiable, Equatable, Sendable {
     var highlight: VerseHighlightColor
     var tags: [String]
     var isBookmarked: Bool
+    var isPinned: Bool
 
     init(
         surahNumber: Int,
@@ -724,6 +725,7 @@ struct QuranBookmark: Codable, Identifiable, Equatable, Sendable {
         highlight: VerseHighlightColor = .none,
         tags: [String] = [],
         isBookmarked: Bool = true,
+        isPinned: Bool = false,
         createdAt: Date = Date(),
         updatedAt: Date = Date()
     ) {
@@ -736,6 +738,7 @@ struct QuranBookmark: Codable, Identifiable, Equatable, Sendable {
         self.highlight = highlight
         self.tags = tags
         self.isBookmarked = isBookmarked
+        self.isPinned = isPinned
     }
 
     var hasNote: Bool {
@@ -751,7 +754,7 @@ struct QuranBookmark: Codable, Identifiable, Equatable, Sendable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, surahNumber, ayahNumber, createdAt, updatedAt, note, highlight, tags, isBookmarked
+        case id, surahNumber, ayahNumber, createdAt, updatedAt, note, highlight, tags, isBookmarked, isPinned
     }
 
     init(from decoder: Decoder) throws {
@@ -768,6 +771,7 @@ struct QuranBookmark: Codable, Identifiable, Equatable, Sendable {
         self.highlight = (try? c.decode(VerseHighlightColor.self, forKey: .highlight)) ?? .none
         self.tags = (try? c.decode([String].self, forKey: .tags)) ?? []
         self.isBookmarked = (try? c.decode(Bool.self, forKey: .isBookmarked)) ?? true
+        self.isPinned = (try? c.decode(Bool.self, forKey: .isPinned)) ?? false
     }
 }
 
@@ -1312,13 +1316,28 @@ struct AgendaTaskItem: Codable, Identifiable, Equatable, Sendable {
     var id: UUID
     var title: String
     var isCompleted: Bool
+    var isPriority: Bool
     var createdAt: Date
 
-    init(id: UUID = UUID(), title: String, isCompleted: Bool = false, createdAt: Date = Date()) {
+    init(id: UUID = UUID(), title: String, isCompleted: Bool = false, isPriority: Bool = false, createdAt: Date = Date()) {
         self.id = id
         self.title = title
         self.isCompleted = isCompleted
+        self.isPriority = isPriority
         self.createdAt = createdAt
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case id, title, isCompleted, isPriority, createdAt
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.id = (try? c.decode(UUID.self, forKey: .id)) ?? UUID()
+        self.title = (try? c.decode(String.self, forKey: .title)) ?? ""
+        self.isCompleted = (try? c.decode(Bool.self, forKey: .isCompleted)) ?? false
+        self.isPriority = (try? c.decode(Bool.self, forKey: .isPriority)) ?? false
+        self.createdAt = (try? c.decode(Date.self, forKey: .createdAt)) ?? Date()
     }
 }
 
@@ -1493,7 +1512,7 @@ enum IslamicSpecialOccasion: String, CaseIterable, Identifiable, Codable, Sendab
     func slideTitle(for lang: AppLanguage) -> String {
         let isEN = (lang == .english)
         switch self {
-        case .jumuah: return isEN ? "Slide into Jumu'ah" : "Geser Masuk Jum'at"
+        case .jumuah: return isEN ? "Slide to Read Al-Kahf" : "Geser Baca Al-Kahfi"
         case .ramadan: return isEN ? "Slide to Begin Ramadan" : "Geser Mulai Ramadhan"
         case .laylatulQadr: return isEN ? "Slide into Night Worship" : "Geser Mulai Ibadah"
         case .eidAlFitr, .eidAlAdha: return isEN ? "Slide to Celebrate" : "Geser Masuk Aplikasi"

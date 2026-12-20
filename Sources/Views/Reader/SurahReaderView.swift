@@ -968,7 +968,7 @@ private struct AyahListReaderView: View {
                 .containerRelativeFrame(.horizontal)
                 .background(ReaderScrollHoldDragInstaller(controller: dragHighlight))
             }
-            .quranStatusBarScrollBlur(extraHeight: 22)
+            .quranStatusBarScrollBlur()
             .task(id: "\(surah.number)-\(lang.rawValue)-\(store.showWordByWord)") {
                 if store.showWordByWord && !isTranslationOnly {
                     await QuranWordByWordService.shared.ensureChapterLoaded(surah: surah.number, language: lang)
@@ -1174,7 +1174,7 @@ private struct MushafSurahScrollReaderView: View {
                     .contentShape(Rectangle())
                     .onTapGesture(perform: onTapCanvas)
             }
-            .quranStatusBarScrollBlur(extraHeight: 22)
+            .quranStatusBarScrollBlur()
             .onAppear {
                 visiblePageNumber = surah.startPage
                 visibleJuzNumber = surah.startJuz
@@ -1366,7 +1366,7 @@ private struct MushafTranslationFlowReaderView: View {
                     .contentShape(Rectangle())
                     .onTapGesture(perform: onTapCanvas)
             }
-            .quranStatusBarScrollBlur(extraHeight: 22)
+            .quranStatusBarScrollBlur()
             .onAppear {
                 visiblePageNumber = surah.startPage
                 visibleJuzNumber = surah.startJuz
@@ -2179,36 +2179,26 @@ struct QuranLiveWordGlossBar: View {
                     .id("wbw-ar-\(ayah.globalNumber)-\(current.position)")
                     .transition(.blurReplace)
 
-                VStack(alignment: .leading, spacing: 2) {
-                    if !current.translation.isEmpty {
-                        Text(current.translation)
-                            .font(.system(size: 12.5, weight: .semibold))
-                            .foregroundStyle(t.primaryInk)
-                            .lineLimit(1)
-                            .id("wbw-tr-\(ayah.globalNumber)-\(current.position)")
-                            .transition(.opacity)
-                    } else if !current.transliteration.isEmpty {
-                        Text(current.transliteration)
-                            .font(.system(size: 12, weight: .medium))
-                            .italic()
-                            .foregroundStyle(t.primaryInk.opacity(0.9))
-                            .lineLimit(1)
-                    } else {
-                        Text("\(language == .english ? "Word" : "Kata") \(current.position)")
-                            .font(.system(size: 12, weight: .medium))
-                            .foregroundStyle(t.secondaryInk)
-                    }
-
-                    GeometryReader { geo in
-                        ZStack(alignment: .leading) {
-                            Capsule().fill(t.primaryInk.opacity(0.10))
-                            Capsule()
-                                .fill(t.accent)
-                                .frame(width: max(6, geo.size.width * progress))
-                                .animation(.spring(duration: 0.22, bounce: 0.0), value: progress)
-                        }
-                    }
-                    .frame(height: 2.5)
+                if !current.translation.isEmpty {
+                    Text(current.translation)
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(t.primaryInk)
+                        .lineLimit(1)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .id("wbw-tr-\(ayah.globalNumber)-\(current.position)")
+                        .transition(.opacity)
+                } else if !current.transliteration.isEmpty {
+                    Text(current.transliteration)
+                        .font(.system(size: 12.5, weight: .medium))
+                        .italic()
+                        .foregroundStyle(t.primaryInk.opacity(0.9))
+                        .lineLimit(1)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                } else {
+                    Text("\(language == .english ? "Word" : "Kata") \(current.position)")
+                        .font(.system(size: 12.5, weight: .medium))
+                        .foregroundStyle(t.secondaryInk)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                 }
 
                 Text("\(idx + 1)/\(words.count)")

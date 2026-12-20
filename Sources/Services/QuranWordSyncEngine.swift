@@ -811,3 +811,4 @@ final class QuranWordSyncEngine: ObservableObject {
         "yang", "dan", "dari", "pada", "untuk", "dengan", "akan", "tidak", "ini", "itu", "kepada", "dalam"
     ]
 }
+

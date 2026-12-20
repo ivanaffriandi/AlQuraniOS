@@ -238,7 +238,7 @@ struct SpecialOccasionWelcomeView: View {
                     Text(occasion.arabicCalligraphy)
                         .font(ArabicFontChoice.amiriQuran.swiftUIFont(size: 44))
                         .foregroundStyle(t.primaryInk)
-                        .shadow(color: t.softGold.opacity(isDark ? 0.18 : 0.10), radius: 14, x: 0, y: 2)
+                        .shadow(color: t.softGold.opacity(isDark ? 0.16 : 0.08), radius: 14, x: 0, y: 2)
                         .multilineTextAlignment(.center)
                         .lineLimit(1)
                         .minimumScaleFactor(0.76)
@@ -246,18 +246,6 @@ struct SpecialOccasionWelcomeView: View {
                         .opacity(revealTitle ? 1 : 0)
                         .scaleEffect(revealTitle ? 1.0 : 0.94)
                         .blur(radius: revealTitle ? 0 : 8)
-
-                    HStack(spacing: 10) {
-                        Rectangle()
-                            .fill(t.softGold.opacity(0.45))
-                            .frame(width: revealTitle ? 28 : 0, height: 0.75)
-                        Circle()
-                            .fill(t.softGold.opacity(0.75))
-                            .frame(width: 4, height: 4)
-                        Rectangle()
-                            .fill(t.softGold.opacity(0.45))
-                            .frame(width: revealTitle ? 28 : 0, height: 0.75)
-                    }
 
                     Text(occasion.headline(for: lang))
                         .font(.system(size: 16.5, weight: .semibold))
@@ -275,7 +263,7 @@ struct SpecialOccasionWelcomeView: View {
                 .opacity(revealDetails ? 1 : 0)
                 .offset(y: revealDetails ? 0 : 10)
 
-                if let suggested = occasion.suggestedReading {
+                if let suggested = occasion.suggestedReading, occasion != .jumuah {
                     Button {
                         QuranHaptics.selection()
                         let p = repository.ayah(surah: suggested.surah, ayah: suggested.ayah)?.page
@@ -351,7 +339,7 @@ struct SpecialOccasionWelcomeView: View {
                         .quranGlassCapsule()
                     }
 
-                    // Native Liquid Glass Slide-to-Begin Control
+                    // Native Liquid Glass Slide-to-Begin Control (On Jumu'ah, slides straight into Surah Al-Kahf!)
                     QuranLiquidSlideControl(
                         title: occasion.slideTitle(for: lang),
                         labelColor: t.secondaryInk,
@@ -361,6 +349,13 @@ struct SpecialOccasionWelcomeView: View {
                         progressFill: t.accent.opacity(0.12)
                     ) {
                         onDismiss()
+                        if occasion == .jumuah {
+                            let savedAyah = store.recentPositions.first(where: { $0.surahNumber == 18 })?.ayahNumber ?? 1
+                            let page = repository.ayah(surah: 18, ayah: savedAyah)?.page ?? 293
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.14) {
+                                store.openSurah(18, ayah: savedAyah, page: page)
+                            }
+                        }
                     }
                 }
                 .padding(.bottom, 28)

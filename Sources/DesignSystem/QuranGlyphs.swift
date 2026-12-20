@@ -245,21 +245,65 @@ struct QuranRubElHizbBadge: View {
     var highlighted: Bool = false
 
     var body: some View {
-        let t = theme.tokens
-        ZStack {
-            RoundedRectangle(cornerRadius: size * 0.22, style: .continuous)
-                .strokeBorder(highlighted ? t.accent : t.strongHairline, lineWidth: highlighted ? 1.2 : 0.95)
-                .frame(width: size * 0.72, height: size * 0.72)
+        QuranSurahMedallionBadge(number: number, size: size, isHighlighted: highlighted, isPlaying: false)
+    }
+}
 
-            RoundedRectangle(cornerRadius: size * 0.22, style: .continuous)
-                .strokeBorder(highlighted ? t.softGold : t.hairline, lineWidth: highlighted ? 1.0 : 0.85)
-                .frame(width: size * 0.72, height: size * 0.72)
-                .rotationEffect(.degrees(45))
+/// Refined non-boxy circular 8-lobed fine-line Mushaf medallion badge for Surah & Juz numbers.
+struct QuranSurahMedallionBadge: View {
+    @Environment(\.quranTheme) private var theme
+    let number: Int
+    var size: CGFloat = 38
+    var isHighlighted: Bool = false
+    var isPlaying: Bool = false
+
+    var body: some View {
+        let t = theme.tokens
+        let outerTint: Color = isPlaying ? t.accent : (isHighlighted ? t.accent.opacity(0.68) : t.strongHairline.opacity(0.85))
+        let innerFill: Color = isPlaying ? t.accent.opacity(0.14) : (isHighlighted ? t.accent.opacity(0.08) : Color.clear)
+
+        ZStack {
+            // Subtle 8-lobe geometric Mushaf rosette outline
+            Canvas { ctx, sz in
+                let cx = sz.width * 0.5
+                let cy = sz.height * 0.5
+                let outerR = sz.width * 0.47
+                let innerR = sz.width * 0.40
+                var rosette = Path()
+                let lobes = 8
+                let steps = lobes * 2
+                for i in 0..<steps {
+                    let angle = (Double(i) * Double.pi / Double(lobes)) - (Double.pi / 2.0)
+                    let r = (i % 2 == 0) ? outerR : innerR
+                    let pt = CGPoint(x: cx + CGFloat(cos(angle)) * r, y: cy + CGFloat(sin(angle)) * r)
+                    if i == 0 {
+                        rosette.move(to: pt)
+                    } else {
+                        let prevAngle = (Double(i - 1) * Double.pi / Double(lobes)) - (Double.pi / 2.0)
+                        let midAngle = (prevAngle + angle) * 0.5
+                        let ctrlR = (i % 2 == 0) ? outerR * 0.99 : outerR * 0.94
+                        let ctrl = CGPoint(x: cx + CGFloat(cos(midAngle)) * ctrlR, y: cy + CGFloat(sin(midAngle)) * ctrlR)
+                        rosette.addQuadCurve(to: pt, control: ctrl)
+                    }
+                }
+                rosette.closeSubpath()
+                if isPlaying || isHighlighted {
+                    ctx.fill(rosette, with: .color(innerFill))
+                }
+                ctx.stroke(rosette, with: .color(outerTint), lineWidth: (isPlaying || isHighlighted) ? 1.15 : 0.85)
+            }
+
+            Circle()
+                .strokeBorder(
+                    isPlaying ? t.accent.opacity(0.50) : (isHighlighted ? t.softGold.opacity(0.45) : t.hairline.opacity(0.95)),
+                    lineWidth: 0.65
+                )
+                .padding(size * 0.16)
 
             Text("\(number)")
-                .font(.system(size: size * 0.30, weight: .semibold).monospacedDigit())
-                .foregroundStyle(highlighted ? t.accent : t.primaryInk)
-                .minimumScaleFactor(0.7)
+                .font(.system(size: number >= 100 ? size * 0.27 : size * 0.31, weight: (isPlaying || isHighlighted) ? .bold : .semibold).monospacedDigit())
+                .foregroundStyle((isPlaying || isHighlighted) ? t.accent : t.primaryInk.opacity(0.86))
+                .minimumScaleFactor(0.75)
         }
         .frame(width: size, height: size)
     }

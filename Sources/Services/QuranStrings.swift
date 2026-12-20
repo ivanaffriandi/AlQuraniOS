@@ -11,7 +11,7 @@ enum L {
     static func tabRead(_ l: AppLanguage) -> String { t(l, "Read", "Baca") }
     static func tabAgenda(_ l: AppLanguage) -> String { t(l, "Agenda", "Agenda") }
     static func tabSearch(_ l: AppLanguage) -> String { t(l, "Search", "Cari") }
-    static func tabSaved(_ l: AppLanguage) -> String { t(l, "Notes", "Catatan") }
+    static func tabSaved(_ l: AppLanguage) -> String { t(l, "Journal", "Jurnal") }
     static func tabSettings(_ l: AppLanguage) -> String { t(l, "Settings", "Atur") }
 
     // Start Page
@@ -106,24 +106,24 @@ enum L {
         t(l, "Try another keyword, Arabic phrase, or reference like 2:255.", "Coba kata kunci lain, teks Arab, atau format seperti 2:255.")
     }
 
-    // Notes, Journal, Bookmarks & Highlights
-    static func savedTitle(_ l: AppLanguage) -> String { t(l, "Notes", "Catatan") }
+    // Journal, Bookmarks & Highlights
+    static func savedTitle(_ l: AppLanguage) -> String { t(l, "Journal", "Jurnal") }
     static func filterJournal(_ l: AppLanguage) -> String { t(l, "Journal", "Jurnal") }
     static func filterAll(_ l: AppLanguage) -> String { t(l, "Highlights", "Sorotan") }
     static func filterHighlights(_ l: AppLanguage) -> String { t(l, "Highlights", "Sorotan") }
     static func filterNotes(_ l: AppLanguage) -> String { t(l, "Verse Notes", "Catatan Ayat") }
     static func filterRecent(_ l: AppLanguage) -> String { t(l, "Recent", "Riwayat") }
-    static func newNoteTitle(_ l: AppLanguage) -> String { t(l, "New Note", "Catatan Baru") }
-    static func editNoteTitle(_ l: AppLanguage) -> String { t(l, "Edit Note", "Ubah Catatan") }
+    static func newNoteTitle(_ l: AppLanguage) -> String { t(l, "New Entry", "Entri Baru") }
+    static func editNoteTitle(_ l: AppLanguage) -> String { t(l, "Edit Entry", "Ubah Entri") }
     static func noteTitlePlaceholder(_ l: AppLanguage) -> String { t(l, "Title", "Judul") }
     static func noteBodyPlaceholder(_ l: AppLanguage) -> String {
         t(l, "Start writing", "Mulai menulis")
     }
     static func searchNotesPlaceholder(_ l: AppLanguage) -> String {
-        t(l, "Search notes", "Cari catatan")
+        t(l, "Search journal", "Cari jurnal")
     }
     static func pinnedLabel(_ l: AppLanguage) -> String { t(l, "Pinned", "Disematkan") }
-    static func allNotesLabel(_ l: AppLanguage) -> String { t(l, "All Notes", "Semua Catatan") }
+    static func allNotesLabel(_ l: AppLanguage) -> String { t(l, "Timeline", "Linimasa") }
     static func pinLabel(_ l: AppLanguage) -> String { t(l, "Pin", "Sematkan") }
     static func unpinLabel(_ l: AppLanguage) -> String { t(l, "Unpin", "Lepas Semat") }
     static func deleteLabel(_ l: AppLanguage) -> String { t(l, "Delete", "Hapus") }
@@ -141,13 +141,13 @@ enum L {
     static func bookmarkedSectionLabel(_ l: AppLanguage) -> String { t(l, "Bookmarked", "Ditandai") }
     static func quotedVersesLabel(_ l: AppLanguage) -> String { t(l, "Quoted Verses", "Ayat Dikutip") }
     static func pickVerseTitle(_ l: AppLanguage) -> String { t(l, "Pick a Verse", "Pilih Ayat") }
-    static func quoteInNotes(_ l: AppLanguage) -> String { t(l, "Quote in Notes", "Kutip ke Catatan") }
-    static func quoteInNotesSub(_ l: AppLanguage) -> String { t(l, "Start a journal note with this verse", "Buat catatan jurnal dari ayat ini") }
+    static func quoteInNotes(_ l: AppLanguage) -> String { t(l, "Quote in Journal", "Kutip ke Jurnal") }
+    static func quoteInNotesSub(_ l: AppLanguage) -> String { t(l, "Start a journal entry with this verse", "Buat entri jurnal dari ayat ini") }
     static func noteSavedAnim(_ l: AppLanguage) -> String { t(l, "Saved", "Tersimpan") }
     static func doneLabel(_ l: AppLanguage) -> String { t(l, "Done", "Selesai") }
-    static func emptyJournal(_ l: AppLanguage) -> String { t(l, "No notes yet", "Belum ada catatan") }
+    static func emptyJournal(_ l: AppLanguage) -> String { t(l, "No journal entries yet", "Belum ada jurnal") }
     static func emptyJournalHint(_ l: AppLanguage) -> String {
-        t(l, "Tap + to start a reflection note, journal entry, or quote any Quran verse.", "Ketuk + untuk menulis catatan, jurnal harian, atau mengutip ayat Al-Qur'an.")
+        t(l, "Tap the compose button to begin a reflection or quote any Quran verse.", "Ketuk tombol tulis untuk mulai menulis tadabbur atau mengutip ayat Al-Qur'an.")
     }
     static func shareStoryIG(_ l: AppLanguage) -> String { t(l, "Share to Instagram Story", "Bagikan ke Story IG") }
     static func shareStoryIGSub(_ l: AppLanguage) -> String { t(l, "9:16 story template", "Template vertikal 9:16") }

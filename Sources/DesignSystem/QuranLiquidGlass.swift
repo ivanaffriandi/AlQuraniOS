@@ -203,276 +203,88 @@ struct QuranLiquidCanvas: View {
             }
             .allowsHitTesting(false)
 
-            // Total Ramadan Living Atmosphere (Andalusian Mosque Arch + 8-Point Star Lattice + Swaying Fanous Lanterns!)
-            if isRamadanTheme && !readingFocus {
-                TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { timeline in
+            // Serene noonios-Style Atmospheric Light Washes for Special Days (Zero Clip-Art / Zero Arches / Zero Stars!)
+            if (isRamadanTheme || isJumuahTheme || isEidTheme) && !readingFocus {
+                TimelineView(.animation(minimumInterval: 1.0 / 24.0)) { timeline in
                     let time = timeline.date.timeIntervalSinceReferenceDate
-                    Canvas { ctx, size in
-                        let gold = t.softGold
-                        let starOpacityBase = isDark ? 0.44 : 0.26
-                        let archAlpha = isDark ? 0.16 : 0.12
-                        let w = size.width
-                        let h = size.height
+                    GeometryReader { proxy in
+                        let w = proxy.size.width
+                        let h = proxy.size.height
+                        let driftX = CGFloat(sin(time * 0.28)) * 0.08
+                        let driftY = CGFloat(cos(time * 0.22)) * 0.04
 
-                        // Pointed Andalusian / Mamluk Mosque Arch Silhouette in Upper Canopy
-                        let archTop: CGFloat = 18
-                        let archBase: CGFloat = min(h * 0.42, 330)
-                        let cx = w * 0.5
-                        let halfSpan = min(w * 0.46, 200)
-                        var arch = Path()
-                        arch.move(to: CGPoint(x: cx - halfSpan, y: archBase))
-                        arch.addLine(to: CGPoint(x: cx - halfSpan, y: archBase * 0.58))
-                        arch.addCurve(
-                            to: CGPoint(x: cx, y: archTop),
-                            control1: CGPoint(x: cx - halfSpan, y: archBase * 0.24),
-                            control2: CGPoint(x: cx - halfSpan * 0.36, y: archTop + 26)
-                        )
-                        arch.addCurve(
-                            to: CGPoint(x: cx + halfSpan, y: archBase * 0.58),
-                            control1: CGPoint(x: cx + halfSpan * 0.36, y: archTop + 26),
-                            control2: CGPoint(x: cx + halfSpan, y: archBase * 0.24)
-                        )
-                        arch.addLine(to: CGPoint(x: cx + halfSpan, y: archBase))
-                        ctx.stroke(arch, with: .color(gold.opacity(archAlpha)), lineWidth: 1.1)
-
-                        // Soft radial dome glow inside arch peak
-                        let domeR = min(w * 0.44, 190)
-                        ctx.fill(
-                            Path(ellipseIn: CGRect(x: cx - domeR, y: archTop - 24, width: domeR * 2, height: domeR * 1.45)),
-                            with: .radialGradient(
-                                Gradient(colors: [gold.opacity(isDark ? 0.13 : 0.085), Color.clear]),
-                                center: CGPoint(x: cx, y: archTop + domeR * 0.42),
-                                startRadius: 6,
-                                endRadius: domeR
-                            )
-                        )
-
-                        // Subtle 8-point star lattice accent centered under arch peak
-                        let starCenter = CGPoint(x: cx, y: archTop + 58)
-                        let sr: CGFloat = 18
-                        for rot in [0.0, Double.pi / 4.0] {
-                            var sq = Path()
-                            for k in 0..<4 {
-                                let a = rot + Double(k) * (Double.pi / 2.0)
-                                let pt = CGPoint(x: starCenter.x + CGFloat(cos(a)) * sr, y: starCenter.y + CGFloat(sin(a)) * sr)
-                                if k == 0 { sq.move(to: pt) } else { sq.addLine(to: pt) }
-                            }
-                            sq.closeSubpath()
-                            ctx.stroke(sq, with: .color(gold.opacity(archAlpha * 0.85)), lineWidth: 0.75)
-                        }
-
-                        // Delicate Celestial Starlight Motes in Upper Sky
-                        for i in 0..<18 {
-                            let seed = Double(i) * 1.91
-                            let x = w * (0.06 + 0.88 * abs(sin(seed * 2.3)))
-                            let y = h * (0.03 + 0.34 * abs(cos(seed * 1.7)))
-                            let twinkle = starOpacityBase * (0.35 + 0.65 * (0.5 + 0.5 * sin(time * 1.8 + seed * 2.9)))
-                            let r: CGFloat = (i % 4 == 0) ? 1.8 : 1.2
-                            ctx.fill(
-                                Path(ellipseIn: CGRect(x: x - r, y: y - r, width: r * 2, height: r * 2)),
-                                with: .color(gold.opacity(twinkle))
-                            )
-                        }
-
-                        // Whisper-Subtle Swaying Corner Fanous Lantern Silhouettes
-                        let lanterns: [(xFrac: CGFloat, cord: CGFloat, scale: CGFloat, phase: Double)] = [
-                            (0.11, 56, 0.74, 0.2),
-                            (0.89, 72, 0.82, 1.8)
-                        ]
-                        let lineAlpha = isDark ? 0.28 : 0.21
-                        let glowAlpha = isDark ? 0.16 : 0.11
-
-                        for spec in lanterns {
-                            let ax = w * spec.xFrac
-                            let angle = sin(time * 1.15 + spec.phase) * 0.045
-                            let lx = ax + sin(CGFloat(angle)) * spec.cord
-                            let ly = cos(CGFloat(angle)) * spec.cord
-
-                            var cord = Path()
-                            cord.move(to: CGPoint(x: ax, y: 0))
-                            cord.addLine(to: CGPoint(x: lx, y: ly))
-                            ctx.stroke(cord, with: .color(gold.opacity(lineAlpha * 0.8)), lineWidth: 0.8)
-
-                            let lw: CGFloat = 20 * spec.scale
-                            let lh: CGFloat = 31 * spec.scale
-                            ctx.fill(
-                                Path(ellipseIn: CGRect(x: lx - lw * 1.3, y: ly - lh * 0.2, width: lw * 2.6, height: lw * 2.6)),
-                                with: .radialGradient(
-                                    Gradient(colors: [gold.opacity(glowAlpha), Color.clear]),
-                                    center: CGPoint(x: lx, y: ly + lh * 0.48),
-                                    startRadius: 1,
-                                    endRadius: lw * 1.3
-                                )
-                            )
-
-                            var body = Path()
-                            body.move(to: CGPoint(x: lx, y: ly))
-                            body.addLine(to: CGPoint(x: lx + lw * 0.46, y: ly + lh * 0.25))
-                            body.addLine(to: CGPoint(x: lx + lw * 0.34, y: ly + lh * 0.82))
-                            body.addLine(to: CGPoint(x: lx, y: ly + lh))
-                            body.addLine(to: CGPoint(x: lx - lw * 0.34, y: ly + lh * 0.82))
-                            body.addLine(to: CGPoint(x: lx - lw * 0.46, y: ly + lh * 0.25))
-                            body.closeSubpath()
-                            ctx.fill(body, with: .color(gold.opacity(glowAlpha * 0.6)))
-                            ctx.stroke(body, with: .color(gold.opacity(lineAlpha)), lineWidth: 0.95)
-                        }
-                    }
-                }
-                .allowsHitTesting(false)
-            } else if isJumuahTheme && !readingFocus {
-                // Distinct Jumu'ah Sanctuary Atmosphere (Nested Rawdah Mihrab Arches + Diagonal Sunlit Rays + 8-Fold Rosette)
-                TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { timeline in
-                    let time = timeline.date.timeIntervalSinceReferenceDate
-                    Canvas { ctx, size in
-                        let gold = t.softGold
-                        let emerald = t.accent
-                        let w = size.width
-                        let h = size.height
-                        let archAlpha = isDark ? 0.16 : 0.12
-
-                        // Diagonal sunlit sanctuary rays from top-leading
-                        for b in 0..<3 {
-                            let shift = CGFloat(sin(time * 0.35 + Double(b) * 1.1)) * 10
-                            let rx = w * (0.04 + CGFloat(b) * 0.22) + shift
-                            var ray = Path()
-                            ray.move(to: CGPoint(x: rx - 18, y: 0))
-                            ray.addLine(to: CGPoint(x: rx + 26, y: 0))
-                            ray.addLine(to: CGPoint(x: rx + 135, y: h * 0.46))
-                            ray.addLine(to: CGPoint(x: rx + 42, y: h * 0.46))
-                            ray.closeSubpath()
-                            ctx.fill(
-                                ray,
-                                with: .linearGradient(
-                                    Gradient(colors: [
-                                        gold.opacity(isDark ? 0.08 : 0.065),
-                                        emerald.opacity(isDark ? 0.04 : 0.025),
+                        ZStack {
+                            if isJumuahTheme {
+                                // Warm Friday morning sunlight melting into serene Rawdah emerald mist
+                                RadialGradient(
+                                    colors: [
+                                        t.softGold.opacity(isDark ? 0.20 : 0.16),
+                                        t.softGold.opacity(isDark ? 0.06 : 0.05),
                                         Color.clear
-                                    ]),
-                                    startPoint: CGPoint(x: rx, y: 0),
-                                    endPoint: CGPoint(x: rx + 90, y: h * 0.46)
+                                    ],
+                                    center: UnitPoint(x: 0.78 + driftX, y: 0.08 + driftY),
+                                    startRadius: 10,
+                                    endRadius: max(w, h) * 0.62
                                 )
-                            )
-                        }
-
-                        // Nested Rawdah Mihrab Arch Curves
-                        let cx = w * 0.5
-                        let baseY = min(h * 0.42, 320)
-                        for (idx, span) in [min(w * 0.42, 178), min(w * 0.34, 142)].enumerated() {
-                            let topY: CGFloat = CGFloat(idx == 0 ? 18 : 42)
-                            var mihrab = Path()
-                            mihrab.move(to: CGPoint(x: cx - span, y: baseY))
-                            mihrab.addLine(to: CGPoint(x: cx - span, y: baseY * 0.62))
-                            mihrab.addQuadCurve(
-                                to: CGPoint(x: cx, y: topY),
-                                control: CGPoint(x: cx - span * 0.85, y: topY + 26)
-                            )
-                            mihrab.addQuadCurve(
-                                to: CGPoint(x: cx + span, y: baseY * 0.62),
-                                control: CGPoint(x: cx + span * 0.85, y: topY + 26)
-                            )
-                            mihrab.addLine(to: CGPoint(x: cx + span, y: baseY))
-                            ctx.stroke(
-                                mihrab,
-                                with: .color((idx == 0 ? emerald : gold).opacity(archAlpha)),
-                                lineWidth: idx == 0 ? 1.05 : 0.8
-                            )
-                        }
-
-                        // Delicate 8-fold Rub el Hizb rosette watermark in upper-right sky
-                        let rc = CGPoint(x: w * 0.86, y: 108)
-                        let rr: CGFloat = 58
-                        for rot in [0.0, Double.pi / 4.0] {
-                            var sq = Path()
-                            for k in 0..<4 {
-                                let a = rot + Double(k) * (Double.pi / 2.0)
-                                let pt = CGPoint(x: rc.x + CGFloat(cos(a)) * rr, y: rc.y + CGFloat(sin(a)) * rr)
-                                if k == 0 { sq.move(to: pt) } else { sq.addLine(to: pt) }
+                                RadialGradient(
+                                    colors: [
+                                        t.accent.opacity(isDark ? 0.22 : 0.15),
+                                        Color.clear
+                                    ],
+                                    center: UnitPoint(x: 0.18 - driftX, y: 0.22 - driftY),
+                                    startRadius: 10,
+                                    endRadius: max(w, h) * 0.68
+                                )
+                                LinearGradient(
+                                    colors: [
+                                        t.softGold.opacity(isDark ? 0.05 : 0.04),
+                                        Color.clear
+                                    ],
+                                    startPoint: .top,
+                                    endPoint: .center
+                                )
+                            } else if isRamadanTheme {
+                                // Deep celestial sapphire twilight meeting warm amber horizon glow
+                                RadialGradient(
+                                    colors: [
+                                        Color(red: 0.20, green: 0.38, blue: 0.82).opacity(isDark ? 0.22 : 0.10),
+                                        Color.clear
+                                    ],
+                                    center: UnitPoint(x: 0.24 + driftX, y: 0.06 + driftY),
+                                    startRadius: 12,
+                                    endRadius: max(w, h) * 0.65
+                                )
+                                RadialGradient(
+                                    colors: [
+                                        t.softGold.opacity(isDark ? 0.22 : 0.18),
+                                        t.softGold.opacity(isDark ? 0.06 : 0.04),
+                                        Color.clear
+                                    ],
+                                    center: UnitPoint(x: 0.72 - driftX, y: 0.86 - driftY),
+                                    startRadius: 8,
+                                    endRadius: max(w, h) * 0.64
+                                )
+                            } else {
+                                // Luminous festive dawn: pearl champagne melting into celadon emerald
+                                RadialGradient(
+                                    colors: [
+                                        t.softGold.opacity(isDark ? 0.19 : 0.15),
+                                        Color.clear
+                                    ],
+                                    center: UnitPoint(x: 0.50 + driftX, y: 0.10 + driftY),
+                                    startRadius: 10,
+                                    endRadius: max(w, h) * 0.64
+                                )
+                                RadialGradient(
+                                    colors: [
+                                        t.accent.opacity(isDark ? 0.18 : 0.13),
+                                        Color.clear
+                                    ],
+                                    center: UnitPoint(x: 0.82 - driftX, y: 0.78 - driftY),
+                                    startRadius: 10,
+                                    endRadius: max(w, h) * 0.62
+                                )
                             }
-                            sq.closeSubpath()
-                            ctx.stroke(sq, with: .color(gold.opacity(isDark ? 0.13 : 0.10)), lineWidth: 0.8)
-                        }
-                        ctx.stroke(
-                            Path(ellipseIn: CGRect(x: rc.x - rr * 0.66, y: rc.y - rr * 0.66, width: rr * 1.32, height: rr * 1.32)),
-                            with: .color(emerald.opacity(isDark ? 0.11 : 0.085)),
-                            lineWidth: 0.7
-                        )
-
-                        // Soft ascending sunlit motes
-                        let baseAlpha = isDark ? 0.30 : 0.18
-                        for i in 0..<10 {
-                            let seed = Double(i) * 2.13
-                            let x = w * (0.08 + 0.84 * abs(sin(seed * 1.9)))
-                            let y = h * (0.05 + 0.30 * abs(cos(seed * 1.4))) + CGFloat(sin(time * 0.9 + seed) * 5.0)
-                            let pulse = baseAlpha * (0.4 + 0.6 * (0.5 + 0.5 * sin(time * 1.3 + seed * 2.1)))
-                            let r: CGFloat = (i % 3 == 0) ? 2.0 : 1.3
-                            let tint = (i % 2 == 0) ? gold : emerald
-                            ctx.fill(
-                                Path(ellipseIn: CGRect(x: x - r, y: y - r, width: r * 2, height: r * 2)),
-                                with: .color(tint.opacity(pulse))
-                            )
-                        }
-                    }
-                }
-                .allowsHitTesting(false)
-            } else if isEidTheme && !readingFocus {
-                // Festive Eid & Islamic Holidays Canopy (12-Point Geometric Star Tessellation + Warm Horizon Bloom)
-                TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { timeline in
-                    let time = timeline.date.timeIntervalSinceReferenceDate
-                    Canvas { ctx, size in
-                        let gold = t.softGold
-                        let emerald = t.accent
-                        let w = size.width
-                        let h = size.height
-
-                        let centers: [(CGPoint, CGFloat, Double)] = [
-                            (CGPoint(x: w * 0.50, y: 112), 78, 0.0),
-                            (CGPoint(x: w * 0.12, y: 184), 46, 0.5),
-                            (CGPoint(x: w * 0.90, y: 196), 52, 1.1)
-                        ]
-
-                        for (center, radius, phase) in centers {
-                            let pulse = 0.88 + 0.12 * sin(time * 0.7 + phase)
-                            let strokeAlpha = (isDark ? 0.14 : 0.105) * pulse
-                            let outerR = radius
-                            let innerR = radius * 0.54
-                            var star = Path()
-                            for i in 0..<24 {
-                                let a = Double(i) * (Double.pi / 12.0) + phase * 0.25
-                                let r = (i % 2 == 0) ? outerR : innerR
-                                let pt = CGPoint(x: center.x + CGFloat(cos(a)) * r, y: center.y + CGFloat(sin(a)) * r)
-                                if i == 0 { star.move(to: pt) } else { star.addLine(to: pt) }
-                            }
-                            star.closeSubpath()
-                            ctx.stroke(star, with: .color(gold.opacity(strokeAlpha)), lineWidth: 0.85)
-                            ctx.stroke(
-                                Path(ellipseIn: CGRect(x: center.x - innerR * 0.62, y: center.y - innerR * 0.62, width: innerR * 1.24, height: innerR * 1.24)),
-                                with: .color(emerald.opacity(isDark ? 0.10 : 0.08)),
-                                lineWidth: 0.7
-                            )
-                        }
-
-                        // Warm horizon celebratory glow
-                        ctx.fill(
-                            Path(ellipseIn: CGRect(x: -w * 0.1, y: h * 0.10, width: w * 1.2, height: h * 0.34)),
-                            with: .radialGradient(
-                                Gradient(colors: [gold.opacity(isDark ? 0.11 : 0.075), Color.clear]),
-                                center: CGPoint(x: w * 0.5, y: h * 0.20),
-                                startRadius: 10,
-                                endRadius: w * 0.62
-                            )
-                        )
-
-                        // Delicate floating festive motes
-                        for i in 0..<14 {
-                            let seed = Double(i) * 1.77
-                            let x = w * (0.07 + 0.86 * abs(sin(seed * 2.1))) + CGFloat(sin(time * 0.7 + seed) * 6.0)
-                            let y = h * (0.04 + 0.34 * abs(cos(seed * 1.5)))
-                            let twinkle = (isDark ? 0.36 : 0.22) * (0.35 + 0.65 * (0.5 + 0.5 * sin(time * 1.6 + seed * 2.4)))
-                            let r: CGFloat = (i % 3 == 0) ? 1.9 : 1.25
-                            ctx.fill(
-                                Path(ellipseIn: CGRect(x: x - r, y: y - r, width: r * 2, height: r * 2)),
-                                with: .color((i % 2 == 0 ? gold : emerald).opacity(twinkle))
-                            )
                         }
                     }
                 }
@@ -2110,7 +1922,7 @@ extension View {
         return modifier(QuranItemDrawerModifier(item: mapped) { _ in content() })
     }
 
-    func quranStatusBarScrollBlur(extraHeight: CGFloat = 28) -> some View {
+    func quranStatusBarScrollBlur(extraHeight: CGFloat = 6) -> some View {
         modifier(QuranStatusBarScrollBlurModifier(extraHeight: extraHeight))
     }
 
@@ -2265,8 +2077,8 @@ private final class QuranProgressiveStatusBarBlurUIView: UIVisualEffectView {
         let filter = CIFilter.smoothLinearGradient()
         filter.color0 = CIColor.black
         filter.color1 = CIColor.clear
-        // CoreImage origin is bottom-left: solid frosted blur across entire status bar (top 65%), feathering smoothly to 0 at bottom edge!
-        filter.point0 = CGPoint(x: 0, y: maskHeight * 0.36)
+        // CoreImage origin is bottom-left: even light blur behind device status bar, feathering smoothly right at its bottom edge.
+        filter.point0 = CGPoint(x: 0, y: maskHeight * 0.20)
         filter.point1 = CGPoint(x: 0, y: 0)
         guard let output = filter.outputImage else { return nil }
         return CIContext(options: nil).createCGImage(output, from: CGRect(x: 0, y: 0, width: maskWidth, height: maskHeight))
@@ -2341,9 +2153,11 @@ private final class QuranProgressiveStatusBarBlurUIView: UIVisualEffectView {
         }
         isHidden = false
 
-        if let filter = variableBlurFilter,
+        // Instantiate a fresh CAFilter so CoreAnimation always commits updated inputRadius cleanly
+        if let filter = Self.makeVariableBlurFilter(),
            let maskImage = Self.sharedTopDownMaskImage,
            let backdropLayer = subviews.first?.layer {
+            variableBlurFilter = filter
             filter.setValue(Double(currentBlurRadius), forKey: "inputRadius")
             filter.setValue(maskImage, forKey: "inputMaskImage")
             filter.setValue(true, forKey: "inputNormalizeEdges")
@@ -2360,7 +2174,7 @@ private final class QuranProgressiveStatusBarBlurUIView: UIVisualEffectView {
             animator.pausesOnCompletion = true
             fallbackAnimator = animator
         }
-        fallbackAnimator?.fractionComplete = min(0.28, max(0.0, currentBlurRadius / 28.0))
+        fallbackAnimator?.fractionComplete = min(0.19, max(0.0, currentBlurRadius / 29.0))
         hideTintSubviews()
     }
 }
@@ -2380,8 +2194,8 @@ private struct QuranProgressiveStatusBarBlurRepresentable: UIViewRepresentable {
 }
 
 private struct QuranStatusBarScrollBlurModifier: ViewModifier {
-    var extraHeight: CGFloat = 18
-    private let maxBlurRadius: CGFloat = 8.0
+    var extraHeight: CGFloat = 6
+    private let maxBlurRadius: CGFloat = 5.5
     @Environment(\.quranTheme) private var theme
     @State private var blurProgress: CGFloat = 0
 
@@ -2400,12 +2214,13 @@ private struct QuranStatusBarScrollBlurModifier: ViewModifier {
 
     func body(content: Content) -> some View {
         let topInset = QuranDeviceMetrics.topSafeInset
-        let overlayHeight = max(56, topInset + extraHeight)
+        let clampedExtra = min(8.0, max(4.0, extraHeight))
+        let overlayHeight = max(28.0, topInset + clampedExtra)
 
         applyScrollEdgeConfiguration(content)
             .onScrollGeometryChange(for: CGFloat.self) { geo in
                 let rawY = max(0, geo.contentOffset.y + geo.contentInsets.top)
-                let p = min(1.0, max(0.0, rawY / 18.0))
+                let p = min(1.0, max(0.0, rawY / 16.0))
                 return (p * 30.0).rounded() / 30.0
             } action: { _, nextProgress in
                 if abs(nextProgress - blurProgress) > 0.001 {
@@ -2422,8 +2237,8 @@ private struct QuranStatusBarScrollBlurModifier: ViewModifier {
 
                             LinearGradient(
                                 stops: [
-                                    .init(color: theme.tokens.canvas.opacity(0.20 * blurProgress), location: 0.0),
-                                    .init(color: theme.tokens.canvas.opacity(0.07 * blurProgress), location: 0.60),
+                                    .init(color: theme.tokens.canvas.opacity(0.11 * blurProgress), location: 0.0),
+                                    .init(color: theme.tokens.canvas.opacity(0.04 * blurProgress), location: 0.65),
                                     .init(color: .clear, location: 1.0)
                                 ],
                                 startPoint: .top,
@@ -2436,6 +2251,206 @@ private struct QuranStatusBarScrollBlurModifier: ViewModifier {
                     .ignoresSafeArea(edges: .top)
                     .allowsHitTesting(false)
             }
+    }
+}
+
+// MARK: - Reusable Native-Physics ScrollView-Safe Swipe Action Row (Left / Right)
+
+struct QuranSwipeActionSpec {
+    let title: String
+    let systemIcon: String
+    let tint: Color
+    let action: () -> Void
+}
+
+struct QuranSwipeActionRow<Content: View>: View {
+    var cornerRadius: CGFloat = 18
+    var leadingAction: QuranSwipeActionSpec? = nil
+    var trailingAction: QuranSwipeActionSpec? = nil
+    @ViewBuilder var content: () -> Content
+
+    @State private var offsetX: CGFloat = 0
+    @State private var settledSide: Int = 0 // -1 = trailing open, 0 = closed, +1 = leading open
+    @State private var isHorizontalLock: Bool? = nil
+    @State private var firedFullSwipe: Bool = false
+
+    private let buttonWidth: CGFloat = 76
+    private let revealOffset: CGFloat = 84
+    private let fullSwipeThreshold: CGFloat = 132
+
+    var body: some View {
+        ZStack {
+            // Revealed Leading Action (Swipe Right -> Pin / Unpin / Priority)
+            if let leading = leadingAction, offsetX > 1 {
+                HStack {
+                    Button {
+                        let fn = leading.action
+                        closeSwipe()
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
+                            fn()
+                        }
+                    } label: {
+                        VStack(spacing: 4) {
+                            Image(systemName: leading.systemIcon)
+                                .font(.system(size: 16, weight: .semibold))
+                            Text(leading.title)
+                                .font(.system(size: 10.5, weight: .semibold))
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.75)
+                        }
+                        .foregroundStyle(.white)
+                        .frame(width: max(buttonWidth, min(offsetX - 6, buttonWidth + 46)))
+                        .frame(maxHeight: .infinity)
+                        .background(leading.tint, in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
+                    .transition(.opacity)
+
+                    Spacer(minLength: 0)
+                }
+                .padding(.vertical, 1)
+            }
+
+            // Revealed Trailing Action (Swipe Left -> Delete)
+            if let trailing = trailingAction, offsetX < -1 {
+                HStack {
+                    Spacer(minLength: 0)
+
+                    Button {
+                        let fn = trailing.action
+                        closeSwipe()
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
+                            fn()
+                        }
+                    } label: {
+                        VStack(spacing: 4) {
+                            Image(systemName: trailing.systemIcon)
+                                .font(.system(size: 16, weight: .semibold))
+                            Text(trailing.title)
+                                .font(.system(size: 10.5, weight: .semibold))
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.75)
+                        }
+                        .foregroundStyle(.white)
+                        .frame(width: max(buttonWidth, min(-offsetX - 6, buttonWidth + 46)))
+                        .frame(maxHeight: .infinity)
+                        .background(trailing.tint, in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
+                    .transition(.opacity)
+                }
+                .padding(.vertical, 1)
+            }
+
+            // Row Foreground Content
+            content()
+                .offset(x: offsetX)
+                .allowsHitTesting(settledSide == 0)
+                .overlay {
+                    if settledSide != 0 {
+                        Color.clear
+                            .contentShape(Rectangle())
+                            .onTapGesture {
+                                closeSwipe()
+                            }
+                    }
+                }
+        }
+        .simultaneousGesture(
+            DragGesture(minimumDistance: 12, coordinateSpace: .local)
+                .onChanged { val in
+                    // Never hijack NavigationStack left-edge interactive pop back swipe!
+                    if isHorizontalLock == nil {
+                        if val.startLocation.x < 22 && val.translation.width > 0 && settledSide == 0 {
+                            isHorizontalLock = false
+                            return
+                        }
+                        let dx = abs(val.translation.width)
+                        let dy = abs(val.translation.height)
+                        if dx > dy * 1.25 && dx > 12 {
+                            isHorizontalLock = true
+                        } else if dy > dx {
+                            isHorizontalLock = false
+                            return
+                        } else {
+                            return
+                        }
+                    }
+                    guard isHorizontalLock == true else { return }
+
+                    let baseOffset: CGFloat = settledSide == 1 ? revealOffset : (settledSide == -1 ? -revealOffset : 0)
+                    let proposed = baseOffset + val.translation.width
+
+                    if proposed > 0 {
+                        guard leadingAction != nil else { offsetX = 0; return }
+                        if proposed <= revealOffset {
+                            offsetX = proposed
+                        } else {
+                            offsetX = revealOffset + pow(proposed - revealOffset, 0.78)
+                        }
+                        if offsetX >= fullSwipeThreshold && !firedFullSwipe {
+                            firedFullSwipe = true
+                            QuranHaptics.selection()
+                        } else if offsetX < fullSwipeThreshold - 10 && firedFullSwipe {
+                            firedFullSwipe = false
+                        }
+                    } else {
+                        guard trailingAction != nil else { offsetX = 0; return }
+                        let mag = -proposed
+                        if mag <= revealOffset {
+                            offsetX = proposed
+                        } else {
+                            offsetX = -(revealOffset + pow(mag - revealOffset, 0.78))
+                        }
+                        if mag >= fullSwipeThreshold && !firedFullSwipe {
+                            firedFullSwipe = true
+                            QuranHaptics.light()
+                        } else if mag < fullSwipeThreshold - 10 && firedFullSwipe {
+                            firedFullSwipe = false
+                        }
+                    }
+                }
+                .onEnded { _ in
+                    defer {
+                        isHorizontalLock = nil
+                        firedFullSwipe = false
+                    }
+                    guard isHorizontalLock == true else { return }
+
+                    if offsetX >= fullSwipeThreshold, let leading = leadingAction {
+                        let fn = leading.action
+                        closeSwipe()
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
+                            fn()
+                        }
+                    } else if -offsetX >= fullSwipeThreshold, let trailing = trailingAction {
+                        let fn = trailing.action
+                        closeSwipe()
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
+                            fn()
+                        }
+                    } else if offsetX > revealOffset * 0.48 && leadingAction != nil {
+                        withAnimation(QuranLiquidSpring.morph) {
+                            offsetX = revealOffset
+                            settledSide = 1
+                        }
+                    } else if -offsetX > revealOffset * 0.48 && trailingAction != nil {
+                        withAnimation(QuranLiquidSpring.morph) {
+                            offsetX = -revealOffset
+                            settledSide = -1
+                        }
+                    } else {
+                        closeSwipe()
+                    }
+                }
+        )
+    }
+
+    private func closeSwipe() {
+        withAnimation(QuranLiquidSpring.morph) {
+            offsetX = 0
+            settledSide = 0
+        }
     }
 }
 

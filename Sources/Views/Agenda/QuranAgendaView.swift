@@ -20,6 +20,7 @@ struct QuranAgendaView: View {
     @State private var passedDragMidpoint: Bool = false
     @State private var measuredCompactHeight: CGFloat = 60
     @State private var measuredExpandedHeight: CGFloat = 290
+    @State private var measuredHeaderHeight: CGFloat = 52
     @FocusState private var isTaskInputFocused: Bool
 
     private var isDarkResolved: Bool {
@@ -57,19 +58,23 @@ struct QuranAgendaView: View {
                     upcomingEventsSection(tokens: t, isEN: isEN)
                 }
                 .padding(.horizontal, 18)
-                .padding(.top, 8)
+                .padding(.top, measuredHeaderHeight + 12)
                 .padding(.bottom, 28)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .containerRelativeFrame(.horizontal)
             }
             .scrollDismissesKeyboard(.interactively)
-            .quranStatusBarScrollBlur(extraHeight: 22)
-            .safeAreaInset(edge: .top, spacing: 6) {
-                headerBar(tokens: t, lang: lang, isEN: isEN)
-                    .padding(.horizontal, 18)
-                    .padding(.top, 4)
-                    .padding(.bottom, 4)
-            }
+            .quranStatusBarScrollBlur()
+
+            headerBar(tokens: t, lang: lang, isEN: isEN)
+                .padding(.horizontal, 18)
+                .padding(.top, 6)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { h in
+                    if h > 20 && abs(h - measuredHeaderHeight) > 1 {
+                        measuredHeaderHeight = h
+                    }
+                }
+                .zIndex(20)
         }
         .onChange(of: store.selectedTab) { _, tab in
             if tab != .search {
@@ -769,47 +774,68 @@ struct QuranAgendaView: View {
                 .buttonStyle(.plain)
             }
 
-            // Personal Reminders Card
+            // Personal Reminders Card (Swipe Right = Priority · Swipe Left = Delete!)
             if !tasks.isEmpty || showComposer {
-                VStack(spacing: 0) {
-                    ForEach(Array(tasks.enumerated()), id: \.element.id) { idx, item in
-                        HStack(spacing: 12) {
-                            Button {
+                VStack(spacing: 8) {
+                    ForEach(tasks) { item in
+                        QuranSwipeActionRow(
+                            cornerRadius: 15,
+                            leadingAction: QuranSwipeActionSpec(
+                                title: item.isPriority ? (isEN ? "Normal" : "Biasa") : (isEN ? "Priority" : "Prioritas"),
+                                systemIcon: item.isPriority ? "flag.slash.fill" : "flag.fill",
+                                tint: t.softGold
+                            ) {
                                 withAnimation(QuranLiquidSpring.morph) {
-                                    store.toggleAgendaTask(id: item.id, for: selectedDate)
+                                    store.togglePriorityAgendaTask(id: item.id, for: selectedDate)
                                 }
-                            } label: {
-                                Image(systemName: item.isCompleted ? "checkmark.circle.fill" : "circle")
-                                    .font(.system(size: 20, weight: .regular))
-                                    .foregroundStyle(item.isCompleted ? t.accent : t.secondaryInk.opacity(0.45))
-                                    .contentTransition(.symbolEffect(.replace))
-                            }
-                            .buttonStyle(.plain)
-
-                            Text(item.title)
-                                .font(.system(size: 14.5))
-                                .strikethrough(item.isCompleted, color: t.secondaryInk.opacity(0.6))
-                                .foregroundStyle(item.isCompleted ? t.secondaryInk : t.primaryInk)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-
-                            Button {
+                            },
+                            trailingAction: QuranSwipeActionSpec(
+                                title: L.deleteLabel(lang),
+                                systemIcon: "trash.fill",
+                                tint: Color.red.opacity(0.90)
+                            ) {
                                 withAnimation(QuranLiquidSpring.morph) {
                                     store.deleteAgendaTask(id: item.id, for: selectedDate)
                                 }
-                            } label: {
-                                Image(systemName: "minus.circle.fill")
-                                    .font(.system(size: 16))
-                                    .foregroundStyle(t.secondaryInk.opacity(0.35))
                             }
-                            .buttonStyle(.plain)
-                        }
-                        .padding(.horizontal, 14)
-                        .frame(minHeight: 46)
+                        ) {
+                            HStack(spacing: 12) {
+                                Button {
+                                    withAnimation(QuranLiquidSpring.morph) {
+                                        store.toggleAgendaTask(id: item.id, for: selectedDate)
+                                    }
+                                } label: {
+                                    Image(systemName: item.isCompleted ? "checkmark.circle.fill" : "circle")
+                                        .font(.system(size: 20, weight: .regular))
+                                        .foregroundStyle(
+                                            item.isCompleted
+                                                ? t.accent
+                                                : (item.isPriority ? t.softGold : t.secondaryInk.opacity(0.45))
+                                        )
+                                        .contentTransition(.symbolEffect(.replace))
+                                }
+                                .buttonStyle(.plain)
 
-                        if idx < tasks.count - 1 || showComposer {
-                            Divider()
-                                .overlay(t.hairline)
-                                .padding(.leading, 46)
+                                Text(item.title)
+                                    .font(.system(size: 14.5, weight: item.isPriority && !item.isCompleted ? .semibold : .regular))
+                                    .strikethrough(item.isCompleted, color: t.secondaryInk.opacity(0.6))
+                                    .foregroundStyle(item.isCompleted ? t.secondaryInk : t.primaryInk)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+
+                                if item.isPriority && !item.isCompleted {
+                                    Image(systemName: "flag.fill")
+                                        .font(.system(size: 11.5, weight: .semibold))
+                                        .foregroundStyle(t.softGold)
+                                }
+                            }
+                            .padding(.horizontal, 14)
+                            .frame(minHeight: 48)
+                            .background {
+                                if item.isPriority && !item.isCompleted {
+                                    t.softGold.opacity(isDarkResolved ? 0.12 : 0.08)
+                                }
+                            }
+                            .quranEditorialSurface(cornerRadius: 15)
                         }
                     }
 
@@ -853,11 +879,11 @@ struct QuranAgendaView: View {
                             }
                         }
                         .padding(.horizontal, 14)
-                        .frame(height: 46)
+                        .frame(height: 48)
+                        .quranEditorialSurface(cornerRadius: 15)
                         .transition(QuranTransition.glassReveal)
                     }
                 }
-                .quranEditorialSurface(cornerRadius: 18)
             } else {
                 // Airy, Minimalist Empty-Day Row
                 HStack(spacing: 10) {

@@ -1,13 +1,26 @@
 import SwiftUI
 
+private enum SettingsSubpage: String, Hashable, Identifiable {
+    case appearance
+    case reading
+    case audio
+    case prayerAndHijri
+    case widgetsAndGoals
+    case about
+
+    var id: String { rawValue }
+}
+
 struct SettingsView: View {
     @EnvironmentObject private var store: QuranStore
     @EnvironmentObject private var audio: QuranAudioPlayer
+    @EnvironmentObject private var qiblaService: QuranQiblaService
     @Environment(\.quranTheme) private var theme
     @Environment(\.quranAppearance) private var appearance
     @Environment(\.colorScheme) private var systemScheme
     @Namespace private var modeNamespace
 
+    @State private var settingsPath: [SettingsSubpage] = []
     @State private var showResetConfirm: Bool = false
 
     private var isDarkResolved: Bool {
@@ -17,31 +30,114 @@ struct SettingsView: View {
     var body: some View {
         let t = theme.tokens
         let lang = store.language
-        ZStack {
-            QuranLiquidCanvas()
+        let isEN = (lang == .english)
+        let resolvedCity = PrayerCityPreset.resolve(presetID: store.prayerCityPresetID)
 
-            ScrollView(showsIndicators: false) {
-                VStack(alignment: .leading, spacing: 16) {
-                    Text(L.settingsTitle(lang))
-                        .font(.system(size: 24, weight: .semibold))
-                        .tracking(-0.45)
-                        .foregroundStyle(t.primaryInk)
+        NavigationStack(path: $settingsPath) {
+            ZStack(alignment: .top) {
+                QuranLiquidCanvas()
 
-                    prayerCard
-                    appearanceCard
-                    languageCard
-                    typographyCard
-                    audioCard
-                    khatamGoalCard
-                    aboutCard
+                ScrollView(showsIndicators: false) {
+                    VStack(alignment: .leading, spacing: 18) {
+                        Text(L.settingsTitle(lang))
+                            .font(.system(size: 24, weight: .semibold))
+                            .tracking(-0.45)
+                            .foregroundStyle(t.primaryInk)
+                            .padding(.top, 2)
+
+                        // Group 1: Visual, Reading & Audio
+                        VStack(spacing: 0) {
+                            settingsNavRow(
+                                icon: "paintpalette.fill",
+                                badgeColor: t.accent,
+                                title: isEN ? "Appearance & Language" : "Tampilan & Bahasa",
+                                value: store.effectiveTheme.title(for: lang)
+                            ) {
+                                settingsPath.append(.appearance)
+                            }
+
+                            rowDivider
+
+                            settingsNavRow(
+                                icon: "textformat.size",
+                                badgeColor: Color(red: 0.16, green: 0.56, blue: 0.52),
+                                title: isEN ? "Reading & Typography" : "Bacaan & Tipografi",
+                                value: "\(Int(store.arabicFontSize))pt · \(store.readerDisplayMode.title(for: lang))"
+                            ) {
+                                settingsPath.append(.reading)
+                            }
+
+                            rowDivider
+
+                            settingsNavRow(
+                                icon: "waveform",
+                                badgeColor: Color(red: 0.20, green: 0.48, blue: 0.78),
+                                title: isEN ? "Audio & Recitation" : "Audio & Murottal",
+                                value: store.selectedReciter.shortName
+                            ) {
+                                settingsPath.append(.audio)
+                            }
+                        }
+                        .quranEditorialSurface(cornerRadius: 20)
+
+                        // Group 2: Prayer, Alerts, Hijri & Widgets
+                        VStack(spacing: 0) {
+                            settingsNavRow(
+                                icon: "bell.badge.fill",
+                                badgeColor: Color(red: 0.76, green: 0.52, blue: 0.18),
+                                title: isEN ? "Prayer, Alerts & Hijri" : "Sholat, Notifikasi & Hijriah",
+                                value: resolvedCity.cityName
+                            ) {
+                                settingsPath.append(.prayerAndHijri)
+                            }
+
+                            rowDivider
+
+                            settingsNavRow(
+                                icon: "square.grid.2x2.fill",
+                                badgeColor: Color(red: 0.24, green: 0.54, blue: 0.36),
+                                title: isEN ? "Widgets & Reading Goals" : "Widget & Target Baca",
+                                value: isEN ? "\(store.dailyPageGoal) p/day" : "\(store.dailyPageGoal) hal/hr"
+                            ) {
+                                settingsPath.append(.widgetsAndGoals)
+                            }
+                        }
+                        .quranEditorialSurface(cornerRadius: 20)
+
+                        // Group 3: About & Sources
+                        VStack(spacing: 0) {
+                            settingsNavRow(
+                                icon: "info.circle.fill",
+                                badgeColor: t.secondaryInk,
+                                title: isEN ? "About & Sources" : "Tentang & Sumber",
+                                value: "v3.2.0"
+                            ) {
+                                settingsPath.append(.about)
+                            }
+                        }
+                        .quranEditorialSurface(cornerRadius: 20)
+
+                        Text(L.copyrightLine)
+                            .font(.system(size: 11.5, weight: .medium))
+                            .foregroundStyle(t.secondaryInk.opacity(0.72))
+                            .frame(maxWidth: .infinity, alignment: .center)
+                            .padding(.top, 4)
+                    }
+                    .padding(.horizontal, 18)
+                    .padding(.top, 8)
+                    .padding(.bottom, 22)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .containerRelativeFrame(.horizontal)
                 }
-                .padding(.horizontal, 18)
-                .padding(.top, 8)
-                .padding(.bottom, 18)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .containerRelativeFrame(.horizontal)
+                .quranStatusBarScrollBlur()
             }
-            .quranStatusBarScrollBlur(extraHeight: 22)
+            .quranRootTabBarVisibility()
+            .toolbar(.hidden, for: .navigationBar)
+            .navigationDestination(for: SettingsSubpage.self) { subpage in
+                subpageView(subpage, lang: lang, isEN: isEN)
+                    .toolbar(.hidden, for: .navigationBar)
+                    .quranEnableNativeSwipeBack()
+            }
         }
         .confirmationDialog(
             L.resetConfirmTitle(lang),
@@ -55,11 +151,150 @@ struct SettingsView: View {
         }
     }
 
+    // MARK: - Subpage Router
+
+    @ViewBuilder
+    private func subpageView(_ subpage: SettingsSubpage, lang: AppLanguage, isEN: Bool) -> some View {
+        switch subpage {
+        case .appearance:
+            settingsSubpageContainer(title: isEN ? "Appearance & Language" : "Tampilan & Bahasa", lang: lang) {
+                appearanceCard
+                languageCard
+            }
+        case .reading:
+            settingsSubpageContainer(title: isEN ? "Reading & Typography" : "Bacaan & Tipografi", lang: lang) {
+                typographyCard
+            }
+        case .audio:
+            settingsSubpageContainer(title: isEN ? "Audio & Recitation" : "Audio & Murottal", lang: lang) {
+                audioCard
+            }
+        case .prayerAndHijri:
+            settingsSubpageContainer(title: isEN ? "Prayer, Alerts & Hijri" : "Sholat, Notifikasi & Hijriah", lang: lang) {
+                prayerCard
+                hijriSettingsCard
+            }
+        case .widgetsAndGoals:
+            settingsSubpageContainer(title: isEN ? "Widgets & Reading Goals" : "Widget & Target Baca", lang: lang) {
+                khatamGoalCard
+            }
+        case .about:
+            settingsSubpageContainer(title: isEN ? "About & Sources" : "Tentang & Sumber", lang: lang) {
+                aboutCard
+            }
+        }
+    }
+
+    private func settingsSubpageContainer<Content: View>(
+        title: String,
+        lang: AppLanguage,
+        @ViewBuilder content: () -> Content
+    ) -> some View {
+        let t = theme.tokens
+        return ZStack(alignment: .top) {
+            QuranLiquidCanvas()
+
+            ScrollView(showsIndicators: false) {
+                VStack(alignment: .leading, spacing: 18) {
+                    content()
+                }
+                .padding(.horizontal, 18)
+                .padding(.top, 64)
+                .padding(.bottom, 28)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .containerRelativeFrame(.horizontal)
+            }
+            .quranStatusBarScrollBlur()
+
+            // Floating Liquid Glass Back Orb + Title Capsule
+            HStack(spacing: 10) {
+                Button {
+                    QuranHaptics.light()
+                    if !settingsPath.isEmpty {
+                        settingsPath.removeLast()
+                    }
+                } label: {
+                    QuranRoundedIcon(glyph: .backArrow, size: 15, strokeWidth: 2.0)
+                        .foregroundStyle(t.primaryInk)
+                        .frame(width: 42, height: 42)
+                        .contentShape(Circle())
+                        .quranGlassOrb(interactive: true)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(lang == .english ? "Back" : "Kembali")
+
+                Text(title)
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(t.primaryInk)
+                    .lineLimit(1)
+                    .padding(.horizontal, 15)
+                    .frame(height: 42)
+                    .quranGlassCapsule(interactive: false)
+
+                Spacer()
+            }
+            .padding(.horizontal, 18)
+            .padding(.top, 6)
+            .zIndex(20)
+        }
+    }
+
+    // MARK: - Grouped Root Navigation Row Components
+
+    private var rowDivider: some View {
+        Divider()
+            .overlay(theme.tokens.hairline)
+            .padding(.leading, 58)
+    }
+
+    private func settingsNavRow(
+        icon: String,
+        badgeColor: Color,
+        title: String,
+        value: String,
+        action: @escaping () -> Void
+    ) -> some View {
+        let t = theme.tokens
+        return Button {
+            QuranHaptics.selection()
+            action()
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: icon)
+                    .font(.system(size: 13.5, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .frame(width: 30, height: 30)
+                    .background(badgeColor.gradient, in: RoundedRectangle(cornerRadius: 8.5, style: .continuous))
+
+                Text(title)
+                    .font(.system(size: 14.5, weight: .medium))
+                    .foregroundStyle(t.primaryInk)
+                    .lineLimit(1)
+
+                Spacer(minLength: 8)
+
+                Text(value)
+                    .font(.system(size: 13, weight: .regular))
+                    .foregroundStyle(t.secondaryInk)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+
+                QuranRoundedIcon(glyph: .chevronRight, size: 11.5)
+                    .foregroundStyle(t.secondaryInk.opacity(0.65))
+            }
+            .padding(.horizontal, 15)
+            .padding(.vertical, 12.5)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
     // MARK: Prayer Times & Soft Chime Reminders (Offline, Zero Adhan!)
 
     private var prayerCard: some View {
         let t = theme.tokens
         let lang = store.language
+        let isEN = (lang == .english)
         let resolved = PrayerCityPreset.resolve(presetID: store.prayerCityPresetID)
         let valueLabel = store.prayerCityPresetID == PrayerCityPreset.autoID
             ? "Auto (\(resolved.cityName))"
@@ -102,6 +337,48 @@ struct SettingsView: View {
 
                 Divider().overlay(t.hairline)
 
+                Button {
+                    QuranHaptics.selection()
+                    qiblaService.requestGPSForPrayerTimes { city in
+                        store.prayerCityPresetID = PrayerCityPreset.gpsID
+                        store.showToast(isEN ? "Location set to \(city)" : "Lokasi disetel ke \(city)")
+                    }
+                } label: {
+                    HStack(spacing: 10) {
+                        Image(systemName: store.prayerCityPresetID == PrayerCityPreset.gpsID ? "location.fill" : "location")
+                            .font(.system(size: 13.5, weight: .semibold))
+                            .foregroundStyle(t.accent)
+                            .frame(width: 28, height: 28)
+                            .background(t.accent.opacity(0.12), in: Circle())
+
+                        VStack(alignment: .leading, spacing: 1.5) {
+                            Text(isEN ? "Use Current GPS Location" : "Gunakan Lokasi GPS Saat Ini")
+                                .font(.system(size: 14, weight: .medium))
+                                .foregroundStyle(t.primaryInk)
+                            Text(isEN ? "Update prayer schedule from device coordinates" : "Perbarui jadwal sholat sesuai koordinat perangkat")
+                                .font(.system(size: 12))
+                                .foregroundStyle(t.secondaryInk)
+                        }
+
+                        Spacer()
+
+                        if qiblaService.isLocatingGPS {
+                            ProgressView().controlSize(.small).tint(t.accent)
+                        } else if store.prayerCityPresetID == PrayerCityPreset.gpsID {
+                            Image(systemName: "checkmark.circle.fill")
+                                .font(.system(size: 15))
+                                .foregroundStyle(t.accent)
+                        } else {
+                            QuranRoundedIcon(glyph: .chevronRight, size: 12)
+                                .foregroundStyle(t.secondaryInk.opacity(0.7))
+                        }
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+
+                Divider().overlay(t.hairline)
+
                 QuranToggleRow(
                     title: L.prayerAlertToggle(lang),
                     subtitle: L.prayerAlertSub(lang),
@@ -112,17 +389,17 @@ struct SettingsView: View {
                     Divider().overlay(t.hairline)
 
                     QuranToggleRow(
-                        title: lang == .english ? "Prayer Time Alerts" : "Waktu Sholat 5 Waktu",
+                        title: isEN ? "Prayer Time Alerts" : "Waktu Sholat 5 Waktu",
                         isOn: $store.notifyPrayerTimes
                     )
 
                     QuranToggleRow(
-                        title: lang == .english ? "Daily Qur'an & Adhkar" : "Tilawah & Dzikir Harian",
+                        title: isEN ? "Daily Qur'an & Adhkar" : "Tilawah & Dzikir Harian",
                         isOn: $store.notifyDailyReadingAndAdhkar
                     )
 
                     QuranToggleRow(
-                        title: lang == .english ? "Sunnah Fasting & Jumu'ah" : "Puasa Sunnah & Hari Jum'at",
+                        title: isEN ? "Sunnah Fasting & Jumu'ah" : "Puasa Sunnah & Hari Jum'at",
                         isOn: $store.notifyFastingAndJumuah
                     )
 
@@ -153,6 +430,40 @@ struct SettingsView: View {
             .padding(16)
             .quranEditorialSurface(cornerRadius: 18)
             .animation(QuranLiquidSpring.morph, value: store.prayerNotificationsEnabled)
+        }
+    }
+
+    private var hijriSettingsCard: some View {
+        let t = theme.tokens
+        let lang = store.language
+        let isEN = (lang == .english)
+        return VStack(alignment: .leading, spacing: 8) {
+            sectionTitle(isEN ? "Hijri Calendar" : "Kalender Hijriah")
+
+            VStack(spacing: 14) {
+                Button {
+                    QuranHaptics.selection()
+                    store.showHilalSettingsSheet = true
+                } label: {
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(isEN ? "Islamic Calendar & Hilal Offset" : "Kalender Hijriah & Penyesuaian Hilal")
+                                .font(.system(size: 14, weight: .medium))
+                                .foregroundStyle(t.primaryInk)
+                            Text("\(store.hijriMethod.shortTitle(for: lang)) · \(store.hijriDayOffset >= 0 ? "+\(store.hijriDayOffset)" : "\(store.hijriDayOffset)") \(L.daysUnit(lang))")
+                                .font(.system(size: 12).monospacedDigit())
+                                .foregroundStyle(t.secondaryInk)
+                        }
+                        Spacer()
+                        QuranRoundedIcon(glyph: .chevronRight, size: 12)
+                            .foregroundStyle(t.secondaryInk.opacity(0.7))
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(16)
+            .quranEditorialSurface(cornerRadius: 18)
         }
     }
 
@@ -302,7 +613,7 @@ struct SettingsView: View {
         )
     }
 
-    // MARK: Language (Unified Typography via QuranSettingsMenuRow)
+    // MARK: Language
 
     private var languageCard: some View {
         let lang = store.language
@@ -331,7 +642,7 @@ struct SettingsView: View {
         }
     }
 
-    // MARK: Typography & Reading (Uniform 14pt labels + 13.5pt pill values!)
+    // MARK: Typography & Reading
 
     private var typographyCard: some View {
         let t = theme.tokens
@@ -351,10 +662,9 @@ struct SettingsView: View {
             sectionTitle(L.secTypography(lang))
 
             VStack(alignment: .leading, spacing: 14) {
-                // Complete Live Sample Well: Arabic (with Tajwid!) + Transliteration + Translation
                 VStack(alignment: .leading, spacing: 10) {
                     HStack {
-                        Text(isEN ? "QS. Al-Fatihah · 1:2" : "QS. Al-Fatihah · 1:2")
+                        Text("QS. Al-Fatihah · 1:2")
                             .font(.system(size: 11, weight: .semibold).monospacedDigit())
                             .foregroundStyle(t.accent)
                         Spacer()
@@ -666,11 +976,12 @@ struct SettingsView: View {
         }
     }
 
-    // MARK: Reading Goal
+    // MARK: Reading Goal & Widgets
 
     private var khatamGoalCard: some View {
         let t = theme.tokens
         let lang = store.language
+        let isEN = (lang == .english)
         return VStack(alignment: .leading, spacing: 8) {
             sectionTitle(L.secGoal(lang))
 
@@ -711,10 +1022,10 @@ struct SettingsView: View {
                 } label: {
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(lang == .english ? "Home Widget Stack" : "Tumpukan Widget Beranda")
+                            Text(isEN ? "Home Widget Stack" : "Tumpukan Widget Beranda")
                                 .font(.system(size: 14, weight: .medium))
                                 .foregroundStyle(t.primaryInk)
-                            Text(lang == .english ? "Choose & reorder daily cards on Read" : "Pilih & urutkan kartu harian di halaman Baca")
+                            Text(isEN ? "Choose & reorder daily cards on Read" : "Pilih & urutkan kartu harian di halaman Baca")
                                 .font(.system(size: 12))
                                 .foregroundStyle(t.secondaryInk)
                         }
@@ -734,34 +1045,11 @@ struct SettingsView: View {
                 } label: {
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(lang == .english ? "iPhone Home Screen Widgets" : "Widget Layar Utama iPhone")
+                            Text(isEN ? "iPhone Home Screen Widgets" : "Widget Layar Utama iPhone")
                                 .font(.system(size: 14, weight: .medium))
                                 .foregroundStyle(t.primaryInk)
-                            Text(lang == .english ? "Add Prayer Times, Daily Verse & Khatam to iOS" : "Pasang Jadwal Sholat, Ayat Harian & Khatam di iOS")
+                            Text(isEN ? "Add Prayer Times, Daily Verse & Khatam to iOS" : "Pasang Jadwal Sholat, Ayat Harian & Khatam di iOS")
                                 .font(.system(size: 12))
-                                .foregroundStyle(t.secondaryInk)
-                        }
-                        Spacer()
-                        QuranRoundedIcon(glyph: .chevronRight, size: 12)
-                            .foregroundStyle(t.secondaryInk.opacity(0.7))
-                    }
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-
-                Divider().overlay(t.hairline)
-
-                Button {
-                    QuranHaptics.selection()
-                    store.showHilalSettingsSheet = true
-                } label: {
-                    HStack {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(lang == .english ? "Islamic Calendar & Hilal Offset" : "Kalender Hijriah & Penyesuaian Hilal")
-                                .font(.system(size: 14, weight: .medium))
-                                .foregroundStyle(t.primaryInk)
-                            Text("\(store.hijriMethod.shortTitle(for: lang)) · \(store.hijriDayOffset >= 0 ? "+\(store.hijriDayOffset)" : "\(store.hijriDayOffset)") \(L.daysUnit(lang))")
-                                .font(.system(size: 12).monospacedDigit())
                                 .foregroundStyle(t.secondaryInk)
                         }
                         Spacer()
@@ -782,10 +1070,10 @@ struct SettingsView: View {
                 } label: {
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(lang == .english ? "Preview Ramadan Arrival" : "Pratinjau Sambutan Ramadhan")
+                            Text(isEN ? "Preview Ramadan Arrival" : "Pratinjau Sambutan Ramadhan")
                                 .font(.system(size: 14, weight: .medium))
                                 .foregroundStyle(t.primaryInk)
-                            Text(lang == .english ? "Auto-plays on 1 Ramadan" : "Otomatis muncul saat masuk 1 Ramadhan")
+                            Text(isEN ? "Auto-plays on 1 Ramadan" : "Otomatis muncul saat masuk 1 Ramadhan")
                                 .font(.system(size: 12))
                                 .foregroundStyle(t.secondaryInk)
                         }
@@ -831,7 +1119,7 @@ struct SettingsView: View {
                 .buttonStyle(.plain)
 
                 Divider().overlay(t.hairline)
-                infoRow(label: L.versionLabel(lang), value: "3.1.0")
+                infoRow(label: L.versionLabel(lang), value: "3.2.0")
                 Divider().overlay(t.hairline)
                 infoRow(label: L.createdByLabel(lang), value: L.authorName)
                 Divider().overlay(t.hairline)

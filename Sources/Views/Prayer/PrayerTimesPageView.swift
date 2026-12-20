@@ -32,26 +32,20 @@ struct PrayerTimesPageView: View {
                 let dayCtx = store.islamicDayContext(for: now)
                 let inRamadan = store.isHijriRamadan(date: now)
                 let forbiddenFast = (dayCtx?.isFastingForbidden == true)
-                let fastingProgress = snap.fastingDayProgress(at: now)
 
                 ScrollView(showsIndicators: false) {
                     VStack(alignment: .leading, spacing: 16) {
-                        // 1. Live Solar Countdown Hero Card
-                        VStack(alignment: .leading, spacing: 16) {
+                        // 1. Live Solar Countdown Hero Card (Clean, Zero Dots, Zero Bottom Loading Bar!)
+                        VStack(alignment: .leading, spacing: 12) {
                             HStack(alignment: .top) {
                                 VStack(alignment: .leading, spacing: 5) {
-                                    HStack(spacing: 6) {
-                                        Circle()
-                                            .fill(entered != nil ? emerald : t.accent)
-                                            .frame(width: 7, height: 7)
-                                        Text(
-                                            entered != nil
-                                                ? (isEN ? "Prayer Time Entered" : "Waktu Sholat Masuk")
-                                                : L.nextPrayerLabel(lang)
-                                        )
-                                        .font(.system(size: 12, weight: .semibold))
-                                        .foregroundStyle(entered != nil ? emerald : t.secondaryInk)
-                                    }
+                                    Text(
+                                        entered != nil
+                                            ? (isEN ? "Prayer Time Entered" : "Waktu Sholat Masuk")
+                                            : L.nextPrayerLabel(lang)
+                                    )
+                                    .font(.system(size: 12, weight: .semibold))
+                                    .foregroundStyle(entered != nil ? emerald : t.secondaryInk)
 
                                     Text((entered ?? snap.nextPrayer).kind.title(for: lang))
                                         .font(.system(size: 30, weight: .bold))
@@ -83,23 +77,6 @@ struct PrayerTimesPageView: View {
                                     }
                                 }
                             }
-
-                            GeometryReader { geo in
-                                ZStack(alignment: .leading) {
-                                    Capsule().fill(t.insetSurface)
-                                    Capsule()
-                                        .fill(
-                                            LinearGradient(
-                                                colors: [t.accent, t.softGold],
-                                                startPoint: .leading,
-                                                endPoint: .trailing
-                                            )
-                                        )
-                                        .frame(width: max(10, geo.size.width * snap.progress))
-                                        .animation(.easeInOut(duration: 0.45), value: snap.progress)
-                                }
-                            }
-                            .frame(height: 5.5)
                         }
                         .padding(20)
                         .quranEditorialSurface(cornerRadius: 22)
@@ -292,18 +269,6 @@ struct PrayerTimesPageView: View {
                                 }
                             }
 
-                            if let fastingProgress {
-                                GeometryReader { geo in
-                                    ZStack(alignment: .leading) {
-                                        Capsule().fill(t.insetSurface)
-                                        Capsule()
-                                            .fill(LinearGradient(colors: [t.accent, t.softGold], startPoint: .leading, endPoint: .trailing))
-                                            .frame(width: max(8, geo.size.width * fastingProgress))
-                                    }
-                                }
-                                .frame(height: 4.5)
-                            }
-
                             Divider().overlay(t.hairline)
 
                             Button {
@@ -391,110 +356,6 @@ struct PrayerTimesPageView: View {
                                 .buttonStyle(.plain)
                             }
                         }
-
-                        // 5. Location, Calculation Method & Soft Chime Alerts
-                        VStack(alignment: .leading, spacing: 8) {
-                            Text(L.secPrayerReminder(lang))
-                                .font(.system(size: 12, weight: .semibold))
-                                .foregroundStyle(t.secondaryInk)
-                                .padding(.leading, 4)
-
-                            VStack(spacing: 13) {
-                                QuranSettingsMenuRow(
-                                    title: L.prayerCityLabel(lang),
-                                    subtitle: L.prayerMethodNote(lang, snap.preset.method.name),
-                                    valueText: store.prayerCityPresetID == PrayerCityPreset.autoID
-                                        ? "Auto (\(snap.preset.cityName))"
-                                        : (store.prayerCityPresetID == PrayerCityPreset.gpsID ? "GPS · \(snap.preset.cityName)" : snap.preset.cityName)
-                                ) {
-                                    Button {
-                                        QuranHaptics.selection()
-                                        qiblaService.requestGPSForPrayerTimes { city in
-                                            store.prayerCityPresetID = PrayerCityPreset.gpsID
-                                            store.showToast(isEN ? "Location set to \(city)" : "Lokasi disetel ke \(city)")
-                                        }
-                                    } label: {
-                                        Label(isEN ? "Use Current GPS" : "Gunakan GPS Saat Ini", systemImage: "location")
-                                    }
-                                    Button {
-                                        QuranHaptics.selection()
-                                        store.prayerCityPresetID = PrayerCityPreset.autoID
-                                    } label: {
-                                        HStack {
-                                            Text(L.prayerZoneAuto(lang))
-                                            if store.prayerCityPresetID == PrayerCityPreset.autoID {
-                                                Image(systemName: "checkmark")
-                                            }
-                                        }
-                                    }
-                                    Divider()
-                                    ForEach(PrayerCityPreset.allPresets) { preset in
-                                        Button {
-                                            QuranHaptics.selection()
-                                            store.prayerCityPresetID = preset.id
-                                        } label: {
-                                            HStack {
-                                                Text(preset.cityName)
-                                                if store.prayerCityPresetID == preset.id {
-                                                    Image(systemName: "checkmark")
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-
-                                Divider().overlay(t.hairline)
-
-                                QuranToggleRow(
-                                    title: L.prayerAlertToggle(lang),
-                                    subtitle: L.prayerAlertSub(lang),
-                                    isOn: $store.prayerNotificationsEnabled
-                                )
-
-                                if store.prayerNotificationsEnabled {
-                                    Divider().overlay(t.hairline)
-
-                                    QuranToggleRow(
-                                        title: isEN ? "Prayer Time Alerts" : "Waktu Sholat 5 Waktu",
-                                        isOn: $store.notifyPrayerTimes
-                                    )
-
-                                    QuranToggleRow(
-                                        title: isEN ? "Daily Qur'an & Adhkar" : "Tilawah & Dzikir Harian",
-                                        isOn: $store.notifyDailyReadingAndAdhkar
-                                    )
-
-                                    QuranToggleRow(
-                                        title: isEN ? "Sunnah Fasting & Jumu'ah" : "Puasa Sunnah & Hari Jum'at",
-                                        isOn: $store.notifyFastingAndJumuah
-                                    )
-
-                                    Divider().overlay(t.hairline)
-
-                                    QuranSettingsMenuRow(
-                                        title: L.alertToneLabel(lang),
-                                        valueText: store.prayerAlertSound.title(for: lang)
-                                    ) {
-                                        ForEach(PrayerAlertSound.allCases) { tone in
-                                            Button {
-                                                QuranHaptics.selection()
-                                                store.prayerAlertSound = tone
-                                                QuranPrayerNotifier.shared.previewSound(tone)
-                                            } label: {
-                                                HStack {
-                                                    Text(tone.title(for: lang))
-                                                    if store.prayerAlertSound == tone {
-                                                        Image(systemName: "checkmark")
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                            .padding(16)
-                            .quranEditorialSurface(cornerRadius: 20)
-                        }
                     }
                     .padding(.horizontal, 18)
                     .padding(.top, 60)
@@ -502,7 +363,7 @@ struct PrayerTimesPageView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .containerRelativeFrame(.horizontal)
                 }
-                .quranStatusBarScrollBlur(extraHeight: 22)
+                .quranStatusBarScrollBlur()
             }
 
             // Floating Top Liquid Glass Header
