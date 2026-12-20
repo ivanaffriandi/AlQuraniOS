@@ -44,7 +44,7 @@ private struct AlQuranRootView: View {
     }
 
     var body: some View {
-        let t = store.selectedTheme.tokens
+        let t = store.effectiveTheme.tokens
         let lang = store.language
 
         ZStack {
@@ -56,7 +56,7 @@ private struct AlQuranRootView: View {
                     withAnimation(QuranLiquidSpring.viscous) {
                         store.hasCompletedOnboarding = true
                     }
-                    store.checkRamadanArrivalOnOpen()
+                    store.checkSpecialOccasionOnOpen()
                 }
                 .transition(
                     .asymmetric(
@@ -68,22 +68,24 @@ private struct AlQuranRootView: View {
                 mainTabShell(lang: lang, accent: t.accent)
                     .transition(.opacity.combined(with: .scale(scale: 0.985)))
                     .onAppear {
-                        store.checkRamadanArrivalOnOpen()
+                        store.checkSpecialOccasionOnOpen()
                     }
             }
 
-            if store.showRamadanWelcomeOverlay {
-                RamadanWelcomeCelebrationView {
+            if let occasion = store.activeSpecialOccasionOverlay ?? (store.showRamadanWelcomeOverlay ? .ramadan : nil) {
+                SpecialOccasionWelcomeView(occasion: occasion) {
                     withAnimation(QuranLiquidSpring.viscous) {
+                        store.activeSpecialOccasionOverlay = nil
                         store.showRamadanWelcomeOverlay = false
                     }
                 }
                 .environmentObject(store)
+                .environmentObject(repository)
                 .transition(.opacity.combined(with: .scale(scale: 1.02)))
                 .zIndex(90)
             }
         }
-        .quranThemeRoot(store.selectedTheme, appearance: store.appearanceMode)
+        .quranThemeRoot(store.effectiveTheme, appearance: store.appearanceMode)
         .onAppear {
             AppearanceMode.applyWindowInterfaceStyle(store.appearanceMode)
         }

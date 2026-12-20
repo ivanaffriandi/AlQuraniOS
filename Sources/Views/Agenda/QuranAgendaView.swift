@@ -15,6 +15,7 @@ struct QuranAgendaView: View {
     @State private var calendarSlideForward: Bool = true
     @State private var selectedDate: Date = Calendar.current.startOfDay(for: Date())
     @State private var newTaskTitle: String = ""
+    @State private var isAddingReminder: Bool = false
     @FocusState private var isTaskInputFocused: Bool
 
     private var isDarkResolved: Bool {
@@ -68,8 +69,46 @@ struct QuranAgendaView: View {
         .onChange(of: store.selectedTab) { _, tab in
             if tab != .search {
                 isTaskInputFocused = false
+                if newTaskTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    isAddingReminder = false
+                }
             }
         }
+        .onChange(of: isTaskInputFocused) { _, focused in
+            if !focused && newTaskTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                withAnimation(QuranLiquidSpring.morph) {
+                    isAddingReminder = false
+                }
+            }
+        }
+    }
+
+    private var visibleHijriSpanText: String {
+        let cal = Calendar.current
+        if isMonthExpanded {
+            let comps = cal.dateComponents([.year, .month], from: baseMonthDate)
+            let firstDay = cal.date(from: comps) ?? baseMonthDate
+            let count = cal.range(of: .day, in: .month, for: firstDay)?.count ?? 30
+            let lastDay = cal.date(byAdding: .day, value: max(0, count - 1), to: firstDay) ?? firstDay
+            return store.hijriSpanString(from: firstDay, to: lastDay)
+        } else {
+            let weekDays = buildWeekDates(containing: selectedDate)
+            let firstDay = weekDays.first ?? selectedDate
+            let lastDay = weekDays.last ?? selectedDate
+            return store.hijriSpanString(from: firstDay, to: lastDay)
+        }
+    }
+
+    private var visibleSpanTouchesRamadan: Bool {
+        let cal = Calendar.current
+        if isMonthExpanded {
+            let comps = cal.dateComponents([.year, .month], from: baseMonthDate)
+            let firstDay = cal.date(from: comps) ?? baseMonthDate
+            let count = cal.range(of: .day, in: .month, for: firstDay)?.count ?? 30
+            let lastDay = cal.date(byAdding: .day, value: max(0, count - 1), to: firstDay) ?? firstDay
+            return store.isHijriRamadan(date: firstDay) || store.isHijriRamadan(date: lastDay)
+        }
+        return store.isHijriRamadan(date: selectedDate)
     }
 
     // MARK: - Top Sticky Native Liquid Glass Header
@@ -79,6 +118,7 @@ struct QuranAgendaView: View {
         let showTodayReset = (selectedDate != todayStart || (isMonthExpanded && displayedMonthOffset != 0))
         let parts = monthAndYearParts(for: headerReferenceDate, isEN: isEN)
         let headerKey = "\(parts.month)-\(parts.year)-\(lang.rawValue)"
+        let hijriSpan = visibleHijriSpanText
 
         return HStack(alignment: .center, spacing: 8) {
             Button {
@@ -107,9 +147,12 @@ struct QuranAgendaView: View {
                     .id("hdr-\(headerKey)")
                     .transition(.blurReplace)
 
-                    Text(store.hijriMonthYearString(for: headerReferenceDate))
+                    Text(hijriSpan)
+                        .id("hijri-span-\(hijriSpan)")
                         .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(store.isHijriRamadan(date: headerReferenceDate) ? t.softGold : t.accent)
+                        .foregroundStyle(visibleSpanTouchesRamadan ? t.softGold : t.accent)
+                        .lineLimit(1)
+                        .transition(.blurReplace)
                 }
                 .contentShape(Rectangle())
             }
@@ -138,26 +181,32 @@ struct QuranAgendaView: View {
                 .transition(QuranTransition.microPop)
             }
 
-            // Hilal & Hijri Calculation Standard Orb
+            // Hilal & Hijri Calculation Standard Orb (Bespoke Astronomical Crescent-Over-Horizon Icon!)
             Button {
                 QuranHaptics.selection()
                 isTaskInputFocused = false
                 store.showHilalSettingsSheet = true
             } label: {
-                Image(systemName: "moon.stars")
-                    .font(.system(size: 14.5, weight: .semibold))
-                    .foregroundStyle(store.hijriDayOffset == 0 ? t.primaryInk : t.accent)
-                    .frame(width: 40, height: 40)
-                    .contentShape(Circle())
-                    .quranGlassOrb(interactive: true)
+                QuranHilalHorizonIcon(
+                    size: 17,
+                    color: store.hijriDayOffset == 0 ? t.primaryInk : t.accent
+                )
+                .frame(width: 40, height: 40)
+                .contentShape(Circle())
+                .quranGlassOrb(interactive: true)
             }
             .buttonStyle(.plain)
             .accessibilityLabel(isEN ? "Hijri & Hilal" : "Hijriah & Hilal")
 
-            // Quick Add Reminder Orb
+            // Quick Add Reminder Orb (Sole Entry Point to Add Personal Reminders!)
             Button {
                 QuranHaptics.soft()
-                isTaskInputFocused = true
+                withAnimation(QuranLiquidSpring.morph) {
+                    isAddingReminder = true
+                }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.06) {
+                    isTaskInputFocused = true
+                }
             } label: {
                 Image(systemName: "plus")
                     .font(.system(size: 15.5, weight: .semibold))
@@ -229,9 +278,10 @@ struct QuranAgendaView: View {
                         .frame(width: 34, height: 4)
 
                     HStack {
-                        Text(selectedWeekRangeLabel(isEN: isEN))
+                        Text(selectedDualDateFooterLabel(isEN: isEN))
                             .font(.system(size: 11, weight: .medium).monospacedDigit())
-                            .foregroundStyle(t.secondaryInk.opacity(0.82))
+                            .foregroundStyle(t.secondaryInk.opacity(0.86))
+                            .lineLimit(1)
 
                         Spacer()
 
@@ -278,8 +328,8 @@ struct QuranAgendaView: View {
         let weekAnchorKey = QuranStore.dateKey(for: weekDays.first ?? selectedDate)
 
         return HStack(spacing: 4) {
-            ForEach(weekDays, id: \.self) { d in
-                weekDayPill(date: d, todayStart: todayStart, tokens: t)
+            ForEach(Array(weekDays.enumerated()), id: \.element) { idx, d in
+                weekDayPill(date: d, isFirstInStrip: idx == 0, todayStart: todayStart, tokens: t)
             }
         }
         .id("week-strip-\(weekAnchorKey)")
@@ -305,7 +355,7 @@ struct QuranAgendaView: View {
         )
     }
 
-    private func weekDayPill(date d: Date, todayStart: Date, tokens t: QuranThemeTokens) -> some View {
+    private func weekDayPill(date d: Date, isFirstInStrip: Bool, todayStart: Date, tokens t: QuranThemeTokens) -> some View {
         let cal = Calendar.current
         let dayStart = cal.startOfDay(for: d)
         let isSelected = (dayStart == selectedDate)
@@ -314,6 +364,7 @@ struct QuranAgendaView: View {
         let hComps = store.hijriComponents(for: d)
         let hDay = hComps.day ?? 1
         let isRamadanDay = (hComps.month == 9)
+        let hijriLabel = store.hijriCellLabel(for: d, showMonthWhenFirstOfGrid: isFirstInStrip)
         let dots = activityDotColors(for: dayStart, tokens: t)
 
         let pillFill: Color = {
@@ -358,9 +409,11 @@ struct QuranAgendaView: View {
                     .font(.system(size: 15.5, weight: (isSelected || isToday) ? .bold : .semibold).monospacedDigit())
                     .foregroundStyle(numberColor)
 
-                Text("\(hDay)")
-                    .font(.system(size: 9.5, weight: (hDay == 1 || isRamadanDay) ? .bold : .medium).monospacedDigit())
+                Text(hijriLabel)
+                    .font(.system(size: hDay == 1 || isFirstInStrip ? 8.5 : 9.5, weight: (hDay == 1 || isRamadanDay) ? .bold : .medium).monospacedDigit())
                     .foregroundStyle(hijriColor)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
 
                 HStack(spacing: 2.5) {
                     if dots.isEmpty {
@@ -522,18 +575,20 @@ struct QuranAgendaView: View {
                         .foregroundStyle(numberColor)
                 }
 
-                HStack(spacing: 2.5) {
-                    Text("\(hDay)")
-                        .font(.system(size: 9, weight: (hDay == 1 || isRamadanDay) ? .bold : .regular).monospacedDigit())
-                        .foregroundStyle(isRamadanDay ? t.softGold : (hDay == 1 ? t.accent : t.secondaryInk.opacity(0.68)))
+                HStack(spacing: 2) {
+                    Text(store.hijriCellLabel(for: d, showMonthWhenFirstOfGrid: gDay == 1))
+                        .font(.system(size: (hDay == 1 || gDay == 1) ? 8.0 : 9.0, weight: (hDay == 1 || isRamadanDay) ? .bold : .regular).monospacedDigit())
+                        .foregroundStyle(isRamadanDay ? t.softGold : (hDay == 1 ? t.accent : t.secondaryInk.opacity(0.72)))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
 
                     if let firstDot = dots.first {
                         Circle()
                             .fill(firstDot)
-                            .frame(width: 3.8, height: 3.8)
+                            .frame(width: 3.6, height: 3.6)
                     }
                 }
-                .frame(height: 10)
+                .frame(height: 11)
             }
             .frame(maxWidth: .infinity)
             .frame(height: 46)
@@ -1233,108 +1288,121 @@ struct QuranAgendaView: View {
         .quranEditorialSurface(cornerRadius: 18)
     }
 
+    @ViewBuilder
     private func personalChecklistCard(
         tasks: [AgendaTaskItem],
         tokens t: QuranThemeTokens,
         lang: AppLanguage,
         isEN: Bool
     ) -> some View {
-        VStack(spacing: 0) {
-            ForEach(tasks) { item in
-                HStack(spacing: 12) {
-                    Button {
-                        withAnimation(QuranLiquidSpring.morph) {
-                            store.toggleAgendaTask(id: item.id, for: selectedDate)
+        let showComposer = isAddingReminder || isTaskInputFocused || !newTaskTitle.isEmpty
+        if !tasks.isEmpty || showComposer {
+            VStack(spacing: 0) {
+                ForEach(Array(tasks.enumerated()), id: \.element.id) { idx, item in
+                    HStack(spacing: 12) {
+                        Button {
+                            withAnimation(QuranLiquidSpring.morph) {
+                                store.toggleAgendaTask(id: item.id, for: selectedDate)
+                            }
+                        } label: {
+                            Image(systemName: item.isCompleted ? "checkmark.circle.fill" : "circle")
+                                .font(.system(size: 20, weight: .regular))
+                                .foregroundStyle(item.isCompleted ? t.accent : t.secondaryInk.opacity(0.45))
+                                .contentTransition(.symbolEffect(.replace))
                         }
-                    } label: {
-                        Image(systemName: item.isCompleted ? "checkmark.circle.fill" : "circle")
+                        .buttonStyle(.plain)
+
+                        Text(item.title)
+                            .font(.system(size: 14.5))
+                            .strikethrough(item.isCompleted, color: t.secondaryInk.opacity(0.6))
+                            .foregroundStyle(item.isCompleted ? t.secondaryInk : t.primaryInk)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+
+                        Button {
+                            withAnimation(QuranLiquidSpring.morph) {
+                                store.deleteAgendaTask(id: item.id, for: selectedDate)
+                            }
+                        } label: {
+                            Image(systemName: "minus.circle.fill")
+                                .font(.system(size: 16))
+                                .foregroundStyle(t.secondaryInk.opacity(0.35))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    .padding(.horizontal, 14)
+                    .frame(minHeight: 46)
+
+                    if idx < tasks.count - 1 || showComposer {
+                        Divider()
+                            .overlay(t.hairline)
+                            .padding(.leading, 46)
+                    }
+                }
+
+                // Temporary Inline Composer (Appears ONLY When Top-Right `+` Orb Is Pressed — Zero Permanent Bottom Button!)
+                if showComposer {
+                    HStack(spacing: 12) {
+                        Image(systemName: "circle.dotted")
                             .font(.system(size: 20, weight: .regular))
-                            .foregroundStyle(item.isCompleted ? t.accent : t.secondaryInk.opacity(0.45))
-                            .contentTransition(.symbolEffect(.replace))
-                    }
-                    .buttonStyle(.plain)
-
-                    Text(item.title)
-                        .font(.system(size: 14.5))
-                        .strikethrough(item.isCompleted, color: t.secondaryInk.opacity(0.6))
-                        .foregroundStyle(item.isCompleted ? t.secondaryInk : t.primaryInk)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-
-                    Button {
-                        withAnimation(QuranLiquidSpring.morph) {
-                            store.deleteAgendaTask(id: item.id, for: selectedDate)
-                        }
-                    } label: {
-                        Image(systemName: "minus.circle.fill")
-                            .font(.system(size: 16))
-                            .foregroundStyle(t.secondaryInk.opacity(0.35))
-                    }
-                    .buttonStyle(.plain)
-                }
-                .padding(.horizontal, 14)
-                .frame(minHeight: 46)
-
-                Divider()
-                    .overlay(t.hairline)
-                    .padding(.leading, 46)
-            }
-
-            // Seamless Inline Apple Reminders "+ New Reminder" Row
-            HStack(spacing: 12) {
-                Image(systemName: isTaskInputFocused ? "circle.dotted" : "plus.circle.fill")
-                    .font(.system(size: 20, weight: .regular))
-                    .foregroundStyle(t.accent)
-
-                TextField(
-                    isEN ? "New Reminder" : "Agenda Baru",
-                    text: $newTaskTitle
-                )
-                .font(.system(size: 14.5))
-                .foregroundStyle(t.primaryInk)
-                .focused($isTaskInputFocused)
-                .submitLabel(.done)
-                .onSubmit {
-                    submitNewReminder()
-                }
-
-                if !newTaskTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                    Button(action: submitNewReminder) {
-                        Text(isEN ? "Add" : "Tambah")
-                            .font(.system(size: 13, weight: .semibold))
                             .foregroundStyle(t.accent)
+
+                        TextField(
+                            isEN ? "Write reminder" : "Tulis agenda",
+                            text: $newTaskTitle
+                        )
+                        .font(.system(size: 14.5))
+                        .foregroundStyle(t.primaryInk)
+                        .focused($isTaskInputFocused)
+                        .submitLabel(.done)
+                        .onSubmit {
+                            submitNewReminder()
+                        }
+
+                        if !newTaskTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                            Button(action: submitNewReminder) {
+                                Text(isEN ? "Add" : "Tambah")
+                                    .font(.system(size: 13, weight: .semibold))
+                                    .foregroundStyle(t.accent)
+                            }
+                            .buttonStyle(.plain)
+                        } else {
+                            Button {
+                                isTaskInputFocused = false
+                                withAnimation(QuranLiquidSpring.morph) {
+                                    isAddingReminder = false
+                                }
+                            } label: {
+                                Text(L.cancelLabelShort(lang))
+                                    .font(.system(size: 12.5, weight: .medium))
+                                    .foregroundStyle(t.secondaryInk)
+                            }
+                            .buttonStyle(.plain)
+                        }
                     }
-                    .buttonStyle(.plain)
-                } else if isTaskInputFocused {
-                    Button {
-                        isTaskInputFocused = false
-                    } label: {
-                        Text(L.doneLabel(lang))
-                            .font(.system(size: 13, weight: .medium))
-                            .foregroundStyle(t.secondaryInk)
-                    }
-                    .buttonStyle(.plain)
+                    .padding(.horizontal, 14)
+                    .frame(height: 46)
+                    .transition(QuranTransition.glassReveal)
                 }
             }
-            .padding(.horizontal, 14)
-            .frame(height: 46)
-            .contentShape(Rectangle())
-            .onTapGesture {
-                isTaskInputFocused = true
-            }
+            .quranEditorialSurface(cornerRadius: 18)
         }
-        .quranEditorialSurface(cornerRadius: 18)
     }
 
     private func submitNewReminder() {
         let clean = newTaskTitle.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !clean.isEmpty else {
             isTaskInputFocused = false
+            withAnimation(QuranLiquidSpring.morph) {
+                isAddingReminder = false
+            }
             return
         }
         withAnimation(QuranLiquidSpring.morph) {
             store.addAgendaTask(title: clean, for: selectedDate)
             newTaskTitle = ""
+            isAddingReminder = false
         }
+        isTaskInputFocused = false
     }
 
     // MARK: - 3. Native Apple Calendar-Style Upcoming Dates (Includes Next 1 Ramadan Landmark!)
@@ -1509,50 +1577,62 @@ struct QuranAgendaView: View {
         return (0..<7).compactMap { cal.date(byAdding: .day, value: $0, to: sunday) }
     }
 
+    private static let cachedFormattersLock = NSLock()
+    private static var cachedFormatters: [String: DateFormatter] = [:]
+
+    private static func formatter(format: String, isEN: Bool) -> DateFormatter {
+        let key = "\(isEN ? "en" : "id")|\(format)"
+        cachedFormattersLock.lock()
+        defer { cachedFormattersLock.unlock() }
+        if let existing = cachedFormatters[key] {
+            return existing
+        }
+        let f = DateFormatter()
+        f.locale = Locale(identifier: isEN ? "en_US" : "id_ID")
+        f.dateFormat = format
+        cachedFormatters[key] = f
+        return f
+    }
+
+    private func selectedDualDateFooterLabel(isEN: Bool) -> String {
+        let gStr = Self.formatter(format: "d MMM", isEN: isEN).string(from: selectedDate)
+        let hComps = store.hijriComponents(for: selectedDate)
+        let hDay = hComps.day ?? 1
+        let hMonth = QuranStore.canonicalHijriMonthName(hComps.month ?? 1, short: false, language: store.language)
+        return "\(gStr) · \(hDay) \(hMonth)"
+    }
+
     private func selectedWeekRangeLabel(isEN: Bool) -> String {
         let days = buildWeekDates(containing: selectedDate)
         guard let first = days.first, let last = days.last else { return "" }
         let cal = Calendar.current
-        let f = DateFormatter()
-        f.locale = Locale(identifier: isEN ? "en_US" : "id_ID")
         if cal.component(.month, from: first) == cal.component(.month, from: last) {
-            f.dateFormat = "MMM"
-            return "\(cal.component(.day, from: first))–\(cal.component(.day, from: last)) \(f.string(from: first))"
+            let mStr = Self.formatter(format: "MMM", isEN: isEN).string(from: first)
+            return "\(cal.component(.day, from: first))–\(cal.component(.day, from: last)) \(mStr)"
         } else {
-            f.dateFormat = "d MMM"
+            let f = Self.formatter(format: "d MMM", isEN: isEN)
             return "\(f.string(from: first)) – \(f.string(from: last))"
         }
     }
 
     private func monthAndYearParts(for date: Date, isEN: Bool) -> (month: String, year: String) {
-        let loc = Locale(identifier: isEN ? "en_US" : "id_ID")
-        let mf = DateFormatter()
-        mf.locale = loc
-        mf.dateFormat = "MMMM"
-        let yf = DateFormatter()
-        yf.locale = loc
-        yf.dateFormat = "yyyy"
+        let mf = Self.formatter(format: "MMMM", isEN: isEN)
+        let yf = Self.formatter(format: "yyyy", isEN: isEN)
         return (mf.string(from: date), yf.string(from: date))
     }
 
     private func adjacentMonthShortName(offset: Int, isEN: Bool) -> String {
         let target = Calendar.current.date(byAdding: .month, value: offset, to: baseMonthDate) ?? baseMonthDate
-        let f = DateFormatter()
-        f.locale = Locale(identifier: isEN ? "en_US" : "id_ID")
-        f.dateFormat = "MMM"
-        return f.string(from: target)
+        return Self.formatter(format: "MMM", isEN: isEN).string(from: target)
     }
 
     private func selectedDayHeading(for date: Date, isEN: Bool) -> String {
         let cal = Calendar.current
-        let f = DateFormatter()
-        f.locale = Locale(identifier: isEN ? "en_US" : "id_ID")
         if cal.isDateInToday(date) {
-            f.dateFormat = "d MMM"
-            return (isEN ? "Today · " : "Hari Ini · ") + f.string(from: date)
+            let str = Self.formatter(format: "d MMM", isEN: isEN).string(from: date)
+            return (isEN ? "Today · " : "Hari Ini · ") + str
         }
-        f.dateFormat = "EEEE, d MMM"
-        return f.string(from: date)
+        return Self.formatter(format: "EEEE, d MMM", isEN: isEN).string(from: date)
     }
 
     private func buildMonthCells(for monthDate: Date) -> [Date?] {

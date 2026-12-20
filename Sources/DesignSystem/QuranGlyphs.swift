@@ -180,6 +180,62 @@ struct QuranHeaderBrandMark: View {
     }
 }
 
+// MARK: - Bespoke Precision Hilal Horizon Icon (Clean Astronomical Crescent Over Horizon, Zero Sparkle!)
+
+struct QuranHilalHorizonIcon: View {
+    var size: CGFloat = 17
+    var color: Color
+
+    var body: some View {
+        Canvas { ctx, canvasSize in
+            let w = canvasSize.width
+            let h = canvasSize.height
+            let s = min(w, h) / 24.0
+
+            // 1. Clean Horizon Baseline + Subtle Sighting Ticks
+            var horizon = Path()
+            horizon.move(to: CGPoint(x: 3.0 * s, y: 18.2 * s))
+            horizon.addLine(to: CGPoint(x: 21.0 * s, y: 18.2 * s))
+            ctx.stroke(
+                horizon,
+                with: .color(color),
+                style: StrokeStyle(lineWidth: 1.75 * s, lineCap: .round)
+            )
+
+            var subLine = Path()
+            subLine.move(to: CGPoint(x: 6.8 * s, y: 21.0 * s))
+            subLine.addLine(to: CGPoint(x: 17.2 * s, y: 21.0 * s))
+            ctx.stroke(
+                subLine,
+                with: .color(color.opacity(0.62)),
+                style: StrokeStyle(lineWidth: 1.45 * s, lineCap: .round)
+            )
+
+            // 2. Crisp Tilted Hilal Crescent Rising Above Horizon
+            let outerCenter = CGPoint(x: 12.0 * s, y: 10.2 * s)
+            let outerR = 5.6 * s
+            let innerCenter = CGPoint(x: 14.2 * s, y: 8.6 * s)
+            let innerR = 4.7 * s
+
+            var crescentLayer = ctx
+            crescentLayer.clip(to: Path(CGRect(x: 0, y: 0, width: w, height: 16.8 * s)))
+            crescentLayer.drawLayer { layer in
+                layer.fill(
+                    Path(ellipseIn: CGRect(x: outerCenter.x - outerR, y: outerCenter.y - outerR, width: outerR * 2, height: outerR * 2)),
+                    with: .color(color)
+                )
+                var punch = layer
+                punch.blendMode = .destinationOut
+                punch.fill(
+                    Path(ellipseIn: CGRect(x: innerCenter.x - innerR, y: innerCenter.y - innerR, width: innerR * 2, height: innerR * 2)),
+                    with: .color(.black)
+                )
+            }
+        }
+        .frame(width: size, height: size)
+    }
+}
+
 // MARK: - Geometric Rub el Hizb Surah Number Badge
 
 struct QuranRubElHizbBadge: View {

@@ -521,12 +521,44 @@ enum JournalPhotoStorage {
     }
 }
 
+enum JournalPaperStyle: String, CaseIterable, Identifiable, Codable, Sendable {
+    case plain
+    case lined
+    case grid
+    case dotted
+
+    var id: String { rawValue }
+
+    var systemIcon: String {
+        switch self {
+        case .plain: return "doc"
+        case .lined: return "line.3.horizontal"
+        case .grid: return "squareshape.split.3x3"
+        case .dotted: return "circle.grid.3x3"
+        }
+    }
+
+    func title(for lang: AppLanguage) -> String {
+        switch (self, lang) {
+        case (.plain, .english): return "Plain"
+        case (.plain, .indonesian): return "Polos"
+        case (.lined, .english): return "Lined"
+        case (.lined, .indonesian): return "Bergaris"
+        case (.grid, .english): return "Grid"
+        case (.grid, .indonesian): return "Kotak Grid"
+        case (.dotted, .english): return "Dotted"
+        case (.dotted, .indonesian): return "Titik"
+        }
+    }
+}
+
 struct QuranJournalNote: Codable, Identifiable, Equatable, Sendable {
     let id: UUID
     var title: String
     var body: String
     var tags: [String]
     var tint: VerseHighlightColor
+    var paperStyle: JournalPaperStyle
     var quotedVerses: [QuotedVerse]
     var blocks: [JournalContentBlock]
     var isPinned: Bool
@@ -539,6 +571,7 @@ struct QuranJournalNote: Codable, Identifiable, Equatable, Sendable {
         body: String = "",
         tags: [String] = [],
         tint: VerseHighlightColor = .none,
+        paperStyle: JournalPaperStyle = .plain,
         quotedVerses: [QuotedVerse] = [],
         blocks: [JournalContentBlock]? = nil,
         isPinned: Bool = false,
@@ -550,6 +583,7 @@ struct QuranJournalNote: Codable, Identifiable, Equatable, Sendable {
         self.body = body
         self.tags = tags
         self.tint = tint
+        self.paperStyle = paperStyle
         self.quotedVerses = quotedVerses
         self.blocks = blocks ?? Self.buildInitialBlocks(body: body, quotes: quotedVerses)
         self.isPinned = isPinned
@@ -646,7 +680,7 @@ struct QuranJournalNote: Codable, Identifiable, Equatable, Sendable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, title, body, tags, tint, quotedVerses, blocks, isPinned, createdAt, updatedAt
+        case id, title, body, tags, tint, paperStyle, quotedVerses, blocks, isPinned, createdAt, updatedAt
     }
 
     init(from decoder: Decoder) throws {
@@ -657,6 +691,7 @@ struct QuranJournalNote: Codable, Identifiable, Equatable, Sendable {
         self.body = decodedBody
         self.tags = (try? c.decode([String].self, forKey: .tags)) ?? []
         self.tint = (try? c.decode(VerseHighlightColor.self, forKey: .tint)) ?? .none
+        self.paperStyle = (try? c.decode(JournalPaperStyle.self, forKey: .paperStyle)) ?? .plain
         let decodedQuotes = (try? c.decode([QuotedVerse].self, forKey: .quotedVerses)) ?? []
         self.quotedVerses = decodedQuotes
         if let savedBlocks = try? c.decode([JournalContentBlock].self, forKey: .blocks), !savedBlocks.isEmpty {
@@ -1301,5 +1336,233 @@ struct DailyWorshipEntry: Codable, Equatable, Sendable {
 
     var hasAnyActivity: Bool {
         !completedPrayers.isEmpty || charityDone || !readPages.isEmpty
+    }
+}
+
+// MARK: - Islamic Major Days & Weekly Friday (Jumu'ah) First-Open Celebration System
+
+enum IslamicSpecialOccasion: String, CaseIterable, Identifiable, Codable, Sendable {
+    case jumuah
+    case ramadan
+    case laylatulQadr
+    case nuzululQuran
+    case eidAlFitr
+    case dayOfArafah
+    case eidAlAdha
+    case islamicNewYear
+    case dayOfAshura
+    case mawlidNabi
+    case israMiraj
+
+    var id: String { rawValue }
+
+    var recommendedTheme: QuranAppTheme {
+        switch self {
+        case .jumuah, .eidAlFitr: return .jumuah
+        case .ramadan, .laylatulQadr, .nuzululQuran: return .ramadan
+        case .dayOfArafah: return .dune
+        case .eidAlAdha, .mawlidNabi: return .madinah
+        case .islamicNewYear, .dayOfAshura: return .mist
+        case .israMiraj: return .dusk
+        }
+    }
+
+    var showsHilalAdjuster: Bool {
+        self != .jumuah
+    }
+
+    var showsLanterns: Bool {
+        switch self {
+        case .ramadan, .laylatulQadr, .nuzululQuran, .eidAlFitr, .eidAlAdha:
+            return true
+        default:
+            return false
+        }
+    }
+
+    var arabicCalligraphy: String {
+        switch self {
+        case .jumuah: return "جُمُعَة مُبَارَكَة"
+        case .ramadan: return "رَمَضَان مُبَارَك"
+        case .laylatulQadr: return "لَيْلَةُ الْقَدْرِ"
+        case .nuzululQuran: return "نُزُولُ الْقُرْآنِ"
+        case .eidAlFitr: return "عِيدُ فِطْرٍ مُبَارَك"
+        case .dayOfArafah: return "يَوْمُ عَرَفَة"
+        case .eidAlAdha: return "عِيدُ أَضْحًى مُبَارَك"
+        case .islamicNewYear: return "عَامٌ هِجْرِيٌّ مُبَارَك"
+        case .dayOfAshura: return "يَوْمُ عَاشُورَاء"
+        case .mawlidNabi: return "رَبِيعُ الْأَنْوَارِ"
+        case .israMiraj: return "الْإِسْرَاءُ وَالْمِعْرَاجُ"
+        }
+    }
+
+    var systemIcon: String {
+        switch self {
+        case .jumuah: return "sun.max.fill"
+        case .ramadan, .laylatulQadr, .nuzululQuran: return "moon.stars.fill"
+        case .eidAlFitr, .eidAlAdha: return "moon.circle.fill"
+        case .dayOfArafah: return "sun.horizon.fill"
+        case .islamicNewYear, .dayOfAshura: return "calendar.circle.fill"
+        case .mawlidNabi: return "heart.circle.fill"
+        case .israMiraj: return "star.circle.fill"
+        }
+    }
+
+    func menuTitle(for lang: AppLanguage) -> String {
+        let isEN = (lang == .english)
+        switch self {
+        case .jumuah: return isEN ? "Jumu'ah (Friday)" : "Hari Jum'at (Sayyidul Ayyam)"
+        case .ramadan: return isEN ? "1st of Ramadan" : "Awal Ramadhan"
+        case .laylatulQadr: return isEN ? "Laylatul Qadr (Odd Nights)" : "Malam Lailatul Qadr"
+        case .nuzululQuran: return isEN ? "Nuzulul Qur'an (17 Ramadan)" : "Nuzulul Qur'an (17 Ramadhan)"
+        case .eidAlFitr: return isEN ? "Eid al-Fitr (1 Shawwal)" : "Idul Fitri (1 Syawal)"
+        case .dayOfArafah: return isEN ? "Day of 'Arafah (9 Dhu al-Hijjah)" : "Hari Arafah (9 Dzulhijjah)"
+        case .eidAlAdha: return isEN ? "Eid al-Adha (10 Dhu al-Hijjah)" : "Idul Adha (10 Dzulhijjah)"
+        case .islamicNewYear: return isEN ? "Islamic New Year (1 Muharram)" : "Tahun Baru Hijriah (1 Muharram)"
+        case .dayOfAshura: return isEN ? "Day of 'Ashura (10 Muharram)" : "Hari 'Asyura (10 Muharram)"
+        case .mawlidNabi: return isEN ? "12 Rabi' al-Awwal" : "Maulid Nabi (12 Rabiul Awal)"
+        case .israMiraj: return isEN ? "Isra' & Mi'raj (27 Rajab)" : "Isra Mi'raj (27 Rajab)"
+        }
+    }
+
+    func headline(for lang: AppLanguage) -> String {
+        let isEN = (lang == .english)
+        switch self {
+        case .jumuah: return isEN ? "Blessed Jumu'ah · Sayyidul Ayyam" : "Jum'at Berkah · Sayyidul Ayyam"
+        case .ramadan: return isEN ? "Welcome to the Blessed Month" : "Selamat Menunaikan Ibadah Ramadhan"
+        case .laylatulQadr: return isEN ? "Seeking the Night of Decree" : "Menjemput Kemuliaan Lailatul Qadr"
+        case .nuzululQuran: return isEN ? "Night of the Qur'an's Revelation" : "Malam Turunnya Al-Qur'an"
+        case .eidAlFitr: return isEN ? "Taqabbalallahu Minna wa Minkum" : "Selamat Hari Raya Idul Fitri"
+        case .dayOfArafah: return isEN ? "The Best Day of Supplication" : "Hari Arafah · Puncak Doa & Munajat"
+        case .eidAlAdha: return isEN ? "Blessed Eid of Devotion & Sacrifice" : "Selamat Hari Raya Idul Adha"
+        case .islamicNewYear: return isEN ? "A New Hijri Year of Reflection" : "Selamat Tahun Baru Islam"
+        case .dayOfAshura: return isEN ? "Day of Gratitude & Sunnah Fasting" : "Hari 'Asyura · Puasa & Syukur"
+        case .mawlidNabi: return isEN ? "Sending Salawat Upon the Messenger ﷺ" : "Memperbanyak Shalawat Nabi ﷺ"
+        case .israMiraj: return isEN ? "The Night Journey & Gift of Prayer" : "Isra Mi'raj · Hadiah Sholat Lima Waktu"
+        }
+    }
+
+    func message(for lang: AppLanguage, hijriDate: String) -> String {
+        let isEN = (lang == .english)
+        switch self {
+        case .jumuah:
+            return isEN
+                ? "\(hijriDate) · Illuminate your Friday with Surah Al-Kahf, abundant Salawat, and heartfelt Du'a before Maghrib."
+                : "\(hijriDate) · Hidupkan sunnah hari Jum'at dengan membaca Surah Al-Kahfi, memperbanyak shalawat, dan doa di waktu mustajab."
+        case .ramadan:
+            return isEN
+                ? "\(hijriDate) · Fasting, Buku Agenda Ramadhan, 30-Juz Tadarus, and Imsak/Iftar schedules are active."
+                : "\(hijriDate) · Jadwal Imsak & Buka, Buku Agenda Ramadhan, serta target Khatam 30 Juz kini aktif otomatis."
+        case .laylatulQadr:
+            return isEN
+                ? "\(hijriDate) · Better than a thousand months. Increase night recitation, Qiyam, and seeking forgiveness."
+                : "\(hijriDate) · Malam yang lebih baik dari seribu bulan. Perbanyak tilawah, qiyamul lail, dan doa ampunan."
+        case .nuzululQuran:
+            return isEN
+                ? "\(hijriDate) · The month in which the Qur'an was revealed as guidance and criterion for mankind."
+                : "\(hijriDate) · Momentum kembali mendekat, membaca, dan mentadabburi petunjuk Al-Qur'an."
+        case .eidAlFitr:
+            return isEN
+                ? "\(hijriDate) · May Allah accept our fasting, recitation, and good deeds throughout Ramadan."
+                : "\(hijriDate) · Taqabbalallahu minna wa minkum. Semoga Allah menerima puasa, tilawah, dan amal ibadah kita."
+        case .dayOfArafah:
+            return isEN
+                ? "\(hijriDate) · Sunnah fasting expiates two years, and the finest Du'a is the Du'a on the Day of 'Arafah."
+                : "\(hijriDate) · Puasa sunnah Arafah menghapus dosa dua tahun, dan sebaik-baik doa adalah doa di hari Arafah."
+        case .eidAlAdha:
+            return isEN
+                ? "\(hijriDate) · Remembering Prophet Ibrahim's sincere devotion, Takbir, gratitude, and sharing with others."
+                : "\(hijriDate) · Meneladani keikhlasan Nabi Ibrahim AS dengan takbir, syukur, dan berbagi kebaikan."
+        case .islamicNewYear:
+            return isEN
+                ? "\(hijriDate) · Begin the new Hijri year with renewed intention, consistent daily tilawah, and reflection."
+                : "\(hijriDate) · Awali tahun baru Hijriah dengan niat yang bersih, tilawah yang istiqamah, dan muhasabah."
+        case .dayOfAshura:
+            return isEN
+                ? "\(hijriDate) · A blessed day of deliverance and recommended Sunnah fasting in Muharram."
+                : "\(hijriDate) · Hari penuh syukur di bulan Muharram yang disunnahkan berpuasa dan memperbanyak sedekah."
+        case .mawlidNabi:
+            return isEN
+                ? "\(hijriDate) · Reflect upon the noble character of the Prophet ﷺ whose character was the living Qur'an."
+                : "\(hijriDate) · Meneladani akhlak mulia Rasulullah ﷺ yang akhlaknya adalah cerminan Al-Qur'an."
+        case .israMiraj:
+            return isEN
+                ? "\(hijriDate) · Guarding the five daily prayers—the direct gift connecting every believer to Allah."
+                : "\(hijriDate) · Menjaga kemuliaan sholat lima waktu sebagai mi'raj dan penyejuk hati seorang mukmin."
+        }
+    }
+
+    func slideTitle(for lang: AppLanguage) -> String {
+        let isEN = (lang == .english)
+        switch self {
+        case .jumuah: return isEN ? "Slide into Jumu'ah" : "Geser Masuk Jum'at"
+        case .ramadan: return isEN ? "Slide to Begin Ramadan" : "Geser Mulai Ramadhan"
+        case .laylatulQadr: return isEN ? "Slide into Night Worship" : "Geser Mulai Ibadah"
+        case .eidAlFitr, .eidAlAdha: return isEN ? "Slide to Celebrate" : "Geser Masuk Aplikasi"
+        default: return isEN ? "Slide to Continue" : "Geser untuk Masuk"
+        }
+    }
+
+    var suggestedReading: (surah: Int, ayah: Int, labelEN: String, labelID: String)? {
+        switch self {
+        case .jumuah:
+            return (18, 1, "Open Surah Al-Kahf", "Baca Surah Al-Kahfi")
+        case .laylatulQadr:
+            return (97, 1, "Open Surah Al-Qadr", "Baca Surah Al-Qadr")
+        case .nuzululQuran:
+            return (2, 185, "Read QS. Al-Baqarah 2:185", "Baca QS. Al-Baqarah 2:185")
+        case .israMiraj:
+            return (17, 1, "Open Surah Al-Isra'", "Baca Surah Al-Isra'")
+        case .eidAlAdha:
+            return (108, 1, "Open Surah Al-Kawthar", "Baca Surah Al-Kautsar")
+        default:
+            return nil
+        }
+    }
+
+    var backdropColors: [Color] {
+        switch self {
+        case .jumuah:
+            return [
+                Color(red: 0.04, green: 0.11, blue: 0.09),
+                Color(red: 0.07, green: 0.18, blue: 0.14),
+                Color(red: 0.11, green: 0.16, blue: 0.12)
+            ]
+        case .ramadan, .laylatulQadr, .nuzululQuran:
+            return [
+                Color(red: 0.04, green: 0.06, blue: 0.13),
+                Color(red: 0.07, green: 0.11, blue: 0.20),
+                Color(red: 0.12, green: 0.11, blue: 0.18)
+            ]
+        case .eidAlFitr, .eidAlAdha, .mawlidNabi:
+            return [
+                Color(red: 0.06, green: 0.12, blue: 0.10),
+                Color(red: 0.11, green: 0.18, blue: 0.15),
+                Color(red: 0.16, green: 0.15, blue: 0.11)
+            ]
+        case .dayOfArafah:
+            return [
+                Color(red: 0.12, green: 0.09, blue: 0.06),
+                Color(red: 0.19, green: 0.14, blue: 0.09),
+                Color(red: 0.14, green: 0.11, blue: 0.08)
+            ]
+        case .islamicNewYear, .dayOfAshura, .israMiraj:
+            return [
+                Color(red: 0.05, green: 0.08, blue: 0.15),
+                Color(red: 0.09, green: 0.13, blue: 0.23),
+                Color(red: 0.12, green: 0.12, blue: 0.21)
+            ]
+        }
+    }
+
+    var primaryAccentGold: Color {
+        switch self {
+        case .jumuah, .eidAlFitr:
+            return Color(red: 0.89, green: 0.77, blue: 0.43)
+        case .islamicNewYear, .dayOfAshura, .israMiraj:
+            return Color(red: 0.78, green: 0.84, blue: 0.98)
+        default:
+            return Color(red: 0.94, green: 0.79, blue: 0.44)
+        }
     }
 }

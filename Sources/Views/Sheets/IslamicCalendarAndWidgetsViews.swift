@@ -152,10 +152,20 @@ struct HilalSettingsSheet: View {
     }
 }
 
-// MARK: - 2. Festive Animated Ramadan Arrival Celebration Overlay
+// MARK: - 2. Festive Animated Islamic Special Days, Jumu'ah & Ramadan Welcome Overlay (Native Liquid Glass Slide!)
 
 struct RamadanWelcomeCelebrationView: View {
+    let onDismiss: () -> Void
+
+    var body: some View {
+        SpecialOccasionWelcomeView(occasion: .ramadan, onDismiss: onDismiss)
+    }
+}
+
+struct SpecialOccasionWelcomeView: View {
     @EnvironmentObject private var store: QuranStore
+    @EnvironmentObject private var repository: QuranRepository
+    let occasion: IslamicSpecialOccasion
     let onDismiss: () -> Void
 
     @State private var revealTitle: Bool = false
@@ -164,16 +174,14 @@ struct RamadanWelcomeCelebrationView: View {
     var body: some View {
         let lang = store.language
         let isEN = (lang == .english)
-        let gold = Color(red: 0.93, green: 0.78, blue: 0.44)
-        let softCream = Color(red: 0.97, green: 0.95, blue: 0.90)
+        let gold = occasion.primaryAccentGold
+        let softCream = Color(red: 0.97, green: 0.95, blue: 0.91)
+        let emeraldTint = Color(red: 0.32, green: 0.80, blue: 0.60)
+        let hijriStr = store.hijriDateString()
 
         ZStack {
             LinearGradient(
-                colors: [
-                    Color(red: 0.04, green: 0.06, blue: 0.12),
-                    Color(red: 0.07, green: 0.10, blue: 0.18),
-                    Color(red: 0.12, green: 0.11, blue: 0.17)
-                ],
+                colors: occasion.backdropColors,
                 startPoint: .top,
                 endPoint: .bottom
             )
@@ -182,93 +190,159 @@ struct RamadanWelcomeCelebrationView: View {
             TimelineView(.animation) { timeline in
                 let t = timeline.date.timeIntervalSinceReferenceDate
                 Canvas { ctx, size in
-                    let glowRect = CGRect(x: size.width * 0.1, y: size.height * 0.04, width: size.width * 0.8, height: size.width * 0.8)
+                    // Ambient Upper Canopy Bloom
+                    let glowRect = CGRect(x: size.width * 0.08, y: size.height * 0.03, width: size.width * 0.84, height: size.width * 0.84)
                     ctx.fill(
                         Path(ellipseIn: glowRect),
                         with: .radialGradient(
-                            Gradient(colors: [gold.opacity(0.18), Color.clear]),
-                            center: CGPoint(x: size.width * 0.5, y: size.height * 0.24),
+                            Gradient(colors: [gold.opacity(0.20), Color.clear]),
+                            center: CGPoint(x: size.width * 0.5, y: size.height * 0.23),
                             startRadius: 6,
-                            endRadius: size.width * 0.44
+                            endRadius: size.width * 0.46
                         )
                     )
 
-                    for i in 0..<28 {
-                        let seed = Double(i) * 1.731
-                        let speed = 10.0 + Double(i % 5) * 4.5
-                        let rawY = (size.height + 40) - ((t * speed + seed * 47.0).truncatingRemainder(dividingBy: Double(size.height + 60)))
-                        let x = size.width * (0.08 + 0.84 * abs(sin(seed * 2.17))) + CGFloat(sin(t * 0.9 + seed) * 10.0)
-                        let twinkle = 0.25 + 0.65 * (0.5 + 0.5 * sin(t * 2.1 + seed * 3.1))
-                        let r: CGFloat = (i % 4 == 0) ? 2.2 : 1.4
-                        let dotRect = CGRect(x: x - r, y: CGFloat(rawY) - r, width: r * 2, height: r * 2)
-                        ctx.fill(Path(ellipseIn: dotRect), with: .color(gold.opacity(twinkle)))
+                    if occasion == .jumuah {
+                        // Soft Diagonal Sanctuary Sunbeams & Ascending Emerald-Gold Motes
+                        for b in 0..<3 {
+                            let beamX = size.width * (0.24 + CGFloat(b) * 0.26) + CGFloat(sin(t * 0.35 + Double(b)) * 12)
+                            var ray = Path()
+                            ray.move(to: CGPoint(x: beamX - 24, y: 0))
+                            ray.addLine(to: CGPoint(x: beamX + 24, y: 0))
+                            ray.addLine(to: CGPoint(x: beamX + 78, y: size.height * 0.62))
+                            ray.addLine(to: CGPoint(x: beamX - 42, y: size.height * 0.62))
+                            ray.closeSubpath()
+                            ctx.fill(
+                                ray,
+                                with: .linearGradient(
+                                    Gradient(colors: [gold.opacity(0.085), emeraldTint.opacity(0.03), Color.clear]),
+                                    startPoint: CGPoint(x: beamX, y: 0),
+                                    endPoint: CGPoint(x: beamX + 20, y: size.height * 0.62)
+                                )
+                            )
+                        }
                     }
 
-                    let lanternSpecs: [(xFrac: CGFloat, cordLen: CGFloat, scale: CGFloat, phase: Double)] = [
-                        (0.18, 92, 0.84, 0.0),
-                        (0.50, 64, 1.04, 1.4),
-                        (0.82, 108, 0.80, 2.7)
-                    ]
-
-                    for spec in lanternSpecs {
-                        let anchorX = size.width * spec.xFrac
-                        let swayAngle = sin(t * 1.35 + spec.phase) * 0.065
-                        let lanternX = anchorX + sin(CGFloat(swayAngle)) * spec.cordLen
-                        let lanternY = cos(CGFloat(swayAngle)) * spec.cordLen
-
-                        var cord = Path()
-                        cord.move(to: CGPoint(x: anchorX, y: 0))
-                        cord.addLine(to: CGPoint(x: lanternX, y: lanternY))
-                        ctx.stroke(cord, with: .color(gold.opacity(0.45)), lineWidth: 1.0)
-
-                        let w: CGFloat = 22 * spec.scale
-                        let h: CGFloat = 34 * spec.scale
-                        let haloRect = CGRect(x: lanternX - w * 1.4, y: lanternY - h * 0.3, width: w * 2.8, height: w * 2.8)
+                    // Rising Celestial / Sanctuary Motes
+                    for i in 0..<24 {
+                        let seed = Double(i) * 1.731
+                        let speed = 9.0 + Double(i % 5) * 4.0
+                        let rawY = (size.height + 40) - ((t * speed + seed * 47.0).truncatingRemainder(dividingBy: Double(size.height + 60)))
+                        let x = size.width * (0.08 + 0.84 * abs(sin(seed * 2.17))) + CGFloat(sin(t * 0.85 + seed) * 9.0)
+                        let twinkle = 0.22 + 0.62 * (0.5 + 0.5 * sin(t * 1.9 + seed * 3.1))
+                        let r: CGFloat = (i % 4 == 0) ? 2.1 : 1.35
+                        let moteColor = (occasion == .jumuah && i % 3 == 0) ? emeraldTint : gold
                         ctx.fill(
-                            Path(ellipseIn: haloRect),
-                            with: .radialGradient(
-                                Gradient(colors: [gold.opacity(0.28), Color.clear]),
-                                center: CGPoint(x: lanternX, y: lanternY + h * 0.45),
-                                startRadius: 1,
-                                endRadius: w * 1.4
+                            Path(ellipseIn: CGRect(x: x - r, y: CGFloat(rawY) - r, width: r * 2, height: r * 2)),
+                            with: .color(moteColor.opacity(twinkle))
+                        )
+                    }
+
+                    // Swaying Ceremonial Fanous Lanterns on Ramadan & Eid Occasions
+                    if occasion.showsLanterns {
+                        let lanternSpecs: [(xFrac: CGFloat, cordLen: CGFloat, scale: CGFloat, phase: Double)] = [
+                            (0.18, 92, 0.84, 0.0),
+                            (0.50, 64, 1.04, 1.4),
+                            (0.82, 108, 0.80, 2.7)
+                        ]
+
+                        for spec in lanternSpecs {
+                            let anchorX = size.width * spec.xFrac
+                            let swayAngle = sin(t * 1.32 + spec.phase) * 0.062
+                            let lanternX = anchorX + sin(CGFloat(swayAngle)) * spec.cordLen
+                            let lanternY = cos(CGFloat(swayAngle)) * spec.cordLen
+
+                            var cord = Path()
+                            cord.move(to: CGPoint(x: anchorX, y: 0))
+                            cord.addLine(to: CGPoint(x: lanternX, y: lanternY))
+                            ctx.stroke(cord, with: .color(gold.opacity(0.45)), lineWidth: 1.0)
+
+                            let w: CGFloat = 22 * spec.scale
+                            let h: CGFloat = 34 * spec.scale
+                            let haloRect = CGRect(x: lanternX - w * 1.4, y: lanternY - h * 0.3, width: w * 2.8, height: w * 2.8)
+                            ctx.fill(
+                                Path(ellipseIn: haloRect),
+                                with: .radialGradient(
+                                    Gradient(colors: [gold.opacity(0.28), Color.clear]),
+                                    center: CGPoint(x: lanternX, y: lanternY + h * 0.45),
+                                    startRadius: 1,
+                                    endRadius: w * 1.4
+                                )
                             )
-                        )
 
-                        var body = Path()
-                        body.move(to: CGPoint(x: lanternX, y: lanternY))
-                        body.addLine(to: CGPoint(x: lanternX + w * 0.46, y: lanternY + h * 0.25))
-                        body.addLine(to: CGPoint(x: lanternX + w * 0.34, y: lanternY + h * 0.82))
-                        body.addLine(to: CGPoint(x: lanternX, y: lanternY + h))
-                        body.addLine(to: CGPoint(x: lanternX - w * 0.34, y: lanternY + h * 0.82))
-                        body.addLine(to: CGPoint(x: lanternX - w * 0.46, y: lanternY + h * 0.25))
-                        body.closeSubpath()
-                        ctx.fill(body, with: .color(gold.opacity(0.20)))
-                        ctx.stroke(body, with: .color(gold.opacity(0.85)), lineWidth: 1.2)
+                            var body = Path()
+                            body.move(to: CGPoint(x: lanternX, y: lanternY))
+                            body.addLine(to: CGPoint(x: lanternX + w * 0.46, y: lanternY + h * 0.25))
+                            body.addLine(to: CGPoint(x: lanternX + w * 0.34, y: lanternY + h * 0.82))
+                            body.addLine(to: CGPoint(x: lanternX, y: lanternY + h))
+                            body.addLine(to: CGPoint(x: lanternX - w * 0.34, y: lanternY + h * 0.82))
+                            body.addLine(to: CGPoint(x: lanternX - w * 0.46, y: lanternY + h * 0.25))
+                            body.closeSubpath()
+                            ctx.fill(body, with: .color(gold.opacity(0.20)))
+                            ctx.stroke(body, with: .color(gold.opacity(0.85)), lineWidth: 1.2)
 
-                        let flameR: CGFloat = 3.2 * spec.scale
-                        ctx.fill(
-                            Path(ellipseIn: CGRect(x: lanternX - flameR, y: lanternY + h * 0.46 - flameR, width: flameR * 2, height: flameR * 2.4)),
-                            with: .color(softCream.opacity(0.92))
-                        )
+                            let flameR: CGFloat = 3.2 * spec.scale
+                            ctx.fill(
+                                Path(ellipseIn: CGRect(x: lanternX - flameR, y: lanternY + h * 0.46 - flameR, width: flameR * 2, height: flameR * 2.4)),
+                                with: .color(softCream.opacity(0.92))
+                            )
+                        }
                     }
                 }
             }
             .ignoresSafeArea()
             .allowsHitTesting(false)
 
-            VStack(spacing: 20) {
-                Spacer(minLength: 88)
+            VStack(spacing: 18) {
+                // Top Theme Indicator Pill
+                HStack {
+                    HStack(spacing: 6) {
+                        Circle()
+                            .fill(gold)
+                            .frame(width: 6.5, height: 6.5)
+                        Text(
+                            isEN
+                                ? "Theme · \(occasion.recommendedTheme.title(for: lang))"
+                                : "Tema · \(occasion.recommendedTheme.title(for: lang))"
+                        )
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .foregroundStyle(softCream.opacity(0.88))
+                    }
+                    .padding(.horizontal, 12)
+                    .frame(height: 30)
+                    .background(Color.white.opacity(0.10), in: Capsule())
+                    .overlay(Capsule().strokeBorder(Color.white.opacity(0.15), lineWidth: 0.7))
 
-                Image(systemName: "moon.stars.fill")
+                    Spacer()
+
+                    Button {
+                        QuranHaptics.light()
+                        onDismiss()
+                    } label: {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 12, weight: .bold))
+                            .foregroundStyle(softCream.opacity(0.82))
+                            .frame(width: 32, height: 32)
+                            .background(Color.white.opacity(0.11), in: Circle())
+                    }
+                    .buttonStyle(.plain)
+                }
+                .padding(.top, 10)
+                .opacity(revealTitle ? 1 : 0)
+
+                Spacer(minLength: 36)
+
+                Image(systemName: occasion.systemIcon)
                     .font(.system(size: 32, weight: .regular))
                     .foregroundStyle(gold)
                     .opacity(revealTitle ? 1 : 0)
                     .scaleEffect(revealTitle ? 1.0 : 0.78)
 
                 VStack(spacing: 12) {
-                    Text("رمضان مبارك")
-                        .font(ArabicFontChoice.amiriQuran.swiftUIFont(size: 54))
+                    Text(occasion.arabicCalligraphy)
+                        .font(ArabicFontChoice.amiriQuran.swiftUIFont(size: 48))
                         .foregroundStyle(softCream)
+                        .multilineTextAlignment(.center)
                         .environment(\.layoutDirection, .rightToLeft)
                         .opacity(revealTitle ? 1 : 0)
                         .scaleEffect(revealTitle ? 1.0 : 0.94)
@@ -280,82 +354,110 @@ struct RamadanWelcomeCelebrationView: View {
                         Rectangle().fill(gold.opacity(0.45)).frame(width: revealTitle ? 34 : 0, height: 0.8)
                     }
 
-                    Text(isEN ? "Welcome to the Blessed Month" : "Selamat Menunaikan Ibadah Ramadhan")
-                        .font(.system(size: 16, weight: .semibold))
+                    Text(occasion.headline(for: lang))
+                        .font(.system(size: 16.5, weight: .semibold))
                         .foregroundStyle(softCream)
+                        .multilineTextAlignment(.center)
 
-                    Text(
-                        isEN
-                            ? "\(store.hijriDateString()) · Fasting, 30-Juz Khatam, and Imsak/Iftar schedules are now active."
-                            : "\(store.hijriDateString()) · Jadwal Imsak & Buka, catatan puasa 30 hari, serta target Khatam 30 Juz kini aktif otomatis."
-                    )
-                    .font(.system(size: 13))
-                    .foregroundStyle(softCream.opacity(0.76))
-                    .multilineTextAlignment(.center)
-                    .lineSpacing(3.5)
-                    .frame(maxWidth: 300)
+                    Text(occasion.message(for: lang, hijriDate: hijriStr))
+                        .font(.system(size: 13))
+                        .foregroundStyle(softCream.opacity(0.78))
+                        .multilineTextAlignment(.center)
+                        .lineSpacing(3.5)
+                        .frame(maxWidth: 308)
                 }
                 .opacity(revealDetails ? 1 : 0)
                 .offset(y: revealDetails ? 0 : 10)
 
+                if let suggested = occasion.suggestedReading {
+                    Button {
+                        QuranHaptics.selection()
+                        let p = repository.ayah(surah: suggested.surah, ayah: suggested.ayah)?.page
+                        onDismiss()
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.16) {
+                            store.openSurah(suggested.surah, ayah: suggested.ayah, page: p)
+                        }
+                    } label: {
+                        HStack(spacing: 7) {
+                            Image(systemName: "book.fill")
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(gold)
+                            Text(isEN ? suggested.labelEN : suggested.labelID)
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundStyle(softCream)
+                            Image(systemName: "arrow.up.right")
+                                .font(.system(size: 10, weight: .bold))
+                                .foregroundStyle(gold)
+                        }
+                        .padding(.horizontal, 16)
+                        .frame(height: 36)
+                        .background(Color.white.opacity(0.11), in: Capsule())
+                        .overlay(Capsule().strokeBorder(gold.opacity(0.38), lineWidth: 0.85))
+                    }
+                    .buttonStyle(.plain)
+                    .opacity(revealDetails ? 1 : 0)
+                }
+
                 Spacer()
 
-                VStack(spacing: 14) {
-                    HStack(spacing: 8) {
-                        Text(isEN ? "Hilal Date:" : "Tanggal Hilal:")
-                            .font(.system(size: 12, weight: .medium))
-                            .foregroundStyle(softCream.opacity(0.75))
+                VStack(spacing: 16) {
+                    if occasion.showsHilalAdjuster {
+                        HStack(spacing: 8) {
+                            Text(isEN ? "Hilal Date:" : "Tanggal Hilal:")
+                                .font(.system(size: 12, weight: .medium))
+                                .foregroundStyle(softCream.opacity(0.75))
 
-                        Button {
-                            guard store.hijriDayOffset > -2 else { return }
-                            QuranHaptics.selection()
-                            store.hijriDayOffset -= 1
-                        } label: {
-                            Text("−1")
-                                .font(.system(size: 11.5, weight: .semibold).monospacedDigit())
-                                .foregroundStyle(softCream)
-                                .padding(.horizontal, 9)
-                                .frame(height: 26)
-                                .background(Color.white.opacity(0.12), in: Capsule())
+                            Button {
+                                guard store.hijriDayOffset > -2 else { return }
+                                QuranHaptics.selection()
+                                store.hijriDayOffset -= 1
+                            } label: {
+                                Text("−1")
+                                    .font(.system(size: 11.5, weight: .semibold).monospacedDigit())
+                                    .foregroundStyle(softCream)
+                                    .padding(.horizontal, 9)
+                                    .frame(height: 26)
+                                    .background(Color.white.opacity(0.12), in: Capsule())
+                            }
+                            .buttonStyle(.plain)
+
+                            Text(hijriStr)
+                                .font(.system(size: 12, weight: .semibold).monospacedDigit())
+                                .foregroundStyle(gold)
+
+                            Button {
+                                guard store.hijriDayOffset < 2 else { return }
+                                QuranHaptics.selection()
+                                store.hijriDayOffset += 1
+                            } label: {
+                                Text("+1")
+                                    .font(.system(size: 11.5, weight: .semibold).monospacedDigit())
+                                    .foregroundStyle(softCream)
+                                    .padding(.horizontal, 9)
+                                    .frame(height: 26)
+                                    .background(Color.white.opacity(0.12), in: Capsule())
+                            }
+                            .buttonStyle(.plain)
                         }
-                        .buttonStyle(.plain)
-
-                        Text(store.hijriDateString())
-                            .font(.system(size: 12, weight: .semibold).monospacedDigit())
-                            .foregroundStyle(gold)
-
-                        Button {
-                            guard store.hijriDayOffset < 2 else { return }
-                            QuranHaptics.selection()
-                            store.hijriDayOffset += 1
-                        } label: {
-                            Text("+1")
-                                .font(.system(size: 11.5, weight: .semibold).monospacedDigit())
-                                .foregroundStyle(softCream)
-                                .padding(.horizontal, 9)
-                                .frame(height: 26)
-                                .background(Color.white.opacity(0.12), in: Capsule())
-                        }
-                        .buttonStyle(.plain)
                     }
 
-                    Button {
-                        QuranHaptics.success()
+                    // Native Liquid Glass Slide-to-Begin Control!
+                    QuranLiquidSlideControl(
+                        title: occasion.slideTitle(for: lang),
+                        trackTint: gold.opacity(0.24),
+                        labelColor: softCream.opacity(0.86),
+                        shimmerColor: Color.white,
+                        knobFill: gold,
+                        knobIconColor: Color(red: 0.06, green: 0.08, blue: 0.12),
+                        progressFill: gold.opacity(0.22)
+                    ) {
                         onDismiss()
-                    } label: {
-                        Text(isEN ? "Begin Ramadan" : "Masuk Ramadhan")
-                            .font(.system(size: 15.5, weight: .semibold))
-                            .foregroundStyle(Color(red: 0.06, green: 0.08, blue: 0.14))
-                            .frame(maxWidth: 288)
-                            .frame(height: 52)
-                            .background(gold, in: Capsule(style: .continuous))
                     }
-                    .quranLiquidPress(intensity: 0.92)
                 }
-                .padding(.bottom, 28)
+                .padding(.bottom, 26)
                 .opacity(revealDetails ? 1 : 0)
             }
-            .padding(.horizontal, 26)
+            .padding(.horizontal, 24)
         }
         .onAppear {
             withAnimation(.spring(duration: 0.72, bounce: 0.0).delay(0.08)) {

@@ -174,6 +174,7 @@ struct QuranLiquidCanvas: View {
         let t = theme.tokens
         let isDark = (appearance.preferredColorScheme ?? systemScheme) == .dark
         let isRamadanTheme = (theme == .ramadan)
+        let isJumuahTheme = (theme == .jumuah)
 
         return ZStack {
             t.canvas
@@ -203,7 +204,7 @@ struct QuranLiquidCanvas: View {
 
             // Total Ramadan Living Atmosphere (Subtle Swaying Fanous Lanterns & Starlight Motes on Non-Reading Surfaces!)
             if isRamadanTheme && !readingFocus {
-                TimelineView(.animation) { timeline in
+                TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { timeline in
                     let time = timeline.date.timeIntervalSinceReferenceDate
                     Canvas { ctx, size in
                         let gold = t.softGold
@@ -263,6 +264,29 @@ struct QuranLiquidCanvas: View {
                             body.closeSubpath()
                             ctx.fill(body, with: .color(gold.opacity(glowAlpha * 0.6)))
                             ctx.stroke(body, with: .color(gold.opacity(lineAlpha)), lineWidth: 0.95)
+                        }
+                    }
+                }
+                .allowsHitTesting(false)
+            } else if isJumuahTheme && !readingFocus {
+                // Serene Jumu'ah Sanctuary Atmosphere (Soft Ascending Sunlit Motes)
+                TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { timeline in
+                    let time = timeline.date.timeIntervalSinceReferenceDate
+                    Canvas { ctx, size in
+                        let gold = t.softGold
+                        let emerald = t.accent
+                        let baseAlpha = isDark ? 0.30 : 0.18
+                        for i in 0..<10 {
+                            let seed = Double(i) * 2.13
+                            let x = size.width * (0.08 + 0.84 * abs(sin(seed * 1.9)))
+                            let y = size.height * (0.05 + 0.28 * abs(cos(seed * 1.4))) + CGFloat(sin(time * 0.9 + seed) * 5.0)
+                            let pulse = baseAlpha * (0.4 + 0.6 * (0.5 + 0.5 * sin(time * 1.3 + seed * 2.1)))
+                            let r: CGFloat = (i % 3 == 0) ? 2.0 : 1.3
+                            let tint = (i % 2 == 0) ? gold : emerald
+                            ctx.fill(
+                                Path(ellipseIn: CGRect(x: x - r, y: y - r, width: r * 2, height: r * 2)),
+                                with: .color(tint.opacity(pulse))
+                            )
                         }
                     }
                 }
@@ -744,6 +768,163 @@ struct QuranSavedConfirmationBadge: View {
 @MainActor
 func quranDismissKeyboard() {
     UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+}
+
+// MARK: - Shared Native iOS 26 / 27 Liquid Glass Slide-to-Continue Control
+
+struct QuranLiquidSlideControl: View {
+    let title: String
+    var trackTint: Color? = nil
+    var labelColor: Color
+    var shimmerColor: Color
+    var knobFill: Color
+    var knobIconColor: Color
+    var progressFill: Color
+    var maxWidth: CGFloat = 296
+    var trackHeight: CGFloat = 56
+    let onUnlocked: () -> Void
+
+    private let inset: CGFloat = 4
+    private var thumbSize: CGFloat { trackHeight - inset * 2 }
+
+    @State private var dragX: CGFloat = 0
+    @State private var isDragging: Bool = false
+    @State private var didComplete: Bool = false
+    @State private var passedMidpoint: Bool = false
+
+    var body: some View {
+        GeometryReader { geo in
+            let maxTravel = max(1, geo.size.width - thumbSize - inset * 2)
+            let clampedX = didComplete ? maxTravel : min(maxTravel, max(0, dragX))
+            let progress = min(1.0, max(0.0, clampedX / maxTravel))
+
+            ZStack(alignment: .leading) {
+                // 1. Native iOS 26 Interactive Liquid Glass Capsule Track
+                Capsule(style: .continuous)
+                    .fill(Color.clear)
+                    .quranGlassCapsule(prominentTint: trackTint, interactive: true)
+
+                // 2. Viscous Liquid Progress Trail Following Thumb
+                if clampedX > 2 {
+                    Capsule(style: .continuous)
+                        .fill(progressFill)
+                        .frame(width: thumbSize + inset * 2 + clampedX, height: trackHeight)
+                }
+
+                // 3. Classic Native iOS Shimmer Prompt Label
+                TimelineView(.animation(paused: didComplete || isDragging)) { timeline in
+                    let t = timeline.date.timeIntervalSinceReferenceDate
+                    let shimmerPos = CGFloat((t * 0.36).truncatingRemainder(dividingBy: 1.7)) - 0.35
+
+                    Text(title)
+                        .id(title)
+                        .font(.system(size: 14.5, weight: .semibold))
+                        .tracking(-0.1)
+                        .foregroundStyle(labelColor)
+                        .overlay {
+                            LinearGradient(
+                                stops: [
+                                    .init(color: .clear, location: max(0, min(1, shimmerPos - 0.20))),
+                                    .init(color: shimmerColor, location: max(0, min(1, shimmerPos))),
+                                    .init(color: .clear, location: max(0, min(1, shimmerPos + 0.20)))
+                                ],
+                                startPoint: .leading,
+                                endPoint: .trailing
+                            )
+                            .mask {
+                                Text(title)
+                                    .font(.system(size: 14.5, weight: .semibold))
+                                    .tracking(-0.1)
+                            }
+                        }
+                        .padding(.leading, thumbSize * 0.48)
+                        .frame(maxWidth: .infinity)
+                        .opacity(max(0, 1.0 - progress * 1.75))
+                }
+                .allowsHitTesting(false)
+
+                // 4. Tactile Liquid Glass / Luminous Circular Knob
+                ZStack {
+                    Circle()
+                        .fill(knobFill)
+                        .shadow(color: Color.black.opacity(0.20), radius: 7, x: 0, y: 2)
+                        .overlay(
+                            Circle()
+                                .strokeBorder(Color.white.opacity(0.32), lineWidth: 0.7)
+                        )
+
+                    Image(systemName: didComplete ? "checkmark" : "arrow.right")
+                        .font(.system(size: 15, weight: .bold))
+                        .foregroundStyle(knobIconColor)
+                        .contentTransition(.symbolEffect(.replace))
+                }
+                .frame(width: thumbSize, height: thumbSize)
+                .scaleEffect(isDragging ? 0.96 : 1.0)
+                .animation(QuranLiquidSpring.jellyPress, value: isDragging)
+                .contentShape(Circle())
+                .offset(x: inset + clampedX)
+                .gesture(
+                    DragGesture(minimumDistance: 2)
+                        .onChanged { value in
+                            guard !didComplete else { return }
+                            if !isDragging {
+                                isDragging = true
+                                QuranHaptics.light()
+                            }
+                            let nextX = min(maxTravel, max(0, value.translation.width))
+                            dragX = nextX
+
+                            let nextPct = nextX / maxTravel
+                            if nextPct >= 0.50 && !passedMidpoint {
+                                passedMidpoint = true
+                                QuranHaptics.selection()
+                            } else if nextPct < 0.45 && passedMidpoint {
+                                passedMidpoint = false
+                            }
+
+                            if nextPct >= 0.89 {
+                                completeSlide(maxTravel: maxTravel)
+                            }
+                        }
+                        .onEnded { value in
+                            guard !didComplete else { return }
+                            isDragging = false
+                            let projected = value.predictedEndTranslation.width
+                            let currentPct = dragX / maxTravel
+                            if currentPct >= 0.76 || (currentPct >= 0.52 && projected >= maxTravel * 0.92) {
+                                completeSlide(maxTravel: maxTravel)
+                            } else {
+                                passedMidpoint = false
+                                withAnimation(QuranLiquidSpring.islandMorph) {
+                                    dragX = 0
+                                }
+                            }
+                        }
+                )
+            }
+        }
+        .frame(maxWidth: maxWidth)
+        .frame(height: trackHeight)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(title)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction {
+            completeSlide(maxTravel: maxWidth - thumbSize - inset * 2)
+        }
+    }
+
+    private func completeSlide(maxTravel: CGFloat) {
+        guard !didComplete else { return }
+        didComplete = true
+        isDragging = false
+        QuranHaptics.success()
+        withAnimation(.spring(duration: 0.26, bounce: 0.0)) {
+            dragX = maxTravel
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.14) {
+            onUnlocked()
+        }
+    }
 }
 
 struct QuranPrimaryPill: View {

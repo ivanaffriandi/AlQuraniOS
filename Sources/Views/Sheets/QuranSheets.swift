@@ -290,7 +290,7 @@ struct ThemeAtelierSheet: View {
                     }
                 }
 
-                ramadanThemeShowcaseCard(isDark: isDark)
+                specialOccasionThemesSection(isDark: isDark)
 
                 themeSection(L.secEssential(lang), themes: QuranAppTheme.essentialThemes, isDark: isDark)
                 themeSection(L.secAtmospheric(lang), themes: QuranAppTheme.atmosphericThemes, isDark: isDark)
@@ -301,17 +301,54 @@ struct ThemeAtelierSheet: View {
         }
     }
 
-    private func ramadanThemeShowcaseCard(isDark: Bool) -> some View {
+    private func specialOccasionThemesSection(isDark: Bool) -> some View {
         let lang = store.language
         let isEN = (lang == .english)
-        let rt = QuranAppTheme.ramadan.previewTokens(isDark: isDark)
         let at = theme.tokens
-        let selected = (store.selectedTheme == .ramadan)
+
+        return VStack(alignment: .leading, spacing: 9) {
+            Text(isEN ? "Special Editions" : "Edisi Hari Istimewa")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(at.secondaryInk)
+                .padding(.leading, 2)
+
+            VStack(spacing: 9) {
+                specialThemeRow(
+                    themeOption: .jumuah,
+                    arabicBadge: "جمعة",
+                    icon: "sun.max.fill",
+                    badgeTint: QuranAppTheme.jumuah.previewTokens(isDark: isDark).accent,
+                    isDark: isDark
+                )
+
+                specialThemeRow(
+                    themeOption: .ramadan,
+                    arabicBadge: "رمضان",
+                    icon: "moon.stars.fill",
+                    badgeTint: QuranAppTheme.ramadan.previewTokens(isDark: isDark).softGold,
+                    isDark: isDark
+                )
+            }
+        }
+    }
+
+    private func specialThemeRow(
+        themeOption: QuranAppTheme,
+        arabicBadge: String,
+        icon: String,
+        badgeTint: Color,
+        isDark: Bool
+    ) -> some View {
+        let lang = store.language
+        let isEN = (lang == .english)
+        let rt = themeOption.previewTokens(isDark: isDark)
+        let at = theme.tokens
+        let selected = (store.effectiveTheme == themeOption)
 
         return Button {
             QuranHaptics.selection()
             withAnimation(QuranLiquidSpring.viscous) {
-                store.selectedTheme = .ramadan
+                store.selectedTheme = themeOption
             }
         } label: {
             HStack(spacing: 14) {
@@ -324,15 +361,15 @@ struct ThemeAtelierSheet: View {
                         endRadius: 56
                     )
                     VStack(spacing: 2) {
-                        Image(systemName: "moon.stars.fill")
+                        Image(systemName: icon)
                             .font(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(rt.softGold)
-                        Text("رمضان")
-                            .font(.custom("AmiriQuran-Regular", size: 18))
+                            .foregroundStyle(badgeTint)
+                        Text(arabicBadge)
+                            .font(.custom("AmiriQuran-Regular", size: 17))
                             .foregroundStyle(rt.primaryInk)
                     }
                 }
-                .frame(width: 78, height: 58)
+                .frame(width: 78, height: 56)
                 .clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
                 .overlay(
                     RoundedRectangle(cornerRadius: 13, style: .continuous)
@@ -341,17 +378,17 @@ struct ThemeAtelierSheet: View {
 
                 VStack(alignment: .leading, spacing: 3) {
                     HStack(spacing: 6) {
-                        Text(QuranAppTheme.ramadan.title(for: lang))
+                        Text(themeOption.title(for: lang))
                             .font(.system(size: 15, weight: .bold))
                             .foregroundStyle(at.primaryInk)
-                        Text(isEN ? "Special" : "Khusus")
+                        Text(themeOption == .jumuah ? (isEN ? "Friday" : "Jum'at") : (isEN ? "Special" : "Khusus"))
                             .font(.system(size: 10, weight: .bold))
-                            .foregroundStyle(at.softGold)
+                            .foregroundStyle(badgeTint)
                             .padding(.horizontal, 7)
                             .frame(height: 18)
-                            .background(at.softGold.opacity(0.14), in: Capsule())
+                            .background(badgeTint.opacity(0.14), in: Capsule())
                     }
-                    Text(QuranAppTheme.ramadan.subtitle(for: lang, isDark: isDark))
+                    Text(themeOption.subtitle(for: lang, isDark: isDark))
                         .font(.system(size: 12))
                         .foregroundStyle(at.secondaryInk)
                         .lineLimit(1)
@@ -368,7 +405,7 @@ struct ThemeAtelierSheet: View {
             .background(at.elevatedSurface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .strokeBorder(selected ? at.softGold : at.hairline, lineWidth: selected ? 1.65 : 0.8)
+                    .strokeBorder(selected ? badgeTint : at.hairline, lineWidth: selected ? 1.65 : 0.8)
             )
         }
         .quranElasticCardPress()

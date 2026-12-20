@@ -141,6 +141,7 @@ enum QuranAppTheme: String, CaseIterable, Identifiable, Codable, Sendable {
     case mist
     case dusk
     case dune
+    case jumuah
     case ramadan
 
     static let storageKey = "alquran.selectedTheme.v4"
@@ -185,6 +186,8 @@ enum QuranAppTheme: String, CaseIterable, Identifiable, Codable, Sendable {
         case (.dusk, .indonesian): return "Senja"
         case (.dune, .english): return "Dune"
         case (.dune, .indonesian): return "Pasir"
+        case (.jumuah, .english): return "Jumu'ah"
+        case (.jumuah, .indonesian): return "Jum'at"
         case (.ramadan, .english): return "Ramadan"
         case (.ramadan, .indonesian): return "Ramadhan"
         }
@@ -232,6 +235,11 @@ enum QuranAppTheme: String, CaseIterable, Identifiable, Codable, Sendable {
         case (.dune, true, .english): return "Starlit desert & honey amber"
         case (.dune, true, .indonesian): return "Gurun berbintang & madu amber"
 
+        case (.jumuah, false, .english): return "Rawdah sanctuary & sunlit brass"
+        case (.jumuah, false, .indonesian): return "Raudhah teduh & cahaya Jum'at"
+        case (.jumuah, true, .english): return "Sanctuary Friday & luminous emerald"
+        case (.jumuah, true, .indonesian): return "Malam Jum'at & zamrud keemasan"
+
         case (.ramadan, false, .english): return "Illuminated silk & fanous lantern gold"
         case (.ramadan, false, .indonesian): return "Cahaya lentera emas & sutra Ramadhan"
         case (.ramadan, true, .english): return "Laylatul Qadr night & glowing fanous"
@@ -241,7 +249,8 @@ enum QuranAppTheme: String, CaseIterable, Identifiable, Codable, Sendable {
 
     static let essentialThemes: [QuranAppTheme] = [.ivory, .madinah, .linen, .ink]
     static let atmosphericThemes: [QuranAppTheme] = [.mist, .sage, .dusk, .dune]
-    static let startPageQuickThemes: [QuranAppTheme] = [.ivory, .madinah, .mist, .sage, .dusk, .ramadan]
+    static let specialOccasionThemes: [QuranAppTheme] = [.jumuah, .ramadan]
+    static let startPageQuickThemes: [QuranAppTheme] = [.ivory, .madinah, .mist, .jumuah, .dusk, .ramadan]
 
     static var persisted: QuranAppTheme {
         if let raw = UserDefaults.standard.string(forKey: storageKey),
@@ -404,6 +413,23 @@ enum QuranAppTheme: String, CaseIterable, Identifiable, Codable, Sendable {
                 lightBtnText: .white, darkBtnText: Self.hexColor(0x1D1308),
                 lightAccent: 0xAA5F1B, darkAccent: 0xF0AC5C,
                 lightGold: 0xBD8520, darkGold: 0xEAC46E
+            )
+
+        case .jumuah:
+            return Self.adaptive(
+                lightCanvas: 0xF3F7F3, darkCanvas: 0x0A1411,
+                lightGlow: Color(red: 0.12, green: 0.58, blue: 0.40).opacity(0.16),
+                darkGlow: Color(red: 0.22, green: 0.78, blue: 0.56).opacity(0.19),
+                lightGlow2: Color(red: 0.86, green: 0.68, blue: 0.24).opacity(0.13),
+                darkGlow2: Color(red: 0.90, green: 0.72, blue: 0.30).opacity(0.15),
+                lightCard: 0xFCFDFB, darkCard: 0x12211C,
+                lightInset: 0xE3ECE4, darkInset: 0x1A2E27,
+                lightInk: 0x14221C, darkInk: 0xECF5F0,
+                lightSec: 0x52675D, darkSec: 0x99B4A7,
+                lightBtn: 0x155E43, darkBtn: 0x58CF9E,
+                lightBtnText: .white, darkBtnText: Self.hexColor(0x081812),
+                lightAccent: 0x166849, darkAccent: 0x5BD2A1,
+                lightGold: 0xBA8924, darkGold: 0xECC870
             )
 
         case .ramadan:

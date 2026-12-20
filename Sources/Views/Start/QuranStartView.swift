@@ -272,6 +272,10 @@ struct QuranStartView: View {
                                             Image(systemName: "moon.stars.fill")
                                                 .font(.system(size: 10.5, weight: .semibold))
                                                 .foregroundStyle(preview.softGold)
+                                        } else if option == .jumuah {
+                                            Image(systemName: "sun.max.fill")
+                                                .font(.system(size: 10.5, weight: .semibold))
+                                                .foregroundStyle(preview.accent)
                                         } else {
                                             Circle()
                                                 .fill(preview.accent)
@@ -294,10 +298,13 @@ struct QuranStartView: View {
             }
 
             // Full Liquid Glass Track + Liquid Glass Droplet Arrow Thumb
-            LiquidSlideToStartControl(
+            QuranLiquidSlideControl(
                 title: lang == .english ? "Slide to Read" : "Geser untuk Mulai",
-                isDark: isDark,
-                tokens: t
+                labelColor: t.secondaryInk.opacity(0.88),
+                shimmerColor: t.primaryInk.opacity(isDark ? 0.88 : 0.76),
+                knobFill: isDark ? Color.white.opacity(0.95) : Color.white,
+                knobIconColor: isDark ? Color(white: 0.10) : t.primaryInk,
+                progressFill: t.primaryInk.opacity(isDark ? 0.11 : 0.06)
             ) {
                 guard !isLaunching else { return }
                 withAnimation(.spring(duration: 0.28, bounce: 0.0)) {
@@ -324,166 +331,6 @@ struct QuranStartView: View {
         }
         withAnimation(QuranLiquidSpring.startReveal.delay(0.32)) {
             showBottomControls = true
-        }
-    }
-}
-
-// MARK: - Clean Native iOS Slide-to-Read Control (Understated, Tactile, Zero Artificial Gimmicks)
-
-private struct LiquidSlideToStartControl: View {
-    let title: String
-    let isDark: Bool
-    let tokens: QuranThemeTokens
-    let onUnlocked: () -> Void
-
-    private let trackHeight: CGFloat = 56
-    private let inset: CGFloat = 4
-    private var thumbSize: CGFloat { trackHeight - inset * 2 }
-
-    @State private var dragX: CGFloat = 0
-    @State private var isDragging: Bool = false
-    @State private var didComplete: Bool = false
-    @State private var passedMidpoint: Bool = false
-
-    var body: some View {
-        GeometryReader { geo in
-            let maxTravel = max(1, geo.size.width - thumbSize - inset * 2)
-            let clampedX = didComplete ? maxTravel : min(maxTravel, max(0, dragX))
-            let progress = min(1.0, max(0.0, clampedX / maxTravel))
-
-            ZStack(alignment: .leading) {
-                // 1. Clean Native iOS Translucent Track Capsule
-                Capsule(style: .continuous)
-                    .fill(Color.clear)
-                    .quranGlassCapsule()
-
-                // 2. Subtle Track Fill Follow
-                if clampedX > 2 {
-                    Capsule(style: .continuous)
-                        .fill(tokens.primaryInk.opacity(isDark ? 0.10 : 0.06))
-                        .frame(width: thumbSize + inset * 2 + clampedX, height: trackHeight)
-                }
-
-                // 3. Classic Native iOS Shimmer Prompt Label
-                TimelineView(.animation) { timeline in
-                    let t = timeline.date.timeIntervalSinceReferenceDate
-                    let shimmerPos = CGFloat((t * 0.36).truncatingRemainder(dividingBy: 1.7)) - 0.35
-
-                    Text(title)
-                        .id(title)
-                        .font(.system(size: 14.5, weight: .medium))
-                        .tracking(-0.1)
-                        .foregroundStyle(tokens.secondaryInk.opacity(0.85))
-                        .overlay {
-                            LinearGradient(
-                                stops: [
-                                    .init(color: .clear, location: max(0, min(1, shimmerPos - 0.20))),
-                                    .init(color: tokens.primaryInk.opacity(isDark ? 0.85 : 0.72), location: max(0, min(1, shimmerPos))),
-                                    .init(color: .clear, location: max(0, min(1, shimmerPos + 0.20)))
-                                ],
-                                startPoint: .leading,
-                                endPoint: .trailing
-                            )
-                            .mask {
-                                Text(title)
-                                    .font(.system(size: 14.5, weight: .medium))
-                                    .tracking(-0.1)
-                            }
-                        }
-                        .padding(.leading, thumbSize * 0.45)
-                        .frame(maxWidth: .infinity)
-                        .opacity(max(0, 1.0 - progress * 1.75))
-                }
-                .allowsHitTesting(false)
-
-                // 4. Crisp Minimalist Native Circular Knob (Clean Surface + Subtle Elevation, Zero Overdone Effects)
-                ZStack {
-                    Circle()
-                        .fill(isDark ? Color.white.opacity(0.94) : Color.white)
-                        .shadow(
-                            color: Color.black.opacity(isDark ? 0.28 : 0.10),
-                            radius: 6,
-                            x: 0,
-                            y: 2
-                        )
-                        .overlay(
-                            Circle()
-                                .strokeBorder(
-                                    Color.black.opacity(isDark ? 0.0 : 0.04),
-                                    lineWidth: 0.5
-                                )
-                        )
-
-                    Image(systemName: didComplete ? "checkmark" : "arrow.right")
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(isDark ? Color(white: 0.10) : tokens.primaryInk)
-                        .contentTransition(.symbolEffect(.replace))
-                }
-                .frame(width: thumbSize, height: thumbSize)
-                .scaleEffect(isDragging ? 0.97 : 1.0)
-                .animation(.spring(duration: 0.20, bounce: 0.0), value: isDragging)
-                .contentShape(Circle())
-                .offset(x: inset + clampedX)
-                .gesture(
-                    DragGesture(minimumDistance: 2)
-                        .onChanged { value in
-                            guard !didComplete else { return }
-                            if !isDragging {
-                                isDragging = true
-                                QuranHaptics.light()
-                            }
-                            let nextX = min(maxTravel, max(0, value.translation.width))
-                            dragX = nextX
-
-                            let nextPct = nextX / maxTravel
-                            if nextPct >= 0.50 && !passedMidpoint {
-                                passedMidpoint = true
-                                QuranHaptics.selection()
-                            } else if nextPct < 0.45 && passedMidpoint {
-                                passedMidpoint = false
-                            }
-
-                            if nextPct >= 0.89 {
-                                completeSlide(maxTravel: maxTravel)
-                            }
-                        }
-                        .onEnded { value in
-                            guard !didComplete else { return }
-                            isDragging = false
-                            let projected = value.predictedEndTranslation.width
-                            let currentPct = dragX / maxTravel
-                            if currentPct >= 0.76 || (currentPct >= 0.52 && projected >= maxTravel * 0.92) {
-                                completeSlide(maxTravel: maxTravel)
-                            } else {
-                                passedMidpoint = false
-                                withAnimation(.spring(duration: 0.42, bounce: 0.08)) {
-                                    dragX = 0
-                                }
-                            }
-                        }
-                )
-            }
-        }
-        .frame(maxWidth: 296)
-        .frame(height: trackHeight)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(title)
-        .accessibilityAddTraits(.isButton)
-        .accessibilityAction {
-            completeSlide(maxTravel: 240)
-        }
-    }
-
-    private func completeSlide(maxTravel: CGFloat) {
-        guard !didComplete else { return }
-        didComplete = true
-        isDragging = false
-        QuranHaptics.success()
-        withAnimation(.spring(duration: 0.26, bounce: 0.0)) {
-            dragX = maxTravel
-        }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.14) {
-            onUnlocked()
         }
     }
 }

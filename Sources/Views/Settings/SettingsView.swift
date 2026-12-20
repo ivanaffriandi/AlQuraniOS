@@ -144,7 +144,11 @@ struct SettingsView: View {
     private var appearanceCard: some View {
         let t = theme.tokens
         let lang = store.language
+        let isEN = (lang == .english)
         let isDark = isDarkResolved
+        let activeTheme = store.effectiveTheme
+        let isAutoOccasionActive = (activeTheme != store.selectedTheme)
+
         return VStack(alignment: .leading, spacing: 8) {
             sectionTitle(L.secAppearance(lang))
 
@@ -154,13 +158,24 @@ struct SettingsView: View {
                     store.showThemeSheet = true
                 } label: {
                     HStack(spacing: 12) {
-                        themeMiniSwatch(store.selectedTheme, isDark: isDark)
+                        themeMiniSwatch(activeTheme, isDark: isDark)
 
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(store.selectedTheme.title(for: lang))
-                                .font(.system(size: 14, weight: .semibold))
-                                .foregroundStyle(t.primaryInk)
-                            Text(store.selectedTheme.subtitle(for: lang, isDark: isDark))
+                            HStack(spacing: 6) {
+                                Text(activeTheme.title(for: lang))
+                                    .font(.system(size: 14, weight: .semibold))
+                                    .foregroundStyle(t.primaryInk)
+
+                                if isAutoOccasionActive {
+                                    Text(isEN ? "Today" : "Hari Ini")
+                                        .font(.system(size: 10, weight: .bold))
+                                        .foregroundStyle(t.accent)
+                                        .padding(.horizontal, 6.5)
+                                        .frame(height: 17)
+                                        .background(t.accent.opacity(0.13), in: Capsule())
+                                }
+                            }
+                            Text(activeTheme.subtitle(for: lang, isDark: isDark))
                                 .font(.system(size: 12))
                                 .foregroundStyle(t.secondaryInk)
                                 .lineLimit(1)
@@ -203,6 +218,43 @@ struct SettingsView: View {
                             .modifier(ActiveGlassPillModifier(isActive: selected, id: "settingsModeSeg", namespace: modeNamespace))
                         }
                         .buttonStyle(.plain)
+                    }
+                }
+
+                Divider().overlay(t.hairline)
+
+                QuranToggleRow(
+                    title: isEN ? "Jumu'ah & Islamic Days Theme" : "Tema Hari Jum'at & Hari Besar",
+                    subtitle: isEN
+                        ? "Automatic greeting & dedicated theme on first open of Friday and Islamic holidays"
+                        : "Sambutan animasi & tema khusus otomatis saat buka aplikasi di hari Jum'at dan hari besar Islam",
+                    isOn: Binding(
+                        get: { store.autoSpecialDayThemeEnabled },
+                        set: { newVal in
+                            withAnimation(QuranLiquidSpring.morph) {
+                                store.autoSpecialDayThemeEnabled = newVal
+                                if newVal {
+                                    store.manualThemeOverrideDateKey = ""
+                                }
+                            }
+                        }
+                    )
+                )
+
+                Divider().overlay(t.hairline)
+
+                QuranSettingsMenuRow(
+                    title: isEN ? "Preview Special Day" : "Pratinjau Hari Besar",
+                    subtitle: isEN ? "Experience Friday & holiday welcome screens" : "Lihat tampilan sambutan Jum'at & hari besar Islam",
+                    valueText: isEN ? "Open" : "Buka"
+                ) {
+                    ForEach(IslamicSpecialOccasion.allCases) { item in
+                        Button {
+                            QuranHaptics.selection()
+                            store.previewSpecialOccasion(item)
+                        } label: {
+                            Label(item.menuTitle(for: lang), systemImage: item.systemIcon)
+                        }
                     }
                 }
             }
@@ -267,17 +319,93 @@ struct SettingsView: View {
     private var typographyCard: some View {
         let t = theme.tokens
         let lang = store.language
+        let isEN = (lang == .english)
+        let isDark = isDarkResolved
+        let translationOnly = store.isTranslationOnlyActive
+        let sampleArabic = "ٱلْحَمْدُ لِلَّهِ رَبِّ ٱلْعَٰلَمِينَ \u{FD3F}٢\u{FD3E}"
+        let sampleTranslit = "Al-ḥamdu lillāhi rabbil-‘ālamīn"
+        let sampleTrans = isEN
+            ? "All praise is due to Allah, Lord of the worlds."
+            : "Segala puji bagi Allah, Tuhan seluruh alam."
+        let arabFont = store.arabicFontChoice.swiftUIFont(size: store.arabicFontSize)
+        let translitSize = max(12.0, store.translationFontSize - 1.0)
+
         return VStack(alignment: .leading, spacing: 8) {
             sectionTitle(L.secTypography(lang))
 
             VStack(alignment: .leading, spacing: 14) {
-                QuranArabicText(
-                    text: QuranRepository.bismillahArabic,
-                    font: store.arabicFontChoice.swiftUIFont(size: store.arabicFontSize),
-                    color: t.primaryInk,
-                    lineSpacing: 10
-                )
-                .padding(.vertical, 4)
+                // Complete Live Sample Well: Arabic (with Tajwid!) + Transliteration + Translation
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack {
+                        Text(isEN ? "QS. Al-Fatihah · 1:2" : "QS. Al-Fatihah · 1:2")
+                            .font(.system(size: 11, weight: .semibold).monospacedDigit())
+                            .foregroundStyle(t.accent)
+                        Spacer()
+                        Text(store.readerDisplayMode.title(for: lang))
+                            .font(.system(size: 10.5, weight: .medium))
+                            .foregroundStyle(t.secondaryInk)
+                            .padding(.horizontal, 8)
+                            .frame(height: 19)
+                            .background(t.elevatedSurface, in: Capsule())
+                    }
+
+                    if !translationOnly {
+                        Text(
+                            QuranTajwidEngine.attributedSingleWord(
+                                surahNumber: 1,
+                                ayahNumber: 2,
+                                wordText: sampleArabic,
+                                font: arabFont,
+                                baseColor: t.primaryInk,
+                                isDark: isDark,
+                                showTajwid: store.showTajwid
+                            )
+                        )
+                        .lineSpacing(store.arabicFontChoice.lineSpacingAdjustment(for: store.arabicLineSpacing))
+                        .multilineTextAlignment(.trailing)
+                        .frame(maxWidth: .infinity, alignment: .trailing)
+                        .environment(\.layoutDirection, .rightToLeft)
+                        .environment(\.openURL, OpenURLAction { _ in .handled })
+                    }
+
+                    VStack(alignment: .leading, spacing: 5) {
+                        HStack(alignment: .firstTextBaseline, spacing: 6) {
+                            Text(sampleTranslit)
+                                .font(.system(size: translitSize))
+                                .italic()
+                                .foregroundStyle(store.showTransliteration ? t.accent : t.secondaryInk.opacity(0.55))
+                                .frame(maxWidth: .infinity, alignment: .leading)
+
+                            if !store.showTransliteration {
+                                Text(isEN ? "Hidden" : "Nonaktif")
+                                    .font(.system(size: 9.5, weight: .semibold))
+                                    .foregroundStyle(t.secondaryInk.opacity(0.75))
+                                    .padding(.horizontal, 6)
+                                    .frame(height: 16)
+                                    .background(t.elevatedSurface, in: Capsule())
+                            }
+                        }
+
+                        HStack(alignment: .firstTextBaseline, spacing: 6) {
+                            Text(sampleTrans)
+                                .font(.system(size: translationOnly ? max(15.5, store.translationFontSize + 1.0) : store.translationFontSize))
+                                .foregroundStyle((store.showTranslation || translationOnly) ? t.primaryInk.opacity(0.92) : t.secondaryInk.opacity(0.55))
+                                .lineSpacing(translationOnly ? 5.0 : 3.4)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+
+                            if !store.showTranslation && !translationOnly {
+                                Text(isEN ? "Hidden" : "Nonaktif")
+                                    .font(.system(size: 9.5, weight: .semibold))
+                                    .foregroundStyle(t.secondaryInk.opacity(0.75))
+                                    .padding(.horizontal, 6)
+                                    .frame(height: 16)
+                                    .background(t.elevatedSurface, in: Capsule())
+                            }
+                        }
+                    }
+                }
+                .padding(14)
+                .background(t.insetSurface.opacity(0.65), in: RoundedRectangle(cornerRadius: 15, style: .continuous))
 
                 Divider().overlay(t.hairline)
 
@@ -676,7 +804,7 @@ struct SettingsView: View {
                 .buttonStyle(.plain)
 
                 Divider().overlay(t.hairline)
-                infoRow(label: L.versionLabel(lang), value: "2.8.0")
+                infoRow(label: L.versionLabel(lang), value: "2.9.0")
                 Divider().overlay(t.hairline)
                 infoRow(label: L.createdByLabel(lang), value: L.authorName)
                 Divider().overlay(t.hairline)

@@ -185,7 +185,7 @@ struct BookmarksView: View {
             showSearchBar = false
             isSearchFocused = false
             filter = .journal
-            var draft = QuranJournalNote()
+            var draft = QuranJournalNote(paperStyle: store.defaultJournalPaperStyle)
             if let preTitle = store.pendingPrefilledNoteTitle {
                 draft.title = preTitle
                 store.pendingPrefilledNoteTitle = nil
@@ -351,7 +351,7 @@ struct BookmarksView: View {
                         QuranHaptics.soft()
                         isSearchFocused = false
                         store.isEditingJournalNote = true
-                        notesNavPath.append(NoteEditorRoute(note: QuranJournalNote()))
+                        notesNavPath.append(NoteEditorRoute(note: QuranJournalNote(paperStyle: store.defaultJournalPaperStyle)))
                     } label: {
                         Image(systemName: "square.and.pencil")
                             .font(.system(size: 16, weight: .semibold))
@@ -484,7 +484,7 @@ struct BookmarksView: View {
                         QuranPrimaryPill(title: L.newNoteTitle(lang)) {
                             QuranHaptics.soft()
                             store.isEditingJournalNote = true
-                            notesNavPath.append(NoteEditorRoute(note: QuranJournalNote()))
+                            notesNavPath.append(NoteEditorRoute(note: QuranJournalNote(paperStyle: store.defaultJournalPaperStyle)))
                         }
                         .padding(.top, 4)
                     }
@@ -572,7 +572,7 @@ struct BookmarksView: View {
         Button {
             if let img = QuranShareCardRenderer.renderNoteImage(
                 note: note,
-                theme: store.selectedTheme,
+                theme: store.effectiveTheme,
                 isDark: isDark,
                 fontChoice: store.arabicFontChoice,
                 language: lang
@@ -630,6 +630,14 @@ struct BookmarksView: View {
                             .lineLimit(1)
 
                         Spacer(minLength: 4)
+
+                        if note.paperStyle != .plain {
+                            Image(systemName: note.paperStyle.systemIcon)
+                                .font(.system(size: 10, weight: .semibold))
+                                .foregroundStyle(t.secondaryInk.opacity(0.75))
+                                .frame(width: 20, height: 20)
+                                .background(t.insetSurface.opacity(0.85), in: Circle())
+                        }
 
                         if !todos.isEmpty {
                             HStack(spacing: 3.5) {
@@ -739,7 +747,14 @@ struct BookmarksView: View {
             }
         }
         .padding(15)
-        .background(wash)
+        .background {
+            ZStack {
+                wash
+                if note.paperStyle != .plain {
+                    JournalCardPaperMotif(style: note.paperStyle, isDark: isDark, ink: t.primaryInk)
+                }
+            }
+        }
         .quranEditorialSurface(cornerRadius: 18)
         .overlay(alignment: .leading) {
             if note.tint != .none {
@@ -951,7 +966,19 @@ private struct RichFormatActiveState: Equatable {
 
 private enum RichTextCodec {
     static let bodyFontSize: CGFloat = 16.5
-    static let headingFontSize: CGFloat = 22.0
+    static let headingFontSize: CGFloat = 20.5
+    static let linePitch: CGFloat = 28.0
+    static let firstRuleY: CGFloat = 24.8
+
+    static func makeParagraphStyle(alignment: NSTextAlignment = .left) -> NSMutableParagraphStyle {
+        let para = NSMutableParagraphStyle()
+        para.minimumLineHeight = linePitch
+        para.maximumLineHeight = linePitch
+        para.lineSpacing = 0
+        para.paragraphSpacing = 0
+        para.alignment = alignment
+        return para
+    }
 
     static func decode(plainText: String, rtfBase64: String?, inkColor: UIColor) -> NSAttributedString {
         if let b64 = rtfBase64,
@@ -961,17 +988,15 @@ private enum RichTextCodec {
                options: [.documentType: NSAttributedString.DocumentType.rtf],
                documentAttributes: nil
            ) {
-            normalizeInk(parsed, to: inkColor)
+            normalizeInkAndLineMetrics(parsed, to: inkColor)
             return parsed
         }
-        let para = NSMutableParagraphStyle()
-        para.lineSpacing = 5.0
         return NSAttributedString(
             string: plainText,
             attributes: [
                 .font: UIFont.systemFont(ofSize: bodyFontSize, weight: .regular),
                 .foregroundColor: inkColor,
-                .paragraphStyle: para
+                .paragraphStyle: makeParagraphStyle()
             ]
         )
     }
@@ -1004,9 +1029,10 @@ private enum RichTextCodec {
         return (mut.string, encodeRTF(mut))
     }
 
-    static func normalizeInk(_ attr: NSMutableAttributedString, to inkColor: UIColor) {
+    static func normalizeInkAndLineMetrics(_ attr: NSMutableAttributedString, to inkColor: UIColor) {
         let full = NSRange(location: 0, length: attr.length)
         guard full.length > 0 else { return }
+        attr.beginEditing()
         attr.enumerateAttribute(.foregroundColor, in: full, options: []) { value, range, _ in
             guard let existing = value as? UIColor else {
                 attr.addAttribute(.foregroundColor, value: inkColor, range: range)
@@ -1017,15 +1043,28 @@ private enum RichTextCodec {
                 attr.addAttribute(.foregroundColor, value: inkColor, range: range)
             }
         }
+        attr.enumerateAttribute(.font, in: full, options: []) { value, range, _ in
+            if let f = value as? UIFont, f.pointSize > headingFontSize {
+                let traits = f.fontDescriptor.symbolicTraits
+                if let desc = f.fontDescriptor.withSymbolicTraits(traits) {
+                    attr.addAttribute(.font, value: UIFont(descriptor: desc, size: headingFontSize), range: range)
+                } else {
+                    attr.addAttribute(.font, value: UIFont.systemFont(ofSize: headingFontSize, weight: .bold), range: range)
+                }
+            }
+        }
+        attr.enumerateAttribute(.paragraphStyle, in: full, options: []) { value, range, _ in
+            let align = (value as? NSParagraphStyle)?.alignment ?? .left
+            attr.addAttribute(.paragraphStyle, value: makeParagraphStyle(alignment: align), range: range)
+        }
+        attr.endEditing()
     }
 
-    static func defaultTypingAttributes(inkColor: UIColor) -> [NSAttributedString.Key: Any] {
-        let para = NSMutableParagraphStyle()
-        para.lineSpacing = 5.0
-        return [
+    static func defaultTypingAttributes(inkColor: UIColor, alignment: NSTextAlignment = .left) -> [NSAttributedString.Key: Any] {
+        [
             .font: UIFont.systemFont(ofSize: bodyFontSize, weight: .regular),
             .foregroundColor: inkColor,
-            .paragraphStyle: para
+            .paragraphStyle: makeParagraphStyle(alignment: alignment)
         ]
     }
 }
@@ -1289,9 +1328,7 @@ private final class RichEditorCoordinator: ObservableObject {
         let nsStr = storage.string as NSString
         let safeLoc = min(range.location, nsStr.length)
         let paraRange = nsStr.paragraphRange(for: NSRange(location: safeLoc, length: min(range.length, nsStr.length - safeLoc)))
-        let style = NSMutableParagraphStyle()
-        style.lineSpacing = 5.0
-        style.alignment = alignment
+        let style = RichTextCodec.makeParagraphStyle(alignment: alignment)
         if paraRange.length > 0 {
             storage.beginEditing()
             storage.addAttribute(.paragraphStyle, value: style, range: paraRange)
@@ -1360,7 +1397,8 @@ private struct RichNoteTextView: UIViewRepresentable {
         let tv = UITextView()
         tv.isScrollEnabled = false
         tv.backgroundColor = .clear
-        tv.textContainerInset = UIEdgeInsets(top: 4, left: 0, bottom: 4, right: 0)
+        // Zero vertical container inset + locked 28.0pt linePitch guarantees 100% baseline-to-line precision!
+        tv.textContainerInset = .zero
         tv.textContainer.lineFragmentPadding = 0
         tv.allowsEditingTextAttributes = true
         tv.tintColor = accentColor
@@ -1373,12 +1411,12 @@ private struct RichNoteTextView: UIViewRepresentable {
         placeholderLabel.text = placeholder
         placeholderLabel.font = UIFont.systemFont(ofSize: RichTextCodec.bodyFontSize, weight: .regular)
         placeholderLabel.textColor = inkColor.withAlphaComponent(0.38)
-        placeholderLabel.numberOfLines = 0
+        placeholderLabel.numberOfLines = 1
         placeholderLabel.tag = 9901
         placeholderLabel.translatesAutoresizingMaskIntoConstraints = false
         tv.addSubview(placeholderLabel)
         NSLayoutConstraint.activate([
-            placeholderLabel.topAnchor.constraint(equalTo: tv.topAnchor, constant: 4),
+            placeholderLabel.topAnchor.constraint(equalTo: tv.topAnchor, constant: 8.3),
             placeholderLabel.leadingAnchor.constraint(equalTo: tv.leadingAnchor),
             placeholderLabel.trailingAnchor.constraint(equalTo: tv.trailingAnchor)
         ])
@@ -1422,7 +1460,10 @@ private struct RichNoteTextView: UIViewRepresentable {
         _ = layoutRevision
         let targetWidth = max(120, proposal.width ?? UIScreen.main.bounds.width - 44)
         let fitting = uiView.sizeThatFits(CGSize(width: targetWidth, height: .greatestFiniteMagnitude))
-        return CGSize(width: targetWidth, height: max(40, ceil(fitting.height)))
+        let pitch = RichTextCodec.linePitch
+        let rawH = max(pitch, ceil(fitting.height))
+        let snappedH = ceil(rawH / pitch) * pitch
+        return CGSize(width: targetWidth, height: snappedH)
     }
 
     final class Delegate: NSObject, UITextViewDelegate {
@@ -1854,60 +1895,119 @@ private struct NativeJournalEditorView: View {
             QuranLiquidCanvas(readingFocus: true)
 
             ScrollView(showsIndicators: false) {
-                VStack(alignment: .leading, spacing: 12) {
-                    // Metadata row
-                    HStack(spacing: 8) {
-                        Text(draft.updatedAt.formatted(date: .abbreviated, time: .shortened))
-                            .font(.system(size: 12, weight: .medium).monospacedDigit())
-                            .foregroundStyle(t.secondaryInk.opacity(0.85))
+                VStack(alignment: .leading, spacing: 0) {
+                    // Editorial Header Margin (Unruled Top Stationery Margin for Date, Paper Badge & Title)
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack(spacing: 8) {
+                            Text(draft.updatedAt.formatted(date: .abbreviated, time: .shortened))
+                                .font(.system(size: 12, weight: .medium).monospacedDigit())
+                                .foregroundStyle(t.secondaryInk.opacity(0.85))
 
-                        if draft.tint != .none {
-                            Circle()
-                                .fill(accent)
-                                .frame(width: 7, height: 7)
+                            if draft.tint != .none {
+                                Circle()
+                                    .fill(accent)
+                                    .frame(width: 7, height: 7)
+                            }
+
+                            Spacer()
+
+                            if totalWordCount > 0 {
+                                Text("\(totalWordCount) \(lang == .english ? "words" : "kata")")
+                                    .font(.system(size: 11.5).monospacedDigit())
+                                    .foregroundStyle(t.secondaryInk.opacity(0.65))
+                            }
+
+                            Menu {
+                                ForEach(JournalPaperStyle.allCases) { style in
+                                    Button {
+                                        QuranHaptics.selection()
+                                        withAnimation(QuranLiquidSpring.morph) {
+                                            draft.paperStyle = style
+                                            store.defaultJournalPaperStyle = style
+                                        }
+                                    } label: {
+                                        Label(style.title(for: lang), systemImage: style.systemIcon)
+                                    }
+                                }
+                            } label: {
+                                HStack(spacing: 4.5) {
+                                    Image(systemName: draft.paperStyle.systemIcon)
+                                        .font(.system(size: 10.5, weight: .semibold))
+                                    Text(draft.paperStyle.title(for: lang))
+                                        .font(.system(size: 11, weight: .semibold))
+                                }
+                                .foregroundStyle(draft.paperStyle == .plain ? t.secondaryInk : accent)
+                                .padding(.horizontal, 9)
+                                .frame(height: 24)
+                                .background(
+                                    draft.paperStyle == .plain ? t.insetSurface.opacity(0.8) : accent.opacity(0.13),
+                                    in: Capsule()
+                                )
+                            }
                         }
 
-                        Spacer()
+                        TextField(L.noteTitlePlaceholder(lang), text: $draft.title, axis: .vertical)
+                            .font(.system(size: 27, weight: .bold))
+                            .tracking(-0.5)
+                            .foregroundStyle(t.primaryInk)
+                            .focused($isTitleFocused)
+                            .submitLabel(.next)
+                            .onSubmit {
+                                focusFirstOrTrailingTextBlock(preferFirst: true)
+                            }
+                    }
+                    .padding(.horizontal, 22)
+                    .padding(.bottom, 12)
 
-                        if totalWordCount > 0 {
-                            Text("\(totalWordCount) \(lang == .english ? "words" : "kata")")
-                                .font(.system(size: 11.5).monospacedDigit())
-                                .foregroundStyle(t.secondaryInk.opacity(0.65))
+                    if draft.paperStyle != .plain {
+                        VStack(spacing: 2) {
+                            Rectangle()
+                                .fill(accent.opacity(isDark ? 0.34 : 0.26))
+                                .frame(height: 0.9)
+                            Rectangle()
+                                .fill(t.hairline.opacity(0.75))
+                                .frame(height: 0.6)
                         }
                     }
 
-                    // Borderless Large Title
-                    TextField(L.noteTitlePlaceholder(lang), text: $draft.title, axis: .vertical)
-                        .font(.system(size: 27, weight: .bold))
-                        .tracking(-0.5)
-                        .foregroundStyle(t.primaryInk)
-                        .focused($isTitleFocused)
-                        .submitLabel(.next)
-                        .onSubmit {
-                            focusFirstOrTrailingTextBlock(preferFirst: true)
+                    // Precision 28.0pt Pitch-Locked Stationery Writing Canvas (Plain / Lined / Grid / Dotted)
+                    ZStack(alignment: .topLeading) {
+                        if draft.paperStyle != .plain {
+                            JournalStationeryBackdrop(
+                                style: draft.paperStyle,
+                                pitch: RichTextCodec.linePitch,
+                                firstRuleY: RichTextCodec.firstRuleY,
+                                marginX: 16,
+                                gridOriginX: 22,
+                                accent: accent,
+                                isDark: isDark,
+                                tokens: t
+                            )
+                            .allowsHitTesting(false)
                         }
 
-                    // Ordered Document Blocks (Rich Text + Native To-Do Lists + Inline Quotes + Framed Photos)
-                    VStack(alignment: .leading, spacing: 11) {
-                        ForEach(draft.blocks) { block in
-                            blockRowView(block, accent: accent, isDark: isDark, tokens: t, lang: lang)
+                        VStack(alignment: .leading, spacing: 0) {
+                            JournalPitchSnapStack(pitch: RichTextCodec.linePitch) {
+                                ForEach(draft.blocks) { block in
+                                    blockRowView(block, accent: accent, isDark: isDark, tokens: t, lang: lang)
+                                }
+                            }
+
+                            // Tap area below blocks (exact 8 × 28pt = 224pt so stationery lines continue smoothly!)
+                            Color.clear
+                                .frame(maxWidth: .infinity)
+                                .frame(height: RichTextCodec.linePitch * 8)
+                                .contentShape(Rectangle())
+                                .onTapGesture {
+                                    isTitleFocused = false
+                                    focusedTodoID = nil
+                                    focusedPhotoCaptionID = nil
+                                    focusFirstOrTrailingTextBlock(preferFirst: false)
+                                }
                         }
+                        .padding(.horizontal, 22)
                     }
-                    .padding(.top, 2)
-
-                    // Tap area below blocks to continue writing seamlessly
-                    Color.clear
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 200)
-                        .contentShape(Rectangle())
-                        .onTapGesture {
-                            isTitleFocused = false
-                            focusedTodoID = nil
-                            focusedPhotoCaptionID = nil
-                            focusFirstOrTrailingTextBlock(preferFirst: false)
-                        }
                 }
-                .padding(.horizontal, 22)
                 .padding(.top, 64)
                 .padding(.bottom, 120)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -2090,9 +2190,11 @@ private struct NativeJournalEditorView: View {
                     }
                 }
             )
+            .padding(.vertical, 6)
 
         case .quote(let id, let quote):
             compactEmbeddedQuoteBlock(blockID: id, quote: quote, accent: accent, tokens: t, lang: lang)
+                .padding(.vertical, 6)
 
         case .photo(let id, let fileName, let caption):
             JournalPhotoBlockView(
@@ -2116,6 +2218,7 @@ private struct NativeJournalEditorView: View {
                     }
                 }
             )
+            .padding(.vertical, 6)
         }
     }
 
@@ -2359,7 +2462,7 @@ private struct NativeJournalEditorView: View {
                         shareNote.syncDerivedFields()
                         if let img = QuranShareCardRenderer.renderNoteImage(
                             note: shareNote,
-                            theme: store.selectedTheme,
+                            theme: store.effectiveTheme,
                             isDark: isDarkResolved,
                             fontChoice: store.arabicFontChoice,
                             language: lang
@@ -2558,6 +2661,33 @@ private struct NativeJournalEditorView: View {
                         .contentShape(Rectangle())
                 }
                 .accessibilityLabel(L.addPhotoLabel(lang))
+
+                Divider().frame(height: 16).overlay(t.hairline)
+
+                // Paper Style Menu (Plain / Lined / Grid / Dotted)
+                Menu {
+                    ForEach(JournalPaperStyle.allCases) { style in
+                        Button {
+                            QuranHaptics.selection()
+                            withAnimation(QuranLiquidSpring.morph) {
+                                draft.paperStyle = style
+                                store.defaultJournalPaperStyle = style
+                            }
+                        } label: {
+                            HStack {
+                                Label(style.title(for: lang), systemImage: style.systemIcon)
+                                if draft.paperStyle == style { Image(systemName: "checkmark") }
+                            }
+                        }
+                    }
+                } label: {
+                    Image(systemName: draft.paperStyle.systemIcon)
+                        .font(.system(size: 13.5, weight: draft.paperStyle == .plain ? .medium : .semibold))
+                        .foregroundStyle(draft.paperStyle == .plain ? t.primaryInk : accent)
+                        .frame(width: 34, height: 42)
+                        .contentShape(Rectangle())
+                }
+                .accessibilityLabel(lang == .english ? "Paper Style" : "Motif Kertas")
 
                 Divider().frame(height: 16).overlay(t.hairline)
 
@@ -3526,5 +3656,174 @@ private struct NotesSearchGlassMorphCapsuleModifier: ViewModifier {
             .quranGlassCapsule(interactive: true)
             .matchedGeometryEffect(id: glassID, in: namespace)
         #endif
+    }
+}
+
+// MARK: - Mathematical Pitch-Snapped Layout & Stationery Paper Canvas (100% Baseline-to-Line Precision!)
+
+private struct JournalPitchSnapStack: Layout {
+    let pitch: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = max(100, proposal.width ?? 340)
+        var totalH: CGFloat = 0
+        for sub in subviews {
+            let sz = sub.sizeThatFits(ProposedViewSize(width: width, height: nil))
+            let snapped = max(pitch, ceil(sz.height / pitch) * pitch)
+            totalH += snapped
+        }
+        return CGSize(width: width, height: totalH)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let width = bounds.width
+        var cursorY = bounds.minY
+        for sub in subviews {
+            let sz = sub.sizeThatFits(ProposedViewSize(width: width, height: nil))
+            let snapped = max(pitch, ceil(sz.height / pitch) * pitch)
+            // Center non-text cards vertically inside their quantized slot; exact-multiple text blocks have padY == 0!
+            let padY = max(0, (snapped - sz.height) * 0.5)
+            sub.place(
+                at: CGPoint(x: bounds.minX, y: cursorY + padY),
+                anchor: .topLeading,
+                proposal: ProposedViewSize(width: width, height: sz.height)
+            )
+            cursorY += snapped
+        }
+    }
+}
+
+private struct JournalStationeryBackdrop: View {
+    let style: JournalPaperStyle
+    let pitch: CGFloat
+    let firstRuleY: CGFloat
+    let marginX: CGFloat
+    let gridOriginX: CGFloat
+    let accent: Color
+    let isDark: Bool
+    let tokens: QuranThemeTokens
+
+    var body: some View {
+        Canvas { ctx, size in
+            let lineTint = tokens.primaryInk.opacity(isDark ? 0.115 : 0.088)
+            let dotTint = tokens.primaryInk.opacity(isDark ? 0.22 : 0.165)
+
+            switch style {
+            case .plain:
+                break
+
+            case .lined:
+                var rulePath = Path()
+                var y = firstRuleY
+                while y <= size.height {
+                    rulePath.move(to: CGPoint(x: 0, y: y))
+                    rulePath.addLine(to: CGPoint(x: size.width, y: y))
+                    y += pitch
+                }
+                ctx.stroke(rulePath, with: .color(lineTint), lineWidth: 0.75)
+
+                // Classic Subtle Left Stationery Margin Line
+                var marginPath = Path()
+                marginPath.move(to: CGPoint(x: marginX, y: 0))
+                marginPath.addLine(to: CGPoint(x: marginX, y: size.height))
+                ctx.stroke(marginPath, with: .color(accent.opacity(isDark ? 0.22 : 0.18)), lineWidth: 0.8)
+
+            case .grid:
+                var gridPath = Path()
+                var y = firstRuleY
+                while y <= size.height {
+                    gridPath.move(to: CGPoint(x: 0, y: y))
+                    gridPath.addLine(to: CGPoint(x: size.width, y: y))
+                    y += pitch
+                }
+                // Vertical 28pt square grid columns aligned cleanly to the writing inset (gridOriginX)
+                var x = gridOriginX
+                while x - pitch >= 0 {
+                    x -= pitch
+                }
+                while x <= size.width {
+                    gridPath.move(to: CGPoint(x: x, y: 0))
+                    gridPath.addLine(to: CGPoint(x: x, y: size.height))
+                    x += pitch
+                }
+                ctx.stroke(gridPath, with: .color(lineTint), lineWidth: 0.65)
+
+            case .dotted:
+                var dotPath = Path()
+                let r: CGFloat = 1.15
+                var startX = gridOriginX
+                while startX - pitch >= 8 {
+                    startX -= pitch
+                }
+                var y = firstRuleY
+                while y <= size.height {
+                    var x = startX
+                    while x <= size.width - 8 {
+                        dotPath.addEllipse(in: CGRect(x: x - r, y: y - r, width: r * 2, height: r * 2))
+                        x += pitch
+                    }
+                    y += pitch
+                }
+                ctx.fill(dotPath, with: .color(dotTint))
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+private struct JournalCardPaperMotif: View {
+    let style: JournalPaperStyle
+    let isDark: Bool
+    let ink: Color
+
+    var body: some View {
+        Canvas { ctx, size in
+            let step: CGFloat = 16
+            let strokeTint = ink.opacity(isDark ? 0.065 : 0.048)
+            let dotTint = ink.opacity(isDark ? 0.12 : 0.095)
+
+            switch style {
+            case .plain:
+                break
+            case .lined:
+                var p = Path()
+                var y: CGFloat = step
+                while y < size.height {
+                    p.move(to: CGPoint(x: 0, y: y))
+                    p.addLine(to: CGPoint(x: size.width, y: y))
+                    y += step
+                }
+                ctx.stroke(p, with: .color(strokeTint), lineWidth: 0.6)
+            case .grid:
+                var p = Path()
+                var y: CGFloat = step
+                while y < size.height {
+                    p.move(to: CGPoint(x: 0, y: y))
+                    p.addLine(to: CGPoint(x: size.width, y: y))
+                    y += step
+                }
+                var x: CGFloat = step
+                while x < size.width {
+                    p.move(to: CGPoint(x: x, y: 0))
+                    p.addLine(to: CGPoint(x: x, y: size.height))
+                    x += step
+                }
+                ctx.stroke(p, with: .color(strokeTint), lineWidth: 0.55)
+            case .dotted:
+                var p = Path()
+                let r: CGFloat = 0.85
+                var y: CGFloat = step
+                while y < size.height {
+                    var x: CGFloat = step
+                    while x < size.width {
+                        p.addEllipse(in: CGRect(x: x - r, y: y - r, width: r * 2, height: r * 2))
+                        x += step
+                    }
+                    y += step
+                }
+                ctx.fill(p, with: .color(dotTint))
+            }
+        }
+        .allowsHitTesting(false)
     }
 }

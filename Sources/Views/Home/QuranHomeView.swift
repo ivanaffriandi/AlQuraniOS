@@ -7,6 +7,12 @@ struct QuranHomeView: View {
     @EnvironmentObject private var tafsir: QuranTafsirService
     @EnvironmentObject private var qibla: QuranQiblaService
     @Environment(\.quranTheme) private var theme
+    @Environment(\.quranAppearance) private var appearance
+    @Environment(\.colorScheme) private var systemScheme
+
+    private var isDarkResolved: Bool {
+        (appearance.preferredColorScheme ?? systemScheme) == .dark
+    }
 
     @Namespace private var browseNamespace
     @Namespace private var filterNamespace
@@ -257,8 +263,8 @@ struct QuranHomeView: View {
     private var headerBar: some View {
         let t = theme.tokens
         let lang = store.language
-        let orbSize: CGFloat = isPrayerSlimPill ? 36 : 42
-        let iconSz: CGFloat = isPrayerSlimPill ? 14 : 15.5
+        let orbSize: CGFloat = isPrayerSlimPill ? 36 : 40
+        let iconSz: CGFloat = isPrayerSlimPill ? 14 : 15
 
         return topGlassMorphContainer {
             HStack(alignment: .center, spacing: 8) {
@@ -760,7 +766,7 @@ struct QuranHomeView: View {
             store.showFastingSheet = true
         } label: {
             ZStack {
-                TimelineView(.animation) { timeline in
+                TimelineView(.animation(minimumInterval: 1.0 / 24.0)) { timeline in
                     let phase = timeline.date.timeIntervalSinceReferenceDate
                     Canvas { ctx, size in
                         for i in 0..<10 {
@@ -861,13 +867,13 @@ struct QuranHomeView: View {
 
     private var lastReadHeroCard: some View {
         let t = theme.tokens
+        let isDark = isDarkResolved
         let lang = store.language
         let isEN = (lang == .english)
         let isTranslationOnly = store.isTranslationOnlyActive
         let last = store.lastRead
         let surah = repository.surah(last?.surahNumber ?? 1)
         let targetAyahNum = last?.ayahNumber ?? 1
-        let targetAyahObj = repository.ayah(surah: surah?.number ?? 1, ayah: targetAyahNum)
         let targetPage = last?.page ?? 1
         let targetJuz = last?.juz ?? 1
         let totalAyahs = max(1, surah?.ayahCount ?? 7)
@@ -883,47 +889,68 @@ struct QuranHomeView: View {
             ? (surah?.meaning(for: lang) ?? "The Opening")
             : (surah?.name ?? "Al-Fatihah")
         let suggestion = currentSmartSuggestion(isEN: isEN, activeSurahNum: surah?.number ?? 1)
+        let emerald = Color(red: 0.16, green: 0.72, blue: 0.48)
 
-        let smartInsightLine: String = {
+        let compactMetaLine: String = {
             if last == nil {
-                return isEN ? "Start your reading journey" : "Mulai perjalanan tilawah kamu"
+                return "\(surah?.meaning(for: lang) ?? "The Opening") · \(totalAyahs) \(L.verses(lang))"
             }
             if let nextS = nextSurahAfterFinished {
                 let nextTitle = isTranslationOnly ? nextS.meaning(for: lang) : nextS.name
-                return isEN ? "Completed · Up next: \(nextTitle)" : "Selesai · Lanjut: \(nextTitle)"
+                return isEN ? "Completed · Next: \(nextTitle)" : "Selesai · Lanjut: \(nextTitle)"
             }
             if versesRemaining <= 10 && versesRemaining > 0 {
                 return isEN
-                    ? "Almost done · \(versesRemaining) \(L.verses(lang)) left"
-                    : "Hampir selesai · \(versesRemaining) ayat lagi"
+                    ? "\(versesRemaining) \(L.verses(lang)) left · Juz \(targetJuz) · \(L.pageShort(lang)) \(targetPage)"
+                    : "Sisa \(versesRemaining) ayat · Juz \(targetJuz) · \(L.pageShort(lang)) \(targetPage)"
             }
-            let goalText = todayPages >= pageGoal
-                ? (isEN ? "Goal reached" : "Target tercapai")
-                : "\(todayPages)/\(pageGoal) \(L.pagesUnit(lang)) \(L.today(lang).lowercased())"
-            return "\(targetAyahNum)/\(totalAyahs) · ~\(estMinutesLeft)m · \(goalText)"
+            return "\(targetAyahNum)/\(totalAyahs) · ~\(estMinutesLeft)m · Juz \(targetJuz) · \(L.pageShort(lang)) \(targetPage)"
         }()
 
-        return VStack(alignment: .leading, spacing: 12) {
+        let cardShape = RoundedRectangle(cornerRadius: 20, style: .continuous)
+
+        return VStack(alignment: .leading, spacing: 9) {
+            // Top Micro-Strip: Accent Status + Relative Time + Inline Smart Quick-Chip + Recent Menu
             HStack(alignment: .center, spacing: 6) {
                 Circle()
-                    .fill(todayPages >= pageGoal ? Color(red: 0.16, green: 0.72, blue: 0.48) : (last == nil ? t.accent : t.softGold))
-                    .frame(width: 6.5, height: 6.5)
+                    .fill(todayPages >= pageGoal ? emerald : t.accent)
+                    .frame(width: 6, height: 6)
 
                 Text(last == nil ? L.beginReadingTitle(lang) : L.lastRead(lang))
-                    .font(.system(size: 11.5, weight: .semibold))
-                    .foregroundStyle(t.secondaryInk)
+                    .font(.system(size: 11, weight: .bold))
+                    .tracking(0.1)
+                    .foregroundStyle(t.accent)
 
                 if let last {
                     Text("· \(store.relativeTimeShort(from: last.updatedAt))")
-                        .font(.system(size: 11, weight: .medium).monospacedDigit())
-                        .foregroundStyle(t.secondaryInk.opacity(0.75))
+                        .font(.system(size: 10.5, weight: .medium).monospacedDigit())
+                        .foregroundStyle(t.secondaryInk.opacity(0.8))
                 }
 
                 Spacer(minLength: 4)
 
-                Text("Juz \(targetJuz) · \(L.pageShort(lang)) \(targetPage)")
-                    .font(.system(size: 11, weight: .medium).monospacedDigit())
-                    .foregroundStyle(t.secondaryInk.opacity(0.85))
+                if let suggestion {
+                    Button {
+                        QuranHaptics.selection()
+                        let p = repository.ayah(surah: suggestion.surahNumber, ayah: suggestion.ayahNumber)?.page
+                        store.openSurah(suggestion.surahNumber, ayah: suggestion.ayahNumber, page: p)
+                    } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: suggestion.icon)
+                                .font(.system(size: 9.5, weight: .semibold))
+                                .foregroundStyle(t.softGold)
+                            Text(suggestion.label)
+                                .font(.system(size: 10.5, weight: .semibold))
+                                .foregroundStyle(t.primaryInk.opacity(0.88))
+                                .lineLimit(1)
+                        }
+                        .padding(.horizontal, 8.5)
+                        .frame(height: 22)
+                        .background(t.elevatedSurface.opacity(0.85), in: Capsule())
+                        .overlay(Capsule().strokeBorder(t.hairline, lineWidth: 0.65))
+                    }
+                    .buttonStyle(.plain)
+                }
 
                 if store.recentPositions.count > 1 {
                     Menu {
@@ -941,16 +968,18 @@ struct QuranHomeView: View {
                         }
                     } label: {
                         Image(systemName: "clock.arrow.circlepath")
-                            .font(.system(size: 11.5, weight: .semibold))
+                            .font(.system(size: 10.5, weight: .semibold))
                             .foregroundStyle(t.secondaryInk)
-                            .frame(width: 24, height: 24)
-                            .background(t.insetSurface, in: Circle())
+                            .frame(width: 22, height: 22)
+                            .background(t.elevatedSurface.opacity(0.85), in: Circle())
+                            .overlay(Circle().strokeBorder(t.hairline, lineWidth: 0.65))
                     }
                     .accessibilityLabel(L.recentSpotsLabel(lang))
                 }
             }
 
-            VStack(alignment: .leading, spacing: 11) {
+            // Main Compact Spotlight Row: Surah + Verse Badge + Meta on Left | Play + Continue on Right
+            HStack(alignment: .center, spacing: 10) {
                 Button {
                     QuranHaptics.soft()
                     if let nextS = nextSurahAfterFinished {
@@ -959,99 +988,45 @@ struct QuranHomeView: View {
                         store.openLastRead()
                     }
                 } label: {
-                    HStack(alignment: .center, spacing: 12) {
-                        VStack(alignment: .leading, spacing: 5) {
-                            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                                Text(displayTitle)
-                                    .font(.system(size: 22, weight: .bold))
-                                    .tracking(-0.45)
-                                    .foregroundStyle(t.primaryInk)
-                                    .lineLimit(1)
-
-                                if last != nil {
-                                    Text("\(L.verse(lang)) \(targetAyahNum)")
-                                        .font(.system(size: 11, weight: .semibold).monospacedDigit())
-                                        .foregroundStyle(t.accent)
-                                        .padding(.horizontal, 8.5)
-                                        .frame(height: 21)
-                                        .background(t.accent.opacity(0.12), in: Capsule())
-                                        .fixedSize()
-                                }
-                            }
-
-                            if last != nil, let snippet = targetAyahObj?.translation(for: lang), !snippet.isEmpty {
-                                Text(snippet)
-                                    .font(.system(size: 12.5))
-                                    .foregroundStyle(t.secondaryInk)
-                                    .lineLimit(1)
-                            } else {
-                                Text("\(surah?.meaning(for: lang) ?? "The Opening") · \(totalAyahs) \(L.verses(lang))")
-                                    .font(.system(size: 12.5))
-                                    .foregroundStyle(t.secondaryInk)
-                                    .lineLimit(1)
-                            }
-                        }
-
-                        Spacer(minLength: 8)
-
-                        if !isTranslationOnly {
-                            Text(surah?.arabicName ?? "الفاتحة")
-                                .font(store.arabicFontChoice.swiftUIFont(size: 34))
+                    VStack(alignment: .leading, spacing: 3.5) {
+                        HStack(alignment: .center, spacing: 7) {
+                            Text(displayTitle)
+                                .font(.system(size: 19, weight: .bold))
+                                .tracking(-0.4)
                                 .foregroundStyle(t.primaryInk)
-                                .fixedSize(horizontal: true, vertical: false)
-                                .environment(\.layoutDirection, .rightToLeft)
+                                .lineLimit(1)
+
+                            if last != nil {
+                                Text("\(L.verse(lang)) \(targetAyahNum)")
+                                    .font(.system(size: 10.5, weight: .bold).monospacedDigit())
+                                    .foregroundStyle(t.accent)
+                                    .padding(.horizontal, 7.5)
+                                    .frame(height: 19)
+                                    .background(t.accent.opacity(isDark ? 0.20 : 0.13), in: Capsule())
+                                    .fixedSize()
+                            }
+
+                            if !isTranslationOnly {
+                                Text(surah?.arabicName ?? "الفاتحة")
+                                    .font(store.arabicFontChoice.swiftUIFont(size: 19))
+                                    .foregroundStyle(t.accent.opacity(0.88))
+                                    .lineLimit(1)
+                                    .fixedSize(horizontal: true, vertical: false)
+                                    .environment(\.layoutDirection, .rightToLeft)
+                            }
                         }
+
+                        Text(compactMetaLine)
+                            .font(.system(size: 11.5, weight: .medium).monospacedDigit())
+                            .foregroundStyle(t.secondaryInk)
+                            .lineLimit(1)
                     }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
 
-                // Smart Context Suggestion Pill (Jumu'ah Al-Kahf / Night Al-Mulk / Morning Ya-Sin / Secondary Active Surah)
-                if let suggestion {
-                    Button {
-                        QuranHaptics.selection()
-                        let p = repository.ayah(surah: suggestion.surahNumber, ayah: suggestion.ayahNumber)?.page
-                        store.openSurah(suggestion.surahNumber, ayah: suggestion.ayahNumber, page: p)
-                    } label: {
-                        HStack(spacing: 6) {
-                            Image(systemName: suggestion.icon)
-                                .font(.system(size: 10.5, weight: .semibold))
-                                .foregroundStyle(t.softGold)
-                            Text(suggestion.label)
-                                .font(.system(size: 11.5, weight: .semibold))
-                                .foregroundStyle(t.primaryInk.opacity(0.88))
-                                .lineLimit(1)
-                            Image(systemName: "arrow.up.right")
-                                .font(.system(size: 9, weight: .bold))
-                                .foregroundStyle(t.accent)
-                        }
-                        .padding(.horizontal, 10.5)
-                        .frame(height: 27)
-                        .background(t.insetSurface.opacity(0.85), in: Capsule())
-                    }
-                    .buttonStyle(.plain)
-                }
-
-                Divider().overlay(t.hairline)
-
-                HStack(alignment: .center, spacing: 10) {
-                    VStack(alignment: .leading, spacing: 5) {
-                        GeometryReader { geo in
-                            ZStack(alignment: .leading) {
-                                Capsule().fill(t.insetSurface)
-                                Capsule()
-                                    .fill(isFinishedSurah ? t.softGold : t.accent)
-                                    .frame(width: max(surahProgress > 0 ? 8 : 0, geo.size.width * surahProgress))
-                            }
-                        }
-                        .frame(height: 3.5)
-
-                        Text(smartInsightLine)
-                            .font(.system(size: 11, weight: .medium).monospacedDigit())
-                            .foregroundStyle(t.secondaryInk.opacity(0.86))
-                            .lineLimit(1)
-                    }
-
+                HStack(spacing: 6) {
                     Button {
                         QuranHaptics.soft()
                         let sNum = surah?.number ?? 1
@@ -1063,12 +1038,16 @@ struct QuranHomeView: View {
                     } label: {
                         QuranRoundedIcon(
                             glyph: isPlayingThisSpot ? .pauseBars : .playTriangle,
-                            size: 12,
+                            size: 11.5,
                             weight: .semibold
                         )
                         .foregroundStyle(isPlayingThisSpot ? t.accent : t.primaryInk)
                         .frame(width: 34, height: 34)
-                        .background(isPlayingThisSpot ? t.accent.opacity(0.14) : t.insetSurface, in: Circle())
+                        .background(
+                            isPlayingThisSpot ? t.accent.opacity(0.16) : t.elevatedSurface.opacity(0.92),
+                            in: Circle()
+                        )
+                        .overlay(Circle().strokeBorder(t.hairline, lineWidth: 0.7))
                     }
                     .buttonStyle(.plain)
 
@@ -1080,26 +1059,77 @@ struct QuranHomeView: View {
                             store.openLastRead()
                         }
                     } label: {
-                        HStack(spacing: 5) {
+                        HStack(spacing: 4.5) {
                             Text(
                                 isFinishedSurah && nextSurahAfterFinished != nil
-                                    ? (isEN ? "Next Surah" : "Surah Lanjut")
+                                    ? (isEN ? "Next" : "Lanjut")
                                     : (last == nil ? L.openLabel(lang) : L.continueLabel(lang))
                             )
                             .font(.system(size: 12.5, weight: .semibold))
-                            QuranRoundedIcon(glyph: .chevronRight, size: 10, strokeWidth: 2.1)
+                            QuranRoundedIcon(glyph: .chevronRight, size: 9.5, strokeWidth: 2.1)
                         }
                         .foregroundStyle(t.primaryButtonLabel)
-                        .padding(.horizontal, 14)
+                        .padding(.horizontal, 13)
                         .frame(height: 34)
-                        .background(t.primaryButtonFill, in: Capsule(style: .continuous))
+                        .background(t.accent, in: Capsule(style: .continuous))
                     }
                     .buttonStyle(.plain)
                 }
             }
         }
-        .padding(17)
-        .quranEditorialSurface(cornerRadius: 22)
+        .padding(.horizontal, 14)
+        .padding(.top, 11)
+        .padding(.bottom, 13)
+        .background {
+            ZStack {
+                cardShape.fill(t.elevatedSurface)
+                cardShape.fill(
+                    LinearGradient(
+                        colors: [
+                            t.accent.opacity(isDark ? 0.18 : 0.095),
+                            t.softGold.opacity(isDark ? 0.07 : 0.04),
+                            Color.clear
+                        ],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                )
+            }
+        }
+        .overlay(alignment: .bottomLeading) {
+            if surahProgress > 0 {
+                GeometryReader { geo in
+                    VStack {
+                        Spacer()
+                        Capsule()
+                            .fill(
+                                LinearGradient(
+                                    colors: [t.accent, isFinishedSurah ? t.softGold : t.accent.opacity(0.75)],
+                                    startPoint: .leading,
+                                    endPoint: .trailing
+                                )
+                            )
+                            .frame(width: max(12, geo.size.width * surahProgress), height: 2.5)
+                    }
+                }
+                .allowsHitTesting(false)
+            }
+        }
+        .clipShape(cardShape)
+        .overlay(
+            cardShape.strokeBorder(
+                LinearGradient(
+                    colors: [
+                        t.accent.opacity(isDark ? 0.48 : 0.34),
+                        t.accent.opacity(isDark ? 0.18 : 0.12)
+                    ],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                ),
+                lineWidth: 1.05
+            )
+        )
+        .shadow(color: t.accent.opacity(isDark ? 0.14 : 0.07), radius: 12, x: 0, y: 4)
     }
 
     // MARK: - Native iOS Home Screen Widgets (Touch & Hold Jiggle Mode with `−` Delete & `+` Add Gallery!)
@@ -2384,8 +2414,7 @@ private struct HomePrayerHeaderPill: View {
             )
             let entered = snap.activeJustEnteredPrayer
             let isSoon = snap.isApproachingSoon
-            let sunnahBadge = snap.activeSunnahWindow(at: now, language: language)
-            let progress = max(0.07, min(1.0, snap.progress))
+            let progress = max(0.08, min(1.0, snap.progress))
             let emerald = Color(red: 0.16, green: 0.72, blue: 0.48)
             let ringTint: Color = (entered != nil) ? emerald : (isSoon ? t.softGold : t.accent)
 
@@ -2398,50 +2427,39 @@ private struct HomePrayerHeaderPill: View {
 
             let activeIcon: String = entered?.kind.systemIcon ?? snap.nextPrayer.kind.systemIcon
 
-            let badgeText: String = {
-                if isRamadanActive, now >= snap.fajrTime && now <= snap.maghribTime {
-                    return "Iftar \(snap.formattedTime(snap.maghribTime))"
-                }
-                if let sunnahBadge {
-                    return sunnahBadge
-                }
-                return snap.timeZoneBadge
-            }()
-
             glassContainer {
                 Button(action: onTap) {
-                    HStack(spacing: isSlim ? 8 : 10) {
+                    HStack(spacing: isSlim ? 7 : 8.5) {
+                        // Ultra-Clean Minimalist Thin Progress Arc + Prayer Icon (Zero Heavy Fill!)
                         ZStack {
                             Circle()
-                                .fill(ringTint.opacity(isSlim ? 0.0 : 0.10))
-                            Circle()
-                                .stroke(t.hairline.opacity(0.82), lineWidth: isSlim ? 1.65 : 2.0)
+                                .stroke(t.hairline.opacity(0.72), lineWidth: 1.55)
                             Circle()
                                 .trim(from: 0, to: entered != nil ? 1.0 : progress)
                                 .stroke(
                                     ringTint,
-                                    style: StrokeStyle(lineWidth: isSlim ? 1.75 : 2.1, lineCap: .round)
+                                    style: StrokeStyle(lineWidth: 1.7, lineCap: .round)
                                 )
                                 .rotationEffect(.degrees(-90))
 
                             Image(systemName: activeIcon)
-                                .font(.system(size: isSlim ? 9.5 : 12.5, weight: .semibold))
+                                .font(.system(size: isSlim ? 8.5 : 10, weight: .semibold))
                                 .foregroundStyle(ringTint)
                                 .contentTransition(.symbolEffect(.replace))
                         }
-                        .frame(width: isSlim ? 21 : 30, height: isSlim ? 21 : 30)
+                        .frame(width: isSlim ? 19 : 22, height: isSlim ? 19 : 22)
 
                         if isSlim {
-                            HStack(spacing: 6) {
+                            HStack(spacing: 5.5) {
                                 Text(primaryName)
                                     .font(.system(size: 12.5, weight: .semibold))
                                     .foregroundStyle(t.primaryInk)
                                     .lineLimit(1)
                                     .matchedGeometryEffect(id: "islandPrayerName", in: islandMorphNS)
 
-                                Circle()
-                                    .fill(ringTint)
-                                    .frame(width: 3.5, height: 3.5)
+                                Text("·")
+                                    .font(.system(size: 12, weight: .medium))
+                                    .foregroundStyle(t.secondaryInk.opacity(0.45))
 
                                 if let entered {
                                     Text(snap.formattedTime(entered.time))
@@ -2458,65 +2476,44 @@ private struct HomePrayerHeaderPill: View {
                                 }
                             }
                         } else {
-                            VStack(alignment: .leading, spacing: 2) {
-                                HStack(spacing: 5.5) {
-                                    Text(primaryName)
-                                        .font(.system(size: 13, weight: .semibold))
-                                        .foregroundStyle(t.primaryInk)
+                            // Expanded Clean Minimalist Single-Row Layout (40pt height aligned with Search & Compass orbs!)
+                            HStack(spacing: 6) {
+                                Text(primaryName)
+                                    .font(.system(size: 13.5, weight: .semibold))
+                                    .tracking(-0.15)
+                                    .foregroundStyle(t.primaryInk)
+                                    .lineLimit(1)
+                                    .matchedGeometryEffect(id: "islandPrayerName", in: islandMorphNS)
+
+                                if let entered {
+                                    Text(snap.formattedTime(entered.time))
+                                        .font(.system(size: 12.5, weight: .semibold).monospacedDigit())
+                                        .foregroundStyle(emerald)
                                         .lineLimit(1)
-                                        .matchedGeometryEffect(id: "islandPrayerName", in: islandMorphNS)
-
-                                    if entered == nil {
-                                        Text(snap.formattedTime(snap.nextPrayer.time))
-                                            .font(.system(size: 12.5, weight: .semibold).monospacedDigit())
-                                            .foregroundStyle(t.accent)
-                                            .lineLimit(1)
-                                    }
-
-                                    Text(badgeText)
-                                        .font(.system(size: 9.5, weight: .semibold))
-                                        .foregroundStyle(sunnahBadge != nil ? t.accent : t.secondaryInk)
-                                        .padding(.horizontal, 6)
-                                        .padding(.vertical, 1.5)
-                                        .background(sunnahBadge != nil ? t.accent.opacity(0.12) : t.subtleFill, in: Capsule())
+                                        .matchedGeometryEffect(id: "islandTimer", in: islandMorphNS)
+                                } else {
+                                    Text(snap.formattedTime(snap.nextPrayer.time))
+                                        .font(.system(size: 13, weight: .semibold).monospacedDigit())
+                                        .foregroundStyle(t.accent)
                                         .lineLimit(1)
-                                }
 
-                                HStack(spacing: 4.5) {
-                                    Circle()
-                                        .fill(ringTint)
-                                        .frame(width: 4.5, height: 4.5)
+                                    Text("·")
+                                        .font(.system(size: 12, weight: .medium))
+                                        .foregroundStyle(t.secondaryInk.opacity(0.42))
 
-                                    if let entered {
-                                        Text("\(snap.formattedTime(entered.time)) · \(snap.preset.cityName)")
-                                            .font(.system(size: 10.5, weight: .semibold).monospacedDigit())
-                                            .foregroundStyle(emerald)
-                                            .lineLimit(1)
-                                            .matchedGeometryEffect(id: "islandTimer", in: islandMorphNS)
-                                    } else {
-                                        Text("−\(snap.formattedCountdown)")
-                                            .font(.system(size: 10.5, weight: .semibold).monospacedDigit())
-                                            .foregroundStyle(isSoon ? t.softGold : t.secondaryInk)
-                                            .contentTransition(.numericText(countsDown: true))
-                                            .matchedGeometryEffect(id: "islandTimer", in: islandMorphNS)
-
-                                        Text("· \(snap.preset.cityName)")
-                                            .font(.system(size: 10.5, weight: .regular))
-                                            .foregroundStyle(t.secondaryInk.opacity(0.78))
-                                            .lineLimit(1)
-                                    }
+                                    Text("−\(snap.formattedCountdown)")
+                                        .font(.system(size: 12, weight: .medium).monospacedDigit())
+                                        .foregroundStyle(isSoon ? t.softGold : t.secondaryInk)
+                                        .contentTransition(.numericText(countsDown: true))
+                                        .lineLimit(1)
+                                        .matchedGeometryEffect(id: "islandTimer", in: islandMorphNS)
                                 }
                             }
-
-                            Image(systemName: "chevron.right")
-                                .font(.system(size: 9, weight: .semibold))
-                                .foregroundStyle(t.secondaryInk.opacity(0.55))
-                                .padding(.leading, 1)
                         }
                     }
-                    .padding(.leading, isSlim ? 8 : 9)
-                    .padding(.trailing, isSlim ? 12 : 13)
-                    .frame(height: isSlim ? 36 : 46)
+                    .padding(.leading, isSlim ? 8.5 : 10)
+                    .padding(.trailing, isSlim ? 12 : 13.5)
+                    .frame(height: isSlim ? 36 : 40)
                     .contentShape(Capsule(style: .continuous))
                     .modifier(NativePrayerCapsuleGlassModifier(glassNamespace: glassNamespace))
                 }

@@ -32,9 +32,31 @@ final class QuranStore: ObservableObject {
         didSet { UserDefaults.standard.set(language.rawValue, forKey: Keys.language) }
     }
 
-    // Theme + Separate Appearance Mode (System / Light / Dark)
+    // Theme + Separate Appearance Mode (System / Light / Dark) + Automatic Jumu'ah / Major Islamic Day Theme
     @Published var selectedTheme: QuranAppTheme {
-        didSet { UserDefaults.standard.set(selectedTheme.rawValue, forKey: QuranAppTheme.storageKey) }
+        didSet {
+            UserDefaults.standard.set(selectedTheme.rawValue, forKey: QuranAppTheme.storageKey)
+            manualThemeOverrideDateKey = Self.todayKey()
+        }
+    }
+    @Published var autoSpecialDayThemeEnabled: Bool {
+        didSet { UserDefaults.standard.set(autoSpecialDayThemeEnabled, forKey: Keys.autoSpecialDayTheme) }
+    }
+    @Published var manualThemeOverrideDateKey: String {
+        didSet { UserDefaults.standard.set(manualThemeOverrideDateKey, forKey: Keys.manualThemeOverrideDateKey) }
+    }
+    @Published var defaultJournalPaperStyle: JournalPaperStyle {
+        didSet { UserDefaults.standard.set(defaultJournalPaperStyle.rawValue, forKey: Keys.defaultJournalPaperStyle) }
+    }
+
+    /// Resolves today's special occasion theme automatically on first open of Jumu'ah / Major Islamic Days unless manually overridden today.
+    var effectiveTheme: QuranAppTheme {
+        if autoSpecialDayThemeEnabled,
+           manualThemeOverrideDateKey != Self.todayKey(),
+           let occasion = currentSpecialOccasion() {
+            return occasion.recommendedTheme
+        }
+        return selectedTheme
     }
     @Published var appearanceMode: AppearanceMode {
         didSet {
@@ -167,6 +189,9 @@ final class QuranStore: ObservableObject {
     @Published var lastWelcomedRamadanYear: Int {
         didSet { UserDefaults.standard.set(lastWelcomedRamadanYear, forKey: Keys.lastWelcomedRamadanYear) }
     }
+    @Published var lastWelcomedOccasionKey: String {
+        didSet { UserDefaults.standard.set(lastWelcomedOccasionKey, forKey: Keys.lastWelcomedOccasionKey) }
+    }
     @Published var khatamTargetDays: Int {
         didSet { UserDefaults.standard.set(khatamTargetDays, forKey: Keys.khatamTargetDays) }
     }
@@ -214,6 +239,7 @@ final class QuranStore: ObservableObject {
     @Published var showStackCustomizerSheet: Bool = false
     @Published var showWidgetGuideSheet: Bool = false
     @Published var showRamadanWelcomeOverlay: Bool = false
+    @Published var activeSpecialOccasionOverlay: IslamicSpecialOccasion? = nil
     @Published var savedFeedbackText: String? = nil
     @Published var pendingQuoteDraft: QuotedVerse? = nil
     @Published var pendingTafsirExcerpt: String? = nil
@@ -292,6 +318,10 @@ final class QuranStore: ObservableObject {
         static let agendaTasksByDate = "alquran.agendaTasksByDate"
         static let dailyWorshipByDate = "alquran.dailyWorshipByDate"
         static let lastWelcomedRamadanYear = "alquran.lastWelcomedRamadanYear"
+        static let lastWelcomedOccasionKey = "alquran.lastWelcomedOccasionKey"
+        static let autoSpecialDayTheme = "alquran.autoSpecialDayTheme"
+        static let manualThemeOverrideDateKey = "alquran.manualThemeOverrideDateKey"
+        static let defaultJournalPaperStyle = "alquran.defaultJournalPaperStyle"
     }
 
     init() {
@@ -305,6 +335,9 @@ final class QuranStore: ObservableObject {
 
         self.language = AppLanguage(rawValue: ud.string(forKey: Keys.language) ?? "") ?? .english
         self.selectedTheme = QuranAppTheme.persisted
+        self.autoSpecialDayThemeEnabled = ud.object(forKey: Keys.autoSpecialDayTheme) as? Bool ?? true
+        self.manualThemeOverrideDateKey = ud.string(forKey: Keys.manualThemeOverrideDateKey) ?? ""
+        self.defaultJournalPaperStyle = JournalPaperStyle(rawValue: ud.string(forKey: Keys.defaultJournalPaperStyle) ?? "") ?? .plain
         self.appearanceMode = AppearanceMode.persisted
         self.arabicFontChoice = ArabicFontChoice(rawValue: ud.string(forKey: Keys.arabicFont) ?? "") ?? .amiriQuran
         let savedArabSize = ud.double(forKey: Keys.arabicSize)
@@ -384,6 +417,7 @@ final class QuranStore: ObservableObject {
         self.agendaTasksByDate = Self.loadCodable([String: [AgendaTaskItem]].self, key: Keys.agendaTasksByDate) ?? [:]
         self.dailyWorshipByDate = Self.loadCodable([String: DailyWorshipEntry].self, key: Keys.dailyWorshipByDate) ?? [:]
         self.lastWelcomedRamadanYear = ud.integer(forKey: Keys.lastWelcomedRamadanYear)
+        self.lastWelcomedOccasionKey = ud.string(forKey: Keys.lastWelcomedOccasionKey) ?? ""
         syncWidgetSharedDefaults()
     }
 
@@ -407,12 +441,22 @@ final class QuranStore: ObservableObject {
     }
 
     func hijriCalendar() -> Calendar {
-        Calendar(identifier: hijriMethod.calendarIdentifier)
+        var cal = Calendar(identifier: hijriMethod.calendarIdentifier)
+        cal.timeZone = .autoupdatingCurrent
+        return cal
+    }
+
+    /// Evaluates every calendar day at 12:00 local noon so midnight UTC boundaries never shift Hijri dates by ±1 day!
+    private func noonAnchoredDate(_ date: Date = Date()) -> Date {
+        let gCal = Calendar.current
+        let start = gCal.startOfDay(for: date)
+        return gCal.date(byAdding: .hour, value: 12, to: start) ?? date
     }
 
     func adjustedDateForHijri(_ date: Date = Date()) -> Date {
-        guard hijriDayOffset != 0 else { return date }
-        return Calendar.current.date(byAdding: .day, value: hijriDayOffset, to: date) ?? date
+        let base = noonAnchoredDate(date)
+        guard hijriDayOffset != 0 else { return base }
+        return Calendar.current.date(byAdding: .day, value: hijriDayOffset, to: base) ?? base
     }
 
     func hijriComponents(for date: Date = Date()) -> DateComponents {
@@ -420,20 +464,84 @@ final class QuranStore: ObservableObject {
         return cal.dateComponents([.year, .month, .day], from: adjustedDateForHijri(date))
     }
 
+    static func canonicalHijriMonthName(_ month: Int, short: Bool = false, language: AppLanguage) -> String {
+        let idx = max(1, min(12, month))
+        if language == .english {
+            let full = [
+                "Muharram", "Safar", "Rabi' al-Awwal", "Rabi' al-Thani",
+                "Jumada al-Ula", "Jumada al-Akhirah", "Rajab", "Sha'ban",
+                "Ramadan", "Shawwal", "Dhu al-Qi'dah", "Dhu al-Hijjah"
+            ]
+            let abbr = [
+                "Muh", "Saf", "Rab I", "Rab II",
+                "Jum I", "Jum II", "Raj", "Sha",
+                "Ram", "Shaw", "Dhu-Q", "Dhu-H"
+            ]
+            return short ? abbr[idx - 1] : full[idx - 1]
+        } else {
+            let full = [
+                "Muharram", "Safar", "Rabiul Awal", "Rabiul Akhir",
+                "Jumadil Awal", "Jumadil Akhir", "Rajab", "Sya'ban",
+                "Ramadhan", "Syawal", "Dzulqa'dah", "Dzulhijjah"
+            ]
+            let abbr = [
+                "Muh", "Saf", "R.Awl", "R.Akh",
+                "J.Awl", "J.Akh", "Raj", "Sya",
+                "Ram", "Syw", "Dz.Qa", "Dz.Hj"
+            ]
+            return short ? abbr[idx - 1] : full[idx - 1]
+        }
+    }
+
     func hijriDateString(date: Date = Date()) -> String {
-        let f = DateFormatter()
-        f.calendar = hijriCalendar()
-        f.locale = Locale(identifier: language == .english ? "en_US" : "id_ID")
-        f.dateFormat = "d MMMM yyyy 'AH'"
-        return f.string(from: adjustedDateForHijri(date))
+        let comps = hijriComponents(for: date)
+        let d = comps.day ?? 1
+        let m = Self.canonicalHijriMonthName(comps.month ?? 1, short: false, language: language)
+        let y = comps.year ?? 1448
+        let suffix = (language == .english) ? "AH" : "H"
+        return "\(d) \(m) \(y) \(suffix)"
     }
 
     func hijriMonthYearString(for date: Date) -> String {
-        let f = DateFormatter()
-        f.calendar = hijriCalendar()
-        f.locale = Locale(identifier: language == .english ? "en_US" : "id_ID")
-        f.dateFormat = "MMMM yyyy 'AH'"
-        return f.string(from: adjustedDateForHijri(date))
+        let comps = hijriComponents(for: date)
+        let m = Self.canonicalHijriMonthName(comps.month ?? 1, short: false, language: language)
+        let y = comps.year ?? 1448
+        let suffix = (language == .english) ? "AH" : "H"
+        return "\(m) \(y) \(suffix)"
+    }
+
+    /// Formats the exact Hijri month span across any visible Gregorian week or month (e.g. "Jumadil Akhir – Rajab 1448 H").
+    func hijriSpanString(from startDate: Date, to endDate: Date) -> String {
+        let a = hijriComponents(for: startDate)
+        let b = hijriComponents(for: endDate)
+        let m1 = a.month ?? 1
+        let y1 = a.year ?? 1448
+        let m2 = b.month ?? m1
+        let y2 = b.year ?? y1
+        let suffix = (language == .english) ? "AH" : "H"
+
+        if m1 == m2 && y1 == y2 {
+            return "\(Self.canonicalHijriMonthName(m1, short: false, language: language)) \(y1) \(suffix)"
+        } else if y1 == y2 {
+            let n1 = Self.canonicalHijriMonthName(m1, short: false, language: language)
+            let n2 = Self.canonicalHijriMonthName(m2, short: false, language: language)
+            return "\(n1) – \(n2) \(y1) \(suffix)"
+        } else {
+            let n1 = Self.canonicalHijriMonthName(m1, short: true, language: language)
+            let n2 = Self.canonicalHijriMonthName(m2, short: true, language: language)
+            return "\(n1) \(y1) – \(n2) \(y2) \(suffix)"
+        }
+    }
+
+    /// Compact cell badge showing abbreviated Hijri month name whenever a new Hijri month begins (day 1) or on explicit anchor cells.
+    func hijriCellLabel(for date: Date, showMonthWhenFirstOfGrid: Bool = false) -> String {
+        let comps = hijriComponents(for: date)
+        let d = comps.day ?? 1
+        let m = comps.month ?? 1
+        if d == 1 || showMonthWhenFirstOfGrid {
+            return "\(d) \(Self.canonicalHijriMonthName(m, short: true, language: language))"
+        }
+        return "\(d)"
     }
 
     func isHijriRamadan(date: Date = Date()) -> Bool {
@@ -458,16 +566,76 @@ final class QuranStore: ObservableObject {
         return ordered
     }
 
+    func currentSpecialOccasion(for date: Date = Date()) -> IslamicSpecialOccasion? {
+        let comps = hijriComponents(for: date)
+        let hMonth = comps.month ?? 1
+        let hDay = comps.day ?? 1
+        let weekday = Calendar.current.component(.weekday, from: date) // 6 = Friday
+
+        // 1. Major Annual Hijri Landmarks take top priority
+        if hMonth == 10 && hDay == 1 { return .eidAlFitr }
+        if hMonth == 12 && hDay == 9 { return .dayOfArafah }
+        if hMonth == 12 && hDay == 10 { return .eidAlAdha }
+        if hMonth == 1 && hDay == 1 { return .islamicNewYear }
+        if hMonth == 1 && hDay == 10 { return .dayOfAshura }
+        if hMonth == 3 && hDay == 12 { return .mawlidNabi }
+        if hMonth == 7 && hDay == 27 { return .israMiraj }
+
+        if hMonth == 9 {
+            if hDay == 17 { return .nuzululQuran }
+            if hDay >= 21 && hDay % 2 == 1 { return .laylatulQadr }
+            if hDay == 1 { return .ramadan }
+            // On Fridays inside Ramadan, celebrate Jumu'ah in Ramadan or keep Ramadan arrival on first open of the season
+            if weekday == 6 { return .jumuah }
+            let hYear = comps.year ?? 1448
+            if lastWelcomedRamadanYear != hYear { return .ramadan }
+        }
+
+        // 2. Every Friday (Sayyidul Ayyam — Jumu'ah Mubarak!)
+        if weekday == 6 {
+            return .jumuah
+        }
+        return nil
+    }
+
     func checkRamadanArrivalOnOpen() {
-        guard hasCompletedOnboarding, isHijriRamadan() else { return }
-        let hYear = hijriYearNumber()
-        if lastWelcomedRamadanYear != hYear {
-            lastWelcomedRamadanYear = hYear
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
-                withAnimation(QuranLiquidSpring.viscous) {
-                    self.showRamadanWelcomeOverlay = true
-                }
+        checkSpecialOccasionOnOpen()
+    }
+
+    func checkSpecialOccasionOnOpen() {
+        guard hasCompletedOnboarding else { return }
+        let now = Date()
+        guard let occasion = currentSpecialOccasion(for: now) else { return }
+
+        let comps = hijriComponents(for: now)
+        let hYear = comps.year ?? 1448
+        let occasionKey: String = {
+            if occasion == .ramadan {
+                return "ramadan-season-\(hYear)"
             }
+            return "\(Self.dateKey(for: now))-\(occasion.rawValue)"
+        }()
+
+        guard lastWelcomedOccasionKey != occasionKey else { return }
+        lastWelcomedOccasionKey = occasionKey
+        if occasion == .ramadan {
+            lastWelcomedRamadanYear = hYear
+        }
+        // Reset manual override on a brand-new special day morning if auto-theme is active
+        if autoSpecialDayThemeEnabled {
+            manualThemeOverrideDateKey = ""
+        }
+
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.42) {
+            withAnimation(QuranLiquidSpring.viscous) {
+                self.activeSpecialOccasionOverlay = occasion
+            }
+        }
+    }
+
+    func previewSpecialOccasion(_ occasion: IslamicSpecialOccasion) {
+        withAnimation(QuranLiquidSpring.viscous) {
+            activeSpecialOccasionOverlay = occasion
         }
     }
 
