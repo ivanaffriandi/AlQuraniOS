@@ -193,7 +193,7 @@ struct QuranStartView: View {
                     detectedCloudBackupBanner(summary: detected, tokens: t, isDark: isDark, lang: lang)
                         .padding(.bottom, 16)
                         .opacity(showBottomControls && !isLaunching ? 1 : 0)
-                        .transition(.blurReplace.combined(with: .scale(scale: 0.95)))
+                        .transition(AnyTransition(.blurReplace).combined(with: .scale(scale: 0.95)))
                 }
 
                 // Bottom Controls: Sliding Paper-Swatch Strip + Full Liquid Glass Slider
