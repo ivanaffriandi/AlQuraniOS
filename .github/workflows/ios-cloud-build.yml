@@ -31,7 +31,7 @@ jobs:
           bash scripts/cloud-build.sh 2>&1 | tee build/cloud-build.log
 
       - name: Publish Build Diagnostics on Failure
-        if: failure()
+        if: failure() || cancelled()
         continue-on-error: true
         run: |
           TMP_DIAG=$(mktemp -d)
