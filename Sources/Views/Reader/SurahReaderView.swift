@@ -4425,7 +4425,7 @@ private struct SurahTafsirStudyView: View {
                                             audio.play(surah: surah.number, ayah: ayah.number)
                                         }
                                     } label: {
-                                        QuranSoftPlayPauseIcon(isPlaying: isRecitingCurrent, size: 12.5)
+                                        QuranSoftPlayPauseIcon(size: 12.5, isPause: isRecitingCurrent)
                                             .foregroundStyle(isRecitingCurrent ? t.primaryButtonLabel : t.accent)
                                             .frame(width: 30, height: 30)
                                             .background(isRecitingCurrent ? t.accent : t.insetSurface, in: Circle())
@@ -4662,7 +4662,7 @@ private struct SurahTafsirStudyView: View {
                     Color.clear.frame(height: 110)
                 }
                 .padding(.horizontal, 16)
-                .quranAdaptiveReaderColumn()
+                .quranAdaptiveCanvasColumn()
             }
             .modifier(ReaderDockScrollCondenseModifier(isCondensed: $isCondensedDock))
             .onAppear {
