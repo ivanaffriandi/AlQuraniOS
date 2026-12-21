@@ -1648,10 +1648,21 @@ private struct SettingsSubpageHostView: View {
                     }
 
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(isEN ? "Native Apple iCloud" : "Apple iCloud Bawaan")
-                            .font(.system(size: 15.5, weight: .bold))
-                            .foregroundStyle(t.primaryInk)
-                        Text(cloudSync.statusSubtitle(isEN: isEN, syncEnabled: store.iCloudSyncEnabled))
+                        Text(
+                            L.m(
+                                store.language,
+                                en: "Native Apple iCloud & Backup",
+                                id: "Apple iCloud & Cadangan",
+                                nl: "Apple iCloud & Back-up",
+                                fr: "Apple iCloud & Sauvegarde",
+                                de: "Apple iCloud & Sicherung",
+                                zh: "Apple iCloud 同步与备份",
+                                ja: "Apple iCloud 同期・バックアップ"
+                            )
+                        )
+                        .font(.system(size: 15.5, weight: .bold))
+                        .foregroundStyle(t.primaryInk)
+                        Text(cloudSync.statusSubtitle(language: store.language, syncEnabled: store.iCloudSyncEnabled))
                             .font(.system(size: 12))
                             .foregroundStyle(t.secondaryInk)
                             .fixedSize(horizontal: false, vertical: true)
@@ -1661,35 +1672,153 @@ private struct SettingsSubpageHostView: View {
                 Divider().overlay(t.hairline)
 
                 QuranToggleRow(
-                    title: isEN ? "Sync Across Devices" : "Sinkronkan Antar Perangkat",
-                    subtitle: isEN
-                        ? "Keeps Last Read, Khatam progress, Bookmarks, Highlights, Journal Notes, Mood Trail, Fasting & Agenda in sync privately via your Apple ID."
-                        : "Menjaga Terakhir Baca, Khatam, Penanda, Sorotan, Catatan Jurnal, Jejak Mood, Puasa & Agenda tetap sinkron secara privat di akun Apple ID kamu.",
+                    title: L.m(
+                        store.language,
+                        en: "Sync Across Devices",
+                        id: "Sinkronkan Antar Perangkat",
+                        nl: "Synchroniseer tussen apparaten",
+                        fr: "Synchroniser entre appareils",
+                        de: "Geräteübergreifend synchronisieren",
+                        zh: "跨设备自动同步",
+                        ja: "デバイス間で自動同期"
+                    ),
+                    subtitle: L.m(
+                        store.language,
+                        en: "Keeps Last Read, Khatam progress, Bookmarks, Highlights, Journal Notes, Mood Trail, Fasting & Agenda in sync privately via your Apple ID.",
+                        id: "Menjaga Terakhir Baca, Khatam, Penanda, Sorotan, Catatan Jurnal, Jejak Mood, Puasa & Agenda tetap sinkron secara privat di akun Apple ID kamu.",
+                        nl: "Houdt voortgang, bladwijzers, markeringen, dagboeknotities, vasten en agenda privé gesynchroniseerd via je Apple ID.",
+                        fr: "Synchronise votre lecture, signets, surlignages, journal, jeûne et agenda en privé via votre identifiant Apple.",
+                        de: "Synchronisiert Lesefortschritt, Lesezeichen, Markierungen, Journal, Fasten und Kalender privat über deine Apple-ID.",
+                        zh: "通过您的 Apple ID 私密同步上次阅读、通读进度、书签、高亮、札记、心情、斋戒与日程。",
+                        ja: "Apple IDで読書位置・進捗・ブックマーク・ハイライト・ノート・断食・予定を安全に同期します。"
+                    ),
                     isOn: $store.iCloudSyncEnabled
                 )
 
                 Divider().overlay(t.hairline)
 
-                Button {
-                    QuranHaptics.selection()
-                    cloudSync.manualSyncNow()
-                } label: {
-                    HStack(spacing: 7) {
-                        if cloudSync.isSyncing {
-                            ProgressView().controlSize(.small).tint(t.accent)
-                        } else {
-                            Image(systemName: "arrow.triangle.2.circlepath")
-                                .font(.system(size: 13, weight: .semibold))
-                        }
-                        Text(isEN ? "Sync Now" : "Sinkronkan Sekarang")
+                VStack(spacing: 9) {
+                    Button {
+                        QuranHaptics.selection()
+                        cloudSync.manualSyncNow()
+                    } label: {
+                        HStack(spacing: 7) {
+                            if cloudSync.isSyncing {
+                                ProgressView().controlSize(.small).tint(t.accent)
+                            } else {
+                                Image(systemName: "arrow.triangle.2.circlepath")
+                                    .font(.system(size: 13, weight: .semibold))
+                            }
+                            Text(
+                                L.m(
+                                    store.language,
+                                    en: "Sync Now",
+                                    id: "Sinkronkan Sekarang",
+                                    nl: "Nu synchroniseren",
+                                    fr: "Synchroniser maintenant",
+                                    de: "Jetzt synchronisieren",
+                                    zh: "立即同步",
+                                    ja: "今すぐ同期"
+                                )
+                            )
                             .font(.system(size: 13.5, weight: .semibold))
+                        }
+                        .foregroundStyle(t.accent)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 40)
+                        .quranGlassCapsule(prominentTint: t.accent.opacity(0.14), interactive: true)
                     }
-                    .foregroundStyle(t.accent)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 40)
-                    .quranGlassCapsule(prominentTint: t.accent.opacity(0.14), interactive: true)
+                    .buttonStyle(.plain)
+
+                    HStack(spacing: 8) {
+                        Button {
+                            QuranHaptics.selection()
+                            cloudSync.exportFullBackupToICloudDrive()
+                        } label: {
+                            HStack(spacing: 6) {
+                                Image(systemName: "icloud.and.arrow.up")
+                                    .font(.system(size: 12.5, weight: .semibold))
+                                Text(
+                                    L.m(
+                                        store.language,
+                                        en: "Back Up to iCloud",
+                                        id: "Cadangkan ke iCloud",
+                                        nl: "Back-up naar iCloud",
+                                        fr: "Sauvegarder iCloud",
+                                        de: "In iCloud sichern",
+                                        zh: "备份至 iCloud",
+                                        ja: "iCloudへ保存"
+                                    )
+                                )
+                                .font(.system(size: 12.5, weight: .semibold))
+                                .lineLimit(1)
+                            }
+                            .foregroundStyle(t.primaryInk)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 38)
+                            .quranGlassCapsule(interactive: true)
+                        }
+                        .buttonStyle(.plain)
+
+                        Button {
+                            QuranHaptics.selection()
+                            cloudSync.probeCloudBackupForRecovery()
+                            if cloudSync.discoveredCloudBackup != nil {
+                                _ = cloudSync.restoreFromNativeICloudBackup()
+                            } else {
+                                cloudSync.presentRestoreFromICloudDrivePicker()
+                            }
+                        } label: {
+                            HStack(spacing: 6) {
+                                Image(systemName: "icloud.and.arrow.down")
+                                    .font(.system(size: 12.5, weight: .semibold))
+                                Text(
+                                    L.m(
+                                        store.language,
+                                        en: "Restore Backup",
+                                        id: "Pulihkan Cadangan",
+                                        nl: "Herstel back-up",
+                                        fr: "Restaurer",
+                                        de: "Wiederherstellen",
+                                        zh: "恢复备份",
+                                        ja: "バックアップ復元"
+                                    )
+                                )
+                                .font(.system(size: 12.5, weight: .semibold))
+                                .lineLimit(1)
+                            }
+                            .foregroundStyle(t.primaryInk)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 38)
+                            .quranGlassCapsule(interactive: true)
+                        }
+                        .buttonStyle(.plain)
+                    }
+
+                    if cloudSync.discoveredCloudBackup != nil {
+                        Button {
+                            QuranHaptics.selection()
+                            cloudSync.presentRestoreFromICloudDrivePicker()
+                        } label: {
+                            Text(
+                                L.m(
+                                    store.language,
+                                    en: "Or choose backup file from iCloud Drive",
+                                    id: "Atau pilih file cadangan dari iCloud Drive",
+                                    nl: "Of kies back-upbestand uit iCloud Drive",
+                                    fr: "Ou choisir un fichier sur iCloud Drive",
+                                    de: "Oder Sicherungsdatei aus iCloud Drive wählen",
+                                    zh: "或从 iCloud 云盘选择备份文件",
+                                    ja: "またはiCloud Driveからバックアップファイルを選択"
+                                )
+                            )
+                            .font(.system(size: 11.5, weight: .medium))
+                            .foregroundStyle(t.accent)
+                            .padding(.top, 2)
+                        }
+                        .buttonStyle(.plain)
+                    }
                 }
-                .buttonStyle(.plain)
             }
             .padding(16)
             .quranEditorialSurface(cornerRadius: 18)
@@ -1766,25 +1895,70 @@ private struct SettingsSubpageHostView: View {
                     inlineSourceColophonRow(
                         label: isEN ? "Mushaf Script" : "Teks Mushaf",
                         edition: "Rasm Uthmani · 114 Surahs · 6,236 Ayahs",
-                        archive: "Tanzil Project · AlQuran Cloud",
+                        archive: "Tanzil Project · King Fahd Complex",
                         tokens: t
                     )
 
                     Divider().overlay(t.hairline).padding(.horizontal, 16)
 
                     inlineSourceColophonRow(
-                        label: isEN ? "Indonesian" : "Terjemahan ID",
-                        edition: "Terjemahan & Tafsir Tahlili",
-                        archive: "Kementerian Agama RI (EQuran.id)",
+                        label: "Bahasa Indonesia",
+                        edition: "Al-Qur'an dan Terjemahannya & Tafsir Tahlili",
+                        archive: "LPMQ Kementerian Agama RI",
                         tokens: t
                     )
 
                     Divider().overlay(t.hairline).padding(.horizontal, 16)
 
                     inlineSourceColophonRow(
-                        label: isEN ? "English" : "Terjemahan EN",
+                        label: "English",
                         edition: "Saheeh International",
-                        archive: "AlQuran Cloud Archive",
+                        archive: "Abul-Qasim Publishing · AlQuran Cloud",
+                        tokens: t
+                    )
+
+                    Divider().overlay(t.hairline).padding(.horizontal, 16)
+
+                    inlineSourceColophonRow(
+                        label: "Nederlands (Dutch)",
+                        edition: "De Edele Koran — Sofian S. Siregar",
+                        archive: "Stichting ICCN · King Fahd Complex",
+                        tokens: t
+                    )
+
+                    Divider().overlay(t.hairline).padding(.horizontal, 16)
+
+                    inlineSourceColophonRow(
+                        label: "Français (French)",
+                        edition: "Le Saint Coran — Muhammad Hamidullah",
+                        archive: "Complexe du Roi Fahd, Médine",
+                        tokens: t
+                    )
+
+                    Divider().overlay(t.hairline).padding(.horizontal, 16)
+
+                    inlineSourceColophonRow(
+                        label: "Deutsch (German)",
+                        edition: "Der edle Qur'an — Frank Bubenheim & Nadeem Elyas",
+                        archive: "König-Fahd-Komplex, Medina",
+                        tokens: t
+                    )
+
+                    Divider().overlay(t.hairline).padding(.horizontal, 16)
+
+                    inlineSourceColophonRow(
+                        label: "中文 (Chinese)",
+                        edition: "《古兰经》马坚译本 (Ma Jian)",
+                        archive: "中国社会科学出版社 · 法赫德国王古兰经印制局",
+                        tokens: t
+                    )
+
+                    Divider().overlay(t.hairline).padding(.horizontal, 16)
+
+                    inlineSourceColophonRow(
+                        label: "日本語 (Japanese)",
+                        edition: "『聖クルアーン』三田了一訳 (Ryoichi Mita)",
+                        archive: "宗教法人日本ムスリム協会 (JMA)",
                         tokens: t
                     )
 
@@ -1792,7 +1966,7 @@ private struct SettingsSubpageHostView: View {
 
                     inlineSourceColophonRow(
                         label: isEN ? "Classical Tafsir" : "Kitab Tafsir",
-                        edition: "Ibn Kathir · Al-Jalalayn · Ma'ariful Qur'an",
+                        edition: "Ibn Kathir · Al-Jalalayn · Ma'ariful Qur'an · Kemenag",
                         archive: "Quran.com v4 · Open Tafsir Library",
                         tokens: t
                     )
@@ -1802,7 +1976,7 @@ private struct SettingsSubpageHostView: View {
                     inlineSourceColophonRow(
                         label: isEN ? "Adhkar & Audio" : "Dzikir & Audio",
                         edition: "Hisnul Muslim · Forced-Aligned Murattal",
-                        archive: "Quran.com Audio · Kemenag / MWL",
+                        archive: "Quran.com Audio · EveryAyah",
                         tokens: t
                     )
                 }
@@ -1834,7 +2008,7 @@ private struct SettingsSubpageHostView: View {
                 sectionTitle(L.secAbout(lang))
 
                 VStack(alignment: .leading, spacing: 12) {
-                    infoRow(label: L.versionLabel(lang), value: "4.4.0")
+                    infoRow(label: L.versionLabel(lang), value: "4.5.0")
                     Divider().overlay(t.hairline)
                     infoRow(label: L.createdByLabel(lang), value: L.authorName)
                     Divider().overlay(t.hairline)
@@ -1949,7 +2123,7 @@ private struct SettingsSubpageHostView: View {
             let device = UIDevice.current
             lines.append("")
             lines.append("--- Diagnostics ---")
-            lines.append("App: Al-Qur'an v4.4.0 (Build 36)")
+            lines.append("App: Al-Qur'an v4.5.0 (Build 37)")
             lines.append("System: \(device.systemName) \(device.systemVersion) (\(device.model))")
             lines.append("Theme: \(store.effectiveTheme.rawValue) (\(store.appearanceMode.rawValue))")
             lines.append("Reading Mode: \(store.readerDisplayMode.rawValue) · Font: \(store.arabicFontChoice.rawValue)")
@@ -2058,7 +2232,7 @@ private struct SettingsSubpageHostView: View {
                     isReportFieldFocused = false
                     quranDismissKeyboard()
                     let reportBody = formattedIssueReportBody(isEN: isEN)
-                    let subject = "[Al-Qur'an v4.4.0] \(reportCategory.title(isEN: true))"
+                    let subject = "[Al-Qur'an v4.5.0] \(reportCategory.title(isEN: true))"
                     recordLocalReportEntry()
                     UIPasteboard.general.string = reportBody
 
@@ -2091,7 +2265,7 @@ private struct SettingsSubpageHostView: View {
                     guard canSubmit else { return }
                     isReportFieldFocused = false
                     quranDismissKeyboard()
-                    let subject = "[Al-Qur'an v4.4.0] \(reportCategory.title(isEN: true))"
+                    let subject = "[Al-Qur'an v4.5.0] \(reportCategory.title(isEN: true))"
                     let reportBody = formattedIssueReportBody(isEN: isEN)
                     recordLocalReportEntry()
                     UIPasteboard.general.string = "\(subject)\n\n\(reportBody)"

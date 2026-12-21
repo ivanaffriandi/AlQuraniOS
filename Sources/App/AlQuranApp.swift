@@ -294,7 +294,11 @@ private struct AlQuranRootView: View {
                 if phase == .active {
                     store.ingestInteractiveWidgetUpdates()
                     store.checkSpecialOccasionOnOpen()
-                    QuranCloudSyncService.shared.pullAndMergeFromCloud()
+                    if store.hasCompletedOnboarding {
+                        QuranCloudSyncService.shared.pullAndMergeFromCloud()
+                    } else {
+                        QuranCloudSyncService.shared.probeCloudBackupForRecovery()
+                    }
                     store.syncPrayerLiveActivity()
                     consumePendingShortcutIfAny()
                     if repository.isLoaded {

@@ -109,8 +109,8 @@ final class QuranSurahInfoService: ObservableObject {
             switch language {
             case .indonesian:
                 payload = try await fetchKemenagIntroduction(surah: surah)
-            case .english:
-                payload = try await fetchQuranComChapterInfo(surah: surah)
+            default:
+                payload = try await fetchQuranComChapterInfo(surah: surah, languageCode: language.quranComLanguageCode)
             }
             if !payload.paragraphs.isEmpty {
                 memoryCache[key] = payload
@@ -153,23 +153,29 @@ final class QuranSurahInfoService: ObservableObject {
         )
     }
 
-    private func fetchQuranComChapterInfo(surah: Int) async throws -> SurahExtendedContextPayload {
-        guard let url = URL(string: "https://api.quran.com/api/v4/chapters/\(surah)/info?language=en") else {
+    private func fetchQuranComChapterInfo(surah: Int, languageCode: String = "en") async throws -> SurahExtendedContextPayload {
+        guard let url = URL(string: "https://api.quran.com/api/v4/chapters/\(surah)/info?language=\(languageCode)") else {
             throw URLError(.badURL)
         }
         let (data, response) = try await URLSession.shared.data(from: url)
         guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
+            if languageCode != "en" {
+                return try await fetchQuranComChapterInfo(surah: surah, languageCode: "en")
+            }
             throw URLError(.badServerResponse)
         }
         let decoded = try JSONDecoder().decode(QuranComChapterInfoResponse.self, from: data)
         let rawBody = (decoded.chapter_info.text?.isEmpty == false ? decoded.chapter_info.text : decoded.chapter_info.short_text) ?? ""
         let allParagraphs = Self.cleanHTMLIntoParagraphs(rawBody)
+        if allParagraphs.isEmpty && languageCode != "en" {
+            return try await fetchQuranComChapterInfo(surah: surah, languageCode: "en")
+        }
         let conciseParagraphs = Array(allParagraphs.prefix(7))
         let src = decoded.chapter_info.source?.trimmingCharacters(in: .whitespacesAndNewlines)
         let label = (src != nil && !src!.isEmpty) ? "Quran.com Classical Archive · \(src!)" : "Quran.com Classical Chapter Info"
         return SurahExtendedContextPayload(
             surahNumber: surah,
-            language: .english,
+            language: AppLanguage(rawValue: languageCode) ?? .english,
             sourceLabel: label,
             paragraphs: conciseParagraphs
         )

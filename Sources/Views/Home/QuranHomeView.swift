@@ -245,58 +245,11 @@ struct QuranHomeView: View {
             .quranRootTabBarVisibility()
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: HomeRoute.self) { route in
-                switch route {
-                case .reader(let readerRoute):
-                    SurahReaderView(route: readerRoute)
-                        .id(readerRoute.id)
-                        .quranEnableNativeSwipeBack()
-                        .toolbar(.hidden, for: .navigationBar)
-                        .toolbar(.hidden, for: .tabBar)
-                        .onAppear {
-                            quranDismissKeyboard()
-                        }
-                case .surahContext(let contextRoute):
-                    SurahContextPageView(route: contextRoute)
-                        .environmentObject(repository)
-                        .environmentObject(store)
-                        .quranEnableNativeSwipeBack()
-                        .toolbar(.hidden, for: .navigationBar)
-                        .toolbar(.hidden, for: .tabBar)
-                        .onAppear {
-                            quranDismissKeyboard()
-                        }
-                case .prayerTimes:
-                    PrayerTimesPageView(scope: .prayerOnly)
-                        .environmentObject(repository)
-                        .environmentObject(store)
-                        .environmentObject(qibla)
-                        .quranEnableNativeSwipeBack()
-                        .toolbar(.hidden, for: .navigationBar)
-                        .toolbar(.hidden, for: .tabBar)
-                        .onAppear {
-                            quranDismissKeyboard()
-                        }
-                case .fastingAndQadha:
-                    PrayerTimesPageView(scope: .fastingOnly)
-                        .environmentObject(repository)
-                        .environmentObject(store)
-                        .environmentObject(qibla)
-                        .quranEnableNativeSwipeBack()
-                        .toolbar(.hidden, for: .navigationBar)
-                        .toolbar(.hidden, for: .tabBar)
-                        .onAppear {
-                            quranDismissKeyboard()
-                        }
-                case .adhkarDua:
-                    AdhkarDuaPageView()
-                        .environmentObject(repository)
-                        .environmentObject(store)
-                        .quranEnableNativeSwipeBack()
-                        .toolbar(.hidden, for: .navigationBar)
-                        .toolbar(.hidden, for: .tabBar)
-                        .onAppear {
-                            quranDismissKeyboard()
-                        }
+                QuranSharedHomeRouteDestination(route: route)
+            }
+            .onChange(of: store.navigationPath) { oldPath, newPath in
+                if !oldPath.isEmpty && newPath.isEmpty {
+                    store.consumeCrossTabReturnIfNeeded(from: .read)
                 }
             }
             .onReceive(NotificationCenter.default.publisher(for: .NSSystemTimeZoneDidChange)) { _ in
@@ -3378,5 +3331,71 @@ private struct NativePrayerCapsuleGlassModifier: ViewModifier {
         #else
         content.quranGlassCapsule(interactive: true)
         #endif
+    }
+}
+
+// MARK: - Shared Native Destination Builder Across Read, Agenda & Journal Stacks (Smart Back Everywhere!)
+
+struct QuranSharedHomeRouteDestination: View {
+    @EnvironmentObject private var repository: QuranRepository
+    @EnvironmentObject private var store: QuranStore
+    @EnvironmentObject private var qibla: QuranQiblaService
+
+    let route: HomeRoute
+
+    var body: some View {
+        switch route {
+        case .reader(let readerRoute):
+            SurahReaderView(route: readerRoute)
+                .id(readerRoute.id)
+                .quranEnableNativeSwipeBack()
+                .toolbar(.hidden, for: .navigationBar)
+                .toolbar(.hidden, for: .tabBar)
+                .onAppear {
+                    quranDismissKeyboard()
+                }
+        case .surahContext(let contextRoute):
+            SurahContextPageView(route: contextRoute)
+                .environmentObject(repository)
+                .environmentObject(store)
+                .quranEnableNativeSwipeBack()
+                .toolbar(.hidden, for: .navigationBar)
+                .toolbar(.hidden, for: .tabBar)
+                .onAppear {
+                    quranDismissKeyboard()
+                }
+        case .prayerTimes:
+            PrayerTimesPageView(scope: .prayerOnly)
+                .environmentObject(repository)
+                .environmentObject(store)
+                .environmentObject(qibla)
+                .quranEnableNativeSwipeBack()
+                .toolbar(.hidden, for: .navigationBar)
+                .toolbar(.hidden, for: .tabBar)
+                .onAppear {
+                    quranDismissKeyboard()
+                }
+        case .fastingAndQadha:
+            PrayerTimesPageView(scope: .fastingOnly)
+                .environmentObject(repository)
+                .environmentObject(store)
+                .environmentObject(qibla)
+                .quranEnableNativeSwipeBack()
+                .toolbar(.hidden, for: .navigationBar)
+                .toolbar(.hidden, for: .tabBar)
+                .onAppear {
+                    quranDismissKeyboard()
+                }
+        case .adhkarDua:
+            AdhkarDuaPageView()
+                .environmentObject(repository)
+                .environmentObject(store)
+                .quranEnableNativeSwipeBack()
+                .toolbar(.hidden, for: .navigationBar)
+                .toolbar(.hidden, for: .tabBar)
+                .onAppear {
+                    quranDismissKeyboard()
+                }
+        }
     }
 }

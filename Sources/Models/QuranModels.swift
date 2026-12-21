@@ -3,11 +3,16 @@ import SwiftUI
 import UIKit
 import ImageIO
 
-// MARK: - App Language (Default: English)
+// MARK: - App Language (Auto-Detected from Device Locale; Fallback: English)
 
 enum AppLanguage: String, CaseIterable, Identifiable, Codable, Sendable {
     case english = "en"
     case indonesian = "id"
+    case dutch = "nl"
+    case french = "fr"
+    case german = "de"
+    case chinese = "zh"
+    case japanese = "ja"
 
     var id: String { rawValue }
 
@@ -15,6 +20,11 @@ enum AppLanguage: String, CaseIterable, Identifiable, Codable, Sendable {
         switch self {
         case .english: return "English"
         case .indonesian: return "Bahasa Indonesia"
+        case .dutch: return "Nederlands"
+        case .french: return "Français"
+        case .german: return "Deutsch"
+        case .chinese: return "中文"
+        case .japanese: return "日本語"
         }
     }
 
@@ -22,7 +32,115 @@ enum AppLanguage: String, CaseIterable, Identifiable, Codable, Sendable {
         switch self {
         case .english: return "EN"
         case .indonesian: return "ID"
+        case .dutch: return "NL"
+        case .french: return "FR"
+        case .german: return "DE"
+        case .chinese: return "ZH"
+        case .japanese: return "JA"
         }
+    }
+
+    var localeIdentifier: String {
+        switch self {
+        case .english: return "en_US"
+        case .indonesian: return "id_ID"
+        case .dutch: return "nl_NL"
+        case .french: return "fr_FR"
+        case .german: return "de_DE"
+        case .chinese: return "zh_CN"
+        case .japanese: return "ja_JP"
+        }
+    }
+
+    var quranComLanguageCode: String { rawValue }
+
+    var officialEditionName: String {
+        switch self {
+        case .english: return "Saheeh International"
+        case .indonesian: return "Kementerian Agama RI"
+        case .dutch: return "Sofian S. Siregar"
+        case .french: return "Muhammad Hamidullah"
+        case .german: return "Bubenheim & Elyas"
+        case .chinese: return "马坚译本 (Ma Jian)"
+        case .japanese: return "三田了一訳 (Ryoichi Mita)"
+        }
+    }
+
+    /// Detects the user's primary iPhone device language; defaults to `.english` whenever the device language is outside the 7 supported languages.
+    static var systemPreferred: AppLanguage {
+        guard let primary = Locale.preferredLanguages.first?.lowercased(), !primary.isEmpty else {
+            return .english
+        }
+        let prefix = primary
+            .split(whereSeparator: { $0 == "-" || $0 == "_" })
+            .first
+            .map(String.init) ?? primary
+        switch prefix {
+        case "en": return .english
+        case "id", "in": return .indonesian
+        case "nl": return .dutch
+        case "fr": return .french
+        case "de": return .german
+        case "zh": return .chinese
+        case "ja": return .japanese
+        default: return .english
+        }
+    }
+}
+
+// MARK: - Lock-Free Offline Multilingual Qur'an Corpus Lookup (NL · FR · DE · ZH · JA)
+
+enum QuranMultilingualCorpus {
+    private static let lock = NSLock()
+    private static var ayahsByLanguage: [AppLanguage: [String]] = [:]
+    private static var meaningsByLanguage: [AppLanguage: [String]] = [:]
+    private static var surahStartGlobalOffset: [Int: Int] = [:]
+
+    static func install(
+        ayahs: [AppLanguage: [String]],
+        meanings: [AppLanguage: [String]],
+        surahOffsets: [Int: Int]
+    ) {
+        lock.lock()
+        ayahsByLanguage = ayahs
+        meaningsByLanguage = meanings
+        surahStartGlobalOffset = surahOffsets
+        lock.unlock()
+    }
+
+    static func ayahTranslation(globalNumber: Int, language: AppLanguage) -> String? {
+        let idx = globalNumber - 1
+        guard idx >= 0 else { return nil }
+        lock.lock()
+        let arr = ayahsByLanguage[language]
+        lock.unlock()
+        guard let arr, idx < arr.count else { return nil }
+        let val = arr[idx]
+        return val.isEmpty ? nil : val
+    }
+
+    static func ayahTranslation(surahNumber: Int, ayahNumber: Int, language: AppLanguage) -> String? {
+        guard ayahNumber >= 1 else { return nil }
+        lock.lock()
+        let base = surahStartGlobalOffset[surahNumber]
+        let arr = ayahsByLanguage[language]
+        lock.unlock()
+        guard let base, let arr else { return nil }
+        let idx = (base - 1) + (ayahNumber - 1)
+        guard idx >= 0 && idx < arr.count else { return nil }
+        let val = arr[idx]
+        return val.isEmpty ? nil : val
+    }
+
+    static func surahMeaning(surahNumber: Int, language: AppLanguage) -> String? {
+        let idx = surahNumber - 1
+        guard idx >= 0 else { return nil }
+        lock.lock()
+        let arr = meaningsByLanguage[language]
+        lock.unlock()
+        guard let arr, idx < arr.count else { return nil }
+        let val = arr[idx]
+        return val.isEmpty ? nil : val
     }
 }
 
@@ -55,8 +173,13 @@ struct Surah: Codable, Identifiable, Equatable, Hashable, Sendable {
 
     func meaning(for language: AppLanguage) -> String {
         switch language {
-        case .english: return meaningEN.isEmpty ? meaningID : meaningEN
-        case .indonesian: return meaningID.isEmpty ? meaningEN : meaningID
+        case .english:
+            return meaningEN.isEmpty ? meaningID : meaningEN
+        case .indonesian:
+            return meaningID.isEmpty ? meaningEN : meaningID
+        case .dutch, .french, .german, .chinese, .japanese:
+            return QuranMultilingualCorpus.surahMeaning(surahNumber: number, language: language)
+                ?? (meaningEN.isEmpty ? meaningID : meaningEN)
         }
     }
 
@@ -68,11 +191,16 @@ struct Surah: Codable, Identifiable, Equatable, Hashable, Sendable {
         switch language {
         case .english: return isMakkiyah ? "Meccan" : "Medinan"
         case .indonesian: return isMakkiyah ? "Makkiyah" : "Madaniyah"
+        case .dutch: return isMakkiyah ? "Mekkaans" : "Medinensisch"
+        case .french: return isMakkiyah ? "Mecquoise" : "Médinoise"
+        case .german: return isMakkiyah ? "Mekkanisch" : "Medinensisch"
+        case .chinese: return isMakkiyah ? "麦加启示" : "麦地那启示"
+        case .japanese: return isMakkiyah ? "マッカ啓示" : "マディーナ啓示"
         }
     }
 
     func shortMetaLine(for language: AppLanguage) -> String {
-        let verseWord = language == .english ? (ayahCount == 1 ? "verse" : "verses") : "ayat"
+        let verseWord = ayahCount == 1 ? L.verse(language).lowercased() : L.verses(language)
         return "\(meaning(for: language)) · \(ayahCount) \(verseWord) · \(revelationLabel(for: language))"
     }
 
@@ -112,8 +240,13 @@ struct Ayah: Codable, Identifiable, Equatable, Hashable, Sendable {
 
     func translation(for language: AppLanguage) -> String {
         switch language {
-        case .english: return translationEN.isEmpty ? translationID : translationEN
-        case .indonesian: return translationID.isEmpty ? translationEN : translationID
+        case .english:
+            return translationEN.isEmpty ? translationID : translationEN
+        case .indonesian:
+            return translationID.isEmpty ? translationEN : translationID
+        case .dutch, .french, .german, .chinese, .japanese:
+            return QuranMultilingualCorpus.ayahTranslation(globalNumber: globalNumber, language: language)
+                ?? (translationEN.isEmpty ? translationID : translationEN)
         }
     }
 
@@ -191,6 +324,7 @@ struct QuranSearchHit: Identifiable, Equatable, Sendable {
     let surahName: String
     let surahArabic: String
     let ayahNumber: Int
+    let globalNumber: Int
     let arabic: String
     let translationEN: String
     let translationID: String
@@ -203,6 +337,8 @@ struct QuranSearchHit: Identifiable, Equatable, Sendable {
         switch language {
         case .english: return translationEN
         case .indonesian: return translationID
+        case .dutch, .french, .german, .chinese, .japanese:
+            return QuranMultilingualCorpus.ayahTranslation(globalNumber: globalNumber, language: language) ?? translationEN
         }
     }
 }
@@ -316,18 +452,53 @@ enum VerseHighlightColor: String, CaseIterable, Identifiable, Codable, Sendable 
 
     func title(for language: AppLanguage) -> String {
         switch (self, language) {
-        case (.none, .english): return "None"
         case (.none, .indonesian): return "Tanpa"
-        case (.sage, .english): return "Sage"
+        case (.none, .dutch): return "Geen"
+        case (.none, .french): return "Aucun"
+        case (.none, .german): return "Keine"
+        case (.none, .chinese): return "无"
+        case (.none, .japanese): return "なし"
+        case (.none, _): return "None"
+
         case (.sage, .indonesian): return "Hijau"
-        case (.amber, .english): return "Amber"
+        case (.sage, .dutch): return "Salie"
+        case (.sage, .french): return "Sauge"
+        case (.sage, .german): return "Salbei"
+        case (.sage, .chinese): return "青绿"
+        case (.sage, .japanese): return "セージ"
+        case (.sage, _): return "Sage"
+
         case (.amber, .indonesian): return "Emas"
-        case (.sky, .english): return "Sky"
+        case (.amber, .dutch): return "Amber"
+        case (.amber, .french): return "Ambre"
+        case (.amber, .german): return "Bernstein"
+        case (.amber, .chinese): return "琥珀"
+        case (.amber, .japanese): return "アンバー"
+        case (.amber, _): return "Amber"
+
         case (.sky, .indonesian): return "Biru"
-        case (.rose, .english): return "Rose"
+        case (.sky, .dutch): return "Hemelsblauw"
+        case (.sky, .french): return "Azur"
+        case (.sky, .german): return "Himmelblau"
+        case (.sky, .chinese): return "天蓝"
+        case (.sky, .japanese): return "スカイ"
+        case (.sky, _): return "Sky"
+
         case (.rose, .indonesian): return "Mawar"
-        case (.lavender, .english): return "Lavender"
+        case (.rose, .dutch): return "Roos"
+        case (.rose, .french): return "Rose"
+        case (.rose, .german): return "Rosé"
+        case (.rose, .chinese): return "玫瑰"
+        case (.rose, .japanese): return "ローズ"
+        case (.rose, _): return "Rose"
+
         case (.lavender, .indonesian): return "Ungu"
+        case (.lavender, .dutch): return "Lavendel"
+        case (.lavender, .french): return "Lavande"
+        case (.lavender, .german): return "Lavendel"
+        case (.lavender, .chinese): return "薰衣草"
+        case (.lavender, .japanese): return "ラベンダー"
+        case (.lavender, _): return "Lavender"
         }
     }
 }
@@ -344,18 +515,53 @@ enum ReflectionTag: String, CaseIterable, Identifiable, Sendable {
 
     func title(for language: AppLanguage) -> String {
         switch (self, language) {
-        case (.gratitude, .english): return "Gratitude"
         case (.gratitude, .indonesian): return "Syukur"
-        case (.patience, .english): return "Patience"
+        case (.gratitude, .dutch): return "Dankbaarheid"
+        case (.gratitude, .french): return "Gratitude"
+        case (.gratitude, .german): return "Dankbarkeit"
+        case (.gratitude, .chinese): return "感恩"
+        case (.gratitude, .japanese): return "感謝"
+        case (.gratitude, _): return "Gratitude"
+
         case (.patience, .indonesian): return "Sabar"
-        case (.prayer, .english): return "Prayer"
+        case (.patience, .dutch): return "Geduld"
+        case (.patience, .french): return "Patience"
+        case (.patience, .german): return "Geduld"
+        case (.patience, .chinese): return "忍耐"
+        case (.patience, .japanese): return "忍耐"
+        case (.patience, _): return "Patience"
+
         case (.prayer, .indonesian): return "Doa"
-        case (.guidance, .english): return "Guidance"
+        case (.prayer, .dutch): return "Gebed"
+        case (.prayer, .french): return "Invocation"
+        case (.prayer, .german): return "Bittgebet"
+        case (.prayer, .chinese): return "祈祷"
+        case (.prayer, .japanese): return "祈り"
+        case (.prayer, _): return "Prayer"
+
         case (.guidance, .indonesian): return "Petunjuk"
-        case (.mercy, .english): return "Mercy"
+        case (.guidance, .dutch): return "Leiding"
+        case (.guidance, .french): return "Guidée"
+        case (.guidance, .german): return "Rechtleitung"
+        case (.guidance, .chinese): return "引导"
+        case (.guidance, .japanese): return "導き"
+        case (.guidance, _): return "Guidance"
+
         case (.mercy, .indonesian): return "Rahmat"
-        case (.family, .english): return "Family"
+        case (.mercy, .dutch): return "Genade"
+        case (.mercy, .french): return "Miséricorde"
+        case (.mercy, .german): return "Barmherzigkeit"
+        case (.mercy, .chinese): return "慈悯"
+        case (.mercy, .japanese): return "慈悲"
+        case (.mercy, _): return "Mercy"
+
         case (.family, .indonesian): return "Keluarga"
+        case (.family, .dutch): return "Familie"
+        case (.family, .french): return "Famille"
+        case (.family, .german): return "Familie"
+        case (.family, .chinese): return "家庭"
+        case (.family, .japanese): return "家族"
+        case (.family, _): return "Family"
         }
     }
 }
@@ -395,8 +601,27 @@ struct QuotedVerse: Codable, Identifiable, Equatable, Hashable, Sendable {
 
     func translation(for language: AppLanguage) -> String {
         switch language {
-        case .english: return translationEN.isEmpty ? translationID : translationEN
-        case .indonesian: return translationID.isEmpty ? translationEN : translationID
+        case .english:
+            return translationEN.isEmpty ? translationID : translationEN
+        case .indonesian:
+            return translationID.isEmpty ? translationEN : translationID
+        case .dutch, .french, .german, .chinese, .japanese:
+            if !isRange {
+                if let hit = QuranMultilingualCorpus.ayahTranslation(surahNumber: surahNumber, ayahNumber: ayahNumber, language: language) {
+                    return hit
+                }
+            } else {
+                let parts = (ayahNumber...resolvedEndAyah).compactMap { aNum -> String? in
+                    guard let txt = QuranMultilingualCorpus.ayahTranslation(surahNumber: surahNumber, ayahNumber: aNum, language: language) else {
+                        return nil
+                    }
+                    return "(\(aNum)) \(txt)"
+                }
+                if !parts.isEmpty {
+                    return parts.joined(separator: " ")
+                }
+            }
+            return translationEN.isEmpty ? translationID : translationEN
         }
     }
 
@@ -612,14 +837,37 @@ enum JournalPaperStyle: String, CaseIterable, Identifiable, Codable, Sendable {
 
     func title(for lang: AppLanguage) -> String {
         switch (self, lang) {
-        case (.plain, .english): return "Plain"
         case (.plain, .indonesian): return "Polos"
-        case (.lined, .english): return "Lined"
+        case (.plain, .dutch): return "Blanco"
+        case (.plain, .french): return "Uni"
+        case (.plain, .german): return "Blanko"
+        case (.plain, .chinese): return "空白"
+        case (.plain, .japanese): return "無地"
+        case (.plain, _): return "Plain"
+
         case (.lined, .indonesian): return "Bergaris"
-        case (.grid, .english): return "Grid"
+        case (.lined, .dutch): return "Gelijnd"
+        case (.lined, .french): return "Ligné"
+        case (.lined, .german): return "Liniert"
+        case (.lined, .chinese): return "横线"
+        case (.lined, .japanese): return "罫線"
+        case (.lined, _): return "Lined"
+
         case (.grid, .indonesian): return "Kotak Grid"
-        case (.dotted, .english): return "Dotted"
+        case (.grid, .dutch): return "Raster"
+        case (.grid, .french): return "Quadrillé"
+        case (.grid, .german): return "Kariert"
+        case (.grid, .chinese): return "方格"
+        case (.grid, .japanese): return "方眼"
+        case (.grid, _): return "Grid"
+
         case (.dotted, .indonesian): return "Titik"
+        case (.dotted, .dutch): return "Stippels"
+        case (.dotted, .french): return "Pointillé"
+        case (.dotted, .german): return "Punktiert"
+        case (.dotted, .chinese): return "点阵"
+        case (.dotted, .japanese): return "ドット"
+        case (.dotted, _): return "Dotted"
         }
     }
 }
@@ -635,14 +883,54 @@ enum DailyJournalMood: String, CaseIterable, Identifiable, Codable, Sendable {
     var id: String { rawValue }
 
     func title(for lang: AppLanguage) -> String {
-        let isEN = (lang == .english)
-        switch self {
-        case .peaceful: return isEN ? "Peaceful" : "Tenang"
-        case .grateful: return isEN ? "Grateful" : "Bersyukur"
-        case .hopeful: return isEN ? "Hopeful" : "Penuh Harap"
-        case .reflective: return isEN ? "Reflective" : "Merenung"
-        case .tired: return isEN ? "Tired" : "Lelah"
-        case .heavy: return isEN ? "Heavy" : "Berat"
+        switch (self, lang) {
+        case (.peaceful, .indonesian): return "Tenang"
+        case (.peaceful, .dutch): return "Vredig"
+        case (.peaceful, .french): return "Apaisé"
+        case (.peaceful, .german): return "Friedlich"
+        case (.peaceful, .chinese): return "平静"
+        case (.peaceful, .japanese): return "穏やか"
+        case (.peaceful, _): return "Peaceful"
+
+        case (.grateful, .indonesian): return "Bersyukur"
+        case (.grateful, .dutch): return "Dankbaar"
+        case (.grateful, .french): return "Reconnaissant"
+        case (.grateful, .german): return "Dankbar"
+        case (.grateful, .chinese): return "感恩"
+        case (.grateful, .japanese): return "感謝"
+        case (.grateful, _): return "Grateful"
+
+        case (.hopeful, .indonesian): return "Penuh Harap"
+        case (.hopeful, .dutch): return "Hoopvol"
+        case (.hopeful, .french): return "Espoir"
+        case (.hopeful, .german): return "Hoffnungsvoll"
+        case (.hopeful, .chinese): return "希望"
+        case (.hopeful, .japanese): return "希望"
+        case (.hopeful, _): return "Hopeful"
+
+        case (.reflective, .indonesian): return "Merenung"
+        case (.reflective, .dutch): return "Reflectief"
+        case (.reflective, .french): return "Méditatif"
+        case (.reflective, .german): return "Nachdenklich"
+        case (.reflective, .chinese): return "沉思"
+        case (.reflective, .japanese): return "内省"
+        case (.reflective, _): return "Reflective"
+
+        case (.tired, .indonesian): return "Lelah"
+        case (.tired, .dutch): return "Vermoeid"
+        case (.tired, .french): return "Fatigué"
+        case (.tired, .german): return "Erschöpft"
+        case (.tired, .chinese): return "疲惫"
+        case (.tired, .japanese): return "疲れ"
+        case (.tired, _): return "Tired"
+
+        case (.heavy, .indonesian): return "Berat"
+        case (.heavy, .dutch): return "Zwaar"
+        case (.heavy, .french): return "Lourd"
+        case (.heavy, .german): return "Schwer"
+        case (.heavy, .chinese): return "沉重"
+        case (.heavy, .japanese): return "重い"
+        case (.heavy, _): return "Heavy"
         }
     }
 
@@ -898,21 +1186,36 @@ enum HighlightTextLayer: String, Codable, Equatable, Hashable, Sendable {
     case arabic
     case translationEN
     case translationID
+    case translationNL
+    case translationFR
+    case translationDE
+    case translationZH
+    case translationJA
 
     var isArabic: Bool { self == .arabic }
 
     static func translation(for language: AppLanguage) -> HighlightTextLayer {
-        language == .english ? .translationEN : .translationID
+        switch language {
+        case .english: return .translationEN
+        case .indonesian: return .translationID
+        case .dutch: return .translationNL
+        case .french: return .translationFR
+        case .german: return .translationDE
+        case .chinese: return .translationZH
+        case .japanese: return .translationJA
+        }
     }
 
     func badgeTitle(for uiLanguage: AppLanguage) -> String {
         switch self {
-        case .arabic:
-            return uiLanguage == .english ? "Arabic" : "Arab"
-        case .translationEN:
-            return uiLanguage == .english ? "Translation" : "Terjemahan EN"
-        case .translationID:
-            return uiLanguage == .english ? "Indonesian" : "Terjemahan"
+        case .arabic: return L.matchArabic(uiLanguage)
+        case .translationEN: return uiLanguage == .english ? L.translationLabel(uiLanguage) : "EN"
+        case .translationID: return uiLanguage == .indonesian ? L.translationLabel(uiLanguage) : "ID"
+        case .translationNL: return uiLanguage == .dutch ? L.translationLabel(uiLanguage) : "NL"
+        case .translationFR: return uiLanguage == .french ? L.translationLabel(uiLanguage) : "FR"
+        case .translationDE: return uiLanguage == .german ? L.translationLabel(uiLanguage) : "DE"
+        case .translationZH: return uiLanguage == .chinese ? L.translationLabel(uiLanguage) : "中文"
+        case .translationJA: return uiLanguage == .japanese ? L.translationLabel(uiLanguage) : "日本語"
         }
     }
 }
@@ -1249,14 +1552,33 @@ enum SurahFilter: String, CaseIterable, Identifiable, Sendable {
 
     func title(for language: AppLanguage) -> String {
         switch (self, language) {
-        case (.all, .english): return "All"
         case (.all, .indonesian): return "Semua"
-        case (.makkiyah, .english): return "Meccan"
+        case (.all, .dutch): return "Alles"
+        case (.all, .french): return "Tout"
+        case (.all, .german): return "Alle"
+        case (.all, .chinese): return "全部"
+        case (.all, .japanese): return "すべて"
+        case (.all, _): return "All"
+
         case (.makkiyah, .indonesian): return "Makkiyah"
-        case (.madaniyah, .english): return "Medinan"
+        case (.makkiyah, .dutch): return "Mekkaans"
+        case (.makkiyah, .french): return "Mecquoise"
+        case (.makkiyah, .german): return "Mekkanisch"
+        case (.makkiyah, .chinese): return "麦加"
+        case (.makkiyah, .japanese): return "マッカ"
+        case (.makkiyah, _): return "Meccan"
+
         case (.madaniyah, .indonesian): return "Madaniyah"
-        case (.sajdah, .english): return "Sajdah"
-        case (.sajdah, .indonesian): return "Sajdah"
+        case (.madaniyah, .dutch): return "Medinensisch"
+        case (.madaniyah, .french): return "Médinoise"
+        case (.madaniyah, .german): return "Medinensisch"
+        case (.madaniyah, .chinese): return "麦地那"
+        case (.madaniyah, .japanese): return "マディーナ"
+        case (.madaniyah, _): return "Medinan"
+
+        case (.sajdah, .chinese): return "叩头章"
+        case (.sajdah, .japanese): return "サジュダ"
+        case (.sajdah, _): return "Sajdah"
         }
     }
 }
@@ -1270,12 +1592,25 @@ enum ReaderDisplayMode: String, CaseIterable, Identifiable, Codable, Sendable {
 
     func title(for language: AppLanguage) -> String {
         switch (self, language) {
-        case (.ayahList, .english): return "Verses"
         case (.ayahList, .indonesian): return "Per Ayat"
-        case (.mushafPage, .english): return "Mushaf"
-        case (.mushafPage, .indonesian): return "Mushaf"
-        case (.translationOnly, .english): return "Translation"
+        case (.ayahList, .dutch): return "Verzen"
+        case (.ayahList, .french): return "Versets"
+        case (.ayahList, .german): return "Verse"
+        case (.ayahList, .chinese): return "逐节"
+        case (.ayahList, .japanese): return "節ごと"
+        case (.ayahList, _): return "Verses"
+
+        case (.mushafPage, .chinese): return "经页"
+        case (.mushafPage, .japanese): return "ムスハフ"
+        case (.mushafPage, _): return "Mushaf"
+
         case (.translationOnly, .indonesian): return "Terjemahan"
+        case (.translationOnly, .dutch): return "Vertaling"
+        case (.translationOnly, .french): return "Traduction"
+        case (.translationOnly, .german): return "Übersetzung"
+        case (.translationOnly, .chinese): return "译文"
+        case (.translationOnly, .japanese): return "翻訳"
+        case (.translationOnly, _): return "Translation"
         }
     }
 
@@ -1305,12 +1640,12 @@ enum ArabicFontChoice: String, CaseIterable, Identifiable, Codable, Sendable {
 
     func subtitle(for language: AppLanguage) -> String {
         switch (self, language) {
-        case (.amiriQuran, .english): return "Classical Cairo & Uthmani Mushaf script"
         case (.amiriQuran, .indonesian): return "Khat Mushaf Uthmani klasik"
-        case (.scheherazade, .english): return "Clear extended Uthmani Naskh for long reading"
+        case (.amiriQuran, _): return "Classical Cairo & Uthmani Mushaf script"
         case (.scheherazade, .indonesian): return "Naskh Uthmani jelas & nyaman untuk baca lama"
-        case (.systemNaskh, .english): return "Traditional Apple Damascus Arabic Naskh"
+        case (.scheherazade, _): return "Clear extended Uthmani Naskh for long reading"
         case (.systemNaskh, .indonesian): return "Khat Naskh Damascus Arab klasik iOS"
+        case (.systemNaskh, _): return "Traditional Apple Damascus Arabic Naskh"
         }
     }
 
@@ -1386,18 +1721,18 @@ enum QuranReciter: String, CaseIterable, Identifiable, Codable, Sendable {
 
     func styleNote(for language: AppLanguage) -> String {
         switch (self, language) {
-        case (.alafasy, .english): return "Melodic & warm · 128 kbps"
         case (.alafasy, .indonesian): return "Merdu & populer · 128 kbps"
-        case (.husary, .english): return "Clear measured tartil · 128 kbps"
+        case (.alafasy, _): return "Melodic & warm · 128 kbps"
         case (.husary, .indonesian): return "Tartil jernih · 128 kbps"
-        case (.minshawy, .english): return "Reflective & serene · 128 kbps"
+        case (.husary, _): return "Clear measured tartil · 128 kbps"
         case (.minshawy, .indonesian): return "Syahdu & tenang · 128 kbps"
-        case (.sudais, .english): return "Imam of Masjid al-Haram · 192 kbps"
+        case (.minshawy, _): return "Reflective & serene · 128 kbps"
         case (.sudais, .indonesian): return "Imam Masjidil Haram · 192 kbps"
-        case (.abdulBasit, .english): return "Classic resonance · 64 kbps"
+        case (.sudais, _): return "Imam of Masjid al-Haram · 192 kbps"
         case (.abdulBasit, .indonesian): return "Klasik berwibawa · 64 kbps"
-        case (.ghamadi, .english): return "Lightweight stream · 40 kbps"
+        case (.abdulBasit, _): return "Classic resonance · 64 kbps"
         case (.ghamadi, .indonesian): return "Ringan hemat kuota · 40 kbps"
+        case (.ghamadi, _): return "Lightweight stream · 40 kbps"
         }
     }
 
@@ -1431,12 +1766,29 @@ enum AudioRepeatMode: String, CaseIterable, Identifiable, Codable, Sendable {
 
     func title(for language: AppLanguage) -> String {
         switch (self, language) {
-        case (.off, .english): return "Repeat Off"
         case (.off, .indonesian): return "Ulang Mati"
-        case (.ayah, .english): return "Repeat Verse"
+        case (.off, .dutch): return "Herhalen uit"
+        case (.off, .french): return "Répétition désactivée"
+        case (.off, .german): return "Wiederholung aus"
+        case (.off, .chinese): return "关闭循环"
+        case (.off, .japanese): return "リピートオフ"
+        case (.off, _): return "Repeat Off"
+
         case (.ayah, .indonesian): return "Ulang Ayat"
-        case (.surah, .english): return "Repeat Surah"
+        case (.ayah, .dutch): return "Herhaal vers"
+        case (.ayah, .french): return "Répéter le verset"
+        case (.ayah, .german): return "Vers wiederholen"
+        case (.ayah, .chinese): return "单节循环"
+        case (.ayah, .japanese): return "1節リピート"
+        case (.ayah, _): return "Repeat Verse"
+
         case (.surah, .indonesian): return "Ulang Surah"
+        case (.surah, .dutch): return "Herhaal soera"
+        case (.surah, .french): return "Répéter la sourate"
+        case (.surah, .german): return "Sure wiederholen"
+        case (.surah, .chinese): return "整章循环"
+        case (.surah, .japanese): return "章リピート"
+        case (.surah, _): return "Repeat Surah"
         }
     }
 
@@ -1556,21 +1908,24 @@ enum HijriCalendarMethod: String, CaseIterable, Identifiable, Codable, Sendable 
 
     func title(for lang: AppLanguage) -> String {
         switch (self, lang) {
-        case (.kemenagMabims, .english): return "Default · Kemenag / MABIMS"
-        case (.kemenagMabims, .indonesian): return "Default · Kemenag / MABIMS"
-        case (.hisabMuhammadiyah, .english): return "Hisab / Global (Muhammadiyah)"
-        case (.hisabMuhammadiyah, .indonesian): return "Hisab / Global (Muhammadiyah)"
-        case (.rukyatLocal, .english): return "Local Hilal Sighting (Rukyat)"
+        case (.kemenagMabims, _): return "Default · Umm al-Qura / MABIMS"
+        case (.hisabMuhammadiyah, _): return "Hisab / Global (KHGT)"
         case (.rukyatLocal, .indonesian): return "Pengamatan Hilal Lokal (Rukyat)"
+        case (.rukyatLocal, .dutch): return "Lokale maansikkel (Rukyat)"
+        case (.rukyatLocal, .french): return "Observation lunaire locale"
+        case (.rukyatLocal, .german): return "Lokale Mondsichtung (Rukyat)"
+        case (.rukyatLocal, .chinese): return "当地新月观测"
+        case (.rukyatLocal, .japanese): return "現地の新月観測"
+        case (.rukyatLocal, _): return "Local Hilal Sighting (Rukyat)"
         }
     }
 
     func shortTitle(for lang: AppLanguage) -> String {
         switch (self, lang) {
-        case (.kemenagMabims, _): return "Kemenag / MABIMS"
-        case (.hisabMuhammadiyah, _): return "Muhammadiyah / Hisab"
-        case (.rukyatLocal, .english): return "Local Hilal"
+        case (.kemenagMabims, _): return "Umm al-Qura / MABIMS"
+        case (.hisabMuhammadiyah, _): return "Global Hisab"
         case (.rukyatLocal, .indonesian): return "Rukyat Hilal"
+        case (.rukyatLocal, _): return "Local Hilal"
         }
     }
 }
@@ -1596,16 +1951,39 @@ enum HomeSmartWidgetKind: String, CaseIterable, Identifiable, Codable, Sendable 
 
     func title(for lang: AppLanguage, isRamadan: Bool = false) -> String {
         switch (self, lang) {
-        case (.dailyVerse, .english): return "Daily Verse"
         case (.dailyVerse, .indonesian): return "Ayat Hari Ini"
-        case (.adhkar, .english): return "Adhkar & Tasbih"
+        case (.dailyVerse, .dutch): return "Vers van de dag"
+        case (.dailyVerse, .french): return "Verset du jour"
+        case (.dailyVerse, .german): return "Vers des Tages"
+        case (.dailyVerse, .chinese): return "每日经文"
+        case (.dailyVerse, .japanese): return "今日の聖句"
+        case (.dailyVerse, _): return "Daily Verse"
+
         case (.adhkar, .indonesian): return "Dzikir & Tasbih"
-        case (.fasting, .english): return isRamadan ? "Ramadan" : "Fasting"
+        case (.adhkar, .chinese): return "赞念与念珠"
+        case (.adhkar, .japanese): return "ズィクル・タスビーフ"
+        case (.adhkar, _): return "Adhkar & Tasbih"
+
         case (.fasting, .indonesian): return isRamadan ? "Ramadhan" : "Puasa"
-        case (.qibla, .english): return "Qibla & Sunnah"
+        case (.fasting, .dutch): return isRamadan ? "Ramadan" : "Vasten"
+        case (.fasting, .french): return isRamadan ? "Ramadan" : "Jeûne"
+        case (.fasting, .german): return isRamadan ? "Ramadan" : "Fasten"
+        case (.fasting, .chinese): return isRamadan ? "斋月" : "斋戒"
+        case (.fasting, .japanese): return isRamadan ? "ラマダン" : "断食"
+        case (.fasting, _): return isRamadan ? "Ramadan" : "Fasting"
+
         case (.qibla, .indonesian): return "Kiblat & Sunnah"
-        case (.khatam, .english): return "Khatam Pace"
+        case (.qibla, .chinese): return "朝向与副功拜"
+        case (.qibla, .japanese): return "キブラ・スンナ"
+        case (.qibla, _): return "Qibla & Sunnah"
+
         case (.khatam, .indonesian): return "Progres Khatam"
+        case (.khatam, .dutch): return "Khatam-doel"
+        case (.khatam, .french): return "Objectif Khatam"
+        case (.khatam, .german): return "Khatam-Ziel"
+        case (.khatam, .chinese): return "通读进度"
+        case (.khatam, .japanese): return "ハタム進捗"
+        case (.khatam, _): return "Khatam Pace"
         }
     }
 }
@@ -1618,19 +1996,41 @@ enum HomeWidgetSize: String, CaseIterable, Identifiable, Codable, Sendable {
 
     func title(for lang: AppLanguage) -> String {
         switch (self, lang) {
-        case (.small, .english): return "Square (2 per row)"
         case (.small, .indonesian): return "Kotak (2 sebaris)"
-        case (.medium, .english): return "Wide (Full row)"
+        case (.small, .dutch): return "Vierkant (2 per rij)"
+        case (.small, .french): return "Carré (2 par ligne)"
+        case (.small, .german): return "Quadrat (2 pro Reihe)"
+        case (.small, .chinese): return "方形（每行两个）"
+        case (.small, .japanese): return "正方形（2列）"
+        case (.small, _): return "Square (2 per row)"
+
         case (.medium, .indonesian): return "Lebar (Penuh)"
+        case (.medium, .dutch): return "Breed (Volledige rij)"
+        case (.medium, .french): return "Large (Pleine largeur)"
+        case (.medium, .german): return "Breit (Volle Breite)"
+        case (.medium, .chinese): return "宽幅（整行）"
+        case (.medium, .japanese): return "ワイド（全幅）"
+        case (.medium, _): return "Wide (Full row)"
         }
     }
 
     func shortTitle(for lang: AppLanguage) -> String {
         switch (self, lang) {
-        case (.small, .english): return "Square"
         case (.small, .indonesian): return "Kotak"
-        case (.medium, .english): return "Wide"
+        case (.small, .dutch): return "Vierkant"
+        case (.small, .french): return "Carré"
+        case (.small, .german): return "Quadrat"
+        case (.small, .chinese): return "方形"
+        case (.small, .japanese): return "正方形"
+        case (.small, _): return "Square"
+
         case (.medium, .indonesian): return "Lebar"
+        case (.medium, .dutch): return "Breed"
+        case (.medium, .french): return "Large"
+        case (.medium, .german): return "Breit"
+        case (.medium, .chinese): return "宽幅"
+        case (.medium, .japanese): return "ワイド"
+        case (.medium, _): return "Wide"
         }
     }
 }

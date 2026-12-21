@@ -46,7 +46,7 @@ struct QuranAgendaView: View {
         let lang = store.language
         let isEN = (lang == .english)
 
-        NavigationStack {
+        NavigationStack(path: $store.agendaNavigationPath) {
             ZStack(alignment: .top) {
                 QuranLiquidCanvas()
 
@@ -108,7 +108,8 @@ struct QuranAgendaView: View {
                     }
                     .scrollDismissesKeyboard(.interactively)
                     .onReceive(NotificationCenter.default.publisher(for: .quranActiveTabReselected)) { note in
-                        guard (note.userInfo?["index"] as? Int) == 1 else { return }
+                        guard (note.userInfo?["index"] as? Int) == 1,
+                              store.agendaNavigationPath.isEmpty else { return }
                         QuranHaptics.selection()
                         lastScrollBand = 0
                         withAnimation(QuranLiquidSpring.viscous) {
@@ -152,6 +153,9 @@ struct QuranAgendaView: View {
             }
             .quranRootTabBarVisibility()
             .toolbar(.hidden, for: .navigationBar)
+            .navigationDestination(for: HomeRoute.self) { route in
+                QuranSharedHomeRouteDestination(route: route)
+            }
         }
         .onChange(of: store.selectedTab) { _, tab in
             if tab != .search {

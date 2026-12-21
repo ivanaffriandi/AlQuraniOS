@@ -734,9 +734,7 @@ struct ThemeAtelierSheet: View {
                 .foregroundStyle(t.primaryInk)
                 .multilineTextAlignment(.center)
                 .environment(\.layoutDirection, .rightToLeft)
-            Text(lang == .english
-                 ? "In the name of Allah, the Entirely Merciful, the Especially Merciful."
-                 : "Dengan nama Allah Yang Maha Pengasih, Maha Penyayang.")
+            Text(L.startBismillahTranslated(lang))
                 .font(.system(size: 12.5))
                 .foregroundStyle(t.secondaryInk)
                 .multilineTextAlignment(.center)
@@ -3120,25 +3118,70 @@ struct QuranSourcesDisclaimerSheet: View {
                     colophonRow(
                         label: isEN ? "Mushaf Script" : "Teks Mushaf",
                         edition: "Rasm Uthmani · 114 Surahs · 6,236 Ayahs",
-                        archive: "Tanzil Project · AlQuran Cloud",
+                        archive: "Tanzil Project · King Fahd Complex",
                         tokens: t
                     )
 
                     Divider().overlay(t.hairline).padding(.horizontal, 16)
 
                     colophonRow(
-                        label: isEN ? "Indonesian" : "Terjemahan ID",
-                        edition: "Terjemahan & Tafsir Tahlili",
-                        archive: "Kementerian Agama RI (EQuran.id)",
+                        label: "Bahasa Indonesia",
+                        edition: "Al-Qur'an dan Terjemahannya & Tafsir Tahlili",
+                        archive: "LPMQ Kementerian Agama RI",
                         tokens: t
                     )
 
                     Divider().overlay(t.hairline).padding(.horizontal, 16)
 
                     colophonRow(
-                        label: isEN ? "English" : "Terjemahan EN",
+                        label: "English",
                         edition: "Saheeh International",
-                        archive: "AlQuran Cloud Archive",
+                        archive: "Abul-Qasim Publishing · AlQuran Cloud",
+                        tokens: t
+                    )
+
+                    Divider().overlay(t.hairline).padding(.horizontal, 16)
+
+                    colophonRow(
+                        label: "Nederlands (Dutch)",
+                        edition: "De Edele Koran — Sofian S. Siregar",
+                        archive: "Stichting ICCN · King Fahd Complex",
+                        tokens: t
+                    )
+
+                    Divider().overlay(t.hairline).padding(.horizontal, 16)
+
+                    colophonRow(
+                        label: "Français (French)",
+                        edition: "Le Saint Coran — Muhammad Hamidullah",
+                        archive: "Complexe du Roi Fahd, Médine",
+                        tokens: t
+                    )
+
+                    Divider().overlay(t.hairline).padding(.horizontal, 16)
+
+                    colophonRow(
+                        label: "Deutsch (German)",
+                        edition: "Der edle Qur'an — Frank Bubenheim & Nadeem Elyas",
+                        archive: "König-Fahd-Komplex, Medina",
+                        tokens: t
+                    )
+
+                    Divider().overlay(t.hairline).padding(.horizontal, 16)
+
+                    colophonRow(
+                        label: "中文 (Chinese)",
+                        edition: "《古兰经》马坚译本 (Ma Jian)",
+                        archive: "中国社会科学出版社 · 法赫德国王古兰经印制局",
+                        tokens: t
+                    )
+
+                    Divider().overlay(t.hairline).padding(.horizontal, 16)
+
+                    colophonRow(
+                        label: "日本語 (Japanese)",
+                        edition: "『聖クルアーン』三田了一訳 (Ryoichi Mita)",
+                        archive: "宗教法人日本ムスリム協会 (JMA)",
                         tokens: t
                     )
 
@@ -3146,7 +3189,7 @@ struct QuranSourcesDisclaimerSheet: View {
 
                     colophonRow(
                         label: isEN ? "Classical Tafsir" : "Kitab Tafsir",
-                        edition: "Ibn Kathir · Al-Jalalayn · Ma'ariful Qur'an",
+                        edition: "Ibn Kathir · Al-Jalalayn · Ma'ariful Qur'an · Kemenag",
                         archive: "Quran.com v4 · Open Tafsir Library",
                         tokens: t
                     )
@@ -3156,7 +3199,7 @@ struct QuranSourcesDisclaimerSheet: View {
                     colophonRow(
                         label: isEN ? "Adhkar & Audio" : "Dzikir & Audio",
                         edition: "Hisnul Muslim · Murattal Recitations",
-                        archive: "EveryAyah.com · Kemenag / MWL",
+                        archive: "EveryAyah.com · Quran.com Audio",
                         tokens: t
                     )
                 }

@@ -12,14 +12,37 @@ enum AdhkarCategory: String, CaseIterable, Identifiable, Sendable {
 
     func title(for lang: AppLanguage) -> String {
         switch (self, lang) {
-        case (.morning, .english): return "Morning"
         case (.morning, .indonesian): return "Pagi"
-        case (.evening, .english): return "Evening"
+        case (.morning, .dutch): return "Ochtend"
+        case (.morning, .french): return "Matin"
+        case (.morning, .german): return "Morgen"
+        case (.morning, .chinese): return "清晨"
+        case (.morning, .japanese): return "朝"
+        case (.morning, _): return "Morning"
+
         case (.evening, .indonesian): return "Petang"
-        case (.afterPrayer, .english): return "After Prayer"
+        case (.evening, .dutch): return "Avond"
+        case (.evening, .french): return "Soir"
+        case (.evening, .german): return "Abend"
+        case (.evening, .chinese): return "傍晚"
+        case (.evening, .japanese): return "夕方"
+        case (.evening, _): return "Evening"
+
         case (.afterPrayer, .indonesian): return "Ba'da Sholat"
-        case (.quranicDua, .english): return "Qur'an Du'a"
+        case (.afterPrayer, .dutch): return "Na het gebed"
+        case (.afterPrayer, .french): return "Après la prière"
+        case (.afterPrayer, .german): return "Nach dem Gebet"
+        case (.afterPrayer, .chinese): return "拜后赞念"
+        case (.afterPrayer, .japanese): return "礼拝後"
+        case (.afterPrayer, _): return "After Prayer"
+
         case (.quranicDua, .indonesian): return "Doa Qur'an"
+        case (.quranicDua, .dutch): return "Koranische Du'a"
+        case (.quranicDua, .french): return "Du'a du Coran"
+        case (.quranicDua, .german): return "Qur'an-Du'a"
+        case (.quranicDua, .chinese): return "古兰经祈祷"
+        case (.quranicDua, .japanese): return "クルアーンの祈り"
+        case (.quranicDua, _): return "Qur'an Du'a"
         }
     }
 

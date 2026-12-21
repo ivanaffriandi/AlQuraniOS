@@ -30,35 +30,60 @@ enum PrayerKind: String, CaseIterable, Identifiable, Sendable {
 
     func title(for lang: AppLanguage) -> String {
         switch (self, lang) {
-        case (.fajr, .english): return "Fajr"
         case (.fajr, .indonesian): return "Subuh"
-        case (.sunrise, .english): return "Sunrise"
+        case (.fajr, .chinese): return "晨礼"
+        case (.fajr, .japanese): return "ファジュル"
+        case (.fajr, _): return "Fajr"
+
         case (.sunrise, .indonesian): return "Terbit"
-        case (.dhuhr, .english): return "Dhuhr"
+        case (.sunrise, .dutch): return "Zonsopgang"
+        case (.sunrise, .french): return "Lever"
+        case (.sunrise, .german): return "Sonnenaufgang"
+        case (.sunrise, .chinese): return "日出"
+        case (.sunrise, .japanese): return "日の出"
+        case (.sunrise, _): return "Sunrise"
+
         case (.dhuhr, .indonesian): return "Dzuhur"
-        case (.asr, .english): return "Asr"
+        case (.dhuhr, .chinese): return "晌礼"
+        case (.dhuhr, .japanese): return "ズフル"
+        case (.dhuhr, _): return "Dhuhr"
+
         case (.asr, .indonesian): return "Ashar"
-        case (.maghrib, .english): return "Maghrib"
-        case (.maghrib, .indonesian): return "Maghrib"
-        case (.isha, .english): return "Isha"
+        case (.asr, .chinese): return "晡礼"
+        case (.asr, .japanese): return "アスル"
+        case (.asr, _): return "Asr"
+
+        case (.maghrib, .chinese): return "昏礼"
+        case (.maghrib, .japanese): return "マグリブ"
+        case (.maghrib, _): return "Maghrib"
+
         case (.isha, .indonesian): return "Isya"
+        case (.isha, .chinese): return "宵礼"
+        case (.isha, .japanese): return "イシャー"
+        case (.isha, _): return "Isha"
         }
     }
 
     func shortLabel(for lang: AppLanguage) -> String {
         switch (self, lang) {
-        case (.fajr, .english): return "Fajr"
         case (.fajr, .indonesian): return "Sbh"
-        case (.sunrise, .english): return "Sun"
+        case (.fajr, .chinese): return "晨礼"
+        case (.fajr, _): return "Fajr"
         case (.sunrise, .indonesian): return "Trb"
-        case (.dhuhr, .english): return "Dhuhr"
+        case (.sunrise, .chinese): return "日出"
+        case (.sunrise, _): return "Sun"
         case (.dhuhr, .indonesian): return "Dzh"
-        case (.asr, .english): return "Asr"
+        case (.dhuhr, .chinese): return "晌礼"
+        case (.dhuhr, _): return "Dhuhr"
         case (.asr, .indonesian): return "Ash"
-        case (.maghrib, .english): return "Magh"
+        case (.asr, .chinese): return "晡礼"
+        case (.asr, _): return "Asr"
         case (.maghrib, .indonesian): return "Mgh"
-        case (.isha, .english): return "Isha"
+        case (.maghrib, .chinese): return "昏礼"
+        case (.maghrib, _): return "Magh"
         case (.isha, .indonesian): return "Isy"
+        case (.isha, .chinese): return "宵礼"
+        case (.isha, _): return "Isha"
         }
     }
 }

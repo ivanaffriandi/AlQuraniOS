@@ -18,21 +18,26 @@ enum PrayerAlertSound: String, CaseIterable, Identifiable, Codable, Sendable {
         case (.glassDew, _): return "Glass Dew"
         case (.porcelainBell, _): return "Porcelain Bell"
         case (.atelierChime, _): return "Atelier Chime"
-        case (.systemDefault, .english): return "System Default"
         case (.systemDefault, .indonesian): return "Bawaan Sistem"
+        case (.systemDefault, .dutch): return "Systeemstandaard"
+        case (.systemDefault, .french): return "Son système"
+        case (.systemDefault, .german): return "Systemstandard"
+        case (.systemDefault, .chinese): return "系统默认"
+        case (.systemDefault, .japanese): return "システム標準"
+        case (.systemDefault, _): return "System Default"
         }
     }
 
     func subtitle(for lang: AppLanguage) -> String {
         switch (self, lang) {
-        case (.glassDew, .english): return "Soft crystalline double droplet"
         case (.glassDew, .indonesian): return "Tetes kaca lembut dua nada"
-        case (.porcelainBell, .english): return "Delicate high ceramic chime"
+        case (.glassDew, _): return "Soft crystalline double droplet"
         case (.porcelainBell, .indonesian): return "Lonceng porselen lembut"
-        case (.atelierChime, .english): return "Warm subtle studio triad"
+        case (.porcelainBell, _): return "Delicate high ceramic chime"
         case (.atelierChime, .indonesian): return "Nada hangat menenangkan"
-        case (.systemDefault, .english): return "Standard iOS notification tone"
+        case (.atelierChime, _): return "Warm subtle studio triad"
         case (.systemDefault, .indonesian): return "Nada notifikasi standar iOS"
+        case (.systemDefault, _): return "Standard iOS notification tone"
         }
     }
 

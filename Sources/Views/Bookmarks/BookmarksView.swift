@@ -31,6 +31,7 @@ private struct FullscreenPhotoItem: Identifiable {
 private enum JournalNavRoute: Hashable {
     case editor(NoteEditorRoute)
     case highlights
+    case sharedRoute(HomeRoute)
 }
 
 private final class JournalNoteMidYBox {
@@ -255,6 +256,9 @@ struct BookmarksView: View {
                             } else {
                                 store.isEditingJournalNote = false
                             }
+                            if notesNavPath.isEmpty {
+                                store.consumeCrossTabReturnIfNeeded(from: .bookmarks)
+                            }
                         }
                     )
                     .toolbar(.hidden, for: .navigationBar)
@@ -280,7 +284,18 @@ struct BookmarksView: View {
                     .toolbar(.hidden, for: .navigationBar)
                     .toolbar(.hidden, for: .tabBar)
                     .quranEnableNativeSwipeBack()
+
+                case .sharedRoute(let homeRoute):
+                    QuranSharedHomeRouteDestination(route: homeRoute)
                 }
+            }
+        }
+        .onChange(of: store.pendingJournalSharedRoute) { _, nextRoute in
+            guard let nextRoute else { return }
+            store.pendingJournalSharedRoute = nil
+            let wrapped = JournalNavRoute.sharedRoute(nextRoute)
+            if notesNavPath.last != wrapped {
+                notesNavPath.append(wrapped)
             }
         }
         .onChange(of: store.showNewNoteEditor) { _, shouldOpen in
@@ -329,20 +344,32 @@ struct BookmarksView: View {
                 }
             }
             store.isInsideHighlightsSubpage = notesNavPath.contains(.highlights)
+            store.isInsideJournalSharedSubpage = notesNavPath.contains {
+                if case .sharedRoute = $0 { return true }
+                return false
+            }
         }
-        .onChange(of: notesNavPath) { _, newPath in
+        .onChange(of: notesNavPath) { oldPath, newPath in
             let editing = newPath.contains {
                 if case .editor = $0 { return true }
                 return false
             }
             let inHighlights = newPath.contains(.highlights)
-            if editing || inHighlights {
+            let inShared = newPath.contains {
+                if case .sharedRoute = $0 { return true }
+                return false
+            }
+            if editing || inHighlights || inShared {
                 scrollHideTask?.cancel()
                 isScrollingJournal = false
             }
             withAnimation(QuranLiquidSpring.viscous) {
                 store.isEditingJournalNote = editing
                 store.isInsideHighlightsSubpage = inHighlights
+                store.isInsideJournalSharedSubpage = inShared
+            }
+            if !oldPath.isEmpty && newPath.isEmpty {
+                store.consumeCrossTabReturnIfNeeded(from: .bookmarks)
             }
         }
         .onChange(of: store.selectedTab) { _, tab in

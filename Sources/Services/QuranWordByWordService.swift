@@ -88,7 +88,7 @@ final class QuranWordByWordService: ObservableObject {
         defer { loadingChapters.remove(key) }
 
         do {
-            let langParam = (language == .indonesian) ? "id" : "en"
+            let langParam = language.quranComLanguageCode
             var combined: [Int: [QuranWordItem]] = [:]
             var page = 1
 

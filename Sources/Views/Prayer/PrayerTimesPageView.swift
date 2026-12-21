@@ -429,19 +429,6 @@ struct PrayerTimesPageView: View {
                 .buttonStyle(.plain)
             }
         }
-
-        // 5. Dynamic Island & Lock Screen Live Activity Toggle
-        VStack(alignment: .leading, spacing: 8) {
-            QuranToggleRow(
-                title: isEN ? "Dynamic Island & Lock Screen" : "Dynamic Island & Layar Kunci",
-                subtitle: isEN
-                    ? "Pin live ticking next-prayer countdown to Dynamic Island & Lock Screen"
-                    : "Tampilkan hitung mundur waktu sholat berikutnya di Dynamic Island & Layar Kunci",
-                isOn: $store.prayerLiveActivityEnabled
-            )
-            .padding(16)
-            .quranEditorialSurface(cornerRadius: 18)
-        }
     }
 
     // MARK: - Section 2: Full-Page Fasting, Sunnah Week Log, Qadha & Ramadan Companion (Zero Drawer!)
@@ -572,11 +559,14 @@ struct PrayerTimesPageView: View {
         let weekDays = currentWeekDates(around: now)
 
         return VStack(alignment: .leading, spacing: 14) {
-            if let ramadanInfo = store.upcomingRamadanStartInfo(from: now), ramadanInfo.daysUntil >= 0 {
+            if !store.hasConfiguredRamadanStartOnce,
+               let ramadanInfo = store.upcomingRamadanStartInfo(from: now),
+               ramadanInfo.daysUntil >= 0,
+               store.confirmedRamadanStartYear != ramadanInfo.hijriYear {
                 let isH2Window = (0...3).contains(ramadanInfo.daysUntil)
                 let dateText: String = {
                     let f = DateFormatter()
-                    f.locale = Locale(identifier: isEN ? "en_US" : "id_ID")
+                    f.locale = Locale(identifier: store.language.localeIdentifier)
                     f.dateFormat = "EEE, d MMM yyyy"
                     return f.string(from: ramadanInfo.firstDayDate)
                 }()

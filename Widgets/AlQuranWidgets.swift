@@ -7,6 +7,40 @@ import ActivityKit
 enum AppLanguage: String, Sendable {
     case english = "en"
     case indonesian = "id"
+    case dutch = "nl"
+    case french = "fr"
+    case german = "de"
+    case chinese = "zh"
+    case japanese = "ja"
+
+    var localeIdentifier: String {
+        switch self {
+        case .english: return "en_US"
+        case .indonesian: return "id_ID"
+        case .dutch: return "nl_NL"
+        case .french: return "fr_FR"
+        case .german: return "de_DE"
+        case .chinese: return "zh_CN"
+        case .japanese: return "ja_JP"
+        }
+    }
+
+    static var systemPreferred: AppLanguage {
+        guard let primary = Locale.preferredLanguages.first?.lowercased(), !primary.isEmpty else {
+            return .english
+        }
+        let prefix = primary.split(whereSeparator: { $0 == "-" || $0 == "_" }).first.map(String.init) ?? primary
+        switch prefix {
+        case "en": return .english
+        case "id", "in": return .indonesian
+        case "nl": return .dutch
+        case "fr": return .french
+        case "de": return .german
+        case "zh": return .chinese
+        case "ja": return .japanese
+        default: return .english
+        }
+    }
 }
 
 // MARK: - Shared Widget Storage Helper (Writes to App Group & Standard Defaults for Sideload Safety)
@@ -293,8 +327,7 @@ private enum AlQuranWidgetData {
         if let raw = ud.string(forKey: "widget.language"), let parsed = AppLanguage(rawValue: raw) {
             return parsed
         }
-        let sys = Locale.preferredLanguages.first ?? "en"
-        return sys.hasPrefix("id") ? .indonesian : .english
+        return AppLanguage.systemPreferred
     }
 
     static func hijriInfo(for date: Date, lang: AppLanguage) -> (text: String, monthName: String, day: Int, year: Int) {
@@ -316,13 +349,13 @@ private enum AlQuranWidgetData {
 
         let f = DateFormatter()
         f.calendar = cal
-        f.locale = Locale(identifier: lang == .english ? "en_US" : "id_ID")
+        f.locale = Locale(identifier: lang.localeIdentifier)
         f.dateFormat = "d MMM yyyy 'AH'"
         let full = f.string(from: shifted)
 
         let fm = DateFormatter()
         fm.calendar = cal
-        fm.locale = Locale(identifier: lang == .english ? "en_US" : "id_ID")
+        fm.locale = Locale(identifier: lang.localeIdentifier)
         fm.dateFormat = "MMMM"
         let mName = fm.string(from: shifted)
 

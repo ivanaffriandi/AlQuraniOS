@@ -8,14 +8,19 @@ import WidgetKit
 final class QuranStore: ObservableObject {
     @Published var selectedTab: QuranTab = .read
     @Published var navigationPath: [HomeRoute] = []
+    @Published var agendaNavigationPath: [HomeRoute] = []
+    @Published var pendingJournalSharedRoute: HomeRoute? = nil
+    @Published var crossTabReturnTab: QuranTab? = nil
     @Published var isEditingJournalNote: Bool = false
     @Published var isInsideHighlightsSubpage: Bool = false
+    @Published var isInsideJournalSharedSubpage: Bool = false
     @Published var isInsideSettingsSubpage: Bool = false
 
-    /// True whenever a full-screen subpage (Reader, Prayer Times Page, Journal Editor, Highlights, or Settings Subpage) is active, so root audio pillbars never double or intrude!
+    /// True whenever a full-screen subpage (Reader, Prayer Times, Fasting, Adhkar, Journal Editor, Highlights, or Settings Subpage) is active across ANY tab!
     var isInsideFullSubscreen: Bool {
         (selectedTab == .read && !navigationPath.isEmpty)
-            || (selectedTab == .bookmarks && (isEditingJournalNote || isInsideHighlightsSubpage))
+            || (selectedTab == .search && !agendaNavigationPath.isEmpty)
+            || (selectedTab == .bookmarks && (isEditingJournalNote || isInsideHighlightsSubpage || isInsideJournalSharedSubpage))
             || (selectedTab == .settings && isInsideSettingsSubpage)
     }
 
@@ -252,6 +257,9 @@ final class QuranStore: ObservableObject {
     @Published var confirmedRamadanStartYear: Int {
         didSet { UserDefaults.standard.set(confirmedRamadanStartYear, forKey: Keys.confirmedRamadanStartYear) }
     }
+    @Published var hasConfiguredRamadanStartOnce: Bool {
+        didSet { UserDefaults.standard.set(hasConfiguredRamadanStartOnce, forKey: Keys.hasConfiguredRamadanStartOnce) }
+    }
     @Published var lastWelcomedOccasionKey: String {
         didSet { UserDefaults.standard.set(lastWelcomedOccasionKey, forKey: Keys.lastWelcomedOccasionKey) }
     }
@@ -420,6 +428,7 @@ final class QuranStore: ObservableObject {
         static let dailyWorshipByDate = "alquran.dailyWorshipByDate"
         static let lastWelcomedRamadanYear = "alquran.lastWelcomedRamadanYear"
         static let confirmedRamadanStartYear = "alquran.confirmedRamadanStartYear"
+        static let hasConfiguredRamadanStartOnce = "alquran.hasConfiguredRamadanStartOnce"
         static let lastWelcomedOccasionKey = "alquran.lastWelcomedOccasionKey"
         static let autoSpecialDayTheme = "alquran.autoSpecialDayTheme"
         static let manualThemeOverrideDateKey = "alquran.manualThemeOverrideDateKey"
@@ -443,7 +452,14 @@ final class QuranStore: ObservableObject {
         self.journalNotes = Self.loadCodable([QuranJournalNote].self, key: Keys.journalNotes) ?? []
         self.dailyMoodByDate = Self.loadCodable([String: DailyJournalMood].self, key: Keys.dailyMoodByDate) ?? [:]
 
-        self.language = AppLanguage(rawValue: ud.string(forKey: Keys.language) ?? "") ?? .english
+        if let savedLang = ud.string(forKey: Keys.language),
+           let parsedLang = AppLanguage(rawValue: savedLang) {
+            self.language = parsedLang
+        } else {
+            let detected = AppLanguage.systemPreferred
+            self.language = detected
+            ud.set(detected.rawValue, forKey: Keys.language)
+        }
         self.selectedTheme = QuranAppTheme.persisted
         self.autoSpecialDayThemeEnabled = ud.object(forKey: Keys.autoSpecialDayTheme) as? Bool ?? true
         self.manualThemeOverrideDateKey = ud.string(forKey: Keys.manualThemeOverrideDateKey) ?? ""
@@ -582,6 +598,7 @@ final class QuranStore: ObservableObject {
         self.dailyWorshipByDate = Self.loadCodable([String: DailyWorshipEntry].self, key: Keys.dailyWorshipByDate) ?? [:]
         self.lastWelcomedRamadanYear = ud.integer(forKey: Keys.lastWelcomedRamadanYear)
         self.confirmedRamadanStartYear = ud.integer(forKey: Keys.confirmedRamadanStartYear)
+        self.hasConfiguredRamadanStartOnce = ud.bool(forKey: Keys.hasConfiguredRamadanStartOnce)
         self.lastWelcomedOccasionKey = ud.string(forKey: Keys.lastWelcomedOccasionKey) ?? ""
         syncWidgetSharedDefaults()
     }
@@ -830,10 +847,11 @@ final class QuranStore: ObservableObject {
 
     func confirmRamadanStart(hijriYear: Int) {
         confirmedRamadanStartYear = hijriYear
+        hasConfiguredRamadanStartOnce = true
         syncPrayerNotifications()
         syncWidgetSharedDefaults()
         QuranHaptics.success()
-        showSavedFeedback(language == .english ? "Ramadan start saved" : "Awal Ramadhan disimpan")
+        showSavedFeedback(language == .indonesian ? "Awal Ramadhan disimpan" : "Ramadan start saved")
     }
 
     var activeHomeWidgets: [HomeSmartWidgetKind] {
@@ -1205,16 +1223,38 @@ final class QuranStore: ObservableObject {
         }
     }
 
-    func openAdhkar(category: AdhkarCategory? = nil) {
-        initialAdhkarCategory = category
-        selectedTab = .read
-        if navigationPath.last != .adhkarDua {
-            if navigationPath.isEmpty {
-                navigationPath.append(.adhkarDua)
-            } else {
-                navigationPath = [.adhkarDua]
+    // MARK: - Smart In-Tab & Cross-Tab Navigation Helpers (Always Pops Back to Exact Previous Screen!)
+
+    func pushHomeRoute(_ route: HomeRoute) {
+        switch selectedTab {
+        case .read:
+            if navigationPath.last != route {
+                navigationPath.append(route)
+            }
+        case .search:
+            if agendaNavigationPath.last != route {
+                agendaNavigationPath.append(route)
+            }
+        case .bookmarks:
+            pendingJournalSharedRoute = route
+        case .settings:
+            crossTabReturnTab = .settings
+            selectedTab = .read
+            if navigationPath.last != route {
+                navigationPath.append(route)
             }
         }
+    }
+
+    func consumeCrossTabReturnIfNeeded(from poppedTab: QuranTab) {
+        guard let origin = crossTabReturnTab, origin != poppedTab else { return }
+        crossTabReturnTab = nil
+        selectedTab = origin
+    }
+
+    func openAdhkar(category: AdhkarCategory? = nil) {
+        initialAdhkarCategory = category
+        pushHomeRoute(.adhkarDua)
     }
 
     func incrementAdhkar(id: String, target: Int) {
@@ -1236,8 +1276,7 @@ final class QuranStore: ObservableObject {
     // MARK: - Navigation Helpers
 
     func openSurah(_ surahNumber: Int, ayah: Int? = nil, page: Int? = nil, mode: ReaderDisplayMode? = nil) {
-        if case .reader = navigationPath.last {
-            selectedTab = .read
+        if isInsideSurahReader {
             pendingInReaderJump = InReaderJumpRequest(
                 surahNumber: surahNumber,
                 ayahNumber: max(1, ayah ?? 1),
@@ -1245,7 +1284,6 @@ final class QuranStore: ObservableObject {
             )
             return
         }
-        selectedTab = .read
         let route = HomeRoute.reader(
             ReaderRoute(
                 surahNumber: surahNumber,
@@ -1254,11 +1292,7 @@ final class QuranStore: ObservableObject {
                 preferredMode: mode
             )
         )
-        if navigationPath.isEmpty {
-            navigationPath.append(route)
-        } else {
-            navigationPath = [route]
-        }
+        pushHomeRoute(route)
     }
 
     func openPrayerTimesPage(focusFasting: Bool = false) {
@@ -1267,26 +1301,12 @@ final class QuranStore: ObservableObject {
             return
         }
         initialPrayerPageFocusFasting = false
-        selectedTab = .read
-        if navigationPath.last != .prayerTimes {
-            if navigationPath.isEmpty {
-                navigationPath.append(.prayerTimes)
-            } else {
-                navigationPath = [.prayerTimes]
-            }
-        }
+        pushHomeRoute(.prayerTimes)
     }
 
     func openFastingPage() {
         initialPrayerPageFocusFasting = false
-        selectedTab = .read
-        if navigationPath.last != .fastingAndQadha {
-            if navigationPath.isEmpty {
-                navigationPath.append(.fastingAndQadha)
-            } else {
-                navigationPath = [.fastingAndQadha]
-            }
-        }
+        pushHomeRoute(.fastingAndQadha)
     }
 
     func syncPrayerLiveActivity() {
@@ -1306,13 +1326,10 @@ final class QuranStore: ObservableObject {
     }
 
     func openSurahContext(surahNumber: Int, isTranslationOnly: Bool) {
-        selectedTab = .read
         let route = HomeRoute.surahContext(
             SurahContextRoute(surahNumber: surahNumber, isTranslationOnly: isTranslationOnly)
         )
-        if navigationPath.last != route {
-            navigationPath.append(route)
-        }
+        pushHomeRoute(route)
     }
 
     // MARK: - Agenda Tasks & Widget Stack Slot Helpers
@@ -1423,9 +1440,11 @@ final class QuranStore: ObservableObject {
     }
 
     func openOrCreateAgendaNote(for date: Date, existingNote: QuranJournalNote? = nil) {
+        if selectedTab != .bookmarks {
+            crossTabReturnTab = selectedTab
+        }
         isEditingJournalNote = true
         selectedTab = .bookmarks
-        navigationPath.removeAll()
 
         if let existingNote {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
@@ -1810,9 +1829,11 @@ final class QuranStore: ObservableObject {
     func startNoteWithQuote(surah: Surah, ayah: Ayah, tafsirExcerpt: String? = nil) {
         pendingQuoteDraft = QuotedVerse(surah: surah, ayah: ayah)
         pendingTafsirExcerpt = tafsirExcerpt
+        if selectedTab != .bookmarks {
+            crossTabReturnTab = selectedTab
+        }
         isEditingJournalNote = true
         selectedTab = .bookmarks
-        navigationPath.removeAll()
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.14) {
             self.showNewNoteEditor = true
         }
@@ -1855,9 +1876,11 @@ final class QuranStore: ObservableObject {
     func startNoteWithQuoteRange(surah: Surah, startAyah: Int, endAyah: Int) {
         pendingQuoteDraft = QuotedVerse(surah: surah, startAyah: startAyah, endAyah: endAyah)
         pendingTafsirExcerpt = nil
+        if selectedTab != .bookmarks {
+            crossTabReturnTab = selectedTab
+        }
         isEditingJournalNote = true
         selectedTab = .bookmarks
-        navigationPath.removeAll()
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.14) {
             self.showNewNoteEditor = true
         }

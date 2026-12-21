@@ -122,6 +122,7 @@ struct HilalSettingsSheet: View {
                                         withAnimation(QuranLiquidSpring.islandMorph) {
                                             store.hijriDayOffset = opt.offset
                                             store.confirmedRamadanStartYear = opt.hijriYear
+                                            store.hasConfiguredRamadanStartOnce = true
                                         }
                                         store.syncPrayerNotifications()
                                     } label: {
@@ -187,6 +188,7 @@ struct HilalSettingsSheet: View {
                                 QuranHaptics.selection()
                                 withAnimation(QuranLiquidSpring.morph) {
                                     store.hijriDayOffset = val
+                                    store.hasConfiguredRamadanStartOnce = true
                                 }
                             } label: {
                                 Text("\(label)\(L.daysUnit(lang))")
@@ -444,7 +446,7 @@ struct SpecialOccasionWelcomeView: View {
             .allowsHitTesting(!isSlidingIn)
 
             if showBismillahInterlude {
-                Text("In the name of Allah, the Entirely Merciful, the Especially Merciful.")
+                Text(L.startBismillahTranslated(store.language))
                     .font(.system(size: 16, weight: .regular))
                     .tracking(0.1)
                     .lineSpacing(4.5)

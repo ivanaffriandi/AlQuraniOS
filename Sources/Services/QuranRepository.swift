@@ -1,7 +1,13 @@
 import Foundation
 import CoreText
 
-// MARK: - Pre-Indexed Offline Quran Repository (114 Surahs, 6,236 Ayahs, EN+ID, 604 Pages, 30 Juz)
+// MARK: - Pre-Indexed Offline Quran Repository (114 Surahs, 6,236 Ayahs, 7 Official Languages, 604 Pages, 30 Juz)
+
+private struct BundledExtraTranslationsArchive: Decodable {
+    let version: Int
+    let ayahs: [String: [String]]
+    let meanings: [String: [String]]
+}
 
 private struct SearchIndexEntry: Sendable {
     let surahNumber: Int
@@ -348,6 +354,7 @@ final class QuranRepository: ObservableObject {
                         surahName: s.name,
                         surahArabic: s.arabicName,
                         ayahNumber: a.number,
+                        globalNumber: a.globalNumber,
                         arabic: a.arabic,
                         translationEN: a.translationEN,
                         translationID: a.translationID,
@@ -370,6 +377,7 @@ final class QuranRepository: ObservableObject {
                         surahName: s.name,
                         surahArabic: s.arabicName,
                         ayahNumber: a.number,
+                        globalNumber: a.globalNumber,
                         arabic: a.arabic,
                         translationEN: a.translationEN,
                         translationID: a.translationID,
@@ -473,16 +481,38 @@ final class QuranRepository: ObservableObject {
                     reason = L.matchArabic(language)
                 }
             } else {
-                let primaryMatch = language == .english ? entry.normalizedEN : entry.normalizedID
-                let secondaryMatch = language == .english ? entry.normalizedID : entry.normalizedEN
-                if primaryMatch.contains(normLatin) || secondaryMatch.contains(normLatin) {
+                let activeText: String = {
+                    switch language {
+                    case .english: return entry.normalizedEN
+                    case .indonesian: return entry.normalizedID
+                    case .dutch, .french, .german, .chinese, .japanese:
+                        let raw = QuranMultilingualCorpus.ayahTranslation(globalNumber: entry.ayah.globalNumber, language: language) ?? ""
+                        return QuranTextNormalizer.normalizeLatin(raw)
+                    }
+                }()
+                let fallbackEN = entry.normalizedEN
+                let fallbackID = entry.normalizedID
+                let localizedMeaning: String = {
+                    guard entry.ayah.number == 1 && restrictSurahNumber == nil else { return "" }
+                    if let m = QuranMultilingualCorpus.surahMeaning(surahNumber: entry.surahNumber, language: language) {
+                        return QuranTextNormalizer.normalizeLatin(m)
+                    }
+                    return ""
+                }()
+
+                if (!normLatin.isEmpty && activeText.contains(normLatin))
+                    || fallbackEN.contains(normLatin)
+                    || fallbackID.contains(normLatin) {
                     reason = L.matchTranslation(language)
                 } else if entry.normalizedTransliteration.contains(normLatin) {
                     reason = L.matchTranslit(language)
-                } else if entry.ayah.number == 1 && restrictSurahNumber == nil && entry.normalizedSurah.contains(normLatin) {
+                } else if entry.ayah.number == 1 && restrictSurahNumber == nil
+                            && (entry.normalizedSurah.contains(normLatin) || (!localizedMeaning.isEmpty && localizedMeaning.contains(normLatin))) {
                     reason = L.matchSurah(language)
                 } else if tokens.count >= 2 {
-                    if tokens.allSatisfy({ primaryMatch.contains($0) }) || tokens.allSatisfy({ secondaryMatch.contains($0) }) {
+                    if tokens.allSatisfy({ activeText.contains($0) })
+                        || tokens.allSatisfy({ fallbackEN.contains($0) })
+                        || tokens.allSatisfy({ fallbackID.contains($0) }) {
                         reason = L.matchTranslation(language)
                         isExactPhrase = false
                     } else if tokens.allSatisfy({ entry.normalizedTransliteration.contains($0) }) {
@@ -499,6 +529,7 @@ final class QuranRepository: ObservableObject {
                     surahName: entry.surahName,
                     surahArabic: entry.surahArabic,
                     ayahNumber: entry.ayah.number,
+                    globalNumber: entry.ayah.globalNumber,
                     arabic: entry.ayah.arabic,
                     translationEN: entry.ayah.translationEN,
                     translationID: entry.ayah.translationID,
@@ -552,6 +583,12 @@ final class QuranRepository: ObservableObject {
             let nEN = QuranTextNormalizer.normalizeLatin(s.meaningEN)
             let nID = QuranTextNormalizer.normalizeLatin(s.meaningID)
             if nName.contains(norm) || nEN.contains(norm) || nID.contains(norm) { return true }
+            for extraLang in [AppLanguage.dutch, .french, .german, .chinese, .japanese] {
+                if let m = QuranMultilingualCorpus.surahMeaning(surahNumber: s.number, language: extraLang),
+                   QuranTextNormalizer.normalizeLatin(m).contains(norm) {
+                    return true
+                }
+            }
             if !slugCore.isEmpty && slugCore.count >= 2 {
                 let sFull = QuranTextNormalizer.compactSurahSlug(s.name, stripArticle: false)
                 let sCore = QuranTextNormalizer.compactSurahSlug(s.name, stripArticle: true)
@@ -588,6 +625,39 @@ final class QuranRepository: ObservableObject {
 
         let data = try Data(contentsOf: url, options: .mappedIfSafe)
         let db = try JSONDecoder().decode(QuranDatabase.self, from: data)
+
+        var surahStartOffsets: [Int: Int] = Dictionary(minimumCapacity: 114)
+        for s in db.surahs {
+            if let firstGlobal = s.ayahs.first?.globalNumber {
+                surahStartOffsets[s.number] = firstGlobal
+            }
+        }
+
+        // Load compressed offline multilingual corpus (NL, FR, DE, ZH, JA · 6,236 ayahs + 114 meanings each)
+        let i18nCandidates: [URL?] = [
+            Bundle.main.url(forResource: "quran_i18n", withExtension: "zlib"),
+            Bundle.main.url(forResource: "quran_i18n", withExtension: "zlib", subdirectory: "Data")
+        ]
+        if let i18nURL = i18nCandidates.compactMap({ $0 }).first,
+           let compData = try? Data(contentsOf: i18nURL, options: .mappedIfSafe),
+           let rawData = try? (compData as NSData).decompressed(using: .zlib) as Data,
+           let archive = try? JSONDecoder().decode(BundledExtraTranslationsArchive.self, from: rawData) {
+            var ayahsMap: [AppLanguage: [String]] = [:]
+            var meaningsMap: [AppLanguage: [String]] = [:]
+            for lang in [AppLanguage.dutch, .french, .german, .chinese, .japanese] {
+                if let list = archive.ayahs[lang.rawValue], list.count == 6236 {
+                    ayahsMap[lang] = list
+                }
+                if let mList = archive.meanings[lang.rawValue], mList.count == 114 {
+                    meaningsMap[lang] = mList
+                }
+            }
+            QuranMultilingualCorpus.install(
+                ayahs: ayahsMap,
+                meanings: meaningsMap,
+                surahOffsets: surahStartOffsets
+            )
+        }
 
         var surahsByNum: [Int: Surah] = Dictionary(minimumCapacity: 114)
         var juzFirst: [Int: (Surah, Ayah)] = [:]
