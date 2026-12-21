@@ -1,5 +1,6 @@
 import Foundation
 import CoreText
+import UIKit
 
 // MARK: - Pre-Indexed Offline Quran Repository (114 Surahs, 6,236 Ayahs, 7 Official Languages, 604 Pages, 30 Juz)
 
@@ -604,6 +605,9 @@ final class QuranRepository: ObservableObject {
     private static func registerBundledFonts() {
         let fontNames = ["AmiriQuran-Regular", "ScheherazadeNew-Regular"]
         for name in fontNames {
+            if UIFont(name: name, size: 16) != nil {
+                continue
+            }
             let candidates: [URL?] = [
                 Bundle.main.url(forResource: name, withExtension: "ttf"),
                 Bundle.main.url(forResource: name, withExtension: "ttf", subdirectory: "Fonts")

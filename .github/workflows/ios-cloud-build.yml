@@ -24,7 +24,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Build Physical iPhone .ipa & Simulator Bundle
+      - name: Build Physical iPhone IPAs (Full + Standalone No-Widgets)
         timeout-minutes: 20
         run: |
           mkdir -p build
@@ -60,21 +60,16 @@ jobs:
         run: |
           git push "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" --delete ci-last-error 2>/dev/null || true
 
-      - name: Upload AlQuran.ipa (Sideloadly / Impactor / AltStore)
+      - name: Upload AlQuran IPAs (Sideloadly / Impactor / AltStore)
         uses: actions/upload-artifact@v4
         with:
-          name: AlQuran-iPhone-IPA
-          path: build/out/AlQuran.ipa
+          name: AlQuran-iPhone-IPAs
+          path: |
+            build/out/AlQuran.ipa
+            build/out/AlQuran-NoWidgets.ipa
           retention-days: 30
 
-      - name: Upload Simulator App Bundle
-        uses: actions/upload-artifact@v4
-        with:
-          name: AlQuran-Simulator-Zip
-          path: build/out/AlQuran-Simulator.app.zip
-          retention-days: 14
-
-      - name: Publish AlQuran.ipa to GitHub Releases
+      - name: Publish AlQuran IPAs to GitHub Releases
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         continue-on-error: true
         env:
@@ -82,14 +77,14 @@ jobs:
         run: |
           VER=$(grep 'MARKETING_VERSION:' project.yml | head -n 1 | sed -E 's/.*"([^"]+)".*/\1/')
           BLD=$(grep 'CURRENT_PROJECT_VERSION:' project.yml | head -n 1 | sed -E 's/.*"([^"]+)".*/\1/')
-          TAG="v${VER:-3.9.0}"
-          TITLE="Al-Qur'an ${TAG} (Build ${BLD:-30})"
+          TAG="v${VER:-4.8.2}"
+          TITLE="Al-Qur'an ${TAG} (Build ${BLD:-42})"
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" build/out/AlQuran.ipa build/out/AlQuran-Simulator.app.zip --clobber
+            gh release upload "$TAG" build/out/AlQuran.ipa build/out/AlQuran-NoWidgets.ipa --clobber
           else
-            gh release create "$TAG" build/out/AlQuran.ipa build/out/AlQuran-Simulator.app.zip \
+            gh release create "$TAG" build/out/AlQuran.ipa build/out/AlQuran-NoWidgets.ipa \
               --title "$TITLE" \
-              --notes "Direct unsigned **AlQuran.ipa** for Sideloadly / AltStore / SideStore & **AlQuran-Simulator.app.zip** built via Xcode 26 Cloud." \
+              --notes "Direct unsigned **AlQuran-NoWidgets.ipa** (1-App-ID standalone, recommended for Sideloadly Free Apple ID) & **AlQuran.ipa** (with Widget/Live Activity extension) built via Xcode 26 Cloud." \
               --latest
           fi
 

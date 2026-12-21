@@ -76,7 +76,6 @@ private struct AlQuranRootView: View {
     @EnvironmentObject private var store: QuranStore
     @EnvironmentObject private var audio: QuranAudioPlayer
     @EnvironmentObject private var qibla: QuranQiblaService
-    @ObservedObject private var chrome = QuranChromeOrchestrator.shared
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
@@ -128,61 +127,15 @@ private struct AlQuranRootView: View {
         }
         .quranThemeRoot(store.effectiveTheme, appearance: store.hasCompletedOnboarding ? store.appearanceMode : .system)
         .overlay(alignment: .top) {
-            topNonIntrusiveFeedbackOverlay(tokens: t)
+            if repository.isLoaded && store.hasCompletedOnboarding && !store.isInsideSurahReader {
+                TopNonIntrusiveFeedbackOverlay(tokens: t)
+            }
         }
         .overlay(alignment: .bottom) {
-            GlobalSmartAudioDockOverlay()
-                .ignoresSafeArea(.container, edges: .bottom)
-        }
-    }
-
-    private var hasActiveDrawerOrBottomEditor: Bool {
-        store.isEditingJournalNote
-            || chrome.activeDrawerCount > 0
-            || chrome.isKeyboardVisible
-            || store.showThemeSheet
-            || store.showQuickJumpSheet
-            || store.showTajwidGuideSheet
-            || store.showSourcesSheet
-            || store.showQiblaSheet
-            || store.showKhatamSheet
-            || store.showHilalSettingsSheet
-            || store.showStackCustomizerSheet
-            || store.showWidgetGuideSheet
-            || store.showNewNoteEditor
-    }
-
-    /// When a drawer/sheet or bottom editor toolbar is open, surface notifications cleanly at the top Dynamic-Island zone so bottom controls are NEVER covered!
-    @ViewBuilder
-    private func topNonIntrusiveFeedbackOverlay(tokens t: QuranThemeTokens) -> some View {
-        if repository.isLoaded && store.hasCompletedOnboarding && !store.isInsideSurahReader && hasActiveDrawerOrBottomEditor {
-            Group {
-                if let savedMsg = store.savedFeedbackText {
-                    QuranSavedConfirmationBadge(message: savedMsg)
-                        .allowsHitTesting(false)
-                        .transition(
-                            .asymmetric(
-                                insertion: AnyTransition(.blurReplace)
-                                    .combined(with: .scale(scale: 0.84, anchor: .top))
-                                    .combined(with: .move(edge: .top)),
-                                removal: AnyTransition(.blurReplace)
-                                    .combined(with: .scale(scale: 0.90, anchor: .top))
-                            )
-                        )
-                } else if let toast = store.toastMessage {
-                    Text(toast)
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(t.primaryInk)
-                        .padding(.horizontal, 18)
-                        .padding(.vertical, 10)
-                        .quranGlassCapsule()
-                        .allowsHitTesting(false)
-                        .transition(QuranTransition.glassFloatTop)
-                }
+            if repository.isLoaded && store.hasCompletedOnboarding {
+                GlobalSmartAudioDockOverlay()
+                    .ignoresSafeArea(.container, edges: .bottom)
             }
-            .padding(.top, 10)
-            .animation(QuranLiquidSpring.islandMorph, value: store.savedFeedbackText)
-            .animation(QuranLiquidSpring.islandMorph, value: store.toastMessage)
         }
     }
 
@@ -702,6 +655,62 @@ private struct AlQuranRootView: View {
                         .padding(.top, 6)
                 }
             }
+        }
+    }
+}
+
+/// Isolated overlay so `QuranChromeOrchestrator.shared` is never created on Frame 0 before `repository.isLoaded`
+/// and never invalidates the root `TabView` body during keyboard, drawer, or tab-bar geometry updates.
+private struct TopNonIntrusiveFeedbackOverlay: View {
+    @EnvironmentObject private var store: QuranStore
+    @ObservedObject private var chrome = QuranChromeOrchestrator.shared
+    let tokens: QuranThemeTokens
+
+    private var hasActiveDrawerOrBottomEditor: Bool {
+        store.isEditingJournalNote
+            || chrome.activeDrawerCount > 0
+            || chrome.isKeyboardVisible
+            || store.showThemeSheet
+            || store.showQuickJumpSheet
+            || store.showTajwidGuideSheet
+            || store.showSourcesSheet
+            || store.showQiblaSheet
+            || store.showKhatamSheet
+            || store.showHilalSettingsSheet
+            || store.showStackCustomizerSheet
+            || store.showWidgetGuideSheet
+            || store.showNewNoteEditor
+    }
+
+    var body: some View {
+        if hasActiveDrawerOrBottomEditor {
+            Group {
+                if let savedMsg = store.savedFeedbackText {
+                    QuranSavedConfirmationBadge(message: savedMsg)
+                        .allowsHitTesting(false)
+                        .transition(
+                            .asymmetric(
+                                insertion: AnyTransition(.blurReplace)
+                                    .combined(with: .scale(scale: 0.84, anchor: .top))
+                                    .combined(with: .move(edge: .top)),
+                                removal: AnyTransition(.blurReplace)
+                                    .combined(with: .scale(scale: 0.90, anchor: .top))
+                            )
+                        )
+                } else if let toast = store.toastMessage {
+                    Text(toast)
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(tokens.primaryInk)
+                        .padding(.horizontal, 18)
+                        .padding(.vertical, 10)
+                        .quranGlassCapsule()
+                        .allowsHitTesting(false)
+                        .transition(QuranTransition.glassFloatTop)
+                }
+            }
+            .padding(.top, 10)
+            .animation(QuranLiquidSpring.islandMorph, value: store.savedFeedbackText)
+            .animation(QuranLiquidSpring.islandMorph, value: store.toastMessage)
         }
     }
 }

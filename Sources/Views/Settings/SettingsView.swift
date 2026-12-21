@@ -228,7 +228,7 @@ struct SettingsView: View {
                             settingsNavRow(
                                 icon: "info.circle",
                                 title: SettingsSubpage.about.title(for: lang),
-                                value: "v4.8.1"
+                                value: "v4.8.2"
                             ) {
                                 settingsPath = [.about]
                             }
@@ -2554,7 +2554,7 @@ private struct SettingsSubpageHostView: View {
                 sectionTitle(L.secAbout(lang))
 
                 VStack(alignment: .leading, spacing: 12) {
-                    infoRow(label: L.versionLabel(lang), value: "4.8.1")
+                    infoRow(label: L.versionLabel(lang), value: "4.8.2")
                     Divider().overlay(t.hairline)
                     infoRow(label: L.createdByLabel(lang), value: L.authorName)
                     Divider().overlay(t.hairline)
@@ -2669,7 +2669,7 @@ private struct SettingsSubpageHostView: View {
             let device = UIDevice.current
             lines.append("")
             lines.append("--- Diagnostics ---")
-            lines.append("App: Al-Qur'an v4.8.1 (Build 41)")
+            lines.append("App: Al-Qur'an v4.8.2 (Build 42)")
             lines.append("System: \(device.systemName) \(device.systemVersion) (\(device.model))")
             lines.append("Language: \(store.language.rawValue)")
             lines.append("Theme: \(store.effectiveTheme.rawValue) (\(store.appearanceMode.rawValue))")
@@ -2808,7 +2808,7 @@ private struct SettingsSubpageHostView: View {
                     isReportFieldFocused = false
                     quranDismissKeyboard()
                     let reportBody = formattedIssueReportBody()
-                    let subject = "[Al-Qur'an v4.8.1] \(reportCategory.englishLabel)"
+                    let subject = "[Al-Qur'an v4.8.2] \(reportCategory.englishLabel)"
                     recordLocalReportEntry()
                     UIPasteboard.general.string = reportBody
 
@@ -2843,7 +2843,7 @@ private struct SettingsSubpageHostView: View {
                     guard canSubmit else { return }
                     isReportFieldFocused = false
                     quranDismissKeyboard()
-                    let subject = "[Al-Qur'an v4.8.1] \(reportCategory.englishLabel)"
+                    let subject = "[Al-Qur'an v4.8.2] \(reportCategory.englishLabel)"
                     let reportBody = formattedIssueReportBody()
                     recordLocalReportEntry()
                     UIPasteboard.general.string = "\(subject)\n\n\(reportBody)"
