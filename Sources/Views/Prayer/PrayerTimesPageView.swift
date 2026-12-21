@@ -146,7 +146,7 @@ struct PrayerTimesPageView: View {
                     }
                     .padding(.horizontal, 18)
                     .padding(.top, 60)
-                    .padding(.bottom, max(68, QuranDeviceMetrics.rawBottomInset + 40))
+                    .quranSmartBottomClearance(hasNavbar: false)
                     .quranAdaptiveCanvasColumn()
                 }
                 .ignoresSafeArea(edges: .bottom)

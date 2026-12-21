@@ -3,7 +3,7 @@ import UIKit
 
 // MARK: - 1A. Global iOS 26 / 27 Smart Liquid Glass Audio Text Dock & Apple Music Minimized-Navbar Trio
 
-private struct GlobalDockGlassOrbModifier: ViewModifier {
+struct QuranMatchedGlassOrbModifier: ViewModifier {
     let glassID: String
     let namespace: Namespace.ID
 
@@ -25,6 +25,8 @@ private struct GlobalDockGlassOrbModifier: ViewModifier {
         #endif
     }
 }
+
+private typealias GlobalDockGlassOrbModifier = QuranMatchedGlassOrbModifier
 
 private struct GlobalDockGlassCapsuleModifier: ViewModifier {
     let glassID: String
@@ -155,6 +157,12 @@ struct SmartAudioLiquidRow: View {
                                 useTranslatedNames: useTranslated
                             )
                         }
+                        .transition(
+                            .asymmetric(
+                                insertion: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.94)),
+                                removal: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.94))
+                            )
+                        )
                     } else {
                         pausedOrTrackInfoCapsule(
                             surahNumber: sNum,
@@ -165,6 +173,12 @@ struct SmartAudioLiquidRow: View {
                             useTranslated: useTranslated,
                             tokens: t,
                             lang: lang
+                        )
+                        .transition(
+                            .asymmetric(
+                                insertion: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.94)),
+                                removal: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.94))
+                            )
                         )
                     }
 
@@ -178,14 +192,23 @@ struct SmartAudioLiquidRow: View {
                                 ProgressView()
                                     .controlSize(.mini)
                                     .tint(t.accent)
+                                    .transition(.opacity.combined(with: .scale(scale: 0.78)))
                             } else {
                                 QuranRoundedIcon(
                                     glyph: audio.isPlaying ? .pauseBars : .playTriangle,
                                     size: isCompactInline ? 14.5 : 15
                                 )
                                 .foregroundStyle(t.primaryInk)
+                                .id(audio.isPlaying)
+                                .transition(
+                                    .asymmetric(
+                                        insertion: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.72)),
+                                        removal: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.72))
+                                    )
+                                )
                             }
                         }
+                        .animation(QuranLiquidSpring.dropletPop, value: audio.isPlaying)
                         .frame(width: barHeight, height: barHeight)
                         .contentShape(Circle())
                         .modifier(GlobalDockGlassOrbModifier(glassID: orbGlassID, namespace: namespace))
@@ -377,49 +400,69 @@ struct GlobalSmartAudioDockOverlay: View {
 
         let activeNotice = store.savedFeedbackText ?? store.toastMessage
         let hasSomethingToShow = audio.hasActiveTrack || activeNotice != nil
+        let isVisible = !isSuppressed && hasSomethingToShow
+        let isNavbarHidden = store.isInsideFullSubscreen || chrome.isTabBarHidden
+        let isMinimizedTrio = (!isNavbarHidden && chrome.isTabBarMinimized && audio.hasActiveTrack)
+        let isMinimizedNoticeOnly = (!isNavbarHidden && chrome.isTabBarMinimized && !audio.hasActiveTrack)
 
-        if !isSuppressed && hasSomethingToShow {
-            let inSubscreen = store.isInsideFullSubscreen
-            let isMinimizedTrio = (!inSubscreen && chrome.isTabBarMinimized && audio.hasActiveTrack)
+        let leadingInset: CGFloat = isMinimizedTrio ? (chrome.minimizedLeadingMaxX + 8) : 18
+        let trailingInset: CGFloat = isMinimizedTrio ? chrome.minimizedLeadingEdgeInset : 18
+        let bottomOffset: CGFloat = {
+            if isNavbarHidden {
+                return subscreenBottomOffset
+            }
+            if isMinimizedTrio {
+                return chrome.minimizedBottomFromScreenEdge
+            }
+            if isMinimizedNoticeOnly {
+                return chrome.minimizedBottomFromScreenEdge + chrome.minimizedBarHeight + 8
+            }
+            return chrome.expandedClearanceFromBottom
+        }()
+        let barHeight: CGFloat = isMinimizedTrio ? chrome.minimizedBarHeight : 46
 
-            let leadingInset: CGFloat = isMinimizedTrio ? (chrome.minimizedLeadingMaxX + 8) : 18
-            let trailingInset: CGFloat = isMinimizedTrio ? 20 : 18
-            let bottomOffset: CGFloat = {
-                if inSubscreen {
-                    return subscreenBottomOffset
-                }
-                return isMinimizedTrio ? chrome.minimizedBottomFromScreenEdge : chrome.expandedClearanceFromBottom
-            }()
-            let barHeight: CGFloat = isMinimizedTrio ? chrome.minimizedBarHeight : 46
+        ZStack(alignment: .bottom) {
+            Color.clear
+                .allowsHitTesting(false)
 
-            SmartAudioLiquidRow(
-                namespace: globalAudioDockNS,
-                pillGlassID: "global-smart-audio-pill",
-                orbGlassID: "global-smart-audio-orb",
-                barHeight: barHeight,
-                isCompactInline: isMinimizedTrio,
-                activeNotice: activeNotice,
-                isSavedCheck: store.savedFeedbackText != nil
-            )
-            .frame(maxWidth: isMinimizedTrio ? .infinity : QuranDeviceMetrics.floatingDockMaxWidth)
-            .frame(maxWidth: .infinity, alignment: isMinimizedTrio ? .trailing : .center)
-            .padding(.leading, leadingInset)
-            .padding(.trailing, trailingInset)
-            .padding(.bottom, bottomOffset)
-            .animation(QuranLiquidSpring.islandMorph, value: isMinimizedTrio)
-            .animation(QuranLiquidSpring.islandMorph, value: inSubscreen)
-            .animation(QuranLiquidSpring.islandMorph, value: audio.hasActiveTrack)
-            .animation(QuranLiquidSpring.islandMorph, value: activeNotice)
-            .transition(
-                .asymmetric(
-                    insertion: AnyTransition(.blurReplace)
-                        .combined(with: .scale(scale: 0.90, anchor: .bottom))
-                        .combined(with: .move(edge: .bottom)),
-                    removal: AnyTransition(.blurReplace)
-                        .combined(with: .scale(scale: 0.92, anchor: .bottom))
+            if isVisible {
+                SmartAudioLiquidRow(
+                    namespace: globalAudioDockNS,
+                    pillGlassID: "global-smart-audio-pill",
+                    orbGlassID: "global-smart-audio-orb",
+                    barHeight: barHeight,
+                    isCompactInline: isMinimizedTrio,
+                    activeNotice: activeNotice,
+                    isSavedCheck: store.savedFeedbackText != nil
                 )
-            )
+                .frame(maxWidth: isMinimizedTrio ? .infinity : QuranDeviceMetrics.floatingDockMaxWidth)
+                .frame(maxWidth: .infinity, alignment: isMinimizedTrio ? .trailing : .center)
+                .padding(.leading, leadingInset)
+                .padding(.trailing, trailingInset)
+                .padding(.bottom, bottomOffset)
+                .transition(
+                    .asymmetric(
+                        insertion: AnyTransition(.blurReplace)
+                            .combined(with: .scale(scale: 0.90, anchor: .bottom))
+                            .combined(with: .offset(y: 14)),
+                        removal: AnyTransition(.blurReplace)
+                            .combined(with: .scale(scale: 0.92, anchor: .bottom))
+                            .combined(with: .offset(y: 10))
+                    )
+                )
+            }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+        .ignoresSafeArea(.container, edges: .bottom)
+        .animation(QuranLiquidSpring.islandMorph, value: isVisible)
+        .animation(QuranLiquidSpring.islandMorph, value: isMinimizedTrio)
+        .animation(QuranLiquidSpring.islandMorph, value: isNavbarHidden)
+        .animation(QuranLiquidSpring.islandMorph, value: bottomOffset)
+        .animation(QuranLiquidSpring.islandMorph, value: leadingInset)
+        .animation(QuranLiquidSpring.islandMorph, value: trailingInset)
+        .animation(QuranLiquidSpring.islandMorph, value: barHeight)
+        .animation(QuranLiquidSpring.islandMorph, value: audio.hasActiveTrack)
+        .animation(QuranLiquidSpring.islandMorph, value: activeNotice)
     }
 }
 

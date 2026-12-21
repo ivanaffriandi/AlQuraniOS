@@ -2019,6 +2019,11 @@ extension View {
         modifier(QuranStatusBarScrollBlurModifier(extraHeight: extraHeight))
     }
 
+    /// Dynamically expands bottom scroll clearance whenever the global Smart Liquid Glass Audio Dock or feedback notice is active so no card, button, or control is ever covered.
+    func quranSmartBottomClearance(hasNavbar: Bool, extra: CGFloat = 0) -> some View {
+        modifier(QuranSmartBottomClearanceModifier(hasNavbar: hasNavbar, extra: extra))
+    }
+
     /// Re-enables native iOS interactive left-edge swipe-to-go-back and smoothly hides the floating Liquid Glass tab bar when pushed.
     func quranEnableNativeSwipeBack() -> some View {
         background(QuranPushedSubscreenCoordinator().frame(width: 0, height: 0))
@@ -2043,11 +2048,13 @@ extension View {
 final class QuranChromeOrchestrator: ObservableObject {
     static let shared = QuranChromeOrchestrator()
 
+    @Published private(set) var isTabBarHidden: Bool = (UIDevice.current.userInterfaceIdiom == .pad)
     @Published private(set) var isTabBarMinimized: Bool = false
+    @Published private(set) var minimizedLeadingEdgeInset: CGFloat = 20
     @Published private(set) var minimizedLeadingMaxX: CGFloat = 88
     @Published private(set) var minimizedBottomFromScreenEdge: CGFloat = 20
     @Published private(set) var minimizedBarHeight: CGFloat = 48
-    @Published private(set) var expandedClearanceFromBottom: CGFloat = 92
+    @Published private(set) var expandedClearanceFromBottom: CGFloat = 81
     @Published private(set) var isKeyboardVisible: Bool = false
     @Published private(set) var activeDrawerCount: Int = 0
 
@@ -2071,8 +2078,10 @@ final class QuranChromeOrchestrator: ObservableObject {
 
     private init() {
         let rawBottom = QuranDeviceMetrics.rawBottomInset
+        let navBottom = rawBottom > 0 ? max(16, rawBottom - 14) : 0
+        let navHeight: CGFloat = rawBottom > 0 ? 57 : 49
         self.minimizedBottomFromScreenEdge = rawBottom > 0 ? max(16, rawBottom - 14) : 12
-        self.expandedClearanceFromBottom = (rawBottom > 0 ? rawBottom : 14) + 58
+        self.expandedClearanceFromBottom = navBottom + navHeight + 8
 
         keyboardShowObserver = NotificationCenter.default.addObserver(
             forName: UIResponder.keyboardWillShowNotification,
@@ -2150,6 +2159,23 @@ final class QuranChromeOrchestrator: ObservableObject {
         }
     }
 
+    func setTabBarHidden(_ hidden: Bool, animated: Bool) {
+        if UIDevice.current.userInterfaceIdiom == .pad && !hidden {
+            refreshNow()
+            return
+        }
+        if isTabBarHidden != hidden {
+            if animated {
+                withAnimation(QuranLiquidSpring.islandMorph) {
+                    isTabBarHidden = hidden
+                }
+            } else {
+                isTabBarHidden = hidden
+            }
+        }
+        wakeSampler(for: 0.75)
+    }
+
     /// Wakes the passive read-only geometry sampler ONLY during active scroll / tab / orientation transitions, auto-pausing to 0.0% CPU once settled!
     func wakeSampler(for duration: CFTimeInterval = 0.60) {
         let now = CACurrentMediaTime()
@@ -2195,36 +2221,80 @@ final class QuranChromeOrchestrator: ObservableObject {
     @discardableResult
     private func sampleTabBarGeometry() -> Bool {
         guard let tbc = tabBarController else { return false }
-        if #available(iOS 18.0, *), tbc.isTabBarHidden {
+        let tabBar = tbc.tabBar
+        var controllerHidden = false
+        if #available(iOS 18.0, *) {
+            controllerHidden = tbc.isTabBarHidden
+        }
+        let hiddenNow: Bool = {
+            if controllerHidden || tabBar.isHidden || tabBar.alpha < 0.05 { return true }
+            guard let win = tabBar.window else { return true }
+            let barRectInWin = tabBar.convert(tabBar.bounds, to: win)
+            return barRectInWin.maxY < win.bounds.height * 0.5
+                || barRectInWin.minY >= win.bounds.height - 6
+                || barRectInWin.maxX <= 6
+                || barRectInWin.minX >= win.bounds.width - 6
+        }()
+
+        if hiddenNow {
+            if !isTabBarHidden {
+                withAnimation(QuranLiquidSpring.islandMorph) {
+                    isTabBarHidden = true
+                }
+                return true
+            }
             return false
         }
-        let tabBar = tbc.tabBar
-        guard let win = tabBar.window, !tabBar.isHidden, tabBar.alpha > 0.05 else { return false }
+
+        var mutated = false
+        if isTabBarHidden {
+            mutated = true
+            withAnimation(QuranLiquidSpring.islandMorph) {
+                isTabBarHidden = false
+            }
+        }
+
+        guard let win = tabBar.window else { return mutated }
         let barW = tabBar.bounds.width
         let winH = win.bounds.height
-        guard barW > 180, winH > 220 else { return false }
+        guard barW > 180, winH > 220 else { return mutated }
 
         let expanded = QuranTabReselectBroadcaster.isTabBarCurrentlyExpanded(tabBar)
         let minimized = !expanded
-        var mutated = false
 
         var candidatePlatters: [CGRect] = []
+        var floatingInsetPlatters: [CGRect] = []
+        var tabItemRects: [CGRect] = []
         var leftControlMaxX: CGFloat? = nil
 
         func inspect(_ view: UIView, depth: Int) {
-            guard depth <= 4, !view.isHidden, view.alpha > 0.14 else { return }
+            guard depth <= 5, !view.isHidden, view.alpha > 0.14 else { return }
             let rectInWin = view.convert(view.bounds, to: win)
             if depth >= 1,
-               rectInWin.height >= 34 && rectInWin.height <= 78,
+               rectInWin.height >= 36 && rectInWin.height <= 72,
                rectInWin.width >= 36,
-               rectInWin.maxY <= winH + 6,
-               rectInWin.minY >= winH - 136 {
+               rectInWin.maxY <= winH + 4,
+               rectInWin.minY >= winH - 124 {
                 candidatePlatters.append(rectInWin)
+                if rectInWin.minX >= 8,
+                   rectInWin.maxX <= barW - 8,
+                   rectInWin.height >= 42 && rectInWin.height <= 65,
+                   rectInWin.maxY <= winH + 2,
+                   rectInWin.minY >= winH - 110 {
+                    floatingInsetPlatters.append(rectInWin)
+                }
             }
             let cls = NSStringFromClass(type(of: view))
             let isTabItem = (view is UIControl || cls.contains("TabBarButton") || cls.contains("TabButton") || cls.contains("TabItem"))
-            if isTabItem, rectInWin.minX < barW * 0.36, rectInWin.width >= 20, rectInWin.width <= barW * 0.42, rectInWin.height >= 20 {
-                leftControlMaxX = max(leftControlMaxX ?? 0, rectInWin.maxX)
+            if isTabItem,
+               rectInWin.width >= 20 && rectInWin.width <= barW * 0.45,
+               rectInWin.height >= 20 && rectInWin.height <= 64,
+               rectInWin.minY >= winH - 115,
+               rectInWin.maxY <= winH + 2 {
+                tabItemRects.append(rectInWin)
+                if rectInWin.minX < barW * 0.36, rectInWin.width <= barW * 0.42 {
+                    leftControlMaxX = max(leftControlMaxX ?? 0, rectInWin.maxX)
+                }
             }
             for sub in view.subviews {
                 inspect(sub, depth: depth + 1)
@@ -2232,24 +2302,30 @@ final class QuranChromeOrchestrator: ObservableObject {
         }
         inspect(tabBar, depth: 0)
 
+        let rawBottom = QuranDeviceMetrics.rawBottomInset
+        let fallbackBottom = rawBottom > 0 ? max(16, rawBottom - 14) : 12
+
         if minimized {
-            let leftPlatter = candidatePlatters
-                .filter { $0.minX >= 4 && $0.minX <= barW * 0.24 && $0.width >= 36 && $0.width <= barW * 0.46 && $0.height >= 36 && $0.height <= 68 }
+            let preferredLeftPlatters = candidatePlatters
+                .filter { $0.minX >= 8 && $0.minX <= barW * 0.24 && $0.width >= 38 && $0.width <= barW * 0.44 && $0.height >= 40 && $0.height <= 62 }
+            let leftPlatter = (preferredLeftPlatters.isEmpty
+                ? candidatePlatters.filter { $0.minX >= 6 && $0.minX <= barW * 0.24 && $0.width >= 38 && $0.width <= barW * 0.44 && $0.height >= 40 && $0.height <= 62 }
+                : preferredLeftPlatters)
                 .max(by: { ($0.width * $0.height) < ($1.width * $1.height) })
 
-            let rawBottom = QuranDeviceMetrics.rawBottomInset
-            let fallbackBottom = rawBottom > 0 ? max(16, rawBottom - 14) : 12
-
+            let nextLeadInset: CGFloat
             let nextMaxX: CGFloat
             let nextBottom: CGFloat
             let nextHeight: CGFloat
 
             if let platter = leftPlatter {
-                nextMaxX = min(barW * 0.43, max(72, round(platter.maxX)))
-                nextBottom = min(42, max(10, round(winH - platter.maxY)))
+                nextLeadInset = min(28, max(14, round(platter.minX)))
+                nextMaxX = min(barW * 0.43, max(68, round(platter.maxX)))
+                nextBottom = min(34, max(12, round(winH - platter.maxY)))
                 nextHeight = min(54, max(44, round(platter.height)))
             } else {
-                nextMaxX = min(barW * 0.42, max(78, round((leftControlMaxX ?? 76) + 10)))
+                nextLeadInset = 20
+                nextMaxX = min(barW * 0.43, max(68, round((leftControlMaxX ?? 76) + 10)))
                 nextBottom = fallbackBottom
                 nextHeight = 48
             }
@@ -2258,32 +2334,48 @@ final class QuranChromeOrchestrator: ObservableObject {
                 mutated = true
                 withAnimation(QuranLiquidSpring.islandMorph) {
                     isTabBarMinimized = true
+                    minimizedLeadingEdgeInset = nextLeadInset
                     minimizedLeadingMaxX = nextMaxX
                     minimizedBottomFromScreenEdge = nextBottom
                     minimizedBarHeight = nextHeight
                 }
-            } else if abs(nextMaxX - minimizedLeadingMaxX) >= 2.0
+            } else if abs(nextLeadInset - minimizedLeadingEdgeInset) >= 2.0
+                        || abs(nextMaxX - minimizedLeadingMaxX) >= 2.0
                         || abs(nextBottom - minimizedBottomFromScreenEdge) >= 2.0
                         || abs(nextHeight - minimizedBarHeight) >= 2.0 {
                 mutated = true
-                withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
+                withAnimation(QuranLiquidSpring.islandMorph) {
+                    minimizedLeadingEdgeInset = nextLeadInset
                     minimizedLeadingMaxX = nextMaxX
                     minimizedBottomFromScreenEdge = nextBottom
                     minimizedBarHeight = nextHeight
                 }
             }
         } else {
-            let widePlatter = candidatePlatters
-                .filter { $0.width >= barW * 0.50 && $0.height >= 42 && $0.height <= 78 }
-                .min(by: { $0.minY < $1.minY })
+            let tabItemsMinY = tabItemRects.map(\.minY).min()
+            let baseWide = floatingInsetPlatters
+                .filter { $0.width >= barW * 0.46 && $0.height >= 44 && $0.height <= 64 }
+            let tightFloatingPlatter: CGRect? = {
+                if let minItemY = tabItemsMinY {
+                    return baseWide
+                        .filter { $0.minY >= minItemY - 11 && $0.minY <= minItemY + 3 }
+                        .min(by: { $0.minY < $1.minY })
+                }
+                return baseWide.min(by: { $0.minY < $1.minY })
+            }()
 
-            let rawBottom = QuranDeviceMetrics.rawBottomInset
-            let nextClearance: CGFloat
-            if let wide = widePlatter {
-                nextClearance = min(114, max(68, round(winH - wide.minY + 8)))
+            let visibleTopY: CGFloat
+            if let tight = tightFloatingPlatter {
+                visibleTopY = tight.minY
+            } else if let minItemY = tabItemsMinY {
+                visibleTopY = minItemY - 5
             } else {
-                nextClearance = (rawBottom > 0 ? rawBottom : 14) + 58
+                let navBottom = rawBottom > 0 ? max(16, rawBottom - 14) : 0
+                let navHeight: CGFloat = rawBottom > 0 ? 57 : 49
+                visibleTopY = winH - (navBottom + navHeight)
             }
+
+            let nextClearance = min(102, max(56, round(winH - visibleTopY + 8)))
 
             if isTabBarMinimized {
                 mutated = true
@@ -2293,7 +2385,9 @@ final class QuranChromeOrchestrator: ObservableObject {
                 }
             } else if abs(nextClearance - expandedClearanceFromBottom) >= 2.0 {
                 mutated = true
-                expandedClearanceFromBottom = nextClearance
+                withAnimation(QuranLiquidSpring.islandMorph) {
+                    expandedClearanceFromBottom = nextClearance
+                }
             }
         }
         return mutated
@@ -2335,6 +2429,7 @@ enum QuranTabBarAnimator {
     private static func applyHidden(_ hidden: Bool, on tbc: UITabBarController, animated: Bool) {
         if #available(iOS 18.0, *) {
             guard tbc.isTabBarHidden != hidden else {
+                QuranChromeOrchestrator.shared.setTabBarHidden(hidden, animated: animated)
                 if !hidden { QuranChromeOrchestrator.shared.refreshNow() }
                 return
             }
@@ -2342,6 +2437,7 @@ enum QuranTabBarAnimator {
         } else {
             tbc.tabBar.isHidden = hidden
         }
+        QuranChromeOrchestrator.shared.setTabBarHidden(hidden, animated: animated)
         if !hidden {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.04) {
                 QuranChromeOrchestrator.shared.refreshNow()
@@ -2476,6 +2572,9 @@ private final class QuranTabBarTapReselectObserver: NSObject, UIGestureRecognize
     private var wasExpandedBeforeTap: Bool = false
 
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        Task { @MainActor in
+            QuranChromeOrchestrator.shared.wakeSampler(for: 0.90)
+        }
         if let tbc = tabBarController {
             preTapSelectedIndex = tbc.selectedIndex
             QuranTabReselectBroadcaster.recordTouchDown(on: tbc.tabBar)
@@ -2495,6 +2594,9 @@ private final class QuranTabBarTapReselectObserver: NSObject, UIGestureRecognize
     }
 
     @objc func handleTap(_ recognizer: UITapGestureRecognizer) {
+        Task { @MainActor in
+            QuranChromeOrchestrator.shared.wakeSampler(for: 0.90)
+        }
         guard recognizer.state == .ended,
               wasExpandedBeforeTap,
               let tbc = tabBarController else { return }
@@ -2854,6 +2956,36 @@ private struct QuranProgressiveStatusBarBlurRepresentable: UIViewRepresentable {
     }
 }
 
+private struct StatusBarScrollMetrics: Equatable {
+    let blurStep: Int
+    let scrollBand: Int
+}
+
+private struct QuranSmartBottomClearanceModifier: ViewModifier {
+    @EnvironmentObject private var audio: QuranAudioPlayer
+    @EnvironmentObject private var store: QuranStore
+    @ObservedObject private var chrome = QuranChromeOrchestrator.shared
+
+    let hasNavbar: Bool
+    var extra: CGFloat = 0
+
+    func body(content: Content) -> some View {
+        let effectiveNavbar = hasNavbar && !chrome.isTabBarHidden
+        let dockActive = audio.hasActiveTrack || store.savedFeedbackText != nil || store.toastMessage != nil
+        let bottomClearance: CGFloat = {
+            if effectiveNavbar {
+                return (dockActive ? 148 : 96) + extra
+            }
+            return (dockActive ? max(86, QuranDeviceMetrics.rawBottomInset + 56) : max(46, QuranDeviceMetrics.rawBottomInset + 18)) + extra
+        }()
+
+        content
+            .padding(.bottom, bottomClearance)
+            .animation(QuranLiquidSpring.islandMorph, value: dockActive)
+            .animation(QuranLiquidSpring.islandMorph, value: effectiveNavbar)
+    }
+}
+
 private struct QuranStatusBarScrollBlurModifier: ViewModifier {
     var extraHeight: CGFloat = 2
     @State private var scrollBlurProgress: CGFloat = 0.0
@@ -2881,19 +3013,27 @@ private struct QuranStatusBarScrollBlurModifier: ViewModifier {
             .onScrollPhaseChange { _, phase in
                 if phase != .idle {
                     QuranChromeOrchestrator.shared.notifyScrollOrTabActivity()
+                } else {
+                    QuranChromeOrchestrator.shared.wakeSampler(for: 0.75)
                 }
             }
-            .onScrollGeometryChange(for: Int.self) { geo in
+            .onScrollGeometryChange(for: StatusBarScrollMetrics.self) { geo in
                 let y = max(0.0, geo.contentOffset.y + geo.contentInsets.top)
-                if y <= 1.5 { return 0 }
-                let normalized = min(1.0, (y - 1.5) / 28.0)
-                return Int((normalized * 20.0).rounded())
-            } action: { _, step in
+                let step: Int = {
+                    if y <= 1.5 { return 0 }
+                    let normalized = min(1.0, (y - 1.5) / 28.0)
+                    return Int((normalized * 20.0).rounded())
+                }()
+                let band = Int((y / 26.0).rounded())
+                return StatusBarScrollMetrics(blurStep: step, scrollBand: band)
+            } action: { oldMetrics, metrics in
                 QuranChromeOrchestrator.shared.notifyScrollOrTabActivity()
-                let next = CGFloat(step) / 20.0
-                if abs(next - scrollBlurProgress) > 0.01 {
-                    withAnimation(.easeOut(duration: 0.14)) {
-                        scrollBlurProgress = next
+                if metrics.blurStep != oldMetrics.blurStep {
+                    let next = CGFloat(metrics.blurStep) / 20.0
+                    if abs(next - scrollBlurProgress) > 0.01 {
+                        withAnimation(.easeOut(duration: 0.14)) {
+                            scrollBlurProgress = next
+                        }
                     }
                 }
             }

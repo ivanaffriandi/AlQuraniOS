@@ -183,7 +183,7 @@ struct BookmarksView: View {
                                     journalNotesSection(tokens: t, lang: lang)
                                 }
                                 .padding(.horizontal, 18)
-                                .padding(.bottom, 96)
+                                .quranSmartBottomClearance(hasNavbar: true)
                                 .quranAdaptiveCanvasColumn()
                             }
                         }
@@ -305,6 +305,7 @@ struct BookmarksView: View {
                     )
                     .environmentObject(repository)
                     .environmentObject(store)
+                    .environmentObject(audio)
                     .toolbar(.hidden, for: .navigationBar)
                     .toolbar(.hidden, for: .tabBar)
                     .quranEnableNativeSwipeBack()
@@ -689,7 +690,7 @@ struct BookmarksView: View {
             }
             .padding(.horizontal, 18)
             .padding(.top, 64)
-            .padding(.bottom, 22)
+            .quranSmartBottomClearance(hasNavbar: true)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .scrollDismissesKeyboard(.interactively)
@@ -2540,7 +2541,7 @@ private struct NativeJournalEditorView: View {
                     }
                 }
                 .padding(.top, 64)
-                .padding(.bottom, 120)
+                .padding(.bottom, audio.hasActiveTrack ? 160 : 120)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             .scrollDismissesKeyboard(.interactively)
@@ -2566,53 +2567,56 @@ private struct NativeJournalEditorView: View {
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             let shouldTuckAudioInEditor = isAnyKeyboardOpen || showFormatBar || showStationeryPopover || showVersePicker
-            VStack(spacing: 8) {
-                if showStationeryPopover {
-                    unifiedStationeryBubbleCard(accent: accent, tokens: t, lang: lang)
-                        .padding(.horizontal, 16)
-                        .transition(
-                            .asymmetric(
-                                insertion: AnyTransition(.blurReplace)
-                                    .combined(with: .scale(scale: 0.88, anchor: .bottom)),
-                                removal: AnyTransition(.blurReplace)
-                                    .combined(with: .scale(scale: 0.90, anchor: .bottom))
+            editorGlassContainer {
+                VStack(spacing: 8) {
+                    if showStationeryPopover {
+                        unifiedStationeryBubbleCard(accent: accent, tokens: t, lang: lang)
+                            .padding(.horizontal, 16)
+                            .transition(
+                                .asymmetric(
+                                    insertion: AnyTransition(.blurReplace)
+                                        .combined(with: .scale(scale: 0.88, anchor: .bottom)),
+                                    removal: AnyTransition(.blurReplace)
+                                        .combined(with: .scale(scale: 0.90, anchor: .bottom))
+                                )
                             )
-                        )
-                }
+                    }
 
-                if showFormatBar {
-                    richFormattingStrip(accent: accent, tokens: t)
-                        .padding(.horizontal, 16)
-                        .transition(QuranTransition.glassFloatBottom)
-                }
+                    if showFormatBar {
+                        richFormattingStrip(accent: accent, tokens: t)
+                            .padding(.horizontal, 16)
+                            .transition(QuranTransition.glassFloatBottom)
+                    }
 
-                if audio.hasActiveTrack && !shouldTuckAudioInEditor {
-                    JournalEditorSmartAudioBar(namespace: journalAudioDockNS)
-                        .padding(.horizontal, 16)
-                        .transition(
-                            .asymmetric(
-                                insertion: AnyTransition(.blurReplace)
-                                    .combined(with: .scale(scale: 0.90, anchor: .bottom)),
-                                removal: AnyTransition(.blurReplace)
-                                    .combined(with: .scale(scale: 0.92, anchor: .bottom))
+                    if audio.hasActiveTrack && !shouldTuckAudioInEditor {
+                        JournalEditorSmartAudioBar(namespace: journalAudioDockNS)
+                            .padding(.horizontal, 16)
+                            .transition(
+                                .asymmetric(
+                                    insertion: AnyTransition(.blurReplace)
+                                        .combined(with: .scale(scale: 0.90, anchor: .bottom)),
+                                    removal: AnyTransition(.blurReplace)
+                                        .combined(with: .scale(scale: 0.92, anchor: .bottom))
+                                )
                             )
-                        )
-                }
+                    }
 
-                // Bottom Bar: [ Aa · Checklist · Quote · Photo · Paper+Colour ]  Spacer  [ Compact Audio Orb when typing ]  [ Keyboard Down ]  [ ✓ Save ]
-                editorBottomToolbar(
-                    accent: accent,
-                    tokens: t,
-                    lang: lang,
-                    showCompactAudioOrb: audio.hasActiveTrack && shouldTuckAudioInEditor
-                )
-                .padding(.horizontal, 16)
-                .padding(.bottom, 10)
+                    // Bottom Bar: [ Aa · Checklist · Quote · Photo · Paper+Colour ]  Spacer  [ Compact Audio Orb when typing ]  [ Keyboard Down ]  [ ✓ Save ]
+                    editorBottomToolbar(
+                        accent: accent,
+                        tokens: t,
+                        lang: lang,
+                        showCompactAudioOrb: audio.hasActiveTrack && shouldTuckAudioInEditor
+                    )
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, isAnyKeyboardOpen ? 8 : 2)
+                }
             }
             .animation(QuranLiquidSpring.morph, value: showFormatBar)
             .animation(QuranLiquidSpring.islandMorph, value: showStationeryPopover)
             .animation(QuranLiquidSpring.islandMorph, value: shouldTuckAudioInEditor)
             .animation(QuranLiquidSpring.islandMorph, value: audio.hasActiveTrack)
+            .animation(QuranLiquidSpring.islandMorph, value: isAnyKeyboardOpen)
         }
         .onAppear {
             store.isEditingJournalNote = true
@@ -3362,6 +3366,21 @@ private struct NativeJournalEditorView: View {
         .shadow(color: Color.black.opacity(0.12), radius: 16, x: 0, y: 6)
     }
 
+    @ViewBuilder
+    private func editorGlassContainer<Content: View>(@ViewBuilder content: () -> Content) -> some View {
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            GlassEffectContainer(spacing: 8) {
+                content()
+            }
+        } else {
+            content()
+        }
+        #else
+        content()
+        #endif
+    }
+
     // MARK: - Bottom Bar: [ Aa · Checklist · Pick Verse · Photo · Unified Paper+Colour ]  Spacer  [ Keyboard Down ]  [ ✓ Save ]
 
     private func editorBottomToolbar(
@@ -3490,7 +3509,7 @@ private struct NativeJournalEditorView: View {
                     }
                     .frame(width: 38, height: 38)
                     .contentShape(Circle())
-                    .quranGlassOrb(interactive: true)
+                    .modifier(QuranMatchedGlassOrbModifier(glassID: "journal-smart-audio-orb", namespace: journalAudioDockNS))
                 }
                 .buttonStyle(.plain)
                 .contentShape(.contextMenuPreview, Circle())
@@ -4326,7 +4345,7 @@ private struct HighlightsSubpageView: View {
                 }
                 .padding(.horizontal, 18)
                 .padding(.top, 64)
-                .padding(.bottom, max(54, QuranDeviceMetrics.rawBottomInset + 32))
+                .quranSmartBottomClearance(hasNavbar: false)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             .ignoresSafeArea(.container, edges: .bottom)

@@ -130,7 +130,7 @@ struct QuranAgendaView: View {
                                 upcomingEventsSection(tokens: t, lang: lang)
                             }
                             .padding(.horizontal, 18)
-                            .padding(.bottom, 96)
+                            .quranSmartBottomClearance(hasNavbar: true)
                             .quranAdaptiveCanvasColumn()
                         }
                     }

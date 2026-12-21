@@ -81,7 +81,7 @@ struct AdhkarDuaPageView: View {
                 }
                 .padding(.horizontal, 18)
                 .padding(.top, 62)
-                .padding(.bottom, max(68, QuranDeviceMetrics.rawBottomInset + 38))
+                .quranSmartBottomClearance(hasNavbar: false)
                 .quranAdaptiveCanvasColumn()
             }
             .ignoresSafeArea(edges: .bottom)

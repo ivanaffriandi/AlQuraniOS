@@ -165,7 +165,7 @@ struct QuranHomeView: View {
                                     }
                                 }
                                 .padding(.horizontal, 18)
-                                .padding(.bottom, 92)
+                                .quranSmartBottomClearance(hasNavbar: true)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                             }
                             .quranAdaptiveCanvasColumn()
@@ -817,7 +817,7 @@ struct QuranHomeView: View {
             }
             .padding(.horizontal, 18)
             .padding(.top, 64)
-            .padding(.bottom, 36)
+            .quranSmartBottomClearance(hasNavbar: true)
             .quranAdaptiveCanvasColumn()
         }
         .scrollDismissesKeyboard(.interactively)
@@ -3601,6 +3601,7 @@ private struct NativePrayerCapsuleGlassModifier: ViewModifier {
 struct QuranSharedHomeRouteDestination: View {
     @EnvironmentObject private var repository: QuranRepository
     @EnvironmentObject private var store: QuranStore
+    @EnvironmentObject private var audio: QuranAudioPlayer
     @EnvironmentObject private var qibla: QuranQiblaService
 
     let route: HomeRoute
@@ -3620,6 +3621,7 @@ struct QuranSharedHomeRouteDestination: View {
             SurahContextPageView(route: contextRoute)
                 .environmentObject(repository)
                 .environmentObject(store)
+                .environmentObject(audio)
                 .quranEnableNativeSwipeBack()
                 .toolbar(.hidden, for: .navigationBar)
                 .toolbar(.hidden, for: .tabBar)
@@ -3630,6 +3632,7 @@ struct QuranSharedHomeRouteDestination: View {
             PrayerTimesPageView(scope: .prayerOnly)
                 .environmentObject(repository)
                 .environmentObject(store)
+                .environmentObject(audio)
                 .environmentObject(qibla)
                 .quranEnableNativeSwipeBack()
                 .toolbar(.hidden, for: .navigationBar)
@@ -3641,6 +3644,7 @@ struct QuranSharedHomeRouteDestination: View {
             PrayerTimesPageView(scope: .fastingOnly)
                 .environmentObject(repository)
                 .environmentObject(store)
+                .environmentObject(audio)
                 .environmentObject(qibla)
                 .quranEnableNativeSwipeBack()
                 .toolbar(.hidden, for: .navigationBar)
@@ -3652,6 +3656,7 @@ struct QuranSharedHomeRouteDestination: View {
             AdhkarDuaPageView()
                 .environmentObject(repository)
                 .environmentObject(store)
+                .environmentObject(audio)
                 .quranEnableNativeSwipeBack()
                 .toolbar(.hidden, for: .navigationBar)
                 .toolbar(.hidden, for: .tabBar)
