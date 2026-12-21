@@ -1,7 +1,36 @@
 import SwiftUI
 import UIKit
+import UIKit.UIGestureRecognizerSubclass
 import CoreImage
 import CoreImage.CIFilterBuiltins
+
+// MARK: - Canonical Single-Source App Version & Build Identifier
+
+enum QuranAppVersion {
+    static var marketing: String {
+        let raw = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String)?
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return raw.isEmpty ? "4.9.3" : raw
+    }
+
+    static var build: String {
+        let raw = (Bundle.main.infoDictionary?["CFBundleVersion"] as? String)?
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return raw.isEmpty ? "52" : raw
+    }
+
+    static var prefixed: String {
+        "v\(marketing)"
+    }
+
+    static var diagnosticsLine: String {
+        "App: Al-Qur'an v\(marketing) (Build \(build))"
+    }
+
+    static var reportSubjectTag: String {
+        "[Al-Qur'an v\(marketing)]"
+    }
+}
 
 // MARK: - Viscous Liquid Spring Physics ("Liquid Kenyal" Adapted from noonios)
 
@@ -19,7 +48,8 @@ enum QuranLiquidSpring {
     static let jellyPress = Animation.interpolatingSpring(mass: 0.44, stiffness: 380, damping: 18.0)
     static let cardSquish = Animation.interpolatingSpring(mass: 0.50, stiffness: 390, damping: 21.0)
     static let morph = Animation.snappy(duration: 0.27, extraBounce: 0.03)
-    static let chromeSync = Animation.snappy(duration: 0.24, extraBounce: 0.02)
+    /// Calibrated to match iOS 26 / 27 UITabBar's exact minimize/expand spring so floating audio chrome moves in 1:1 lockstep.
+    static let chromeSync = Animation.spring(response: 0.32, dampingFraction: 0.86, blendDuration: 0.08)
     static let islandMorph = Animation.spring(duration: 0.34, bounce: 0.05)
     static let startReveal = Animation.spring(duration: 0.62, bounce: 0.0)
     static let dropletPop = Animation.spring(response: 0.32, dampingFraction: 0.72, blendDuration: 0.04)
@@ -2144,6 +2174,8 @@ final class QuranChromeOrchestrator: ObservableObject {
     private weak var tabBarController: UITabBarController?
     private var displayLink: CADisplayLink?
     private var displayLinkProxy: DisplayLinkTargetProxy?
+    private var touchWakeRecognizer: ChromeTouchWakeRecognizer?
+    private var cachedMinimizedMetrics: (leadInset: CGFloat, maxX: CGFloat, bottom: CGFloat, height: CGFloat)?
     private var settleDeadline: CFTimeInterval = 0
     private var unchangedTicks: Int = 0
     private var lastSampleTime: CFTimeInterval = 0
@@ -2156,6 +2188,58 @@ final class QuranChromeOrchestrator: ObservableObject {
         var onTick: (() -> Void)?
         @objc func handleTick() {
             onTick?()
+        }
+    }
+
+    /// Passive zero-interference window touch monitor that wakes `CADisplayLink` at `t = 0ms` (before the first scroll pixel!), auto-pausing to `0%` CPU after finger-up deceleration.
+    private final class ChromeTouchWakeRecognizer: UIGestureRecognizer, UIGestureRecognizerDelegate {
+        var onWake: ((CFTimeInterval) -> Void)?
+
+        init(onWake: @escaping (CFTimeInterval) -> Void) {
+            self.onWake = onWake
+            super.init(target: nil, action: nil)
+            cancelsTouchesInView = false
+            delaysTouchesBegan = false
+            delaysTouchesEnded = false
+            requiresExclusiveTouchType = false
+            delegate = self
+        }
+
+        override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
+            super.touchesBegan(touches, with: event)
+            onWake?(1.8)
+        }
+
+        override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) {
+            super.touchesMoved(touches, with: event)
+            onWake?(1.8)
+        }
+
+        override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) {
+            super.touchesEnded(touches, with: event)
+            onWake?(2.4)
+            state = .failed
+        }
+
+        override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) {
+            super.touchesCancelled(touches, with: event)
+            onWake?(1.6)
+            state = .failed
+        }
+
+        override func canPrevent(_ preventedGestureRecognizer: UIGestureRecognizer) -> Bool {
+            false
+        }
+
+        override func canBePrevented(by preventingGestureRecognizer: UIGestureRecognizer) -> Bool {
+            false
+        }
+
+        func gestureRecognizer(
+            _ gestureRecognizer: UIGestureRecognizer,
+            shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer
+        ) -> Bool {
+            true
         }
     }
 
@@ -2219,21 +2303,37 @@ final class QuranChromeOrchestrator: ObservableObject {
         if tabBarController !== tbc {
             tabBarController = tbc
         }
+        installTouchWakeRecognizerIfNeeded(on: tbc)
         // Defer geometry sampling to the next MainActor turn so @Published state is never mutated mid-viewWillAppear!
         Task { @MainActor [weak self] in
             guard let self else { return }
-            self.wakeSampler(for: 0.65)
+            self.wakeSampler(for: 0.85)
             self.sampleTabBarGeometry()
         }
     }
 
-    func notifyScrollOrTabActivity() {
-        let now = CACurrentMediaTime()
-        wakeSampler(for: 0.72)
-        if now - lastSampleTime >= 0.014 {
-            lastSampleTime = now
-            _ = sampleTabBarGeometry()
+    private func installTouchWakeRecognizerIfNeeded(on tbc: UITabBarController) {
+        guard let hostView = tbc.view else { return }
+        if let existing = touchWakeRecognizer, existing.view === hostView {
+            return
         }
+        if let old = touchWakeRecognizer, let oldView = old.view {
+            oldView.removeGestureRecognizer(old)
+        }
+        let recognizer = ChromeTouchWakeRecognizer { [weak self] duration in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.wakeSampler(for: duration)
+                _ = self.sampleTabBarGeometry()
+            }
+        }
+        hostView.addGestureRecognizer(recognizer)
+        touchWakeRecognizer = recognizer
+    }
+
+    func notifyScrollOrTabActivity() {
+        wakeSampler(for: 1.4)
+        _ = sampleTabBarGeometry()
     }
 
     func refreshNow() {
@@ -2281,7 +2381,7 @@ final class QuranChromeOrchestrator: ObservableObject {
             }
         }
         let link = CADisplayLink(target: proxy, selector: #selector(DisplayLinkTargetProxy.handleTick))
-        link.preferredFrameRateRange = CAFrameRateRange(minimum: 30, maximum: 60, preferred: 60)
+        link.preferredFrameRateRange = CAFrameRateRange(minimum: 60, maximum: 120, preferred: 120)
         link.isPaused = true
         link.add(to: .main, forMode: .common)
         displayLinkProxy = proxy
@@ -2290,7 +2390,6 @@ final class QuranChromeOrchestrator: ObservableObject {
 
     private func handleDisplayLinkTick() {
         let now = CACurrentMediaTime()
-        guard now - lastSampleTime >= 0.015 else { return }
         lastSampleTime = now
         let didChange = sampleTabBarGeometry()
         if didChange {
@@ -2298,8 +2397,145 @@ final class QuranChromeOrchestrator: ObservableObject {
         } else {
             unchangedTicks += 1
         }
-        if now >= settleDeadline && unchangedTicks >= 14 {
+        if now >= settleDeadline && unchangedTicks >= 20 {
             displayLink?.isPaused = true
+        }
+    }
+
+    /// Frame-0 Minimize/Expand Detector:
+    /// - When UIKit launches a running `CAAnimation` (`layer.speed > 0.01`), UIKit immediately commits the final destination to the **model layer** at `t = 0.000s`! Reading the model layer triggers `GlobalSmartAudioDockOverlay` on **Frame 0 (`0ms` lag)** in exact lockstep with `UITabBar`.
+    /// - When UIKit scrubs an interactive paused `UIViewPropertyAnimator` (`layer.speed <= 0.01`), tight asymmetric directional hysteresis (`84%` on shrink / `26%` on expand) triggers on the very first perceptible frame (`< 16ms`).
+    private func detectLiveTabBarMinimizedState(_ tabBar: UITabBar, currentlyMinimized: Bool) -> Bool {
+        let barW = tabBar.bounds.width
+        guard barW > 180 else { return currentlyMinimized }
+
+        var modelPlatterWidths: [CGFloat] = []
+        var modelTabCentersX: [CGFloat] = []
+        var presPlatterWidths: [CGFloat] = []
+        var presTabCentersX: [CGFloat] = []
+        var presTabAlphas: [CGFloat] = []
+        var hasRunningLayerAnim = false
+        var hasPausedScrubAnim = false
+
+        func walk(_ view: UIView, depth: Int, modelAlphaIn: CGFloat, presAlphaIn: CGFloat) {
+            guard depth <= 5, !view.isHidden else { return }
+
+            if let keys = view.layer.animationKeys(), !keys.isEmpty {
+                if view.layer.speed > 0.01 {
+                    hasRunningLayerAnim = true
+                } else {
+                    hasPausedScrubAnim = true
+                }
+            }
+
+            let mAlpha = modelAlphaIn * view.alpha
+            let pres = view.layer.presentation()
+            let pLocalAlpha = CGFloat(pres?.opacity ?? Float(view.layer.opacity))
+            let pAlpha = presAlphaIn * pLocalAlpha
+
+            if mAlpha <= 0.05 && pAlpha <= 0.05 { return }
+
+            let mRect: CGRect = {
+                if let sv = view.superview {
+                    return sv.convert(view.frame, to: tabBar)
+                }
+                return view.convert(view.bounds, to: tabBar)
+            }()
+
+            let pRect: CGRect = {
+                if let sv = view.superview {
+                    let pFrame = pres?.frame ?? view.frame
+                    return sv.convert(pFrame, to: tabBar)
+                }
+                let pBounds = pres?.bounds ?? view.bounds
+                return view.convert(pBounds, to: tabBar)
+            }()
+
+            if depth >= 1 && depth <= 2 {
+                if mAlpha > 0.22 && mRect.height >= 34 && mRect.height <= 74 && mRect.width >= 36 {
+                    modelPlatterWidths.append(mRect.width)
+                }
+                if pAlpha > 0.22 && pRect.height >= 34 && pRect.height <= 74 && pRect.width >= 36 {
+                    presPlatterWidths.append(pRect.width)
+                }
+            }
+
+            let cls = NSStringFromClass(type(of: view))
+            let isTabItem = (view is UIControl || cls.contains("TabBarButton") || cls.contains("TabButton") || cls.contains("TabItem"))
+            if isTabItem && mRect.width >= 22 && mRect.width <= barW * 0.45 && mRect.height >= 20 {
+                if mAlpha > 0.25 {
+                    modelTabCentersX.append(mRect.midX)
+                }
+                if pAlpha > 0.08 {
+                    presTabAlphas.append(pAlpha)
+                    if pAlpha > 0.22 {
+                        presTabCentersX.append(pRect.midX)
+                    }
+                }
+                return
+            }
+
+            for sub in view.subviews {
+                walk(sub, depth: depth + 1, modelAlphaIn: mAlpha, presAlphaIn: pAlpha)
+            }
+        }
+
+        walk(tabBar, depth: 0, modelAlphaIn: 1.0, presAlphaIn: 1.0)
+
+        let modelIsMinimized: Bool = {
+            if let widest = modelPlatterWidths.max() {
+                if widest < barW * 0.52 { return true }
+                if modelTabCentersX.count >= 2,
+                   let minX = modelTabCentersX.min(),
+                   let maxX = modelTabCentersX.max() {
+                    return (maxX - minX) < barW * 0.35
+                }
+                return modelTabCentersX.count <= 1 && widest < barW * 0.62
+            }
+            if let minX = modelTabCentersX.min(),
+               let maxX = modelTabCentersX.max(),
+               modelTabCentersX.count >= 2 {
+                return (maxX - minX) < barW * 0.36
+            }
+            return modelTabCentersX.count <= 1
+        }()
+
+        // Case 1: Live running UIKit spring animation or settled state -> Model layer ALREADY holds the exact destination on Frame 0 (0.0ms lag)!
+        if hasRunningLayerAnim || !hasPausedScrubAnim {
+            return modelIsMinimized
+        }
+
+        // Case 2: Interactive paused UIViewPropertyAnimator scrub -> Trigger on the very first perceptible delta in presentation()!
+        let widestPres = presPlatterWidths.max()
+        let presSpan: CGFloat = {
+            guard presTabCentersX.count >= 2,
+                  let minX = presTabCentersX.min(),
+                  let maxX = presTabCentersX.max() else { return 0 }
+            return maxX - minX
+        }()
+
+        if !currentlyMinimized {
+            // Currently expanded: trigger minimize immediately as soon as platter begins shrinking (< 84% barW) or non-selected tabs start fading (< 0.91)!
+            if let w = widestPres, w < barW * 0.84 {
+                return true
+            }
+            let fadingTabCount = presTabAlphas.filter { $0 < 0.91 }.count
+            if fadingTabCount >= 1 && (presTabAlphas.count <= 1 || presSpan < barW * 0.64) {
+                return true
+            }
+            if presTabAlphas.filter({ $0 > 0.88 }).count <= 1 {
+                return true
+            }
+            return false
+        } else {
+            // Currently minimized: trigger expand immediately as soon as platter begins growing (> 26% barW) or secondary tabs begin appearing (> 0.12)!
+            if let w = widestPres, w > barW * 0.26 {
+                return false
+            }
+            if presTabAlphas.filter({ $0 > 0.12 }).count >= 2 && presSpan > barW * 0.18 {
+                return false
+            }
+            return true
         }
     }
 
@@ -2344,13 +2580,12 @@ final class QuranChromeOrchestrator: ObservableObject {
         let winH = win.bounds.height
         guard barW > 180, winH > 220 else { return mutated }
 
-        let expanded = QuranTabReselectBroadcaster.isTabBarCurrentlyExpanded(tabBar)
-        let minimized = !expanded
+        let minimized = detectLiveTabBarMinimizedState(tabBar, currentlyMinimized: isTabBarMinimized)
 
         var candidatePlatters: [CGRect] = []
         var floatingInsetPlatters: [CGRect] = []
         var tabItemRects: [CGRect] = []
-        var leftControlMaxX: CGFloat? = nil
+        var leftmostSingleOrbMaxX: CGFloat? = nil
 
         func inspect(_ view: UIView, depth: Int) {
             guard depth <= 5, !view.isHidden, view.alpha > 0.14 else { return }
@@ -2377,8 +2612,9 @@ final class QuranChromeOrchestrator: ObservableObject {
                rectInWin.minY >= winH - 115,
                rectInWin.maxY <= winH + 2 {
                 tabItemRects.append(rectInWin)
-                if rectInWin.minX < barW * 0.36, rectInWin.width <= barW * 0.42 {
-                    leftControlMaxX = max(leftControlMaxX ?? 0, rectInWin.maxX)
+                // Strictly match ONLY the first/leftmost collapsed tab slot (never Tab 1 at x ≈ 108..186pt!)
+                if rectInWin.minX <= 36 && rectInWin.maxX <= 102 {
+                    leftmostSingleOrbMaxX = max(leftmostSingleOrbMaxX ?? 0, rectInWin.maxX)
                 }
             }
             for sub in view.subviews {
@@ -2391,11 +2627,9 @@ final class QuranChromeOrchestrator: ObservableObject {
         let fallbackBottom = rawBottom > 0 ? max(16, rawBottom - 14) : 12
 
         if minimized {
-            let preferredLeftPlatters = candidatePlatters
-                .filter { $0.minX >= 8 && $0.minX <= barW * 0.24 && $0.width >= 38 && $0.width <= barW * 0.44 && $0.height >= 40 && $0.height <= 62 }
-            let leftPlatter = (preferredLeftPlatters.isEmpty
-                ? candidatePlatters.filter { $0.minX >= 6 && $0.minX <= barW * 0.24 && $0.width >= 38 && $0.width <= barW * 0.44 && $0.height >= 40 && $0.height <= 62 }
-                : preferredLeftPlatters)
+            // Strictly match a true single-orb minimized left capsule (width 42..98pt at minX 6..38pt — never a multi-tab platter!)
+            let leftPlatter = candidatePlatters
+                .filter { $0.minX >= 6 && $0.minX <= 38 && $0.width >= 42 && $0.width <= 98 && $0.height >= 40 && $0.height <= 62 }
                 .max(by: { ($0.width * $0.height) < ($1.width * $1.height) })
 
             let nextLeadInset: CGFloat
@@ -2405,14 +2639,20 @@ final class QuranChromeOrchestrator: ObservableObject {
 
             if let platter = leftPlatter {
                 nextLeadInset = min(28, max(14, round(platter.minX)))
-                nextMaxX = min(barW * 0.43, max(68, round(platter.maxX)))
+                nextMaxX = min(104, max(66, round(platter.maxX)))
                 nextBottom = min(34, max(12, round(winH - platter.maxY)))
                 nextHeight = min(54, max(44, round(platter.height)))
+                cachedMinimizedMetrics = (nextLeadInset, nextMaxX, nextBottom, nextHeight)
+            } else if let cached = cachedMinimizedMetrics {
+                nextLeadInset = cached.leadInset
+                nextMaxX = cached.maxX
+                nextBottom = cached.bottom
+                nextHeight = cached.height
             } else {
                 nextLeadInset = 20
-                nextMaxX = min(barW * 0.43, max(68, round((leftControlMaxX ?? 76) + 10)))
+                nextMaxX = min(96, max(72, round((leftmostSingleOrbMaxX ?? 74) + 8)))
                 nextBottom = fallbackBottom
-                nextHeight = 48
+                nextHeight = 49
             }
 
             if !isTabBarMinimized {
@@ -3129,7 +3369,7 @@ private struct QuranStatusBarScrollBlurModifier: ViewModifier {
                     let normalized = min(1.0, (y - 1.5) / 28.0)
                     return Int((normalized * 20.0).rounded())
                 }()
-                let band = Int((y / 8.0).rounded())
+                let band = Int((y / 2.0).rounded())
                 return StatusBarScrollMetrics(blurStep: step, scrollBand: band)
             } action: { oldMetrics, metrics in
                 QuranChromeOrchestrator.shared.notifyScrollOrTabActivity()
