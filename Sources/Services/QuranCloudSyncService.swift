@@ -107,6 +107,35 @@ final class QuranCloudSyncService: NSObject, ObservableObject, UIDocumentPickerD
     private var pendingImportCompletion: ((Bool) -> Void)?
     private var isExportingDocument: Bool = false
 
+    /// Verifies that the signed binary actually carries `com.apple.developer.ubiquity-kvstore-identifier`
+    /// before touching `NSUbiquitousKeyValueStore.default` (prevents iOS 26 SyncedDefaults crashes on free-Apple-ID Sideloadly & unsigned Simulator builds!).
+    private static let hasNativeKVSEntitlement: Bool = {
+        #if targetEnvironment(simulator)
+        return false
+        #else
+        guard let url = Bundle.main.url(forResource: "embedded", withExtension: "mobileprovision"),
+              let raw = try? Data(contentsOf: url),
+              let ascii = String(data: raw, encoding: .isoLatin1) else {
+            return FileManager.default.ubiquityIdentityToken != nil
+        }
+        return ascii.contains("com.apple.developer.ubiquity-kvstore-identifier")
+        #endif
+    }()
+
+    private static let hasNativeUbiquityContainerEntitlement: Bool = {
+        #if targetEnvironment(simulator)
+        return false
+        #else
+        guard let url = Bundle.main.url(forResource: "embedded", withExtension: "mobileprovision"),
+              let raw = try? Data(contentsOf: url),
+              let ascii = String(data: raw, encoding: .isoLatin1) else {
+            return FileManager.default.ubiquityIdentityToken != nil
+        }
+        return ascii.contains("com.apple.developer.icloud-container-identifiers")
+            || ascii.contains("com.apple.developer.ubiquity-container-identifiers")
+        #endif
+    }()
+
     private override init() {
         super.init()
         if let ts = UserDefaults.standard.object(forKey: lastSyncedUDKey) as? Double, ts > 0 {
@@ -123,14 +152,14 @@ final class QuranCloudSyncService: NSObject, ObservableObject, UIDocumentPickerD
     }
 
     func refreshICloudAvailability() {
-        isICloudAccountSignedIn = (FileManager.default.ubiquityIdentityToken != nil)
+        isICloudAccountSignedIn = Self.hasNativeKVSEntitlement && (FileManager.default.ubiquityIdentityToken != nil)
     }
 
     func attach(to store: QuranStore) {
         self.attachedStore = store
         refreshICloudAvailability()
 
-        if externalObserver == nil {
+        if Self.hasNativeKVSEntitlement && externalObserver == nil {
             externalObserver = NotificationCenter.default.addObserver(
                 forName: NSUbiquitousKeyValueStore.didChangeExternallyNotification,
                 object: NSUbiquitousKeyValueStore.default,
@@ -147,7 +176,7 @@ final class QuranCloudSyncService: NSObject, ObservableObject, UIDocumentPickerD
             }
         }
 
-        if identityObserver == nil {
+        if Self.hasNativeKVSEntitlement && identityObserver == nil {
             identityObserver = NotificationCenter.default.addObserver(
                 forName: .NSUbiquityIdentityDidChange,
                 object: nil,
@@ -177,10 +206,12 @@ final class QuranCloudSyncService: NSObject, ObservableObject, UIDocumentPickerD
     /// Probes native iCloud (KVS + background Ubiquity Container) safely without ever blocking the main thread on Sideloadly or unentitled installs.
     func probeCloudBackupForRecovery() {
         refreshICloudAvailability()
-        let kvs = NSUbiquitousKeyValueStore.default
-        if isICloudAccountSignedIn {
-            _ = kvs.synchronize()
+        guard Self.hasNativeKVSEntitlement, isICloudAccountSignedIn else {
+            discoveredCloudBackup = nil
+            return
         }
+        let kvs = NSUbiquitousKeyValueStore.default
+        _ = kvs.synchronize()
 
         // 1. Fast non-blocking check of NSUbiquitousKeyValueStore envelope + notes
         if let envData = kvs.data(forKey: envelopeKVSKey),
@@ -199,7 +230,7 @@ final class QuranCloudSyncService: NSObject, ObservableObject, UIDocumentPickerD
         }
 
         // 2. Check full backup archive in iCloud Ubiquity Container strictly on a background thread (per Apple FileManager requirement)
-        guard isICloudAccountSignedIn else { return }
+        guard Self.hasNativeUbiquityContainerEntitlement else { return }
         let fileName = ubiquityFullBackupFileName
         Task.detached(priority: .utility) {
             guard FileManager.default.ubiquityIdentityToken != nil,
@@ -239,13 +270,12 @@ final class QuranCloudSyncService: NSObject, ObservableObject, UIDocumentPickerD
     func restoreFromNativeICloudBackup() -> Bool {
         guard let store = attachedStore else { return false }
         refreshICloudAvailability()
+        guard Self.hasNativeKVSEntitlement, isICloudAccountSignedIn else { return false }
         let kvs = NSUbiquitousKeyValueStore.default
-        if isICloudAccountSignedIn {
-            _ = kvs.synchronize()
-        }
+        _ = kvs.synchronize()
 
         // Fall back or primary restore from KVS envelope + notes first if unentitled, or Ubiquity if signed in
-        if isICloudAccountSignedIn,
+        if Self.hasNativeUbiquityContainerEntitlement,
            let containerURL = FileManager.default.url(forUbiquityContainerIdentifier: nil) {
             let docs = containerURL.appendingPathComponent("Documents", isDirectory: true)
             let fileURL = docs.appendingPathComponent(ubiquityFullBackupFileName)
@@ -666,9 +696,13 @@ final class QuranCloudSyncService: NSObject, ObservableObject, UIDocumentPickerD
         }
         refreshICloudAvailability()
         isSyncing = true
-        let ok = NSUbiquitousKeyValueStore.default.synchronize()
-        pullAndMergeFromCloud()
-        pushNow()
+        let ok = Self.hasNativeKVSEntitlement && isICloudAccountSignedIn
+            ? NSUbiquitousKeyValueStore.default.synchronize()
+            : false
+        if Self.hasNativeKVSEntitlement && isICloudAccountSignedIn {
+            pullAndMergeFromCloud()
+            pushNow()
+        }
         Task { @MainActor in
             try? await Task.sleep(nanoseconds: 450_000_000)
             self.isSyncing = false
@@ -696,7 +730,7 @@ final class QuranCloudSyncService: NSObject, ObservableObject, UIDocumentPickerD
               store.iCloudSyncEnabled else { return }
 
         refreshICloudAvailability()
-        guard isICloudAccountSignedIn else { return }
+        guard Self.hasNativeKVSEntitlement, isICloudAccountSignedIn else { return }
         let kvs = NSUbiquitousKeyValueStore.default
         let envelope = buildEnvelope(from: store)
         let notes = store.journalNotes
@@ -740,7 +774,7 @@ final class QuranCloudSyncService: NSObject, ObservableObject, UIDocumentPickerD
     func pullAndMergeFromCloud() {
         guard let store = attachedStore, store.iCloudSyncEnabled else { return }
         refreshICloudAvailability()
-        guard isICloudAccountSignedIn else { return }
+        guard Self.hasNativeKVSEntitlement, isICloudAccountSignedIn else { return }
 
         let kvs = NSUbiquitousKeyValueStore.default
         _ = kvs.synchronize()

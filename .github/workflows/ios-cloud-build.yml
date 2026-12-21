@@ -31,6 +31,9 @@ jobs:
         run: |
           TMP_DIAG=$(mktemp -d)
           echo "SHA=${{ github.sha }}" > "$TMP_DIAG/meta.txt"
+          if [ -f build/sim-crash.txt ]; then
+            cp build/sim-crash.txt "$TMP_DIAG/crash.txt"
+          fi
           grep -E "error:|fatal error:|actool|appintents|AppShortcuts|CRASH DETECTED|Terminating app|EXC_|SIGABRT|SIGTRAP" -C 6 build/cloud-build.log | tail -n 200 > "$TMP_DIAG/errors.txt" || true
           tail -n 140 build/cloud-build.log > "$TMP_DIAG/tail.txt" || true
           cd "$TMP_DIAG"
