@@ -25,10 +25,15 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Build Physical iPhone .ipa & Simulator Bundle
+        timeout-minutes: 10
         run: |
-          set -o pipefail
           mkdir -p build
-          bash scripts/cloud-build.sh 2>&1 | tee build/cloud-build.log
+          set +e
+          bash scripts/cloud-build.sh > build/cloud-build.log 2>&1
+          BUILD_RC=$?
+          set -e
+          tail -n 140 build/cloud-build.log || true
+          exit $BUILD_RC
 
       - name: Publish Build Diagnostics on Failure
         if: failure() || cancelled()
