@@ -1,10 +1,12 @@
 import Foundation
 import CoreSpotlight
 import UniformTypeIdentifiers
+import UIKit
 
 // MARK: - Superpowered iPhone System Spotlight Search Indexer
-// Indexes 114 Surahs (with colloquial aliases & opening verses), 30 Juz, 28 Bilingual Topics & Du'as,
-// 11 App Features & Tools, plus all user Bookmarks, Highlights, Journal Notes & Agenda Tasks.
+// Indexes 114 Surahs (with bilingual meanings, colloquial aliases & opening verses), 30 Juz,
+// 26 Thematic Topics & Du'as, 12 App Features & Tools, plus all user Bookmarks, Highlights, Journal Notes & Agenda Tasks.
+// Always refreshes cleanly in lightweight chunks on launch so Sideloadly reinstalls never leave Spotlight empty.
 
 enum QuranSpotlightRoute: Equatable, Sendable {
     case surah(Int)
@@ -18,37 +20,144 @@ enum QuranSpotlightRoute: Equatable, Sendable {
 final class QuranSpotlightService: @unchecked Sendable {
     static let shared = QuranSpotlightService()
 
-    private let catalogDomain = "com.ivanaffriandi.alquran.catalog.v40"
+    static let openActivityType = "com.ivanaffriandi.alquran.open"
+
+    private let catalogDomain = "com.ivanaffriandi.alquran.catalog"
     private let userContentDomain = "com.ivanaffriandi.alquran.usercontent"
-    private let indexedCatalogVersionKey = "alquran.spotlight.catalogIndexed.v40"
+    private var hasIndexedCatalogThisLaunch = false
+    private var catalogIndexTask: Task<Void, Never>?
     private var userIndexTask: Task<Void, Never>?
+    private var activeUserActivity: NSUserActivity?
+
+    private lazy var cachedSpotlightThumbnailData: Data? = Self.buildSpotlightThumbnailPNG()
 
     private init() {}
 
-    /// Indexes all 114 Surahs, 30 Juz, 28 Thematic Topics/Du'as, Key Verses, and 11 App Features once per app version.
+    private static func buildSpotlightThumbnailPNG() -> Data? {
+        let size = CGSize(width: 120, height: 120)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1.0
+        format.opaque = true
+        let renderer = UIGraphicsImageRenderer(size: size, format: format)
+        let image = renderer.image { ctx in
+            UIColor.white.setFill()
+            ctx.fill(CGRect(origin: .zero, size: size))
+
+            if let mark = UIImage(named: "ThuluthCalligraphyMark")?.withTintColor(
+                UIColor(white: 0.07, alpha: 1.0),
+                renderingMode: .alwaysOriginal
+            ) {
+                let targetH: CGFloat = 86
+                let aspect = max(0.35, mark.size.width / max(1, mark.size.height))
+                let targetW = min(96, targetH * aspect)
+                let drawRect = CGRect(
+                    x: (size.width - targetW) * 0.5,
+                    y: (size.height - targetH) * 0.5,
+                    width: targetW,
+                    height: targetH
+                )
+                mark.draw(in: drawRect)
+            }
+        }
+        return image.pngData()
+    }
+
+    private func makeAttributeSet(
+        title: String,
+        description: String,
+        keywords: [String],
+        alternateNames: [String] = [],
+        thumbData: Data?
+    ) -> CSSearchableItemAttributeSet {
+        let attr = CSSearchableItemAttributeSet(contentType: .item)
+        attr.title = title
+        attr.displayName = title
+        attr.contentDescription = description
+        attr.keywords = keywords
+        if !alternateNames.isEmpty {
+            attr.alternateNames = alternateNames
+        }
+        attr.thumbnailData = thumbData
+        return attr
+    }
+
+    /// Donates an active searchable `NSUserActivity` so iOS `corespotlightd` immediately promotes the app in Spotlight & Siri Suggestions.
+    @MainActor
+    func donateActiveSearchActivity(
+        surah: Surah?,
+        ayahNumber: Int,
+        page: Int,
+        language: AppLanguage
+    ) {
+        let sNum = surah?.number ?? 1
+        let sName = surah?.name ?? "Al-Fatihah"
+        let sMeaning = surah?.meaning(for: language) ?? (language == .english ? "The Opening" : "Pembukaan")
+        let title = language == .english
+            ? "Continue \(sName) · Verse \(ayahNumber)"
+            : "Lanjut \(sName) · Ayat \(ayahNumber)"
+        let desc = "\(sName) (\(sMeaning)) · \(sNum):\(ayahNumber) · \(L.page(language)) \(page)"
+        let spotID = "alquran.ayah.\(sNum).\(ayahNumber)"
+
+        let activity = NSUserActivity(activityType: Self.openActivityType)
+        activity.title = title
+        activity.isEligibleForSearch = true
+        activity.isEligibleForHandoff = false
+        #if !targetEnvironment(macCatalyst)
+        activity.isEligibleForPrediction = true
+        #endif
+        activity.persistentIdentifier = NSUserActivityPersistentIdentifier("alquran.active.reading")
+        activity.userInfo = ["spotlightID": spotID]
+        let kw: Set<String> = [
+            "Al-Qur'an", "Al Quran", "Quran", "Ngaji", "Mushaf",
+            sName, sMeaning, "Surah \(sNum)", "\(sNum):\(ayahNumber)",
+            "Sholat", "Prayer", "Puasa", "Fasting", "Kiblat", "Qibla", "Dzikir", "Adhkar"
+        ]
+        activity.keywords = kw
+
+        let attr = makeAttributeSet(
+            title: title,
+            description: desc,
+            keywords: Array(kw),
+            alternateNames: [sName, sMeaning, "Al-Qur'an"],
+            thumbData: cachedSpotlightThumbnailData
+        )
+        attr.relatedUniqueIdentifier = spotID
+        activity.contentAttributeSet = attr
+
+        self.activeUserActivity = activity
+        activity.becomeCurrent()
+    }
+
+    /// Upserts all 114 Surahs, 30 Juz, 26 Thematic Topics/Du'as, and 12 App Features in lightweight 60-item batches once per launch session.
     func indexCatalogIfNeeded(surahs: [Surah]) {
         guard CSSearchableIndex.isIndexingAvailable(), !surahs.isEmpty else { return }
-        guard !UserDefaults.standard.bool(forKey: indexedCatalogVersionKey) else { return }
+        guard !hasIndexedCatalogThisLaunch else { return }
+        hasIndexedCatalogThisLaunch = true
 
-        let versionKey = indexedCatalogVersionKey
         let domain = catalogDomain
+        let thumbData = cachedSpotlightThumbnailData
 
-        Task.detached(priority: .utility) {
+        catalogIndexTask?.cancel()
+        catalogIndexTask = Task.detached(priority: .utility) { [weak self] in
+            guard let self else { return }
+            try? await Task.sleep(nanoseconds: 450_000_000)
+            guard !Task.isCancelled else { return }
+
             var items: [CSSearchableItem] = []
-            items.reserveCapacity(360)
+            items.reserveCapacity(190)
 
-            // 1. All 114 Surahs with rich fuzzy/colloquial Indonesian & English aliases + opening verse snippet
+            // 1. All 114 Surahs with rich Indonesian & English aliases + opening verse snippet
             for s in surahs {
                 let plainAlias = s.name
                     .replacingOccurrences(of: "'", with: "")
+                    .replacingOccurrences(of: "’", with: "")
                     .replacingOccurrences(of: "-", with: " ")
                 let compactAlias = plainAlias.replacingOccurrences(of: " ", with: "")
                 let firstVerseSnippet = s.ayahs.first.map { "\($0.translationID) · \($0.translationEN)" } ?? ""
 
-                let attr = CSSearchableItemAttributeSet(contentType: .text)
-                attr.title = "\(s.number). \(s.name) (\(s.arabicName))"
-                attr.contentDescription = "\(s.meaningID) · \(s.meaningEN) · \(s.ayahCount) Ayat · Juz \(s.startJuz) · \(s.revelation). \(String(firstVerseSnippet.prefix(150)))"
-                attr.keywords = [
+                let title = "\(s.number). \(s.name) (\(s.arabicName))"
+                let desc = "\(s.meaningID) · \(s.meaningEN) · \(s.ayahCount) Ayat · Juz \(s.startJuz). \(String(firstVerseSnippet.prefix(140)))"
+                let keywords = [
                     s.name,
                     plainAlias,
                     compactAlias,
@@ -56,14 +165,26 @@ final class QuranSpotlightService: @unchecked Sendable {
                     s.meaningEN,
                     s.meaningID,
                     s.revelation,
+                    "Surah \(s.name)",
+                    "Surat \(s.name)",
+                    "Surah \(plainAlias)",
+                    "Surat \(plainAlias)",
                     "Surah \(s.number)",
                     "Surat \(s.number)",
                     "QS \(s.number)",
                     "Juz \(s.startJuz)",
                     "Al-Qur'an",
+                    "Al Quran",
                     "Quran",
                     "Ngaji"
                 ]
+                let attr = self.makeAttributeSet(
+                    title: title,
+                    description: desc,
+                    keywords: keywords,
+                    alternateNames: [s.name, plainAlias, s.meaningID, s.meaningEN],
+                    thumbData: thumbData
+                )
                 let item = CSSearchableItem(
                     uniqueIdentifier: "alquran.surah.\(s.number)",
                     domainIdentifier: domain,
@@ -86,10 +207,15 @@ final class QuranSpotlightService: @unchecked Sendable {
                     return []
                 }()
 
-                let attr = CSSearchableItemAttributeSet(contentType: .text)
-                attr.title = j == 30 ? "Juz 30 · Juz 'Amma" : "Juz \(j) · Al-Qur'an"
-                attr.contentDescription = "Mulai dari \(sName) ayat \(aNum) · Halaman \(startAyah?.page ?? 1)"
-                attr.keywords = ["Juz \(j)", "Juz ke \(j)", sName, "Baca Juz \(j)"] + specialAlias
+                let title = j == 30 ? "Juz 30 · Juz 'Amma" : "Juz \(j) · Al-Qur'an"
+                let desc = "Mulai dari \(sName) ayat \(aNum) · Halaman \(startAyah?.page ?? 1)"
+                let attr = self.makeAttributeSet(
+                    title: title,
+                    description: desc,
+                    keywords: ["Juz \(j)", "Juz ke \(j)", sName, "Baca Juz \(j)", "Al-Qur'an", "Quran"] + specialAlias,
+                    alternateNames: ["Juz \(j)"] + specialAlias,
+                    thumbData: thumbData
+                )
                 let item = CSSearchableItem(
                     uniqueIdentifier: "alquran.juz.\(j)",
                     domainIdentifier: domain,
@@ -99,14 +225,14 @@ final class QuranSpotlightService: @unchecked Sendable {
                 items.append(item)
             }
 
-            // 3. 28 Bilingual Thematic Topics, Emotions, Du'as & Landmark Verses (Superpowered like in-app Smart Search!)
+            // 3. 26 Bilingual Thematic Topics, Emotions, Du'as & Landmark Verses
             let landmarks: [(id: String, title: String, desc: String, keywords: [String])] = [
                 ("alquran.ayah.2.255", "Ayat Kursi · QS. Al-Baqarah 2:255", "Ayatul Kursi — Perlindungan, keagungan Allah & dzikir pagi petang / sebelum tidur", ["Ayat Kursi", "Ayatul Kursi", "2:255", "Kursi", "Perlindungan", "Protection"]),
                 ("alquran.ayah.2.285", "Akhir Al-Baqarah · QS. 2:285–286", "Amanar-Rasul — Dua ayat terakhir Surah Al-Baqarah, Allah tidak membebani melebihi kemampuan", ["Amanar Rasul", "2:285", "2:286", "Akhir Baqarah", "Beban", "Sanggup"]),
-                ("alquran.ayah.18.1", "Surah Al-Kahf · Bacaan Hari Jum'at", "QS. Al-Kahf 18:1–10 — Sunnah hari Jum'at & cahaya di antara dua Jum'at", ["Al Kahfi", "Kahfi", "Al-Kahf", "Jumat", "Jumuah", "18:1", "18:10"]),
+                ("alquran.ayah.18.1", "Surah Al-Kahf · Bacaan Hari Jum'at", "QS. Al-Kahf 18:1–10 — Sunnah hari Jum'at & cahaya di antara dua Jum'at", ["Al Kahfi", "Kahfi", "Al-Kahf", "The Cave", "Jumat", "Jumuah", "18:1", "18:10"]),
                 ("alquran.ayah.36.1", "Surah Ya-Sin · QS. 36:1", "Jantung Al-Qur'an — Surah Yasin lengkap Arab & terjemahan", ["Yasin", "Ya-Sin", "Yaseen", "36:1"]),
-                ("alquran.ayah.67.1", "Surah Al-Mulk · Bacaan Sebelum Tidur", "QS. Al-Mulk 67:1 — Tabarakalladzi, penjaga dari siksa kubur", ["Al Mulk", "Mulk", "Tabarak", "Sebelum Tidur", "Tidur", "Sleep", "67:1"]),
-                ("alquran.ayah.55.1", "Surah Ar-Rahman · Nikmat Tuhanmu", "QS. Ar-Rahman 55:1 — Fabiayyi ala'i Rabbikuma tukadzdziban", ["Ar Rahman", "Ar-Rahman", "Nikmat", "Fabiayyi", "55:1"]),
+                ("alquran.ayah.67.1", "Surah Al-Mulk · Bacaan Sebelum Tidur", "QS. Al-Mulk 67:1 — Tabarakalladzi, penjaga dari siksa kubur", ["Al Mulk", "Mulk", "Tabarak", "Sovereignty", "Sebelum Tidur", "Tidur", "Sleep", "67:1"]),
+                ("alquran.ayah.55.1", "Surah Ar-Rahman · Nikmat Tuhanmu", "QS. Ar-Rahman 55:1 — Fabiayyi ala'i Rabbikuma tukadzdziban", ["Ar Rahman", "Ar-Rahman", "The Most Merciful", "Nikmat", "Fabiayyi", "55:1"]),
                 ("alquran.ayah.56.1", "Surah Al-Waqi'ah · Keberkahan & Rezeki", "QS. Al-Waqi'ah 56:1 — Hari Kiamat & pengingat kecukupan rezeki", ["Al Waqiah", "Waqiah", "Rezeki", "56:1"]),
                 ("alquran.ayah.65.2", "Ayat Seribu Dinar · Jalan Keluar & Rezeki", "QS. At-Talaq 65:2–3 — Barangsiapa bertakwa & bertawakal, Allah cukupkan rezekinya dari arah tak disangka", ["Seribu Dinar", "1000 Dinar", "Rezeki", "Jalan Keluar", "Tawakal", "Sustenance", "65:2", "65:3"]),
                 ("alquran.ayah.13.28", "Ketenangan Hati · QS. Ar-Ra'd 13:28", "Ingatlah, hanya dengan mengingat Allah hati menjadi tenteram (obat gelisah & cemas)", ["Tenang", "Tenteram", "Gelisah", "Cemas", "Anxiety", "Peace", "Calm", "Hati", "13:28"]),
@@ -129,23 +255,26 @@ final class QuranSpotlightService: @unchecked Sendable {
                 ("alquran.ayah.112.1", "Al-Ikhlas, Al-Falaq & An-Nas (3 Qul)", "QS. Al-Ikhlas 112:1 — Tauhid murni & dzikir perlindungan pagi petang", ["Al Ikhlas", "3 Qul", "Tiga Qul", "Qul Huwallahu", "Al Falaq", "An Nas", "112:1"])
             ]
             for lm in landmarks {
-                let attr = CSSearchableItemAttributeSet(contentType: .text)
-                attr.title = lm.title
-                attr.contentDescription = lm.desc
-                attr.keywords = lm.keywords + ["Al-Qur'an", "Quran"]
+                let attr = self.makeAttributeSet(
+                    title: lm.title,
+                    description: lm.desc,
+                    keywords: lm.keywords + ["Al-Qur'an", "Al Quran", "Quran"],
+                    alternateNames: Array(lm.keywords.prefix(3)),
+                    thumbData: thumbData
+                )
                 let item = CSSearchableItem(uniqueIdentifier: lm.id, domainIdentifier: domain, attributeSet: attr)
                 item.expirationDate = .distantFuture
                 items.append(item)
             }
 
-            // 4. All 11 In-App Features, Pages & Tools directly reachable from iPhone Spotlight!
+            // 4. All 12 In-App Features, Pages & Tools directly reachable from iPhone Spotlight
             let features: [(id: String, title: String, desc: String, keywords: [String])] = [
                 ("alquran.feature.lastread", "Lanjut Bacaan Terakhir · Continue Last Read", "Buka langsung ayat & halaman Al-Qur'an terakhir yang kamu baca", ["Terakhir Baca", "Last Read", "Continue", "Lanjut Ngaji", "Mushaf"]),
-                ("alquran.feature.prayer", "Jadwal Sholat · Prayer Times", "Waktu Subuh, Terbit, Dzuhur, Ashar, Maghrib, Isya, Tahajjud, Isyraq & Dhuha offline akurat", ["Jadwal Sholat", "Waktu Sholat", "Prayer Times", "Adzan", "Subuh", "Dzuhur", "Ashar", "Maghrib", "Isya", "Dhuha", "Tahajjud"]),
+                ("alquran.feature.prayer", "Jadwal Sholat · Prayer Times", "Waktu Subuh, Terbit, Dzuhur, Ashar, Maghrib, Isya, Tahajjud, Isyraq & Dhuha offline akurat", ["Jadwal Sholat", "Waktu Sholat", "Sholat", "Shalat", "Prayer Times", "Adzan", "Subuh", "Dzuhur", "Ashar", "Maghrib", "Isya", "Dhuha", "Tahajjud"]),
                 ("alquran.feature.fasting", "Puasa & Qadha · Fasting Schedule", "Jadwal Imsak & Buka Puasa, Puasa Sunnah Senin-Kamis, Ayyamul Bidh, Ramadhan & Hutang Qadha", ["Puasa", "Fasting", "Qadha", "Hutang Puasa", "Imsak", "Buka Puasa", "Sahur", "Iftar", "Senin Kamis", "Ayyamul Bidh", "Ramadhan"]),
                 ("alquran.feature.qibla", "Kompas Arah Kiblat · Qibla Compass", "Penunjuk arah Ka'bah Makkah akurat real-time dengan kompas & jarak kilometer", ["Kiblat", "Arah Kiblat", "Qibla", "Compass", "Kompas", "Kabah", "Makkah"]),
-                ("alquran.feature.adhkar", "Dzikir Pagi Petang, Wirid Sholat & Tasbih", "Dzikir pagi & petang, wirid ba'da sholat, doa Al-Qur'an & penghitung Tasbih 33 butir", ["Dzikir", "Adhkar", "Tasbih", "Wirid", "Dzikir Pagi", "Dzikir Petang", "Doa Harian", "Dhikr"]),
-                ("alquran.feature.hifz", "Mode Hafalan (Hifz & Muraja'ah)", "Uji hafalan Al-Qur'an dengan Liquid Glass blur veil, petunjuk kata awal ayat & buka bertahap", ["Hafalan", "Hifz", "Murajaah", "Tahfidz", "Memorize", "Blur Ayat", "Setoran"]),
+                ("alquran.feature.adhkar", "Dzikir Pagi Petang, Wirid Sholat & Tasbih", "Dzikir pagi & petang, wirid ba'da sholat, doa Al-Qur'an & penghitung Tasbih 33 butir", ["Dzikir", "Adhkar", "Tasbih", "Wirid", "Dzikir Pagi", "Dzikir Petang", "Doa Harian", "Dhikr", "Dua"]),
+                ("alquran.feature.hifz", "Mode Hafalan (Hifz & Muraja'ah)", "Uji hafalan Al-Qur'an dengan usap perkata (Swipe to Reveal) & kata acak", ["Hafalan", "Hifz", "Murajaah", "Tahfidz", "Memorize", "Setoran"]),
                 ("alquran.feature.khatam", "Target Bacaan & Khatam Planner", "Atur target halaman harian dan pantau progres Khatam 30 Juz Al-Qur'an", ["Khatam", "Target Baca", "Reading Goal", "Streak", "604 Halaman"]),
                 ("alquran.feature.tajwid", "Panduan Warna Tajwid · Tajwid Guide", "Penjelasan lengkap hukum bacaan warna Tajwid Rasm Uthmani beserta contoh cara bacanya", ["Tajwid", "Tajweed", "Idgham", "Ikhfa", "Iqlab", "Qalqalah", "Ghunnah", "Mad"]),
                 ("alquran.feature.agenda", "Kalender Hijriah & Agenda Ibadah", "Kalender ganda Masehi-Hijriah, pengingat hari besar Islam, puasa sunnah & to-do harian", ["Kalender Hijriah", "Hijri Calendar", "Agenda", "Hari Besar Islam", "Hilal"]),
@@ -154,19 +283,29 @@ final class QuranSpotlightService: @unchecked Sendable {
                 ("alquran.feature.search", "Cari Ayat & Lompat Cepat · Smart Search", "Cari kata apapun dalam Bahasa Indonesia, Inggris, Arab, topik, atau format seperti 2:255", ["Cari Ayat", "Search Quran", "Pencarian", "Lompat Ayat", "Quick Jump"])
             ]
             for feat in features {
-                let attr = CSSearchableItemAttributeSet(contentType: .text)
-                attr.title = feat.title
-                attr.contentDescription = feat.desc
-                attr.keywords = feat.keywords + ["Al-Qur'an", "Quran"]
+                let attr = self.makeAttributeSet(
+                    title: feat.title,
+                    description: feat.desc,
+                    keywords: feat.keywords + ["Al-Qur'an", "Al Quran", "Quran"],
+                    alternateNames: Array(feat.keywords.prefix(3)),
+                    thumbData: thumbData
+                )
                 let item = CSSearchableItem(uniqueIdentifier: feat.id, domainIdentifier: domain, attributeSet: attr)
                 item.expirationDate = .distantFuture
                 items.append(item)
             }
 
-            do {
-                try await CSSearchableIndex.default().indexSearchableItems(items)
-                UserDefaults.standard.set(true, forKey: versionKey)
-            } catch {}
+            // Index sequentially in gentle 60-item chunks so `corespotlightd` commits reliably on every device
+            let index = CSSearchableIndex.default()
+            let chunkSize = 60
+            var start = 0
+            while start < items.count {
+                guard !Task.isCancelled else { return }
+                let end = min(start + chunkSize, items.count)
+                let slice = Array(items[start..<end])
+                try? await index.indexSearchableItems(slice)
+                start = end
+            }
         }
     }
 
@@ -181,61 +320,70 @@ final class QuranSpotlightService: @unchecked Sendable {
         guard CSSearchableIndex.isIndexingAvailable() else { return }
         userIndexTask?.cancel()
         let domain = userContentDomain
+        let thumbData = cachedSpotlightThumbnailData
 
-        userIndexTask = Task.detached(priority: .utility) {
-            try? await Task.sleep(nanoseconds: 1_100_000_000)
+        userIndexTask = Task.detached(priority: .utility) { [weak self] in
+            guard let self else { return }
+            try? await Task.sleep(nanoseconds: 1_200_000_000)
             guard !Task.isCancelled else { return }
 
             var items: [CSSearchableItem] = []
 
             for bm in bookmarks where bm.isBookmarked {
                 let sName = surahNamesByNumber[bm.surahNumber] ?? "Surah \(bm.surahNumber)"
-                let attr = CSSearchableItemAttributeSet(contentType: .text)
-                attr.title = "Bookmark · \(sName) \(bm.surahNumber):\(bm.ayahNumber)"
-                attr.contentDescription = bm.note.isEmpty ? "Ayat tersimpan di Al-Qur'an" : bm.note
-                attr.keywords = ["Bookmark", "Penanda", sName, "\(bm.surahNumber):\(bm.ayahNumber)"] + bm.tags
-                items.append(
-                    CSSearchableItem(
-                        uniqueIdentifier: "alquran.ayah.\(bm.surahNumber).\(bm.ayahNumber)",
-                        domainIdentifier: domain,
-                        attributeSet: attr
-                    )
+                let attr = self.makeAttributeSet(
+                    title: "Bookmark · \(sName) \(bm.surahNumber):\(bm.ayahNumber)",
+                    description: bm.note.isEmpty ? "Ayat tersimpan di Al-Qur'an" : bm.note,
+                    keywords: ["Bookmark", "Penanda", sName, "\(bm.surahNumber):\(bm.ayahNumber)", "Al-Qur'an"] + bm.tags,
+                    thumbData: thumbData
                 )
+                let item = CSSearchableItem(
+                    uniqueIdentifier: "alquran.bookmark.\(bm.surahNumber).\(bm.ayahNumber)",
+                    domainIdentifier: domain,
+                    attributeSet: attr
+                )
+                item.expirationDate = .distantFuture
+                items.append(item)
             }
 
             for hl in highlights.prefix(200) {
                 let sName = surahNamesByNumber[hl.surahNumber] ?? "Surah \(hl.surahNumber)"
-                let attr = CSSearchableItemAttributeSet(contentType: .text)
-                attr.title = "\(sName) \(hl.referenceBadge) · Highlight"
                 let snippet = hl.note.isEmpty ? hl.selectedText : "\(hl.note) — \(hl.selectedText)"
-                attr.contentDescription = String(snippet.prefix(220))
-                attr.keywords = ["Highlight", "Sorotan", sName, hl.referenceBadge, hl.selectedText]
-                items.append(
-                    CSSearchableItem(
-                        uniqueIdentifier: "alquran.highlight.\(hl.id.uuidString).\(hl.surahNumber).\(hl.ayahNumber)",
-                        domainIdentifier: domain,
-                        attributeSet: attr
-                    )
+                let attr = self.makeAttributeSet(
+                    title: "\(sName) \(hl.referenceBadge) · Highlight",
+                    description: String(snippet.prefix(220)),
+                    keywords: ["Highlight", "Sorotan", sName, hl.referenceBadge, hl.selectedText, "Al-Qur'an"],
+                    thumbData: thumbData
                 )
+                let item = CSSearchableItem(
+                    uniqueIdentifier: "alquran.highlight.\(hl.id.uuidString).\(hl.surahNumber).\(hl.ayahNumber)",
+                    domainIdentifier: domain,
+                    attributeSet: attr
+                )
+                item.expirationDate = .distantFuture
+                items.append(item)
             }
 
             for note in notes.prefix(250) {
-                let attr = CSSearchableItemAttributeSet(contentType: .text)
                 let cleanTitle = note.title.trimmingCharacters(in: .whitespacesAndNewlines)
-                attr.title = cleanTitle.isEmpty ? "Journal Reflection" : cleanTitle
                 let cleanBody = note.body.trimmingCharacters(in: .whitespacesAndNewlines)
                 let quoteRefs = note.quotedVerses.map { "\($0.surahName) \($0.surahNumber):\($0.verseRangeLabel)" }.joined(separator: ", ")
-                attr.contentDescription = [quoteRefs, String(cleanBody.prefix(200))]
+                let desc = [quoteRefs, String(cleanBody.prefix(200))]
                     .filter { !$0.isEmpty }
                     .joined(separator: " · ")
-                attr.keywords = ["Journal", "Jurnal", "Catatan", cleanTitle] + note.tags
-                items.append(
-                    CSSearchableItem(
-                        uniqueIdentifier: "alquran.note.\(note.id.uuidString)",
-                        domainIdentifier: domain,
-                        attributeSet: attr
-                    )
+                let attr = self.makeAttributeSet(
+                    title: cleanTitle.isEmpty ? "Journal Reflection" : cleanTitle,
+                    description: desc.isEmpty ? "Catatan Jurnal Al-Qur'an" : desc,
+                    keywords: ["Journal", "Jurnal", "Catatan", cleanTitle, "Al-Qur'an"] + note.tags,
+                    thumbData: thumbData
                 )
+                let item = CSSearchableItem(
+                    uniqueIdentifier: "alquran.note.\(note.id.uuidString)",
+                    domainIdentifier: domain,
+                    attributeSet: attr
+                )
+                item.expirationDate = .distantFuture
+                items.append(item)
             }
 
             var taskCounter = 0
@@ -243,17 +391,19 @@ final class QuranSpotlightService: @unchecked Sendable {
                 for task in taskList where !task.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                     guard taskCounter < 100 else { break }
                     taskCounter += 1
-                    let attr = CSSearchableItemAttributeSet(contentType: .text)
-                    attr.title = "Agenda · \(task.title)"
-                    attr.contentDescription = "\(dateKey) · \(task.isCompleted ? "Selesai" : "Agenda Ibadah")"
-                    attr.keywords = ["Agenda", "Jadwal", "Reminder", task.title, dateKey]
-                    items.append(
-                        CSSearchableItem(
-                            uniqueIdentifier: "alquran.feature.agenda.\(task.id.uuidString)",
-                            domainIdentifier: domain,
-                            attributeSet: attr
-                        )
+                    let attr = self.makeAttributeSet(
+                        title: "Agenda · \(task.title)",
+                        description: "\(dateKey) · \(task.isCompleted ? "Selesai" : "Agenda Ibadah")",
+                        keywords: ["Agenda", "Jadwal", "Reminder", task.title, dateKey, "Al-Qur'an"],
+                        thumbData: thumbData
                     )
+                    let item = CSSearchableItem(
+                        uniqueIdentifier: "alquran.feature.agenda.\(task.id.uuidString)",
+                        domainIdentifier: domain,
+                        attributeSet: attr
+                    )
+                    item.expirationDate = .distantFuture
+                    items.append(item)
                 }
             }
 
@@ -280,6 +430,11 @@ final class QuranSpotlightService: @unchecked Sendable {
             }
         } else if raw.hasPrefix("alquran.ayah.") {
             let parts = raw.replacingOccurrences(of: "alquran.ayah.", with: "").split(separator: ".")
+            if parts.count >= 2, let s = Int(parts[0]), let a = Int(parts[1]) {
+                return .ayah(surah: s, ayah: a)
+            }
+        } else if raw.hasPrefix("alquran.bookmark.") {
+            let parts = raw.replacingOccurrences(of: "alquran.bookmark.", with: "").split(separator: ".")
             if parts.count >= 2, let s = Int(parts[0]), let a = Int(parts[1]) {
                 return .ayah(surah: s, ayah: a)
             }

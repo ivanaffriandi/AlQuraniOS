@@ -33,6 +33,15 @@ private enum JournalNavRoute: Hashable {
     case highlights
 }
 
+private final class JournalNoteMidYBox {
+    var byID: [UUID: CGFloat] = [:]
+}
+
+private final class CachedPreviewAttributedBox: NSObject {
+    let value: AttributedString
+    init(_ value: AttributedString) { self.value = value }
+}
+
 struct BookmarksView: View {
     @EnvironmentObject private var repository: QuranRepository
     @EnvironmentObject private var store: QuranStore
@@ -54,8 +63,14 @@ struct BookmarksView: View {
     @State private var journalScrollProgress: CGFloat = 0
     @State private var journalScrollOffsetY: CGFloat = 0
     @State private var journalViewportHeight: CGFloat = 680
-    @State private var noteMidYByID: [UUID: CGFloat] = [:]
+    @State private var noteMidYBox = JournalNoteMidYBox()
     @FocusState private var isSearchFocused: Bool
+
+    private static let previewAttrCache: NSCache<NSString, CachedPreviewAttributedBox> = {
+        let c = NSCache<NSString, CachedPreviewAttributedBox>()
+        c.countLimit = 240
+        return c
+    }()
 
     private var isDarkResolved: Bool {
         (appearance.preferredColorScheme ?? systemScheme) == .dark
@@ -674,9 +689,9 @@ struct BookmarksView: View {
                         ForEach(pinned) { note in
                             swipeableNoteRow(note, tokens: t, lang: lang)
                                 .onGeometryChange(for: Int.self) { proxy in
-                                    Int((proxy.frame(in: .named("journalScrollViewport")).midY / 28.0).rounded())
+                                    Int((proxy.frame(in: .named("journalScrollViewport")).midY / 36.0).rounded())
                                 } action: { band in
-                                    noteMidYByID[note.id] = CGFloat(band) * 28.0
+                                    noteMidYBox.byID[note.id] = CGFloat(band) * 36.0
                                 }
                         }
                     }
@@ -716,7 +731,7 @@ struct BookmarksView: View {
         var closestNote: QuranJournalNote? = nil
         var bestDist = CGFloat.greatestFiniteMagnitude
         for note in candidates {
-            if let midY = noteMidYByID[note.id],
+            if let midY = noteMidYBox.byID[note.id],
                midY > -140 && midY < journalViewportHeight + 140 {
                 let dist = abs(midY - targetY)
                 if dist < bestDist {
@@ -802,10 +817,10 @@ struct BookmarksView: View {
                         .scaleEffect(x: isScrollingJournal ? 1 : 0.6, y: 1, anchor: .leading)
                         .allowsHitTesting(false)
                     }
-                    .onGeometryChange(for: CGFloat.self) { proxy in
-                        proxy.frame(in: .named("journalScrollViewport")).midY
-                    } action: { midY in
-                        noteMidYByID[note.id] = midY
+                    .onGeometryChange(for: Int.self) { proxy in
+                        Int((proxy.frame(in: .named("journalScrollViewport")).midY / 36.0).rounded())
+                    } action: { band in
+                        noteMidYBox.byID[note.id] = CGFloat(band) * 36.0
                     }
             }
         }
@@ -931,6 +946,10 @@ struct BookmarksView: View {
             plain.foregroundColor = ink
             return plain
         }
+        let cacheKey = "\(content.hashValue)-\(rtfBase64.hashValue)-\(isDark ? 1 : 0)" as NSString
+        if let hit = Self.previewAttrCache.object(forKey: cacheKey) {
+            return hit.value
+        }
         let uiInk = RichTextCodec.resolvedUIColor(ink, isDark: isDark)
         let uiAccent = RichTextCodec.resolvedUIColor(accent, isDark: isDark)
         let nsAttr = RichTextCodec.decode(
@@ -963,6 +982,7 @@ struct BookmarksView: View {
                 out[attrStart..<attrEnd].backgroundColor = highlightFill
             }
         }
+        Self.previewAttrCache.setObject(CachedPreviewAttributedBox(out), forKey: cacheKey)
         return out
     }
 
@@ -5024,7 +5044,7 @@ private struct DailyMoodLiquidGlassBar: View {
     @Namespace private var moodLiquidNamespace
 
     private var kenyalMoodSpring: Animation {
-        .spring(response: 0.42, dampingFraction: 0.68, blendDuration: 0.12)
+        .interpolatingSpring(mass: 0.50, stiffness: 285, damping: 17.8)
     }
 
     @ViewBuilder
@@ -5047,132 +5067,119 @@ private struct DailyMoodLiquidGlassBar: View {
         let today = Date()
         let activeMood = store.dailyMood(for: today)
 
-        moodGlassContainer {
-            HStack(spacing: 8) {
-                // 1. Liquid Glass "Today" Bubble on the Left
-                HStack(spacing: 5.5) {
-                    Circle()
-                        .fill(activeMood?.tintColor ?? tokens.accent)
-                        .frame(width: 6.5, height: 6.5)
-                        .animation(kenyalMoodSpring, value: activeMood)
+        HStack(spacing: 8) {
+            if let selected = activeMood {
+                // Selected state: "Today" (zero dot!) + Selected Mood sit cleanly side-by-side inside GlassEffectContainer
+                moodGlassContainer {
+                    HStack(spacing: 8) {
+                        todayAnchorPill(isEN: isEN)
 
-                    Text(isEN ? "Today" : "Hari Ini")
-                        .font(.system(size: 12.5, weight: .semibold))
-                        .foregroundStyle(tokens.primaryInk)
-                        .lineLimit(1)
-                }
-                .padding(.horizontal, 13)
-                .frame(height: 38)
-                .modifier(
-                    MoodBubbleGlassModifier(
-                        glassID: "mood-today-anchor",
-                        tint: nil,
-                        namespace: moodLiquidNamespace
-                    )
-                )
+                        let tint = selected.tintColor
+                        Button {
+                            QuranHaptics.selection()
+                            withAnimation(kenyalMoodSpring) {
+                                store.toggleDailyMood(selected, for: today)
+                            }
+                        } label: {
+                            HStack(spacing: 6) {
+                                Image(systemName: "\(selected.systemIcon).fill")
+                                    .font(.system(size: 12.5, weight: .semibold))
+                                    .foregroundStyle(tint)
+                                    .symbolRenderingMode(.hierarchical)
 
-                // 2. Right of Today: ONLY the Selected Mood Bubble (tap to cancel/expand), OR Full Kenyal Mood Bubbles when unselected!
-                if let selected = activeMood {
-                    let tint = selected.tintColor
-                    Button {
-                        QuranHaptics.selection()
-                        withAnimation(kenyalMoodSpring) {
-                            store.toggleDailyMood(selected, for: today)
+                                Text(selected.title(for: lang))
+                                    .font(.system(size: 12.5, weight: .semibold))
+                                    .foregroundStyle(tokens.primaryInk)
+                                    .lineLimit(1)
+                            }
+                            .padding(.horizontal, 14)
+                            .frame(height: 36)
+                            .fixedSize(horizontal: true, vertical: false)
+                            .contentShape(Capsule(style: .continuous))
+                            .matchedGeometryEffect(id: "mood-pill-\(selected.rawValue)", in: moodLiquidNamespace)
+                            .modifier(
+                                MoodBubbleGlassModifier(
+                                    glassID: "mood-item-\(selected.rawValue)",
+                                    tint: tint.opacity(isDark ? 0.28 : 0.18),
+                                    namespace: moodLiquidNamespace
+                                )
+                            )
                         }
-                    } label: {
-                        HStack(spacing: 6) {
-                            Image(systemName: "\(selected.systemIcon).fill")
-                                .font(.system(size: 12.5, weight: .semibold))
-                                .foregroundStyle(tint)
-                                .symbolRenderingMode(.hierarchical)
-
-                            Text(selected.title(for: lang))
-                                .font(.system(size: 12.5, weight: .semibold))
-                                .foregroundStyle(tokens.primaryInk)
-                                .lineLimit(1)
-                        }
-                        .padding(.horizontal, 14)
-                        .frame(height: 38)
-                        .contentShape(Capsule(style: .continuous))
-                        .matchedGeometryEffect(id: "mood-pill-\(selected.rawValue)", in: moodLiquidNamespace)
-                        .modifier(
-                            MoodBubbleGlassModifier(
-                                glassID: "mood-item-\(selected.rawValue)",
-                                tint: tint.opacity(isDark ? 0.28 : 0.18),
-                                namespace: moodLiquidNamespace
+                        .quranLiquidPress(intensity: 1.30)
+                        .transition(
+                            .asymmetric(
+                                insertion: AnyTransition(.blurReplace)
+                                    .combined(with: .scale(scale: 0.78, anchor: .leading)),
+                                removal: AnyTransition(.blurReplace)
+                                    .combined(with: .scale(scale: 0.74, anchor: .leading))
                             )
                         )
                     }
-                    .quranLiquidPress(intensity: 1.35)
-                    .transition(
-                        .asymmetric(
-                            insertion: AnyTransition(.blurReplace)
-                                .combined(with: .scale(scale: 0.78, anchor: .leading)),
-                            removal: AnyTransition(.blurReplace)
-                                .combined(with: .scale(scale: 0.74, anchor: .leading))
-                        )
-                    )
-
-                    Spacer(minLength: 0)
-                } else {
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 7) {
-                            ForEach(DailyJournalMood.allCases) { mood in
-                                let tint = mood.tintColor
-
-                                Button {
-                                    QuranHaptics.selection()
-                                    withAnimation(kenyalMoodSpring) {
-                                        store.toggleDailyMood(mood, for: today)
-                                    }
-                                } label: {
-                                    HStack(spacing: 5.5) {
-                                        Image(systemName: mood.systemIcon)
-                                            .font(.system(size: 12, weight: .medium))
-                                            .foregroundStyle(tint)
-                                            .symbolRenderingMode(.hierarchical)
-
-                                        Text(mood.title(for: lang))
-                                            .font(.system(size: 12, weight: .medium))
-                                            .foregroundStyle(tokens.primaryInk.opacity(0.88))
-                                            .lineLimit(1)
-                                    }
-                                    .padding(.horizontal, 12)
-                                    .frame(height: 38)
-                                    .contentShape(Capsule(style: .continuous))
-                                    .matchedGeometryEffect(id: "mood-pill-\(mood.rawValue)", in: moodLiquidNamespace)
-                                    .modifier(
-                                        MoodBubbleGlassModifier(
-                                            glassID: "mood-item-\(mood.rawValue)",
-                                            tint: nil,
-                                            namespace: moodLiquidNamespace
-                                        )
-                                    )
-                                }
-                                .quranLiquidPress(intensity: 1.30)
-                                .transition(
-                                    .asymmetric(
-                                        insertion: AnyTransition(.blurReplace)
-                                            .combined(with: .scale(scale: 0.72, anchor: .leading)),
-                                        removal: AnyTransition(.blurReplace)
-                                            .combined(with: .scale(scale: 0.66, anchor: .leading))
-                                    )
-                                )
-                            }
-                        }
-                        .padding(.trailing, 4)
-                    }
-                    .transition(
-                        .asymmetric(
-                            insertion: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.90, anchor: .leading)),
-                            removal: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.86, anchor: .leading))
-                        )
-                    )
                 }
+
+                Spacer(minLength: 0)
+            } else {
+                // Unselected state: Static "Today" pill (zero dot!) on the left + STRICTLY CLIPPED horizontal mood strip on the right (NEVER overlaps Today!)
+                todayAnchorPill(isEN: isEN)
+
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 7) {
+                        ForEach(DailyJournalMood.allCases) { mood in
+                            let tint = mood.tintColor
+
+                            Button {
+                                QuranHaptics.selection()
+                                withAnimation(kenyalMoodSpring) {
+                                    store.toggleDailyMood(mood, for: today)
+                                }
+                            } label: {
+                                HStack(spacing: 5.5) {
+                                    Image(systemName: mood.systemIcon)
+                                        .font(.system(size: 12, weight: .medium))
+                                        .foregroundStyle(tint)
+                                        .symbolRenderingMode(.hierarchical)
+
+                                    Text(mood.title(for: lang))
+                                        .font(.system(size: 12, weight: .medium))
+                                        .foregroundStyle(tokens.primaryInk.opacity(0.88))
+                                        .lineLimit(1)
+                                }
+                                .padding(.horizontal, 12)
+                                .frame(height: 36)
+                                .fixedSize(horizontal: true, vertical: false)
+                                .contentShape(Capsule(style: .continuous))
+                                .matchedGeometryEffect(id: "mood-pill-\(mood.rawValue)", in: moodLiquidNamespace)
+                                .quranGlassCapsule(interactive: true)
+                            }
+                            .quranLiquidPress(intensity: 1.25)
+                        }
+                    }
+                    .padding(.leading, 2)
+                    .padding(.trailing, 6)
+                    .padding(.vertical, 2)
+                }
+                .clipShape(Rectangle())
+                .transition(
+                    .asymmetric(
+                        insertion: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.92, anchor: .leading)),
+                        removal: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.88, anchor: .leading))
+                    )
+                )
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .animation(kenyalMoodSpring, value: activeMood)
+    }
+
+    private func todayAnchorPill(isEN: Bool) -> some View {
+        Text(isEN ? "Today" : "Hari Ini")
+            .font(.system(size: 12.5, weight: .semibold))
+            .foregroundStyle(tokens.primaryInk)
+            .lineLimit(1)
+            .fixedSize(horizontal: true, vertical: false)
+            .padding(.horizontal, 14)
+            .frame(height: 36)
+            .quranGlassCapsule(interactive: false)
     }
 }
 
@@ -5183,18 +5190,26 @@ private struct JournalHeaderTimelinePillContent: View {
     let language: AppLanguage
     let tokens: QuranThemeTokens
 
-    private var monthYearText: String {
+    private static let monthENFormatter: DateFormatter = {
         let f = DateFormatter()
-        f.locale = Locale(identifier: language == .english ? "en_US" : "id_ID")
+        f.locale = Locale(identifier: "en_US")
         f.dateFormat = "MMM yyyy"
-        return f.string(from: date)
+        return f
+    }()
+
+    private static let monthIDFormatter: DateFormatter = {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "id_ID")
+        f.dateFormat = "MMM yyyy"
+        return f
+    }()
+
+    private var monthYearText: String {
+        (language == .english ? Self.monthENFormatter : Self.monthIDFormatter).string(from: date)
     }
 
     private var dayText: String {
-        let f = DateFormatter()
-        f.locale = Locale(identifier: language == .english ? "en_US" : "id_ID")
-        f.dateFormat = "d"
-        return f.string(from: date)
+        "\(Calendar.current.component(.day, from: date))"
     }
 
     var body: some View {

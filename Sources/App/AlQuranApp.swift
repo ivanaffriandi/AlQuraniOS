@@ -48,6 +48,13 @@ struct AlQuranApp: App {
                     )
                     QuranCloudSyncService.shared.attach(to: store)
                     QuranSpotlightService.shared.indexCatalogIfNeeded(surahs: repository.surahs)
+                    let lastPos = store.lastRead
+                    QuranSpotlightService.shared.donateActiveSearchActivity(
+                        surah: repository.surah(lastPos?.surahNumber ?? 1),
+                        ayahNumber: lastPos?.ayahNumber ?? 1,
+                        page: lastPos?.page ?? 1,
+                        language: store.language
+                    )
                     let nameMap = Dictionary(uniqueKeysWithValues: repository.surahs.map { ($0.number, $0.name) })
                     QuranSpotlightService.shared.scheduleUserContentReindex(
                         bookmarks: store.bookmarks,
@@ -290,6 +297,16 @@ private struct AlQuranRootView: View {
                     QuranCloudSyncService.shared.pullAndMergeFromCloud()
                     store.syncPrayerLiveActivity()
                     consumePendingShortcutIfAny()
+                    if repository.isLoaded {
+                        QuranSpotlightService.shared.indexCatalogIfNeeded(surahs: repository.surahs)
+                        let lastPos = store.lastRead
+                        QuranSpotlightService.shared.donateActiveSearchActivity(
+                            surah: repository.surah(lastPos?.surahNumber ?? 1),
+                            ayahNumber: lastPos?.ayahNumber ?? 1,
+                            page: lastPos?.page ?? 1,
+                            language: store.language
+                        )
+                    }
                 } else {
                     let sObj = repository.surah(store.lastRead?.surahNumber ?? 1)
                     store.syncWidgetSharedDefaults(surahName: sObj?.name, surahArabic: sObj?.arabicName)
@@ -308,6 +325,17 @@ private struct AlQuranRootView: View {
                     store.hasCompletedOnboarding = true
                 }
                 handleSpotlightRoute(route)
+            }
+            .onContinueUserActivity(QuranSpotlightService.openActivityType) { activity in
+                if !store.hasCompletedOnboarding {
+                    store.hasCompletedOnboarding = true
+                }
+                if let id = activity.userInfo?["spotlightID"] as? String,
+                   let route = QuranSpotlightService.parseIdentifier(id) {
+                    handleSpotlightRoute(route)
+                } else {
+                    store.openLastRead()
+                }
             }
             .onReceive(NotificationCenter.default.publisher(for: .quranShortcutCommandTriggered)) { _ in
                 consumePendingShortcutIfAny()

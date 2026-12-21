@@ -142,10 +142,90 @@ private struct TajwidHitPayload: Equatable {
     let snippet: String
 }
 
+struct PassageHifzVeilConfig: Equatable {
+    let isEnabled: Bool
+    let style: HifzRevealStyle
+    let revealedWordsByAyah: [Int: Int]
+    let fullyRevealedAyahs: Set<Int>
+}
+
+private struct HifzVeiledWordPayload: Equatable {
+    let ayahNumber: Int
+    let stepOffsetFromFrontier: Int
+}
+
+enum QuranHifzWordTokenizer {
+    static func wordUTF16Ranges(in rawText: String) -> [NSRange] {
+        let ns = rawText as NSString
+        let total = ns.length
+        guard total > 0 else { return [] }
+        let ws = CharacterSet.whitespacesAndNewlines
+        var ranges: [NSRange] = []
+        var idx = 0
+        while idx < total {
+            while idx < total, let scalar = UnicodeScalar(ns.character(at: idx)), ws.contains(scalar) {
+                idx += 1
+            }
+            let start = idx
+            while idx < total {
+                if let scalar = UnicodeScalar(ns.character(at: idx)), ws.contains(scalar) {
+                    break
+                }
+                idx += 1
+            }
+            if idx > start {
+                ranges.append(NSRange(location: start, length: idx - start))
+            }
+        }
+        return ranges
+    }
+
+    static func isWordInitiallyOpen(
+        globalAyahNumber: Int,
+        wordIndex: Int,
+        totalWords: Int,
+        style: HifzRevealStyle
+    ) -> Bool {
+        guard style == .randomCloze, totalWords >= 2 else { return false }
+        let anchorOpenIdx = Int(UInt64(max(1, globalAyahNumber) &* 7 &+ 3) % UInt64(totalWords))
+        let anchorVeilIdx = (anchorOpenIdx + 1) % totalWords
+        if wordIndex == anchorOpenIdx { return true }
+        if wordIndex == anchorVeilIdx { return false }
+        let mixed = UInt64(bitPattern: Int64(globalAyahNumber &* 1103515245 &+ (wordIndex &+ 1) &* 1234567))
+        return (mixed % 100) < 38
+    }
+
+    static func veiledRanges(
+        globalAyahNumber: Int,
+        rawText: String,
+        style: HifzRevealStyle,
+        revealedSteps: Int
+    ) -> (stillVeiled: [NSRange], totalVeiledSlots: Int) {
+        let allWords = wordUTF16Ranges(in: rawText)
+        guard !allWords.isEmpty else { return ([], 0) }
+        var veiledSlots: [NSRange] = []
+        veiledSlots.reserveCapacity(allWords.count)
+        for (idx, r) in allWords.enumerated() {
+            if !isWordInitiallyOpen(
+                globalAyahNumber: globalAyahNumber,
+                wordIndex: idx,
+                totalWords: allWords.count,
+                style: style
+            ) {
+                veiledSlots.append(r)
+            }
+        }
+        let clamped = max(0, min(veiledSlots.count, revealedSteps))
+        let remaining = Array(veiledSlots.dropFirst(clamped))
+        return (remaining, veiledSlots.count)
+    }
+}
+
 private extension NSAttributedString.Key {
     static let quranAyahNumber = NSAttributedString.Key("QuranAyahNumber")
     static let quranHighlightID = NSAttributedString.Key("QuranHighlightID")
     static let quranTajwidPayload = NSAttributedString.Key("QuranTajwidPayload")
+    static let quranHifzVeilPayload = NSAttributedString.Key("QuranHifzVeilPayload")
 }
 
 // MARK: - Deterministic Attributed Passage Builder (RTL Arabic & LTR Translation)
@@ -273,7 +353,8 @@ enum QuranAttributedPassageBuilder {
         showTajwid: Bool,
         paragraphStyle: NSParagraphStyle,
         highlights: [QuranTextHighlight],
-        activeDraft: ActiveHighlightDraft?
+        activeDraft: ActiveHighlightDraft?,
+        hifzVeil: PassageHifzVeilConfig? = nil
     ) -> (segment: ComposedAyahSegment, activeWordRange: NSRange?) {
         let textStart = out.length
         let rawText = ayah.arabic
@@ -371,6 +452,30 @@ enum QuranAttributedPassageBuilder {
         // Saved & live-draft user highlights ONLY (never audio block highlights!)
         applyHighlightOverlay(to: out, segment: segment, highlights: highlights, activeDraft: activeDraft, isDark: isDark)
 
+        // iMessage-Style Per-Word Invisible Ink Veil (Zero layout jump; open words & verse marker stay crisp!)
+        if let hifz = hifzVeil, hifz.isEnabled, !hifz.fullyRevealedAyahs.contains(ayah.number) {
+            let steps = hifz.revealedWordsByAyah[ayah.number] ?? 0
+            let computed = QuranHifzWordTokenizer.veiledRanges(
+                globalAyahNumber: ayah.globalNumber,
+                rawText: rawText,
+                style: hifz.style,
+                revealedSteps: steps
+            )
+            for (offset, localRange) in computed.stillVeiled.enumerated() {
+                let globalRange = NSRange(location: textStart + localRange.location, length: localRange.length)
+                if NSMaxRange(globalRange) <= out.length {
+                    out.addAttribute(.foregroundColor, value: UIColor.clear, range: globalRange)
+                    out.removeAttribute(.backgroundColor, range: globalRange)
+                    out.removeAttribute(.underlineStyle, range: globalRange)
+                    out.addAttribute(
+                        .quranHifzVeilPayload,
+                        value: HifzVeiledWordPayload(ayahNumber: ayah.number, stepOffsetFromFrontier: offset),
+                        range: globalRange
+                    )
+                }
+            }
+        }
+
         return (segment, activeWordGlobalRange)
     }
 
@@ -392,7 +497,8 @@ enum QuranAttributedPassageBuilder {
         paragraphStyle: NSParagraphStyle,
         highlights: [QuranTextHighlight],
         activeDraft: ActiveHighlightDraft?,
-        wbwWords: [QuranWordItem]?
+        wbwWords: [QuranWordItem]?,
+        hifzVeil: PassageHifzVeilConfig? = nil
     ) -> (segment: ComposedAyahSegment, activeWordRange: NSRange?) {
         let textStart = out.length
         let rawText = ayah.translation(for: language)
@@ -466,6 +572,30 @@ enum QuranAttributedPassageBuilder {
         )
 
         applyHighlightOverlay(to: out, segment: segment, highlights: highlights, activeDraft: activeDraft, isDark: isDark)
+
+        if let hifz = hifzVeil, hifz.isEnabled, !hifz.fullyRevealedAyahs.contains(ayah.number) {
+            let steps = hifz.revealedWordsByAyah[ayah.number] ?? 0
+            let computed = QuranHifzWordTokenizer.veiledRanges(
+                globalAyahNumber: ayah.globalNumber,
+                rawText: rawText,
+                style: hifz.style,
+                revealedSteps: steps
+            )
+            for (offset, localRange) in computed.stillVeiled.enumerated() {
+                let globalRange = NSRange(location: textStart + localRange.location, length: localRange.length)
+                if NSMaxRange(globalRange) <= out.length {
+                    out.addAttribute(.foregroundColor, value: UIColor.clear, range: globalRange)
+                    out.removeAttribute(.backgroundColor, range: globalRange)
+                    out.removeAttribute(.underlineStyle, range: globalRange)
+                    out.addAttribute(
+                        .quranHifzVeilPayload,
+                        value: HifzVeiledWordPayload(ayahNumber: ayah.number, stepOffsetFromFrontier: offset),
+                        range: globalRange
+                    )
+                }
+            }
+        }
+
         return (segment, activeWordGlobalRange)
     }
 
@@ -484,7 +614,8 @@ enum QuranAttributedPassageBuilder {
         showTajwid: Bool,
         bookmarkedAyahNumbers: Set<Int>,
         highlights: [QuranTextHighlight],
-        activeDraft: ActiveHighlightDraft?
+        activeDraft: ActiveHighlightDraft?,
+        hifzVeil: PassageHifzVeilConfig? = nil
     ) -> (attributed: NSAttributedString, segments: [ComposedAyahSegment], activeWordRange: NSRange?, fingerprint: Int) {
         var hasher = Hasher()
         hasher.combine("ar")
@@ -514,6 +645,14 @@ enum QuranAttributedPassageBuilder {
             hasher.combine(d.startUTF16Offset)
             hasher.combine(d.endUTF16Offset)
             hasher.combine(d.color.rawValue)
+        }
+        if let hv = hifzVeil, hv.isEnabled {
+            hasher.combine("hifz-on")
+            hasher.combine(hv.style.rawValue)
+            for a in ayahs {
+                hasher.combine(hv.fullyRevealedAyahs.contains(a.number))
+                hasher.combine(hv.revealedWordsByAyah[a.number] ?? 0)
+            }
         }
         let fp = hasher.finalize()
         if let hit = lookupCache(fp) {
@@ -545,7 +684,8 @@ enum QuranAttributedPassageBuilder {
                 showTajwid: showTajwid,
                 paragraphStyle: pStyle,
                 highlights: highlights,
-                activeDraft: activeDraft
+                activeDraft: activeDraft,
+                hifzVeil: hifzVeil
             )
             segments.append(result.segment)
             if let wr = result.activeWordRange {
@@ -580,7 +720,8 @@ enum QuranAttributedPassageBuilder {
         isDark: Bool,
         bookmarkedAyahNumbers: Set<Int>,
         highlights: [QuranTextHighlight],
-        activeDraft: ActiveHighlightDraft?
+        activeDraft: ActiveHighlightDraft?,
+        hifzVeil: PassageHifzVeilConfig? = nil
     ) -> (attributed: NSAttributedString, segments: [ComposedAyahSegment], activeWordRange: NSRange?, fingerprint: Int) {
         var hasher = Hasher()
         hasher.combine("tr")
@@ -611,6 +752,14 @@ enum QuranAttributedPassageBuilder {
             hasher.combine(d.startUTF16Offset)
             hasher.combine(d.endUTF16Offset)
             hasher.combine(d.color.rawValue)
+        }
+        if let hv = hifzVeil, hv.isEnabled {
+            hasher.combine("hifz-on")
+            hasher.combine(hv.style.rawValue)
+            for a in ayahs {
+                hasher.combine(hv.fullyRevealedAyahs.contains(a.number))
+                hasher.combine(hv.revealedWordsByAyah[a.number] ?? 0)
+            }
         }
         let fp = hasher.finalize()
         if let hit = lookupCache(fp) {
@@ -646,7 +795,8 @@ enum QuranAttributedPassageBuilder {
                 paragraphStyle: pStyle,
                 highlights: highlights,
                 activeDraft: activeDraft,
-                wbwWords: wbwWordsByAyah[ayah.number]
+                wbwWords: wbwWordsByAyah[ayah.number],
+                hifzVeil: hifzVeil
             )
             segments.append(result.segment)
             if let wr = result.activeWordRange {
@@ -676,6 +826,8 @@ final class SelectablePassageTextView: UITextView {
     private var progressiveWordFill: CGFloat = 0
     private var progressiveFillColor: UIColor = .systemBlue
     private var isPassageRTL: Bool = true
+    var hasHifzVeiledWords: Bool = false
+    var hifzIsDark: Bool = false
     private weak var observedScrubber: QuranAudioScrubberState?
     private var fillCancellable: AnyCancellable?
 
@@ -789,6 +941,10 @@ final class SelectablePassageTextView: UITextView {
     override func draw(_ rect: CGRect) {
         super.draw(rect)
 
+        if hasHifzVeiledWords, let ctx = UIGraphicsGetCurrentContext() {
+            drawHifzInvisibleInkVeils(in: rect, ctx: ctx)
+        }
+
         guard let charRange = progressiveWordCharRange,
               charRange.length > 0,
               progressiveWordFill > 0.004,
@@ -862,6 +1018,84 @@ final class SelectablePassageTextView: UITextView {
         ctx.endTransparencyLayer()
         ctx.restoreGState()
     }
+
+    private func drawHifzInvisibleInkVeils(in dirtyRect: CGRect, ctx: CGContext) {
+        let totalLen = tk1TextStorage.length
+        guard totalLen > 0 else { return }
+        let origin = CGPoint(x: textContainerInset.left, y: textContainerInset.top)
+        let localRect = dirtyRect.offsetBy(dx: -origin.x, dy: -origin.y).insetBy(dx: -8, dy: -14)
+        let visGlyphs = tk1LayoutManager.glyphRange(forBoundingRect: localRect, in: tk1TextContainer)
+        guard visGlyphs.length > 0 else { return }
+        let visChars = tk1LayoutManager.characterRange(forGlyphRange: visGlyphs, actualCharacterRange: nil)
+        let safeRange = NSIntersectionRange(visChars, NSRange(location: 0, length: totalLen))
+        guard safeRange.length > 0 else { return }
+
+        let accentColor = progressiveFillColor
+        let neutralInk = hifzIsDark ? UIColor(white: 0.88, alpha: 1.0) : UIColor(white: 0.22, alpha: 1.0)
+
+        ctx.saveGState()
+        tk1TextStorage.enumerateAttribute(.quranHifzVeilPayload, in: safeRange, options: []) { val, wordRange, _ in
+            guard let payload = val as? HifzVeiledWordPayload, wordRange.length > 0 else { return }
+            let gRange = tk1LayoutManager.glyphRange(forCharacterRange: wordRange, actualCharacterRange: nil)
+            guard gRange.length > 0 else { return }
+            let rawBox = tk1LayoutManager.boundingRect(forGlyphRange: gRange, in: tk1TextContainer)
+                .offsetBy(dx: origin.x, dy: origin.y)
+            guard rawBox.width > 1 && rawBox.height > 1 else { return }
+
+            let pillH: CGFloat = isPassageRTL
+                ? min(rawBox.height * 0.56, 26.0)
+                : min(rawBox.height * 0.78, 19.5)
+            let pillW = max(14.0, rawBox.width + 3.0)
+            let pillRect = CGRect(
+                x: rawBox.midX - pillW * 0.5,
+                y: rawBox.midY - pillH * 0.5 + (isPassageRTL ? 2.0 : 0.5),
+                width: pillW,
+                height: max(13.0, pillH)
+            )
+            guard pillRect.intersects(dirtyRect) else { return }
+
+            let isNextWord = (payload.stepOffsetFromFrontier == 0)
+            let cr = min(8.0, pillRect.height * 0.42)
+            let pillPath = UIBezierPath(roundedRect: pillRect, cornerRadius: cr)
+
+            // 1. Soft translucent Invisible Ink mist base
+            let baseFill = isNextWord
+                ? accentColor.withAlphaComponent(hifzIsDark ? 0.17 : 0.12)
+                : neutralInk.withAlphaComponent(hifzIsDark ? 0.11 : 0.075)
+            baseFill.setFill()
+            pillPath.fill()
+
+            if isNextWord {
+                accentColor.withAlphaComponent(hifzIsDark ? 0.30 : 0.24).setStroke()
+                pillPath.lineWidth = 0.8
+                pillPath.stroke()
+            }
+
+            // 2. Dense deterministic iMessage Invisible Ink micro-speckle particles
+            let spacingX: CGFloat = 4.2
+            let rows = 3
+            let cols = max(3, Int((pillRect.width - 6.0) / spacingX))
+            let dotBaseColor = isNextWord ? accentColor : neutralInk
+            let innerH = max(4.0, pillRect.height - 6.0)
+
+            for r in 0..<rows {
+                let baseY = pillRect.minY + 3.0 + (innerH * CGFloat(r)) / CGFloat(max(1, rows - 1))
+                for c in 0..<cols {
+                    let seed = UInt64(bitPattern: Int64(wordRange.location &* 73856093 &+ c &* 19349663 &+ r &* 83492791))
+                    let jx = (CGFloat(seed % 100) / 100.0 - 0.5) * 2.2
+                    let jy = (CGFloat((seed / 100) % 100) / 100.0 - 0.5) * 1.9
+                    let px = pillRect.minX + 3.5 + CGFloat(c) * ((pillRect.width - 7.0) / CGFloat(max(1, cols - 1))) + jx
+                    let py = baseY + jy
+                    guard pillRect.insetBy(dx: 1.5, dy: 1.5).contains(CGPoint(x: px, y: py)) else { continue }
+                    let dotAlpha: CGFloat = (isNextWord ? 0.30 : 0.20) + CGFloat((seed / 10000) % 42) / 100.0
+                    let dotD: CGFloat = 1.45 + CGFloat((seed / 500) % 8) / 10.0
+                    dotBaseColor.withAlphaComponent(dotAlpha).setFill()
+                    ctx.fillEllipse(in: CGRect(x: px - dotD * 0.5, y: py - dotD * 0.5, width: dotD, height: dotD))
+                }
+            }
+        }
+        ctx.restoreGState()
+    }
 }
 
 // MARK: - SwiftUI Bridge (`QuranSelectableTextView`)
@@ -875,6 +1109,9 @@ struct QuranSelectableTextView: UIViewRepresentable {
     var audioScrubber: QuranAudioScrubberState? = nil
     let fingerprint: Int
     let selectionTint: Color
+    var isDark: Bool = false
+    var hifzVeilActive: Bool = false
+    var onAdvanceHifzWord: ((Int, Int) -> Void)? = nil
     @ObservedObject var selectionController: ReaderTextSelectionController
     let onTapHighlight: (UUID) -> Void
     let onTapTajwid: ((Int, TajwidRule, String) -> Void)?
@@ -889,6 +1126,8 @@ struct QuranSelectableTextView: UIViewRepresentable {
         let tv = SelectablePassageTextView()
         tv.delegate = context.coordinator
         tv.tintColor = UIColor(selectionTint)
+        tv.hifzIsDark = isDark
+        tv.hasHifzVeiledWords = hifzVeilActive
         context.coordinator.segments = segments
         context.coordinator.lastFingerprint = fingerprint
         context.coordinator.lastClearToken = selectionController.clearToken
@@ -906,6 +1145,12 @@ struct QuranSelectableTextView: UIViewRepresentable {
         tap.cancelsTouchesInView = false
         tap.delegate = context.coordinator
         tv.addGestureRecognizer(tap)
+
+        let scrubPan = UIPanGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handleHifzScrubPan(_:)))
+        scrubPan.maximumNumberOfTouches = 1
+        scrubPan.delegate = context.coordinator
+        context.coordinator.hifzScrubPan = scrubPan
+        tv.addGestureRecognizer(scrubPan)
         return tv
     }
 
@@ -914,6 +1159,12 @@ struct QuranSelectableTextView: UIViewRepresentable {
         coord.parent = self
         coord.segments = segments
         uiView.tintColor = UIColor(selectionTint)
+        uiView.hifzIsDark = isDark
+        if uiView.hasHifzVeiledWords != hifzVeilActive {
+            uiView.hasHifzVeiledWords = hifzVeilActive
+            uiView.setNeedsDisplay()
+        }
+        uiView.isSelectable = !hifzVeilActive
 
         // Reset native selection when controller signals clear (save / delete / dismiss)
         if coord.lastClearToken != selectionController.clearToken {
@@ -939,6 +1190,7 @@ struct QuranSelectableTextView: UIViewRepresentable {
             }
             coord.isUpdatingProgrammatically = false
             coord.cachedSizeWidth = -1
+            uiView.setNeedsDisplay()
         }
 
         uiView.bindAudioProgressiveFill(
@@ -982,6 +1234,12 @@ struct QuranSelectableTextView: UIViewRepresentable {
         var cachedSizeFingerprint: Int = 0
         var cachedSizeWidth: CGFloat = -1
         var cachedSizeHeight: CGFloat = 0
+
+        weak var hifzScrubPan: UIPanGestureRecognizer?
+        private var scrubActiveAyahNumber: Int? = nil
+        private var scrubLastPoint: CGPoint = .zero
+        private var scrubAccumulatedDistance: CGFloat = 0
+        private var scrubDidRevealInitialWord: Bool = false
 
         init(parent: QuranSelectableTextView) {
             self.parent = parent
@@ -1058,8 +1316,98 @@ struct QuranSelectableTextView: UIViewRepresentable {
             }
         }
 
+        func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+            if gestureRecognizer === hifzScrubPan {
+                guard parent.hifzVeilActive,
+                      parent.onAdvanceHifzWord != nil,
+                      let pan = gestureRecognizer as? UIPanGestureRecognizer,
+                      let tv = pan.view as? SelectablePassageTextView else {
+                    return false
+                }
+                let vel = pan.velocity(in: tv)
+                // Strictly horizontal rub/swipe -> vertical scroll passes 100% natively to UIScrollView at 120fps!
+                guard abs(vel.x) > abs(vel.y) * 1.08 else { return false }
+                let pt = pan.location(in: tv)
+                return resolveVeiledAyahNear(point: pt, in: tv) != nil
+            }
+            return true
+        }
+
         func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool {
-            true
+            if gestureRecognizer === hifzScrubPan || otherGestureRecognizer === hifzScrubPan {
+                return false
+            }
+            return true
+        }
+
+        private func resolveVeiledAyahNear(point rawPt: CGPoint, in tv: SelectablePassageTextView) -> Int? {
+            guard let attrText = tv.attributedText, attrText.length > 0 else { return nil }
+            var pt = rawPt
+            pt.x -= tv.textContainerInset.left
+            pt.y -= tv.textContainerInset.top
+            let lm = tv.layoutManager
+            let tc = tv.textContainer
+            let glyphIndex = lm.glyphIndex(for: pt, in: tc)
+            let charIndex = lm.characterIndexForGlyph(at: glyphIndex)
+            guard charIndex >= 0 && charIndex < attrText.length else { return nil }
+
+            let targetAyah = (attrText.attribute(.quranAyahNumber, at: charIndex, effectiveRange: nil) as? Int)
+                ?? segments.first?.ayahNumber
+            guard let targetAyah,
+                  let seg = segments.first(where: { $0.ayahNumber == targetAyah }) else { return nil }
+
+            var foundVeiled = false
+            let checkRange = NSIntersectionRange(seg.textNSRange, NSRange(location: 0, length: attrText.length))
+            if checkRange.length > 0 {
+                attrText.enumerateAttribute(.quranHifzVeilPayload, in: checkRange, options: []) { val, _, stop in
+                    if val is HifzVeiledWordPayload {
+                        foundVeiled = true
+                        stop.pointee = true
+                    }
+                }
+            }
+            return foundVeiled ? targetAyah : nil
+        }
+
+        @objc func handleHifzScrubPan(_ pan: UIPanGestureRecognizer) {
+            guard let tv = pan.view as? SelectablePassageTextView,
+                  let onAdvance = parent.onAdvanceHifzWord else { return }
+
+            let pt = pan.location(in: tv)
+            switch pan.state {
+            case .began:
+                scrubActiveAyahNumber = resolveVeiledAyahNear(point: pt, in: tv)
+                scrubLastPoint = pt
+                scrubAccumulatedDistance = 0
+                scrubDidRevealInitialWord = false
+
+            case .changed:
+                if let hoveredAyah = resolveVeiledAyahNear(point: pt, in: tv) {
+                    scrubActiveAyahNumber = hoveredAyah
+                }
+                guard let ayahNum = scrubActiveAyahNumber else { return }
+                let dx = abs(pt.x - scrubLastPoint.x)
+                let dy = abs(pt.y - scrubLastPoint.y)
+                scrubLastPoint = pt
+                scrubAccumulatedDistance += dx + dy * 0.25
+
+                if !scrubDidRevealInitialWord && scrubAccumulatedDistance >= 11.0 {
+                    scrubDidRevealInitialWord = true
+                    scrubAccumulatedDistance = 0
+                    QuranHaptics.selection()
+                    onAdvance(ayahNum, 1)
+                } else if scrubDidRevealInitialWord && scrubAccumulatedDistance >= 25.0 {
+                    let steps = max(1, Int(scrubAccumulatedDistance / 25.0))
+                    scrubAccumulatedDistance = scrubAccumulatedDistance.truncatingRemainder(dividingBy: 25.0)
+                    QuranHaptics.selection()
+                    onAdvance(ayahNum, steps)
+                }
+
+            default:
+                scrubActiveAyahNumber = nil
+                scrubAccumulatedDistance = 0
+                scrubDidRevealInitialWord = false
+            }
         }
 
         @objc func handleTap(_ gr: UITapGestureRecognizer) {
@@ -1110,7 +1458,21 @@ struct QuranSelectableTextView: UIViewRepresentable {
 
             let attrs = attrText.attributes(at: charIndex, effectiveRange: nil)
 
-            // 1. Existing saved highlight tapped -> record exact tap anchor & open anchored Liquid Glass Reply Bubble
+            // 0. If Hifz Invisible Ink veil is active on this ayah, a quick tap reveals the NEXT veiled word sequentially!
+            if parent.hifzVeilActive, let onAdvance = parent.onAdvanceHifzWord {
+                if let veilPayload = attrs[.quranHifzVeilPayload] as? HifzVeiledWordPayload {
+                    QuranHaptics.selection()
+                    onAdvance(veilPayload.ayahNumber, 1)
+                    return
+                }
+                if let veiledAyah = resolveVeiledAyahNear(point: gr.location(in: tv), in: tv) {
+                    QuranHaptics.selection()
+                    onAdvance(veiledAyah, 1)
+                    return
+                }
+            }
+
+            // 1. Existing saved highlight tapped -> open bottom-docked Liquid Glass Comment Card
             if let highlightID = attrs[.quranHighlightID] as? UUID {
                 if let win = tv.window {
                     let globalPt = tv.convert(pt, to: win)

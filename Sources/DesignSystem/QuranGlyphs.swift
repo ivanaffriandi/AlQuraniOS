@@ -80,7 +80,7 @@ enum QuranGlyph: Hashable, Sendable {
         case .plusSign: return "plus"
         case .hifzVeil: return "rectangle.portrait.on.rectangle.portrait"
         case .hifzVeilActive: return "rectangle.portrait.on.rectangle.portrait.fill"
-        case .readerStudioCluster: return "slider.horizontal.2.square"
+        case .readerStudioCluster: return "circle.grid.2x2"
         }
     }
 
@@ -442,42 +442,30 @@ struct QuranHifzVeilIcon: View {
     }
 }
 
-/// Soft-Rounded 2-Slider Reader Options Icon (Clean hollow thumbs & symmetrical tracks)
+/// Clean 2×2 Four-Circle Square Grid Reader Menu Icon (2 circles on top, 2 circles on bottom, each a crisp individual circle)
 struct QuranReaderStudioClusterIcon: View {
     var size: CGFloat = 16
-    var strokeWidth: CGFloat = 1.72
+    var strokeWidth: CGFloat = 1.70
 
     var body: some View {
         Canvas { ctx, sz in
             let s = min(sz.width, sz.height) / 24.0
             let lw = strokeWidth * s
-            let r = 2.30 * s
-
-            // Top slider track + crisp hollow thumb
-            var top = Path()
-            top.move(to: CGPoint(x: 4.0 * s, y: 8.0 * s))
-            top.addLine(to: CGPoint(x: 11.8 * s, y: 8.0 * s))
-            top.move(to: CGPoint(x: 18.0 * s, y: 8.0 * s))
-            top.addLine(to: CGPoint(x: 20.0 * s, y: 8.0 * s))
-            ctx.stroke(top, with: .foreground, style: StrokeStyle(lineWidth: lw, lineCap: .round))
-            ctx.stroke(
-                Path(ellipseIn: CGRect(x: 14.9 * s - r, y: 8.0 * s - r, width: r * 2, height: r * 2)),
-                with: .foreground,
-                style: StrokeStyle(lineWidth: lw * 0.95)
-            )
-
-            // Bottom slider track + crisp hollow thumb
-            var bot = Path()
-            bot.move(to: CGPoint(x: 4.0 * s, y: 16.0 * s))
-            bot.addLine(to: CGPoint(x: 6.0 * s, y: 16.0 * s))
-            bot.move(to: CGPoint(x: 12.2 * s, y: 16.0 * s))
-            bot.addLine(to: CGPoint(x: 20.0 * s, y: 16.0 * s))
-            ctx.stroke(bot, with: .foreground, style: StrokeStyle(lineWidth: lw, lineCap: .round))
-            ctx.stroke(
-                Path(ellipseIn: CGRect(x: 9.1 * s - r, y: 16.0 * s - r, width: r * 2, height: r * 2)),
-                with: .foreground,
-                style: StrokeStyle(lineWidth: lw * 0.95)
-            )
+            let r = 2.68 * s
+            let centers: [CGPoint] = [
+                CGPoint(x: 7.75 * s, y: 7.75 * s),
+                CGPoint(x: 16.25 * s, y: 7.75 * s),
+                CGPoint(x: 7.75 * s, y: 16.25 * s),
+                CGPoint(x: 16.25 * s, y: 16.25 * s)
+            ]
+            for c in centers {
+                let rect = CGRect(x: c.x - r, y: c.y - r, width: r * 2, height: r * 2)
+                ctx.stroke(
+                    Path(ellipseIn: rect),
+                    with: .foreground,
+                    style: StrokeStyle(lineWidth: lw, lineCap: .round)
+                )
+            }
         }
         .frame(width: size, height: size)
     }

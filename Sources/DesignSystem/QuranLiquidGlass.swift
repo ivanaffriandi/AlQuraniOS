@@ -207,88 +207,72 @@ struct QuranLiquidCanvas: View {
             }
             .allowsHitTesting(false)
 
-            // Serene noonios-Style Atmospheric Light Washes for Special Days (Zero Clip-Art / Zero Arches / Zero Stars!)
+            // Serene Static GPU-Composited Atmospheric Light Washes for Special Days (0% CPU/GPU Idle & Scroll Overhead!)
             if (isRamadanTheme || isJumuahTheme || isEidTheme) && !readingFocus {
-                TimelineView(.animation(minimumInterval: 1.0 / 24.0)) { timeline in
-                    let time = timeline.date.timeIntervalSinceReferenceDate
-                    GeometryReader { proxy in
-                        let w = proxy.size.width
-                        let h = proxy.size.height
-                        let driftX = CGFloat(sin(time * 0.28)) * 0.08
-                        let driftY = CGFloat(cos(time * 0.22)) * 0.04
+                GeometryReader { proxy in
+                    let w = proxy.size.width
+                    let h = proxy.size.height
 
-                        ZStack {
-                            if isJumuahTheme {
-                                // Warm Friday morning sunlight melting into serene Rawdah emerald mist
-                                RadialGradient(
-                                    colors: [
-                                        t.softGold.opacity(isDark ? 0.20 : 0.16),
-                                        t.softGold.opacity(isDark ? 0.06 : 0.05),
-                                        Color.clear
-                                    ],
-                                    center: UnitPoint(x: 0.78 + driftX, y: 0.08 + driftY),
-                                    startRadius: 10,
-                                    endRadius: max(w, h) * 0.62
-                                )
-                                RadialGradient(
-                                    colors: [
-                                        t.accent.opacity(isDark ? 0.22 : 0.15),
-                                        Color.clear
-                                    ],
-                                    center: UnitPoint(x: 0.18 - driftX, y: 0.22 - driftY),
-                                    startRadius: 10,
-                                    endRadius: max(w, h) * 0.68
-                                )
-                                LinearGradient(
-                                    colors: [
-                                        t.softGold.opacity(isDark ? 0.05 : 0.04),
-                                        Color.clear
-                                    ],
-                                    startPoint: .top,
-                                    endPoint: .center
-                                )
-                            } else if isRamadanTheme {
-                                // Deep celestial sapphire twilight meeting warm amber horizon glow
-                                RadialGradient(
-                                    colors: [
-                                        Color(red: 0.20, green: 0.38, blue: 0.82).opacity(isDark ? 0.22 : 0.10),
-                                        Color.clear
-                                    ],
-                                    center: UnitPoint(x: 0.24 + driftX, y: 0.06 + driftY),
-                                    startRadius: 12,
-                                    endRadius: max(w, h) * 0.65
-                                )
-                                RadialGradient(
-                                    colors: [
-                                        t.softGold.opacity(isDark ? 0.22 : 0.18),
-                                        t.softGold.opacity(isDark ? 0.06 : 0.04),
-                                        Color.clear
-                                    ],
-                                    center: UnitPoint(x: 0.72 - driftX, y: 0.86 - driftY),
-                                    startRadius: 8,
-                                    endRadius: max(w, h) * 0.64
-                                )
-                            } else {
-                                // Luminous festive dawn: pearl champagne melting into celadon emerald
-                                RadialGradient(
-                                    colors: [
-                                        t.softGold.opacity(isDark ? 0.19 : 0.15),
-                                        Color.clear
-                                    ],
-                                    center: UnitPoint(x: 0.50 + driftX, y: 0.10 + driftY),
-                                    startRadius: 10,
-                                    endRadius: max(w, h) * 0.64
-                                )
-                                RadialGradient(
-                                    colors: [
-                                        t.accent.opacity(isDark ? 0.18 : 0.13),
-                                        Color.clear
-                                    ],
-                                    center: UnitPoint(x: 0.82 - driftX, y: 0.78 - driftY),
-                                    startRadius: 10,
-                                    endRadius: max(w, h) * 0.62
-                                )
-                            }
+                    ZStack {
+                        if isJumuahTheme {
+                            RadialGradient(
+                                colors: [
+                                    t.softGold.opacity(isDark ? 0.20 : 0.16),
+                                    t.softGold.opacity(isDark ? 0.06 : 0.05),
+                                    Color.clear
+                                ],
+                                center: UnitPoint(x: 0.80, y: 0.09),
+                                startRadius: 10,
+                                endRadius: max(w, h) * 0.62
+                            )
+                            RadialGradient(
+                                colors: [
+                                    t.accent.opacity(isDark ? 0.22 : 0.15),
+                                    Color.clear
+                                ],
+                                center: UnitPoint(x: 0.16, y: 0.20),
+                                startRadius: 10,
+                                endRadius: max(w, h) * 0.68
+                            )
+                        } else if isRamadanTheme {
+                            RadialGradient(
+                                colors: [
+                                    Color(red: 0.20, green: 0.38, blue: 0.82).opacity(isDark ? 0.22 : 0.10),
+                                    Color.clear
+                                ],
+                                center: UnitPoint(x: 0.26, y: 0.07),
+                                startRadius: 12,
+                                endRadius: max(w, h) * 0.65
+                            )
+                            RadialGradient(
+                                colors: [
+                                    t.softGold.opacity(isDark ? 0.22 : 0.18),
+                                    t.softGold.opacity(isDark ? 0.06 : 0.04),
+                                    Color.clear
+                                ],
+                                center: UnitPoint(x: 0.70, y: 0.85),
+                                startRadius: 8,
+                                endRadius: max(w, h) * 0.64
+                            )
+                        } else {
+                            RadialGradient(
+                                colors: [
+                                    t.softGold.opacity(isDark ? 0.19 : 0.15),
+                                    Color.clear
+                                ],
+                                center: UnitPoint(x: 0.52, y: 0.10),
+                                startRadius: 10,
+                                endRadius: max(w, h) * 0.64
+                            )
+                            RadialGradient(
+                                colors: [
+                                    t.accent.opacity(isDark ? 0.18 : 0.13),
+                                    Color.clear
+                                ],
+                                center: UnitPoint(x: 0.80, y: 0.78),
+                                startRadius: 10,
+                                endRadius: max(w, h) * 0.62
+                            )
                         }
                     }
                 }
@@ -2417,19 +2401,22 @@ private final class QuranProgressiveStatusBarBlurUIView: UIVisualEffectView {
 
     private lazy var variableBlurFilter: NSObject? = Self.makeVariableBlurFilter()
     private var fallbackAnimator: UIViewPropertyAnimator?
-    private var currentBlurRadius: CGFloat = 0
+    private let fixedMaxBlurRadius: CGFloat = 2.35
+    private var didConfigureFilter: Bool = false
+    private var isCurrentlyActive: Bool = false
 
     init() {
         super.init(effect: UIBlurEffect(style: .regular))
         isUserInteractionEnabled = false
         backgroundColor = .clear
         isOpaque = false
+        alpha = 0.0
         isHidden = true
 
         registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (view: Self, _) in
-            view.applyBackdropBlur()
+            view.didConfigureFilter = false
+            view.configureBackdropFilterOnceIfNeeded()
         }
-        applyBackdropBlur()
     }
 
     @available(*, unavailable)
@@ -2443,46 +2430,55 @@ private final class QuranProgressiveStatusBarBlurUIView: UIVisualEffectView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        applyBackdropBlur()
+        hideTintSubviews()
+        configureBackdropFilterOnceIfNeeded()
     }
 
     override func didMoveToWindow() {
         super.didMoveToWindow()
-        applyBackdropBlur()
+        configureBackdropFilterOnceIfNeeded()
     }
 
-    func setBlurRadius(_ radius: CGFloat) {
-        let clamped = max(0, radius)
-        let shouldHide = clamped <= 0.015
-        guard abs(clamped - currentBlurRadius) > 0.015 || isHidden != shouldHide else { return }
-        currentBlurRadius = clamped
-        applyBackdropBlur()
+    func setScrolled(_ active: Bool) {
+        guard isCurrentlyActive != active else { return }
+        isCurrentlyActive = active
+        configureBackdropFilterOnceIfNeeded()
+        if active {
+            isHidden = false
+        }
+        UIView.animate(
+            withDuration: 0.20,
+            delay: 0,
+            options: [.beginFromCurrentState, .allowUserInteraction, .curveEaseOut]
+        ) {
+            self.alpha = active ? 1.0 : 0.0
+        } completion: { _ in
+            if !self.isCurrentlyActive {
+                self.isHidden = true
+            }
+        }
     }
 
     private func hideTintSubviews() {
         for sub in subviews.dropFirst() {
-            sub.alpha = 0
-            sub.isHidden = true
+            if sub.alpha != 0 { sub.alpha = 0 }
+            if !sub.isHidden { sub.isHidden = true }
         }
     }
 
-    private func applyBackdropBlur() {
+    private func configureBackdropFilterOnceIfNeeded() {
         hideTintSubviews()
-        if currentBlurRadius <= 0.015 {
-            isHidden = true
-            return
-        }
-        isHidden = false
+        guard !didConfigureFilter, subviews.first != nil else { return }
 
-        // Instantiate a fresh CAFilter so CoreAnimation always commits updated inputRadius cleanly
-        if let filter = Self.makeVariableBlurFilter(),
+        if let filter = variableBlurFilter ?? Self.makeVariableBlurFilter(),
            let maskImage = Self.sharedTopDownMaskImage,
            let backdropLayer = subviews.first?.layer {
             variableBlurFilter = filter
-            filter.setValue(Double(currentBlurRadius), forKey: "inputRadius")
+            filter.setValue(Double(fixedMaxBlurRadius), forKey: "inputRadius")
             filter.setValue(maskImage, forKey: "inputMaskImage")
             filter.setValue(true, forKey: "inputNormalizeEdges")
             backdropLayer.filters = [filter]
+            didConfigureFilter = true
             hideTintSubviews()
             return
         }
@@ -2495,30 +2491,29 @@ private final class QuranProgressiveStatusBarBlurUIView: UIVisualEffectView {
             animator.pausesOnCompletion = true
             fallbackAnimator = animator
         }
-        fallbackAnimator?.fractionComplete = min(0.19, max(0.0, currentBlurRadius / 29.0))
+        fallbackAnimator?.fractionComplete = min(0.19, max(0.0, fixedMaxBlurRadius / 29.0))
+        didConfigureFilter = true
         hideTintSubviews()
     }
 }
 
 private struct QuranProgressiveStatusBarBlurRepresentable: UIViewRepresentable {
-    let blurRadius: CGFloat
+    let isActive: Bool
 
     func makeUIView(context: Context) -> QuranProgressiveStatusBarBlurUIView {
         let view = QuranProgressiveStatusBarBlurUIView()
-        view.setBlurRadius(blurRadius)
+        view.setScrolled(isActive)
         return view
     }
 
     func updateUIView(_ uiView: QuranProgressiveStatusBarBlurUIView, context: Context) {
-        uiView.setBlurRadius(blurRadius)
+        uiView.setScrolled(isActive)
     }
 }
 
 private struct QuranStatusBarScrollBlurModifier: ViewModifier {
     var extraHeight: CGFloat = 2
-    private let maxBlurRadius: CGFloat = 2.35
-    @Environment(\.quranTheme) private var theme
-    @State private var blurProgress: CGFloat = 0
+    @State private var isScrolledPastTop: Bool = false
 
     @ViewBuilder
     private func applyScrollEdgeConfiguration<V: View>(_ view: V) -> some View {
@@ -2539,40 +2534,19 @@ private struct QuranStatusBarScrollBlurModifier: ViewModifier {
         let overlayHeight = max(24.0, topInset + clampedExtra)
 
         applyScrollEdgeConfiguration(content)
-            .onScrollGeometryChange(for: CGFloat.self) { geo in
-                let rawY = max(0, geo.contentOffset.y + geo.contentInsets.top)
-                // Gradual 56pt cubic smoothstep ramp so blur never snaps on suddenly
-                let u = min(1.0, max(0.0, rawY / 56.0))
-                let smooth = u * u * (3.0 - 2.0 * u)
-                return (smooth * 60.0).rounded() / 60.0
-            } action: { _, nextProgress in
-                if abs(nextProgress - blurProgress) > 0.001 {
-                    withAnimation(.interpolatingSpring(duration: 0.22, bounce: 0.0)) {
-                        blurProgress = nextProgress
-                    }
+            .onScrollGeometryChange(for: Bool.self) { geo in
+                (geo.contentOffset.y + geo.contentInsets.top) > 8.0
+            } action: { _, nextActive in
+                if isScrolledPastTop != nextActive {
+                    isScrolledPastTop = nextActive
                 }
             }
             .overlay {
                 Color.clear
                     .overlay(alignment: .top) {
-                        ZStack(alignment: .top) {
-                            QuranProgressiveStatusBarBlurRepresentable(blurRadius: maxBlurRadius * blurProgress)
-                                .frame(maxWidth: .infinity)
-                                .frame(height: overlayHeight)
-
-                            LinearGradient(
-                                stops: [
-                                    .init(color: theme.tokens.canvas.opacity(0.038 * blurProgress), location: 0.0),
-                                    .init(color: theme.tokens.canvas.opacity(0.014 * blurProgress), location: 0.65),
-                                    .init(color: .clear, location: 1.0)
-                                ],
-                                startPoint: .top,
-                                endPoint: .bottom
-                            )
+                        QuranProgressiveStatusBarBlurRepresentable(isActive: isScrolledPastTop)
                             .frame(maxWidth: .infinity)
                             .frame(height: overlayHeight)
-                        }
-                        .opacity(Double(min(1.0, blurProgress * 1.15)))
                     }
                     .ignoresSafeArea(edges: .top)
                     .allowsHitTesting(false)

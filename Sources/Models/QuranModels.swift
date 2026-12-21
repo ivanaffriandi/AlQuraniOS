@@ -1085,7 +1085,22 @@ enum HifzBlurMode: String, CaseIterable, Identifiable, Codable, Sendable {
     }
 }
 
-// MARK: - Live Audio Recitation Lyric Pillbar Display Mode (Available Across All Reading Modes!)
+enum HifzRevealStyle: String, CaseIterable, Identifiable, Codable, Sendable {
+    case sequential
+    case randomCloze
+
+    var id: String { rawValue }
+
+    func shortTitle(for language: AppLanguage) -> String {
+        let isEN = (language == .english)
+        switch self {
+        case .sequential: return isEN ? "Swipe" : "Urut"
+        case .randomCloze: return isEN ? "Random" : "Acak"
+        }
+    }
+}
+
+// MARK: - Live Audio Text Bar Display Mode (Available Across All Reading Modes!)
 
 enum AudioLyricBarMode: String, CaseIterable, Identifiable, Codable, Sendable {
     case wordByWord
@@ -1106,9 +1121,9 @@ enum AudioLyricBarMode: String, CaseIterable, Identifiable, Codable, Sendable {
         let isEN = (language == .english)
         switch self {
         case .wordByWord:
-            return isEN ? "Word & Gloss" : "Per Kata"
+            return isEN ? "Words" : "Perkata"
         case .arabicAyahLine:
-            return isEN ? "Arabic Line" : "Baris Ayat"
+            return isEN ? "Verse" : "Sebaris"
         case .off:
             return isEN ? "Off" : "Mati"
         }
@@ -1122,7 +1137,7 @@ enum AudioLyricBarMode: String, CaseIterable, Identifiable, Codable, Sendable {
         case .arabicAyahLine:
             return isEN ? "Right-aligned continuous Arabic verse stream" : "Satu baris ayat Arab rata kanan berjalan sesuai bacaan"
         case .off:
-            return isEN ? "Hide floating live lyric pillbar" : "Sembunyikan pillbar lirik bacaan"
+            return isEN ? "Hide floating audio text pillbar" : "Sembunyikan pillbar teks audio"
         }
     }
 }

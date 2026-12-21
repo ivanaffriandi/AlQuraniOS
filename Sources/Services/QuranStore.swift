@@ -119,6 +119,11 @@ final class QuranStore: ObservableObject {
             QuranCloudSyncService.shared.scheduleDebouncedPush()
         }
     }
+    @Published var hifzRevealStyle: HifzRevealStyle {
+        didSet {
+            UserDefaults.standard.set(hifzRevealStyle.rawValue, forKey: Keys.hifzRevealStyle)
+        }
+    }
     @Published var iCloudSyncEnabled: Bool {
         didSet {
             UserDefaults.standard.set(iCloudSyncEnabled, forKey: Keys.iCloudSyncEnabled)
@@ -420,6 +425,7 @@ final class QuranStore: ObservableObject {
         static let manualThemeOverrideDateKey = "alquran.manualThemeOverrideDateKey"
         static let defaultJournalPaperStyle = "alquran.defaultJournalPaperStyle"
         static let hifzBlurMode = "alquran.hifzBlurMode"
+        static let hifzRevealStyle = "alquran.hifzRevealStyle"
         static let iCloudSyncEnabled = "alquran.iCloudSyncEnabled"
         static let prayerLiveActivityEnabled = "alquran.prayerLiveActivityEnabled"
     }
@@ -456,6 +462,7 @@ final class QuranStore: ObservableObject {
         self.showTajwid = ud.object(forKey: Keys.showTajwid) as? Bool ?? true
         self.showWordByWord = ud.object(forKey: Keys.showWordByWord) as? Bool ?? false
         self.hifzBlurMode = HifzBlurMode(rawValue: ud.string(forKey: Keys.hifzBlurMode) ?? "") ?? .off
+        self.hifzRevealStyle = HifzRevealStyle(rawValue: ud.string(forKey: Keys.hifzRevealStyle) ?? "") ?? .sequential
         self.iCloudSyncEnabled = ud.object(forKey: Keys.iCloudSyncEnabled) as? Bool ?? true
         self.prayerLiveActivityEnabled = ud.object(forKey: Keys.prayerLiveActivityEnabled) as? Bool ?? false
         self.readerDisplayMode = ReaderDisplayMode(rawValue: ud.string(forKey: Keys.displayMode) ?? "") ?? .ayahList
@@ -1522,10 +1529,14 @@ final class QuranStore: ObservableObject {
             readPagesAllTime.insert(page)
         }
         var todayWorship = dailyWorshipByDate[today] ?? DailyWorshipEntry()
-        todayWorship.readPages.insert(page)
-        todayWorship.lastSurahNumber = surahNumber
-        todayWorship.lastAyahNumber = ayahNumber
-        dailyWorshipByDate[today] = todayWorship
+        let hadPageAlready = todayWorship.readPages.contains(page)
+        let sameSurahSpot = (todayWorship.lastSurahNumber == surahNumber && todayWorship.lastAyahNumber == ayahNumber)
+        if !hadPageAlready || !sameSurahSpot || dailyWorshipByDate[today] == nil {
+            todayWorship.readPages.insert(page)
+            todayWorship.lastSurahNumber = surahNumber
+            todayWorship.lastAyahNumber = ayahNumber
+            dailyWorshipByDate[today] = todayWorship
+        }
         updateStreak(today: today)
 
         if !silent {
@@ -1901,14 +1912,22 @@ final class QuranStore: ObservableObject {
         }
     }
 
+    private var persistenceDebounceTasks: [String: Task<Void, Never>] = [:]
+
     private func persistCodable<T: Encodable>(_ value: T?, key: String) {
-        defer { QuranCloudSyncService.shared.scheduleDebouncedPush() }
+        QuranCloudSyncService.shared.scheduleDebouncedPush()
+        persistenceDebounceTasks[key]?.cancel()
         guard let value else {
+            persistenceDebounceTasks.removeValue(forKey: key)
             UserDefaults.standard.removeObject(forKey: key)
             return
         }
-        if let encoded = try? JSONEncoder().encode(value) {
+        guard let encoded = try? JSONEncoder().encode(value) else { return }
+        persistenceDebounceTasks[key] = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 280_000_000)
+            guard !Task.isCancelled else { return }
             UserDefaults.standard.set(encoded, forKey: key)
+            self.persistenceDebounceTasks.removeValue(forKey: key)
         }
     }
 
@@ -1917,13 +1936,27 @@ final class QuranStore: ObservableObject {
         return try? JSONDecoder().decode(type, from: data)
     }
 
+    private static let sharedISODateFormatter: DateFormatter = {
+        let f = DateFormatter()
+        f.calendar = Calendar(identifier: .gregorian)
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "yyyy-MM-dd"
+        return f
+    }()
+    private static var cachedTodayStamp: (timestamp: TimeInterval, key: String) = (0, "")
+
     private static func todayKey() -> String {
-        let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"; return f.string(from: Date())
+        let now = Date().timeIntervalSinceReferenceDate
+        if abs(now - cachedTodayStamp.timestamp) < 15.0, !cachedTodayStamp.key.isEmpty {
+            return cachedTodayStamp.key
+        }
+        let computed = sharedISODateFormatter.string(from: Date())
+        cachedTodayStamp = (now, computed)
+        return computed
     }
 
     private static func yesterdayKey() -> String {
-        let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"
         let y = Calendar.current.date(byAdding: .day, value: -1, to: Date()) ?? Date()
-        return f.string(from: y)
+        return sharedISODateFormatter.string(from: y)
     }
 }

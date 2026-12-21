@@ -433,7 +433,7 @@ struct AudioPillbarContextMenuItems: View {
             }
         } label: {
             Label(
-                isEN ? "Live Lyrics: \(store.audioLyricBarMode.shortTitle(for: lang))" : "Lirik Bacaan: \(store.audioLyricBarMode.shortTitle(for: lang))",
+                isEN ? "Audio Text: \(store.audioLyricBarMode.shortTitle(for: lang))" : "Teks Audio: \(store.audioLyricBarMode.shortTitle(for: lang))",
                 systemImage: "text.line.first.and.arrowtriangle.forward"
             )
         }
@@ -1059,9 +1059,9 @@ struct ReadingSettingsSheet: View {
                     }
                 }
 
-                // 5B. Live Audio Lyric Pillbar Mode (Word & Gloss · Arabic Line · Off — Works in All Modes!)
+                // 5B. Live Audio Text Pillbar Mode (Words · Verse · Off — Works in All Modes!)
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(isEN ? "Live Recitation Lyric Bar" : "Pillbar Lirik Audio Berjalan")
+                    Text(isEN ? "Audio Text Bar" : "Baris Teks Audio")
                         .font(.system(size: 11.5, weight: .semibold))
                         .foregroundStyle(t.secondaryInk)
                         .padding(.leading, 2)

@@ -1,11 +1,11 @@
 import SwiftUI
 import UIKit
 
-// MARK: - Editorial Verse Card (4:5) & Instagram Story Template (9:16)
+// MARK: - Clean Minimalist Liquid Glass Verse Card (4:5) & Instagram Story Template (9:16)
 
 @MainActor
 enum QuranShareCardRenderer {
-    /// Renders a refined 4:5 portrait verse card (`1080×1350` logical 3×).
+    /// Renders a clean minimalist 4:5 portrait verse card (`1080×1350` at 3×).
     static func renderImage(
         surah: Surah,
         ayah: Ayah,
@@ -28,7 +28,7 @@ enum QuranShareCardRenderer {
         return renderer.uiImage
     }
 
-    /// Renders a full-bleed 9:16 Instagram Story template (`1080×1920` logical 3×).
+    /// Renders a clean minimalist 9:16 Instagram Story template (`1080×1920` at 3×).
     static func renderStoryImage(
         surah: Surah,
         ayah: Ayah,
@@ -74,7 +74,7 @@ enum QuranShareCardRenderer {
         if !title.isEmpty { lines.append(title) }
         if !note.body.isEmpty { lines.append(note.body) }
         for q in note.quotedVerses {
-            lines.append("\n\(q.arabic)\n“\(q.translation(for: language))”\n— QS. \(q.surahName) · \(q.referenceBadge)")
+            lines.append("\n\(q.arabic)\n\(q.translation(for: language))\n— \(q.surahName) · \(q.referenceBadge)")
         }
         let fallback = lines.joined(separator: "\n\n").trimmingCharacters(in: .whitespacesAndNewlines)
         guard !fallback.isEmpty else { return }
@@ -102,7 +102,6 @@ enum QuranShareCardRenderer {
     }
 
     /// Attempts direct launch into Instagram Stories composer (`instagram-stories://share`).
-    /// Returns `true` if Instagram opened directly, or `false` if unavailable (caller presents normal Share sheet).
     @discardableResult
     static func openInstagramStory(image: UIImage) -> Bool {
         guard let pngData = image.pngData(),
@@ -153,269 +152,287 @@ private struct ShareVerseCardView: View {
         let cardW: CGFloat = 360
         let cardH: CGFloat = isStoryFormat ? 640 : 450
         let charCount = ayah.arabic.count
+        let isShortVerse = charCount <= 96
+
         let arabSize: CGFloat = {
             if isStoryFormat {
-                if charCount > 400 { return 15.5 }
-                if charCount > 260 { return 18.5 }
-                if charCount > 150 { return 22 }
-                if charCount > 80 { return 27 }
-                return 34
+                if charCount > 400 { return 16 }
+                if charCount > 260 { return 19 }
+                if charCount > 150 { return 23 }
+                if charCount > 80 { return 27.5 }
+                return 33
             } else {
-                if charCount > 320 { return 16 }
-                if charCount > 200 { return 19 }
-                if charCount > 110 { return 23 }
-                return 28
+                if charCount > 320 { return 15.5 }
+                if charCount > 200 { return 18.5 }
+                if charCount > 110 { return 22.5 }
+                return 27.5
             }
         }()
+
         let transSize: CGFloat = {
             if isStoryFormat {
-                if charCount > 320 { return 11.2 }
-                if charCount > 180 { return 12.2 }
+                if charCount > 320 { return 11.5 }
+                if charCount > 180 { return 12.6 }
                 return 13.8
             } else {
-                return charCount > 240 ? 11.5 : 12.5
+                return charCount > 240 ? 11.4 : 12.6
             }
         }()
 
         ZStack {
-            // 1. Clean Editorial Minimalist Canvas
+            // Soft, pure theme canvas matching the app's native Liquid Glass backdrop
             t.canvas
 
             RadialGradient(
-                colors: [t.accent.opacity(isDark ? 0.16 : 0.10), .clear],
-                center: .topLeading,
-                startRadius: 0,
-                endRadius: cardW * 0.95
+                colors: [t.accent.opacity(isDark ? 0.18 : 0.10), .clear],
+                center: UnitPoint(x: 0.16, y: 0.14),
+                startRadius: 8,
+                endRadius: cardW * 0.96
             )
+
             RadialGradient(
-                colors: [t.softGold.opacity(isDark ? 0.12 : 0.13), .clear],
-                center: .bottomTrailing,
-                startRadius: 0,
-                endRadius: cardW * 0.85
+                colors: [t.softGold.opacity(isDark ? 0.13 : 0.11), .clear],
+                center: UnitPoint(x: 0.86, y: 0.86),
+                startRadius: 8,
+                endRadius: cardW * 0.88
             )
 
             if isStoryFormat {
-                storyEditorialLayout(tokens: t, cardW: cardW, arabSize: arabSize, transSize: transSize)
+                storyMinimalistLayout(
+                    tokens: t,
+                    cardW: cardW,
+                    arabSize: arabSize,
+                    transSize: transSize,
+                    isShortVerse: isShortVerse
+                )
             } else {
-                compactCardLayout(tokens: t, cardW: cardW, arabSize: arabSize, transSize: transSize)
+                portraitMinimalistLayout(
+                    tokens: t,
+                    cardW: cardW,
+                    arabSize: arabSize,
+                    transSize: transSize,
+                    isShortVerse: isShortVerse
+                )
             }
         }
         .frame(width: cardW, height: cardH)
         .clipped()
     }
 
-    private func storyEditorialLayout(
+    private func storyMinimalistLayout(
         tokens t: QuranThemeTokens,
         cardW: CGFloat,
         arabSize: CGFloat,
-        transSize: CGFloat
+        transSize: CGFloat,
+        isShortVerse: Bool
     ) -> some View {
-        let glassFillOpacity: Double = isDark ? 0.88 : 0.94
+        VStack(spacing: 0) {
+            Spacer(minLength: 68)
 
-        return VStack(spacing: 0) {
-            // IG Story safe top header (clears profile handle & progress bars)
-            VStack(spacing: 9) {
-                HStack(alignment: .center) {
-                    Text("AL-QUR'AN")
-                        .font(.system(size: 10.5, weight: .semibold))
-                        .tracking(2.2)
-                        .foregroundStyle(t.primaryInk.opacity(0.80))
+            liquidGlassVerseSurface(
+                tokens: t,
+                width: cardW - 44,
+                arabSize: arabSize,
+                transSize: transSize,
+                isShortVerse: isShortVerse,
+                verticalPadding: 28
+            )
 
-                    Spacer()
+            Spacer(minLength: 28)
 
-                    Text("JUZ \(ayah.juz)  ·  \(L.page(language).uppercased()) \(ayah.page)")
-                        .font(.system(size: 10, weight: .semibold).monospacedDigit())
-                        .tracking(1.1)
-                        .foregroundStyle(t.primaryInk.opacity(0.68))
-                }
-                Rectangle()
-                    .fill(t.primaryInk.opacity(isDark ? 0.22 : 0.14))
-                    .frame(height: 0.75)
+            // Clean Minimalist Thuluth Calligraphy Signature (clears Instagram Story reply field)
+            HStack(spacing: 7) {
+                Image("ThuluthCalligraphyMark")
+                    .renderingMode(.template)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(height: 17)
+                    .foregroundStyle(t.primaryInk.opacity(isDark ? 0.82 : 0.76))
+
+                Text("Al-Qur'an")
+                    .font(.system(size: 12, weight: .medium))
+                    .tracking(-0.1)
+                    .foregroundStyle(t.secondaryInk.opacity(0.88))
             }
-            .padding(.horizontal, 28)
-            .padding(.top, 64)
-
-            Spacer(minLength: 24)
-
-            // Centerpiece Museum-Editorial Translucent Folio
-            VStack(spacing: 18) {
-                // Surah Arabic + Ref
-                VStack(spacing: 5) {
-                    Text("سورة \(surah.arabicName)")
-                        .font(fontChoice.swiftUIFont(size: 21))
-                        .foregroundStyle(t.accent)
-                        .environment(\.layoutDirection, .rightToLeft)
-
-                    Text("QS. \(surah.name.uppercased())  ·  \(surah.number):\(ayah.number)")
-                        .font(.system(size: 10, weight: .semibold).monospacedDigit())
-                        .tracking(1.3)
-                        .foregroundStyle(t.secondaryInk)
-                }
-
-                ornamentalDivider(tokens: t, width: 42)
-
-                // Arabic Verse Calligraphy (centered RTL)
-                Text(ayah.arabic + "\u{00A0}" + ayah.ornateMarker)
-                    .font(fontChoice.swiftUIFont(size: arabSize))
-                    .foregroundStyle(t.primaryInk)
-                    .multilineTextAlignment(.center)
-                    .lineSpacing(fontChoice.lineSpacingAdjustment(for: 14))
-                    .minimumScaleFactor(0.72)
-                    .environment(\.layoutDirection, .rightToLeft)
-                    .padding(.horizontal, 4)
-
-                ornamentalDivider(tokens: t, width: 24)
-
-                // Serif Editorial Translation Quote
-                Text("“\(ayah.translation(for: language))”")
-                    .font(.system(size: transSize, weight: .regular, design: .serif))
-                    .foregroundStyle(t.primaryInk.opacity(0.84))
-                    .multilineTextAlignment(.center)
-                    .lineSpacing(5.2)
-                    .minimumScaleFactor(0.76)
-                    .padding(.horizontal, 6)
-
-                // Subtle Meaning & Revelation Tag
-                Text("\(surah.meaning(for: language))  ·  \(surah.revelationLabel(for: language))")
-                    .font(.system(size: 10.5, weight: .medium))
-                    .tracking(0.3)
-                    .foregroundStyle(t.secondaryInk.opacity(0.85))
-                    .padding(.horizontal, 13)
-                    .padding(.vertical, 5.5)
-                    .background(t.primaryInk.opacity(isDark ? 0.08 : 0.045), in: Capsule())
-                    .padding(.top, 2)
-            }
-            .padding(.horizontal, 26)
-            .padding(.vertical, 34)
-            .frame(width: cardW - 44)
-            .background {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 32, style: .continuous)
-                        .fill(t.elevatedSurface.opacity(glassFillOpacity))
-                    RoundedRectangle(cornerRadius: 32, style: .continuous)
-                        .fill(
-                            LinearGradient(
-                                colors: [
-                                    Color.white.opacity(isDark ? 0.12 : 0.50),
-                                    Color.clear,
-                                    t.accent.opacity(isDark ? 0.08 : 0.04)
-                                ],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            )
-                        )
-                }
-            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 7)
+            .background(
+                t.elevatedSurface.opacity(isDark ? 0.62 : 0.76),
+                in: Capsule(style: .continuous)
+            )
             .overlay(
-                RoundedRectangle(cornerRadius: 32, style: .continuous)
+                Capsule(style: .continuous)
                     .strokeBorder(
                         LinearGradient(
                             colors: [
-                                Color.white.opacity(isDark ? 0.34 : 0.94),
-                                t.strongHairline.opacity(0.55)
+                                Color.white.opacity(isDark ? 0.24 : 0.88),
+                                t.hairline.opacity(0.45)
                             ],
                             startPoint: .topLeading,
                             endPoint: .bottomTrailing
                         ),
-                        lineWidth: 1.0
+                        lineWidth: 0.75
                     )
             )
-            .shadow(color: Color.black.opacity(isDark ? 0.36 : 0.10), radius: 28, x: 0, y: 14)
-
-            Spacer(minLength: 24)
-
-            // IG Story safe bottom signature (clears Reply box)
-            VStack(spacing: 8) {
-                HStack(spacing: 7) {
-                    QuranBrandMarkIcon(size: 13, pageColor: t.accent, starColor: t.softGold)
-                    Text("Al-Qur'an")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(t.primaryInk.opacity(0.78))
-                    Text("·")
-                        .foregroundStyle(t.primaryInk.opacity(0.4))
-                    Text(surah.name)
-                        .font(.system(size: 11.5, weight: .medium))
-                        .foregroundStyle(t.primaryInk.opacity(0.64))
-                }
-            }
             .padding(.bottom, 58)
         }
     }
 
-    private func compactCardLayout(
+    private func portraitMinimalistLayout(
         tokens t: QuranThemeTokens,
         cardW: CGFloat,
         arabSize: CGFloat,
-        transSize: CGFloat
+        transSize: CGFloat,
+        isShortVerse: Bool
     ) -> some View {
-        VStack(spacing: 16) {
-            HStack(spacing: 7) {
-                QuranBrandMarkIcon(size: 14, pageColor: t.accent, starColor: t.softGold)
-                Text("QS. \(surah.name) · \(surah.number):\(ayah.number)")
-                    .font(.system(size: 11.5, weight: .semibold).monospacedDigit())
-                    .tracking(0.2)
-                    .foregroundStyle(t.accent)
+        VStack(spacing: 14) {
+            Spacer(minLength: 16)
+
+            liquidGlassVerseSurface(
+                tokens: t,
+                width: cardW - 42,
+                arabSize: arabSize,
+                transSize: transSize,
+                isShortVerse: isShortVerse,
+                verticalPadding: 23
+            )
+
+            HStack(spacing: 6) {
+                Image("ThuluthCalligraphyMark")
+                    .renderingMode(.template)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(height: 15)
+                    .foregroundStyle(t.primaryInk.opacity(0.75))
+
+                Text("Al-Qur'an")
+                    .font(.system(size: 11.5, weight: .medium))
+                    .foregroundStyle(t.secondaryInk.opacity(0.85))
             }
-            .padding(.horizontal, 13)
-            .padding(.vertical, 6)
-            .background(t.accent.opacity(isDark ? 0.18 : 0.10), in: Capsule())
 
-            ornamentalDivider(tokens: t, width: 28)
+            Spacer(minLength: 16)
+        }
+    }
 
+    private func liquidGlassVerseSurface(
+        tokens t: QuranThemeTokens,
+        width: CGFloat,
+        arabSize: CGFloat,
+        transSize: CGFloat,
+        isShortVerse: Bool,
+        verticalPadding: CGFloat
+    ) -> some View {
+        let glassOpacity: Double = isDark ? 0.84 : 0.92
+
+        return VStack(alignment: isShortVerse ? .center : .leading, spacing: 20) {
+            // Top Minimalist Pill Header matching SurahReaderView & Home Hero Card
+            HStack(alignment: .center, spacing: 10) {
+                HStack(spacing: 6) {
+                    Text(surah.name)
+                        .font(.system(size: 12.5, weight: .semibold))
+                        .tracking(-0.15)
+                        .foregroundStyle(t.primaryInk)
+
+                    Text("·")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(t.secondaryInk.opacity(0.55))
+
+                    Text("\(surah.number):\(ayah.number)")
+                        .font(.system(size: 12, weight: .semibold).monospacedDigit())
+                        .foregroundStyle(t.accent)
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .background(
+                    t.primaryInk.opacity(isDark ? 0.08 : 0.045),
+                    in: Capsule(style: .continuous)
+                )
+
+                Spacer(minLength: 6)
+
+                Text(surah.arabicName)
+                    .font(fontChoice.swiftUIFont(size: 18.5))
+                    .foregroundStyle(t.primaryInk.opacity(isDark ? 0.88 : 0.82))
+                    .environment(\.layoutDirection, .rightToLeft)
+            }
+
+            // Pure Uthmani Arabic Script
             Text(ayah.arabic + "\u{00A0}" + ayah.ornateMarker)
                 .font(fontChoice.swiftUIFont(size: arabSize))
                 .foregroundStyle(t.primaryInk)
-                .multilineTextAlignment(.center)
-                .lineSpacing(fontChoice.lineSpacingAdjustment(for: 10))
-                .minimumScaleFactor(0.75)
+                .multilineTextAlignment(isShortVerse ? .center : .trailing)
+                .lineSpacing(fontChoice.lineSpacingAdjustment(for: 12))
+                .minimumScaleFactor(0.72)
+                .frame(maxWidth: .infinity, alignment: isShortVerse ? .center : .trailing)
                 .environment(\.layoutDirection, .rightToLeft)
-                .padding(.horizontal, 4)
+                .padding(.top, 2)
 
-            Text("“\(ayah.translation(for: language))”")
-                .font(.system(size: transSize, weight: .regular, design: .serif))
-                .foregroundStyle(t.primaryInk.opacity(0.80))
-                .multilineTextAlignment(.center)
-                .lineSpacing(4.5)
+            // Single Ultra-Clean Hairline
+            Rectangle()
+                .fill(t.hairline.opacity(isDark ? 0.85 : 0.72))
+                .frame(height: 0.65)
+
+            // Clean SF Pro Translation (No serif italics, no quotation marks)
+            Text(ayah.translation(for: language))
+                .font(.system(size: transSize, weight: .regular))
+                .foregroundStyle(t.primaryInk.opacity(isDark ? 0.84 : 0.80))
+                .multilineTextAlignment(isShortVerse ? .center : .leading)
+                .lineSpacing(4.8)
                 .minimumScaleFactor(0.78)
-                .padding(.horizontal, 6)
+                .frame(maxWidth: .infinity, alignment: isShortVerse ? .center : .leading)
 
+            // Quiet Footer Metadata
             HStack(spacing: 6) {
-                Text(surah.arabicName)
-                    .font(fontChoice.swiftUIFont(size: 15))
-                    .foregroundStyle(t.accent.opacity(0.9))
-                    .environment(\.layoutDirection, .rightToLeft)
-                Text("·")
-                    .foregroundStyle(t.secondaryInk.opacity(0.5))
+                Text(surah.meaning(for: language))
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(t.secondaryInk.opacity(0.78))
+                    .lineLimit(1)
+
+                Spacer(minLength: 8)
+
                 Text("Juz \(ayah.juz) · \(L.page(language)) \(ayah.page)")
                     .font(.system(size: 10.5, weight: .medium).monospacedDigit())
-                    .foregroundStyle(t.secondaryInk)
+                    .foregroundStyle(t.secondaryInk.opacity(0.68))
             }
             .padding(.top, 2)
         }
-        .padding(.horizontal, 26)
-        .padding(.vertical, 26)
-        .frame(width: cardW - 44)
+        .padding(.horizontal, 24)
+        .padding(.vertical, verticalPadding)
+        .frame(width: width)
         .background {
-            RoundedRectangle(cornerRadius: 28, style: .continuous)
-                .fill(t.elevatedSurface.opacity(0.96))
+            ZStack {
+                RoundedRectangle(cornerRadius: 30, style: .continuous)
+                    .fill(t.elevatedSurface.opacity(glassOpacity))
+
+                RoundedRectangle(cornerRadius: 30, style: .continuous)
+                    .fill(
+                        LinearGradient(
+                            colors: [
+                                Color.white.opacity(isDark ? 0.10 : 0.56),
+                                Color.clear,
+                                t.accent.opacity(isDark ? 0.06 : 0.03)
+                            ],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        )
+                    )
+            }
         }
         .overlay(
-            RoundedRectangle(cornerRadius: 28, style: .continuous)
-                .strokeBorder(t.strongHairline.opacity(0.6), lineWidth: 1.0)
+            RoundedRectangle(cornerRadius: 30, style: .continuous)
+                .strokeBorder(
+                    LinearGradient(
+                        colors: [
+                            Color.white.opacity(isDark ? 0.30 : 0.94),
+                            t.hairline.opacity(0.50)
+                        ],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    ),
+                    lineWidth: 0.9
+                )
         )
-        .shadow(color: Color.black.opacity(isDark ? 0.34 : 0.08), radius: 22, x: 0, y: 10)
-        .padding(.vertical, 28)
-    }
-
-    private func ornamentalDivider(tokens t: QuranThemeTokens, width: CGFloat) -> some View {
-        HStack(spacing: 9) {
-            Rectangle().fill(t.softGold.opacity(0.45)).frame(width: width, height: 0.75)
-            Rectangle()
-                .fill(t.softGold)
-                .frame(width: 4.5, height: 4.5)
-                .rotationEffect(.degrees(45))
-            Rectangle().fill(t.softGold.opacity(0.45)).frame(width: width, height: 0.75)
-        }
+        .shadow(color: Color.black.opacity(isDark ? 0.34 : 0.07), radius: 26, x: 0, y: 12)
     }
 }
 
@@ -432,16 +449,20 @@ private struct ShareNoteCardView: View {
         let accent = note.tint != .none ? note.tint.swatchColor : t.accent
 
         VStack(alignment: .leading, spacing: 14) {
-            HStack(spacing: 7) {
-                Circle().fill(accent).frame(width: 8, height: 8)
+            HStack(spacing: 8) {
                 Text(note.displayTitle)
                     .font(.system(size: 16, weight: .semibold))
+                    .tracking(-0.2)
                     .foregroundStyle(t.primaryInk)
                 Spacer()
-                QuranBrandMarkIcon(size: 15, pageColor: t.accent, starColor: t.softGold)
+                Image("ThuluthCalligraphyMark")
+                    .renderingMode(.template)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(height: 16)
+                    .foregroundStyle(t.primaryInk.opacity(0.76))
             }
 
-            // Render blocks in exact user-authored order
             ForEach(Array(note.blocks.prefix(6))) { block in
                 switch block {
                 case .text(_, let text, _):
@@ -471,7 +492,7 @@ private struct ShareNoteCardView: View {
                         }
                     }
                 case .quote(_, let quote):
-                    VStack(alignment: .leading, spacing: 6) {
+                    VStack(alignment: .leading, spacing: 7) {
                         Text(quote.arabic)
                             .font(fontChoice.swiftUIFont(size: 20))
                             .foregroundStyle(t.primaryInk)
@@ -479,17 +500,17 @@ private struct ShareNoteCardView: View {
                             .frame(maxWidth: .infinity, alignment: .trailing)
                             .environment(\.layoutDirection, .rightToLeft)
 
-                        Text("“\(quote.translation(for: language))”")
-                            .font(.system(size: 11.5))
+                        Text(quote.translation(for: language))
+                            .font(.system(size: 12))
                             .foregroundStyle(t.secondaryInk)
-                            .lineSpacing(3)
+                            .lineSpacing(3.4)
 
-                        Text("QS. \(quote.surahName) · \(quote.referenceBadge)")
-                            .font(.system(size: 10.5, weight: .semibold))
+                        Text("\(quote.surahName) · \(quote.referenceBadge)")
+                            .font(.system(size: 10.5, weight: .semibold).monospacedDigit())
                             .foregroundStyle(accent)
                     }
-                    .padding(12)
-                    .background(accent.opacity(isDark ? 0.14 : 0.08), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .padding(13)
+                    .background(accent.opacity(isDark ? 0.13 : 0.07), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                 case .photo(_, let fileName, _):
                     if let img = JournalPhotoStorage.loadImage(named: fileName) {
                         let aspect = min(1.75, max(0.85, img.size.width / max(1.0, img.size.height)))
@@ -501,12 +522,14 @@ private struct ShareNoteCardView: View {
                                     .resizable()
                                     .scaledToFill()
                             }
-                            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                     }
                 }
             }
 
-            Divider().overlay(t.hairline)
+            Rectangle()
+                .fill(t.hairline.opacity(0.75))
+                .frame(height: 0.65)
 
             HStack {
                 Text("Al-Qur'an · \(L.savedTitle(language))")
@@ -515,12 +538,26 @@ private struct ShareNoteCardView: View {
                 Spacer()
                 Text(note.updatedAt, style: .date)
                     .font(.system(size: 10.5))
-                    .foregroundStyle(t.secondaryInk.opacity(0.8))
+                    .foregroundStyle(t.secondaryInk.opacity(0.78))
             }
         }
         .padding(24)
-        .background(t.elevatedSurface.opacity(0.95), in: RoundedRectangle(cornerRadius: 26, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous).strokeBorder(t.hairline, lineWidth: 0.9))
+        .background(t.elevatedSurface.opacity(isDark ? 0.88 : 0.94), in: RoundedRectangle(cornerRadius: 28, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 28, style: .continuous)
+                .strokeBorder(
+                    LinearGradient(
+                        colors: [
+                            Color.white.opacity(isDark ? 0.28 : 0.92),
+                            t.hairline.opacity(0.55)
+                        ],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    ),
+                    lineWidth: 0.9
+                )
+        )
+        .shadow(color: Color.black.opacity(isDark ? 0.30 : 0.06), radius: 22, x: 0, y: 10)
         .padding(22)
         .frame(width: width)
         .fixedSize(horizontal: false, vertical: true)
@@ -528,7 +565,7 @@ private struct ShareNoteCardView: View {
             ZStack {
                 t.canvas
                 RadialGradient(
-                    colors: [accent.opacity(isDark ? 0.22 : 0.12), .clear],
+                    colors: [accent.opacity(isDark ? 0.20 : 0.10), .clear],
                     center: .topLeading,
                     startRadius: 10,
                     endRadius: 280
