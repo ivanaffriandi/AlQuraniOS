@@ -769,22 +769,24 @@ struct HomeStackCustomizerSheet: View {
                             )
 
                         let isSquarePreview = (selectedSize == .small)
+                        let previewHeight: CGFloat = isSquarePreview ? 170 : 168
                         liveWidgetPreview(kind: selectedKind, isSquare: isSquarePreview, tokens: t, lang: lang)
-                            .padding(isSquarePreview ? 14 : 15)
+                            .padding(16)
                             .frame(
-                                width: isSquarePreview ? 168 : nil,
-                                height: isSquarePreview ? 168 : 132,
+                                width: isSquarePreview ? 170 : nil,
+                                height: previewHeight,
                                 alignment: .topLeading
                             )
-                            .frame(maxWidth: isSquarePreview ? nil : .infinity, alignment: .leading)
+                            .frame(maxWidth: isSquarePreview ? 170 : .infinity, alignment: .leading)
+                            .clipped()
                             .quranEditorialSurface(cornerRadius: 22, expandsHorizontally: !isSquarePreview)
-                            .frame(width: isSquarePreview ? 168 : nil, height: isSquarePreview ? 168 : 132)
+                            .frame(width: isSquarePreview ? 170 : nil, height: previewHeight)
                             .shadow(color: Color.black.opacity(isDark ? 0.36 : 0.09), radius: 16, x: 0, y: 8)
                             .padding(.horizontal, isSquarePreview ? 0 : 18)
                             .id("gallery-\(selectedKind.rawValue)-\(selectedSize.rawValue)")
                             .transition(.blurReplace)
                     }
-                    .frame(height: 204)
+                    .frame(height: 214)
                     .animation(QuranLiquidSpring.morph, value: selectedKind)
                     .animation(QuranLiquidSpring.morph, value: selectedSize)
 
@@ -947,36 +949,49 @@ struct HomeStackCustomizerSheet: View {
             let ref = QuranDailyMuslimLibrary.verseOfTheDay()
             let s = repository.surah(ref.surah)
             let a = repository.ayah(surah: ref.surah, ayah: ref.ayah)
-            VStack(alignment: .leading, spacing: 6) {
-                HStack {
+            let surahTitle = store.isTranslationOnlyActive ? (s?.meaning(for: lang) ?? "Al-Fatihah") : (s?.name ?? "Al-Fatihah")
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(spacing: 6) {
                     Image(systemName: "quote.opening")
                         .font(.system(size: 10.5, weight: .bold))
                         .foregroundStyle(t.accent)
+                        .frame(width: 24, height: 24)
+                        .background(t.accent.opacity(0.12), in: Circle())
                     if !isSquare {
                         Text(L.dailyVerseTitle(lang))
                             .font(.system(size: 11.5, weight: .semibold))
                             .foregroundStyle(t.secondaryInk)
                     }
                     Spacer()
-                    Text("\(s?.number ?? 1):\(a?.number ?? 1)")
+                    Text(isSquare ? "\(s?.number ?? 1):\(a?.number ?? 1)" : "\(surahTitle) \(s?.number ?? 1):\(a?.number ?? 1)")
                         .font(.system(size: 11, weight: .semibold).monospacedDigit())
                         .foregroundStyle(t.accent)
+                        .padding(.horizontal, 8)
+                        .frame(height: 22)
+                        .background(t.accent.opacity(0.10), in: Capsule())
+                        .lineLimit(1)
                 }
-                Spacer(minLength: 0)
+                Spacer(minLength: 6)
                 if let a {
-                    QuranArabicText(
-                        text: a.arabic,
-                        font: store.arabicFontChoice.swiftUIFont(size: isSquare ? 17 : 19),
-                        color: t.primaryInk,
-                        lineSpacing: 3,
-                        lineLimit: 2
-                    )
-                    Text(a.translation(for: lang))
-                        .font(.system(size: isSquare ? 11 : 12))
-                        .foregroundStyle(t.secondaryInk)
-                        .lineLimit(2)
+                    VStack(alignment: .leading, spacing: 5) {
+                        QuranArabicText(
+                            text: a.arabic,
+                            font: store.arabicFontChoice.swiftUIFont(size: isSquare ? 16.5 : 18),
+                            color: t.primaryInk,
+                            lineSpacing: 2.2,
+                            lineLimit: 2
+                        )
+                        Text(a.translation(for: lang))
+                            .font(.system(size: isSquare ? 11 : 12))
+                            .foregroundStyle(t.secondaryInk)
+                            .lineLimit(2)
+                            .lineSpacing(1.8)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
                 }
+                Spacer(minLength: 2)
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
 
         case .adhkar:
             let rec = AdhkarCategory.recommendedForCurrentHour()

@@ -67,7 +67,10 @@ struct QuranSearchView: View {
                                 if !store.recentSearchQueries.isEmpty {
                                     recentSearchesSection
                                 }
-                                referenceTipCard
+                                QuranIOSWheelJumpNavigator { sNum, aNum in
+                                    let p = repository.ayah(surah: sNum, ayah: aNum)?.page
+                                    store.openSurah(sNum, ayah: aNum, page: p)
+                                }
                                 quickShortcutsSection
                             }
                             .transition(

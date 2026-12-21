@@ -1005,6 +1005,66 @@ enum JournalPaperAtmosphere: String, CaseIterable, Identifiable, Codable, Sendab
         case (.cypressValley, _): return "Cypress Valley"
         }
     }
+
+    /// Clean, pure color/gradient wash for Journal timeline preview cards (zero graphic landscapes or ruled patterns).
+    func previewGradientColors(isDark: Bool) -> [Color]? {
+        switch self {
+        case .none:
+            return nil
+        case .fajrMist:
+            return isDark
+                ? [Color(red: 0.11, green: 0.14, blue: 0.22), Color(red: 0.19, green: 0.17, blue: 0.22)]
+                : [Color(red: 0.92, green: 0.95, blue: 0.99), Color(red: 0.99, green: 0.93, blue: 0.89)]
+        case .goldenSahara:
+            return isDark
+                ? [Color(red: 0.19, green: 0.14, blue: 0.10), Color(red: 0.25, green: 0.17, blue: 0.11)]
+                : [Color(red: 0.99, green: 0.96, blue: 0.89), Color(red: 0.96, green: 0.88, blue: 0.76)]
+        case .moonlitLake:
+            return isDark
+                ? [Color(red: 0.08, green: 0.12, blue: 0.20), Color(red: 0.11, green: 0.17, blue: 0.26)]
+                : [Color(red: 0.90, green: 0.94, blue: 0.98), Color(red: 0.84, green: 0.90, blue: 0.96)]
+        case .rawdahGarden:
+            return isDark
+                ? [Color(red: 0.08, green: 0.16, blue: 0.13), Color(red: 0.11, green: 0.20, blue: 0.16)]
+                : [Color(red: 0.92, green: 0.97, blue: 0.94), Color(red: 0.85, green: 0.93, blue: 0.88)]
+        case .twinSeas:
+            return isDark
+                ? [Color(red: 0.07, green: 0.15, blue: 0.21), Color(red: 0.10, green: 0.20, blue: 0.27)]
+                : [Color(red: 0.89, green: 0.95, blue: 0.98), Color(red: 0.83, green: 0.92, blue: 0.97)]
+        case .lavenderDusk:
+            return isDark
+                ? [Color(red: 0.14, green: 0.11, blue: 0.21), Color(red: 0.21, green: 0.15, blue: 0.24)]
+                : [Color(red: 0.94, green: 0.92, blue: 0.98), Color(red: 0.97, green: 0.90, blue: 0.93)]
+        case .starlitLayl:
+            return isDark
+                ? [Color(red: 0.07, green: 0.09, blue: 0.16), Color(red: 0.11, green: 0.14, blue: 0.23)]
+                : [Color(red: 0.87, green: 0.90, blue: 0.96), Color(red: 0.91, green: 0.92, blue: 0.97)]
+        case .oliveHighland:
+            return isDark
+                ? [Color(red: 0.12, green: 0.15, blue: 0.11), Color(red: 0.17, green: 0.20, blue: 0.14)]
+                : [Color(red: 0.95, green: 0.96, blue: 0.91), Color(red: 0.90, green: 0.92, blue: 0.84)]
+        case .silverRain:
+            return isDark
+                ? [Color(red: 0.11, green: 0.14, blue: 0.18), Color(red: 0.15, green: 0.18, blue: 0.23)]
+                : [Color(red: 0.92, green: 0.94, blue: 0.97), Color(red: 0.88, green: 0.91, blue: 0.95)]
+        case .andalusDawn:
+            return isDark
+                ? [Color(red: 0.18, green: 0.12, blue: 0.12), Color(red: 0.24, green: 0.16, blue: 0.14)]
+                : [Color(red: 0.99, green: 0.94, blue: 0.91), Color(red: 0.97, green: 0.88, blue: 0.82)]
+        case .warmParchment:
+            return isDark
+                ? [Color(red: 0.16, green: 0.14, blue: 0.11), Color(red: 0.20, green: 0.17, blue: 0.13)]
+                : [Color(red: 0.98, green: 0.95, blue: 0.89), Color(red: 0.94, green: 0.89, blue: 0.80)]
+        case .sakinaBlossom:
+            return isDark
+                ? [Color(red: 0.17, green: 0.12, blue: 0.16), Color(red: 0.22, green: 0.15, blue: 0.19)]
+                : [Color(red: 0.98, green: 0.93, blue: 0.95), Color(red: 0.97, green: 0.89, blue: 0.90)]
+        case .cypressValley:
+            return isDark
+                ? [Color(red: 0.08, green: 0.13, blue: 0.14), Color(red: 0.12, green: 0.18, blue: 0.18)]
+                : [Color(red: 0.90, green: 0.95, blue: 0.94), Color(red: 0.84, green: 0.91, blue: 0.89)]
+        }
+    }
 }
 
 enum DailyJournalMood: String, CaseIterable, Identifiable, Codable, Sendable {
@@ -2308,11 +2368,7 @@ struct HomeWidgetSlot: Codable, Identifiable, Equatable, Sendable {
     }
 
     static var defaultSlots: [HomeWidgetSlot] {
-        [
-            HomeWidgetSlot(size: .small, kind: .adhkar),
-            HomeWidgetSlot(size: .small, kind: .fasting),
-            HomeWidgetSlot(size: .medium, kind: .dailyVerse)
-        ]
+        []
     }
 }
 

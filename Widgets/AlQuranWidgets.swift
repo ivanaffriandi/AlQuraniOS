@@ -125,11 +125,11 @@ struct ResetWidgetTasbihIntent: AppIntent {
 
 struct CycleWidgetTasbihPhraseIntent: AppIntent {
     static var title: LocalizedStringResource = "Switch Dhikr Phrase"
-    static var description = IntentDescription("Cycle between SubhanAllah, Alhamdulillah, Allahu Akbar, and Astaghfirullah.")
+    static var description = IntentDescription("Cycle through all 10 Dhikr and Salawat phrases.")
 
     func perform() async throws -> some IntentResult {
         let ud = WidgetStoreBridge.readDefaults
-        let next = (max(0, ud.integer(forKey: "widget.tasbihPhraseIdx")) + 1) % 4
+        let next = (max(0, ud.integer(forKey: "widget.tasbihPhraseIdx")) + 1) % 10
         WidgetStoreBridge.setValue(next, forKey: "widget.tasbihPhraseIdx")
         WidgetStoreBridge.setValue(true, forKey: "widget.tasbihPhraseDirty")
         WidgetCenter.shared.reloadTimelines(ofKind: "AlQuranTasbihWidget")
@@ -548,12 +548,57 @@ private struct WidgetSurfacePalette {
         return LinearGradient(colors: [pair.top, pair.bottom], startPoint: .topLeading, endPoint: .bottomTrailing)
     }
 
+    @ViewBuilder
+    var backgroundCanvas: some View {
+        let pair = canvasPair
+        ZStack {
+            LinearGradient(
+                colors: [pair.top, pair.bottom],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+
+            RadialGradient(
+                colors: [accent.opacity(isDark ? 0.17 : 0.10), .clear],
+                center: .topTrailing,
+                startRadius: 6,
+                endRadius: 155
+            )
+
+            RadialGradient(
+                colors: [gold.opacity(isDark ? 0.11 : 0.07), .clear],
+                center: .bottomLeading,
+                startRadius: 8,
+                endRadius: 140
+            )
+
+            LinearGradient(
+                colors: [
+                    Color.white.opacity(isDark ? 0.055 : 0.52),
+                    Color.clear
+                ],
+                startPoint: .top,
+                endPoint: .center
+            )
+        }
+    }
+
     var lockScreenTint: Color {
-        canvasPair.top.opacity(isDark ? 0.90 : 0.92)
+        isDark
+            ? canvasPair.top.opacity(0.78)
+            : canvasPair.top.opacity(0.84)
     }
 
     var elevatedFill: Color {
-        isDark ? Color.white.opacity(0.085) : Color.black.opacity(0.048)
+        isDark ? Color.white.opacity(0.088) : Color.white.opacity(0.66)
+    }
+
+    var subtlePillFill: Color {
+        isDark ? Color.white.opacity(0.075) : Color.black.opacity(0.045)
+    }
+
+    var onAccentInk: Color {
+        isDark ? Color(red: 0.06, green: 0.08, blue: 0.10) : Color.white
     }
 
     var primaryInk: Color {
@@ -694,7 +739,8 @@ private struct PrayerWidgetView: View {
     }
 
     var body: some View {
-        let p = WidgetSurfacePalette(isDark: colorScheme == .dark)
+        let isDark = (colorScheme == .dark)
+        let p = WidgetSurfacePalette(isDark: isDark)
         let snap = entry.snapshot
         let lang = entry.language
         let window = intervalForCurrentWindow(snap)
@@ -814,7 +860,7 @@ private struct PrayerWidgetView: View {
                 Spacer(minLength: 0)
             }
             .widgetURL(URL(string: "alquran://prayer"))
-            .containerBackground(p.background, for: .widget)
+            .containerBackground(for: .widget) { p.backgroundCanvas }
 
         case .systemMedium:
             HStack(spacing: 12) {
@@ -890,7 +936,7 @@ private struct PrayerWidgetView: View {
             }
             .padding(2)
             .widgetURL(URL(string: "alquran://prayer"))
-            .containerBackground(p.background, for: .widget)
+            .containerBackground(for: .widget) { p.backgroundCanvas }
 
         default:
             // .systemSmall with Live Ticking Countdown Pill & Interactive Check-In (Zero Bottom Loading Bar!)
@@ -944,7 +990,7 @@ private struct PrayerWidgetView: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .widgetURL(URL(string: "alquran://prayer"))
-            .containerBackground(p.background, for: .widget)
+            .containerBackground(for: .widget) { p.backgroundCanvas }
         }
     }
 }
@@ -1006,18 +1052,28 @@ private struct TasbihWidgetView: View {
     @Environment(\.colorScheme) private var colorScheme
     let entry: TasbihWidgetEntry
 
+    private static let wheelPhrases: [(arabic: String, latin: String)] = [
+        ("سُبْحَانَ اللَّهِ", "SubhanAllah"),
+        ("الْحَمْدُ لِلَّهِ", "Alhamdulillah"),
+        ("اللَّهُ أَكْبَرُ", "Allahu Akbar"),
+        ("أَسْتَغْفِرُ اللَّهَ", "Astaghfirullah"),
+        ("لَا إِلَٰهَ إِلَّا اللَّهُ", "La ilaha illa Allah"),
+        ("سُبْحَانَ اللَّهِ وَبِحَمْدِهِ", "SubhanAllahi wa bihamdih"),
+        ("سُبْحَانَ اللَّهِ الْعَظِيمِ", "SubhanAllahil 'Azhim"),
+        ("لَا حَوْلَ وَلَا قُوَّةَ إِلَّا بِاللَّهِ", "La hawla wa la quwwata"),
+        ("اللَّهُمَّ صَلِّ عَلَىٰ مُحَمَّدٍ", "Allahumma salli 'ala Muhammad"),
+        ("حَسْبُنَا اللَّهُ وَنِعْمَ الْوَكِيلُ", "HasbunAllahu wa ni'mal Wakil")
+    ]
+
     private var phrase: (arabic: String, latin: String) {
-        let step = ((entry.count / max(1, entry.cycle)) + entry.phraseOverrideIndex) % 4
-        switch step {
-        case 0: return ("سُبْحَانَ اللَّهِ", "SubhanAllah")
-        case 1: return ("الْحَمْدُ لِلَّهِ", "Alhamdulillah")
-        case 2: return ("اللَّهُ أَكْبَرُ", "Allahu Akbar")
-        default: return ("أَسْتَغْفِرُ اللَّهَ", "Astaghfirullah")
-        }
+        let list = Self.wheelPhrases
+        let idx = abs(entry.phraseOverrideIndex) % list.count
+        return list[idx]
     }
 
     var body: some View {
-        let p = WidgetSurfacePalette(isDark: colorScheme == .dark)
+        let isDark = (colorScheme == .dark)
+        let p = WidgetSurfacePalette(isDark: isDark)
         let inCycle = entry.count % max(1, entry.cycle)
         let frac = (entry.count > 0 && inCycle == 0) ? 1.0 : Double(inCycle) / Double(max(1, entry.cycle))
 
@@ -1064,7 +1120,7 @@ private struct TasbihWidgetView: View {
                                 .font(.system(size: 11, weight: .semibold))
                                 .foregroundStyle(p.secondaryInk)
                                 .frame(width: 24, height: 24)
-                                .background(p.elevatedFill, in: Circle())
+                                .background(p.subtlePillFill, in: Circle())
                         }
                         .buttonStyle(.plain)
                     }
@@ -1072,12 +1128,13 @@ private struct TasbihWidgetView: View {
                     Spacer(minLength: 0)
 
                     Text(phrase.arabic)
-                        .font(.custom("AmiriQuran-Regular", size: 22))
+                        .font(.custom("AmiriQuran-Regular", size: 21))
                         .foregroundStyle(p.primaryInk)
+                        .multilineTextAlignment(.trailing)
+                        .frame(maxWidth: .infinity, alignment: .trailing)
                         .padding(.vertical, 2)
-                        .environment(\.layoutDirection, .rightToLeft)
                         .lineLimit(1)
-                        .minimumScaleFactor(0.8)
+                        .minimumScaleFactor(0.75)
 
                     let totalLabel = AppLanguage.m(entry.language, en: "Total", id: "Total", nl: "Totaal", fr: "Total", de: "Gesamt", zh: "累计", ja: "合計")
                     Text("\(inCycle) / \(entry.cycle) · \(totalLabel) \(entry.count)")
@@ -1114,7 +1171,7 @@ private struct TasbihWidgetView: View {
                 .invalidatableContent()
             }
             .widgetURL(URL(string: "alquran://adhkar"))
-            .containerBackground(p.background, for: .widget)
+            .containerBackground(for: .widget) { p.backgroundCanvas }
 
         default:
             VStack(spacing: 5) {
@@ -1138,7 +1195,7 @@ private struct TasbihWidgetView: View {
                             .font(.system(size: 9.5, weight: .bold))
                             .foregroundStyle(p.secondaryInk)
                             .frame(width: 20, height: 20)
-                            .background(p.elevatedFill, in: Circle())
+                            .background(p.subtlePillFill, in: Circle())
                     }
                     .buttonStyle(.plain)
                 }
@@ -1164,16 +1221,16 @@ private struct TasbihWidgetView: View {
 
                         Text(phrase.arabic)
                             .font(.custom("AmiriQuran-Regular", size: 14.5))
-                            .foregroundStyle(p.primaryInk.opacity(0.90))
+                            .foregroundStyle(p.primaryInk.opacity(0.92))
                             .lineLimit(1)
-                            .minimumScaleFactor(0.75)
+                            .minimumScaleFactor(0.72)
                     }
                     .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.plain)
                 .invalidatableContent()
             }
-            .containerBackground(p.background, for: .widget)
+            .containerBackground(for: .widget) { p.backgroundCanvas }
         }
     }
 }
@@ -1227,46 +1284,55 @@ private struct DailyVerseWidgetView: View {
         let isLarge = (family == .systemLarge)
         let link = URL(string: "alquran://ayah/\(entry.verse.surahNumber)/\(entry.verse.ayahNumber)")
 
-        VStack(alignment: .leading, spacing: isLarge ? 14 : 6) {
-            HStack(spacing: 8) {
+        VStack(alignment: .leading, spacing: isLarge ? 12 : 0) {
+            HStack(spacing: 7) {
+                Image(systemName: "quote.opening")
+                    .font(.system(size: isLarge ? 11 : 9.5, weight: .bold))
+                    .foregroundStyle(p.accent)
+                    .frame(width: isLarge ? 24 : 21, height: isLarge ? 24 : 21)
+                    .background(p.accent.opacity(colorScheme == .dark ? 0.18 : 0.11), in: Circle())
+
                 Text(AppLanguage.m(lang, en: "Daily Verse", id: "Ayat Hari Ini", nl: "Vers van de dag", fr: "Verset du jour", de: "Vers des Tages", zh: "每日经文", ja: "今日の聖句"))
                     .font(.system(size: isLarge ? 12.5 : 10.5, weight: .semibold))
                     .foregroundStyle(p.secondaryInk)
                 Spacer()
                 Text("QS. \(entry.verse.reference)")
-                    .font(.system(size: isLarge ? 12 : 10.5, weight: .semibold).monospacedDigit())
+                    .font(.system(size: isLarge ? 11.5 : 10.5, weight: .semibold).monospacedDigit())
                     .foregroundStyle(p.accent)
                     .widgetAccentable()
+                    .lineLimit(1)
                 Button(intent: CycleWidgetDailyVerseIntent()) {
                     Image(systemName: "arrow.triangle.2.circlepath")
-                        .font(.system(size: 11, weight: .bold))
+                        .font(.system(size: 10.5, weight: .bold))
                         .foregroundStyle(p.accent)
-                        .frame(width: 24, height: 24)
-                        .background(p.elevatedFill, in: Circle())
+                        .frame(width: 23, height: 23)
+                        .background(p.subtlePillFill, in: Circle())
                 }
                 .buttonStyle(.plain)
             }
 
-            Spacer(minLength: 0)
+            Spacer(minLength: 4)
 
-            Text(entry.verse.arabic)
-                .font(.custom("AmiriQuran-Regular", size: isLarge ? 26 : 19))
-                .foregroundStyle(p.primaryInk)
-                .multilineTextAlignment(.leading)
-                .lineSpacing(isLarge ? 8 : 3)
-                .lineLimit(isLarge ? 5 : 2)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .environment(\.layoutDirection, .rightToLeft)
+            VStack(alignment: .leading, spacing: isLarge ? 10 : 5) {
+                Text(entry.verse.arabic)
+                    .font(.custom("AmiriQuran-Regular", size: isLarge ? 25 : 18))
+                    .foregroundStyle(p.primaryInk)
+                    .multilineTextAlignment(.trailing)
+                    .lineSpacing(isLarge ? 7 : 2.5)
+                    .lineLimit(isLarge ? 5 : 2)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
 
-            Text(entry.verse.translation(for: lang))
-                .font(.system(size: isLarge ? 14 : 11.5))
-                .foregroundStyle(p.secondaryInk)
-                .lineSpacing(isLarge ? 4 : 2)
-                .lineLimit(isLarge ? 5 : 2)
-                .frame(maxWidth: .infinity, alignment: .leading)
+                Text(entry.verse.translation(for: lang))
+                    .font(.system(size: isLarge ? 14 : 11.5))
+                    .foregroundStyle(p.secondaryInk)
+                    .lineSpacing(isLarge ? 4 : 1.8)
+                    .lineLimit(isLarge ? 5 : 2)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+
+            Spacer(minLength: 2)
 
             if isLarge {
-                Spacer(minLength: 0)
                 HStack {
                     Text(AppLanguage.m(lang, en: "Tap verse to open in Al-Qur'an", id: "Ketuk ayat untuk membuka mushaf", nl: "Tik op vers om in Al-Qur'an te openen", fr: "Touchez le verset pour l’ouvrir", de: "Vers antippen, um im Mushaf zu öffnen", zh: "轻点经文在古兰经中打开", ja: "タップしてムスハフで開く"))
                         .font(.system(size: 11, weight: .medium))
@@ -1279,7 +1345,7 @@ private struct DailyVerseWidgetView: View {
             }
         }
         .widgetURL(link)
-        .containerBackground(p.background, for: .widget)
+        .containerBackground(for: .widget) { p.backgroundCanvas }
     }
 }
 
@@ -1420,7 +1486,7 @@ private struct ReadingProgressWidgetView: View {
                     Button(intent: LogWidgetPageReadIntent()) {
                         Text(AppLanguage.m(lang, en: "+1 Page", id: "+1 Hal", nl: "+1 Pag.", fr: "+1 Page", de: "+1 Seite", zh: "+1 页", ja: "+1 頁"))
                             .font(.system(size: 11, weight: .bold))
-                            .foregroundStyle(colorScheme == .dark ? Color.black : Color.white)
+                            .foregroundStyle(p.onAccentInk)
                             .padding(.horizontal, 12)
                             .frame(height: 26)
                             .background(p.accent, in: Capsule())
@@ -1429,7 +1495,7 @@ private struct ReadingProgressWidgetView: View {
                 }
             }
             .widgetURL(URL(string: "alquran://lastread"))
-            .containerBackground(p.background, for: .widget)
+            .containerBackground(for: .widget) { p.backgroundCanvas }
 
         default:
             VStack(alignment: .leading, spacing: 5) {
@@ -1450,9 +1516,9 @@ private struct ReadingProgressWidgetView: View {
                         Text("+1")
                             .font(.system(size: 10.5, weight: .bold).monospacedDigit())
                             .foregroundStyle(p.accent)
-                            .padding(.horizontal, 7)
-                            .frame(height: 20)
-                            .background(p.elevatedFill, in: Capsule())
+                            .padding(.horizontal, 7.5)
+                            .frame(height: 21)
+                            .background(p.subtlePillFill, in: Capsule())
                     }
                     .buttonStyle(.plain)
                 }
@@ -1477,7 +1543,7 @@ private struct ReadingProgressWidgetView: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .widgetURL(URL(string: "alquran://lastread"))
-            .containerBackground(p.background, for: .widget)
+            .containerBackground(for: .widget) { p.backgroundCanvas }
         }
     }
 }
@@ -1589,8 +1655,12 @@ private struct WorshipTrackerWidgetView: View {
                         .frame(maxWidth: .infinity)
                         .frame(height: 54)
                         .background(
-                            isDone ? p.emerald.opacity(colorScheme == .dark ? 0.22 : 0.12) : p.elevatedFill,
+                            isDone ? p.emerald.opacity(colorScheme == .dark ? 0.22 : 0.13) : p.elevatedFill,
                             in: RoundedRectangle(cornerRadius: 13, style: .continuous)
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 13, style: .continuous)
+                                .strokeBorder(isDone ? p.emerald.opacity(0.30) : p.hairline, lineWidth: 0.7)
                         )
                     }
                     .buttonStyle(.plain)
@@ -1603,10 +1673,10 @@ private struct WorshipTrackerWidgetView: View {
                 Text("Maghrib \(entry.maghribTime)")
             }
             .font(.system(size: 10.5, weight: .medium).monospacedDigit())
-            .foregroundStyle(p.secondaryInk.opacity(0.82))
+            .foregroundStyle(p.secondaryInk.opacity(0.84))
         }
         .widgetURL(URL(string: "alquran://prayer"))
-        .containerBackground(p.background, for: .widget)
+        .containerBackground(for: .widget) { p.backgroundCanvas }
     }
 }
 
@@ -1728,7 +1798,7 @@ private struct HijriCalendarWidgetView: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .widgetURL(URL(string: "alquran://agenda"))
-            .containerBackground(p.background, for: .widget)
+            .containerBackground(for: .widget) { p.backgroundCanvas }
         }
     }
 }
@@ -1840,10 +1910,10 @@ private struct AdhkarWidgetView: View {
                 Text(item.arabic)
                     .font(.custom("AmiriQuran-Regular", size: 21))
                     .foregroundStyle(p.primaryInk)
+                    .multilineTextAlignment(.trailing)
                     .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .environment(\.layoutDirection, .rightToLeft)
+                    .minimumScaleFactor(0.78)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
 
                 Text(item.meaning(lang))
                     .font(.system(size: 11.5))
@@ -1870,7 +1940,7 @@ private struct AdhkarWidgetView: View {
                 .invalidatableContent()
             }
             .widgetURL(URL(string: "alquran://adhkar"))
-            .containerBackground(p.background, for: .widget)
+            .containerBackground(for: .widget) { p.backgroundCanvas }
         } else {
             VStack(alignment: .leading, spacing: 5) {
                 HStack {
@@ -1886,13 +1956,12 @@ private struct AdhkarWidgetView: View {
                 Spacer(minLength: 0)
 
                 Text(item.arabic)
-                    .font(.custom("AmiriQuran-Regular", size: 17.5))
+                    .font(.custom("AmiriQuran-Regular", size: 17))
                     .foregroundStyle(p.primaryInk)
-                    .multilineTextAlignment(.leading)
+                    .multilineTextAlignment(.trailing)
                     .lineLimit(2)
-                    .minimumScaleFactor(0.8)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .environment(\.layoutDirection, .rightToLeft)
+                    .minimumScaleFactor(0.78)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
 
                 Spacer(minLength: 0)
 
@@ -1914,7 +1983,7 @@ private struct AdhkarWidgetView: View {
                 .invalidatableContent()
             }
             .widgetURL(URL(string: "alquran://adhkar"))
-            .containerBackground(p.background, for: .widget)
+            .containerBackground(for: .widget) { p.backgroundCanvas }
         }
     }
 }
@@ -1940,7 +2009,8 @@ private struct LockScreenPrayerLiveActivityBanner: View {
     let cityName: String
 
     var body: some View {
-        let isDark = WidgetSurfacePalette.resolveIsDark(systemScheme: systemScheme, appearanceRaw: state.appearanceRaw)
+        // Always adapt natively to iOS Lock Screen Light & Dark Mode!
+        let isDark = (systemScheme == .dark)
         let p = WidgetSurfacePalette(isDark: isDark, themeRaw: state.themeRaw)
         let window = min(state.windowStart, state.targetTime)...max(state.windowStart.addingTimeInterval(1), state.targetTime)
 
@@ -2176,10 +2246,12 @@ struct QuranPrayerLiveActivityWidget: Widget {
                     .padding(.top, 3)
                 }
             } compactLeading: {
-                HStack(spacing: 4) {
+                HStack(spacing: 5) {
                     Image(systemName: state.prayerSystemIcon)
-                        .font(.system(size: 11.5, weight: .semibold))
+                        .font(.system(size: 10.5, weight: .bold))
                         .foregroundStyle(accent)
+                        .frame(width: 20, height: 20)
+                        .background(accent.opacity(0.20), in: Circle())
                     Text(state.prayerName)
                         .font(.system(size: 11.5, weight: .semibold))
                         .foregroundStyle(.white)
@@ -2192,9 +2264,14 @@ struct QuranPrayerLiveActivityWidget: Widget {
                     .frame(maxWidth: 54)
                     .multilineTextAlignment(.trailing)
             } minimal: {
-                Image(systemName: state.prayerSystemIcon)
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(accent)
+                ZStack {
+                    Circle()
+                        .strokeBorder(accent.opacity(0.32), lineWidth: 1.4)
+                    Image(systemName: state.prayerSystemIcon)
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundStyle(accent)
+                }
+                .frame(width: 22, height: 22)
             }
             .widgetURL(URL(string: "alquran://prayer"))
             .keylineTint(accent)
@@ -2208,7 +2285,8 @@ private struct LockScreenRecitationLiveActivityBanner: View {
 
     var body: some View {
         let s = state
-        let isDark = WidgetSurfacePalette.resolveIsDark(systemScheme: systemScheme, appearanceRaw: s.appearanceRaw)
+        // Always adapt natively to iOS Lock Screen Light & Dark Mode!
+        let isDark = (systemScheme == .dark)
         let p = WidgetSurfacePalette(isDark: isDark, themeRaw: s.themeRaw)
         let frac = Double(min(s.ayahNumber, max(1, s.totalAyahs))) / Double(max(1, s.totalAyahs))
 
@@ -2251,9 +2329,9 @@ private struct LockScreenRecitationLiveActivityBanner: View {
                 Text(s.ayahArabicSnippet)
                     .font(.custom("AmiriQuran-Regular", size: 17.5))
                     .foregroundStyle(p.primaryInk.opacity(0.95))
+                    .multilineTextAlignment(.trailing)
                     .lineLimit(1)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .environment(\.layoutDirection, .rightToLeft)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
             }
             if !s.ayahTranslationSnippet.isEmpty {
                 Text(s.ayahTranslationSnippet)
@@ -2324,9 +2402,9 @@ struct QuranRecitationLiveActivityWidget: Widget {
                             Text(s.ayahArabicSnippet)
                                 .font(.custom("AmiriQuran-Regular", size: 16))
                                 .foregroundStyle(.white.opacity(0.94))
+                                .multilineTextAlignment(.trailing)
                                 .lineLimit(1)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .environment(\.layoutDirection, .rightToLeft)
+                                .frame(maxWidth: .infinity, alignment: .trailing)
                         }
                         ProgressView(value: frac)
                             .tint(accent)
@@ -2343,16 +2421,26 @@ struct QuranRecitationLiveActivityWidget: Widget {
                 }
             } compactLeading: {
                 Image(systemName: s.isPlaying ? "waveform" : "pause.fill")
-                    .font(.system(size: 11.5, weight: .bold))
+                    .font(.system(size: 10.5, weight: .bold))
                     .foregroundStyle(accent)
+                    .frame(width: 20, height: 20)
+                    .background(accent.opacity(0.20), in: Circle())
             } compactTrailing: {
                 Text("\(s.surahNumber):\(s.ayahNumber)")
                     .font(.system(size: 11.5, weight: .bold).monospacedDigit())
                     .foregroundStyle(accent)
+                    .padding(.horizontal, 6)
+                    .frame(height: 20)
+                    .background(accent.opacity(0.16), in: Capsule())
             } minimal: {
-                Image(systemName: "waveform")
-                    .font(.system(size: 11.5, weight: .bold))
-                    .foregroundStyle(accent)
+                ZStack {
+                    Circle()
+                        .strokeBorder(accent.opacity(0.32), lineWidth: 1.4)
+                    Image(systemName: "waveform")
+                        .font(.system(size: 10.5, weight: .bold))
+                        .foregroundStyle(accent)
+                }
+                .frame(width: 22, height: 22)
             }
             .widgetURL(URL(string: "alquran://ayah/\(s.surahNumber)/\(s.ayahNumber)"))
             .keylineTint(accent)

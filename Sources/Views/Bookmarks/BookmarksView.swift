@@ -1104,42 +1104,54 @@ struct BookmarksView: View {
         let previewSlices = note.isPinned ? Array(allPreviewSlices.prefix(2)) : allPreviewSlices
         let pageFill = note.tint.journalPageColor(isDark: isDark, fallback: t.elevatedSurface)
         let cardShape = RoundedRectangle(cornerRadius: 18, style: .continuous)
+        let explicitTitle = note.title.trimmingCharacters(in: .whitespacesAndNewlines)
+        let hasExplicitTitle = !explicitTitle.isEmpty
 
         return VStack(alignment: .leading, spacing: 9) {
-            // Card Header: Symmetrical Rounded Pin Orb + Full Title (Never Truncated When Pinned!) + Date
-            HStack(alignment: note.isPinned ? .top : .center, spacing: 8) {
-                if note.isPinned {
+            // Only show a Title Row if the user actually filled in a Title — untitled notes never show a fake/duplicated title!
+            if hasExplicitTitle {
+                HStack(alignment: note.isPinned ? .top : .center, spacing: 8) {
+                    if note.isPinned {
+                        ZStack {
+                            Circle()
+                                .fill(accent.opacity(isDark ? 0.22 : 0.13))
+                            QuranSymmetricalPinIcon(size: 12.5, filled: true, strokeWidth: 1.75)
+                                .foregroundStyle(accent)
+                        }
+                        .frame(width: 24, height: 24)
+                        .padding(.top, 0.5)
+                    }
+
+                    Text(explicitTitle)
+                        .font(.system(size: note.isPinned ? 15.5 : 15, weight: .semibold))
+                        .foregroundStyle(t.primaryInk)
+                        .lineLimit(note.isPinned ? nil : 1)
+                        .fixedSize(horizontal: false, vertical: note.isPinned)
+                        .multilineTextAlignment(.leading)
+
+                    Spacer(minLength: 4)
+
+                    Text(note.updatedAt, style: .date)
+                        .font(.system(size: 11).monospacedDigit())
+                        .foregroundStyle(t.secondaryInk.opacity(0.82))
+                        .padding(.top, note.isPinned ? 2 : 0)
+                }
+            } else if note.isPinned {
+                HStack(spacing: 6) {
                     ZStack {
                         Circle()
                             .fill(accent.opacity(isDark ? 0.22 : 0.13))
-                        QuranSymmetricalPinIcon(size: 12.5, filled: true, strokeWidth: 1.75)
+                        QuranSymmetricalPinIcon(size: 11.5, filled: true, strokeWidth: 1.75)
                             .foregroundStyle(accent)
                     }
-                    .frame(width: 24, height: 24)
-                    .padding(.top, 0.5)
+                    .frame(width: 22, height: 22)
+
+                    Spacer(minLength: 4)
+
+                    Text(note.updatedAt, style: .date)
+                        .font(.system(size: 11).monospacedDigit())
+                        .foregroundStyle(t.secondaryInk.opacity(0.78))
                 }
-
-                Text(note.displayTitle)
-                    .font(.system(size: note.isPinned ? 15.5 : 15, weight: .semibold))
-                    .foregroundStyle(t.primaryInk)
-                    .lineLimit(note.isPinned ? nil : 1)
-                    .fixedSize(horizontal: false, vertical: note.isPinned)
-                    .multilineTextAlignment(.leading)
-
-                Spacer(minLength: 4)
-
-                if note.paperStyle != .plain {
-                    Image(systemName: note.paperStyle.systemIcon)
-                        .font(.system(size: 9.5, weight: .semibold))
-                        .foregroundStyle(t.secondaryInk.opacity(0.75))
-                        .frame(width: 20, height: 20)
-                        .background(t.primaryInk.opacity(isDark ? 0.08 : 0.05), in: Circle())
-                }
-
-                Text(note.updatedAt, style: .date)
-                    .font(.system(size: 11).monospacedDigit())
-                    .foregroundStyle(t.secondaryInk.opacity(0.82))
-                    .padding(.top, note.isPinned ? 2 : 0)
             }
 
             // Exact Block-Order Preview Slices (Matches Order Authored Inside Note — Inline Highlight Strictly on Highlighted Text!)
@@ -1239,13 +1251,31 @@ struct BookmarksView: View {
                     }
                 }
             }
+
+            if !hasExplicitTitle && !note.isPinned {
+                HStack {
+                    Spacer(minLength: 0)
+                    Text(note.updatedAt, style: .date)
+                        .font(.system(size: 10.5).monospacedDigit())
+                        .foregroundStyle(t.secondaryInk.opacity(0.72))
+                }
+            }
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background {
+            // Pure Color / Soft Gradient Wash Only on Preview Cards — Zero Landscape Graphics or Ruled Grid Lines!
             ZStack {
                 cardShape.fill(pageFill)
-                if note.isPinned && note.tint == .none {
+                if let gradColors = note.atmosphere.previewGradientColors(isDark: isDark) {
+                    cardShape.fill(
+                        LinearGradient(
+                            colors: gradColors.map { $0.opacity(note.tint == .none ? 0.92 : 0.56) },
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        )
+                    )
+                } else if note.isPinned && note.tint == .none {
                     cardShape.fill(
                         LinearGradient(
                             colors: [
@@ -1256,12 +1286,6 @@ struct BookmarksView: View {
                             endPoint: .bottomTrailing
                         )
                     )
-                }
-                if note.atmosphere != .none {
-                    JournalPaperAtmosphereView(atmosphere: note.atmosphere, isDark: isDark, intensity: 0.85)
-                }
-                if note.paperStyle != .plain {
-                    JournalCardPaperMotif(style: note.paperStyle, accent: accent, isDark: isDark, ink: t.primaryInk)
                 }
             }
         }
@@ -2123,80 +2147,146 @@ private struct JournalChecklistBlockView: View {
     let onAddItem: () -> Void
     let onDeleteChecklist: () -> Void
 
+    @State private var hideCompleted: Bool = false
+    @State private var pulsedItemID: UUID? = nil
+
     var body: some View {
         let t = theme.tokens
         let doneCount = items.filter(\.isCompleted).count
         let totalCount = max(1, items.count)
+        let allDone = (!items.isEmpty && doneCount == items.count)
         let progress = Double(doneCount) / Double(totalCount)
+        let visibleItems = (hideCompleted && !allDone) ? items.filter { !$0.isCompleted } : items
 
-        VStack(alignment: .leading, spacing: 10) {
-            // Subtle To-Do Header with Live Completion Progress
+        VStack(alignment: .leading, spacing: 11) {
+            // Smart Liquid Glass Checklist Header with Live Progress Pill & Completed Filter
             HStack(spacing: 8) {
-                HStack(spacing: 5.5) {
-                    Image(systemName: "checklist")
-                        .font(.system(size: 11.5, weight: .semibold))
-                        .foregroundStyle(accent)
+                HStack(spacing: 6) {
+                    ZStack {
+                        Circle()
+                            .fill(allDone ? accent : accent.opacity(0.13))
+                            .frame(width: 22, height: 22)
+                        Image(systemName: allDone ? "checkmark" : "checklist")
+                            .font(.system(size: allDone ? 10 : 10.5, weight: .bold))
+                            .foregroundStyle(allDone ? Color.white : accent)
+                    }
                     Text(L.checklistLabel(language))
-                        .font(.system(size: 11.5, weight: .semibold))
-                        .foregroundStyle(t.secondaryInk)
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(allDone ? accent : t.primaryInk)
                 }
 
-                Spacer()
+                Spacer(minLength: 4)
 
-                HStack(spacing: 7) {
+                if doneCount > 0 && !allDone {
+                    Button {
+                        QuranHaptics.selection()
+                        withAnimation(QuranLiquidSpring.islandMorph) {
+                            hideCompleted.toggle()
+                        }
+                    } label: {
+                        Text(
+                            hideCompleted
+                                ? L.m(language, en: "Show \(doneCount)", id: "Tampil \(doneCount)", nl: "Toon \(doneCount)", fr: "Voir \(doneCount)", de: "Zeige \(doneCount)", zh: "显示 \(doneCount)", ja: "\(doneCount)件表示")
+                                : L.m(language, en: "Hide done", id: "Sembunyi selesai", nl: "Verberg klaar", fr: "Masquer finis", de: "Erledigte aus", zh: "隐藏完成", ja: "完了を隠す")
+                        )
+                        .font(.system(size: 10.5, weight: .semibold))
+                        .foregroundStyle(hideCompleted ? accent : t.secondaryInk)
+                        .padding(.horizontal, 8)
+                        .frame(height: 21)
+                        .background(
+                            hideCompleted ? accent.opacity(0.13) : t.insetSurface,
+                            in: Capsule()
+                        )
+                    }
+                    .buttonStyle(.plain)
+                    .transition(.blurReplace)
+                }
+
+                HStack(spacing: 6) {
                     GeometryReader { geo in
                         ZStack(alignment: .leading) {
                             Capsule().fill(t.insetSurface)
                             Capsule()
-                                .fill(accent)
-                                .frame(width: max(progress > 0 ? 5 : 0, geo.size.width * progress))
-                                .animation(QuranLiquidSpring.morph, value: progress)
+                                .fill(
+                                    LinearGradient(
+                                        colors: [accent, allDone ? t.softGold : accent.opacity(0.82)],
+                                        startPoint: .leading,
+                                        endPoint: .trailing
+                                    )
+                                )
+                                .frame(width: max(progress > 0 ? 6 : 0, geo.size.width * progress))
+                                .animation(QuranLiquidSpring.islandMorph, value: progress)
                         }
                     }
-                    .frame(width: 44, height: 4)
+                    .frame(width: 42, height: 4.5)
 
                     Text("\(doneCount)/\(items.count)")
-                        .font(.system(size: 11, weight: .semibold).monospacedDigit())
-                        .foregroundStyle(doneCount == items.count && !items.isEmpty ? accent : t.secondaryInk)
+                        .font(.system(size: 11, weight: .bold).monospacedDigit())
+                        .foregroundStyle(allDone ? accent : t.secondaryInk)
+                        .contentTransition(.numericText())
                 }
 
                 Button(action: onDeleteChecklist) {
                     Image(systemName: "xmark")
                         .font(.system(size: 9, weight: .bold))
                         .foregroundStyle(t.secondaryInk)
-                        .frame(width: 20, height: 20)
+                        .frame(width: 22, height: 22)
                         .background(t.insetSurface, in: Circle())
                 }
                 .buttonStyle(.plain)
             }
 
-            Divider().overlay(t.hairline)
+            Divider().overlay(t.hairline.opacity(0.75))
 
-            VStack(alignment: .leading, spacing: 9) {
-                ForEach(items) { item in
+            VStack(alignment: .leading, spacing: 8) {
+                ForEach(visibleItems) { item in
+                    let isFocused = (focusedTodoID.wrappedValue == item.id)
+                    let isPulsing = (pulsedItemID == item.id)
+
                     HStack(alignment: .top, spacing: 11) {
                         Button {
+                            pulsedItemID = item.id
                             onToggleItem(item.id)
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.28) {
+                                if pulsedItemID == item.id {
+                                    pulsedItemID = nil
+                                }
+                            }
                         } label: {
                             ZStack {
+                                if isPulsing {
+                                    Circle()
+                                        .stroke(accent.opacity(0.35), lineWidth: 1.8)
+                                        .frame(width: 28, height: 28)
+                                        .scaleEffect(1.18)
+                                        .transition(.opacity)
+                                }
+
                                 Circle()
                                     .strokeBorder(
-                                        item.isCompleted ? accent : t.strongHairline.opacity(0.95),
+                                        item.isCompleted ? accent : t.strongHairline,
                                         lineWidth: item.isCompleted ? 0 : 1.65
                                     )
                                     .background(
                                         Circle()
-                                            .fill(item.isCompleted ? accent : Color.clear)
+                                            .fill(
+                                                item.isCompleted
+                                                    ? LinearGradient(colors: [accent, accent.opacity(0.84)], startPoint: .topLeading, endPoint: .bottomTrailing)
+                                                    : LinearGradient(colors: [Color.clear, Color.clear], startPoint: .top, endPoint: .bottom)
+                                            )
                                     )
                                     .frame(width: 22, height: 22)
+                                    .scaleEffect(isPulsing ? 1.14 : 1.0)
 
                                 if item.isCompleted {
                                     Image(systemName: "checkmark")
                                         .font(.system(size: 10.5, weight: .bold))
                                         .foregroundStyle(.white)
-                                        .transition(.scale(scale: 0.4).combined(with: .opacity))
+                                        .transition(.scale(scale: 0.35).combined(with: .opacity))
                                 }
                             }
+                            .animation(QuranLiquidSpring.dropletPop, value: item.isCompleted)
+                            .animation(QuranLiquidSpring.dropletPop, value: isPulsing)
                             .padding(.top, 1)
                             .contentShape(Circle())
                         }
@@ -2210,9 +2300,9 @@ private struct JournalChecklistBlockView: View {
                             ),
                             axis: .vertical
                         )
-                        .font(.system(size: 15.5, weight: .regular))
-                        .foregroundStyle(item.isCompleted ? t.secondaryInk.opacity(0.62) : t.primaryInk)
-                        .strikethrough(item.isCompleted, color: t.secondaryInk.opacity(0.55))
+                        .font(.system(size: 15, weight: item.isCompleted ? .regular : .medium))
+                        .foregroundStyle(item.isCompleted ? t.secondaryInk.opacity(0.58) : t.primaryInk)
+                        .strikethrough(item.isCompleted, color: accent.opacity(0.52))
                         .focused(focusedTodoID, equals: item.id)
                         .submitLabel(.next)
                         .onChange(of: item.text) { _, nextVal in
@@ -2224,38 +2314,71 @@ private struct JournalChecklistBlockView: View {
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
 
-                        if focusedTodoID.wrappedValue == item.id || items.count > 1 {
+                        if isFocused || items.count > 1 {
                             Button {
                                 onDeleteItem(item.id)
                             } label: {
                                 Image(systemName: "xmark")
-                                    .font(.system(size: 9.5, weight: .semibold))
-                                    .foregroundStyle(t.secondaryInk.opacity(0.65))
+                                    .font(.system(size: 9, weight: .bold))
+                                    .foregroundStyle(t.secondaryInk.opacity(isFocused ? 0.85 : 0.45))
                                     .frame(width: 22, height: 22)
+                                    .background(isFocused ? t.insetSurface : Color.clear, in: Circle())
                                     .contentShape(Circle())
                             }
                             .buttonStyle(.plain)
+                            .transition(.opacity)
                         }
                     }
+                    .padding(.vertical, 3)
+                    .padding(.horizontal, 6)
+                    .background(
+                        isFocused
+                            ? accent.opacity(0.06)
+                            : Color.clear,
+                        in: RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    )
+                    .transition(
+                        .asymmetric(
+                            insertion: AnyTransition(.blurReplace).combined(with: .offset(y: 4)),
+                            removal: .opacity.combined(with: .scale(scale: 0.96))
+                        )
+                    )
                 }
             }
+            .animation(QuranLiquidSpring.islandMorph, value: visibleItems.map(\.id))
 
-            Button(action: onAddItem) {
-                HStack(spacing: 7) {
-                    Image(systemName: "plus.circle.fill")
-                        .font(.system(size: 13.5, weight: .medium))
-                        .foregroundStyle(accent)
-                    Text(L.addTodoItem(language))
-                        .font(.system(size: 12.5, weight: .semibold))
-                        .foregroundStyle(accent)
+            HStack {
+                Button(action: onAddItem) {
+                    HStack(spacing: 6) {
+                        Image(systemName: "plus")
+                            .font(.system(size: 11, weight: .bold))
+                        Text(L.addTodoItem(language))
+                            .font(.system(size: 12, weight: .semibold))
+                    }
+                    .foregroundStyle(accent)
+                    .padding(.horizontal, 11)
+                    .frame(height: 28)
+                    .background(accent.opacity(0.11), in: Capsule())
+                    .contentShape(Capsule())
                 }
-                .padding(.top, 2)
-                .contentShape(Rectangle())
+                .quranLiquidPress(intensity: 1.15)
+
+                Spacer()
             }
-            .buttonStyle(.plain)
+            .padding(.top, 1)
         }
         .padding(14)
-        .quranEditorialSurface(cornerRadius: 18)
+        .background {
+            if allDone {
+                RoundedRectangle(cornerRadius: 20, style: .continuous)
+                    .fill(accent.opacity(0.045))
+            }
+        }
+        .quranEditorialSurface(cornerRadius: 20)
+        .overlay(
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .strokeBorder(allDone ? accent.opacity(0.28) : Color.clear, lineWidth: 0.9)
+        )
     }
 }
 
@@ -2386,7 +2509,10 @@ private struct NativeJournalEditorView: View {
     @State private var didSaveExplicitly: Bool = false
     @State private var didDelete: Bool = false
     @State private var isTitleEditing: Bool = false
+    @State private var isEditorToolbarMinimized: Bool = false
+    @State private var lastEditorScrollY: CGFloat = 0
     @Namespace private var journalAudioDockNS
+    @Namespace private var editorToolbarMorphNS
     @FocusState private var focusedTodoID: UUID?
     @FocusState private var focusedPhotoCaptionID: UUID?
 
@@ -2471,6 +2597,40 @@ private struct NativeJournalEditorView: View {
 
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 0) {
+                    GeometryReader { proxy in
+                        Color.clear
+                            .onChange(of: proxy.frame(in: .named("editorScrollSpace")).minY) { _, minY in
+                                let offset = max(0, -minY)
+                                let delta = offset - lastEditorScrollY
+                                if abs(delta) > 6 {
+                                    lastEditorScrollY = offset
+                                    if delta > 14 && offset > 36 && !isAnyKeyboardOpen {
+                                        if showStationeryPopover || showFormatBar {
+                                            withAnimation(QuranLiquidSpring.islandMorph) {
+                                                showStationeryPopover = false
+                                                showFormatBar = false
+                                            }
+                                        }
+                                        if !isEditorToolbarMinimized {
+                                            withAnimation(QuranLiquidSpring.islandMorph) {
+                                                isEditorToolbarMinimized = true
+                                            }
+                                        }
+                                    } else if (delta < -12 || offset < 20) && isEditorToolbarMinimized {
+                                        withAnimation(QuranLiquidSpring.islandMorph) {
+                                            isEditorToolbarMinimized = false
+                                        }
+                                    }
+                                } else if offset < 12 && isEditorToolbarMinimized {
+                                    lastEditorScrollY = offset
+                                    withAnimation(QuranLiquidSpring.islandMorph) {
+                                        isEditorToolbarMinimized = false
+                                    }
+                                }
+                            }
+                    }
+                    .frame(height: 0)
+
                     // Minimal Metadata Margin (Title now lives in the Top Native Liquid Glass Pillbar!)
                     HStack(spacing: 8) {
                         Text(draft.updatedAt.formatted(date: .abbreviated, time: .shortened))
@@ -2542,8 +2702,16 @@ private struct NativeJournalEditorView: View {
                 .padding(.bottom, audio.hasActiveTrack ? 160 : 120)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
+            .coordinateSpace(name: "editorScrollSpace")
             .scrollDismissesKeyboard(.interactively)
             .quranStatusBarScrollBlur()
+            .onChange(of: isAnyKeyboardOpen) { _, keyboardActive in
+                if keyboardActive && isEditorToolbarMinimized {
+                    withAnimation(QuranLiquidSpring.islandMorph) {
+                        isEditorToolbarMinimized = false
+                    }
+                }
+            }
 
             if showStationeryPopover {
                 Color.clear
@@ -3605,96 +3773,128 @@ private struct NativeJournalEditorView: View {
         let hasCustomStationery = (draft.paperStyle != .plain || draft.tint != .none || draft.atmosphere != .none)
 
         return HStack(spacing: 6) {
-            // Left Compact Liquid Glass Tool Pillbar
-            HStack(spacing: 0) {
-                Button {
-                    QuranHaptics.selection()
-                    withAnimation(QuranLiquidSpring.morph) {
-                        if showStationeryPopover { showStationeryPopover = false }
-                        showFormatBar.toggle()
-                    }
-                } label: {
-                    Text("Aa")
-                        .font(.system(size: 13.5, weight: showFormatBar ? .bold : .semibold))
-                        .foregroundStyle(showFormatBar ? accent : t.primaryInk)
-                        .frame(width: 38, height: 42)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(L.formatLabel(lang))
-
-                Divider().frame(height: 16).overlay(t.hairline)
-
-                // Insert Native To-Do Checklist Block
-                Button {
-                    QuranHaptics.selection()
-                    showStationeryPopover = false
-                    insertChecklistBlock()
-                } label: {
-                    Image(systemName: "checklist")
-                        .font(.system(size: 14, weight: .medium))
-                        .foregroundStyle(t.primaryInk)
-                        .frame(width: 38, height: 42)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(L.checklistLabel(lang))
-
-                Divider().frame(height: 16).overlay(t.hairline)
-
-                // Pick a Verse (Refined Bespoke Quote-Card Icon!)
-                Button {
-                    QuranHaptics.selection()
-                    showStationeryPopover = false
-                    richCoordinator.snapshotCursorForInsertion()
-                    dismissAllKeyboards()
-                    showVersePicker = true
-                } label: {
-                    QuranPickVerseCompactIcon(size: 16, strokeWidth: 1.75)
-                        .foregroundStyle(t.primaryInk)
-                        .frame(width: 38, height: 42)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(L.quoteVerseLabel(lang))
-
-                Divider().frame(height: 16).overlay(t.hairline)
-
-                // Add Gallery Photo
-                PhotosPicker(selection: $pickedPhotoItems, maxSelectionCount: 5, matching: .images) {
-                    Image(systemName: "photo")
-                        .font(.system(size: 14, weight: .medium))
-                        .foregroundStyle(t.primaryInk)
-                        .frame(width: 38, height: 42)
-                        .contentShape(Rectangle())
-                }
-                .accessibilityLabel(L.addPhotoLabel(lang))
-
-                Divider().frame(height: 16).overlay(t.hairline)
-
-                // Single Unified Minimalist Paper & Page Colour Bubble Trigger!
+            // Smart Context- & Scroll-Aware Left Tool Bar (Minimizes into a Single Liquid Glass Orb While Reading/Scrolling Down!)
+            if isEditorToolbarMinimized && !isAnyKeyboardOpen && !showFormatBar && !showStationeryPopover {
                 Button {
                     QuranHaptics.selection()
                     withAnimation(QuranLiquidSpring.islandMorph) {
-                        if showFormatBar { showFormatBar = false }
-                        showStationeryPopover.toggle()
+                        isEditorToolbarMinimized = false
                     }
                 } label: {
-                    QuranPaperAndColorUnifiedIcon(
-                        size: 16.5,
-                        swatchColor: draft.tint == .none ? nil : draft.tint.swatchColor,
-                        hasPattern: draft.paperStyle != .plain,
-                        strokeWidth: 1.75
-                    )
-                    .foregroundStyle(showStationeryPopover || hasCustomStationery ? accent : t.primaryInk)
-                    .frame(width: 38, height: 42)
-                    .contentShape(Rectangle())
+                    Image(systemName: "plus")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(hasCustomStationery ? accent : t.primaryInk)
+                        .frame(width: 40, height: 40)
+                        .contentShape(Circle())
+                        .quranGlassOrb(interactive: true)
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(L.m(lang, en: "Page Colour & Paper", id: "Warna & Jenis Kertas", nl: "Paginakleur & papier", fr: "Couleur & papier", de: "Seitenfarbe & Papier", zh: "纸张底色与样式", ja: "ページカラーと用紙"))
+                .transition(
+                    .asymmetric(
+                        insertion: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.84, anchor: .leading)),
+                        removal: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.86, anchor: .leading))
+                    )
+                )
+                .accessibilityLabel(L.m(lang, en: "Expand writing tools", id: "Buka alat catatan", nl: "Schrijftools tonen", fr: "Afficher les outils", de: "Werkzeuge einblenden", zh: "展开编辑工具", ja: "編集ツールを展開"))
+            } else {
+                HStack(spacing: 0) {
+                    Button {
+                        QuranHaptics.selection()
+                        withAnimation(QuranLiquidSpring.morph) {
+                            if showStationeryPopover { showStationeryPopover = false }
+                            showFormatBar.toggle()
+                        }
+                    } label: {
+                        Text("Aa")
+                            .font(.system(size: 13.5, weight: showFormatBar ? .bold : .semibold))
+                            .foregroundStyle(showFormatBar ? accent : t.primaryInk)
+                            .frame(width: 38, height: 42)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(L.formatLabel(lang))
+
+                    Divider().frame(height: 16).overlay(t.hairline)
+
+                    // Insert Native To-Do Checklist Block
+                    Button {
+                        QuranHaptics.selection()
+                        showStationeryPopover = false
+                        showFormatBar = false
+                        insertChecklistBlock()
+                    } label: {
+                        Image(systemName: "checklist")
+                            .font(.system(size: 14, weight: .medium))
+                            .foregroundStyle(t.primaryInk)
+                            .frame(width: 38, height: 42)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(L.checklistLabel(lang))
+
+                    Divider().frame(height: 16).overlay(t.hairline)
+
+                    // Pick a Verse (Refined Bespoke Quote-Card Icon!)
+                    Button {
+                        QuranHaptics.selection()
+                        showStationeryPopover = false
+                        showFormatBar = false
+                        richCoordinator.snapshotCursorForInsertion()
+                        dismissAllKeyboards()
+                        showVersePicker = true
+                    } label: {
+                        QuranPickVerseCompactIcon(size: 16, strokeWidth: 1.75)
+                            .foregroundStyle(t.primaryInk)
+                            .frame(width: 38, height: 42)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(L.quoteVerseLabel(lang))
+
+                    Divider().frame(height: 16).overlay(t.hairline)
+
+                    // Add Gallery Photo
+                    PhotosPicker(selection: $pickedPhotoItems, maxSelectionCount: 5, matching: .images) {
+                        Image(systemName: "photo")
+                            .font(.system(size: 14, weight: .medium))
+                            .foregroundStyle(t.primaryInk)
+                            .frame(width: 38, height: 42)
+                            .contentShape(Rectangle())
+                    }
+                    .accessibilityLabel(L.addPhotoLabel(lang))
+
+                    Divider().frame(height: 16).overlay(t.hairline)
+
+                    // Single Unified Minimalist Paper & Page Colour Bubble Trigger!
+                    Button {
+                        QuranHaptics.selection()
+                        withAnimation(QuranLiquidSpring.islandMorph) {
+                            if showFormatBar { showFormatBar = false }
+                            showStationeryPopover.toggle()
+                        }
+                    } label: {
+                        QuranPaperAndColorUnifiedIcon(
+                            size: 16.5,
+                            swatchColor: draft.tint == .none ? nil : draft.tint.swatchColor,
+                            hasPattern: draft.paperStyle != .plain,
+                            strokeWidth: 1.75
+                        )
+                        .foregroundStyle(showStationeryPopover || hasCustomStationery ? accent : t.primaryInk)
+                        .frame(width: 38, height: 42)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(L.m(lang, en: "Page Colour & Paper", id: "Warna & Jenis Kertas", nl: "Paginakleur & papier", fr: "Couleur & papier", de: "Seitenfarbe & Papier", zh: "纸张底色与样式", ja: "ページカラーと用紙"))
+                }
+                .padding(.horizontal, 6)
+                .quranGlassCapsule(interactive: true)
+                .transition(
+                    .asymmetric(
+                        insertion: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.90, anchor: .leading)),
+                        removal: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.90, anchor: .leading))
+                    )
+                )
             }
-            .padding(.horizontal, 6)
-            .quranGlassCapsule(interactive: true)
 
             Spacer(minLength: 4)
 

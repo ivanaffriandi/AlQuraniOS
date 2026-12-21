@@ -599,7 +599,7 @@ final class QuranStore: ObservableObject {
         self.tasbihCount = ud.integer(forKey: Keys.tasbihCount)
         let savedCycle = ud.integer(forKey: Keys.tasbihCycle)
         self.tasbihCycle = [33, 99, 100].contains(savedCycle) ? savedCycle : 33
-        self.tasbihPhraseIndex = max(0, min(4, ud.integer(forKey: Keys.tasbihPhraseIndex)))
+        self.tasbihPhraseIndex = max(0, min(9, ud.integer(forKey: Keys.tasbihPhraseIndex)))
 
         self.hijriMethod = HijriCalendarMethod(rawValue: ud.string(forKey: Keys.hijriMethod) ?? "") ?? .kemenagMabims
         self.hijriDayOffset = max(-2, min(2, ud.integer(forKey: Keys.hijriDayOffset)))
@@ -617,10 +617,25 @@ final class QuranStore: ObservableObject {
             self.homeWidgetOrder = HomeSmartWidgetKind.allCases
         }
         self.disabledHomeWidgets = Set(Self.loadCodable([HomeSmartWidgetKind].self, key: Keys.disabledHomeWidgets) ?? [])
-        let rawSlots = Self.loadCodable([HomeWidgetSlot].self, key: Keys.homeWidgetSlots) ?? HomeWidgetSlot.defaultSlots
-        var seenKinds = Set<HomeSmartWidgetKind>()
-        let cleanSlots = rawSlots.filter { seenKinds.insert($0.kind).inserted }
-        self.homeWidgetSlots = cleanSlots.isEmpty && rawSlots.isEmpty ? [] : (cleanSlots.isEmpty ? HomeWidgetSlot.defaultSlots : cleanSlots)
+        let emptyDefaultMigrationKey = "alquran.didClearDefaultHomeWidgets_v49"
+        if !ud.bool(forKey: emptyDefaultMigrationKey) {
+            ud.set(true, forKey: emptyDefaultMigrationKey)
+            let existing = Self.loadCodable([HomeWidgetSlot].self, key: Keys.homeWidgetSlots) ?? []
+            let wasLegacyAutoDefault = (existing.map(\.kind) == [.adhkar, .fasting, .dailyVerse])
+            if existing.isEmpty || wasLegacyAutoDefault {
+                self.homeWidgetSlots = []
+                if let emptyData = try? JSONEncoder().encode([HomeWidgetSlot]()) {
+                    ud.set(emptyData, forKey: Keys.homeWidgetSlots)
+                }
+            } else {
+                var seenKinds = Set<HomeSmartWidgetKind>()
+                self.homeWidgetSlots = existing.filter { seenKinds.insert($0.kind).inserted }
+            }
+        } else {
+            let rawSlots = Self.loadCodable([HomeWidgetSlot].self, key: Keys.homeWidgetSlots) ?? []
+            var seenKinds = Set<HomeSmartWidgetKind>()
+            self.homeWidgetSlots = rawSlots.filter { seenKinds.insert($0.kind).inserted }
+        }
         self.agendaTasksByDate = Self.loadCodable([String: [AgendaTaskItem]].self, key: Keys.agendaTasksByDate) ?? [:]
         self.dailyWorshipByDate = Self.loadCodable([String: DailyWorshipEntry].self, key: Keys.dailyWorshipByDate) ?? [:]
         self.lastWelcomedRamadanYear = ud.integer(forKey: Keys.lastWelcomedRamadanYear)
@@ -1232,7 +1247,7 @@ final class QuranStore: ObservableObject {
             ud.set(streakDays, forKey: "widget.streakDays")
             ud.set(tasbihCount, forKey: "widget.tasbihCount")
             ud.set(tasbihCycle, forKey: "widget.tasbihCycle")
-            ud.set(min(3, max(0, tasbihPhraseIndex)), forKey: "widget.tasbihPhraseIdx")
+            ud.set(min(9, max(0, tasbihPhraseIndex)), forKey: "widget.tasbihPhraseIdx")
             ud.set(completedList, forKey: "widget.completedPrayers")
             ud.set(today, forKey: "widget.completedPrayersDate")
             ud.set(fastedToday, forKey: "widget.fastedToday")
@@ -1260,7 +1275,7 @@ final class QuranStore: ObservableObject {
             ud.set(false, forKey: "widget.tasbihDirty")
         }
         if ud.object(forKey: "widget.tasbihPhraseDirty") as? Bool == true {
-            tasbihPhraseIndex = max(0, min(4, ud.integer(forKey: "widget.tasbihPhraseIdx")))
+            tasbihPhraseIndex = max(0, min(9, ud.integer(forKey: "widget.tasbihPhraseIdx")))
             ud.set(false, forKey: "widget.tasbihPhraseDirty")
         }
 
