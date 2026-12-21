@@ -221,7 +221,7 @@ final class QuranCloudSyncService: NSObject, ObservableObject, UIDocumentPickerD
         }
     }
 
-    private static func summarize(envelope: QuranCloudEnvelope, notes: [QuranJournalNote]) -> QuranBackupSummary {
+    nonisolated private static func summarize(envelope: QuranCloudEnvelope, notes: [QuranJournalNote]) -> QuranBackupSummary {
         QuranBackupSummary(
             modifiedAt: envelope.modifiedAt,
             lastSurahNumber: envelope.lastRead?.surahNumber,
@@ -414,7 +414,7 @@ final class QuranCloudSyncService: NSObject, ObservableObject, UIDocumentPickerD
         top.present(vc, animated: true)
     }
 
-    private static func encodeBackupArchive(_ archive: QuranFullBackupArchive) -> Data? {
+    nonisolated private static func encodeBackupArchive(_ archive: QuranFullBackupArchive) -> Data? {
         guard let rawJSON = try? JSONEncoder().encode(archive) else { return nil }
         if let compressed = try? (rawJSON as NSData).compressed(using: .zlib) as Data {
             var magic = Data("AQBK2".utf8)
@@ -424,7 +424,7 @@ final class QuranCloudSyncService: NSObject, ObservableObject, UIDocumentPickerD
         return rawJSON
     }
 
-    private static func decodeBackupData(_ data: Data) -> QuranFullBackupArchive? {
+    nonisolated private static func decodeBackupData(_ data: Data) -> QuranFullBackupArchive? {
         let magic = Data("AQBK2".utf8)
         let jsonData: Data
         if data.starts(with: magic) {

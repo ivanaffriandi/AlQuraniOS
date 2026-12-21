@@ -424,9 +424,8 @@ private struct AlQuranRootView: View {
         )
     }
 
-    @ViewBuilder
     private func mainTabShell(lang: AppLanguage, accent: Color) -> some View {
-        let baseTabView = TabView(selection: tabSelectionBinding) {
+        TabView(selection: tabSelectionBinding) {
             QuranHomeView()
                 .tabItem {
                     Label {

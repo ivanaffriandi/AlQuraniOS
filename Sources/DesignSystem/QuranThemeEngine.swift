@@ -115,15 +115,15 @@ enum QuranDeviceMetrics {
         windowBounds.width >= 640
     }
 
-    static func isWideCanvas(for width: CGFloat) -> Bool {
+    nonisolated static func isWideCanvas(for width: CGFloat) -> Bool {
         width >= 640
     }
 
     /// Maximum comfortable editorial width on iPad & unfolded iPhone Duo (full width on all standard/compact iPhones).
-    static let readableColumnMaxWidth: CGFloat = 820
-    static let readerColumnMaxWidth: CGFloat = 780
-    static let floatingDrawerMaxWidth: CGFloat = 560
-    static let floatingDockMaxWidth: CGFloat = 540
+    nonisolated static let readableColumnMaxWidth: CGFloat = 820
+    nonisolated static let readerColumnMaxWidth: CGFloat = 780
+    nonisolated static let floatingDrawerMaxWidth: CGFloat = 560
+    nonisolated static let floatingDockMaxWidth: CGFloat = 540
 
     static var drawerOuterGap: CGFloat {
         if isWideViewport { return 16.0 }
