@@ -1026,7 +1026,7 @@ final class SelectablePassageTextView: UITextView {
         let localRect = dirtyRect.offsetBy(dx: -origin.x, dy: -origin.y).insetBy(dx: -8, dy: -14)
         let visGlyphs = tk1LayoutManager.glyphRange(forBoundingRect: localRect, in: tk1TextContainer)
         guard visGlyphs.length > 0 else { return }
-        let visChars = tk1LayoutManager.characterRange(forGlyphRange: visGlyphs, actualCharacterRange: nil)
+        let visChars = tk1LayoutManager.characterRange(forGlyphRange: visGlyphs, actualGlyphRange: nil)
         let safeRange = NSIntersectionRange(visChars, NSRange(location: 0, length: totalLen))
         guard safeRange.length > 0 else { return }
 
