@@ -335,40 +335,207 @@ struct QuranStartView: View {
         .buttonStyle(.plain)
     }
 
+    private func stepStartTheme(by offset: Int) {
+        let allThemes = QuranAppTheme.allCases
+        guard !allThemes.isEmpty,
+              let currentIndex = allThemes.firstIndex(of: store.selectedTheme) else { return }
+        let count = allThemes.count
+        let nextIndex = ((currentIndex + offset) % count + count) % count
+        QuranHaptics.selection()
+        withAnimation(QuranLiquidSpring.morph) {
+            store.selectedTheme = allThemes[nextIndex]
+        }
+    }
+
     private func bottomControlsSection(tokens t: QuranThemeTokens, isDark: Bool, lang: AppLanguage) -> some View {
         let allThemes = QuranAppTheme.allCases
+        let topRowThemes = Array(allThemes.prefix(6))
+        let bottomRowThemes = Array(allThemes.dropFirst(6))
 
-        return VStack(spacing: 14) {
-            // Minimalist Native iOS Cylindrical Drum Wheel Theme Scroller
-            VStack(spacing: 4) {
-                HStack(spacing: 6) {
-                    QuranThemeHorizonPreview(edition: store.selectedTheme, isDark: isDark, compact: true)
-                        .frame(width: 13, height: 13)
-                        .clipShape(Circle())
-                        .overlay(
-                            Circle()
-                                .strokeBorder(Color.white.opacity(isDark ? 0.30 : 0.72), lineWidth: 0.7)
+        return VStack(spacing: 15) {
+            // Clean, Symmetrical, Compact Minimalist Liquid Glass Theme Pill (188×36pt at rest; unfolds into a 228pt symmetrical satin palette on center tap)
+            ZStack {
+                if isThemePaletteOpen {
+                    VStack(spacing: 10) {
+                        // Symmetrical Header: [ 24pt Balance Spacer ] · [ Centered Swatch + Title ] · [ 24pt Collapse Circle ]
+                        HStack(spacing: 0) {
+                            Color.clear
+                                .frame(width: 24, height: 24)
+
+                            HStack(spacing: 6) {
+                                Circle()
+                                    .fill(store.selectedTheme.startSwatchGradient(isDark: isDark))
+                                    .frame(width: 10, height: 10)
+                                    .overlay(
+                                        Circle()
+                                            .strokeBorder(
+                                                isDark ? Color.white.opacity(0.32) : Color.black.opacity(0.12),
+                                                lineWidth: 0.7
+                                            )
+                                    )
+
+                                Text(store.selectedTheme.startPillTitle(for: lang))
+                                    .id("palette-title-\(store.selectedTheme.rawValue)-\(lang.rawValue)")
+                                    .font(.system(size: 12.5, weight: .semibold))
+                                    .tracking(-0.1)
+                                    .foregroundStyle(t.primaryInk)
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.85)
+                                    .transition(.blurReplace)
+                            }
+                            .frame(maxWidth: .infinity)
+
+                            Button {
+                                QuranHaptics.light()
+                                withAnimation(QuranLiquidSpring.islandMorph) {
+                                    isThemePaletteOpen = false
+                                }
+                            } label: {
+                                QuranRoundedIcon(glyph: .chevronDown, size: 9.5, strokeWidth: 2.1)
+                                    .foregroundStyle(t.secondaryInk.opacity(0.78))
+                                    .frame(width: 24, height: 24)
+                                    .background(t.primaryInk.opacity(isDark ? 0.10 : 0.055), in: Circle())
+                                    .contentShape(Circle())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(
+                                L.m(
+                                    lang,
+                                    en: "Close",
+                                    id: "Tutup",
+                                    nl: "Sluiten",
+                                    fr: "Fermer",
+                                    de: "Schließen",
+                                    zh: "关闭",
+                                    ja: "閉じる"
+                                )
+                            )
+                        }
+
+                        // Exact Honeycomb-Symmetrical 6 + 5 Pure Satin Swatches (28pt cells, 6pt pitch -> zero clipping)
+                        VStack(spacing: 4) {
+                            HStack(spacing: 6) {
+                                ForEach(topRowThemes) { option in
+                                    startThemeSatinDot(option, tokens: t, isDark: isDark, lang: lang)
+                                }
+                            }
+                            HStack(spacing: 6) {
+                                ForEach(bottomRowThemes) { option in
+                                    startThemeSatinDot(option, tokens: t, isDark: isDark, lang: lang)
+                                }
+                            }
+                        }
+                    }
+                    .padding(.horizontal, 15)
+                    .padding(.vertical, 12)
+                    .frame(width: 228)
+                    .quranGlassCard(cornerRadius: 24)
+                    .shadow(color: Color.black.opacity(isDark ? 0.24 : 0.07), radius: 16, x: 0, y: 6)
+                    .transition(
+                        .asymmetric(
+                            insertion: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.90, anchor: .bottom)),
+                            removal: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.92, anchor: .bottom))
+                        )
+                    )
+                } else {
+                    HStack(spacing: 0) {
+                        Button {
+                            stepStartTheme(by: -1)
+                        } label: {
+                            QuranRoundedIcon(glyph: .chevronLeft, size: 10.5, strokeWidth: 2.0)
+                                .foregroundStyle(t.secondaryInk.opacity(0.72))
+                                .frame(width: 34, height: 36)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(
+                            L.m(
+                                lang,
+                                en: "Previous theme",
+                                id: "Tema sebelumnya",
+                                nl: "Vorig thema",
+                                fr: "Thème précédent",
+                                de: "Vorheriges Thema",
+                                zh: "上一个主题",
+                                ja: "前のテーマ"
+                            )
                         )
 
-                    Text(L.chooseAtmosphere(lang))
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(t.secondaryInk)
-                }
+                        Button {
+                            QuranHaptics.selection()
+                            withAnimation(QuranLiquidSpring.islandMorph) {
+                                isThemePaletteOpen = true
+                            }
+                        } label: {
+                            HStack(spacing: 6.5) {
+                                Circle()
+                                    .fill(store.selectedTheme.startSwatchGradient(isDark: isDark))
+                                    .frame(width: 11.5, height: 11.5)
+                                    .overlay(
+                                        Circle()
+                                            .strokeBorder(
+                                                isDark ? Color.white.opacity(0.34) : Color.black.opacity(0.12),
+                                                lineWidth: 0.75
+                                            )
+                                    )
 
-                Picker(L.chooseAtmosphere(lang), selection: $store.selectedTheme) {
-                    ForEach(allThemes) { option in
-                        Text(option.title(for: lang))
-                            .font(.system(size: 14, weight: .semibold))
-                            .foregroundStyle(t.primaryInk)
-                            .tag(option)
+                                Text(store.selectedTheme.startPillTitle(for: lang))
+                                    .id("pill-title-\(store.selectedTheme.rawValue)-\(lang.rawValue)")
+                                    .font(.system(size: 12.5, weight: .semibold))
+                                    .tracking(-0.1)
+                                    .foregroundStyle(t.primaryInk)
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.85)
+                                    .transition(.blurReplace)
+                            }
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("\(L.chooseAtmosphere(lang)): \(store.selectedTheme.title(for: lang))")
+
+                        Button {
+                            stepStartTheme(by: 1)
+                        } label: {
+                            QuranRoundedIcon(glyph: .chevronRight, size: 10.5, strokeWidth: 2.0)
+                                .foregroundStyle(t.secondaryInk.opacity(0.72))
+                                .frame(width: 34, height: 36)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(
+                            L.m(
+                                lang,
+                                en: "Next theme",
+                                id: "Tema berikutnya",
+                                nl: "Volgend thema",
+                                fr: "Thème suivant",
+                                de: "Nächstes Thema",
+                                zh: "下一个主题",
+                                ja: "次のテーマ"
+                            )
+                        )
                     }
-                }
-                .pickerStyle(.wheel)
-                .frame(width: 226, height: 96)
-                .clipped()
-                .quranGlassCard(cornerRadius: 22)
-                .onChange(of: store.selectedTheme) { _, _ in
-                    QuranHaptics.selection()
+                    .padding(.horizontal, 2)
+                    .frame(width: 188, height: 36)
+                    .quranGlassCapsule(interactive: true)
+                    .gesture(
+                        DragGesture(minimumDistance: 20)
+                            .onEnded { value in
+                                guard abs(value.translation.width) > abs(value.translation.height) else { return }
+                                if value.translation.width < -18 {
+                                    stepStartTheme(by: 1)
+                                } else if value.translation.width > 18 {
+                                    stepStartTheme(by: -1)
+                                }
+                            }
+                    )
+                    .transition(
+                        .asymmetric(
+                            insertion: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.94)),
+                            removal: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.94))
+                        )
+                    )
                 }
             }
             .frame(maxWidth: .infinity)
@@ -382,6 +549,7 @@ struct QuranStartView: View {
                 knobIconColor: isDark ? Color(white: 0.10) : t.primaryInk,
                 progressFill: t.primaryInk.opacity(isDark ? 0.11 : 0.06)
             ) {
+                isThemePaletteOpen = false
                 triggerBismillahLaunch()
             }
 
@@ -392,7 +560,7 @@ struct QuranStartView: View {
         }
     }
 
-    private func startThemeHorizonDot(
+    private func startThemeSatinDot(
         _ option: QuranAppTheme,
         tokens t: QuranThemeTokens,
         isDark: Bool,
@@ -412,27 +580,27 @@ struct QuranStartView: View {
             }
         } label: {
             ZStack {
-                QuranThemeHorizonPreview(edition: option, isDark: isDark, compact: true)
-                    .frame(width: 26, height: 26)
-                    .clipShape(Circle())
+                Circle()
+                    .fill(option.startSwatchGradient(isDark: isDark))
+                    .frame(width: 21, height: 21)
                     .overlay(
                         Circle()
                             .strokeBorder(
                                 selected
                                     ? Color.clear
-                                    : (isDark ? Color.white.opacity(0.22) : Color.black.opacity(0.12)),
+                                    : (isDark ? Color.white.opacity(0.24) : Color.black.opacity(0.11)),
                                 lineWidth: 0.75
                             )
                     )
 
                 if selected {
                     Circle()
-                        .strokeBorder(t.primaryInk, lineWidth: 1.85)
-                        .frame(width: 31, height: 31)
+                        .strokeBorder(t.primaryInk, lineWidth: 1.75)
+                        .frame(width: 26.5, height: 26.5)
                         .matchedGeometryEffect(id: "activeStartHorizonRing", in: themeRingNamespace)
                 }
             }
-            .frame(width: 31, height: 31)
+            .frame(width: 28, height: 28)
             .contentShape(Circle())
         }
         .buttonStyle(.plain)
