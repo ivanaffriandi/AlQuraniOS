@@ -114,9 +114,7 @@ if [ -n "$SIM_UDID" ] && [ -d "$SIM_APP" ]; then
   }
 
   echo "--- Smoke Test A: Fresh Install Launch (Welcome Screen + Corpus Load) ---"
-  : > "$ROOT_DIR/build/sim-stdout.log"
-  : > "$ROOT_DIR/build/sim-stderr.log"
-  OUT_A=$(xcrun simctl launch --stdout="$ROOT_DIR/build/sim-stdout.log" --stderr="$ROOT_DIR/build/sim-stderr.log" "$SIM_UDID" com.ivanaffriandi.alquran)
+  OUT_A=$(xcrun simctl launch "$SIM_UDID" com.ivanaffriandi.alquran)
   echo "$OUT_A"
   PID_A=$(echo "$OUT_A" | awk -F': ' '{print $2}' | tr -d '[:space:]')
   sleep 5
@@ -129,10 +127,8 @@ if [ -n "$SIM_UDID" ] && [ -d "$SIM_APP" ]; then
   sleep 1
 
   echo "--- Smoke Test B: Onboarded Main TabView + Reader + Agenda Navigation ---"
-  : > "$ROOT_DIR/build/sim-stdout.log"
-  : > "$ROOT_DIR/build/sim-stderr.log"
   xcrun simctl spawn "$SIM_UDID" defaults write com.ivanaffriandi.alquran alquran.hasCompletedOnboarding -bool YES
-  OUT_B=$(xcrun simctl launch --stdout="$ROOT_DIR/build/sim-stdout.log" --stderr="$ROOT_DIR/build/sim-stderr.log" "$SIM_UDID" com.ivanaffriandi.alquran)
+  OUT_B=$(xcrun simctl launch "$SIM_UDID" com.ivanaffriandi.alquran)
   echo "$OUT_B"
   PID_B=$(echo "$OUT_B" | awk -F': ' '{print $2}' | tr -d '[:space:]')
   sleep 5
