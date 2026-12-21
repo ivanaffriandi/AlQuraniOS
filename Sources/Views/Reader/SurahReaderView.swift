@@ -1673,6 +1673,7 @@ private struct AyahListReaderView: View {
         let isDark = isDarkResolved
         let activeAyahInSurah = (audio.currentSurahNumber == surah.number && !audio.isPlayingBismillahPrelude) ? audio.currentAyahNumber : nil
         let arabicHighlights = store.highlightsInSurah(surah.number, layer: .arabic)
+        let transLayer = HighlightTextLayer.translation(for: lang)
         let effectiveSpacing = store.arabicFontChoice.lineSpacingAdjustment(for: store.arabicLineSpacing)
         let groups = pageGroups
 
