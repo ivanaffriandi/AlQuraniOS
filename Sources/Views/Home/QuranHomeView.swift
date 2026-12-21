@@ -1839,19 +1839,26 @@ struct QuranHomeView: View {
                 ? (surah?.revelationLabel(for: lang) ?? "")
                 : surahMeaning
         }()
+        let zone = QuranSurahAtmosphereBackground.adaptiveZoneContrast(
+            surahNumber: surah?.number ?? 1,
+            isDark: isDark,
+            tokens: t
+        )
 
         return VStack(alignment: .leading, spacing: 11) {
-            // Row 1: Quiet Minimalist Eyebrow & Location
+            // Row 1: Quiet Minimalist Eyebrow & Location (Zone-Adaptive Top Sky Contrast)
             HStack(alignment: .center, spacing: 8) {
                 Text(last == nil ? L.beginReadingTitle(lang) : L.lastRead(lang))
                     .font(.system(size: 11.5, weight: .semibold))
-                    .foregroundStyle(t.accent)
+                    .foregroundStyle(zone.eyebrowInk)
+                    .shadow(color: zone.eyebrowShadow, radius: 2.5, x: 0, y: 0.5)
 
                 Spacer(minLength: 6)
 
                 Text("Juz \(targetJuz) · \(L.pageShort(lang)) \(targetPage)")
                     .font(.system(size: 11.5, weight: .medium).monospacedDigit())
-                    .foregroundStyle(t.secondaryInk)
+                    .foregroundStyle(zone.topMetaInk)
+                    .shadow(color: zone.topMetaShadow, radius: 2.5, x: 0, y: 0.5)
 
                 if store.recentPositions.count > 1 {
                     Menu {
@@ -1869,9 +1876,10 @@ struct QuranHomeView: View {
                         }
                     } label: {
                         Image(systemName: "clock.arrow.circlepath")
-                            .font(.system(size: 11, weight: .medium))
-                            .foregroundStyle(t.secondaryInk)
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(zone.topMetaInk)
                             .frame(width: 26, height: 26)
+                            .background(zone.actionPlatterFill.opacity(0.65), in: Circle())
                             .contentShape(Circle())
                             .quranGlassOrb(interactive: true)
                     }
@@ -1879,7 +1887,7 @@ struct QuranHomeView: View {
                 }
             }
 
-            // Row 2: Uncluttered Surah Title, Verse Position & Arabic Calligraphy
+            // Row 2: Uncluttered Surah Title, Verse Position & Arabic Calligraphy (Zone-Adaptive Mid-Horizon Contrast)
             Button {
                 QuranHaptics.soft()
                 if let nextS = nextSurahAfterFinished {
@@ -1893,13 +1901,15 @@ struct QuranHomeView: View {
                         Text(displayTitle)
                             .font(.system(size: 20.5, weight: .semibold))
                             .tracking(-0.35)
-                            .foregroundStyle(t.primaryInk)
+                            .foregroundStyle(zone.titleInk)
+                            .shadow(color: zone.midLeftShadow, radius: 3, x: 0, y: 0.5)
                             .lineLimit(1)
                             .minimumScaleFactor(0.85)
 
                         Text(verseProgressSubtitle)
                             .font(.system(size: 13, weight: .medium).monospacedDigit())
-                            .foregroundStyle(t.secondaryInk)
+                            .foregroundStyle(zone.subtitleInk)
+                            .shadow(color: zone.midLeftShadow, radius: 2.5, x: 0, y: 0.5)
                             .lineLimit(1)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -1907,7 +1917,8 @@ struct QuranHomeView: View {
                     if !isTranslationOnly {
                         Text(surah?.arabicName ?? "الفاتحة")
                             .font(store.arabicFontChoice.swiftUIFont(size: 26))
-                            .foregroundStyle(t.primaryInk.opacity(isDark ? 0.92 : 0.86))
+                            .foregroundStyle(zone.arabicCalligraphyInk)
+                            .shadow(color: zone.arabicShadow, radius: 3.5, x: 0, y: 0.5)
                             .lineLimit(1)
                             .padding(.vertical, 2)
                             .fixedSize(horizontal: true, vertical: false)
@@ -1918,11 +1929,12 @@ struct QuranHomeView: View {
             }
             .buttonStyle(.plain)
 
-            // Row 3: Calm Meaning & Minimalist Liquid Glass Actions
+            // Row 3: Calm Meaning & Minimalist Liquid Glass Actions (Zone-Adaptive Foreground Ridge/Sea Contrast!)
             HStack(alignment: .center, spacing: 10) {
                 Text(bottomQuietDetail)
-                    .font(.system(size: 12, weight: .regular))
-                    .foregroundStyle(t.secondaryInk.opacity(0.82))
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(zone.bottomDetailInk)
+                    .shadow(color: zone.bottomDetailShadow, radius: 3, x: 0, y: 0.5)
                     .lineLimit(1)
                     .frame(maxWidth: .infinity, alignment: .leading)
 
@@ -1938,15 +1950,15 @@ struct QuranHomeView: View {
                     } label: {
                         Group {
                             if isPlayingThisSpot {
-                                AnimatedRecitationEqualizer(isPlaying: true, tint: t.accent)
+                                AnimatedRecitationEqualizer(isPlaying: true, tint: zone.actionLabelInk)
                                     .scaleEffect(0.74)
                             } else {
-                                QuranRoundedIcon(glyph: .playTriangle, size: 11.5, weight: .semibold)
-                                    .foregroundStyle(t.primaryInk.opacity(0.88))
-                                    .offset(x: 1)
+                                QuranRoundedIcon(glyph: .playTriangle, size: 14.5, strokeWidth: 1.78)
+                                    .foregroundStyle(zone.actionIconInk)
                             }
                         }
                         .frame(width: 34, height: 34)
+                        .background(zone.actionPlatterFill, in: Circle())
                         .contentShape(Circle())
                         .quranGlassOrb(interactive: true)
                     }
@@ -1969,11 +1981,11 @@ struct QuranHomeView: View {
                             .font(.system(size: 12.5, weight: .semibold))
                             QuranRoundedIcon(glyph: .chevronRight, size: 9, strokeWidth: 2.0)
                         }
-                        .foregroundStyle(t.accent)
+                        .foregroundStyle(zone.actionLabelInk)
                         .padding(.horizontal, 13.5)
                         .frame(height: 34)
                         .background(
-                            t.accent.opacity(isDark ? 0.16 : 0.09),
+                            zone.actionPlatterFill,
                             in: Capsule(style: .continuous)
                         )
                         .contentShape(Capsule())

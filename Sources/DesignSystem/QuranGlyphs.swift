@@ -372,7 +372,7 @@ struct QuranRoundedTypographyIcon: View {
 struct QuranSoftPlayPauseIcon: View {
     var size: CGFloat = 15
     var isPause: Bool = false
-    var strokeWidth: CGFloat = 1.74
+    var strokeWidth: CGFloat = 1.75
 
     var body: some View {
         Canvas { ctx, sz in
@@ -380,25 +380,45 @@ struct QuranSoftPlayPauseIcon: View {
             let lw = strokeWidth * s
             if isPause {
                 var bars = Path()
-                bars.move(to: CGPoint(x: 8.4 * s, y: 5.8 * s))
-                bars.addLine(to: CGPoint(x: 8.4 * s, y: 18.2 * s))
-                bars.move(to: CGPoint(x: 15.6 * s, y: 5.8 * s))
-                bars.addLine(to: CGPoint(x: 15.6 * s, y: 18.2 * s))
+                bars.move(to: CGPoint(x: 8.5 * s, y: 6.2 * s))
+                bars.addLine(to: CGPoint(x: 8.5 * s, y: 17.8 * s))
+                bars.move(to: CGPoint(x: 15.5 * s, y: 6.2 * s))
+                bars.addLine(to: CGPoint(x: 15.5 * s, y: 17.8 * s))
                 ctx.stroke(
                     bars,
                     with: .foreground,
-                    style: StrokeStyle(lineWidth: lw * 1.32, lineCap: .round)
+                    style: StrokeStyle(lineWidth: lw * 1.24, lineCap: .round)
                 )
             } else {
-                // Optically centered, soft-rounded monoline play triangle matching sibling 1.72pt icons!
+                // True G1-tangent-continuous soft-rounded monoline play triangle (optically centered, zero corner kinks!)
+                let v0 = CGPoint(x: 7.0 * s, y: 5.15 * s)
+                let v1 = CGPoint(x: 18.65 * s, y: 12.0 * s)
+                let v2 = CGPoint(x: 7.0 * s, y: 18.85 * s)
+                let r = 2.55 * s
+
+                func point(from a: CGPoint, toward b: CGPoint, distance d: CGFloat) -> CGPoint {
+                    let dx = b.x - a.x
+                    let dy = b.y - a.y
+                    let len = max(0.0001, hypot(dx, dy))
+                    return CGPoint(x: a.x + (dx / len) * d, y: a.y + (dy / len) * d)
+                }
+
+                let v0FromV2 = point(from: v0, toward: v2, distance: r)
+                let v0ToV1   = point(from: v0, toward: v1, distance: r)
+                let v1FromV0 = point(from: v1, toward: v0, distance: r)
+                let v1ToV2   = point(from: v1, toward: v2, distance: r)
+                let v2FromV1 = point(from: v2, toward: v1, distance: r)
+                let v2ToV0   = point(from: v2, toward: v0, distance: r)
+
                 var p = Path()
-                p.move(to: CGPoint(x: 7.4 * s, y: 6.8 * s))
-                p.addQuadCurve(to: CGPoint(x: 9.7 * s, y: 5.5 * s), control: CGPoint(x: 7.4 * s, y: 4.5 * s))
-                p.addLine(to: CGPoint(x: 17.8 * s, y: 10.5 * s))
-                p.addQuadCurve(to: CGPoint(x: 17.8 * s, y: 13.5 * s), control: CGPoint(x: 19.8 * s, y: 12.0 * s))
-                p.addLine(to: CGPoint(x: 9.7 * s, y: 18.5 * s))
-                p.addQuadCurve(to: CGPoint(x: 7.4 * s, y: 17.2 * s), control: CGPoint(x: 7.4 * s, y: 19.5 * s))
+                p.move(to: v0FromV2)
+                p.addQuadCurve(to: v0ToV1, control: v0)
+                p.addLine(to: v1FromV0)
+                p.addQuadCurve(to: v1ToV2, control: v1)
+                p.addLine(to: v2FromV1)
+                p.addQuadCurve(to: v2ToV0, control: v2)
                 p.closeSubpath()
+
                 ctx.stroke(
                     p,
                     with: .foreground,

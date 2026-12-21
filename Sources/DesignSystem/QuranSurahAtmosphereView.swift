@@ -1,4 +1,24 @@
 import SwiftUI
+import UIKit
+
+// MARK: - Per-Area Adaptive Foreground Contrast for Last Read Hero Card
+
+struct SurahHeroZoneContrast: Sendable {
+    let eyebrowInk: Color
+    let eyebrowShadow: Color
+    let topMetaInk: Color
+    let topMetaShadow: Color
+    let titleInk: Color
+    let subtitleInk: Color
+    let midLeftShadow: Color
+    let arabicCalligraphyInk: Color
+    let arabicShadow: Color
+    let bottomDetailInk: Color
+    let bottomDetailShadow: Color
+    let actionIconInk: Color
+    let actionLabelInk: Color
+    let actionPlatterFill: Color
+}
 
 // MARK: - Shared Optical Horizon Math & Astronomical Hilal Helpers (0.0% Continuous CPU)
 
@@ -516,12 +536,12 @@ struct QuranSurahAtmosphereBackground: View {
                     .opacity(breatheGlow ? 0.92 : 0.58)
             }
 
-            // 3. Delicate Leading-Edge Ink Cradle (Never a Chalky Full-Card Wash!)
+            // 3. Balanced Zone Readability Veil (Keeps Landscape Vivid While Grounding Left Typography!)
             LinearGradient(
                 stops: [
-                    .init(color: tokens.elevatedSurface.opacity(isDark ? 0.24 : 0.28), location: 0.0),
-                    .init(color: tokens.elevatedSurface.opacity(isDark ? 0.12 : 0.14), location: 0.44),
-                    .init(color: tokens.elevatedSurface.opacity(isDark ? 0.03 : 0.04), location: 1.0)
+                    .init(color: tokens.elevatedSurface.opacity(isDark ? 0.30 : 0.36), location: 0.0),
+                    .init(color: tokens.elevatedSurface.opacity(isDark ? 0.16 : 0.20), location: 0.48),
+                    .init(color: tokens.elevatedSurface.opacity(isDark ? 0.05 : 0.07), location: 1.0)
                 ],
                 startPoint: .leading,
                 endPoint: .trailing
@@ -535,6 +555,182 @@ struct QuranSurahAtmosphereBackground: View {
                 breatheGlow = true
             }
         }
+    }
+
+    /// Computes per-area adaptive foreground inks & counter-shadows for every zone inside `lastReadHeroCard`.
+    static func adaptiveZoneContrast(
+        surahNumber: Int,
+        isDark: Bool,
+        tokens: QuranThemeTokens
+    ) -> SurahHeroZoneContrast {
+        let clamped = max(1, min(114, surahNumber))
+        let spec = SurahHorizonSpec.spec(for: clamped)
+        let p = isDark ? spec.dark : spec.light
+        let seed = Double(clamped) * 1.6180339887
+        let sunU = 0.62 + fmod(seed * 0.073, 0.20)
+        let traits = UITraitCollection(userInterfaceStyle: isDark ? .dark : .light)
+
+        struct RGB {
+            var r: Double
+            var g: Double
+            var b: Double
+
+            static func from(_ color: Color, traits: UITraitCollection) -> RGB {
+                let ui = UIColor(color).resolvedColor(with: traits)
+                var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+                if ui.getRed(&r, green: &g, blue: &b, alpha: &a) {
+                    return RGB(r: Double(r), g: Double(g), b: Double(b))
+                }
+                var w: CGFloat = 0
+                if ui.getWhite(&w, alpha: &a) {
+                    return RGB(r: Double(w), g: Double(w), b: Double(w))
+                }
+                return RGB(r: 0.5, g: 0.5, b: 0.5)
+            }
+
+            func paintedWith(_ layer: RGB, alpha: Double) -> RGB {
+                let a = min(1.0, max(0.0, alpha))
+                return RGB(
+                    r: layer.r * a + r * (1.0 - a),
+                    g: layer.g * a + g * (1.0 - a),
+                    b: layer.b * a + b * (1.0 - a)
+                )
+            }
+
+            var relativeLuminance: Double {
+                func lin(_ c: Double) -> Double {
+                    let v = min(1.0, max(0.0, c))
+                    return v <= 0.04045 ? (v / 12.92) : pow((v + 0.055) / 1.055, 2.4)
+                }
+                return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b)
+            }
+
+            func contrastRatio(with other: RGB) -> Double {
+                let l1 = relativeLuminance
+                let l2 = other.relativeLuminance
+                return (max(l1, l2) + 0.05) / (min(l1, l2) + 0.05)
+            }
+        }
+
+        let base = RGB.from(tokens.elevatedSurface, traits: traits)
+        let zenith = RGB.from(p.skyZenith, traits: traits)
+        let mid = RGB.from(p.skyMid, traits: traits)
+        let glow = RGB.from(p.horizonGlow, traits: traits)
+        let far = RGB.from(p.farRidge, traits: traits)
+        let near = RGB.from(p.nearRidge, traits: traits)
+        let water = RGB.from(p.waterOrMist, traits: traits)
+        let accentRGB = RGB.from(tokens.accent, traits: traits)
+
+        let isWaterBiome: Bool = {
+            switch spec.biome {
+            case .tranquilSeaHorizon, .twinSeasConfluence, .emeraldRiverEstuary, .nocturneMirrorLake:
+                return true
+            default:
+                return false
+            }
+        }()
+
+        // Composite actual rendered RGB in each card zone (bottom-to-top painter's order!)
+        let topLeftBG = base
+            .paintedWith(zenith, alpha: isDark ? 0.90 : 0.86)
+            .paintedWith(base, alpha: isDark ? 0.28 : 0.34)
+
+        let topRightBG = base
+            .paintedWith(zenith, alpha: isDark ? 0.88 : 0.84)
+            .paintedWith(glow, alpha: sunU > 0.68 ? 0.18 : 0.08)
+
+        let midLeftBG = base
+            .paintedWith(mid, alpha: isDark ? 0.82 : 0.78)
+            .paintedWith(glow, alpha: isDark ? 0.20 : 0.26)
+            .paintedWith(far, alpha: 0.26)
+            .paintedWith(base, alpha: isDark ? 0.22 : 0.28)
+
+        let midRightBG = base
+            .paintedWith(mid, alpha: isDark ? 0.80 : 0.76)
+            .paintedWith(glow, alpha: (isDark ? 0.38 : 0.46) * (sunU > 0.66 ? 1.0 : 0.72))
+            .paintedWith(far, alpha: 0.38)
+
+        let bottomLeftBG = base
+            .paintedWith(mid, alpha: 0.50)
+            .paintedWith(isWaterBiome ? water : far, alpha: 0.44)
+            .paintedWith(near, alpha: isWaterBiome ? 0.60 : 0.72)
+            .paintedWith(base, alpha: isDark ? 0.18 : 0.22)
+
+        let bottomRightBG = base
+            .paintedWith(mid, alpha: 0.50)
+            .paintedWith(near, alpha: isWaterBiome ? 0.62 : 0.74)
+
+        let deepDarkInk = Color(red: 0.06, green: 0.08, blue: 0.11)
+        let luminousLightInk = Color(red: 0.98, green: 0.97, blue: 0.95)
+        let darkRGB = RGB(r: 0.06, g: 0.08, b: 0.11)
+        let lightRGB = RGB(r: 0.98, g: 0.97, b: 0.95)
+
+        func resolveZone(bg: RGB, secondaryStrength: Double) -> (primary: Color, secondary: Color, shadow: Color) {
+            let cDark = bg.contrastRatio(with: darkRGB)
+            let cLight = bg.contrastRatio(with: lightRGB)
+            let useLightInk = cLight > (cDark * 1.05)
+            let lum = bg.relativeLuminance
+            let isMidTone = (lum > 0.14 && lum < 0.62)
+
+            if useLightInk {
+                return (
+                    primary: luminousLightInk,
+                    secondary: luminousLightInk.opacity(secondaryStrength),
+                    shadow: Color.black.opacity(isMidTone ? 0.38 : 0.24)
+                )
+            } else {
+                return (
+                    primary: deepDarkInk,
+                    secondary: deepDarkInk.opacity(secondaryStrength),
+                    shadow: Color.white.opacity(isMidTone ? 0.52 : 0.22)
+                )
+            }
+        }
+
+        let zTopLeft = resolveZone(bg: topLeftBG, secondaryStrength: 0.86)
+        let zTopRight = resolveZone(bg: topRightBG, secondaryStrength: 0.84)
+        let zMidLeft = resolveZone(bg: midLeftBG, secondaryStrength: 0.84)
+        let zMidRight = resolveZone(bg: midRightBG, secondaryStrength: 0.90)
+        let zBottomLeft = resolveZone(bg: bottomLeftBG, secondaryStrength: 0.88)
+
+        let eyebrowColor: Color = {
+            if topLeftBG.contrastRatio(with: accentRGB) >= 4.6 {
+                return tokens.accent
+            }
+            return zTopLeft.primary.opacity(0.92)
+        }()
+
+        let bottomRightUsesLightPlatter = (!isDark && bottomRightBG.relativeLuminance < 0.58)
+        let actionPlatterFill: Color = isDark
+            ? Color.black.opacity(0.28)
+            : (bottomRightUsesLightPlatter ? Color.white.opacity(0.76) : Color.white.opacity(0.58))
+        let actionIconInk: Color = isDark ? luminousLightInk.opacity(0.95) : deepDarkInk.opacity(0.92)
+        let actionLabelInk: Color = {
+            if !isDark {
+                let platterComp = bottomRightBG.paintedWith(RGB(r: 1, g: 1, b: 1), alpha: bottomRightUsesLightPlatter ? 0.76 : 0.58)
+                return platterComp.contrastRatio(with: accentRGB) >= 4.3 ? tokens.accent : deepDarkInk
+            } else {
+                let platterComp = bottomRightBG.paintedWith(RGB(r: 0, g: 0, b: 0), alpha: 0.28)
+                return platterComp.contrastRatio(with: accentRGB) >= 4.3 ? tokens.accent : luminousLightInk
+            }
+        }()
+
+        return SurahHeroZoneContrast(
+            eyebrowInk: eyebrowColor,
+            eyebrowShadow: zTopLeft.shadow,
+            topMetaInk: zTopRight.secondary,
+            topMetaShadow: zTopRight.shadow,
+            titleInk: zMidLeft.primary,
+            subtitleInk: zMidLeft.secondary,
+            midLeftShadow: zMidLeft.shadow,
+            arabicCalligraphyInk: zMidRight.primary.opacity(0.94),
+            arabicShadow: zMidRight.shadow,
+            bottomDetailInk: zBottomLeft.secondary,
+            bottomDetailShadow: zBottomLeft.shadow,
+            actionIconInk: actionIconInk,
+            actionLabelInk: actionLabelInk,
+            actionPlatterFill: actionPlatterFill
+        )
     }
 
     // MARK: - Optical Atmospheric & Volumetric Terrain Primitives

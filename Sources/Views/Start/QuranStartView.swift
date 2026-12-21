@@ -20,6 +20,7 @@ struct QuranStartView: View {
     @State private var showRecoveryPromptSheet: Bool = false
     @State private var didCheckCloudBackupOnStart: Bool = false
     @State private var breatheStartHorizon: Bool = false
+    @State private var isThemePaletteOpen: Bool = false
 
     let onContinue: () -> Void
 
@@ -81,6 +82,15 @@ struct QuranStartView: View {
                     .offset(y: showTopBar ? 0 : -8)
 
                 Spacer(minLength: 32)
+                    .contentShape(Rectangle())
+                    .onTapGesture {
+                        if isThemePaletteOpen {
+                            QuranHaptics.light()
+                            withAnimation(QuranLiquidSpring.islandMorph) {
+                                isThemePaletteOpen = false
+                            }
+                        }
+                    }
 
                 // Pure Animated Centerpiece Calligraphy
                 TimelineView(.animation) { timeline in
@@ -113,9 +123,27 @@ struct QuranStartView: View {
                     .opacity(showCalligraphy ? (isLaunching ? 0 : 1) : 0)
                 }
                 .frame(maxWidth: .infinity)
+                .contentShape(Rectangle())
+                .onTapGesture {
+                    if isThemePaletteOpen {
+                        QuranHaptics.light()
+                        withAnimation(QuranLiquidSpring.islandMorph) {
+                            isThemePaletteOpen = false
+                        }
+                    }
+                }
                 .animation(QuranLiquidSpring.morph, value: store.selectedTheme)
 
                 Spacer(minLength: 32)
+                    .contentShape(Rectangle())
+                    .onTapGesture {
+                        if isThemePaletteOpen {
+                            QuranHaptics.light()
+                            withAnimation(QuranLiquidSpring.islandMorph) {
+                                isThemePaletteOpen = false
+                            }
+                        }
+                    }
 
                 // Automatic Detected iCloud Backup Banner (When Native iCloud Backup Exists!)
                 if let detected = cloudSync.discoveredCloudBackup, !cloudSync.hasDismissedOnboardingRestorePrompt {
@@ -308,91 +336,109 @@ struct QuranStartView: View {
     }
 
     private func bottomControlsSection(tokens t: QuranThemeTokens, isDark: Bool, lang: AppLanguage) -> some View {
-        VStack(spacing: 22) {
-            VStack(spacing: 10) {
-                Text(L.chooseAtmosphere(lang))
-                    .font(.system(size: 11, weight: .medium))
-                    .tracking(0.1)
-                    .foregroundStyle(t.secondaryInk.opacity(0.72))
+        let allThemes = QuranAppTheme.allCases
+        let topRowThemes = Array(allThemes.prefix(6))
+        let bottomRowThemes = Array(allThemes.dropFirst(6))
 
-                // Clean, Symmetrical Single-Row Minimalist Theme Bar (Flush With Slide-to-Read, Equal Gaps, Inline Pill Morph)
-                HStack(spacing: 0) {
-                    ForEach(Array(QuranAppTheme.allCases.enumerated()), id: \.element.id) { idx, option in
-                        let selected = (store.selectedTheme == option)
-
-                        if idx > 0 {
-                            Spacer(minLength: 3)
-                        }
-
+        return VStack(spacing: 18) {
+            // Compact Centered Liquid Glass Theme Pill (Unfolds into a Small Centered 2-Row Horizon Palette on Tap!)
+            ZStack {
+                if isThemePaletteOpen {
+                    VStack(spacing: 11) {
                         Button {
-                            guard store.selectedTheme != option else { return }
-                            QuranHaptics.selection()
+                            QuranHaptics.light()
                             withAnimation(QuranLiquidSpring.islandMorph) {
-                                store.selectedTheme = option
+                                isThemePaletteOpen = false
                             }
                         } label: {
-                            HStack(spacing: selected ? 6 : 0) {
-                                Circle()
-                                    .fill(option.startSwatchGradient(isDark: isDark))
-                                    .frame(width: selected ? 12.5 : 14.5, height: selected ? 12.5 : 14.5)
-                                    .overlay {
-                                        Circle()
-                                            .strokeBorder(
-                                                option == .ivory && !isDark
-                                                    ? Color.black.opacity(0.14)
-                                                    : Color.white.opacity(isDark ? 0.24 : 0.42),
-                                                lineWidth: 0.7
-                                            )
-                                    }
-                                    .shadow(
-                                        color: Color.black.opacity(isDark ? 0.24 : 0.07),
-                                        radius: selected ? 1.5 : 2.5,
-                                        x: 0,
-                                        y: 1
-                                    )
+                            HStack(spacing: 6) {
+                                Text(store.selectedTheme.title(for: lang))
+                                    .font(.system(size: 12, weight: .semibold))
+                                    .foregroundStyle(t.primaryInk)
+                                    .contentTransition(.interpolate)
 
-                                if selected {
-                                    Text(option.startPillTitle(for: lang))
-                                        .font(.system(size: 11.5, weight: .semibold))
-                                        .tracking(-0.1)
-                                        .foregroundStyle(t.primaryInk)
-                                        .lineLimit(1)
-                                        .fixedSize(horizontal: true, vertical: false)
-                                        .transition(
-                                            .asymmetric(
-                                                insertion: .opacity.combined(with: .scale(scale: 0.90, anchor: .leading)),
-                                                removal: .opacity
-                                            )
-                                        )
-                                }
+                                Spacer(minLength: 8)
+
+                                Image(systemName: "chevron.down")
+                                    .font(.system(size: 10, weight: .bold))
+                                    .foregroundStyle(t.secondaryInk.opacity(0.75))
+                                    .frame(width: 22, height: 22)
+                                    .background(t.primaryInk.opacity(isDark ? 0.10 : 0.06), in: Circle())
                             }
-                            .padding(.horizontal, selected ? 10 : 0)
-                            .frame(height: 28)
-                            .background {
-                                if selected {
-                                    Capsule(style: .continuous)
-                                        .fill(.clear)
-                                        .quranGlassCapsule(interactive: false)
-                                        .overlay(
-                                            Capsule(style: .continuous)
-                                                .strokeBorder(t.strongHairline.opacity(0.50), lineWidth: 0.75)
-                                        )
-                                        .matchedGeometryEffect(id: "startThemeSelectedPill", in: themeRingNamespace)
-                                }
-                            }
-                            .padding(.horizontal, 4)
-                            .padding(.vertical, 3)
                             .contentShape(Rectangle())
-                            .padding(.horizontal, -4)
-                            .padding(.vertical, -3)
                         }
                         .buttonStyle(.plain)
-                        .accessibilityLabel(option.title(for: lang))
+
+                        VStack(spacing: 9) {
+                            HStack(spacing: 11) {
+                                ForEach(topRowThemes) { option in
+                                    startThemeHorizonDot(option, tokens: t, isDark: isDark, lang: lang)
+                                }
+                            }
+                            HStack(spacing: 11) {
+                                ForEach(bottomRowThemes) { option in
+                                    startThemeHorizonDot(option, tokens: t, isDark: isDark, lang: lang)
+                                }
+                            }
+                        }
                     }
+                    .padding(.horizontal, 15)
+                    .padding(.vertical, 13)
+                    .frame(width: 236)
+                    .quranGlassCard(cornerRadius: 24)
+                    .shadow(color: Color.black.opacity(isDark ? 0.28 : 0.08), radius: 18, x: 0, y: 8)
+                    .transition(
+                        .asymmetric(
+                            insertion: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.88, anchor: .bottom)),
+                            removal: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.90, anchor: .bottom))
+                        )
+                    )
+                } else {
+                    Button {
+                        QuranHaptics.selection()
+                        withAnimation(QuranLiquidSpring.islandMorph) {
+                            isThemePaletteOpen = true
+                        }
+                    } label: {
+                        HStack(spacing: 7) {
+                            QuranThemeHorizonPreview(edition: store.selectedTheme, isDark: isDark, compact: true)
+                                .frame(width: 16, height: 16)
+                                .clipShape(Circle())
+                                .overlay(
+                                    Circle()
+                                        .strokeBorder(
+                                            Color.white.opacity(isDark ? 0.28 : 0.65),
+                                            lineWidth: 0.75
+                                        )
+                                )
+
+                            Text(store.selectedTheme.startPillTitle(for: lang))
+                                .font(.system(size: 12, weight: .semibold))
+                                .tracking(-0.1)
+                                .foregroundStyle(t.primaryInk)
+                                .lineLimit(1)
+
+                            Image(systemName: "chevron.up.chevron.down")
+                                .font(.system(size: 9, weight: .bold))
+                                .foregroundStyle(t.secondaryInk.opacity(0.68))
+                        }
+                        .padding(.leading, 9)
+                        .padding(.trailing, 11)
+                        .frame(height: 32)
+                        .contentShape(Capsule())
+                        .quranGlassCapsule(interactive: true)
+                    }
+                    .buttonStyle(.plain)
+                    .transition(
+                        .asymmetric(
+                            insertion: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.92)),
+                            removal: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.92))
+                        )
+                    )
+                    .accessibilityLabel("\(L.chooseAtmosphere(lang)): \(store.selectedTheme.title(for: lang))")
                 }
-                .frame(maxWidth: .infinity)
-                .frame(height: 30)
             }
+            .frame(maxWidth: .infinity)
 
             // Full Liquid Glass Track + Liquid Glass Droplet Arrow Thumb
             QuranLiquidSlideControl(
@@ -403,6 +449,7 @@ struct QuranStartView: View {
                 knobIconColor: isDark ? Color(white: 0.10) : t.primaryInk,
                 progressFill: t.primaryInk.opacity(isDark ? 0.11 : 0.06)
             ) {
+                isThemePaletteOpen = false
                 triggerBismillahLaunch()
             }
 
@@ -411,6 +458,53 @@ struct QuranStartView: View {
                 .tracking(0.15)
                 .foregroundStyle(t.secondaryInk.opacity(0.56))
         }
+    }
+
+    private func startThemeHorizonDot(
+        _ option: QuranAppTheme,
+        tokens t: QuranThemeTokens,
+        isDark: Bool,
+        lang: AppLanguage
+    ) -> some View {
+        let selected = (store.selectedTheme == option)
+        return Button {
+            QuranHaptics.selection()
+            if store.selectedTheme == option {
+                withAnimation(QuranLiquidSpring.islandMorph) {
+                    isThemePaletteOpen = false
+                }
+            } else {
+                withAnimation(QuranLiquidSpring.islandMorph) {
+                    store.selectedTheme = option
+                }
+            }
+        } label: {
+            ZStack {
+                QuranThemeHorizonPreview(edition: option, isDark: isDark, compact: true)
+                    .frame(width: 26, height: 26)
+                    .clipShape(Circle())
+                    .overlay(
+                        Circle()
+                            .strokeBorder(
+                                selected
+                                    ? Color.clear
+                                    : (isDark ? Color.white.opacity(0.22) : Color.black.opacity(0.12)),
+                                lineWidth: 0.75
+                            )
+                    )
+
+                if selected {
+                    Circle()
+                        .strokeBorder(t.primaryInk, lineWidth: 1.85)
+                        .frame(width: 31, height: 31)
+                        .matchedGeometryEffect(id: "activeStartHorizonRing", in: themeRingNamespace)
+                }
+            }
+            .frame(width: 31, height: 31)
+            .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(option.title(for: lang))
     }
 
     private func triggerBismillahLaunch() {

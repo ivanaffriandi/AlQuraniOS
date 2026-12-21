@@ -2385,8 +2385,8 @@ private struct NativeJournalEditorView: View {
     @State private var expandedQuoteBlockIDs: Set<UUID> = []
     @State private var didSaveExplicitly: Bool = false
     @State private var didDelete: Bool = false
+    @State private var isTitleEditing: Bool = false
     @Namespace private var journalAudioDockNS
-    @FocusState private var isTitleFocused: Bool
     @FocusState private var focusedTodoID: UUID?
     @FocusState private var focusedPhotoCaptionID: UUID?
 
@@ -2411,7 +2411,7 @@ private struct NativeJournalEditorView: View {
     }
 
     private var isAnyKeyboardOpen: Bool {
-        isTitleFocused || richCoordinator.isKeyboardActive || focusedTodoID != nil || focusedPhotoCaptionID != nil
+        isTitleEditing || richCoordinator.isKeyboardActive || focusedTodoID != nil || focusedPhotoCaptionID != nil
     }
 
     private var hasUnsavedChanges: Bool {
@@ -2529,7 +2529,7 @@ private struct NativeJournalEditorView: View {
                                 .frame(height: RichTextCodec.linePitch * 8)
                                 .contentShape(Rectangle())
                                 .onTapGesture {
-                                    isTitleFocused = false
+                                    isTitleEditing = false
                                     focusedTodoID = nil
                                     focusedPhotoCaptionID = nil
                                     focusFirstOrTrailingTextBlock(preferFirst: false)
@@ -2711,10 +2711,11 @@ private struct NativeJournalEditorView: View {
     }
 
     private func dismissAllKeyboards() {
-        isTitleFocused = false
+        isTitleEditing = false
         focusedTodoID = nil
         focusedPhotoCaptionID = nil
         richCoordinator.dismissKeyboard()
+        quranDismissKeyboard()
     }
 
     private func focusFirstOrTrailingTextBlock(preferFirst: Bool) {
@@ -3114,7 +3115,7 @@ private struct NativeJournalEditorView: View {
             let activePillWidth: CGFloat = shouldCompactRightActions
                 ? compactCenterPillWidth
                 : min(maxExpandedPillWidth, max(108, measuredWidth + innerHorizPad))
-            let shouldRunMarquee = !isTitleFocused && !trimmedTitle.isEmpty && (measuredWidth + innerHorizPad) > activePillWidth
+            let shouldRunMarquee = !isTitleEditing && !trimmedTitle.isEmpty && (measuredWidth + innerHorizPad) > activePillWidth
 
             editorGlassContainer {
                 HStack(spacing: 8) {
@@ -3122,46 +3123,42 @@ private struct NativeJournalEditorView: View {
                         saveAndClose()
                     }
 
-                    // Strictly Width-Clamped Native Liquid Glass Title Pillbar (Never Overflows Screen!)
+                    // Always-Editable Native Liquid Glass Title Pillbar (UITextField Stays Mounted Underneath Marquee!)
                     ZStack(alignment: .leading) {
+                        JournalTopPillTitleTextField(
+                            text: $draft.title,
+                            isEditing: $isTitleEditing,
+                            placeholder: placeholder,
+                            textColor: UIColor(t.primaryInk),
+                            placeholderColor: UIColor(t.secondaryInk.opacity(0.60)),
+                            tintColor: UIColor(accent),
+                            isConcealedByMarquee: shouldRunMarquee
+                        )
+                        .padding(.horizontal, 14)
+                        .frame(width: activePillWidth, height: 40)
+
                         if shouldRunMarquee {
-                            Button {
+                            JournalTitleRunningMarquee(
+                                text: trimmedTitle,
+                                textColor: t.primaryInk,
+                                containerWidth: activePillWidth,
+                                measuredTextWidth: measuredWidth
+                            )
+                            .contentShape(Capsule())
+                            .onTapGesture {
                                 QuranHaptics.selection()
-                                isTitleFocused = true
-                            } label: {
-                                JournalTitleRunningMarquee(
-                                    text: trimmedTitle,
-                                    textColor: t.primaryInk,
-                                    containerWidth: activePillWidth,
-                                    measuredTextWidth: measuredWidth
-                                )
-                                .contentShape(Capsule())
+                                isTitleEditing = true
                             }
-                            .buttonStyle(.plain)
                             .accessibilityLabel(trimmedTitle)
-                        } else {
-                            GeometryReader { tfGeo in
-                                TextField(placeholder, text: $draft.title)
-                                    .font(.system(size: 14.5, weight: .semibold))
-                                    .foregroundStyle(t.primaryInk)
-                                    .lineLimit(1)
-                                    .focused($isTitleFocused)
-                                    .submitLabel(.done)
-                                    .onSubmit {
-                                        isTitleFocused = false
-                                    }
-                                    .frame(width: max(40, tfGeo.size.width - 28), height: 40, alignment: .leading)
-                                    .padding(.horizontal, 14)
-                            }
-                            .frame(width: activePillWidth, height: 40)
+                            .accessibilityAddTraits(.isButton)
                         }
                     }
                     .frame(width: activePillWidth, height: 40, alignment: .leading)
                     .clipShape(Capsule(style: .continuous))
-                    .quranGlassCapsule(interactive: true)
+                    .quranGlassCapsule(interactive: false)
                     .overlay(
                         Capsule(style: .continuous)
-                            .strokeBorder(isTitleFocused ? accent.opacity(0.45) : Color.clear, lineWidth: 0.9)
+                            .strokeBorder(isTitleEditing ? accent.opacity(0.48) : Color.clear, lineWidth: 0.95)
                     )
 
                     if !shouldCompactRightActions {
@@ -3279,7 +3276,7 @@ private struct NativeJournalEditorView: View {
             }
             .animation(QuranLiquidSpring.islandMorph, value: shouldCompactRightActions)
             .animation(QuranLiquidSpring.morph, value: showTrash)
-            .animation(QuranLiquidSpring.morph, value: isTitleFocused)
+            .animation(QuranLiquidSpring.morph, value: isTitleEditing)
         }
         .frame(height: 40)
     }
@@ -6096,5 +6093,119 @@ private struct JournalTitleRunningMarquee: View {
             .onChange(of: text) { _, _ in
                 startDate = Date()
             }
+    }
+}
+
+// MARK: - Always-Mounted UIKit Title Field Inside Top Liquid Glass Pillbar (Instant Re-Edit From Marquee!)
+
+private struct JournalTopPillTitleTextField: UIViewRepresentable {
+    @Binding var text: String
+    @Binding var isEditing: Bool
+    let placeholder: String
+    let textColor: UIColor
+    let placeholderColor: UIColor
+    let tintColor: UIColor
+    let isConcealedByMarquee: Bool
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(parent: self)
+    }
+
+    func makeUIView(context: Context) -> UITextField {
+        let tf = UITextField(frame: .zero)
+        tf.delegate = context.coordinator
+        tf.font = .systemFont(ofSize: 14.5, weight: .semibold)
+        tf.borderStyle = .none
+        tf.backgroundColor = .clear
+        tf.returnKeyType = .done
+        tf.clearButtonMode = .whileEditing
+        tf.autocapitalizationType = .words
+        tf.autocorrectionType = .default
+        tf.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        tf.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        tf.addTarget(context.coordinator, action: #selector(Coordinator.textChanged(_:)), for: .editingChanged)
+        return tf
+    }
+
+    func updateUIView(_ uiView: UITextField, context: Context) {
+        context.coordinator.parent = self
+        uiView.textColor = textColor
+        uiView.tintColor = tintColor
+        uiView.alpha = isConcealedByMarquee ? 0.005 : 1.0
+        uiView.isUserInteractionEnabled = !isConcealedByMarquee
+
+        if context.coordinator.lastPlaceholder != placeholder || context.coordinator.lastPlaceholderColor != placeholderColor {
+            context.coordinator.lastPlaceholder = placeholder
+            context.coordinator.lastPlaceholderColor = placeholderColor
+            uiView.attributedPlaceholder = NSAttributedString(
+                string: placeholder,
+                attributes: [
+                    .foregroundColor: placeholderColor,
+                    .font: UIFont.systemFont(ofSize: 14.5, weight: .medium)
+                ]
+            )
+        }
+
+        if uiView.markedTextRange == nil && uiView.text != text {
+            uiView.text = text
+        }
+
+        if isEditing && !uiView.isFirstResponder {
+            DispatchQueue.main.async {
+                if self.isEditing && !uiView.isFirstResponder && uiView.window != nil {
+                    uiView.becomeFirstResponder()
+                }
+            }
+        } else if !isEditing && uiView.isFirstResponder {
+            DispatchQueue.main.async {
+                if !self.isEditing && uiView.isFirstResponder {
+                    uiView.resignFirstResponder()
+                }
+            }
+        }
+    }
+
+    final class Coordinator: NSObject, UITextFieldDelegate {
+        var parent: JournalTopPillTitleTextField
+        var lastPlaceholder: String = ""
+        var lastPlaceholderColor: UIColor?
+
+        init(parent: JournalTopPillTitleTextField) {
+            self.parent = parent
+        }
+
+        @objc func textChanged(_ sender: UITextField) {
+            guard sender.markedTextRange == nil else { return }
+            let next = sender.text ?? ""
+            if parent.text != next {
+                parent.text = next
+            }
+        }
+
+        func textFieldDidBeginEditing(_ textField: UITextField) {
+            if !parent.isEditing {
+                DispatchQueue.main.async {
+                    self.parent.isEditing = true
+                }
+            }
+        }
+
+        func textFieldDidEndEditing(_ textField: UITextField) {
+            let next = textField.text ?? ""
+            if parent.text != next {
+                parent.text = next
+            }
+            if parent.isEditing {
+                DispatchQueue.main.async {
+                    self.parent.isEditing = false
+                }
+            }
+        }
+
+        func textFieldShouldReturn(_ textField: UITextField) -> Bool {
+            parent.isEditing = false
+            textField.resignFirstResponder()
+            return true
+        }
     }
 }
