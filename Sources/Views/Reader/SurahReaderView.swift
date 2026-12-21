@@ -1686,7 +1686,8 @@ private struct AyahListReaderView: View {
                         onOpenSurahInfo: onOpenSurahInfo,
                         onTapCanvas: onTapCanvas
                     )
-                    .padding(.top, 58)
+                    .id("surah-hero-top")
+                    .padding(.top, 70)
                     .padding(.bottom, isContinuousFlow ? 6 : 8)
 
                     if isContinuousFlow {
@@ -1992,11 +1993,7 @@ private struct AyahListReaderView: View {
             }
             .onChange(of: surah.number) { _, _ in
                 withAnimation(QuranLiquidSpring.viscous) {
-                    if isContinuousFlow, let firstPage = pageGroups.first?.page {
-                        proxy.scrollTo("page-\(firstPage)", anchor: .top)
-                    } else {
-                        proxy.scrollTo(surah.ayahs.first?.number ?? 1, anchor: .top)
-                    }
+                    proxy.scrollTo("surah-hero-top", anchor: .top)
                 }
             }
             .onChange(of: pendingJumpAyahNumber) { _, targetAyah in
@@ -2080,7 +2077,8 @@ private struct MushafSurahScrollReaderView: View {
                         onOpenSurahInfo: onOpenSurahInfo,
                         onTapCanvas: onTapCanvas
                     )
-                    .padding(.top, 58)
+                    .id("surah-hero-top")
+                    .padding(.top, 70)
                     .padding(.bottom, 10)
 
                     LazyVStack(spacing: 20) {
@@ -2262,7 +2260,7 @@ private struct MushafSurahScrollReaderView: View {
                     visiblePageNumber = first.page
                     visibleJuzNumber = first.juz
                     withAnimation(QuranLiquidSpring.viscous) {
-                        proxy.scrollTo("mushaf-page-\(first.page)", anchor: .top)
+                        proxy.scrollTo("surah-hero-top", anchor: .top)
                     }
                 }
             }
@@ -2339,7 +2337,8 @@ private struct MushafTranslationFlowReaderView: View {
                         onOpenSurahInfo: onOpenSurahInfo,
                         onTapCanvas: onTapCanvas
                     )
-                    .padding(.top, 58)
+                    .id("surah-hero-top")
+                    .padding(.top, 70)
                     .padding(.bottom, 12)
 
                     LazyVStack(spacing: 22) {
@@ -2533,7 +2532,7 @@ private struct MushafTranslationFlowReaderView: View {
                     visiblePageNumber = first.page
                     visibleJuzNumber = first.juz
                     withAnimation(QuranLiquidSpring.viscous) {
-                        proxy.scrollTo("trans-page-\(first.page)", anchor: .top)
+                        proxy.scrollTo("surah-hero-top", anchor: .top)
                     }
                 }
             }

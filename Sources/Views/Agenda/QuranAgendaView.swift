@@ -53,7 +53,7 @@ struct QuranAgendaView: View {
                     ScrollView(showsIndicators: false) {
                         VStack(spacing: 0) {
                             Color.clear
-                                .frame(height: 62)
+                                .frame(height: 68)
                                 .id("agenda-root-top")
 
                             VStack(alignment: .leading, spacing: 18) {

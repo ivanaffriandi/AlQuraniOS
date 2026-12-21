@@ -310,25 +310,17 @@ struct QuranStartView: View {
     private func bottomControlsSection(tokens t: QuranThemeTokens, isDark: Bool, lang: AppLanguage) -> some View {
         VStack(spacing: 22) {
             VStack(spacing: 11) {
-                HStack(spacing: 5) {
-                    Text(L.chooseAtmosphere(lang))
-                        .foregroundStyle(t.secondaryInk.opacity(0.78))
-                    Text("·")
-                        .foregroundStyle(t.secondaryInk.opacity(0.42))
-                    Text(store.selectedTheme.title(for: lang))
-                        .id("theme-label-\(store.selectedTheme.rawValue)-\(lang.rawValue)")
-                        .fontWeight(.semibold)
-                        .foregroundStyle(t.primaryInk)
-                        .transition(.blurReplace)
-                }
-                .font(.system(size: 11.5, weight: .medium))
-                .animation(QuranLiquidSpring.morph, value: store.selectedTheme)
+                Text(L.chooseAtmosphere(lang))
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(t.secondaryInk.opacity(0.76))
 
-                QuranScrollablePillTrack(bleedLeading: 26, bleedTrailing: 26, featherWidth: 22) {
-                    HStack(spacing: 10) {
+                // Single Non-Scrolling Row Fitting ALL 11 Themes — Selected Theme Expands Inline Into a Liquid Glass Pillbar!
+                startThemeGlassRowContainer {
+                    HStack(spacing: 4) {
                         ForEach(QuranAppTheme.allCases) { option in
                             let selected = store.selectedTheme == option
                             let preview = option.previewTokens(isDark: isDark)
+                            let dotColor = (option == .ramadan || option == .eid) ? preview.softGold : preview.accent
 
                             Button {
                                 guard store.selectedTheme != option else { return }
@@ -337,38 +329,67 @@ struct QuranStartView: View {
                                     store.selectedTheme = option
                                 }
                             } label: {
-                                ZStack {
-                                    if selected {
+                                if selected {
+                                    HStack(spacing: 5.5) {
                                         Circle()
-                                            .strokeBorder(t.accent, lineWidth: 1.65)
-                                            .frame(width: 33, height: 33)
-                                            .matchedGeometryEffect(id: "activeStartThemeRing", in: themeRingNamespace)
-                                    }
+                                            .fill(preview.canvas)
+                                            .frame(width: 15, height: 15)
+                                            .overlay {
+                                                Circle()
+                                                    .fill(dotColor)
+                                                    .frame(width: 5.5, height: 5.5)
+                                            }
+                                            .overlay {
+                                                Circle()
+                                                    .strokeBorder(t.strongHairline.opacity(0.7), lineWidth: 0.7)
+                                            }
 
+                                        Text(option.title(for: lang))
+                                            .font(.system(size: 11, weight: .semibold))
+                                            .foregroundStyle(t.primaryInk)
+                                            .lineLimit(1)
+                                            .minimumScaleFactor(0.76)
+                                    }
+                                    .padding(.horizontal, 8.5)
+                                    .frame(height: 30)
+                                    .quranGlassCapsule(interactive: true)
+                                    .overlay(
+                                        Capsule(style: .continuous)
+                                            .strokeBorder(t.accent.opacity(0.45), lineWidth: 0.9)
+                                    )
+                                    .matchedGeometryEffect(id: "start-theme-active-capsule", in: themeRingNamespace)
+                                    .layoutPriority(1)
+                                    .transition(
+                                        .asymmetric(
+                                            insertion: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.88)),
+                                            removal: .opacity
+                                        )
+                                    )
+                                } else {
                                     Circle()
                                         .fill(preview.canvas)
-                                        .frame(width: 24, height: 24)
+                                        .frame(width: 19, height: 19)
                                         .overlay {
                                             Circle()
-                                                .fill(option == .ramadan || option == .eid ? preview.softGold : preview.accent)
-                                                .frame(width: 7.5, height: 7.5)
+                                                .fill(dotColor)
+                                                .frame(width: 6, height: 6)
                                         }
                                         .overlay {
                                             Circle()
                                                 .strokeBorder(t.strongHairline.opacity(0.72), lineWidth: 0.75)
                                         }
-                                        .scaleEffect(selected ? 1.04 : 0.96)
+                                        .frame(maxWidth: .infinity)
+                                        .frame(height: 30)
+                                        .contentShape(Rectangle())
                                 }
-                                .frame(width: 35, height: 35)
-                                .contentShape(Circle())
                             }
                             .buttonStyle(.plain)
                             .accessibilityLabel(option.title(for: lang))
                         }
                     }
-                    .padding(.horizontal, 26)
-                    .padding(.vertical, 2)
+                    .frame(maxWidth: .infinity)
                 }
+                .padding(.horizontal, -10)
             }
 
             // Full Liquid Glass Track + Liquid Glass Droplet Arrow Thumb
@@ -388,6 +409,21 @@ struct QuranStartView: View {
                 .tracking(0.15)
                 .foregroundStyle(t.secondaryInk.opacity(0.56))
         }
+    }
+
+    @ViewBuilder
+    private func startThemeGlassRowContainer<Content: View>(@ViewBuilder content: () -> Content) -> some View {
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            GlassEffectContainer(spacing: 4) {
+                content()
+            }
+        } else {
+            content()
+        }
+        #else
+        content()
+        #endif
     }
 
     private func triggerBismillahLaunch() {

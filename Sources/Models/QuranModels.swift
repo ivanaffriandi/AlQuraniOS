@@ -872,6 +872,141 @@ enum JournalPaperStyle: String, CaseIterable, Identifiable, Codable, Sendable {
     }
 }
 
+enum JournalPaperAtmosphere: String, CaseIterable, Identifiable, Codable, Sendable {
+    case none
+    case fajrMist
+    case goldenSahara
+    case moonlitLake
+    case rawdahGarden
+    case twinSeas
+    case lavenderDusk
+    case starlitLayl
+    case oliveHighland
+    case silverRain
+    case andalusDawn
+    case warmParchment
+    case sakinaBlossom
+    case cypressValley
+
+    var id: String { rawValue }
+
+    func title(for lang: AppLanguage) -> String {
+        switch (self, lang) {
+        case (.none, .indonesian): return "Alami"
+        case (.none, .dutch): return "Geen"
+        case (.none, .french): return "Aucun"
+        case (.none, .german): return "Keine"
+        case (.none, .chinese): return "纯净"
+        case (.none, .japanese): return "なし"
+        case (.none, _): return "Clear"
+
+        case (.fajrMist, .indonesian): return "Kabut Fajar"
+        case (.fajrMist, .dutch): return "Fajr-nevel"
+        case (.fajrMist, .french): return "Brume d’Aube"
+        case (.fajrMist, .german): return "Morgennebel"
+        case (.fajrMist, .chinese): return "晨雾曦光"
+        case (.fajrMist, .japanese): return "暁の霞"
+        case (.fajrMist, _): return "Fajr Mist"
+
+        case (.goldenSahara, .indonesian): return "Senja Sahara"
+        case (.goldenSahara, .dutch): return "Gouden Sahara"
+        case (.goldenSahara, .french): return "Sahara doré"
+        case (.goldenSahara, .german): return "Goldene Sahara"
+        case (.goldenSahara, .chinese): return "金沙暮色"
+        case (.goldenSahara, .japanese): return "黄金の砂丘"
+        case (.goldenSahara, _): return "Golden Dunes"
+
+        case (.moonlitLake, .indonesian): return "Danau Rembulan"
+        case (.moonlitLake, .dutch): return "Maanmeer"
+        case (.moonlitLake, .french): return "Lac lunaire"
+        case (.moonlitLake, .german): return "Mondsee"
+        case (.moonlitLake, .chinese): return "月影静湖"
+        case (.moonlitLake, .japanese): return "月光の湖"
+        case (.moonlitLake, _): return "Moonlit Lake"
+
+        case (.rawdahGarden, .indonesian): return "Taman Raudhah"
+        case (.rawdahGarden, .dutch): return "Rawdah-tuin"
+        case (.rawdahGarden, .french): return "Jardin Rawdah"
+        case (.rawdahGarden, .german): return "Rawdah-Garten"
+        case (.rawdahGarden, .chinese): return "圣园青荫"
+        case (.rawdahGarden, .japanese): return "ラウダの庭"
+        case (.rawdahGarden, _): return "Rawdah"
+
+        case (.twinSeas, .indonesian): return "Ufuk Samudra"
+        case (.twinSeas, .dutch): return "Zeehorizon"
+        case (.twinSeas, .french): return "Horizon marin"
+        case (.twinSeas, .german): return "Meereshorizont"
+        case (.twinSeas, .chinese): return "双海天际"
+        case (.twinSeas, .japanese): return "二海の地平"
+        case (.twinSeas, _): return "Ocean Horizon"
+
+        case (.lavenderDusk, .indonesian): return "Lembayung Senja"
+        case (.lavenderDusk, .dutch): return "Lavendelschemer"
+        case (.lavenderDusk, .french): return "Crépuscule doux"
+        case (.lavenderDusk, .german): return "Lavendeldämmerung"
+        case (.lavenderDusk, .chinese): return "薰衣草暮霭"
+        case (.lavenderDusk, .japanese): return "薄紫の黄昏"
+        case (.lavenderDusk, _): return "Lavender Dusk"
+
+        case (.starlitLayl, .indonesian): return "Malam Berbintang"
+        case (.starlitLayl, .dutch): return "Sterrennacht"
+        case (.starlitLayl, .french): return "Nuit étoilée"
+        case (.starlitLayl, .german): return "Sternennacht"
+        case (.starlitLayl, .chinese): return "星河静夜"
+        case (.starlitLayl, .japanese): return "星空の夜"
+        case (.starlitLayl, _): return "Starlit Night"
+
+        case (.oliveHighland, .indonesian): return "Bukit Zaitun"
+        case (.oliveHighland, .dutch): return "Olijfheuvels"
+        case (.oliveHighland, .french): return "Collines d’oliviers"
+        case (.oliveHighland, .german): return "Olivenhügel"
+        case (.oliveHighland, .chinese): return "橄榄山丘"
+        case (.oliveHighland, .japanese): return "オリーブの丘"
+        case (.oliveHighland, _): return "Olive Hills"
+
+        case (.silverRain, .indonesian): return "Hujan Perak"
+        case (.silverRain, .dutch): return "Zilveren regen"
+        case (.silverRain, .french): return "Pluie d’argent"
+        case (.silverRain, .german): return "Silberregen"
+        case (.silverRain, .chinese): return "细雨银岚"
+        case (.silverRain, .japanese): return "銀の静雨"
+        case (.silverRain, _): return "Silver Rain"
+
+        case (.andalusDawn, .indonesian): return "Pagi Andalusia"
+        case (.andalusDawn, .dutch): return "Andalus-ochtend"
+        case (.andalusDawn, .french): return "Aube d’Andalousie"
+        case (.andalusDawn, .german): return "Andalusien-Morgen"
+        case (.andalusDawn, .chinese): return "安达卢斯晨光"
+        case (.andalusDawn, .japanese): return "アンダルスの朝"
+        case (.andalusDawn, _): return "Andalus Dawn"
+
+        case (.warmParchment, .indonesian): return "Perkamen Hangat"
+        case (.warmParchment, .dutch): return "Warm perkament"
+        case (.warmParchment, .french): return "Parchemin chaud"
+        case (.warmParchment, .german): return "Warmes Pergament"
+        case (.warmParchment, .chinese): return "温润古宣纸"
+        case (.warmParchment, .japanese): return "温かな羊皮紙"
+        case (.warmParchment, _): return "Parchment"
+
+        case (.sakinaBlossom, .indonesian): return "Fajar Sakinah"
+        case (.sakinaBlossom, .dutch): return "Sakinah-dageraad"
+        case (.sakinaBlossom, .french): return "Aurore Sakina"
+        case (.sakinaBlossom, .german): return "Sakina-Morgenrot"
+        case (.sakinaBlossom, .chinese): return "宁静朝霞"
+        case (.sakinaBlossom, .japanese): return "サキーナの朝焼け"
+        case (.sakinaBlossom, _): return "Sakina Dawn"
+
+        case (.cypressValley, .indonesian): return "Lembah Cemara"
+        case (.cypressValley, .dutch): return "Cipressendal"
+        case (.cypressValley, .french): return "Vallée des cyprès"
+        case (.cypressValley, .german): return "Zypressental"
+        case (.cypressValley, .chinese): return "柏荫幽谷"
+        case (.cypressValley, .japanese): return "糸杉の谷"
+        case (.cypressValley, _): return "Cypress Valley"
+        }
+    }
+}
+
 enum DailyJournalMood: String, CaseIterable, Identifiable, Codable, Sendable {
     case peaceful
     case grateful
@@ -981,6 +1116,7 @@ struct QuranJournalNote: Codable, Identifiable, Equatable, Sendable {
     var tags: [String]
     var tint: VerseHighlightColor
     var paperStyle: JournalPaperStyle
+    var atmosphere: JournalPaperAtmosphere
     var quotedVerses: [QuotedVerse]
     var blocks: [JournalContentBlock]
     var isPinned: Bool
@@ -994,6 +1130,7 @@ struct QuranJournalNote: Codable, Identifiable, Equatable, Sendable {
         tags: [String] = [],
         tint: VerseHighlightColor = .none,
         paperStyle: JournalPaperStyle = .plain,
+        atmosphere: JournalPaperAtmosphere = .none,
         quotedVerses: [QuotedVerse] = [],
         blocks: [JournalContentBlock]? = nil,
         isPinned: Bool = false,
@@ -1006,6 +1143,7 @@ struct QuranJournalNote: Codable, Identifiable, Equatable, Sendable {
         self.tags = tags
         self.tint = tint
         self.paperStyle = paperStyle
+        self.atmosphere = atmosphere
         self.quotedVerses = quotedVerses
         self.blocks = blocks ?? Self.buildInitialBlocks(body: body, quotes: quotedVerses)
         self.isPinned = isPinned
@@ -1102,7 +1240,7 @@ struct QuranJournalNote: Codable, Identifiable, Equatable, Sendable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, title, body, tags, tint, paperStyle, quotedVerses, blocks, isPinned, createdAt, updatedAt
+        case id, title, body, tags, tint, paperStyle, atmosphere, quotedVerses, blocks, isPinned, createdAt, updatedAt
     }
 
     init(from decoder: Decoder) throws {
@@ -1114,6 +1252,7 @@ struct QuranJournalNote: Codable, Identifiable, Equatable, Sendable {
         self.tags = (try? c.decode([String].self, forKey: .tags)) ?? []
         self.tint = (try? c.decode(VerseHighlightColor.self, forKey: .tint)) ?? .none
         self.paperStyle = (try? c.decode(JournalPaperStyle.self, forKey: .paperStyle)) ?? .plain
+        self.atmosphere = (try? c.decode(JournalPaperAtmosphere.self, forKey: .atmosphere)) ?? .none
         let decodedQuotes = (try? c.decode([QuotedVerse].self, forKey: .quotedVerses)) ?? []
         self.quotedVerses = decodedQuotes
         if let savedBlocks = try? c.decode([JournalContentBlock].self, forKey: .blocks), !savedBlocks.isEmpty {

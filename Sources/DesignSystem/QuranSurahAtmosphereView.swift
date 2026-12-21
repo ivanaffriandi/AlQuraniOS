@@ -1264,3 +1264,395 @@ struct QuranThemeHorizonPreview: View {
         .accessibilityHidden(true)
     }
 }
+
+// MARK: - Handcrafted Optical Journal Paper Atmospheres (0.0% Continuous CPU, Zero AI Clip-Art!)
+
+struct JournalPaperAtmosphereView: View {
+    let atmosphere: JournalPaperAtmosphere
+    let isDark: Bool
+    var intensity: Double = 1.0
+
+    var body: some View {
+        if atmosphere == .none {
+            Color.clear
+                .allowsHitTesting(false)
+        } else {
+            Canvas(rendersAsynchronously: true) { ctx, size in
+                let w = size.width
+                let h = size.height
+                guard w > 4, h > 4 else { return }
+                let rect = CGRect(origin: .zero, size: size)
+                let aScale = intensity
+
+                let p = Self.palette(for: atmosphere, isDark: isDark)
+
+                // 1. Soft watercolor sky wash (upper-to-lower seamless optical gradient)
+                ctx.fill(
+                    Path(rect),
+                    with: .linearGradient(
+                        Gradient(stops: [
+                            .init(color: p.skyTop.opacity(p.baseOpacity * aScale), location: 0.0),
+                            .init(color: p.skyMid.opacity(p.baseOpacity * 0.88 * aScale), location: 0.56),
+                            .init(color: p.skyHorizon.opacity(p.horizonOpacity * aScale), location: 1.0)
+                        ]),
+                        startPoint: CGPoint(x: w * 0.5, y: 0),
+                        endPoint: CGPoint(x: w * 0.5, y: h)
+                    )
+                )
+
+                // 2. Luminous atmospheric sun / dawn glow near horizon or upper corner
+                let gx = w * p.glowU
+                let gy = h * p.glowV
+                let gR = max(w, h) * p.glowRadiusFrac
+                ctx.fill(
+                    Path(ellipseIn: CGRect(x: gx - gR, y: gy - gR, width: gR * 2, height: gR * 2)),
+                    with: .radialGradient(
+                        Gradient(colors: [
+                            p.glow.opacity((isDark ? 0.24 : 0.34) * aScale),
+                            p.glow.opacity((isDark ? 0.08 : 0.12) * aScale),
+                            Color.clear
+                        ]),
+                        center: CGPoint(x: gx, y: gy),
+                        startRadius: 2,
+                        endRadius: gR
+                    )
+                )
+
+                // 3. Celestial Hilal & delicate star dust for nocturnal / dawn themes
+                if p.hasMoonAndStars {
+                    let moonCenter = CGPoint(x: w * (atmosphere == .starlitLayl ? 0.78 : 0.76), y: h * 0.18)
+                    let moonR = max(6.5, min(w, h) * 0.048)
+                    QuranHorizonOptics.drawAstronomicalHilal(
+                        ctx: &ctx,
+                        center: moonCenter,
+                        radius: moonR,
+                        tiltRadians: -0.58,
+                        litColor: p.glow.opacity(isDark ? 0.92 : 0.78),
+                        earthshineOpacity: isDark ? 0.06 : 0.04,
+                        haloOpacity: (isDark ? 0.22 : 0.14) * aScale
+                    )
+                    let starCount = min(34, max(10, Int((w * h) / 11000)))
+                    for i in 0..<starCount {
+                        let s1 = abs(sin(Double(i) * 12.9898 + p.seed * 4.13))
+                        let s2 = abs(cos(Double(i) * 78.233 + p.seed * 2.71))
+                        let sx = w * CGFloat(0.05 + s1 * 0.90)
+                        let sy = h * CGFloat(0.04 + s2 * 0.44)
+                        let sr = CGFloat(0.55 + (i % 3 == 0 ? 0.45 : 0.0))
+                        ctx.fill(
+                            Path(ellipseIn: CGRect(x: sx - sr, y: sy - sr, width: sr * 2, height: sr * 2)),
+                            with: .color(p.glow.opacity((isDark ? 0.42 : 0.22) * (0.45 + 0.55 * s1) * aScale))
+                        )
+                    }
+                }
+
+                // 4. Delicate silver rain streaks for Silver Rain stationery
+                if atmosphere == .silverRain {
+                    let streaks = min(38, max(12, Int(w / 11)))
+                    for i in 0..<streaks {
+                        let rx = w * CGFloat(abs(sin(Double(i) * 19.37 + 1.4)))
+                        let ry = h * CGFloat(abs(cos(Double(i) * 31.11 + 2.1)) * 0.88)
+                        let len = max(14, h * 0.085)
+                        var line = Path()
+                        line.move(to: CGPoint(x: rx, y: ry))
+                        line.addLine(to: CGPoint(x: rx - len * 0.16, y: ry + len))
+                        ctx.stroke(
+                            line,
+                            with: .color(p.ridgeNear.opacity((isDark ? 0.16 : 0.14) * aScale)),
+                            style: StrokeStyle(lineWidth: 0.65, lineCap: .round)
+                        )
+                    }
+                }
+
+                // 5. Warm subtle antique vellum edge vignette for Warm Parchment
+                if atmosphere == .warmParchment {
+                    let vigR = max(w, h) * 0.78
+                    ctx.fill(
+                        Path(rect),
+                        with: .radialGradient(
+                            Gradient(colors: [
+                                Color.clear,
+                                p.ridgeNear.opacity((isDark ? 0.20 : 0.16) * aScale)
+                            ]),
+                            center: CGPoint(x: w * 0.5, y: h * 0.48),
+                            startRadius: vigR * 0.32,
+                            endRadius: vigR
+                        )
+                    )
+                }
+
+                // 6. Optical sea water plane & glints OR multi-layered geological fBm ridges at lower edge
+                if p.isSea {
+                    let wy = h * 0.80
+                    let headland = QuranHorizonOptics.sampleRidgePoints(
+                        w: w, h: h, baseYFrac: 0.79, amplitudeFrac: 0.025,
+                        seed: p.seed, roughness: 0.42, crease: 0.04, steps: 64
+                    )
+                    ctx.fill(
+                        QuranHorizonOptics.closedTerrainPolygon(from: headland, w: w, h: h),
+                        with: .color(p.ridgeFar.opacity((isDark ? 0.38 : 0.24) * aScale))
+                    )
+                    ctx.fill(
+                        Path(CGRect(x: 0, y: wy, width: w, height: h - wy + 2)),
+                        with: .linearGradient(
+                            Gradient(colors: [
+                                p.glow.opacity((isDark ? 0.16 : 0.22) * aScale),
+                                p.ridgeNear.opacity((isDark ? 0.44 : 0.28) * aScale)
+                            ]),
+                            startPoint: CGPoint(x: w * 0.5, y: wy),
+                            endPoint: CGPoint(x: w * 0.5, y: h)
+                        )
+                    )
+                    for i in 0..<5 {
+                        let t = Double(i) / 4.0
+                        let sy = wy + (h - wy) * CGFloat(0.18 + t * 0.62)
+                        let hw = w * CGFloat(0.035 + t * 0.08)
+                        ctx.fill(
+                            Path(ellipseIn: CGRect(x: gx - hw, y: sy, width: hw * 2, height: 1.0)),
+                            with: .color(Color.white.opacity((isDark ? 0.18 : 0.34) * (1.0 - t * 0.4) * aScale))
+                        )
+                    }
+                } else if p.hasRidges {
+                    let farPts = QuranHorizonOptics.sampleRidgePoints(
+                        w: w, h: h, baseYFrac: 0.83, amplitudeFrac: p.ridgeAmp,
+                        seed: p.seed, roughness: p.roughness, crease: p.crease, steps: 72
+                    )
+                    let nearPts = QuranHorizonOptics.sampleRidgePoints(
+                        w: w, h: h, baseYFrac: 0.90, amplitudeFrac: p.ridgeAmp * 0.78,
+                        seed: p.seed + 2.7, roughness: max(0.24, p.roughness - 0.12), crease: p.crease, steps: 72
+                    )
+                    ctx.fill(
+                        QuranHorizonOptics.closedTerrainPolygon(from: farPts, w: w, h: h),
+                        with: .linearGradient(
+                            Gradient(colors: [
+                                p.ridgeFar.opacity((isDark ? 0.40 : 0.24) * aScale),
+                                p.skyHorizon.opacity((isDark ? 0.12 : 0.08) * aScale)
+                            ]),
+                            startPoint: CGPoint(x: w * 0.5, y: h * 0.76),
+                            endPoint: CGPoint(x: w * 0.5, y: h)
+                        )
+                    )
+                    ctx.stroke(
+                        QuranHorizonOptics.smoothOpenContour(from: farPts),
+                        with: .color(p.glow.opacity((isDark ? 0.22 : 0.30) * aScale)),
+                        style: StrokeStyle(lineWidth: 0.65, lineCap: .round)
+                    )
+                    ctx.fill(
+                        QuranHorizonOptics.closedTerrainPolygon(from: nearPts, w: w, h: h),
+                        with: .linearGradient(
+                            Gradient(colors: [
+                                p.ridgeNear.opacity((isDark ? 0.48 : 0.28) * aScale),
+                                p.ridgeNear.opacity((isDark ? 0.30 : 0.16) * aScale)
+                            ]),
+                            startPoint: CGPoint(x: w * 0.5, y: h * 0.84),
+                            endPoint: CGPoint(x: w * 0.5, y: h)
+                        )
+                    )
+                }
+
+                // 7. Gentle central readability veil so body ink always pops crisply!
+                ctx.fill(
+                    Path(rect),
+                    with: .linearGradient(
+                        Gradient(stops: [
+                            .init(color: p.veil.opacity((isDark ? 0.16 : 0.18) * aScale), location: 0.0),
+                            .init(color: p.veil.opacity((isDark ? 0.22 : 0.24) * aScale), location: 0.45),
+                            .init(color: Color.clear, location: 0.88)
+                        ]),
+                        startPoint: CGPoint(x: w * 0.5, y: 0),
+                        endPoint: CGPoint(x: w * 0.5, y: h)
+                    )
+                )
+            }
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+        }
+    }
+
+    private struct AtmospherePalette {
+        let skyTop: Color
+        let skyMid: Color
+        let skyHorizon: Color
+        let glow: Color
+        let ridgeFar: Color
+        let ridgeNear: Color
+        let veil: Color
+        let glowU: CGFloat
+        let glowV: CGFloat
+        let glowRadiusFrac: CGFloat
+        let seed: Double
+        let roughness: Double
+        let crease: Double
+        let ridgeAmp: CGFloat
+        let baseOpacity: Double
+        let horizonOpacity: Double
+        let hasMoonAndStars: Bool
+        let isSea: Bool
+        let hasRidges: Bool
+    }
+
+    private static func palette(for atm: JournalPaperAtmosphere, isDark: Bool) -> AtmospherePalette {
+        let veil: Color = isDark ? Color(red: 0.08, green: 0.09, blue: 0.11) : Color.white
+        switch atm {
+        case .none:
+            return AtmospherePalette(skyTop: .clear, skyMid: .clear, skyHorizon: .clear, glow: .clear, ridgeFar: .clear, ridgeNear: .clear, veil: .clear, glowU: 0.5, glowV: 0.5, glowRadiusFrac: 0.3, seed: 1, roughness: 0.4, crease: 0, ridgeAmp: 0.04, baseOpacity: 0, horizonOpacity: 0, hasMoonAndStars: false, isSea: false, hasRidges: false)
+        case .fajrMist:
+            return AtmospherePalette(
+                skyTop: isDark ? Color(red: 0.09, green: 0.12, blue: 0.19) : Color(red: 0.88, green: 0.92, blue: 0.97),
+                skyMid: isDark ? Color(red: 0.13, green: 0.16, blue: 0.24) : Color(red: 0.93, green: 0.92, blue: 0.95),
+                skyHorizon: isDark ? Color(red: 0.24, green: 0.22, blue: 0.26) : Color(red: 0.98, green: 0.90, blue: 0.84),
+                glow: isDark ? Color(red: 0.94, green: 0.78, blue: 0.64) : Color(red: 0.98, green: 0.76, blue: 0.58),
+                ridgeFar: isDark ? Color(red: 0.20, green: 0.24, blue: 0.35) : Color(red: 0.66, green: 0.72, blue: 0.84),
+                ridgeNear: isDark ? Color(red: 0.13, green: 0.16, blue: 0.24) : Color(red: 0.50, green: 0.57, blue: 0.70),
+                veil: veil, glowU: 0.52, glowV: 0.78, glowRadiusFrac: 0.58, seed: 1.7, roughness: 0.42, crease: 0.05, ridgeAmp: 0.045,
+                baseOpacity: 0.86, horizonOpacity: 0.92, hasMoonAndStars: false, isSea: false, hasRidges: true
+            )
+        case .goldenSahara:
+            return AtmospherePalette(
+                skyTop: isDark ? Color(red: 0.18, green: 0.13, blue: 0.09) : Color(red: 0.98, green: 0.94, blue: 0.86),
+                skyMid: isDark ? Color(red: 0.26, green: 0.18, blue: 0.11) : Color(red: 0.97, green: 0.89, blue: 0.76),
+                skyHorizon: isDark ? Color(red: 0.36, green: 0.23, blue: 0.13) : Color(red: 0.94, green: 0.80, blue: 0.62),
+                glow: isDark ? Color(red: 0.96, green: 0.74, blue: 0.44) : Color(red: 0.96, green: 0.70, blue: 0.38),
+                ridgeFar: isDark ? Color(red: 0.44, green: 0.28, blue: 0.16) : Color(red: 0.82, green: 0.64, blue: 0.42),
+                ridgeNear: isDark ? Color(red: 0.28, green: 0.18, blue: 0.10) : Color(red: 0.70, green: 0.50, blue: 0.30),
+                veil: veil, glowU: 0.68, glowV: 0.72, glowRadiusFrac: 0.54, seed: 3.1, roughness: 0.26, crease: 0.28, ridgeAmp: 0.05,
+                baseOpacity: 0.85, horizonOpacity: 0.95, hasMoonAndStars: false, isSea: false, hasRidges: true
+            )
+        case .moonlitLake:
+            return AtmospherePalette(
+                skyTop: isDark ? Color(red: 0.06, green: 0.09, blue: 0.16) : Color(red: 0.84, green: 0.89, blue: 0.95),
+                skyMid: isDark ? Color(red: 0.09, green: 0.14, blue: 0.23) : Color(red: 0.86, green: 0.91, blue: 0.96),
+                skyHorizon: isDark ? Color(red: 0.14, green: 0.20, blue: 0.30) : Color(red: 0.78, green: 0.86, blue: 0.94),
+                glow: isDark ? Color(red: 0.88, green: 0.92, blue: 1.0) : Color(red: 0.98, green: 0.96, blue: 0.88),
+                ridgeFar: isDark ? Color(red: 0.18, green: 0.26, blue: 0.38) : Color(red: 0.56, green: 0.68, blue: 0.82),
+                ridgeNear: isDark ? Color(red: 0.10, green: 0.17, blue: 0.28) : Color(red: 0.42, green: 0.56, blue: 0.72),
+                veil: veil, glowU: 0.76, glowV: 0.24, glowRadiusFrac: 0.50, seed: 4.9, roughness: 0.38, crease: 0.04, ridgeAmp: 0.03,
+                baseOpacity: 0.90, horizonOpacity: 0.95, hasMoonAndStars: true, isSea: true, hasRidges: false
+            )
+        case .rawdahGarden:
+            return AtmospherePalette(
+                skyTop: isDark ? Color(red: 0.07, green: 0.14, blue: 0.12) : Color(red: 0.90, green: 0.95, blue: 0.92),
+                skyMid: isDark ? Color(red: 0.09, green: 0.18, blue: 0.14) : Color(red: 0.86, green: 0.94, blue: 0.88),
+                skyHorizon: isDark ? Color(red: 0.14, green: 0.24, blue: 0.18) : Color(red: 0.78, green: 0.89, blue: 0.81),
+                glow: isDark ? Color(red: 0.72, green: 0.90, blue: 0.76) : Color(red: 0.92, green: 0.94, blue: 0.78),
+                ridgeFar: isDark ? Color(red: 0.18, green: 0.34, blue: 0.26) : Color(red: 0.48, green: 0.68, blue: 0.56),
+                ridgeNear: isDark ? Color(red: 0.10, green: 0.22, blue: 0.16) : Color(red: 0.34, green: 0.54, blue: 0.42),
+                veil: veil, glowU: 0.32, glowV: 0.22, glowRadiusFrac: 0.56, seed: 6.2, roughness: 0.40, crease: 0.0, ridgeAmp: 0.045,
+                baseOpacity: 0.88, horizonOpacity: 0.92, hasMoonAndStars: false, isSea: false, hasRidges: true
+            )
+        case .twinSeas:
+            return AtmospherePalette(
+                skyTop: isDark ? Color(red: 0.06, green: 0.13, blue: 0.19) : Color(red: 0.84, green: 0.92, blue: 0.97),
+                skyMid: isDark ? Color(red: 0.08, green: 0.18, blue: 0.25) : Color(red: 0.86, green: 0.94, blue: 0.98),
+                skyHorizon: isDark ? Color(red: 0.12, green: 0.24, blue: 0.32) : Color(red: 0.76, green: 0.89, blue: 0.96),
+                glow: isDark ? Color(red: 0.64, green: 0.88, blue: 0.96) : Color(red: 0.98, green: 0.95, blue: 0.84),
+                ridgeFar: isDark ? Color(red: 0.14, green: 0.30, blue: 0.40) : Color(red: 0.42, green: 0.68, blue: 0.82),
+                ridgeNear: isDark ? Color(red: 0.08, green: 0.20, blue: 0.30) : Color(red: 0.26, green: 0.54, blue: 0.72),
+                veil: veil, glowU: 0.48, glowV: 0.76, glowRadiusFrac: 0.56, seed: 7.4, roughness: 0.34, crease: 0.0, ridgeAmp: 0.025,
+                baseOpacity: 0.88, horizonOpacity: 0.94, hasMoonAndStars: false, isSea: true, hasRidges: false
+            )
+        case .lavenderDusk:
+            return AtmospherePalette(
+                skyTop: isDark ? Color(red: 0.13, green: 0.10, blue: 0.20) : Color(red: 0.92, green: 0.90, blue: 0.97),
+                skyMid: isDark ? Color(red: 0.20, green: 0.15, blue: 0.27) : Color(red: 0.94, green: 0.89, blue: 0.95),
+                skyHorizon: isDark ? Color(red: 0.28, green: 0.19, blue: 0.28) : Color(red: 0.96, green: 0.85, blue: 0.88),
+                glow: isDark ? Color(red: 0.88, green: 0.74, blue: 0.96) : Color(red: 0.98, green: 0.78, blue: 0.84),
+                ridgeFar: isDark ? Color(red: 0.28, green: 0.22, blue: 0.38) : Color(red: 0.66, green: 0.58, blue: 0.76),
+                ridgeNear: isDark ? Color(red: 0.18, green: 0.14, blue: 0.26) : Color(red: 0.50, green: 0.42, blue: 0.62),
+                veil: veil, glowU: 0.44, glowV: 0.76, glowRadiusFrac: 0.56, seed: 8.8, roughness: 0.44, crease: 0.06, ridgeAmp: 0.044,
+                baseOpacity: 0.86, horizonOpacity: 0.94, hasMoonAndStars: false, isSea: false, hasRidges: true
+            )
+        case .starlitLayl:
+            return AtmospherePalette(
+                skyTop: isDark ? Color(red: 0.04, green: 0.05, blue: 0.11) : Color(red: 0.79, green: 0.83, blue: 0.92),
+                skyMid: isDark ? Color(red: 0.07, green: 0.09, blue: 0.18) : Color(red: 0.84, green: 0.87, blue: 0.94),
+                skyHorizon: isDark ? Color(red: 0.11, green: 0.14, blue: 0.25) : Color(red: 0.86, green: 0.87, blue: 0.94),
+                glow: isDark ? Color(red: 0.95, green: 0.86, blue: 0.64) : Color(red: 0.98, green: 0.90, blue: 0.68),
+                ridgeFar: isDark ? Color(red: 0.15, green: 0.19, blue: 0.32) : Color(red: 0.54, green: 0.60, blue: 0.76),
+                ridgeNear: isDark ? Color(red: 0.09, green: 0.11, blue: 0.20) : Color(red: 0.38, green: 0.44, blue: 0.62),
+                veil: veil, glowU: 0.78, glowV: 0.18, glowRadiusFrac: 0.48, seed: 10.2, roughness: 0.46, crease: 0.08, ridgeAmp: 0.048,
+                baseOpacity: 0.92, horizonOpacity: 0.96, hasMoonAndStars: true, isSea: false, hasRidges: true
+            )
+        case .oliveHighland:
+            return AtmospherePalette(
+                skyTop: isDark ? Color(red: 0.11, green: 0.13, blue: 0.09) : Color(red: 0.94, green: 0.95, blue: 0.90),
+                skyMid: isDark ? Color(red: 0.15, green: 0.18, blue: 0.12) : Color(red: 0.91, green: 0.93, blue: 0.86),
+                skyHorizon: isDark ? Color(red: 0.21, green: 0.24, blue: 0.16) : Color(red: 0.86, green: 0.88, blue: 0.78),
+                glow: isDark ? Color(red: 0.88, green: 0.84, blue: 0.62) : Color(red: 0.96, green: 0.92, blue: 0.72),
+                ridgeFar: isDark ? Color(red: 0.27, green: 0.32, blue: 0.20) : Color(red: 0.60, green: 0.66, blue: 0.48),
+                ridgeNear: isDark ? Color(red: 0.17, green: 0.22, blue: 0.13) : Color(red: 0.44, green: 0.50, blue: 0.34),
+                veil: veil, glowU: 0.72, glowV: 0.22, glowRadiusFrac: 0.52, seed: 11.9, roughness: 0.36, crease: 0.02, ridgeAmp: 0.044,
+                baseOpacity: 0.86, horizonOpacity: 0.92, hasMoonAndStars: false, isSea: false, hasRidges: true
+            )
+        case .silverRain:
+            return AtmospherePalette(
+                skyTop: isDark ? Color(red: 0.10, green: 0.12, blue: 0.15) : Color(red: 0.89, green: 0.91, blue: 0.94),
+                skyMid: isDark ? Color(red: 0.13, green: 0.16, blue: 0.20) : Color(red: 0.91, green: 0.93, blue: 0.96),
+                skyHorizon: isDark ? Color(red: 0.17, green: 0.21, blue: 0.26) : Color(red: 0.85, green: 0.89, blue: 0.93),
+                glow: isDark ? Color(red: 0.80, green: 0.86, blue: 0.94) : Color(red: 0.98, green: 0.99, blue: 1.0),
+                ridgeFar: isDark ? Color(red: 0.24, green: 0.29, blue: 0.36) : Color(red: 0.60, green: 0.66, blue: 0.74),
+                ridgeNear: isDark ? Color(red: 0.18, green: 0.22, blue: 0.29) : Color(red: 0.46, green: 0.53, blue: 0.62),
+                veil: veil, glowU: 0.50, glowV: 0.18, glowRadiusFrac: 0.62, seed: 13.4, roughness: 0.40, crease: 0.0, ridgeAmp: 0.036,
+                baseOpacity: 0.88, horizonOpacity: 0.92, hasMoonAndStars: false, isSea: false, hasRidges: true
+            )
+        case .andalusDawn:
+            return AtmospherePalette(
+                skyTop: isDark ? Color(red: 0.17, green: 0.11, blue: 0.11) : Color(red: 0.98, green: 0.93, blue: 0.90),
+                skyMid: isDark ? Color(red: 0.24, green: 0.15, blue: 0.13) : Color(red: 0.97, green: 0.88, blue: 0.82),
+                skyHorizon: isDark ? Color(red: 0.33, green: 0.21, blue: 0.16) : Color(red: 0.95, green: 0.82, blue: 0.72),
+                glow: isDark ? Color(red: 0.95, green: 0.72, blue: 0.56) : Color(red: 0.96, green: 0.72, blue: 0.54),
+                ridgeFar: isDark ? Color(red: 0.42, green: 0.26, blue: 0.22) : Color(red: 0.78, green: 0.56, blue: 0.46),
+                ridgeNear: isDark ? Color(red: 0.26, green: 0.16, blue: 0.14) : Color(red: 0.62, green: 0.42, blue: 0.34),
+                veil: veil, glowU: 0.28, glowV: 0.76, glowRadiusFrac: 0.54, seed: 14.8, roughness: 0.38, crease: 0.06, ridgeAmp: 0.044,
+                baseOpacity: 0.86, horizonOpacity: 0.94, hasMoonAndStars: false, isSea: false, hasRidges: true
+            )
+        case .warmParchment:
+            return AtmospherePalette(
+                skyTop: isDark ? Color(red: 0.15, green: 0.13, blue: 0.10) : Color(red: 0.97, green: 0.94, blue: 0.88),
+                skyMid: isDark ? Color(red: 0.18, green: 0.15, blue: 0.11) : Color(red: 0.95, green: 0.91, blue: 0.82),
+                skyHorizon: isDark ? Color(red: 0.22, green: 0.18, blue: 0.13) : Color(red: 0.91, green: 0.85, blue: 0.74),
+                glow: isDark ? Color(red: 0.90, green: 0.78, blue: 0.56) : Color(red: 1.0, green: 0.96, blue: 0.86),
+                ridgeFar: isDark ? Color(red: 0.30, green: 0.24, blue: 0.16) : Color(red: 0.72, green: 0.62, blue: 0.46),
+                ridgeNear: isDark ? Color(red: 0.22, green: 0.17, blue: 0.11) : Color(red: 0.60, green: 0.50, blue: 0.36),
+                veil: veil, glowU: 0.50, glowV: 0.35, glowRadiusFrac: 0.68, seed: 16.0, roughness: 0.30, crease: 0.0, ridgeAmp: 0.02,
+                baseOpacity: 0.90, horizonOpacity: 0.96, hasMoonAndStars: false, isSea: false, hasRidges: false
+            )
+        case .sakinaBlossom:
+            return AtmospherePalette(
+                skyTop: isDark ? Color(red: 0.16, green: 0.11, blue: 0.15) : Color(red: 0.97, green: 0.92, blue: 0.94),
+                skyMid: isDark ? Color(red: 0.22, green: 0.15, blue: 0.19) : Color(red: 0.98, green: 0.90, blue: 0.91),
+                skyHorizon: isDark ? Color(red: 0.28, green: 0.19, blue: 0.22) : Color(red: 0.96, green: 0.84, blue: 0.85),
+                glow: isDark ? Color(red: 0.96, green: 0.76, blue: 0.82) : Color(red: 0.98, green: 0.78, blue: 0.82),
+                ridgeFar: isDark ? Color(red: 0.34, green: 0.22, blue: 0.28) : Color(red: 0.78, green: 0.60, blue: 0.66),
+                ridgeNear: isDark ? Color(red: 0.22, green: 0.14, blue: 0.19) : Color(red: 0.64, green: 0.46, blue: 0.52),
+                veil: veil, glowU: 0.62, glowV: 0.74, glowRadiusFrac: 0.56, seed: 17.5, roughness: 0.38, crease: 0.04, ridgeAmp: 0.040,
+                baseOpacity: 0.86, horizonOpacity: 0.92, hasMoonAndStars: false, isSea: false, hasRidges: true
+            )
+        case .cypressValley:
+            return AtmospherePalette(
+                skyTop: isDark ? Color(red: 0.07, green: 0.11, blue: 0.12) : Color(red: 0.87, green: 0.92, blue: 0.92),
+                skyMid: isDark ? Color(red: 0.09, green: 0.15, blue: 0.16) : Color(red: 0.86, green: 0.92, blue: 0.90),
+                skyHorizon: isDark ? Color(red: 0.13, green: 0.21, blue: 0.21) : Color(red: 0.80, green: 0.88, blue: 0.85),
+                glow: isDark ? Color(red: 0.74, green: 0.90, blue: 0.86) : Color(red: 0.95, green: 0.97, blue: 0.90),
+                ridgeFar: isDark ? Color(red: 0.16, green: 0.28, blue: 0.28) : Color(red: 0.44, green: 0.62, blue: 0.60),
+                ridgeNear: isDark ? Color(red: 0.09, green: 0.19, blue: 0.19) : Color(red: 0.30, green: 0.48, blue: 0.46),
+                veil: veil, glowU: 0.36, glowV: 0.76, glowRadiusFrac: 0.54, seed: 19.2, roughness: 0.52, crease: 0.18, ridgeAmp: 0.056,
+                baseOpacity: 0.88, horizonOpacity: 0.94, hasMoonAndStars: false, isSea: false, hasRidges: true
+            )
+        }
+    }
+}
+
+struct JournalAtmosphereSwatchThumbnail: View {
+    let atmosphere: JournalPaperAtmosphere
+    let isDark: Bool
+    let baseColor: Color
+
+    var body: some View {
+        ZStack {
+            baseColor
+            if atmosphere != .none {
+                JournalPaperAtmosphereView(atmosphere: atmosphere, isDark: isDark, intensity: 1.0)
+            }
+        }
+    }
+}

@@ -176,7 +176,7 @@ struct BookmarksView: View {
                         ScrollView(showsIndicators: false) {
                             VStack(spacing: 0) {
                                 Color.clear
-                                    .frame(height: 62)
+                                    .frame(height: 68)
                                     .id("journal-root-top")
 
                                 VStack(alignment: .leading, spacing: 15) {
@@ -689,7 +689,7 @@ struct BookmarksView: View {
                 }
             }
             .padding(.horizontal, 18)
-            .padding(.top, 64)
+            .padding(.top, 70)
             .quranSmartBottomClearance(hasNavbar: true)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -1256,6 +1256,9 @@ struct BookmarksView: View {
                             endPoint: .bottomTrailing
                         )
                     )
+                }
+                if note.atmosphere != .none {
+                    JournalPaperAtmosphereView(atmosphere: note.atmosphere, isDark: isDark, intensity: 0.85)
                 }
                 if note.paperStyle != .plain {
                     JournalCardPaperMotif(style: note.paperStyle, accent: accent, isDark: isDark, ink: t.primaryInk)
@@ -2382,7 +2385,9 @@ private struct NativeJournalEditorView: View {
     @State private var expandedQuoteBlockIDs: Set<UUID> = []
     @State private var didSaveExplicitly: Bool = false
     @State private var didDelete: Bool = false
+    @State private var editorTopBarWidth: CGFloat = 358
     @Namespace private var journalAudioDockNS
+    @Namespace private var editorTopBarNS
     @FocusState private var isTitleFocused: Bool
     @FocusState private var focusedTodoID: UUID?
     @FocusState private var focusedPhotoCaptionID: UUID?
@@ -2438,7 +2443,7 @@ private struct NativeJournalEditorView: View {
         let pageColor = draft.tint.journalPageColor(isDark: isDark, fallback: t.canvas)
 
         ZStack(alignment: .top) {
-            Group {
+            ZStack {
                 if draft.tint == .none {
                     QuranLiquidCanvas(readingFocus: true)
                 } else {
@@ -2456,40 +2461,35 @@ private struct NativeJournalEditorView: View {
                         .allowsHitTesting(false)
                     }
                 }
+
+                if draft.atmosphere != .none {
+                    JournalPaperAtmosphereView(atmosphere: draft.atmosphere, isDark: isDark, intensity: 1.0)
+                        .ignoresSafeArea()
+                        .transition(.opacity)
+                }
             }
             .animation(.easeInOut(duration: 0.28), value: draft.tint)
+            .animation(.easeInOut(duration: 0.32), value: draft.atmosphere)
 
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 0) {
-                    // Editorial Header Margin (Date, Word Count & Title — Clean & Minimal)
-                    VStack(alignment: .leading, spacing: 10) {
-                        HStack(spacing: 8) {
-                            Text(draft.updatedAt.formatted(date: .abbreviated, time: .shortened))
-                                .font(.system(size: 12, weight: .medium).monospacedDigit())
-                                .foregroundStyle(t.secondaryInk.opacity(0.85))
+                    // Minimal Metadata Margin (Title now lives in the Top Native Liquid Glass Pillbar!)
+                    HStack(spacing: 8) {
+                        Text(draft.updatedAt.formatted(date: .abbreviated, time: .shortened))
+                            .font(.system(size: 12, weight: .medium).monospacedDigit())
+                            .foregroundStyle(t.secondaryInk.opacity(0.85))
 
-                            Spacer()
+                        Spacer()
 
-                            if totalWordCount > 0 {
-                                let wordsWord = L.m(lang, en: "words", id: "kata", nl: "woorden", fr: "mots", de: "Wörter", zh: "词", ja: "語")
-                                Text("\(totalWordCount) \(wordsWord)")
-                                    .font(.system(size: 11.5).monospacedDigit())
-                                    .foregroundStyle(t.secondaryInk.opacity(0.68))
-                            }
+                        if totalWordCount > 0 {
+                            let wordsWord = L.m(lang, en: "words", id: "kata", nl: "woorden", fr: "mots", de: "Wörter", zh: "词", ja: "語")
+                            Text("\(totalWordCount) \(wordsWord)")
+                                .font(.system(size: 11.5).monospacedDigit())
+                                .foregroundStyle(t.secondaryInk.opacity(0.68))
                         }
-
-                        TextField(L.noteTitlePlaceholder(lang), text: $draft.title, axis: .vertical)
-                            .font(.system(size: 27, weight: .bold))
-                            .tracking(-0.5)
-                            .foregroundStyle(t.primaryInk)
-                            .focused($isTitleFocused)
-                            .submitLabel(.next)
-                            .onSubmit {
-                                focusFirstOrTrailingTextBlock(preferFirst: true)
-                            }
                     }
                     .padding(.horizontal, 22)
-                    .padding(.bottom, 12)
+                    .padding(.bottom, 10)
 
                     if draft.paperStyle != .plain {
                         VStack(spacing: 2) {
@@ -2540,7 +2540,7 @@ private struct NativeJournalEditorView: View {
                         .padding(.horizontal, 22)
                     }
                 }
-                .padding(.top, 64)
+                .padding(.top, 68)
                 .padding(.bottom, audio.hasActiveTrack ? 160 : 120)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -2627,7 +2627,7 @@ private struct NativeJournalEditorView: View {
             }
             if !isExisting && draft.quotedVerses.isEmpty && draft.title.isEmpty {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.26) {
-                    isTitleFocused = true
+                    focusFirstOrTrailingTextBlock(preferFirst: true)
                 }
             } else if !isExisting && !draft.quotedVerses.isEmpty {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.26) {
@@ -3036,108 +3036,237 @@ private struct NativeJournalEditorView: View {
         draft.blocks = merged
     }
 
-    // MARK: - Top Bar (Working Pin, Share & Delete Controls — Save Lives at Bottom-Right!)
+    // MARK: - Top Bar (Title Inside Native Liquid Glass Pillbar + Dynamic Compact Orb Morph + Running Text Marquee!)
+
+    private func togglePinAction(lang: AppLanguage) {
+        richCoordinator.flushActiveTextView { id, plain, rtf in
+            updateTextBlock(id: id, plainText: plain, rtfBase64: rtf)
+        }
+        QuranHaptics.selection()
+        withAnimation(QuranLiquidSpring.dropletPop) {
+            draft.isPinned.toggle()
+        }
+        var clean = draft
+        clean.syncDerivedFields()
+        if clean.isMeaningful || isExisting {
+            store.saveJournalNote(clean, silent: true)
+            lastPersistedSnapshot = clean
+            store.showToast(
+                clean.isPinned
+                    ? L.m(lang, en: "Note pinned", id: "Catatan disematkan", nl: "Notitie vastgepind", fr: "Note épinglée", de: "Notiz angeheftet", zh: "已置顶札记", ja: "ピン留めしました")
+                    : L.m(lang, en: "Note unpinned", id: "Semat dilepas", nl: "Losgemaakt", fr: "Note désépinglée", de: "Losgelöst", zh: "已取消置顶", ja: "ピン留めを解除しました")
+            )
+        }
+    }
+
+    private func shareNoteAction(lang: AppLanguage) {
+        richCoordinator.flushActiveTextView { id, plain, rtf in
+            updateTextBlock(id: id, plainText: plain, rtfBase64: rtf)
+        }
+        dismissAllKeyboards()
+        var shareNote = draft
+        shareNote.syncDerivedFields()
+        guard shareNote.isMeaningful else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.10) {
+            QuranShareCardRenderer.shareNote(
+                note: shareNote,
+                theme: store.effectiveTheme,
+                isDark: isDarkResolved,
+                fontChoice: store.arabicFontChoice,
+                language: lang
+            )
+        }
+    }
+
+    private func deleteNoteAction() {
+        QuranHaptics.light()
+        if isExisting {
+            showDeleteConfirm = true
+        } else {
+            didDelete = true
+            dismissAllKeyboards()
+            onCloseEditor()
+        }
+    }
+
+    private func measureTitleTextWidth(_ text: String) -> CGFloat {
+        let font = UIFont.systemFont(ofSize: 14.5, weight: .semibold)
+        let size = (text as NSString).size(withAttributes: [.font: font])
+        return ceil(size.width)
+    }
 
     private func editorTopBar(accent: Color, tokens t: QuranThemeTokens, lang: AppLanguage) -> some View {
         let canShare = draft.isMeaningful
         let showTrash = isExisting || draft.isMeaningful
         let destructiveRed = Color(red: 0.90, green: 0.23, blue: 0.22)
+        let trimmedTitle = draft.title.trimmingCharacters(in: .whitespacesAndNewlines)
+        let placeholder = L.noteTitlePlaceholder(lang)
+        let measuredWidth = measureTitleTextWidth(trimmedTitle.isEmpty ? placeholder : draft.title)
 
-        return HStack(spacing: 8) {
-            QuranHeaderOrb(glyph: .backArrow, size: 40, iconSize: 15.5, accessibilityTitle: L.savedTitle(lang)) {
-                saveAndClose()
-            }
+        let expandedRightWidth: CGFloat = showTrash ? 128 : 80
+        let expandedAvailablePillWidth = max(92, editorTopBarWidth - 40 - expandedRightWidth - 16)
+        let compactAvailablePillWidth = max(120, editorTopBarWidth - 40 - 40 - 16)
+        let shouldCompactRightActions = (measuredWidth + 30) > expandedAvailablePillWidth
+        let shouldRunMarquee = !isTitleFocused && !trimmedTitle.isEmpty && (measuredWidth + 30) > compactAvailablePillWidth
 
-            Spacer()
-
-            QuranHeaderPillGroup(height: 40) {
-                Button {
-                    richCoordinator.flushActiveTextView { id, plain, rtf in
-                        updateTextBlock(id: id, plainText: plain, rtfBase64: rtf)
-                    }
-                    QuranHaptics.selection()
-                    withAnimation(QuranLiquidSpring.dropletPop) {
-                        draft.isPinned.toggle()
-                    }
-                    var clean = draft
-                    clean.syncDerivedFields()
-                    if clean.isMeaningful || isExisting {
-                        store.saveJournalNote(clean, silent: true)
-                        lastPersistedSnapshot = clean
-                        store.showToast(
-                            clean.isPinned
-                                ? L.m(lang, en: "Note pinned", id: "Catatan disematkan", nl: "Notitie vastgepind", fr: "Note épinglée", de: "Notiz angeheftet", zh: "已置顶札记", ja: "ピン留めしました")
-                                : L.m(lang, en: "Note unpinned", id: "Semat dilepas", nl: "Losgemaakt", fr: "Note désépinglée", de: "Losgelöst", zh: "已取消置顶", ja: "ピン留めを解除しました")
-                        )
-                    }
-                } label: {
-                    QuranSymmetricalPinIcon(size: 16, filled: draft.isPinned, strokeWidth: 1.78)
-                        .foregroundStyle(draft.isPinned ? accent : t.primaryInk)
-                        .frame(width: 40, height: 40)
-                        .contentShape(Rectangle())
+        return editorGlassContainer {
+            HStack(spacing: 8) {
+                QuranHeaderOrb(glyph: .backArrow, size: 40, iconSize: 15.5, accessibilityTitle: L.savedTitle(lang)) {
+                    saveAndClose()
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel(draft.isPinned ? L.unpinLabel(lang) : L.pinLabel(lang))
 
-                Divider().frame(height: 16).overlay(t.hairline)
-
-                Button {
-                    richCoordinator.flushActiveTextView { id, plain, rtf in
-                        updateTextBlock(id: id, plainText: plain, rtfBase64: rtf)
-                    }
-                    dismissAllKeyboards()
-                    var shareNote = draft
-                    shareNote.syncDerivedFields()
-                    guard shareNote.isMeaningful else { return }
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.10) {
-                        QuranShareCardRenderer.shareNote(
-                            note: shareNote,
-                            theme: store.effectiveTheme,
-                            isDark: isDarkResolved,
-                            fontChoice: store.arabicFontChoice,
-                            language: lang
-                        )
-                    }
-                } label: {
-                    Image(systemName: "square.and.arrow.up")
-                        .font(.system(size: 15, weight: .medium))
-                        .foregroundStyle(canShare ? t.primaryInk : t.secondaryInk.opacity(0.35))
-                        .frame(width: 40, height: 40)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .disabled(!canShare)
-                .accessibilityLabel(L.shareCard(lang))
-            }
-
-            // Separate Standalone Red Destructive Delete Orb with Crisp Contrast White Icon!
-            if showTrash {
-                Button {
-                    QuranHaptics.light()
-                    if isExisting {
-                        showDeleteConfirm = true
+                // Native Liquid Glass Title Pillbar directly beside Back Orb!
+                Group {
+                    if shouldRunMarquee {
+                        Button {
+                            QuranHaptics.selection()
+                            isTitleFocused = true
+                        } label: {
+                            JournalTitleRunningMarquee(
+                                text: trimmedTitle,
+                                textColor: t.primaryInk
+                            )
+                            .frame(height: 40)
+                            .contentShape(Capsule())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(trimmedTitle)
                     } else {
-                        didDelete = true
-                        dismissAllKeyboards()
-                        onCloseEditor()
+                        TextField(placeholder, text: $draft.title)
+                            .font(.system(size: 14.5, weight: .semibold))
+                            .foregroundStyle(t.primaryInk)
+                            .lineLimit(1)
+                            .focused($isTitleFocused)
+                            .submitLabel(.done)
+                            .onSubmit {
+                                isTitleFocused = false
+                            }
+                            .padding(.horizontal, 14)
+                            .frame(height: 40)
                     }
-                } label: {
-                    QuranRoundedIcon(glyph: .trashBin, size: 15, strokeWidth: 1.85)
-                        .foregroundStyle(Color.white)
-                        .frame(width: 40, height: 40)
-                        .background(destructiveRed, in: Circle())
-                        .overlay(
-                            Circle()
-                                .strokeBorder(Color.white.opacity(0.24), lineWidth: 0.75)
-                        )
-                        .shadow(color: destructiveRed.opacity(0.26), radius: 7, x: 0, y: 3)
-                        .contentShape(Circle())
                 }
-                .quranLiquidPress(intensity: 1.15)
-                .transition(QuranTransition.microPop)
-                .accessibilityLabel(L.deleteLabel(lang))
+                .frame(
+                    minWidth: shouldCompactRightActions ? nil : min(expandedAvailablePillWidth, max(106, measuredWidth + 32)),
+                    maxWidth: shouldCompactRightActions ? .infinity : expandedAvailablePillWidth,
+                    alignment: .leading
+                )
+                .quranGlassCapsule(interactive: true)
+                .overlay(
+                    Capsule(style: .continuous)
+                        .strokeBorder(isTitleFocused ? accent.opacity(0.45) : Color.clear, lineWidth: 0.9)
+                )
+
+                if !shouldCompactRightActions {
+                    Spacer(minLength: 0)
+
+                    QuranHeaderPillGroup(height: 40) {
+                        Button {
+                            togglePinAction(lang: lang)
+                        } label: {
+                            QuranSymmetricalPinIcon(size: 16, filled: draft.isPinned, strokeWidth: 1.78)
+                                .foregroundStyle(draft.isPinned ? accent : t.primaryInk)
+                                .frame(width: 40, height: 40)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(draft.isPinned ? L.unpinLabel(lang) : L.pinLabel(lang))
+
+                        Divider().frame(height: 16).overlay(t.hairline)
+
+                        Button {
+                            shareNoteAction(lang: lang)
+                        } label: {
+                            Image(systemName: "square.and.arrow.up")
+                                .font(.system(size: 15, weight: .medium))
+                                .foregroundStyle(canShare ? t.primaryInk : t.secondaryInk.opacity(0.35))
+                                .frame(width: 40, height: 40)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(!canShare)
+                        .accessibilityLabel(L.shareCard(lang))
+                    }
+                    .transition(
+                        .asymmetric(
+                            insertion: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.86)),
+                            removal: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.84))
+                        )
+                    )
+
+                    if showTrash {
+                        Button {
+                            deleteNoteAction()
+                        } label: {
+                            QuranRoundedIcon(glyph: .trashBin, size: 15, strokeWidth: 1.85)
+                                .foregroundStyle(Color.white)
+                                .frame(width: 40, height: 40)
+                                .background(destructiveRed, in: Circle())
+                                .overlay(
+                                    Circle()
+                                        .strokeBorder(Color.white.opacity(0.24), lineWidth: 0.75)
+                                )
+                                .shadow(color: destructiveRed.opacity(0.26), radius: 7, x: 0, y: 3)
+                                .contentShape(Circle())
+                        }
+                        .quranLiquidPress(intensity: 1.15)
+                        .transition(QuranTransition.microPop)
+                        .accessibilityLabel(L.deleteLabel(lang))
+                    }
+                } else {
+                    // Morphs cleanly into ONE compact circular Liquid Glass orb when title expands!
+                    Menu {
+                        Button {
+                            togglePinAction(lang: lang)
+                        } label: {
+                            Label(
+                                draft.isPinned ? L.unpinLabel(lang) : L.pinLabel(lang),
+                                systemImage: draft.isPinned ? "pin.slash" : "pin"
+                            )
+                        }
+
+                        Button {
+                            shareNoteAction(lang: lang)
+                        } label: {
+                            Label(L.shareCard(lang), systemImage: "square.and.arrow.up")
+                        }
+                        .disabled(!canShare)
+
+                        if showTrash {
+                            Divider()
+                            Button(role: .destructive) {
+                                deleteNoteAction()
+                            } label: {
+                                Label(L.deleteLabel(lang), systemImage: "trash")
+                            }
+                        }
+                    } label: {
+                        ZStack {
+                            QuranReaderStudioClusterIcon(size: 16, strokeWidth: 1.75)
+                                .foregroundStyle(draft.isPinned ? accent : t.primaryInk)
+                        }
+                        .frame(width: 40, height: 40)
+                        .contentShape(Circle())
+                        .quranGlassOrb(interactive: true)
+                    }
+                    .transition(
+                        .asymmetric(
+                            insertion: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.80)),
+                            removal: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.80))
+                        )
+                    )
+                    .accessibilityLabel(L.m(lang, en: "Note actions", id: "Aksi catatan", nl: "Notitie-acties", fr: "Actions de la note", de: "Notizaktionen", zh: "札记操作", ja: "ノートの操作"))
+                }
+            }
+            .frame(maxWidth: .infinity)
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { newWidth in
+                if newWidth > 200 {
+                    editorTopBarWidth = newWidth
+                }
             }
         }
+        .animation(QuranLiquidSpring.islandMorph, value: shouldCompactRightActions)
+        .animation(QuranLiquidSpring.morph, value: showTrash)
+        .animation(QuranLiquidSpring.morph, value: isTitleFocused)
     }
 
     // MARK: - Rich Formatting Strip (Shown Above Bottom Bar When `Aa` Active)
@@ -3360,6 +3489,77 @@ private struct NativeJournalEditorView: View {
                     }
                 }
             }
+
+            Divider().overlay(t.hairline.opacity(0.7))
+
+            // 3. Handcrafted Optical Atmosphere Gallery (14 Scenic Paper Themes!)
+            VStack(alignment: .leading, spacing: 6) {
+                Text(
+                    L.m(
+                        lang,
+                        en: "Atmosphere",
+                        id: "Tema Latar Kertas",
+                        nl: "Achtergrondthema",
+                        fr: "Atmosphère du papier",
+                        de: "Papier-Atmosphäre",
+                        zh: "纸张意境",
+                        ja: "背景テーマ"
+                    )
+                )
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(t.secondaryInk)
+                .padding(.leading, 2)
+
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(JournalPaperAtmosphere.allCases) { atm in
+                            let selected = (draft.atmosphere == atm)
+                            let baseFill = draft.tint == .none
+                                ? t.elevatedSurface
+                                : draft.tint.journalPageColor(isDark: isDark, fallback: t.elevatedSurface)
+                            Button {
+                                QuranHaptics.selection()
+                                withAnimation(QuranLiquidSpring.islandMorph) {
+                                    draft.atmosphere = atm
+                                }
+                            } label: {
+                                VStack(spacing: 4) {
+                                    JournalAtmosphereSwatchThumbnail(
+                                        atmosphere: atm,
+                                        isDark: isDark,
+                                        baseColor: baseFill
+                                    )
+                                    .frame(width: 58, height: 38)
+                                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                            .strokeBorder(
+                                                selected ? accent : t.strongHairline.opacity(0.65),
+                                                lineWidth: selected ? 1.85 : 0.75
+                                            )
+                                    )
+                                    .overlay(alignment: .topTrailing) {
+                                        if selected {
+                                            Image(systemName: "checkmark.circle.fill")
+                                                .font(.system(size: 11, weight: .bold))
+                                                .foregroundStyle(accent, Color.white)
+                                                .padding(3)
+                                        }
+                                    }
+
+                                    Text(atm.title(for: lang))
+                                        .font(.system(size: 9.8, weight: selected ? .semibold : .medium))
+                                        .foregroundStyle(selected ? accent : t.secondaryInk)
+                                        .lineLimit(1)
+                                        .frame(width: 60)
+                                }
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .padding(.vertical, 2)
+                }
+            }
         }
         .padding(13)
         .quranGlassCard(cornerRadius: 22)
@@ -3390,7 +3590,7 @@ private struct NativeJournalEditorView: View {
         showCompactAudioOrb: Bool = false
     ) -> some View {
         let canSave = draft.isMeaningful
-        let hasCustomStationery = (draft.paperStyle != .plain || draft.tint != .none)
+        let hasCustomStationery = (draft.paperStyle != .plain || draft.tint != .none || draft.atmosphere != .none)
 
         return HStack(spacing: 6) {
             // Left Compact Liquid Glass Tool Pillbar
@@ -4344,7 +4544,7 @@ private struct HighlightsSubpageView: View {
                     }
                 }
                 .padding(.horizontal, 18)
-                .padding(.top, 64)
+                .padding(.top, 70)
                 .quranSmartBottomClearance(hasNavbar: false)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -5806,6 +6006,75 @@ private struct JournalHeaderTimelinePillContent: View {
                     .contentTransition(.numericText())
             }
             .lineLimit(1)
+        }
+    }
+}
+
+// MARK: - Smooth Seamless Running-Text Marquee for Long Journal Titles Inside Top Pillbar
+
+private struct JournalTitleRunningMarquee: View {
+    let text: String
+    let textColor: Color
+    var fontSize: CGFloat = 14.5
+    var gap: CGFloat = 40
+    var speed: CGFloat = 28
+    var initialPause: Double = 1.3
+
+    @State private var textWidth: CGFloat = 0
+    @State private var containerWidth: CGFloat = 0
+    @State private var startDate: Date = Date()
+
+    var body: some View {
+        let cycleDistance = max(1, textWidth + gap)
+        let shouldScroll = textWidth > max(0, containerWidth - 20)
+
+        TimelineView(.animation(paused: !shouldScroll)) { timeline in
+            let elapsed = max(0, timeline.date.timeIntervalSince(startDate) - initialPause)
+            let rawOffset = shouldScroll ? CGFloat(elapsed) * speed : 0
+            let loopOffset = rawOffset.truncatingRemainder(dividingBy: cycleDistance)
+
+            HStack(spacing: gap) {
+                Text(text)
+                    .font(.system(size: fontSize, weight: .semibold))
+                    .foregroundStyle(textColor)
+                    .fixedSize()
+                    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { w in
+                        if abs(w - textWidth) > 0.5 {
+                            textWidth = w
+                            startDate = Date()
+                        }
+                    }
+
+                if shouldScroll {
+                    Text(text)
+                        .font(.system(size: fontSize, weight: .semibold))
+                        .foregroundStyle(textColor)
+                        .fixedSize()
+                }
+            }
+            .offset(x: 12 - loopOffset)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .clipped()
+        .mask {
+            LinearGradient(
+                stops: [
+                    .init(color: .clear, location: 0.0),
+                    .init(color: .black, location: 0.08),
+                    .init(color: .black, location: 0.92),
+                    .init(color: .clear, location: 1.0)
+                ],
+                startPoint: .leading,
+                endPoint: .trailing
+            )
+        }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { w in
+            if abs(w - containerWidth) > 0.5 {
+                containerWidth = w
+            }
+        }
+        .onChange(of: text) { _, _ in
+            startDate = Date()
         }
     }
 }

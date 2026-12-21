@@ -3,16 +3,56 @@ import UserNotifications
 import AVFoundation
 import AudioToolbox
 
-// MARK: - Curated Islamic Sanctuary & Minimalist Acoustic Tones (Zero Harsh Adhan!)
+// MARK: - Curated Adhan (Muadhdhin), Islamic Maqam & Minimalist Acoustic Tones
 
 enum PrayerAlertSound: String, CaseIterable, Identifiable, Codable, Sendable {
-    // Islamic & Haramain Acoustic Tones
+    enum SoundCategory: String, CaseIterable, Identifiable, Sendable {
+        case adhan
+        case islamicMaqam
+        case minimalist
+
+        var id: String { rawValue }
+
+        func title(for lang: AppLanguage) -> String {
+            switch self {
+            case .adhan:
+                return L.m(lang, en: "Adhan Calls (Muadhdhin)", id: "Adzan Pilihan (Muadzin)", nl: "Adhan-oproepen (Muadzin)", fr: "Appels à l’Adhan", de: "Adhan-Rufe (Muezzin)", zh: "宣礼声（阿赞）", ja: "アザーン（礼拝の呼びかけ）")
+            case .islamicMaqam:
+                return L.m(lang, en: "Islamic & Arabic Maqam", id: "Nada Islami & Maqam Arab", nl: "Islamitisch & Arabisch Maqam", fr: "Maqam arabe & islamique", de: "Islamische & arabische Maqam", zh: "伊斯兰与阿拉伯木卡姆", ja: "イスラム＆アラブ・マカーム")
+            case .minimalist:
+                return L.m(lang, en: "Minimalist Chimes", id: "Nada Minimalis", nl: "Minimalistische klanken", fr: "Carillons minimalistes", de: "Minimalistische Klänge", zh: "简约轻音", ja: "ミニマルチャイム")
+            }
+        }
+    }
+
+    // Authentic Real-Muadhdhin Adhans (<= 28.4s IMA4 .caf for iOS UNNotificationSound!)
+    case adhanMakkahHaram = "adhan_makkah_haram"
+    case adhanMadinahNabawi = "adhan_madinah_nabawi"
+    case adhanAlAqsaQuds = "adhan_alaqsa_quds"
+    case adhanMisharyAlAfasy = "adhan_mishary_alafasy"
+    case adhanFajrHaramain = "adhan_fajr_haramain"
+    case adhanEgyptAbdulBasit = "adhan_egypt_abdulbasit"
+    case adhanNasserAlQatami = "adhan_nasser_alqatami"
+    case adhanTurkeyIstanbul = "adhan_turkey_istanbul"
+    case adhanOmanMuscat = "adhan_oman_muscat"
+    case adhanIndonesiaNusantara = "adhan_indonesia_nusantara"
+
+    // New Arabic Maqam & Islamic Acoustic Ringtones (.caf)
+    case maqamHijazOud = "noon_maqam_hijaz"
+    case maqamNahawand = "noon_maqam_nahawand"
+    case maqamSabaSuhoor = "noon_maqam_saba"
+    case andalusQanun = "noon_andalus_qanun"
+    case rawdahNayDaf = "noon_rawdah_nay"
+    case haramainTakbir = "noon_haramain_takbir"
+
+    // Classic Islamic & Haramain Acoustic Tones (.wav)
     case madinahSanctuary = "noon_madinah_sanctuary"
     case haramainOud = "noon_haramain_oud"
     case fajrNay = "noon_fajr_nay"
     case hilalQanun = "noon_hilal_qanun"
     case tasbihWood = "noon_tasbih_wood"
-    // Serene Minimalist Chimes
+
+    // Serene Minimalist Chimes (.wav)
     case morningBreeze = "noon_morning_breeze"
     case glassDew = "noon_glass_dew"
     case porcelainBell = "noon_porcelain_bell"
@@ -21,17 +61,74 @@ enum PrayerAlertSound: String, CaseIterable, Identifiable, Codable, Sendable {
 
     var id: String { rawValue }
 
-    var isIslamicInspired: Bool {
+    var category: SoundCategory {
         switch self {
-        case .madinahSanctuary, .haramainOud, .fajrNay, .hilalQanun, .tasbihWood:
-            return true
+        case .adhanMakkahHaram, .adhanMadinahNabawi, .adhanAlAqsaQuds, .adhanMisharyAlAfasy,
+             .adhanFajrHaramain, .adhanEgyptAbdulBasit, .adhanNasserAlQatami,
+             .adhanTurkeyIstanbul, .adhanOmanMuscat, .adhanIndonesiaNusantara:
+            return .adhan
+        case .maqamHijazOud, .maqamNahawand, .maqamSabaSuhoor, .andalusQanun, .rawdahNayDaf, .haramainTakbir,
+             .madinahSanctuary, .haramainOud, .fajrNay, .hilalQanun, .tasbihWood:
+            return .islamicMaqam
+        case .morningBreeze, .glassDew, .porcelainBell, .atelierChime, .systemDefault:
+            return .minimalist
+        }
+    }
+
+    static func tones(in category: SoundCategory) -> [PrayerAlertSound] {
+        allCases.filter { $0.category == category }
+    }
+
+    var isAdhan: Bool { category == .adhan }
+
+    var isIslamicInspired: Bool { category != .minimalist }
+
+    var fileExtension: String {
+        switch self {
+        case .adhanMakkahHaram, .adhanMadinahNabawi, .adhanAlAqsaQuds, .adhanMisharyAlAfasy,
+             .adhanFajrHaramain, .adhanEgyptAbdulBasit, .adhanNasserAlQatami,
+             .adhanTurkeyIstanbul, .adhanOmanMuscat, .adhanIndonesiaNusantara,
+             .maqamHijazOud, .maqamNahawand, .maqamSabaSuhoor, .andalusQanun, .rawdahNayDaf, .haramainTakbir:
+            return "caf"
         default:
-            return false
+            return "wav"
         }
     }
 
     func title(for lang: AppLanguage) -> String {
         switch self {
+        case .adhanMakkahHaram:
+            return L.m(lang, en: "Adhan Makkah · Masjidil Haram", id: "Adzan Makkah · Masjidil Haram", nl: "Adhan Mekka · Masjidil Haram", fr: "Adhan La Mecque · Haram", de: "Adhan Mekka · Masjid al-Haram", zh: "麦加禁寺宣礼", ja: "マッカ・マスジド・ハラームのアザーン")
+        case .adhanMadinahNabawi:
+            return L.m(lang, en: "Adhan Madinah · Masjid Nabawi", id: "Adzan Madinah · Masjid Nabawi", nl: "Adhan Medina · Masjid Nabawi", fr: "Adhan Médine · Mosquée du Prophète", de: "Adhan Medina · Prophetenmoschee", zh: "麦地那先知寺宣礼", ja: "マディーナ・預言者のモスクのアザーン")
+        case .adhanAlAqsaQuds:
+            return L.m(lang, en: "Adhan Al-Aqsa · Al-Quds", id: "Adzan Al-Aqsa · Al-Quds", nl: "Adhan Al-Aqsa · Jeruzalem", fr: "Adhan Al-Aqsa · Jérusalem", de: "Adhan Al-Aqsa · Jerusalem", zh: "阿克萨清真寺宣礼", ja: "アル＝アクサーのアザーン")
+        case .adhanMisharyAlAfasy:
+            return L.m(lang, en: "Adhan · Mishary Al-Afasy", id: "Adzan · Mishary Al-Afasy", nl: "Adhan · Mishary Al-Afasy", fr: "Adhan · Mishary Al-Afasy", de: "Adhan · Mishary Al-Afasy", zh: "宣礼 · 米沙里·阿法西", ja: "アザーン · ミシャーリー・アル＝アファシー")
+        case .adhanFajrHaramain:
+            return L.m(lang, en: "Adhan Fajr · Haramain", id: "Adzan Subuh · Haramain", nl: "Adhan Fajr · Haramain", fr: "Adhan Fajr · Haramain", de: "Adhan Fajr · Haramain", zh: "晨礼宣礼 · 两圣地", ja: "ファジュルのアザーン · ハラマイン")
+        case .adhanEgyptAbdulBasit:
+            return L.m(lang, en: "Adhan Egypt · Abdul Basit", id: "Adzan Mesir · Abdul Basit", nl: "Adhan Egypte · Abdul Basit", fr: "Adhan Égypte · Abdul Basit", de: "Adhan Ägypten · Abdul Basit", zh: "埃及宣礼 · 阿卜杜勒·巴西特", ja: "エジプト · アブドゥル・バーシトのアザーン")
+        case .adhanNasserAlQatami:
+            return L.m(lang, en: "Adhan · Nasser Al-Qatami", id: "Adzan · Nasser Al-Qatami", nl: "Adhan · Nasser Al-Qatami", fr: "Adhan · Nasser Al-Qatami", de: "Adhan · Nasser Al-Qatami", zh: "宣礼 · 纳赛尔·卡塔米", ja: "アザーン · ナセル・アル＝カタミ")
+        case .adhanTurkeyIstanbul:
+            return L.m(lang, en: "Adhan Istanbul · Turkey", id: "Adzan Istanbul · Turki", nl: "Adhan Istanbul · Turkije", fr: "Adhan Istanbul · Turquie", de: "Adhan Istanbul · Türkei", zh: "伊斯坦布尔宣礼 · 土耳其", ja: "イスタンブール · トルコのアザーン")
+        case .adhanOmanMuscat:
+            return L.m(lang, en: "Adhan Muscat · Oman", id: "Adzan Muscat · Oman", nl: "Adhan Muscat · Oman", fr: "Adhan Mascate · Oman", de: "Adhan Maskat · Oman", zh: "马斯喀特宣礼 · 阿曼", ja: "マスカット · オマーンのアザーン")
+        case .adhanIndonesiaNusantara:
+            return L.m(lang, en: "Adhan Nusantara · Indonesia", id: "Adzan Nusantara · Indonesia", nl: "Adhan Indonesië", fr: "Adhan Indonésie", de: "Adhan Indonesien", zh: "印尼宣礼 · 努桑塔拉", ja: "インドネシアのアザーン")
+        case .maqamHijazOud:
+            return L.m(lang, en: "Maqam Hijaz · Oud", id: "Maqam Hijaz · Petikan Oud", nl: "Maqam Hijaz · Oed", fr: "Maqam Hijaz · Oud", de: "Maqam Hijaz · Oud", zh: "希贾兹调式 · 乌德琴", ja: "マカーム・ヒジャーズ · ウード")
+        case .maqamNahawand:
+            return L.m(lang, en: "Maqam Nahawand · Damascus", id: "Maqam Nahawand · Damaskus", nl: "Maqam Nahawand · Damascus", fr: "Maqam Nahawand · Damas", de: "Maqam Nahawand · Damaskus", zh: "纳哈万德 · 大马士革庭院", ja: "マカーム・ナハワンド · ダマスカス")
+        case .maqamSabaSuhoor:
+            return L.m(lang, en: "Maqam Saba · Suhoor", id: "Maqam Saba · Alunan Sahur", nl: "Maqam Saba · Suhoor", fr: "Maqam Saba · Souhour", de: "Maqam Saba · Suhoor", zh: "萨巴调式 · 封斋晨韵", ja: "マカーム・サバー · スフール")
+        case .andalusQanun:
+            return L.m(lang, en: "Andalusia · Qanun Zither", id: "Andalusia · Petikan Qanun", nl: "Andalusië · Qanoen", fr: "Andalousie · Qanûn", de: "Andalusien · Qanun", zh: "安达卢西亚 · 卡农琴", ja: "アンダルシア · カーヌーン")
+        case .rawdahNayDaf:
+            return L.m(lang, en: "Rawdah · Nay & Soft Daf", id: "Raudhah · Nay & Daf Lembut", nl: "Rawdah · Nay & Daf", fr: "Rawdah · Nay & Daf", de: "Rawdah · Nay & Daf", zh: "圣园 · 奈伊笛与柔鼓", ja: "ラウダ · ナイ笛と柔らかなダフ")
+        case .haramainTakbir:
+            return L.m(lang, en: "Haramain Takbir Chime", id: "Alunan Takbir Haramain", nl: "Haramain Takbir-klank", fr: "Mélodie Takbir Haramain", de: "Haramain-Takbir-Klang", zh: "两圣地大赞辞旋律", ja: "ハラマイン・タクビール響音")
         case .madinahSanctuary:
             return L.m(lang, en: "Madinah Sanctuary", id: "Raudhah Madinah", nl: "Madinah Heiligdom", fr: "Sanctuaire de Médine", de: "Madinah-Heiligtum", zh: "麦地那圣寺雅韵", ja: "マディーナの静寂")
         case .haramainOud:
@@ -55,8 +152,79 @@ enum PrayerAlertSound: String, CaseIterable, Identifiable, Codable, Sendable {
         }
     }
 
+    func shortTitle(for lang: AppLanguage) -> String {
+        switch self {
+        case .adhanMakkahHaram:
+            return L.m(lang, en: "Adhan Makkah", id: "Adzan Makkah", nl: "Adhan Mekka", fr: "Adhan La Mecque", de: "Adhan Mekka", zh: "麦加宣礼", ja: "マッカのアザーン")
+        case .adhanMadinahNabawi:
+            return L.m(lang, en: "Adhan Madinah", id: "Adzan Madinah", nl: "Adhan Medina", fr: "Adhan Médine", de: "Adhan Medina", zh: "麦地那宣礼", ja: "マディーナ")
+        case .adhanAlAqsaQuds:
+            return L.m(lang, en: "Adhan Al-Aqsa", id: "Adzan Al-Aqsa", nl: "Adhan Al-Aqsa", fr: "Adhan Al-Aqsa", de: "Adhan Al-Aqsa", zh: "阿克萨宣礼", ja: "アル＝アクサー")
+        case .adhanMisharyAlAfasy:
+            return L.m(lang, en: "Al-Afasy", id: "Adzan Al-Afasy", nl: "Al-Afasy", fr: "Al-Afasy", de: "Al-Afasy", zh: "阿法西宣礼", ja: "アファシー")
+        case .adhanFajrHaramain:
+            return L.m(lang, en: "Adhan Fajr", id: "Adzan Subuh", nl: "Adhan Fajr", fr: "Adhan Fajr", de: "Adhan Fajr", zh: "晨礼宣礼", ja: "ファジュル")
+        case .adhanEgyptAbdulBasit:
+            return L.m(lang, en: "Abdul Basit", id: "Adzan Mesir", nl: "Abdul Basit", fr: "Abdul Basit", de: "Abdul Basit", zh: "埃及宣礼", ja: "エジプト")
+        case .adhanNasserAlQatami:
+            return L.m(lang, en: "Al-Qatami", id: "Adzan Al-Qatami", nl: "Al-Qatami", fr: "Al-Qatami", de: "Al-Qatami", zh: "卡塔米宣礼", ja: "カタミ")
+        case .adhanTurkeyIstanbul:
+            return L.m(lang, en: "Istanbul", id: "Adzan Turki", nl: "Istanbul", fr: "Istanbul", de: "Istanbul", zh: "伊斯坦布尔", ja: "イスタンブール")
+        case .adhanOmanMuscat:
+            return L.m(lang, en: "Muscat", id: "Adzan Oman", nl: "Muscat", fr: "Mascate", de: "Maskat", zh: "阿曼宣礼", ja: "オマーン")
+        case .adhanIndonesiaNusantara:
+            return L.m(lang, en: "Nusantara", id: "Adzan Nusantara", nl: "Indonesië", fr: "Indonésie", de: "Indonesien", zh: "印尼宣礼", ja: "インドネシア")
+        case .maqamHijazOud:
+            return "Maqam Hijaz"
+        case .maqamNahawand:
+            return "Nahawand"
+        case .maqamSabaSuhoor:
+            return "Maqam Saba"
+        case .andalusQanun:
+            return "Andalusia"
+        case .rawdahNayDaf:
+            return "Rawdah Nay"
+        case .haramainTakbir:
+            return "Takbir Chime"
+        default:
+            return title(for: lang)
+        }
+    }
+
     func subtitle(for lang: AppLanguage) -> String {
         switch self {
+        case .adhanMakkahHaram:
+            return L.m(lang, en: "Sheikh Ali Ahmad Mulla · Classic Makkah call", id: "Syaikh Ali Ahmad Mulla · Adzan khas Masjidil Haram", nl: "Sjeik Ali Ahmad Mulla · Klassieke Mekka-oproep", fr: "Cheikh Ali Ahmad Mulla · Appel classique de La Mecque", de: "Scheich Ali Ahmad Mulla · Klassischer Mekka-Ruf", zh: "谢赫阿里·穆拉 · 麦加禁寺经典宣礼", ja: "シェイク・アリ・アフマド・ムッラの伝統的アザーン")
+        case .adhanMadinahNabawi:
+            return L.m(lang, en: "Serene call from Al-Masjid an-Nabawi", id: "Gema adzan syahdu dari Masjid Nabawi", nl: "Rustige oproep uit de Moskee van de Profeet", fr: "Appel serein de la Mosquée du Prophète", de: "Ruhiger Ruf aus der Prophetenmoschee", zh: "先知寺祥和庄严的宣礼声", ja: "預言者のモスクの穏やかなアザーン")
+        case .adhanAlAqsaQuds:
+            return L.m(lang, en: "Reverent Levantine call from Al-Aqsa", id: "Adzan khidmat khas Baitul Maqdis", nl: "Eerbiedige oproep uit Al-Aqsa", fr: "Appel recueilli d’Al-Aqsa", de: "Würdevoller Ruf aus Al-Aqsa", zh: "圣城阿克萨庄重悠扬的宣礼", ja: "アル＝アクサーの荘厳なアザーン")
+        case .adhanMisharyAlAfasy:
+            return L.m(lang, en: "Melodious Kuwaiti call in crisp HQ", id: "Suara merdu khas Syaikh Mishary Al-Afasy", nl: "Melodieuze oproep van Mishary Al-Afasy", fr: "Appel mélodieux de Mishary Al-Afasy", de: "Melodischer Ruf von Mishary Al-Afasy", zh: "阿法西清澈动听的科威特风格宣礼", ja: "ミシャーリー・アル＝アファシーの美しいアザーン")
+        case .adhanFajrHaramain:
+            return L.m(lang, en: "Dawn call featuring As-Salatu Khayrun minan-Nawm", id: "Adzan Subuh Haramain penuh kekhusyukan", nl: "Ochtendoproep uit Haramain", fr: "Appel de l’aube des Deux Sanctuaires", de: "Morgenruf aus den Zwei Heiligen Stätten", zh: "两圣地清晨宣礼，含“礼拜胜于睡眠”", ja: "ハラマインの厳かなファジュル（暁）のアザーン")
+        case .adhanEgyptAbdulBasit:
+            return L.m(lang, en: "Timeless Egyptian maqam call", id: "Gaya adzan klasik Mesir yang ikonik", nl: "Tijdloze Egyptische maqam-oproep", fr: "Appel classique égyptien en maqam", de: "Zeitloser ägyptischer Maqam-Ruf", zh: "经典的埃及木卡姆宣礼声", ja: "時代を超えたエジプト・マカームのアザーン")
+        case .adhanNasserAlQatami:
+            return L.m(lang, en: "Deep, heartfelt Riyadh recitation style", id: "Lantunan adzan lembut & menyentuh hati", nl: "Warme, diepe oproep uit Riyad", fr: "Appel profond et sincère de Riyad", de: "Tiefer, herzlicher Ruf aus Riad", zh: "深沉动人的利雅得风格宣礼", ja: "心に響くリヤド風の落ち着いたアザーン")
+        case .adhanTurkeyIstanbul:
+            return L.m(lang, en: "Traditional Ottoman Saba/Hijaz style", id: "Nuansa klasik Utsmani khas Istanbul", nl: "Traditionele Ottomaanse stijl uit Istanbul", fr: "Style ottoman traditionnel d’Istanbul", de: "Traditioneller osmanischer Stil aus Istanbul", zh: "传统奥斯曼风格的伊斯坦布尔宣礼", ja: "伝統的なオスマン様式のイスタンブール・アザーン")
+        case .adhanOmanMuscat:
+            return L.m(lang, en: "Calm, gentle Arabian Gulf cadence", id: "Irama tenang & teduh khas Teluk Oman", nl: "Kalm en zacht ritme uit Oman", fr: "Cadence calme et douce d’Oman", de: "Ruhige, sanfte Kadenz aus Oman", zh: "舒缓宁静的阿曼湾风格宣礼", ja: "穏やかで優しいオマーンのアザーン")
+        case .adhanIndonesiaNusantara:
+            return L.m(lang, en: "Familiar warm Indonesian mosque call", id: "Nuansa adzan akrab masjid Nusantara", nl: "Bekende warme Indonesische oproep", fr: "Appel chaleureux des mosquées d’Indonésie", de: "Vertrauter, warmer Ruf aus Indonesien", zh: "亲切温暖的印尼清真寺宣礼风格", ja: "親しみやすく温かいインドネシアのアザーン")
+        case .maqamHijazOud:
+            return L.m(lang, en: "Warm plucked Arabian Oud over subtle drone", id: "Petikan hangat Oud Arab khas Maqam Hijaz", nl: "Warme Arabische Oed in Maqam Hijaz", fr: "Oud arabe chaleureux en Maqam Hijaz", de: "Warme arabische Oud in Maqam Hijaz", zh: "希贾兹调式温暖的乌德琴拨弦", ja: "温かなマカーム・ヒジャーズのウード演奏")
+        case .maqamNahawand:
+            return L.m(lang, en: "Classical Oud & breathy Nay courtyard motif", id: "Perpaduan Oud & Nay bernuansa Damaskus", nl: "Klassieke Oed & Nay-melodie", fr: "Motif Oud & flûte Nay de Damas", de: "Klassisches Oud- & Nay-Motiv", zh: "古典乌德琴与轻柔芦笛交织的庭院旋律", ja: "ウードとナイ笛が織りなす古典的な響き")
+        case .maqamSabaSuhoor:
+            return L.m(lang, en: "Reflective dawn Nay in Maqam Saba", id: "Alunan lembut Nay Subuh & sahur yang syahdu", nl: "Rustige ochtend-Nay in Maqam Saba", fr: "Flûte Nay méditative de l’aube", de: "Besinnliche Morgen-Nay in Maqam Saba", zh: "萨巴调式深邃舒缓的封斋晨笛", ja: "静謐なマカーム・サバーの暁のナイ笛")
+        case .andalusQanun:
+            return L.m(lang, en: "Double-course zither cascade in Maqam Kurd", id: "Alunan dawai Qanun klasik ala Andalusia", nl: "Glinsterende Qanoen-citer in Maqam Kurd", fr: "Cascade de cithare Qanûn andalouse", de: "Schimmernde Qanun-Zitherkaskade", zh: "双弦卡农琴如流水般的安达卢西亚琶音", ja: "優雅なアンダルシア風カーヌーンの響き")
+        case .rawdahNayDaf:
+            return L.m(lang, en: "Gentle reed flute with soft Daf frame pulse", id: "Paduan seruling Nay & tabuhan Daf lembut", nl: "Zachte rietfluit met subtiele Daf", fr: "Flûte Nay douce et pulsation de Daf", de: "Sanfte Rohrflöte mit weichem Daf-Puls", zh: "柔和芦笛搭配轻缓达夫手鼓", ja: "柔らかなナイ笛と控えめなダフの鼓動")
+        case .haramainTakbir:
+            return L.m(lang, en: "Acoustic chime phrase echoing the Takbir", id: "Nada akustik terinspirasi irama takbir", nl: "Akoestische klank geïnspireerd op Takbir", fr: "Carillon acoustique inspiré du Takbir", de: "Akustischer Klang im Takbir-Rhythmus", zh: "灵感源自大赞辞韵律的原声雅音", ja: "タクビールの韻律を着想とした響音")
         case .madinahSanctuary:
             return L.m(lang, en: "Warm Maqam Rast sanctuary harmonic chime", id: "Harmoni teduh bernuansa Maqam Rast masjid", nl: "Warme Maqam Rast-harmonie", fr: "Carillon harmonique Maqam Rast", de: "Warmer Maqam-Rast-Klang", zh: "温暖宁静的圣寺拉斯特调式和弦", ja: "穏やかなマカーム・ラストの響き")
         case .haramainOud:
@@ -80,23 +248,36 @@ enum PrayerAlertSound: String, CaseIterable, Identifiable, Codable, Sendable {
         }
     }
 
+    var soundFilename: String? {
+        self == .systemDefault ? nil : "\(rawValue).\(fileExtension)"
+    }
+
     var wavFilename: String? {
-        self == .systemDefault ? nil : "\(rawValue).wav"
+        soundFilename
     }
 
     var notificationSound: UNNotificationSound {
-        guard let wavFilename else { return .default }
-        return UNNotificationSound(named: UNNotificationSoundName(wavFilename))
+        notificationSound(for: nil)
+    }
+
+    func notificationSound(for prayer: PrayerKind?) -> UNNotificationSound {
+        // Automatically pair Makkah Adhan with authentic Fajr Adhan at Subuh/Fajr!
+        if self == .adhanMakkahHaram && prayer == .fajr {
+            return UNNotificationSound(named: UNNotificationSoundName("adhan_fajr_haramain.caf"))
+        }
+        guard let soundFilename else { return .default }
+        return UNNotificationSound(named: UNNotificationSoundName(soundFilename))
     }
 }
 
 // MARK: - Offline Local Prayer & Companion Notification Scheduler (Separated Tone A for Prayers vs Tone B for Reminders!)
 
 @MainActor
-final class QuranPrayerNotifier: NSObject, ObservableObject, UNUserNotificationCenterDelegate {
+final class QuranPrayerNotifier: NSObject, ObservableObject, UNUserNotificationCenterDelegate, AVAudioPlayerDelegate {
     static let shared = QuranPrayerNotifier()
 
     @Published private(set) var authorizationStatus: UNAuthorizationStatus = .notDetermined
+    @Published private(set) var previewingTone: PrayerAlertSound? = nil
     var onNotificationRoute: ((String) -> Void)?
 
     private var playerCache: [PrayerAlertSound: AVAudioPlayer] = [:]
@@ -162,8 +343,7 @@ final class QuranPrayerNotifier: NSObject, ObservableObject, UNUserNotificationC
             return
         }
 
-        let prayerUNSound = sound.notificationSound
-        let companionUNSound = (reminderSound ?? sound).notificationSound
+        let companionUNSound = (reminderSound ?? sound).notificationSound(for: nil)
 
         let now = Date()
         let preset = PrayerCityPreset.resolve(presetID: presetID)
@@ -220,7 +400,7 @@ final class QuranPrayerNotifier: NSObject, ObservableObject, UNUserNotificationC
                     zh: "\(resolvedPreset.cityName)已进入\(prayerName)时间。",
                     ja: "\(resolvedPreset.cityName)は\(prayerName)の礼拝時刻です。"
                 )
-                content.sound = prayerUNSound
+                content.sound = sound.notificationSound(for: entry.kind)
                 content.interruptionLevel = .timeSensitive
                 content.threadIdentifier = "alquran.prayer"
                 content.userInfo = ["kind": "prayer", "prayer": entry.kind.rawValue]
@@ -478,8 +658,24 @@ final class QuranPrayerNotifier: NSObject, ObservableObject, UNUserNotificationC
         }
     }
 
+    func togglePreview(_ tone: PrayerAlertSound) {
+        if previewingTone == tone {
+            stopPreview()
+        } else {
+            previewSound(tone)
+        }
+    }
+
+    func stopPreview() {
+        for cached in playerCache.values where cached.isPlaying {
+            cached.stop()
+        }
+        previewingTone = nil
+    }
+
     func previewSound(_ tone: PrayerAlertSound) {
         if tone == .systemDefault {
+            stopPreview()
             AudioServicesPlaySystemSound(1007)
             return
         }
@@ -496,24 +692,36 @@ final class QuranPrayerNotifier: NSObject, ObservableObject, UNUserNotificationC
             if let existing = playerCache[tone] {
                 player = existing
             } else {
+                let ext = tone.fileExtension
                 let candidates: [URL?] = [
-                    Bundle.main.url(forResource: tone.rawValue, withExtension: "wav"),
-                    Bundle.main.url(forResource: tone.rawValue, withExtension: "wav", subdirectory: "Sounds")
+                    Bundle.main.url(forResource: tone.rawValue, withExtension: ext),
+                    Bundle.main.url(forResource: tone.rawValue, withExtension: ext, subdirectory: "Sounds")
                 ]
                 guard let url = candidates.compactMap({ $0 }).first else {
+                    previewingTone = nil
                     AudioServicesPlaySystemSound(1007)
                     return
                 }
                 let created = try AVAudioPlayer(contentsOf: url)
+                created.delegate = self
                 created.prepareToPlay()
                 playerCache[tone] = created
                 player = created
             }
-            player.volume = 0.88
+            player.delegate = self
+            player.volume = 0.90
             player.currentTime = 0
             player.play()
+            previewingTone = tone
         } catch {
+            previewingTone = nil
             AudioServicesPlaySystemSound(1007)
+        }
+    }
+
+    nonisolated func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {
+        Task { @MainActor in
+            self.previewingTone = nil
         }
     }
 

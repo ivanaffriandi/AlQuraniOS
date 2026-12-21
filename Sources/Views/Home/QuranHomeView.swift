@@ -138,7 +138,7 @@ struct QuranHomeView: View {
                             VStack(spacing: 0) {
                                 // True y=0 top clearance spacer (46pt floating Prayer pillbar + 18pt symmetric gap!)
                                 Color.clear
-                                    .frame(height: 64)
+                                    .frame(height: 68)
                                     .id("read-root-top")
 
                                 VStack(alignment: .leading, spacing: 14) {
@@ -816,7 +816,7 @@ struct QuranHomeView: View {
                 }
             }
             .padding(.horizontal, 18)
-            .padding(.top, 64)
+            .padding(.top, 70)
             .quranSmartBottomClearance(hasNavbar: true)
             .quranAdaptiveCanvasColumn()
         }

@@ -80,7 +80,7 @@ struct AdhkarDuaPageView: View {
                     }
                 }
                 .padding(.horizontal, 18)
-                .padding(.top, 62)
+                .padding(.top, 70)
                 .quranSmartBottomClearance(hasNavbar: false)
                 .quranAdaptiveCanvasColumn()
             }

@@ -1039,7 +1039,7 @@ struct SurahContextPageView: View {
                         .padding(.top, 2)
                     }
                     .padding(.horizontal, 18)
-                    .padding(.top, 64)
+                    .padding(.top, 70)
                     .quranSmartBottomClearance(hasNavbar: false)
                     .quranAdaptiveCanvasColumn()
                 }

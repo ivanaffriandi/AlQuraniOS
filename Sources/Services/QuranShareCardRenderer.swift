@@ -542,7 +542,15 @@ private struct ShareNoteCardView: View {
             }
         }
         .padding(24)
-        .background(t.elevatedSurface.opacity(isDark ? 0.88 : 0.94), in: RoundedRectangle(cornerRadius: 28, style: .continuous))
+        .background {
+            ZStack {
+                t.elevatedSurface.opacity(isDark ? 0.88 : 0.94)
+                if note.atmosphere != .none {
+                    JournalPaperAtmosphereView(atmosphere: note.atmosphere, isDark: isDark, intensity: 0.92)
+                }
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
+        }
         .overlay(
             RoundedRectangle(cornerRadius: 28, style: .continuous)
                 .strokeBorder(
