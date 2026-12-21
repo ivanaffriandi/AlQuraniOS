@@ -1,156 +1,461 @@
 import SwiftUI
 
-// MARK: - Full-Card Panoramic Nature Landscapes ("Alam") for All 114 Surahs
-// Fills 100% of the Last Read card edge-to-edge (zero left-side fade mask, zero cut-off elements).
-// Rendered once onto a GPU layer (.drawingGroup) + 0%-CPU CoreAnimation gentle atmospheric light breath!
+// MARK: - Shared Optical Horizon Math & Astronomical Hilal Helpers (0.0% Continuous CPU)
 
-private enum SurahNatureBiome: Sendable {
-    case dawnMeadowValley          // Sunlit morning valley, layered green hills, rising dawn sun & meadow mist
-    case pastoralRollingHills      // Lush terraced hills, winding valley stream, soft clouds & hillside trees
-    case alpineMountainRidges      // Multi-tier misty mountain peaks, sunlit ridges, valley fog & soaring birds
-    case oasisRiverAndPalms        // Tranquil turquoise river across full card, oasis banks & framed date palms
-    case oceanSwellsAndCoast       // Full-width sea horizon, translucent ocean waves, coastal headlands & shimmer
-    case oliveFigOrchard           // Terraced orchard hills, olive & fig canopies, wildflower floor & warm beams
-    case goldenDesertDunes         // Sweeping S-curve sand dunes edge-to-edge, wind silk ribbons & warm sun
-    case raincloudFertileValley    // Silver-lined rainclouds, diagonal mercy showers & emerald valley hills
-    case starlitNightLake          // Velvet starry sky, crescent/full moon reflection on mirror lake & night hills
-    case sunlitCavernPineValley    // Natural rock valley arch opening onto misty evergreen pines & sunbeams
-    case coralTwinSeas             // Meeting of turquoise & coral seas across full card, gentle foam & horizon glow
-    case daybreakAuroraPeaks       // Crisp rose-gold daybreak shafts & aurora ribbons over serene mountain lake
+enum QuranHorizonOptics {
+    /// Multi-octave geological fBm elevation using 6 incommensurate harmonics and smooth domain warp.
+    static func fbmElevation(u: Double, seed: Double, roughness: Double, crease: Double = 0.0) -> Double {
+        let warped = u + 0.07 * sin(u * .pi * 2.0 + seed * 0.73) + 0.03 * cos(u * .pi * 3.17 - seed * 0.41)
+        let freqs: [Double] = [1.0, 1.93, 3.71, 7.13, 13.37, 23.89]
+        var amp = 1.0
+        var sum = 0.0
+        var norm = 0.0
+        for (idx, f) in freqs.enumerated() {
+            let phase = seed * (1.13 + Double(idx) * 0.47) + Double(idx) * 2.17
+            let wave = sin(warped * .pi * 2.0 * f + phase)
+            let sample: Double
+            if crease > 0.0 && idx <= 3 {
+                let ridged = 1.0 - abs(wave)
+                let sharpened = ridged * ridged
+                sample = (1.0 - crease) * wave + crease * (sharpened * 2.0 - 1.0)
+            } else {
+                sample = wave
+            }
+            sum += sample * amp
+            norm += amp
+            amp *= (0.48 * roughness + 0.04)
+        }
+        return norm > 0 ? (sum / norm) : 0.0
+    }
+
+    /// Samples a retina-smooth quadratic-midpoint geological ridge contour spanning `-6 ... w + 6`.
+    static func sampleRidgePoints(
+        w: CGFloat,
+        h: CGFloat,
+        baseYFrac: CGFloat,
+        amplitudeFrac: CGFloat,
+        seed: Double,
+        roughness: Double,
+        crease: Double = 0.0,
+        steps: Int = 104
+    ) -> [CGPoint] {
+        let startX: CGFloat = -6
+        let endX: CGFloat = w + 6
+        let span = endX - startX
+        var pts: [CGPoint] = []
+        pts.reserveCapacity(steps + 1)
+        for i in 0...steps {
+            let u = Double(i) / Double(steps)
+            let x = startX + span * CGFloat(u)
+            let elev = fbmElevation(u: u, seed: seed, roughness: roughness, crease: crease)
+            let y = h * baseYFrac - CGFloat(elev) * (h * amplitudeFrac)
+            pts.append(CGPoint(x: x, y: y))
+        }
+        return pts
+    }
+
+    static func smoothOpenContour(from pts: [CGPoint]) -> Path {
+        var path = Path()
+        guard let first = pts.first else { return path }
+        path.move(to: first)
+        if pts.count == 2 {
+            path.addLine(to: pts[1])
+            return path
+        }
+        for i in 1..<(pts.count - 1) {
+            let mid = CGPoint(
+                x: (pts[i].x + pts[i + 1].x) * 0.5,
+                y: (pts[i].y + pts[i + 1].y) * 0.5
+            )
+            path.addQuadCurve(to: mid, control: pts[i])
+        }
+        if let last = pts.last {
+            path.addLine(to: last)
+        }
+        return path
+    }
+
+    static func closedTerrainPolygon(from pts: [CGPoint], w: CGFloat, h: CGFloat) -> Path {
+        var path = smoothOpenContour(from: pts)
+        path.addLine(to: CGPoint(x: w + 8, y: h + 8))
+        path.addLine(to: CGPoint(x: -8, y: h + 8))
+        path.closeSubpath()
+        return path
+    }
+
+    /// Renders an astronomically thin young Hilal crescent with soft earthshine disc & optical sky halo.
+    static func drawAstronomicalHilal(
+        ctx: inout GraphicsContext,
+        center: CGPoint,
+        radius: CGFloat,
+        tiltRadians: CGFloat = -0.52,
+        litColor: Color,
+        earthshineOpacity: Double = 0.04,
+        haloOpacity: Double = 0.24
+    ) {
+        // 1. Wide optical atmospheric glow
+        let haloR = radius * 3.4
+        ctx.fill(
+            Path(ellipseIn: CGRect(x: center.x - haloR, y: center.y - haloR, width: haloR * 2, height: haloR * 2)),
+            with: .radialGradient(
+                Gradient(colors: [
+                    litColor.opacity(haloOpacity),
+                    litColor.opacity(haloOpacity * 0.28),
+                    .clear
+                ]),
+                center: center,
+                startRadius: radius * 0.3,
+                endRadius: haloR
+            )
+        )
+
+        // 2. Faint earthshine disc (unlit side gently illuminated by Earth-reflected light)
+        let moonRect = CGRect(x: center.x - radius, y: center.y - radius, width: radius * 2, height: radius * 2)
+        ctx.fill(Path(ellipseIn: moonRect), with: .color(litColor.opacity(earthshineOpacity)))
+
+        // 3. Crisp razor-fine crescent via isolated destinationOut cutout (zero arc self-intersection glitches)
+        ctx.drawLayer { layer in
+            layer.fill(Path(ellipseIn: moonRect), with: .color(litColor))
+            let innerR = radius * 0.94
+            let offsetDist = radius * 0.25
+            let innerCenter = CGPoint(
+                x: center.x - cos(tiltRadians) * offsetDist,
+                y: center.y - sin(tiltRadians) * offsetDist
+            )
+            let cutRect = CGRect(
+                x: innerCenter.x - innerR,
+                y: innerCenter.y - innerR,
+                width: innerR * 2,
+                height: innerR * 2
+            )
+            layer.blendMode = .destinationOut
+            layer.fill(Path(ellipseIn: cutRect), with: .color(.black))
+        }
+    }
+
+    /// Pinpoint astronomical starfield (ultra-fine 0.5–1.05pt specks; never cartoonish dots).
+    static func drawPinpointStars(
+        ctx: inout GraphicsContext,
+        w: CGFloat,
+        h: CGFloat,
+        seed: Double,
+        color: Color,
+        count: Int = 16,
+        maxYFrac: CGFloat = 0.44,
+        baseAlpha: Double = 0.65,
+        timePhase: Double? = nil
+    ) {
+        for i in 0..<count {
+            let fi = Double(i)
+            let ux = fmod(0.07 + fi * 0.6180339887 + seed * 0.041, 0.88)
+            let uy = fmod(0.09 + fi * 0.3819660113 + seed * 0.067, Double(maxYFrac - 0.06))
+            let x = w * CGFloat(0.05 + ux)
+            let y = h * CGFloat(0.05 + uy)
+            let isBright = (i % 6 == 0)
+            let r: CGFloat = isBright ? 1.02 : (i % 3 == 0 ? 0.72 : 0.52)
+            let twinkle: Double = {
+                guard let t = timePhase else { return 1.0 }
+                return 0.62 + 0.38 * (0.5 + 0.5 * sin(t * 0.85 + fi * 2.13 + seed))
+            }()
+            let alpha = baseAlpha * (isBright ? 0.92 : (i % 2 == 0 ? 0.55 : 0.34)) * twinkle
+
+            if isBright {
+                let hr = r * 3.6
+                ctx.fill(
+                    Path(ellipseIn: CGRect(x: x - hr, y: y - hr, width: hr * 2, height: hr * 2)),
+                    with: .radialGradient(
+                        Gradient(colors: [color.opacity(alpha * 0.42), .clear]),
+                        center: CGPoint(x: x, y: y),
+                        startRadius: 0.2,
+                        endRadius: hr
+                    )
+                )
+            }
+            ctx.fill(
+                Path(ellipseIn: CGRect(x: x - r, y: y - r, width: r * 2, height: r * 2)),
+                with: .color(color.opacity(alpha))
+            )
+        }
+    }
 }
 
-private struct SurahNatureSpec: Sendable {
-    let biome: SurahNatureBiome
-    let lightSky: Color
-    let lightLand: Color
-    let lightAccent: Color
-    let darkSky: Color
-    let darkLand: Color
-    let darkAccent: Color
+// MARK: - 11 Calibrated Photographic Horizon Biomes Covering All 114 Surahs
+// Zero cartoon trees, zero M-birds, zero pill clouds, zero straight rain dashes.
+// Every landscape is painted once on GPU using multi-octave fBm geological contours, blurred atmospheric mist veils,
+// volumetric slope shading, and horizon rim-light scatter.
 
-    static func spec(for surahNumber: Int) -> SurahNatureSpec {
+private enum SurahHorizonBiome: Sendable {
+    case goldenDawnValleys
+    case mistyPastureHighlands
+    case amberTerraceHills
+    case twilightAlpinePeaks
+    case sculptedDesertErgs
+    case tranquilSeaHorizon
+    case twinSeasConfluence
+    case emeraldRiverEstuary
+    case silverRainMistValley
+    case fajrGorgeAndLight
+    case nocturneMirrorLake
+}
+
+private struct SurahHorizonPalette: Sendable {
+    let skyZenith: Color
+    let skyMid: Color
+    let horizonGlow: Color
+    let farRidge: Color
+    let nearRidge: Color
+    let waterOrMist: Color
+}
+
+private struct SurahHorizonSpec: Sendable {
+    let biome: SurahHorizonBiome
+    let light: SurahHorizonPalette
+    let dark: SurahHorizonPalette
+
+    static func spec(for surahNumber: Int) -> SurahHorizonSpec {
         let n = max(1, min(114, surahNumber))
         switch n {
         case 1, 48, 62, 94, 110:
+            // Golden dawn light rising behind serene misty sage valleys
             return .init(
-                biome: .dawnMeadowValley,
-                lightSky: Color(red: 0.96, green: 0.86, blue: 0.64),
-                lightLand: Color(red: 0.24, green: 0.56, blue: 0.44),
-                lightAccent: Color(red: 0.88, green: 0.60, blue: 0.18),
-                darkSky: Color(red: 0.18, green: 0.32, blue: 0.38),
-                darkLand: Color(red: 0.16, green: 0.48, blue: 0.38),
-                darkAccent: Color(red: 0.96, green: 0.76, blue: 0.36)
+                biome: .goldenDawnValleys,
+                light: .init(
+                    skyZenith: Color(red: 0.87, green: 0.90, blue: 0.88),
+                    skyMid: Color(red: 0.95, green: 0.90, blue: 0.78),
+                    horizonGlow: Color(red: 0.98, green: 0.84, blue: 0.56),
+                    farRidge: Color(red: 0.56, green: 0.67, blue: 0.60),
+                    nearRidge: Color(red: 0.30, green: 0.45, blue: 0.38),
+                    waterOrMist: Color(red: 0.96, green: 0.92, blue: 0.82)
+                ),
+                dark: .init(
+                    skyZenith: Color(red: 0.08, green: 0.14, blue: 0.19),
+                    skyMid: Color(red: 0.16, green: 0.24, blue: 0.26),
+                    horizonGlow: Color(red: 0.80, green: 0.58, blue: 0.30),
+                    farRidge: Color(red: 0.16, green: 0.27, blue: 0.25),
+                    nearRidge: Color(red: 0.09, green: 0.18, blue: 0.16),
+                    waterOrMist: Color(red: 0.58, green: 0.64, blue: 0.54)
+                )
             )
+
         case 2, 4, 6, 33, 49, 58, 60, 65, 66, 87:
+            // Layered eucalyptus-emerald morning pastures with atmospheric valley mist
             return .init(
-                biome: .pastoralRollingHills,
-                lightSky: Color(red: 0.78, green: 0.90, blue: 0.84),
-                lightLand: Color(red: 0.22, green: 0.54, blue: 0.36),
-                lightAccent: Color(red: 0.84, green: 0.64, blue: 0.22),
-                darkSky: Color(red: 0.12, green: 0.26, blue: 0.28),
-                darkLand: Color(red: 0.18, green: 0.46, blue: 0.32),
-                darkAccent: Color(red: 0.92, green: 0.76, blue: 0.38)
+                biome: .mistyPastureHighlands,
+                light: .init(
+                    skyZenith: Color(red: 0.84, green: 0.91, blue: 0.89),
+                    skyMid: Color(red: 0.91, green: 0.94, blue: 0.89),
+                    horizonGlow: Color(red: 0.97, green: 0.91, blue: 0.76),
+                    farRidge: Color(red: 0.52, green: 0.67, blue: 0.59),
+                    nearRidge: Color(red: 0.27, green: 0.46, blue: 0.36),
+                    waterOrMist: Color(red: 0.93, green: 0.96, blue: 0.92)
+                ),
+                dark: .init(
+                    skyZenith: Color(red: 0.07, green: 0.14, blue: 0.14),
+                    skyMid: Color(red: 0.12, green: 0.22, blue: 0.20),
+                    horizonGlow: Color(red: 0.56, green: 0.64, blue: 0.44),
+                    farRidge: Color(red: 0.14, green: 0.28, blue: 0.23),
+                    nearRidge: Color(red: 0.08, green: 0.19, blue: 0.15),
+                    waterOrMist: Color(red: 0.44, green: 0.58, blue: 0.50)
+                )
             )
-        case 7, 15, 38, 50, 52, 57, 59, 61, 78, 90, 99, 105:
-            return .init(
-                biome: .alpineMountainRidges,
-                lightSky: Color(red: 0.78, green: 0.86, blue: 0.95),
-                lightLand: Color(red: 0.30, green: 0.44, blue: 0.58),
-                lightAccent: Color(red: 0.88, green: 0.62, blue: 0.26),
-                darkSky: Color(red: 0.13, green: 0.20, blue: 0.34),
-                darkLand: Color(red: 0.26, green: 0.38, blue: 0.54),
-                darkAccent: Color(red: 0.94, green: 0.74, blue: 0.40)
-            )
-        case 5, 19, 34, 47, 76, 107, 108:
-            return .init(
-                biome: .oasisRiverAndPalms,
-                lightSky: Color(red: 0.76, green: 0.92, blue: 0.90),
-                lightLand: Color(red: 0.18, green: 0.52, blue: 0.44),
-                lightAccent: Color(red: 0.16, green: 0.62, blue: 0.70),
-                darkSky: Color(red: 0.10, green: 0.26, blue: 0.32),
-                darkLand: Color(red: 0.16, green: 0.46, blue: 0.38),
-                darkAccent: Color(red: 0.32, green: 0.82, blue: 0.86)
-            )
-        case 10, 11, 25, 26, 28, 30, 42, 71, 81:
-            return .init(
-                biome: .oceanSwellsAndCoast,
-                lightSky: Color(red: 0.76, green: 0.88, blue: 0.96),
-                lightLand: Color(red: 0.14, green: 0.46, blue: 0.66),
-                lightAccent: Color(red: 0.22, green: 0.66, blue: 0.72),
-                darkSky: Color(red: 0.09, green: 0.20, blue: 0.36),
-                darkLand: Color(red: 0.14, green: 0.44, blue: 0.66),
-                darkAccent: Color(red: 0.38, green: 0.82, blue: 0.90)
-            )
-        case 55:
-            return .init(
-                biome: .coralTwinSeas,
-                lightSky: Color(red: 0.82, green: 0.93, blue: 0.92),
-                lightLand: Color(red: 0.12, green: 0.56, blue: 0.58),
-                lightAccent: Color(red: 0.86, green: 0.48, blue: 0.42),
-                darkSky: Color(red: 0.11, green: 0.25, blue: 0.32),
-                darkLand: Color(red: 0.16, green: 0.56, blue: 0.58),
-                darkAccent: Color(red: 0.94, green: 0.58, blue: 0.52)
-            )
+
         case 14, 16, 31, 56, 69, 80, 95:
+            // Warm golden-hour olive & honey-ochre rolling hills
             return .init(
-                biome: .oliveFigOrchard,
-                lightSky: Color(red: 0.95, green: 0.89, blue: 0.72),
-                lightLand: Color(red: 0.28, green: 0.54, blue: 0.34),
-                lightAccent: Color(red: 0.82, green: 0.56, blue: 0.16),
-                darkSky: Color(red: 0.18, green: 0.26, blue: 0.22),
-                darkLand: Color(red: 0.24, green: 0.48, blue: 0.30),
-                darkAccent: Color(red: 0.96, green: 0.74, blue: 0.30)
+                biome: .amberTerraceHills,
+                light: .init(
+                    skyZenith: Color(red: 0.92, green: 0.90, blue: 0.82),
+                    skyMid: Color(red: 0.96, green: 0.89, blue: 0.73),
+                    horizonGlow: Color(red: 0.95, green: 0.77, blue: 0.46),
+                    farRidge: Color(red: 0.58, green: 0.63, blue: 0.48),
+                    nearRidge: Color(red: 0.35, green: 0.44, blue: 0.28),
+                    waterOrMist: Color(red: 0.97, green: 0.91, blue: 0.78)
+                ),
+                dark: .init(
+                    skyZenith: Color(red: 0.12, green: 0.14, blue: 0.11),
+                    skyMid: Color(red: 0.21, green: 0.20, blue: 0.14),
+                    horizonGlow: Color(red: 0.82, green: 0.58, blue: 0.26),
+                    farRidge: Color(red: 0.22, green: 0.26, blue: 0.17),
+                    nearRidge: Color(red: 0.13, green: 0.17, blue: 0.11),
+                    waterOrMist: Color(red: 0.62, green: 0.52, blue: 0.34)
+                )
             )
+
+        case 7, 15, 38, 50, 52, 57, 59, 61, 78, 90, 99, 105:
+            // Four-tier folded geological mountain ridges receding into slate & rose-amber haze
+            return .init(
+                biome: .twilightAlpinePeaks,
+                light: .init(
+                    skyZenith: Color(red: 0.82, green: 0.87, blue: 0.93),
+                    skyMid: Color(red: 0.92, green: 0.88, blue: 0.86),
+                    horizonGlow: Color(red: 0.95, green: 0.80, blue: 0.66),
+                    farRidge: Color(red: 0.53, green: 0.60, blue: 0.70),
+                    nearRidge: Color(red: 0.28, green: 0.35, blue: 0.46),
+                    waterOrMist: Color(red: 0.91, green: 0.92, blue: 0.95)
+                ),
+                dark: .init(
+                    skyZenith: Color(red: 0.08, green: 0.11, blue: 0.19),
+                    skyMid: Color(red: 0.16, green: 0.18, blue: 0.27),
+                    horizonGlow: Color(red: 0.74, green: 0.50, blue: 0.38),
+                    farRidge: Color(red: 0.19, green: 0.24, blue: 0.34),
+                    nearRidge: Color(red: 0.10, green: 0.14, blue: 0.22),
+                    waterOrMist: Color(red: 0.46, green: 0.52, blue: 0.64)
+                )
+            )
+
         case 9, 22, 27, 46, 51, 88, 91, 93, 100, 101, 102, 103, 104, 106, 111:
+            // Wind-sculpted Sahara/Arabian erg dunes with warm sunlit windward & cool umber slip-faces
             return .init(
-                biome: .goldenDesertDunes,
-                lightSky: Color(red: 0.97, green: 0.86, blue: 0.66),
-                lightLand: Color(red: 0.76, green: 0.52, blue: 0.24),
-                lightAccent: Color(red: 0.90, green: 0.56, blue: 0.16),
-                darkSky: Color(red: 0.24, green: 0.18, blue: 0.16),
-                darkLand: Color(red: 0.56, green: 0.38, blue: 0.18),
-                darkAccent: Color(red: 0.98, green: 0.72, blue: 0.32)
+                biome: .sculptedDesertErgs,
+                light: .init(
+                    skyZenith: Color(red: 0.93, green: 0.89, blue: 0.81),
+                    skyMid: Color(red: 0.97, green: 0.88, blue: 0.72),
+                    horizonGlow: Color(red: 0.98, green: 0.81, blue: 0.54),
+                    farRidge: Color(red: 0.79, green: 0.64, blue: 0.46),
+                    nearRidge: Color(red: 0.58, green: 0.41, blue: 0.26),
+                    waterOrMist: Color(red: 0.98, green: 0.90, blue: 0.74)
+                ),
+                dark: .init(
+                    skyZenith: Color(red: 0.14, green: 0.10, blue: 0.10),
+                    skyMid: Color(red: 0.24, green: 0.16, blue: 0.13),
+                    horizonGlow: Color(red: 0.84, green: 0.54, blue: 0.26),
+                    farRidge: Color(red: 0.38, green: 0.26, blue: 0.17),
+                    nearRidge: Color(red: 0.22, green: 0.14, blue: 0.10),
+                    waterOrMist: Color(red: 0.70, green: 0.50, blue: 0.32)
+                )
             )
+
+        case 10, 11, 25, 26, 28, 30, 42, 71, 81:
+            // Calm Sugimoto open-sea horizon with Fresnel reflections & misty distant headland
+            return .init(
+                biome: .tranquilSeaHorizon,
+                light: .init(
+                    skyZenith: Color(red: 0.82, green: 0.89, blue: 0.95),
+                    skyMid: Color(red: 0.90, green: 0.93, blue: 0.96),
+                    horizonGlow: Color(red: 0.96, green: 0.91, blue: 0.82),
+                    farRidge: Color(red: 0.54, green: 0.66, blue: 0.76),
+                    nearRidge: Color(red: 0.22, green: 0.40, blue: 0.54),
+                    waterOrMist: Color(red: 0.40, green: 0.58, blue: 0.70)
+                ),
+                dark: .init(
+                    skyZenith: Color(red: 0.06, green: 0.11, blue: 0.19),
+                    skyMid: Color(red: 0.11, green: 0.19, blue: 0.28),
+                    horizonGlow: Color(red: 0.52, green: 0.66, blue: 0.78),
+                    farRidge: Color(red: 0.13, green: 0.23, blue: 0.34),
+                    nearRidge: Color(red: 0.07, green: 0.16, blue: 0.26),
+                    waterOrMist: Color(red: 0.18, green: 0.34, blue: 0.48)
+                )
+            )
+
+        case 55:
+            // Ar-Rahman: Optical confluence of turquoise jade & warm coral-rose twin seas
+            return .init(
+                biome: .twinSeasConfluence,
+                light: .init(
+                    skyZenith: Color(red: 0.84, green: 0.92, blue: 0.92),
+                    skyMid: Color(red: 0.94, green: 0.91, blue: 0.89),
+                    horizonGlow: Color(red: 0.96, green: 0.82, blue: 0.76),
+                    farRidge: Color(red: 0.32, green: 0.60, blue: 0.62),
+                    nearRidge: Color(red: 0.74, green: 0.46, blue: 0.44),
+                    waterOrMist: Color(red: 0.88, green: 0.93, blue: 0.92)
+                ),
+                dark: .init(
+                    skyZenith: Color(red: 0.07, green: 0.14, blue: 0.20),
+                    skyMid: Color(red: 0.13, green: 0.22, blue: 0.27),
+                    horizonGlow: Color(red: 0.76, green: 0.50, blue: 0.46),
+                    farRidge: Color(red: 0.13, green: 0.38, blue: 0.42),
+                    nearRidge: Color(red: 0.46, green: 0.26, blue: 0.28),
+                    waterOrMist: Color(red: 0.36, green: 0.58, blue: 0.60)
+                )
+            )
+
+        case 5, 19, 34, 47, 76, 107, 108:
+            // Mirror-calm turquoise estuary nestled between misted jade banks
+            return .init(
+                biome: .emeraldRiverEstuary,
+                light: .init(
+                    skyZenith: Color(red: 0.82, green: 0.91, blue: 0.90),
+                    skyMid: Color(red: 0.92, green: 0.95, blue: 0.91),
+                    horizonGlow: Color(red: 0.97, green: 0.90, blue: 0.76),
+                    farRidge: Color(red: 0.46, green: 0.64, blue: 0.59),
+                    nearRidge: Color(red: 0.20, green: 0.42, blue: 0.38),
+                    waterOrMist: Color(red: 0.34, green: 0.60, blue: 0.62)
+                ),
+                dark: .init(
+                    skyZenith: Color(red: 0.06, green: 0.13, blue: 0.17),
+                    skyMid: Color(red: 0.10, green: 0.21, blue: 0.24),
+                    horizonGlow: Color(red: 0.46, green: 0.68, blue: 0.66),
+                    farRidge: Color(red: 0.12, green: 0.27, blue: 0.26),
+                    nearRidge: Color(red: 0.07, green: 0.18, blue: 0.18),
+                    waterOrMist: Color(red: 0.18, green: 0.42, blue: 0.44)
+                )
+            )
+
         case 8, 13, 29, 35, 43, 44, 45, 77:
+            // Diffused silver-slate cloud veils above rain-misted teal valleys
             return .init(
-                biome: .raincloudFertileValley,
-                lightSky: Color(red: 0.78, green: 0.85, blue: 0.92),
-                lightLand: Color(red: 0.24, green: 0.50, blue: 0.44),
-                lightAccent: Color(red: 0.34, green: 0.58, blue: 0.76),
-                darkSky: Color(red: 0.13, green: 0.20, blue: 0.30),
-                darkLand: Color(red: 0.18, green: 0.42, blue: 0.38),
-                darkAccent: Color(red: 0.54, green: 0.78, blue: 0.96)
+                biome: .silverRainMistValley,
+                light: .init(
+                    skyZenith: Color(red: 0.81, green: 0.85, blue: 0.89),
+                    skyMid: Color(red: 0.88, green: 0.90, blue: 0.92),
+                    horizonGlow: Color(red: 0.95, green: 0.95, blue: 0.93),
+                    farRidge: Color(red: 0.48, green: 0.58, blue: 0.62),
+                    nearRidge: Color(red: 0.26, green: 0.38, blue: 0.40),
+                    waterOrMist: Color(red: 0.86, green: 0.90, blue: 0.91)
+                ),
+                dark: .init(
+                    skyZenith: Color(red: 0.08, green: 0.12, blue: 0.17),
+                    skyMid: Color(red: 0.14, green: 0.19, blue: 0.25),
+                    horizonGlow: Color(red: 0.46, green: 0.58, blue: 0.68),
+                    farRidge: Color(red: 0.16, green: 0.24, blue: 0.29),
+                    nearRidge: Color(red: 0.09, green: 0.16, blue: 0.20),
+                    waterOrMist: Color(red: 0.38, green: 0.48, blue: 0.56)
+                )
             )
-        case 18, 20, 72, 96, 114:
+
+        case 18, 20, 24, 63, 64, 72, 83, 89, 96, 109, 112, 113, 114:
+            // Rose-ivory Fajr daybreak diffusing through misty blue-emerald highland gorges
+            let isAnNur = (n == 24)
             return .init(
-                biome: .sunlitCavernPineValley,
-                lightSky: Color(red: 0.82, green: 0.91, blue: 0.88),
-                lightLand: Color(red: 0.20, green: 0.46, blue: 0.40),
-                lightAccent: Color(red: 0.86, green: 0.64, blue: 0.24),
-                darkSky: Color(red: 0.11, green: 0.22, blue: 0.26),
-                darkLand: Color(red: 0.16, green: 0.38, blue: 0.34),
-                darkAccent: Color(red: 0.96, green: 0.78, blue: 0.38)
+                biome: .fajrGorgeAndLight,
+                light: .init(
+                    skyZenith: isAnNur ? Color(red: 0.93, green: 0.92, blue: 0.86) : Color(red: 0.86, green: 0.87, blue: 0.92),
+                    skyMid: isAnNur ? Color(red: 0.98, green: 0.93, blue: 0.82) : Color(red: 0.95, green: 0.89, blue: 0.85),
+                    horizonGlow: isAnNur ? Color(red: 1.00, green: 0.90, blue: 0.64) : Color(red: 0.97, green: 0.82, blue: 0.64),
+                    farRidge: Color(red: 0.50, green: 0.60, blue: 0.64),
+                    nearRidge: Color(red: 0.26, green: 0.38, blue: 0.42),
+                    waterOrMist: isAnNur ? Color(red: 0.99, green: 0.96, blue: 0.88) : Color(red: 0.96, green: 0.92, blue: 0.88)
+                ),
+                dark: .init(
+                    skyZenith: Color(red: 0.09, green: 0.11, blue: 0.20),
+                    skyMid: isAnNur ? Color(red: 0.22, green: 0.20, blue: 0.22) : Color(red: 0.18, green: 0.18, blue: 0.26),
+                    horizonGlow: isAnNur ? Color(red: 0.96, green: 0.78, blue: 0.44) : Color(red: 0.84, green: 0.60, blue: 0.42),
+                    farRidge: Color(red: 0.16, green: 0.23, blue: 0.29),
+                    nearRidge: Color(red: 0.09, green: 0.15, blue: 0.19),
+                    waterOrMist: Color(red: 0.64, green: 0.56, blue: 0.46)
+                )
             )
-        case 24, 63, 64, 83, 89, 109, 112, 113:
-            return .init(
-                biome: .daybreakAuroraPeaks,
-                lightSky: Color(red: 0.95, green: 0.84, blue: 0.76),
-                lightLand: Color(red: 0.28, green: 0.44, blue: 0.56),
-                lightAccent: Color(red: 0.90, green: 0.58, blue: 0.24),
-                darkSky: Color(red: 0.18, green: 0.20, blue: 0.36),
-                darkLand: Color(red: 0.22, green: 0.36, blue: 0.50),
-                darkAccent: Color(red: 0.98, green: 0.74, blue: 0.38)
-            )
+
         default:
-            // 3, 12, 17, 21, 23, 32, 36, 37, 39, 40, 41, 53, 54, 67, 68, 70, 73, 74, 75, 79, 82, 84, 85, 86, 92, 97, 98
+            // Nocturnal / cosmic Surahs: deep velvet sky, pinpoint starfield, razor-thin Hilal & mirror lake
             return .init(
-                biome: .starlitNightLake,
-                lightSky: Color(red: 0.76, green: 0.83, blue: 0.96),
-                lightLand: Color(red: 0.24, green: 0.36, blue: 0.60),
-                lightAccent: Color(red: 0.84, green: 0.62, blue: 0.20),
-                darkSky: Color(red: 0.10, green: 0.16, blue: 0.34),
-                darkLand: Color(red: 0.18, green: 0.28, blue: 0.50),
-                darkAccent: Color(red: 0.98, green: 0.82, blue: 0.42)
+                biome: .nocturneMirrorLake,
+                light: .init(
+                    skyZenith: Color(red: 0.80, green: 0.85, blue: 0.93),
+                    skyMid: Color(red: 0.87, green: 0.90, blue: 0.96),
+                    horizonGlow: Color(red: 0.95, green: 0.90, blue: 0.80),
+                    farRidge: Color(red: 0.47, green: 0.56, blue: 0.70),
+                    nearRidge: Color(red: 0.24, green: 0.32, blue: 0.48),
+                    waterOrMist: Color(red: 0.34, green: 0.44, blue: 0.60)
+                ),
+                dark: .init(
+                    skyZenith: Color(red: 0.05, green: 0.08, blue: 0.17),
+                    skyMid: Color(red: 0.09, green: 0.14, blue: 0.26),
+                    horizonGlow: Color(red: 0.58, green: 0.66, blue: 0.80),
+                    farRidge: Color(red: 0.12, green: 0.18, blue: 0.30),
+                    nearRidge: Color(red: 0.06, green: 0.10, blue: 0.19),
+                    waterOrMist: Color(red: 0.15, green: 0.23, blue: 0.38)
+                )
             )
         }
     }
@@ -166,40 +471,38 @@ struct QuranSurahAtmosphereBackground: View {
 
     var body: some View {
         let clampedNum = max(1, min(114, surahNumber))
-        let spec = SurahNatureSpec.spec(for: clampedNum)
-        let sky = isDark ? spec.darkSky : spec.lightSky
-        let land = isDark ? spec.darkLand : spec.lightLand
-        let accent = isDark ? spec.darkAccent : spec.lightAccent
-        let seed = Double(clampedNum) * 1.6180339
+        let spec = SurahHorizonSpec.spec(for: clampedNum)
+        let palette = isDark ? spec.dark : spec.light
+        let seed = Double(clampedNum) * 1.6180339887
+        let sunU = 0.62 + fmod(seed * 0.073, 0.20)
 
         ZStack {
-            // 1. Static Full-Bleed Panoramic Nature Illustration (Drawn ONCE on GPU — 0.0% Continuous CPU!)
+            // 1. Static Fine-Art Photographic Horizon Landscape (Rendered Once on GPU — 0.0% Continuous CPU!)
             Canvas { ctx, sz in
-                drawFullCardNatureScene(
+                drawHorizonLandscape(
                     spec: spec,
+                    palette: palette,
                     surahNumber: clampedNum,
                     ctx: &ctx,
                     size: sz,
                     seed: seed,
-                    sky: sky,
-                    land: land,
-                    accent: accent,
+                    sunU: sunU,
                     isDark: isDark
                 )
             }
 
-            // 2. Ultra-Light GPU CoreAnimation Atmospheric Sun/Moon Breath (0.0% App CPU!)
+            // 2. Whisper-Subtle CoreAnimation Horizon Light Breath (0.0% App CPU)
             GeometryReader { geo in
-                let sunX = geo.size.width * CGFloat(0.66 + fmod(seed * 0.07, 0.20))
-                let sunY = geo.size.height * 0.28
-                let r = max(geo.size.width * 0.48, geo.size.height * 0.85)
+                let gx = geo.size.width * CGFloat(sunU)
+                let gy = geo.size.height * 0.44
+                let r = max(geo.size.width * 0.56, geo.size.height * 1.1)
 
                 Circle()
                     .fill(
                         RadialGradient(
                             colors: [
-                                accent.opacity(isDark ? 0.16 : 0.18),
-                                sky.opacity(isDark ? 0.08 : 0.10),
+                                palette.horizonGlow.opacity(isDark ? 0.14 : 0.18),
+                                palette.skyMid.opacity(isDark ? 0.05 : 0.07),
                                 .clear
                             ],
                             center: .center,
@@ -208,565 +511,445 @@ struct QuranSurahAtmosphereBackground: View {
                         )
                     )
                     .frame(width: r, height: r)
-                    .position(x: sunX, y: sunY)
-                    .scaleEffect(breatheGlow ? 1.10 : 0.94)
-                    .opacity(breatheGlow ? 0.95 : 0.55)
+                    .position(x: gx, y: gy)
+                    .scaleEffect(breatheGlow ? 1.07 : 0.96)
+                    .opacity(breatheGlow ? 0.92 : 0.58)
             }
 
-            // 3. Gentle Readability Veil so Foreground Typography & Buttons Stay Effortlessly Crisp Across All 114 Landscapes!
+            // 3. Delicate Leading-Edge Ink Cradle (Never a Chalky Full-Card Wash!)
             LinearGradient(
                 stops: [
-                    .init(color: tokens.elevatedSurface.opacity(isDark ? 0.42 : 0.46), location: 0.0),
-                    .init(color: tokens.elevatedSurface.opacity(isDark ? 0.22 : 0.24), location: 0.52),
-                    .init(color: tokens.elevatedSurface.opacity(isDark ? 0.12 : 0.14), location: 1.0)
+                    .init(color: tokens.elevatedSurface.opacity(isDark ? 0.24 : 0.28), location: 0.0),
+                    .init(color: tokens.elevatedSurface.opacity(isDark ? 0.12 : 0.14), location: 0.44),
+                    .init(color: tokens.elevatedSurface.opacity(isDark ? 0.03 : 0.04), location: 1.0)
                 ],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
+                startPoint: .leading,
+                endPoint: .trailing
             )
         }
         .allowsHitTesting(false)
         .accessibilityHidden(true)
         .onAppear {
             guard !isPaused else { return }
-            withAnimation(.easeInOut(duration: 6.5).repeatForever(autoreverses: true)) {
+            withAnimation(.easeInOut(duration: 8.0).repeatForever(autoreverses: true)) {
                 breatheGlow = true
             }
         }
     }
 
-    // MARK: - Full-Bleed Panoramic Nature Terrain & Botanical Helpers
+    // MARK: - Optical Atmospheric & Volumetric Terrain Primitives
 
-    /// Generates a smooth edge-to-edge terrain/wave polygon spanning `-4 ... w+4` down to `h+4` so it NEVER clips!
-    private func fullBleedRidgePath(
-        w: CGFloat,
-        h: CGFloat,
-        baseYFrac: CGFloat,
-        amp1: CGFloat,
-        freq1: Double,
-        phase1: Double,
-        amp2: CGFloat,
-        freq2: Double,
-        phase2: Double,
-        jaggedness: CGFloat = 0
-    ) -> Path {
-        var p = Path()
-        let steps = 36
-        let startX: CGFloat = -4
-        let endX: CGFloat = w + 4
-        let span = endX - startX
-
-        for i in 0...steps {
-            let u = Double(i) / Double(steps)
-            let x = startX + span * CGFloat(u)
-            var y = h * baseYFrac
-            y += CGFloat(sin(u * .pi * 2.0 * freq1 + phase1)) * (h * amp1)
-            y += CGFloat(cos(u * .pi * 2.0 * freq2 + phase2)) * (h * amp2)
-            if jaggedness > 0 {
-                let ridge = abs(sin(u * .pi * 3.5 + phase1 * 0.7))
-                y -= CGFloat(pow(ridge, 1.4)) * (h * jaggedness)
-            }
-            if i == 0 {
-                p.move(to: CGPoint(x: x, y: y))
-            } else {
-                p.addLine(to: CGPoint(x: x, y: y))
-            }
-        }
-        p.addLine(to: CGPoint(x: endX, y: h + 6))
-        p.addLine(to: CGPoint(x: startX, y: h + 6))
-        p.closeSubpath()
-        return p
-    }
-
-    private func crescentMoonPath(center: CGPoint, radius: CGFloat, tilt: CGFloat = -0.42) -> Path {
-        var p = Path()
-        let start = tilt - 2.15
-        let end = tilt + 2.15
-        p.addArc(center: center, radius: radius, startAngle: .radians(Double(start)), endAngle: .radians(Double(end)), clockwise: false)
-        let innerC = CGPoint(x: center.x + cos(tilt) * radius * 0.36, y: center.y + sin(tilt) * radius * 0.36)
-        p.addArc(center: innerC, radius: radius * 0.83, startAngle: .radians(Double(end - 0.16)), endAngle: .radians(Double(start + 0.16)), clockwise: true)
-        p.closeSubpath()
-        return p
-    }
-
-    private func drawSoftClouds(
+    private func drawSkyAndAtmosphericScatter(
         ctx: inout GraphicsContext,
         w: CGFloat,
         h: CGFloat,
+        p: SurahHorizonPalette,
+        sunU: Double,
+        horizonYFrac: CGFloat,
         seed: Double,
-        color: Color,
-        alpha: Double,
-        count: Int = 3
+        isDark: Bool,
+        cloudVeilStrength: Double = 0.0,
+        bloomBoost: Double = 1.0
     ) {
-        for i in 0..<count {
-            let u = fmod(0.14 + Double(i) * 0.33 + seed * 0.05, 0.84)
-            let cx = w * CGFloat(0.08 + u * 0.84)
-            let cy = h * CGFloat(0.18 + Double(i % 2) * 0.11)
-            let cw = w * CGFloat(0.22 + Double(i % 3) * 0.05)
-            let ch = h * 0.11
-            var cloud = Path()
-            cloud.addRoundedRect(in: CGRect(x: cx - cw * 0.5, y: cy, width: cw, height: ch * 0.72), cornerSize: CGSize(width: ch * 0.36, height: ch * 0.36))
-            cloud.addEllipse(in: CGRect(x: cx - cw * 0.28, y: cy - ch * 0.42, width: cw * 0.36, height: ch * 0.9))
-            cloud.addEllipse(in: CGRect(x: cx - cw * 0.02, y: cy - ch * 0.55, width: cw * 0.40, height: ch * 1.0))
-            ctx.fill(cloud, with: .color(color.opacity(alpha)))
-        }
-    }
-
-    private func drawDistantBirds(
-        ctx: inout GraphicsContext,
-        w: CGFloat,
-        h: CGFloat,
-        seed: Double,
-        color: Color,
-        alpha: Double,
-        count: Int = 4
-    ) {
-        let baseX = w * CGFloat(0.54 + fmod(seed * 0.09, 0.26))
-        let baseY = h * 0.24
-        for i in 0..<count {
-            let bx = baseX + CGFloat(i) * 13.0 - CGFloat(i % 2) * 4.0
-            let by = baseY + CGFloat(i) * 4.5
-            let span: CGFloat = 5.2 - CGFloat(i) * 0.5
-            var wing = Path()
-            wing.move(to: CGPoint(x: bx - span, y: by + 1.2))
-            wing.addQuadCurve(to: CGPoint(x: bx, y: by + 2.2), control: CGPoint(x: bx - span * 0.5, y: by - 2.0))
-            wing.addQuadCurve(to: CGPoint(x: bx + span, y: by + 0.8), control: CGPoint(x: bx + span * 0.5, y: by - 2.2))
-            ctx.stroke(wing, with: .color(color.opacity(alpha)), style: StrokeStyle(lineWidth: 1.05, lineCap: .round))
-        }
-    }
-
-    private func drawFramedPalmTree(
-        ctx: inout GraphicsContext,
-        baseX: CGFloat,
-        baseY: CGFloat,
-        treeH: CGFloat,
-        lean: CGFloat,
-        color: Color
-    ) {
-        let topPt = CGPoint(x: baseX + lean, y: baseY - treeH)
-        var trunk = Path()
-        trunk.move(to: CGPoint(x: baseX - 2.2, y: baseY))
-        trunk.addQuadCurve(to: CGPoint(x: topPt.x - 1.0, y: topPt.y), control: CGPoint(x: baseX + lean * 0.35 - 1.5, y: baseY - treeH * 0.52))
-        trunk.addLine(to: CGPoint(x: topPt.x + 1.0, y: topPt.y))
-        trunk.addQuadCurve(to: CGPoint(x: baseX + 2.2, y: baseY), control: CGPoint(x: baseX + lean * 0.35 + 1.5, y: baseY - treeH * 0.52))
-        trunk.closeSubpath()
-        ctx.fill(trunk, with: .color(color))
-
-        let frondAngles: [CGFloat] = [-2.55, -2.05, -1.55, -1.05, -0.55, -0.15]
-        let frondR = treeH * 0.44
-        for ang in frondAngles {
-            let tip = CGPoint(
-                x: topPt.x + cos(ang) * frondR * (ang < -1.3 ? 1.05 : 1.12),
-                y: topPt.y + sin(ang) * frondR * 0.55 + frondR * 0.24
-            )
-            let ctrl = CGPoint(
-                x: (topPt.x + tip.x) * 0.5,
-                y: min(topPt.y, tip.y) - frondR * 0.26
-            )
-            var frond = Path()
-            frond.move(to: topPt)
-            frond.addQuadCurve(to: tip, control: ctrl)
-            frond.addQuadCurve(to: topPt, control: CGPoint(x: ctrl.x, y: ctrl.y + 4.2))
-            ctx.fill(frond, with: .color(color.opacity(0.92)))
-        }
-    }
-
-    private func drawFramedPineTrees(
-        ctx: inout GraphicsContext,
-        w: CGFloat,
-        h: CGFloat,
-        seed: Double,
-        color: Color
-    ) {
-        let xs: [CGFloat] = [0.10, 0.16, 0.78, 0.85, 0.91]
-        for (idx, xf) in xs.enumerated() {
-            let x = w * (xf + CGFloat(fmod(seed * 0.015 * Double(idx + 1), 0.03)))
-            let baseY = h * 0.96
-            let th = h * CGFloat(0.24 + Double(idx % 3) * 0.05)
-            let tw = th * 0.36
-            for tier in 0..<3 {
-                let tierTopY = baseY - th + CGFloat(tier) * (th * 0.24)
-                let tierBotY = tierTopY + th * 0.44
-                let halfW = tw * (0.55 + CGFloat(tier) * 0.24)
-                var tri = Path()
-                tri.move(to: CGPoint(x: x, y: tierTopY))
-                tri.addLine(to: CGPoint(x: x + halfW, y: tierBotY))
-                tri.addLine(to: CGPoint(x: x - halfW, y: tierBotY))
-                tri.closeSubpath()
-                ctx.fill(tri, with: .color(color))
-            }
-        }
-    }
-
-    private func drawFramedOliveTree(
-        ctx: inout GraphicsContext,
-        centerX: CGFloat,
-        baseY: CGFloat,
-        height: CGFloat,
-        color: Color
-    ) {
-        let crownY = baseY - height * 0.62
-        var trunk = Path()
-        trunk.move(to: CGPoint(x: centerX - 2.4, y: baseY))
-        trunk.addQuadCurve(to: CGPoint(x: centerX - 1.2, y: crownY), control: CGPoint(x: centerX - 3.0, y: baseY - height * 0.3))
-        trunk.addLine(to: CGPoint(x: centerX + 1.4, y: crownY))
-        trunk.addQuadCurve(to: CGPoint(x: centerX + 2.4, y: baseY), control: CGPoint(x: centerX + 2.8, y: baseY - height * 0.3))
-        trunk.closeSubpath()
-        ctx.fill(trunk, with: .color(color))
-
-        let lobes: [(dx: CGFloat, dy: CGFloat, rx: CGFloat, ry: CGFloat)] = [
-            (0, -height * 0.14, height * 0.36, height * 0.24),
-            (-height * 0.22, -height * 0.04, height * 0.26, height * 0.19),
-            (height * 0.22, -height * 0.05, height * 0.27, height * 0.19),
-            (0, -height * 0.26, height * 0.25, height * 0.18)
-        ]
-        for l in lobes {
-            let r = CGRect(x: centerX + l.dx - l.rx, y: crownY + l.dy - l.ry, width: l.rx * 2, height: l.ry * 2)
-            ctx.fill(Path(ellipseIn: r), with: .color(color.opacity(0.88)))
-        }
-    }
-
-    private func drawFullCardNatureScene(
-        spec: SurahNatureSpec,
-        surahNumber: Int,
-        ctx: inout GraphicsContext,
-        size: CGSize,
-        seed: Double,
-        sky: Color,
-        land: Color,
-        accent: Color,
-        isDark: Bool
-    ) {
-        let w = size.width
-        let h = size.height
-        guard w > 16, h > 16 else { return }
-
-        let fullRect = CGRect(x: 0, y: 0, width: w, height: h)
-        let skyAlphaTop: Double = isDark ? 0.56 : 0.52
-        let skyAlphaMid: Double = isDark ? 0.38 : 0.36
-        let landFarA: Double = isDark ? 0.28 : 0.24
-        let landMidA: Double = isDark ? 0.42 : 0.36
-        let landNearA: Double = isDark ? 0.56 : 0.48
-
-        // 1. Full-Card Panoramic Atmospheric Sky Gradient (Covers 100% of Card Interior!)
+        // Multi-stop vertical Rayleigh atmospheric sky gradient
         ctx.fill(
-            Path(fullRect),
+            Path(CGRect(x: 0, y: 0, width: w, height: h)),
             with: .linearGradient(
                 Gradient(stops: [
-                    .init(color: sky.opacity(skyAlphaTop), location: 0.0),
-                    .init(color: accent.opacity(skyAlphaMid * 0.62), location: 0.54),
-                    .init(color: land.opacity(landFarA * 0.9), location: 1.0)
+                    .init(color: p.skyZenith.opacity(isDark ? 0.92 : 0.88), location: 0.0),
+                    .init(color: p.skyMid.opacity(isDark ? 0.86 : 0.82), location: Double(horizonYFrac * 0.78)),
+                    .init(color: p.horizonGlow.opacity(isDark ? 0.56 : 0.62), location: Double(horizonYFrac + 0.05)),
+                    .init(color: p.farRidge.opacity(isDark ? 0.48 : 0.40), location: 1.0)
                 ]),
                 startPoint: CGPoint(x: w * 0.5, y: 0),
                 endPoint: CGPoint(x: w * 0.5, y: h)
             )
         )
 
-        // Subtle horizon sun/moon orb positioned safely inside upper-right sky
-        let celestialX = w * CGFloat(0.68 + fmod(seed * 0.045, 0.16))
-        let celestialY = h * CGFloat(0.28 + fmod(seed * 0.03, 0.10))
-        let sunR = min(w, h) * 0.135
+        // Optical blurred horizon glow & atmospheric cloud veil strata
+        ctx.drawLayer { layer in
+            layer.addFilter(.blur(radius: 18))
+            let cx = w * CGFloat(sunU)
+            let cy = h * (horizonYFrac - 0.02)
+            let rx = w * 0.36
+            let ry = h * 0.44
+            layer.fill(
+                Path(ellipseIn: CGRect(x: cx - rx, y: cy - ry, width: rx * 2, height: ry * 2)),
+                with: .radialGradient(
+                    Gradient(colors: [
+                        p.horizonGlow.opacity((isDark ? 0.46 : 0.56) * bloomBoost),
+                        p.horizonGlow.opacity((isDark ? 0.16 : 0.22) * bloomBoost),
+                        .clear
+                    ]),
+                    center: CGPoint(x: cx, y: cy),
+                    startRadius: 2,
+                    endRadius: max(rx, ry)
+                )
+            )
+
+            if cloudVeilStrength > 0.01 {
+                for idx in 0..<3 {
+                    let cyStrata = h * (0.14 + CGFloat(idx) * 0.11 + CGFloat(fmod(seed * 0.03 * Double(idx + 1), 0.05)))
+                    let cw = w * CGFloat(0.42 + Double(idx % 2) * 0.18)
+                    let cxStrata = w * CGFloat(fmod(0.22 + Double(idx) * 0.31 + seed * 0.05, 0.78))
+                    let ch = h * (0.09 + CGFloat(idx == 1 ? 0.03 : 0.0))
+                    layer.fill(
+                        Path(ellipseIn: CGRect(x: cxStrata - cw * 0.5, y: cyStrata - ch * 0.5, width: cw, height: ch)),
+                        with: .color((isDark ? p.waterOrMist : Color.white).opacity(cloudVeilStrength * (0.55 - Double(idx) * 0.12)))
+                    )
+                }
+            }
+        }
+    }
+
+    private func drawVolumetricRidge(
+        ctx: inout GraphicsContext,
+        w: CGFloat,
+        h: CGFloat,
+        baseYFrac: CGFloat,
+        amplitudeFrac: CGFloat,
+        seed: Double,
+        roughness: Double,
+        crease: Double,
+        crestColor: Color,
+        baseColor: Color,
+        rimColor: Color,
+        rimAlpha: Double,
+        sunU: Double,
+        mistColor: Color? = nil,
+        mistAlpha: Double = 0.0
+    ) {
+        let pts = QuranHorizonOptics.sampleRidgePoints(
+            w: w,
+            h: h,
+            baseYFrac: baseYFrac,
+            amplitudeFrac: amplitudeFrac,
+            seed: seed,
+            roughness: roughness,
+            crease: crease
+        )
+        let polygon = QuranHorizonOptics.closedTerrainPolygon(from: pts, w: w, h: h)
+        let topY = pts.map(\.y).min() ?? (h * baseYFrac)
+
+        ctx.fill(
+            polygon,
+            with: .linearGradient(
+                Gradient(stops: [
+                    .init(color: crestColor, location: 0.0),
+                    .init(color: baseColor, location: 1.0)
+                ]),
+                startPoint: CGPoint(x: w * 0.5, y: topY),
+                endPoint: CGPoint(x: w * 0.5, y: h)
+            )
+        )
+
+        // Subtle 0.65pt horizon-lit atmospheric rim edge strongest near sunU
+        if rimAlpha > 0.01 {
+            let contour = QuranHorizonOptics.smoothOpenContour(from: pts)
+            ctx.stroke(
+                contour,
+                with: .linearGradient(
+                    Gradient(stops: [
+                        .init(color: rimColor.opacity(rimAlpha * 0.08), location: 0.0),
+                        .init(color: rimColor.opacity(rimAlpha * 0.85), location: min(0.95, max(0.05, sunU))),
+                        .init(color: rimColor.opacity(rimAlpha * 0.16), location: 1.0)
+                    ]),
+                    startPoint: CGPoint(x: 0, y: topY),
+                    endPoint: CGPoint(x: w, y: topY)
+                ),
+                style: StrokeStyle(lineWidth: 0.65, lineCap: .round)
+            )
+        }
+
+        // Soft valley mist veil laid over the base before the next closer ridge rises
+        if let mistColor, mistAlpha > 0.01 {
+            let mistTop = h * (baseYFrac - 0.02)
+            let mistBottom = min(h, mistTop + h * 0.24)
+            ctx.fill(
+                Path(CGRect(x: 0, y: mistTop, width: w, height: mistBottom - mistTop)),
+                with: .linearGradient(
+                    Gradient(stops: [
+                        .init(color: .clear, location: 0.0),
+                        .init(color: mistColor.opacity(mistAlpha), location: 0.52),
+                        .init(color: .clear, location: 1.0)
+                    ]),
+                    startPoint: CGPoint(x: w * 0.5, y: mistTop),
+                    endPoint: CGPoint(x: w * 0.5, y: mistBottom)
+                )
+            )
+        }
+    }
+
+    private func drawCalmWaterPlane(
+        ctx: inout GraphicsContext,
+        w: CGFloat,
+        h: CGFloat,
+        horizonYFrac: CGFloat,
+        p: SurahHorizonPalette,
+        sunU: Double,
+        isDark: Bool,
+        reflectMoon: Bool = false
+    ) {
+        let wy = h * horizonYFrac
+        let wh = h - wy + 2
+        ctx.fill(
+            Path(CGRect(x: 0, y: wy, width: w, height: wh)),
+            with: .linearGradient(
+                Gradient(stops: [
+                    .init(color: p.horizonGlow.opacity(isDark ? 0.34 : 0.42), location: 0.0),
+                    .init(color: p.waterOrMist.opacity(isDark ? 0.52 : 0.46), location: 0.36),
+                    .init(color: p.nearRidge.opacity(isDark ? 0.72 : 0.58), location: 1.0)
+                ]),
+                startPoint: CGPoint(x: w * 0.5, y: wy),
+                endPoint: CGPoint(x: w * 0.5, y: h)
+            )
+        )
+
+        // Crisp diffused horizon line
+        ctx.drawLayer { layer in
+            layer.addFilter(.blur(radius: 1.6))
+            var horizonLine = Path()
+            horizonLine.move(to: CGPoint(x: 0, y: wy))
+            horizonLine.addLine(to: CGPoint(x: w, y: wy))
+            layer.stroke(horizonLine, with: .color(p.horizonGlow.opacity(isDark ? 0.30 : 0.44)), lineWidth: 1.0)
+        }
+
+        // Soft optical reflection column & perspective-tapered micro-shimmer glints
+        let gx = w * CGFloat(sunU)
+        ctx.drawLayer { layer in
+            layer.addFilter(.blur(radius: 8))
+            var col = Path()
+            col.move(to: CGPoint(x: gx - w * 0.06, y: wy))
+            col.addLine(to: CGPoint(x: gx + w * 0.06, y: wy))
+            col.addLine(to: CGPoint(x: gx + w * 0.16, y: h + 4))
+            col.addLine(to: CGPoint(x: gx - w * 0.16, y: h + 4))
+            col.closeSubpath()
+            layer.fill(
+                col,
+                with: .linearGradient(
+                    Gradient(colors: [
+                        p.horizonGlow.opacity(reflectMoon ? 0.24 : 0.34),
+                        p.horizonGlow.opacity(0.06),
+                        .clear
+                    ]),
+                    startPoint: CGPoint(x: gx, y: wy),
+                    endPoint: CGPoint(x: gx, y: h)
+                )
+            )
+        }
+
+        let glintCount = 7
+        for i in 0..<glintCount {
+            let t = Double(i) / Double(glintCount - 1)
+            let sy = wy + wh * CGFloat(0.08 + t * t * 0.78)
+            let halfW = w * CGFloat(0.025 + t * 0.065) * CGFloat(0.75 + 0.25 * sin(Double(i) * 2.4))
+            let alpha = (isDark ? 0.18 : 0.28) * (1.0 - t * 0.55)
+            let shift = CGFloat(sin(Double(i) * 1.9)) * halfW * 0.4
+            ctx.fill(
+                Path(ellipseIn: CGRect(x: gx + shift - halfW, y: sy, width: halfW * 2, height: CGFloat(0.8 + t * 0.9))),
+                with: .color(Color.white.opacity(alpha))
+            )
+        }
+    }
+
+    // MARK: - Biome Orchestrator
+
+    private func drawHorizonLandscape(
+        spec: SurahHorizonSpec,
+        palette p: SurahHorizonPalette,
+        surahNumber: Int,
+        ctx: inout GraphicsContext,
+        size: CGSize,
+        seed: Double,
+        sunU: Double,
+        isDark: Bool
+    ) {
+        let w = size.width
+        let h = size.height
+        guard w > 16, h > 16 else { return }
 
         switch spec.biome {
-        case .dawnMeadowValley:
-            // Rising golden dawn sun + halo + 3 layered meadow hills across full width + morning valley mist
-            ctx.fill(
-                Path(ellipseIn: CGRect(x: celestialX - sunR * 2.4, y: celestialY - sunR * 2.4, width: sunR * 4.8, height: sunR * 4.8)),
-                with: .radialGradient(
-                    Gradient(colors: [accent.opacity(isDark ? 0.45 : 0.48), accent.opacity(0.10), .clear]),
-                    center: CGPoint(x: celestialX, y: celestialY),
-                    startRadius: 2,
-                    endRadius: sunR * 2.4
-                )
-            )
-            ctx.fill(Path(ellipseIn: CGRect(x: celestialX - sunR, y: celestialY - sunR, width: sunR * 2, height: sunR * 2)), with: .color(accent.opacity(isDark ? 0.58 : 0.52)))
-            drawSoftClouds(ctx: &ctx, w: w, h: h, seed: seed, color: .white, alpha: isDark ? 0.10 : 0.34, count: 3)
+        case .goldenDawnValleys:
+            drawSkyAndAtmosphericScatter(ctx: &ctx, w: w, h: h, p: p, sunU: sunU, horizonYFrac: 0.52, seed: seed, isDark: isDark, cloudVeilStrength: 0.20, bloomBoost: 1.15)
+            drawVolumetricRidge(ctx: &ctx, w: w, h: h, baseYFrac: 0.56, amplitudeFrac: 0.075, seed: seed, roughness: 0.72, crease: 0.18, crestColor: p.farRidge.opacity(0.42), baseColor: p.farRidge.opacity(0.18), rimColor: p.horizonGlow, rimAlpha: 0.36, sunU: sunU, mistColor: p.waterOrMist, mistAlpha: isDark ? 0.10 : 0.28)
+            drawVolumetricRidge(ctx: &ctx, w: w, h: h, baseYFrac: 0.67, amplitudeFrac: 0.070, seed: seed + 2.3, roughness: 0.68, crease: 0.12, crestColor: p.farRidge.opacity(0.62), baseColor: p.nearRidge.opacity(0.34), rimColor: p.horizonGlow, rimAlpha: 0.30, sunU: sunU, mistColor: p.waterOrMist, mistAlpha: isDark ? 0.09 : 0.24)
+            drawVolumetricRidge(ctx: &ctx, w: w, h: h, baseYFrac: 0.79, amplitudeFrac: 0.062, seed: seed + 4.7, roughness: 0.62, crease: 0.08, crestColor: p.nearRidge.opacity(0.56), baseColor: p.nearRidge.opacity(0.46), rimColor: p.horizonGlow, rimAlpha: 0.22, sunU: sunU)
+            drawVolumetricRidge(ctx: &ctx, w: w, h: h, baseYFrac: 0.90, amplitudeFrac: 0.045, seed: seed + 6.9, roughness: 0.55, crease: 0.0, crestColor: p.nearRidge.opacity(0.72), baseColor: p.nearRidge.opacity(0.62), rimColor: p.horizonGlow, rimAlpha: 0.14, sunU: sunU)
 
-            let farHill = fullBleedRidgePath(w: w, h: h, baseYFrac: 0.54, amp1: 0.08, freq1: 1.1, phase1: seed, amp2: 0.04, freq2: 2.2, phase2: seed * 0.7)
-            ctx.fill(farHill, with: .color(land.opacity(landFarA)))
+        case .mistyPastureHighlands:
+            drawSkyAndAtmosphericScatter(ctx: &ctx, w: w, h: h, p: p, sunU: sunU, horizonYFrac: 0.50, seed: seed, isDark: isDark, cloudVeilStrength: 0.24)
+            drawVolumetricRidge(ctx: &ctx, w: w, h: h, baseYFrac: 0.55, amplitudeFrac: 0.075, seed: seed, roughness: 0.66, crease: 0.08, crestColor: p.farRidge.opacity(0.38), baseColor: p.farRidge.opacity(0.16), rimColor: p.horizonGlow, rimAlpha: 0.28, sunU: sunU, mistColor: p.waterOrMist, mistAlpha: isDark ? 0.11 : 0.30)
+            drawVolumetricRidge(ctx: &ctx, w: w, h: h, baseYFrac: 0.68, amplitudeFrac: 0.068, seed: seed + 3.1, roughness: 0.62, crease: 0.06, crestColor: p.farRidge.opacity(0.58), baseColor: p.nearRidge.opacity(0.32), rimColor: p.horizonGlow, rimAlpha: 0.26, sunU: sunU, mistColor: p.waterOrMist, mistAlpha: isDark ? 0.08 : 0.22)
+            drawVolumetricRidge(ctx: &ctx, w: w, h: h, baseYFrac: 0.84, amplitudeFrac: 0.055, seed: seed + 5.8, roughness: 0.58, crease: 0.0, crestColor: p.nearRidge.opacity(0.64), baseColor: p.nearRidge.opacity(0.52), rimColor: p.horizonGlow, rimAlpha: 0.18, sunU: sunU)
 
-            // Valley morning mist band across entire card
-            ctx.fill(
-                Path(CGRect(x: 0, y: h * 0.56, width: w, height: h * 0.16)),
-                with: .linearGradient(
-                    Gradient(colors: [.clear, Color.white.opacity(isDark ? 0.08 : 0.24), .clear]),
-                    startPoint: CGPoint(x: 0, y: h * 0.56),
-                    endPoint: CGPoint(x: 0, y: h * 0.72)
-                )
-            )
+        case .amberTerraceHills:
+            drawSkyAndAtmosphericScatter(ctx: &ctx, w: w, h: h, p: p, sunU: sunU, horizonYFrac: 0.50, seed: seed, isDark: isDark, cloudVeilStrength: 0.18, bloomBoost: 1.12)
+            drawVolumetricRidge(ctx: &ctx, w: w, h: h, baseYFrac: 0.54, amplitudeFrac: 0.072, seed: seed, roughness: 0.65, crease: 0.10, crestColor: p.farRidge.opacity(0.40), baseColor: p.farRidge.opacity(0.20), rimColor: p.horizonGlow, rimAlpha: 0.34, sunU: sunU, mistColor: p.waterOrMist, mistAlpha: isDark ? 0.10 : 0.26)
+            drawVolumetricRidge(ctx: &ctx, w: w, h: h, baseYFrac: 0.67, amplitudeFrac: 0.066, seed: seed + 2.7, roughness: 0.60, crease: 0.06, crestColor: p.farRidge.opacity(0.62), baseColor: p.nearRidge.opacity(0.38), rimColor: p.horizonGlow, rimAlpha: 0.32, sunU: sunU, mistColor: p.waterOrMist, mistAlpha: isDark ? 0.08 : 0.20)
+            drawVolumetricRidge(ctx: &ctx, w: w, h: h, baseYFrac: 0.83, amplitudeFrac: 0.058, seed: seed + 5.3, roughness: 0.56, crease: 0.0, crestColor: p.nearRidge.opacity(0.68), baseColor: p.nearRidge.opacity(0.56), rimColor: p.horizonGlow, rimAlpha: 0.24, sunU: sunU)
 
-            let midHill = fullBleedRidgePath(w: w, h: h, baseYFrac: 0.68, amp1: 0.09, freq1: 0.9, phase1: seed + 1.8, amp2: 0.03, freq2: 1.9, phase2: seed)
-            ctx.fill(midHill, with: .color(land.opacity(landMidA)))
+        case .twilightAlpinePeaks:
+            drawSkyAndAtmosphericScatter(ctx: &ctx, w: w, h: h, p: p, sunU: sunU, horizonYFrac: 0.48, seed: seed, isDark: isDark, cloudVeilStrength: 0.18)
+            drawVolumetricRidge(ctx: &ctx, w: w, h: h, baseYFrac: 0.54, amplitudeFrac: 0.125, seed: seed, roughness: 0.88, crease: 0.56, crestColor: p.farRidge.opacity(0.46), baseColor: p.farRidge.opacity(0.20), rimColor: p.horizonGlow, rimAlpha: 0.42, sunU: sunU, mistColor: p.waterOrMist, mistAlpha: isDark ? 0.10 : 0.28)
+            drawVolumetricRidge(ctx: &ctx, w: w, h: h, baseYFrac: 0.65, amplitudeFrac: 0.112, seed: seed + 2.9, roughness: 0.84, crease: 0.48, crestColor: p.farRidge.opacity(0.66), baseColor: p.nearRidge.opacity(0.36), rimColor: p.horizonGlow, rimAlpha: 0.34, sunU: sunU, mistColor: p.waterOrMist, mistAlpha: isDark ? 0.09 : 0.22)
+            drawVolumetricRidge(ctx: &ctx, w: w, h: h, baseYFrac: 0.78, amplitudeFrac: 0.092, seed: seed + 6.1, roughness: 0.78, crease: 0.38, crestColor: p.nearRidge.opacity(0.64), baseColor: p.nearRidge.opacity(0.52), rimColor: p.horizonGlow, rimAlpha: 0.26, sunU: sunU)
+            drawVolumetricRidge(ctx: &ctx, w: w, h: h, baseYFrac: 0.90, amplitudeFrac: 0.058, seed: seed + 8.5, roughness: 0.70, crease: 0.24, crestColor: p.nearRidge.opacity(0.76), baseColor: p.nearRidge.opacity(0.68), rimColor: p.horizonGlow, rimAlpha: 0.16, sunU: sunU)
 
-            let nearHill = fullBleedRidgePath(w: w, h: h, baseYFrac: 0.82, amp1: 0.07, freq1: 1.2, phase1: seed + 3.4, amp2: 0.025, freq2: 2.5, phase2: seed * 1.3)
-            ctx.fill(nearHill, with: .color(land.opacity(landNearA)))
-
-        case .pastoralRollingHills:
-            drawSoftClouds(ctx: &ctx, w: w, h: h, seed: seed, color: .white, alpha: isDark ? 0.11 : 0.38, count: 3)
-            drawDistantBirds(ctx: &ctx, w: w, h: h, seed: seed, color: land, alpha: isDark ? 0.42 : 0.36)
-
-            let far = fullBleedRidgePath(w: w, h: h, baseYFrac: 0.50, amp1: 0.09, freq1: 1.0, phase1: seed, amp2: 0.04, freq2: 2.1, phase2: seed * 0.5)
-            ctx.fill(far, with: .color(land.opacity(landFarA)))
-
-            let mid = fullBleedRidgePath(w: w, h: h, baseYFrac: 0.65, amp1: 0.08, freq1: 1.25, phase1: seed + 2.1, amp2: 0.04, freq2: 2.0, phase2: seed * 1.2)
-            ctx.fill(mid, with: .color(land.opacity(landMidA)))
-
-            // Winding sunlit valley stream across mid-ground
-            var stream = Path()
-            stream.move(to: CGPoint(x: w * 0.56, y: h * 0.66))
-            stream.addCurve(
-                to: CGPoint(x: w * 0.24, y: h + 4),
-                control1: CGPoint(x: w * 0.46, y: h * 0.76),
-                control2: CGPoint(x: w * 0.38, y: h * 0.88)
-            )
-            stream.addLine(to: CGPoint(x: w * 0.40, y: h + 4))
-            stream.addCurve(
-                to: CGPoint(x: w * 0.61, y: h * 0.66),
-                control1: CGPoint(x: w * 0.50, y: h * 0.88),
-                control2: CGPoint(x: w * 0.54, y: h * 0.76)
-            )
-            stream.closeSubpath()
-            ctx.fill(stream, with: .color(accent.opacity(isDark ? 0.26 : 0.24)))
-
-            let near = fullBleedRidgePath(w: w, h: h, baseYFrac: 0.83, amp1: 0.06, freq1: 0.85, phase1: seed + 4.0, amp2: 0.03, freq2: 1.7, phase2: seed)
-            ctx.fill(near, with: .color(land.opacity(landNearA)))
-
-        case .alpineMountainRidges:
-            // Glowing peak horizon + 3 jagged alpine mountain ranges spanning full width + birds
-            ctx.fill(
-                Path(ellipseIn: CGRect(x: celestialX - sunR * 2.0, y: celestialY - sunR * 2.0, width: sunR * 4.0, height: sunR * 4.0)),
-                with: .radialGradient(
-                    Gradient(colors: [accent.opacity(isDark ? 0.40 : 0.42), .clear]),
-                    center: CGPoint(x: celestialX, y: celestialY),
-                    startRadius: 2,
-                    endRadius: sunR * 2.0
-                )
-            )
-            drawDistantBirds(ctx: &ctx, w: w, h: h, seed: seed, color: land, alpha: isDark ? 0.48 : 0.38, count: 5)
-
-            let farPeaks = fullBleedRidgePath(w: w, h: h, baseYFrac: 0.55, amp1: 0.07, freq1: 1.3, phase1: seed, amp2: 0.05, freq2: 2.6, phase2: seed * 0.8, jaggedness: 0.16)
-            ctx.fill(farPeaks, with: .color(land.opacity(landFarA)))
-
-            let midPeaks = fullBleedRidgePath(w: w, h: h, baseYFrac: 0.70, amp1: 0.08, freq1: 1.1, phase1: seed + 1.9, amp2: 0.04, freq2: 2.3, phase2: seed * 1.4, jaggedness: 0.14)
-            ctx.fill(midPeaks, with: .color(land.opacity(landMidA)))
-
-            let nearPeaks = fullBleedRidgePath(w: w, h: h, baseYFrac: 0.85, amp1: 0.06, freq1: 0.95, phase1: seed + 3.6, amp2: 0.03, freq2: 2.0, phase2: seed, jaggedness: 0.09)
-            ctx.fill(nearPeaks, with: .color(land.opacity(landNearA)))
-
-        case .oasisRiverAndPalms:
-            // Warm oasis sky + gentle hills + full-width shimmering turquoise river + wholly-framed date palms
-            ctx.fill(Path(ellipseIn: CGRect(x: celestialX - sunR, y: celestialY - sunR, width: sunR * 2, height: sunR * 2)), with: .color(accent.opacity(isDark ? 0.36 : 0.32)))
-
-            let farDunes = fullBleedRidgePath(w: w, h: h, baseYFrac: 0.54, amp1: 0.07, freq1: 1.0, phase1: seed, amp2: 0.03, freq2: 2.0, phase2: seed * 0.6)
-            ctx.fill(farDunes, with: .color(land.opacity(landFarA)))
-
-            // Full-width oasis river water band across lower third
-            let waterBand = fullBleedRidgePath(w: w, h: h, baseYFrac: 0.68, amp1: 0.035, freq1: 1.4, phase1: seed + 1.0, amp2: 0.02, freq2: 2.4, phase2: seed)
-            ctx.fill(waterBand, with: .color(accent.opacity(isDark ? 0.38 : 0.34)))
-
-            // Shimmering water ripples across full width
-            for rIdx in 0..<5 {
-                let ry = h * (0.73 + CGFloat(rIdx) * 0.048)
-                let rx = w * CGFloat(0.14 + fmod(Double(rIdx) * 0.21 + seed * 0.04, 0.62))
-                let rw = w * CGFloat(0.14 + Double(rIdx % 2) * 0.07)
-                var rip = Path()
-                rip.move(to: CGPoint(x: rx, y: ry))
-                rip.addLine(to: CGPoint(x: rx + rw, y: ry))
-                ctx.stroke(rip, with: .color(Color.white.opacity(isDark ? 0.18 : 0.36)), style: StrokeStyle(lineWidth: 1.1, lineCap: .round))
-            }
-
-            let nearBank = fullBleedRidgePath(w: w, h: h, baseYFrac: 0.87, amp1: 0.05, freq1: 1.1, phase1: seed + 2.8, amp2: 0.02, freq2: 1.8, phase2: seed)
-            ctx.fill(nearBank, with: .color(land.opacity(landNearA)))
-
-            drawFramedPalmTree(ctx: &ctx, baseX: w * 0.80, baseY: h * 0.89, treeH: h * 0.44, lean: -8, color: land.opacity(isDark ? 0.62 : 0.52))
-            drawFramedPalmTree(ctx: &ctx, baseX: w * 0.87, baseY: h * 0.91, treeH: h * 0.33, lean: 6, color: land.opacity(isDark ? 0.52 : 0.44))
-
-        case .oceanSwellsAndCoast, .coralTwinSeas:
-            // Panoramic horizon + distant coastal island + 4 full-width translucent ocean wave swells & shimmer
-            let isTwin = (spec.biome == .coralTwinSeas)
-            ctx.fill(Path(ellipseIn: CGRect(x: celestialX - sunR, y: celestialY - sunR, width: sunR * 2, height: sunR * 2)), with: .color(accent.opacity(isDark ? 0.46 : 0.42)))
-            drawSoftClouds(ctx: &ctx, w: w, h: h, seed: seed, color: .white, alpha: isDark ? 0.10 : 0.34, count: 2)
-
-            let horizonHeadland = fullBleedRidgePath(w: w, h: h, baseYFrac: 0.52, amp1: 0.06, freq1: 0.8, phase1: seed, amp2: 0.03, freq2: 1.8, phase2: seed * 0.7)
-            ctx.fill(horizonHeadland, with: .color(land.opacity(landFarA * 0.85)))
-
-            for wIdx in 0..<4 {
-                let yf = 0.58 + CGFloat(wIdx) * 0.105
-                let wave = fullBleedRidgePath(
-                    w: w,
-                    h: h,
-                    baseYFrac: yf,
-                    amp1: 0.042,
-                    freq1: 1.5 + Double(wIdx) * 0.25,
-                    phase1: seed + Double(wIdx) * 1.4,
-                    amp2: 0.022,
-                    freq2: 2.8,
-                    phase2: seed * 0.9
-                )
-                let waveColor = (isTwin && wIdx % 2 == 1) ? accent : land
-                let alpha = (isDark ? 0.26 : 0.22) + Double(wIdx) * 0.08
-                ctx.fill(wave, with: .color(waveColor.opacity(alpha)))
-            }
-
-            // Sun reflection shimmer ladder on the sea
-            for sIdx in 0..<5 {
-                let sy = h * (0.60 + CGFloat(sIdx) * 0.068)
-                let sw = sunR * (1.8 - CGFloat(sIdx) * 0.22)
-                var glint = Path()
-                glint.move(to: CGPoint(x: celestialX - sw * 0.5, y: sy))
-                glint.addLine(to: CGPoint(x: celestialX + sw * 0.5, y: sy))
-                ctx.stroke(glint, with: .color(Color.white.opacity(isDark ? 0.22 : 0.42)), style: StrokeStyle(lineWidth: 1.3, lineCap: .round))
-            }
-
-        case .oliveFigOrchard:
-            // Warm golden orchard sunlight + terraced hills + framed olive & fig trees + meadow blossoms
-            ctx.fill(
-                Path(ellipseIn: CGRect(x: celestialX - sunR * 2.2, y: celestialY - sunR * 2.2, width: sunR * 4.4, height: sunR * 4.4)),
-                with: .radialGradient(
-                    Gradient(colors: [accent.opacity(isDark ? 0.44 : 0.46), .clear]),
-                    center: CGPoint(x: celestialX, y: celestialY),
-                    startRadius: 2,
-                    endRadius: sunR * 2.2
-                )
-            )
-
-            let far = fullBleedRidgePath(w: w, h: h, baseYFrac: 0.53, amp1: 0.08, freq1: 1.0, phase1: seed, amp2: 0.03, freq2: 2.0, phase2: seed * 0.6)
-            ctx.fill(far, with: .color(land.opacity(landFarA)))
-
-            let mid = fullBleedRidgePath(w: w, h: h, baseYFrac: 0.70, amp1: 0.07, freq1: 1.15, phase1: seed + 1.7, amp2: 0.03, freq2: 2.2, phase2: seed)
-            ctx.fill(mid, with: .color(land.opacity(landMidA)))
-
-            drawFramedOliveTree(ctx: &ctx, centerX: w * 0.78, baseY: h * 0.86, height: h * 0.36, color: land.opacity(isDark ? 0.60 : 0.50))
-            drawFramedOliveTree(ctx: &ctx, centerX: w * 0.16, baseY: h * 0.88, height: h * 0.28, color: land.opacity(isDark ? 0.48 : 0.40))
-
-            let near = fullBleedRidgePath(w: w, h: h, baseYFrac: 0.86, amp1: 0.05, freq1: 0.9, phase1: seed + 3.2, amp2: 0.02, freq2: 1.8, phase2: seed)
-            ctx.fill(near, with: .color(land.opacity(landNearA)))
-
-        case .goldenDesertDunes:
-            // Warm desert sun + 3 sweeping S-curve sand dunes across full width + silky wind ribbons
-            ctx.fill(Path(ellipseIn: CGRect(x: celestialX - sunR * 1.1, y: celestialY - sunR * 1.1, width: sunR * 2.2, height: sunR * 2.2)), with: .color(accent.opacity(isDark ? 0.54 : 0.50)))
-
-            let duneFar = fullBleedRidgePath(w: w, h: h, baseYFrac: 0.52, amp1: 0.09, freq1: 0.85, phase1: seed, amp2: 0.04, freq2: 1.7, phase2: seed * 0.5)
-            ctx.fill(duneFar, with: .color(land.opacity(landFarA)))
-
-            let duneMid = fullBleedRidgePath(w: w, h: h, baseYFrac: 0.68, amp1: 0.10, freq1: 0.95, phase1: seed + 2.2, amp2: 0.03, freq2: 1.6, phase2: seed)
-            ctx.fill(duneMid, with: .color(land.opacity(landMidA)))
-
-            let duneNear = fullBleedRidgePath(w: w, h: h, baseYFrac: 0.82, amp1: 0.08, freq1: 0.78, phase1: seed + 4.1, amp2: 0.025, freq2: 1.5, phase2: seed * 1.2)
-            ctx.fill(duneNear, with: .color(land.opacity(landNearA)))
-
-            // Silky wind-blown desert breeze curves spanning full card width
-            for b in 0..<2 {
-                let by = h * (0.44 + CGFloat(b) * 0.16)
-                var breeze = Path()
-                breeze.move(to: CGPoint(x: w * 0.06, y: by))
-                breeze.addCurve(
-                    to: CGPoint(x: w * 0.94, y: by - 6),
-                    control1: CGPoint(x: w * 0.36, y: by - 14),
-                    control2: CGPoint(x: w * 0.66, y: by + 12)
-                )
-                ctx.stroke(breeze, with: .color(accent.opacity(isDark ? 0.24 : 0.28)), style: StrokeStyle(lineWidth: 1.1, lineCap: .round))
-            }
-
-        case .raincloudFertileValley:
-            // Silver-lined cloudbanks + gentle diagonal rain streaks + lush green valley hills across full card
-            drawSoftClouds(ctx: &ctx, w: w, h: h, seed: seed, color: accent, alpha: isDark ? 0.24 : 0.28, count: 4)
-
-            for r in 0..<14 {
-                let rx = w * CGFloat(0.08 + Double(r) * 0.065)
-                let ry = h * CGFloat(0.22 + Double(r % 3) * 0.07)
-                var drop = Path()
-                drop.move(to: CGPoint(x: rx, y: ry))
-                drop.addLine(to: CGPoint(x: rx - 7, y: ry + h * 0.22))
-                ctx.stroke(drop, with: .color(accent.opacity(isDark ? 0.22 : 0.26)), style: StrokeStyle(lineWidth: 0.95, lineCap: .round))
-            }
-
-            let far = fullBleedRidgePath(w: w, h: h, baseYFrac: 0.56, amp1: 0.08, freq1: 1.05, phase1: seed, amp2: 0.04, freq2: 2.0, phase2: seed)
-            ctx.fill(far, with: .color(land.opacity(landFarA)))
-
-            let mid = fullBleedRidgePath(w: w, h: h, baseYFrac: 0.72, amp1: 0.07, freq1: 1.2, phase1: seed + 1.8, amp2: 0.03, freq2: 2.1, phase2: seed)
-            ctx.fill(mid, with: .color(land.opacity(landMidA)))
-
-            let near = fullBleedRidgePath(w: w, h: h, baseYFrac: 0.85, amp1: 0.05, freq1: 0.95, phase1: seed + 3.5, amp2: 0.02, freq2: 1.7, phase2: seed)
-            ctx.fill(near, with: .color(land.opacity(landNearA)))
-
-        case .sunlitCavernPineValley:
-            // Diagonal sunbeams + distant mountain valley + evergreen pine silhouettes framed inside card
-            for beam in 0..<3 {
-                let bx = w * (0.48 + CGFloat(beam) * 0.14)
-                var ray = Path()
-                ray.move(to: CGPoint(x: bx, y: 0))
-                ray.addLine(to: CGPoint(x: bx + 24, y: 0))
-                ray.addLine(to: CGPoint(x: bx - 36, y: h))
-                ray.addLine(to: CGPoint(x: bx - 68, y: h))
-                ray.closeSubpath()
-                ctx.fill(ray, with: .color(accent.opacity(isDark ? 0.10 : 0.15)))
-            }
-
-            let far = fullBleedRidgePath(w: w, h: h, baseYFrac: 0.54, amp1: 0.08, freq1: 1.1, phase1: seed, amp2: 0.04, freq2: 2.2, phase2: seed, jaggedness: 0.08)
-            ctx.fill(far, with: .color(land.opacity(landFarA)))
-
-            let mid = fullBleedRidgePath(w: w, h: h, baseYFrac: 0.72, amp1: 0.07, freq1: 0.95, phase1: seed + 2.0, amp2: 0.03, freq2: 1.9, phase2: seed)
-            ctx.fill(mid, with: .color(land.opacity(landMidA)))
-
-            drawFramedPineTrees(ctx: &ctx, w: w, h: h, seed: seed, color: land.opacity(isDark ? 0.56 : 0.46))
-
-            let near = fullBleedRidgePath(w: w, h: h, baseYFrac: 0.88, amp1: 0.04, freq1: 1.1, phase1: seed + 3.7, amp2: 0.02, freq2: 1.6, phase2: seed)
-            ctx.fill(near, with: .color(land.opacity(landNearA)))
-
-        case .daybreakAuroraPeaks:
-            // Soft aurora/daybreak ribbon across upper sky + symmetrical mountain horizon + calm mirror water
-            var aurora = Path()
-            aurora.move(to: CGPoint(x: -4, y: h * 0.34))
-            aurora.addCurve(
-                to: CGPoint(x: w + 4, y: h * 0.22),
-                control1: CGPoint(x: w * 0.34, y: h * 0.12),
-                control2: CGPoint(x: w * 0.68, y: h * 0.44)
-            )
-            ctx.stroke(aurora, with: .color(accent.opacity(isDark ? 0.34 : 0.32)), style: StrokeStyle(lineWidth: h * 0.13, lineCap: .round))
-
-            let peaks = fullBleedRidgePath(w: w, h: h, baseYFrac: 0.56, amp1: 0.08, freq1: 1.15, phase1: seed, amp2: 0.04, freq2: 2.4, phase2: seed, jaggedness: 0.12)
-            ctx.fill(peaks, with: .color(land.opacity(landMidA)))
-
-            // Calm alpine lake across lower 32%
-            ctx.fill(
-                Path(CGRect(x: 0, y: h * 0.68, width: w, height: h * 0.34)),
-                with: .linearGradient(
-                    Gradient(colors: [accent.opacity(isDark ? 0.22 : 0.20), land.opacity(landNearA)]),
-                    startPoint: CGPoint(x: w * 0.5, y: h * 0.68),
-                    endPoint: CGPoint(x: w * 0.5, y: h)
-                )
-            )
-
-        case .starlitNightLake:
-            // Starfield across full card width + crescent/full moon + night hills + tranquil moonlit lake
-            for s in 0..<18 {
-                let fs = Double(s)
-                let sx = w * CGFloat(0.06 + fmod(fs * 0.75487 + seed * 0.03, 0.88))
-                let sy = h * CGFloat(0.10 + fmod(fs * 0.56984 + seed * 0.05, 0.38))
-                let sr: CGFloat = (s % 4 == 0) ? 1.55 : 1.0
-                let sa = (s % 3 == 0) ? 0.65 : 0.38
+        case .sculptedDesertErgs:
+            drawSkyAndAtmosphericScatter(ctx: &ctx, w: w, h: h, p: p, sunU: sunU, horizonYFrac: 0.48, seed: seed, isDark: isDark, cloudVeilStrength: 0.10, bloomBoost: 1.10)
+            // Three sweeping low-frequency dune crests with sharp windward-sunlit vs cool leeward slip-face contrast
+            let duneLayers: [(y: CGFloat, amp: CGFloat, sOff: Double, litA: Double, shdA: Double)] = [
+                (0.54, 0.088, 0.0, 0.48, 0.30),
+                (0.68, 0.095, 2.4, 0.68, 0.46),
+                (0.84, 0.072, 4.9, 0.80, 0.62)
+            ]
+            for (idx, d) in duneLayers.enumerated() {
+                let pts = QuranHorizonOptics.sampleRidgePoints(w: w, h: h, baseYFrac: d.y, amplitudeFrac: d.amp, seed: seed + d.sOff, roughness: 0.26, crease: 0.28, steps: 96)
+                let poly = QuranHorizonOptics.closedTerrainPolygon(from: pts, w: w, h: h)
+                let topY = pts.map(\.y).min() ?? (h * d.y)
+                let litTone = idx == 0 ? p.horizonGlow : p.farRidge
+                let shadowTone = p.nearRidge
+                // Horizontal asymmetric sunlight-to-shadow slope shading across the dune sweep
                 ctx.fill(
-                    Path(ellipseIn: CGRect(x: sx - sr, y: sy - sr, width: sr * 2, height: sr * 2)),
-                    with: .color(accent.opacity(isDark ? sa : sa * 0.85))
+                    poly,
+                    with: .linearGradient(
+                        Gradient(stops: [
+                            .init(color: shadowTone.opacity(d.shdA), location: 0.0),
+                            .init(color: shadowTone.opacity(d.shdA * 0.72), location: 0.34),
+                            .init(color: litTone.opacity(d.litA), location: min(0.95, max(0.38, sunU))),
+                            .init(color: litTone.opacity(d.litA * 0.85), location: 1.0)
+                        ]),
+                        startPoint: CGPoint(x: 0, y: topY),
+                        endPoint: CGPoint(x: w, y: h)
+                    )
+                )
+                // Crisp sunlit crest rim highlight
+                ctx.stroke(
+                    QuranHorizonOptics.smoothOpenContour(from: pts),
+                    with: .linearGradient(
+                        Gradient(stops: [
+                            .init(color: p.horizonGlow.opacity(0.08), location: 0.0),
+                            .init(color: p.horizonGlow.opacity(isDark ? 0.38 : 0.56), location: min(0.95, max(0.25, sunU))),
+                            .init(color: p.horizonGlow.opacity(0.18), location: 1.0)
+                        ]),
+                        startPoint: CGPoint(x: 0, y: topY),
+                        endPoint: CGPoint(x: w, y: topY)
+                    ),
+                    style: StrokeStyle(lineWidth: 0.8, lineCap: .round)
                 )
             }
 
-            if surahNumber == 54 {
-                // Surah Al-Qamar: Luminous full moon
-                ctx.fill(Path(ellipseIn: CGRect(x: celestialX - sunR * 0.85, y: celestialY - sunR * 0.85, width: sunR * 1.7, height: sunR * 1.7)), with: .color(accent.opacity(isDark ? 0.70 : 0.58)))
-            } else {
-                let crescent = crescentMoonPath(center: CGPoint(x: celestialX, y: celestialY), radius: sunR * 0.88)
-                ctx.fill(crescent, with: .color(accent.opacity(isDark ? 0.74 : 0.62)))
+        case .tranquilSeaHorizon:
+            drawSkyAndAtmosphericScatter(ctx: &ctx, w: w, h: h, p: p, sunU: sunU, horizonYFrac: 0.54, seed: seed, isDark: isDark, cloudVeilStrength: 0.20)
+            // Soft distant coastal headland fading into haze
+            drawVolumetricRidge(ctx: &ctx, w: w, h: h, baseYFrac: 0.52, amplitudeFrac: 0.036, seed: seed, roughness: 0.52, crease: 0.06, crestColor: p.farRidge.opacity(0.34), baseColor: p.farRidge.opacity(0.12), rimColor: p.horizonGlow, rimAlpha: 0.20, sunU: sunU)
+            drawCalmWaterPlane(ctx: &ctx, w: w, h: h, horizonYFrac: 0.54, p: p, sunU: sunU, isDark: isDark)
+
+        case .twinSeasConfluence:
+            // Ar-Rahman: Optical blending of turquoise jade sea and warm coral-amber sea beneath a pearl-rose horizon
+            drawSkyAndAtmosphericScatter(ctx: &ctx, w: w, h: h, p: p, sunU: 0.50, horizonYFrac: 0.52, seed: seed, isDark: isDark, cloudVeilStrength: 0.22)
+            let wy = h * 0.52
+            ctx.fill(
+                Path(CGRect(x: 0, y: wy, width: w, height: h - wy + 2)),
+                with: .linearGradient(
+                    Gradient(stops: [
+                        .init(color: p.farRidge.opacity(isDark ? 0.62 : 0.46), location: 0.0),
+                        .init(color: p.waterOrMist.opacity(isDark ? 0.36 : 0.48), location: 0.49),
+                        .init(color: p.nearRidge.opacity(isDark ? 0.58 : 0.44), location: 1.0)
+                    ]),
+                    startPoint: CGPoint(x: 0, y: h * 0.76),
+                    endPoint: CGPoint(x: w, y: h * 0.76)
+                )
+            )
+            ctx.drawLayer { layer in
+                layer.addFilter(.blur(radius: 14))
+                var seam = Path()
+                seam.move(to: CGPoint(x: w * 0.52, y: wy))
+                seam.addCurve(
+                    to: CGPoint(x: w * 0.44, y: h + 4),
+                    control1: CGPoint(x: w * 0.36, y: wy + (h - wy) * 0.35),
+                    control2: CGPoint(x: w * 0.62, y: wy + (h - wy) * 0.68)
+                )
+                layer.stroke(seam, with: .color(Color.white.opacity(isDark ? 0.16 : 0.34)), lineWidth: 10)
             }
+            drawCalmWaterPlane(ctx: &ctx, w: w, h: h, horizonYFrac: 0.52, p: p, sunU: 0.50, isDark: isDark)
 
-            let farNightHills = fullBleedRidgePath(w: w, h: h, baseYFrac: 0.56, amp1: 0.07, freq1: 1.05, phase1: seed, amp2: 0.035, freq2: 2.1, phase2: seed)
-            ctx.fill(farNightHills, with: .color(land.opacity(landFarA * 1.1)))
+        case .emeraldRiverEstuary:
+            drawSkyAndAtmosphericScatter(ctx: &ctx, w: w, h: h, p: p, sunU: sunU, horizonYFrac: 0.52, seed: seed, isDark: isDark, cloudVeilStrength: 0.18)
+            drawVolumetricRidge(ctx: &ctx, w: w, h: h, baseYFrac: 0.55, amplitudeFrac: 0.068, seed: seed, roughness: 0.66, crease: 0.12, crestColor: p.farRidge.opacity(0.42), baseColor: p.farRidge.opacity(0.18), rimColor: p.horizonGlow, rimAlpha: 0.30, sunU: sunU, mistColor: p.horizonGlow, mistAlpha: isDark ? 0.08 : 0.22)
+            drawCalmWaterPlane(ctx: &ctx, w: w, h: h, horizonYFrac: 0.64, p: p, sunU: sunU, isDark: isDark)
+            // Soft foreground estuary bank framing lower corners naturally
+            drawVolumetricRidge(ctx: &ctx, w: w, h: h, baseYFrac: 0.90, amplitudeFrac: 0.044, seed: seed + 4.2, roughness: 0.52, crease: 0.0, crestColor: p.nearRidge.opacity(0.68), baseColor: p.nearRidge.opacity(0.60), rimColor: p.horizonGlow, rimAlpha: 0.18, sunU: sunU)
 
-            let midNightHills = fullBleedRidgePath(w: w, h: h, baseYFrac: 0.72, amp1: 0.06, freq1: 0.9, phase1: seed + 2.0, amp2: 0.03, freq2: 1.8, phase2: seed)
-            ctx.fill(midNightHills, with: .color(land.opacity(landMidA)))
+        case .silverRainMistValley:
+            drawSkyAndAtmosphericScatter(ctx: &ctx, w: w, h: h, p: p, sunU: sunU, horizonYFrac: 0.54, seed: seed, isDark: isDark, cloudVeilStrength: 0.34, bloomBoost: 0.90)
+            // Diffused vertical atmospheric rain-veil wash (never sharp diagonal strokes!)
+            ctx.drawLayer { layer in
+                layer.addFilter(.blur(radius: 10))
+                let veil = Path(CGRect(x: w * 0.18, y: h * 0.12, width: w * 0.68, height: h * 0.52))
+                layer.fill(
+                    veil,
+                    with: .linearGradient(
+                        Gradient(colors: [.clear, p.waterOrMist.opacity(isDark ? 0.14 : 0.24), .clear]),
+                        startPoint: CGPoint(x: w * 0.5, y: h * 0.12),
+                        endPoint: CGPoint(x: w * 0.5, y: h * 0.64)
+                    )
+                )
+            }
+            drawVolumetricRidge(ctx: &ctx, w: w, h: h, baseYFrac: 0.58, amplitudeFrac: 0.072, seed: seed, roughness: 0.70, crease: 0.18, crestColor: p.farRidge.opacity(0.42), baseColor: p.farRidge.opacity(0.20), rimColor: p.horizonGlow, rimAlpha: 0.24, sunU: sunU, mistColor: p.waterOrMist, mistAlpha: isDark ? 0.14 : 0.34)
+            drawVolumetricRidge(ctx: &ctx, w: w, h: h, baseYFrac: 0.73, amplitudeFrac: 0.064, seed: seed + 3.0, roughness: 0.64, crease: 0.12, crestColor: p.farRidge.opacity(0.58), baseColor: p.nearRidge.opacity(0.40), rimColor: p.horizonGlow, rimAlpha: 0.18, sunU: sunU, mistColor: p.waterOrMist, mistAlpha: isDark ? 0.10 : 0.24)
+            drawVolumetricRidge(ctx: &ctx, w: w, h: h, baseYFrac: 0.87, amplitudeFrac: 0.048, seed: seed + 5.7, roughness: 0.56, crease: 0.0, crestColor: p.nearRidge.opacity(0.68), baseColor: p.nearRidge.opacity(0.58), rimColor: p.horizonGlow, rimAlpha: 0.12, sunU: sunU)
 
-            let shore = fullBleedRidgePath(w: w, h: h, baseYFrac: 0.86, amp1: 0.04, freq1: 1.1, phase1: seed + 3.8, amp2: 0.02, freq2: 1.6, phase2: seed)
-            ctx.fill(shore, with: .color(land.opacity(landNearA)))
+        case .fajrGorgeAndLight:
+            let boost = (surahNumber == 24) ? 1.35 : 1.12
+            drawSkyAndAtmosphericScatter(ctx: &ctx, w: w, h: h, p: p, sunU: sunU, horizonYFrac: 0.52, seed: seed, isDark: isDark, cloudVeilStrength: 0.22, bloomBoost: boost)
+            drawVolumetricRidge(ctx: &ctx, w: w, h: h, baseYFrac: 0.56, amplitudeFrac: 0.105, seed: seed, roughness: 0.78, crease: 0.34, crestColor: p.farRidge.opacity(0.42), baseColor: p.farRidge.opacity(0.18), rimColor: p.horizonGlow, rimAlpha: 0.44, sunU: sunU, mistColor: p.horizonGlow, mistAlpha: isDark ? 0.12 : 0.30)
+            drawVolumetricRidge(ctx: &ctx, w: w, h: h, baseYFrac: 0.72, amplitudeFrac: 0.088, seed: seed + 2.8, roughness: 0.72, crease: 0.24, crestColor: p.farRidge.opacity(0.62), baseColor: p.nearRidge.opacity(0.38), rimColor: p.horizonGlow, rimAlpha: 0.36, sunU: sunU, mistColor: p.waterOrMist, mistAlpha: isDark ? 0.09 : 0.22)
+            drawVolumetricRidge(ctx: &ctx, w: w, h: h, baseYFrac: 0.87, amplitudeFrac: 0.056, seed: seed + 5.6, roughness: 0.62, crease: 0.12, crestColor: p.nearRidge.opacity(0.72), baseColor: p.nearRidge.opacity(0.60), rimColor: p.horizonGlow, rimAlpha: 0.22, sunU: sunU)
+
+        case .nocturneMirrorLake:
+            drawSkyAndAtmosphericScatter(ctx: &ctx, w: w, h: h, p: p, sunU: sunU, horizonYFrac: 0.58, seed: seed, isDark: isDark, cloudVeilStrength: 0.06, bloomBoost: 0.72)
+            QuranHorizonOptics.drawPinpointStars(
+                ctx: &ctx,
+                w: w,
+                h: h,
+                seed: seed,
+                color: isDark ? Color(red: 0.94, green: 0.95, blue: 1.0) : p.nearRidge,
+                count: 16,
+                maxYFrac: 0.44,
+                baseAlpha: isDark ? 0.76 : 0.30
+            )
+            let moonCenter = CGPoint(x: w * CGFloat(sunU), y: h * 0.27)
+            let moonR = min(w, h) * 0.095
+            if surahNumber == 54 {
+                // Surah Al-Qamar: softly haloed full moon
+                let hr = moonR * 3.2
+                ctx.fill(
+                    Path(ellipseIn: CGRect(x: moonCenter.x - hr, y: moonCenter.y - hr, width: hr * 2, height: hr * 2)),
+                    with: .radialGradient(
+                        Gradient(colors: [p.horizonGlow.opacity(isDark ? 0.28 : 0.22), .clear]),
+                        center: moonCenter,
+                        startRadius: moonR * 0.4,
+                        endRadius: hr
+                    )
+                )
+                ctx.fill(
+                    Path(ellipseIn: CGRect(x: moonCenter.x - moonR, y: moonCenter.y - moonR, width: moonR * 2, height: moonR * 2)),
+                    with: .color(isDark ? Color(red: 0.96, green: 0.93, blue: 0.86).opacity(0.86) : p.nearRidge.opacity(0.42))
+                )
+            } else {
+                QuranHorizonOptics.drawAstronomicalHilal(
+                    ctx: &ctx,
+                    center: moonCenter,
+                    radius: moonR,
+                    tiltRadians: -0.50,
+                    litColor: isDark ? Color(red: 0.96, green: 0.92, blue: 0.82) : p.nearRidge.opacity(0.68),
+                    earthshineOpacity: isDark ? 0.05 : 0.03,
+                    haloOpacity: isDark ? 0.22 : 0.14
+                )
+            }
+            drawVolumetricRidge(ctx: &ctx, w: w, h: h, baseYFrac: 0.58, amplitudeFrac: 0.068, seed: seed, roughness: 0.76, crease: 0.28, crestColor: p.farRidge.opacity(isDark ? 0.72 : 0.46), baseColor: p.nearRidge.opacity(isDark ? 0.82 : 0.34), rimColor: p.horizonGlow, rimAlpha: 0.24, sunU: sunU)
+            drawCalmWaterPlane(ctx: &ctx, w: w, h: h, horizonYFrac: 0.65, p: p, sunU: sunU, isDark: isDark, reflectMoon: true)
         }
     }
 }

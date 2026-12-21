@@ -5,6 +5,7 @@ import SwiftUI
 struct QuranOccasionCalligraphyView: View {
     let occasion: IslamicSpecialOccasion
     let color: Color
+    var gradientColors: [Color]? = nil
 
     private struct Entry {
         let aspect: CGFloat
@@ -29,9 +30,19 @@ struct QuranOccasionCalligraphyView: View {
         Canvas { ctx, size in
             guard let entry else { return }
             var transform = CGAffineTransform(scaleX: size.width, y: size.height)
+            let shading: GraphicsContext.Shading = {
+                if let gradientColors, !gradientColors.isEmpty {
+                    return .linearGradient(
+                        Gradient(colors: gradientColors),
+                        startPoint: .zero,
+                        endPoint: CGPoint(x: size.width, y: size.height)
+                    )
+                }
+                return .color(color)
+            }()
             for glyph in entry.paths {
                 if let scaled = glyph.copy(using: &transform) {
-                    ctx.fill(Path(scaled), with: .color(color), style: FillStyle(eoFill: false))
+                    ctx.fill(Path(scaled), with: shading, style: FillStyle(eoFill: false))
                 }
             }
         }

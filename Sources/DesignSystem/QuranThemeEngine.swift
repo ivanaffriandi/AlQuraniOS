@@ -343,9 +343,9 @@ enum QuranAppTheme: String, CaseIterable, Identifiable, Codable, Sendable {
         case (.jumuah, true):
             return L.m(language, en: "Sanctuary Friday & luminous emerald", id: "Malam Jum'at & zamrud keemasan", nl: "Heiligdomsvrijdag & lichtend smaragd", fr: "Vendredi du sanctuaire & émeraude lumineuse", de: "Heiligtumsfreitag & leuchtender Smaragd", zh: "主麻静夜与流光翡翠", ja: "金曜の聖夜と輝くエメラルド")
         case (.ramadan, false):
-            return L.m(language, en: "Illuminated silk & fanous lantern gold", id: "Cahaya lentera emas & sutra Ramadhan", nl: "Verlichte zijde & fanous-lantaarngoud", fr: "Soie illuminée & or de lanterne fanous", de: "Leuchtende Seide & Fanous-Laternengold", zh: "流光丝绸与斋月金色灯笼", ja: "輝くシルクとファヌースの黄金灯")
+            return L.m(language, en: "Warm parchment & dawn hilal gold", id: "Krem hangat & kilau fajar Ramadhan", nl: "Warm perkament & dageraadgoud", fr: "Parchemin chaud & or de l’aube", de: "Warmes Pergament & Morgengold", zh: "暖调羊皮纸与斋月晨金", ja: "温かな羊皮紙と夜明けの黄金")
         case (.ramadan, true):
-            return L.m(language, en: "Laylatul Qadr night & glowing fanous", id: "Malam Lailatul Qadr & lentera emas", nl: "Laylatul Qadr-nacht & gloeiende fanous", fr: "Nuit d’Al-Qadr & fanous rayonnant", de: "Laylatul-Qadr-Nacht & leuchtende Fanous", zh: "盖德尔之夜与璀璨斋灯", ja: "ライラトル・カドルの夜と灯るファヌース")
+            return L.m(language, en: "Midnight sapphire & quiet hilal gold", id: "Malam safir & teduh emas Ramadhan", nl: "Middernachtsaffier & sereen hilal-goud", fr: "Saphir de minuit & doux or du hilal", de: "Mitternachtssaphir & stilles Hilal-Gold", zh: "午夜蓝宝石与静谧新月金", ja: "真夜中のサファイアと静かな新月ゴールド")
         case (.eid, false):
             return L.m(language, en: "Pearl silk & festive champagne gold", id: "Sutra mutiara & cahaya hari raya", nl: "Parelzijde & feestelijk champagnegoud", fr: "Soie nacrée & or champagne festif", de: "Perlseide & festliches Champagnergold", zh: "珍珠丝绸与节日香槟金", ja: "パールシルクと祝祭のシャンパンゴールド")
         case (.eid, true):

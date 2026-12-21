@@ -77,53 +77,51 @@ struct QuranStartView: View {
                     )
 
                     if isRamadanMood {
-                        let gold = t.softGold
-                        for i in 0..<22 {
-                            let seed = Double(i) * 1.63
-                            let speed = 8.0 + Double(i % 4) * 3.5
-                            let rawY = (h * 0.78) - ((time * speed + seed * 39.0).truncatingRemainder(dividingBy: Double(h * 0.72)))
-                            let x = w * (0.10 + 0.80 * abs(sin(seed * 2.11))) + CGFloat(sin(time * 0.85 + seed) * 8)
-                            let twinkle = (isDark ? 0.55 : 0.34) * (0.3 + 0.7 * (0.5 + 0.5 * sin(time * 2.2 + seed * 3.0)))
-                            let r: CGFloat = (i % 5 == 0) ? 2.1 : 1.3
-                            ctx.fill(
-                                Path(ellipseIn: CGRect(x: x - r, y: CGFloat(rawY) - r, width: r * 2, height: r * 2)),
-                                with: .color(gold.opacity(twinkle))
-                            )
-                        }
-
-                        let ax = w * 0.50
-                        let cordLen: CGFloat = 68
-                        let sway = sin(time * 1.25 + 0.7) * 0.055
-                        let lx = ax + sin(CGFloat(sway)) * cordLen
-                        let ly = cos(CGFloat(sway)) * cordLen
-
-                        var cord = Path()
-                        cord.move(to: CGPoint(x: ax, y: 0))
-                        cord.addLine(to: CGPoint(x: lx, y: ly))
-                        ctx.stroke(cord, with: .color(gold.opacity(isDark ? 0.42 : 0.32)), lineWidth: 1.0)
-
-                        let lw: CGFloat = 22
-                        let lh: CGFloat = 34
+                        // Quiet, natural Suhoor / pre-dawn horizon glow (zero hanging polygon lanterns or floating bubbles!)
+                        let horizonCenter = CGPoint(x: w * 0.50, y: h * 0.88)
+                        let horizonR = max(w, h) * 0.68
                         ctx.fill(
-                            Path(ellipseIn: CGRect(x: lx - lw * 1.5, y: ly - lh * 0.25, width: lw * 3.0, height: lw * 3.0)),
+                            Path(ellipseIn: CGRect(x: horizonCenter.x - horizonR, y: horizonCenter.y - horizonR * 0.68, width: horizonR * 2, height: horizonR * 1.36)),
                             with: .radialGradient(
-                                Gradient(colors: [gold.opacity(isDark ? 0.30 : 0.22), Color.clear]),
-                                center: CGPoint(x: lx, y: ly + lh * 0.48),
-                                startRadius: 1,
-                                endRadius: lw * 1.5
+                                Gradient(colors: [
+                                    t.softGold.opacity(isDark ? 0.16 : 0.11),
+                                    t.accent.opacity(isDark ? 0.06 : 0.04),
+                                    Color.clear
+                                ]),
+                                center: horizonCenter,
+                                startRadius: 8,
+                                endRadius: horizonR
                             )
                         )
 
-                        var lantern = Path()
-                        lantern.move(to: CGPoint(x: lx, y: ly))
-                        lantern.addLine(to: CGPoint(x: lx + lw * 0.46, y: ly + lh * 0.25))
-                        lantern.addLine(to: CGPoint(x: lx + lw * 0.34, y: ly + lh * 0.82))
-                        lantern.addLine(to: CGPoint(x: lx, y: ly + lh))
-                        lantern.addLine(to: CGPoint(x: lx - lw * 0.34, y: ly + lh * 0.82))
-                        lantern.addLine(to: CGPoint(x: lx - lw * 0.46, y: ly + lh * 0.25))
-                        lantern.closeSubpath()
-                        ctx.fill(lantern, with: .color(gold.opacity(isDark ? 0.20 : 0.14)))
-                        ctx.stroke(lantern, with: .color(gold.opacity(isDark ? 0.78 : 0.62)), lineWidth: 1.15)
+                        if isDark {
+                            let skyDepthCenter = CGPoint(x: w * 0.50, y: h * 0.10)
+                            let skyDepthR = max(w, h) * 0.62
+                            ctx.fill(
+                                Path(ellipseIn: CGRect(x: skyDepthCenter.x - skyDepthR, y: skyDepthCenter.y - skyDepthR * 0.5, width: skyDepthR * 2, height: skyDepthR)),
+                                with: .radialGradient(
+                                    Gradient(colors: [
+                                        Color(red: 0.14, green: 0.25, blue: 0.50).opacity(0.18),
+                                        Color.clear
+                                    ]),
+                                    center: skyDepthCenter,
+                                    startRadius: 10,
+                                    endRadius: skyDepthR
+                                )
+                            )
+
+                            QuranHorizonOptics.drawPinpointStars(
+                                ctx: &ctx,
+                                w: w,
+                                h: h,
+                                seed: 9.0,
+                                color: Color(red: 0.96, green: 0.95, blue: 0.90),
+                                count: 12,
+                                maxYFrac: 0.36,
+                                baseAlpha: 0.52,
+                                timePhase: time
+                            )
+                        }
                     }
                 }
             }
@@ -146,20 +144,6 @@ struct QuranStartView: View {
                     let breathScale = 1.0 + CGFloat(sin(phase * 0.95)) * 0.008
 
                     VStack(spacing: 10) {
-                        if isRamadanMood {
-                            HStack(spacing: 6) {
-                                Image(systemName: "moon.stars.fill")
-                                    .font(.system(size: 11.5, weight: .semibold))
-                                Text("رمضان كريم")
-                                    .font(ArabicFontChoice.amiriQuran.swiftUIFont(size: 18))
-                            }
-                            .foregroundStyle(t.softGold)
-                            .padding(.horizontal, 14)
-                            .frame(height: 30)
-                            .background(t.softGold.opacity(isDark ? 0.14 : 0.12), in: Capsule())
-                            .transition(.blurReplace)
-                        }
-
                         Image("ThuluthCalligraphyMark")
                             .renderingMode(.template)
                             .resizable()
@@ -419,19 +403,9 @@ struct QuranStartView: View {
                                     .fill(preview.canvas)
                                     .frame(width: 24, height: 24)
                                     .overlay {
-                                        if option == .ramadan {
-                                            Image(systemName: "moon.stars.fill")
-                                                .font(.system(size: 10.5, weight: .semibold))
-                                                .foregroundStyle(preview.softGold)
-                                        } else if option == .jumuah {
-                                            Image(systemName: "sun.max.fill")
-                                                .font(.system(size: 10.5, weight: .semibold))
-                                                .foregroundStyle(preview.accent)
-                                        } else {
-                                            Circle()
-                                                .fill(preview.accent)
-                                                .frame(width: 7.5, height: 7.5)
-                                        }
+                                        Circle()
+                                            .fill(option == .ramadan ? preview.softGold : preview.accent)
+                                            .frame(width: 7.5, height: 7.5)
                                     }
                                     .overlay {
                                         Circle()
