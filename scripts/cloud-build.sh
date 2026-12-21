@@ -9,9 +9,24 @@ fi
 xcodebuild -version
 swift --version
 
-echo "=== 2. Generating AlQuran.xcodeproj via XcodeGen ==="
-command -v xcodegen >/dev/null 2>&1 || brew install xcodegen
+echo "=== 2. Generating AlQuran.xcodeproj via XcodeGen & Pre-Booting iOS 26 Simulator ==="
+command -v xcodegen >/dev/null 2>&1 || HOMEBREW_NO_AUTO_UPDATE=1 brew install xcodegen
 xcodegen generate
+
+SIM_UDID=$(xcrun simctl list devices available -j | python3 -c '
+import json, sys
+data = json.load(sys.stdin).get("devices", {})
+for rt in sorted(data.keys(), reverse=True):
+    if "iOS" not in rt:
+        continue
+    for d in data[rt]:
+        if d.get("isAvailable") and "iPhone" in d.get("name", ""):
+            print(d["udid"])
+            sys.exit(0)
+' || true)
+if [ -n "$SIM_UDID" ]; then
+  xcrun simctl boot "$SIM_UDID" </dev/null >/dev/null 2>&1 || true
+fi
 
 ROOT_DIR="$(pwd)"
 rm -rf "$ROOT_DIR/build/out" "$ROOT_DIR/build/ipa-stage"
@@ -70,22 +85,10 @@ SIM_APP="$ROOT_DIR/build/DerivedDataSim/Build/Products/Release-iphonesimulator/A
 ls -lh "$ROOT_DIR/build/out/AlQuran-Simulator.app.zip"
 
 echo "=== 6. Live iOS Simulator Launch & Runtime Crash Verification ==="
-SIM_UDID=$(xcrun simctl list devices available -j | python3 -c '
-import json, sys
-data = json.load(sys.stdin).get("devices", {})
-for rt in sorted(data.keys(), reverse=True):
-    if "iOS" not in rt:
-        continue
-    for d in data[rt]:
-        if d.get("isAvailable") and "iPhone" in d.get("name", ""):
-            print(d["udid"])
-            sys.exit(0)
-' || true)
-
 if [ -n "$SIM_UDID" ] && [ -d "$SIM_APP" ]; then
-  echo "Booting iPhone Simulator ($SIM_UDID) for runtime launch verification..."
+  echo "Verifying pre-booted iPhone Simulator ($SIM_UDID) for runtime launch verification..."
   rm -f "$HOME/Library/Logs/DiagnosticReports"/AlQuran* 2>/dev/null || true
-  xcrun simctl boot "$SIM_UDID" 2>/dev/null || true
+  xcrun simctl boot "$SIM_UDID" </dev/null >/dev/null 2>&1 || true
   xcrun simctl bootstatus "$SIM_UDID" -b
   xcrun simctl install "$SIM_UDID" "$SIM_APP"
 
