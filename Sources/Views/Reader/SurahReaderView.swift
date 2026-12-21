@@ -45,7 +45,7 @@ private struct ReaderTouchCoordinateObserver: UIViewRepresentable {
 
 // MARK: - Isolated Active-Ayah Word-Sync Observer (Zero Re-Renders on Non-Reciting Verses!)
 
-private struct ReaderActiveWordSyncScope<Content: View>: View {
+struct ReaderActiveWordSyncScope<Content: View>: View {
     let wordSync: QuranWordSyncState
     let isEnabled: Bool
     @ViewBuilder let content: (Int?) -> Content
@@ -571,34 +571,37 @@ struct SurahReaderView: View {
                            store.audioWordSyncEnabled,
                            store.audioLyricBarMode != .off,
                            let sNum = audio.currentSurahNumber,
-                           let aNum = audio.currentAyahNumber,
-                           let aObj = repository.ayah(surah: sNum, ayah: aNum) {
-                            let isRecitingAyahVeiled: Bool = {
-                                guard store.hifzBlurMode.isActive else { return false }
-                                if displayMode == .mushafPage || !store.showTranslation {
-                                    return !revealedHifzPages.contains(aObj.page)
-                                }
-                                return !revealedHifzAyahs.contains(aNum)
-                            }()
+                           let aNum = audio.currentAyahNumber {
+                            let isBismillah = audio.isPlayingBismillahPrelude
+                            let lyricSurahNum = isBismillah ? 1 : sNum
+                            if let aObj = repository.ayah(surah: lyricSurahNum, ayah: isBismillah ? 1 : aNum) {
+                                let isRecitingAyahVeiled: Bool = {
+                                    guard !isBismillah, store.hifzBlurMode.isActive else { return false }
+                                    if displayMode == .mushafPage || !store.showTranslation {
+                                        return !revealedHifzPages.contains(aObj.page)
+                                    }
+                                    return !revealedHifzAyahs.contains(aNum)
+                                }()
 
-                            if !isRecitingAyahVeiled {
-                                ReaderActiveWordSyncScope(wordSync: audio.wordSync, isEnabled: true) { liveWordPos in
-                                    QuranLiveWordGlossBar(
-                                        surahNumber: sNum,
-                                        ayah: aObj,
-                                        activeWordPosition: liveWordPos,
-                                        scrubber: audio.scrubber,
-                                        mode: store.audioLyricBarMode,
-                                        language: lang
+                                if !isRecitingAyahVeiled {
+                                    ReaderActiveWordSyncScope(wordSync: audio.wordSync, isEnabled: true) { liveWordPos in
+                                        QuranLiveWordGlossBar(
+                                            surahNumber: lyricSurahNum,
+                                            ayah: aObj,
+                                            activeWordPosition: liveWordPos,
+                                            scrubber: audio.scrubber,
+                                            mode: store.audioLyricBarMode,
+                                            language: lang
+                                        )
+                                    }
+                                    .padding(.horizontal, 16)
+                                    .transition(
+                                        .asymmetric(
+                                            insertion: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.90, anchor: .bottom)),
+                                            removal: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.92, anchor: .bottom))
+                                        )
                                     )
                                 }
-                                .padding(.horizontal, 16)
-                                .transition(
-                                    .asymmetric(
-                                        insertion: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.90, anchor: .bottom)),
-                                        removal: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.92, anchor: .bottom))
-                                    )
-                                )
                             }
                         }
 
@@ -1192,11 +1195,17 @@ struct SurahReaderView: View {
                     }
                     if isPlayingHere {
                         audio.pause()
+                    } else if audio.currentSurahNumber == currentSurahNumber && audio.hasActiveTrack {
+                        audio.resume()
                     } else {
                         let startAyah = displayMode == .mushafPage
                             ? (surah?.ayahs.first(where: { $0.page == visiblePageNumber })?.number ?? 1)
                             : max(1, visibleAyahNumber)
-                        audio.play(surah: currentSurahNumber, ayah: startAyah)
+                        if startAyah == 1, surah?.showHeaderBismillah == true {
+                            audio.playFromBismillah(surah: currentSurahNumber)
+                        } else {
+                            audio.play(surah: currentSurahNumber, ayah: startAyah)
+                        }
                     }
                 }
 
@@ -1260,12 +1269,14 @@ struct SurahReaderView: View {
     }
 
     private func readerStudioModeSection(tokens t: QuranThemeTokens, lang: AppLanguage) -> some View {
-        let isEN = (lang == .english)
         let isPureTranslation = (displayMode == .translationOnly || !store.showArabic)
         let resolvedActive: ReaderDisplayMode = isPureTranslation ? .translationOnly : displayMode
 
         return VStack(alignment: .leading, spacing: 5) {
-            readerStudioSectionCaption(isEN ? "Reading View" : "Mode Baca", tokens: t)
+            readerStudioSectionCaption(
+                L.m(lang, en: "Reading View", id: "Mode Baca", nl: "Leesmodus", fr: "Mode de lecture", de: "Leseansicht", zh: "阅读视图", ja: "表示モード"),
+                tokens: t
+            )
 
             HStack(spacing: 3) {
                 ForEach(ReaderDisplayMode.allCases) { item in
@@ -1308,10 +1319,9 @@ struct SurahReaderView: View {
     }
 
     private func readerStudioHifzSection(tokens t: QuranThemeTokens, lang: AppLanguage) -> some View {
-        let isEN = (lang == .english)
         return VStack(alignment: .leading, spacing: 5) {
             readerStudioSectionCaption(
-                isEN ? "Memorize · Hifz" : "Hafalan · Hifz",
+                L.m(lang, en: "Memorize · Hifz", id: "Hafalan · Hifz", nl: "Memoriseren · Hifz", fr: "Mémorisation · Hifz", de: "Auswendiglernen · Hifz", zh: "背诵复习 · Hifz", ja: "暗記・復習 · Hifz"),
                 showActiveDot: store.hifzBlurMode.isActive,
                 tokens: t
             )
@@ -1321,10 +1331,10 @@ struct SurahReaderView: View {
                     let picked = (store.hifzBlurMode == hMode)
                     let title: String = {
                         switch hMode {
-                        case .off: return isEN ? "Off" : "Mati"
-                        case .arabicOnly: return isEN ? "Arabic" : "Arab"
-                        case .translationOnly: return isEN ? "Meaning" : "Arti"
-                        case .both: return isEN ? "Both" : "Semua"
+                        case .off: return L.m(lang, en: "Off", id: "Mati", nl: "Uit", fr: "Off", de: "Aus", zh: "关", ja: "オフ")
+                        case .arabicOnly: return L.m(lang, en: "Arabic", id: "Arab", nl: "Arabisch", fr: "Arabe", de: "Arabisch", zh: "阿文", ja: "アラビア語")
+                        case .translationOnly: return L.m(lang, en: "Meaning", id: "Arti", nl: "Vertaling", fr: "Sens", de: "Bedeutung", zh: "译义", ja: "意味")
+                        case .both: return L.m(lang, en: "Both", id: "Semua", nl: "Beide", fr: "Les deux", de: "Beides", zh: "全部", ja: "両方")
                         }
                     }()
                     Button {
@@ -1370,8 +1380,10 @@ struct SurahReaderView: View {
                         let selected = (store.hifzRevealStyle == rStyle)
                         let label: String = {
                             switch rStyle {
-                            case .sequential: return isEN ? "Swipe Words" : "Usap Perkata"
-                            case .randomCloze: return isEN ? "Random Words" : "Kata Acak"
+                            case .sequential:
+                                return L.m(lang, en: "Swipe Words", id: "Usap Perkata", nl: "Veeg woorden", fr: "Glisser par mot", de: "Wortweise wischen", zh: "逐词滑动揭开", ja: "単語スワイプ")
+                            case .randomCloze:
+                                return L.m(lang, en: "Random Words", id: "Kata Acak", nl: "Willekeurige woorden", fr: "Mots aléatoires", de: "Zufällige Wörter", zh: "随机隐词抽背", ja: "ランダム穴埋め")
                             }
                         }()
                         Button {
@@ -1421,9 +1433,11 @@ struct SurahReaderView: View {
     }
 
     private func readerStudioLyricsSection(tokens t: QuranThemeTokens, lang: AppLanguage) -> some View {
-        let isEN = (lang == .english)
         return VStack(alignment: .leading, spacing: 5) {
-            readerStudioSectionCaption(isEN ? "Audio Text" : "Teks Audio", tokens: t)
+            readerStudioSectionCaption(
+                L.m(lang, en: "Audio Text", id: "Teks Audio", nl: "Audiotekst", fr: "Texte audio", de: "Audiotext", zh: "音频同步词句", ja: "オーディオテキスト"),
+                tokens: t
+            )
 
             HStack(spacing: 3) {
                 ForEach(AudioLyricBarMode.allCases) { lMode in
@@ -1462,7 +1476,6 @@ struct SurahReaderView: View {
     }
 
     private func readerStudioToolsRow(tokens t: QuranThemeTokens, lang: AppLanguage) -> some View {
-        let isEN = (lang == .english)
         return HStack(spacing: 7) {
             Button {
                 guard let surah else { return }
@@ -1497,7 +1510,7 @@ struct SurahReaderView: View {
                 HStack(spacing: 6) {
                     QuranRoundedIcon(glyph: .typeAa, size: 14, strokeWidth: 1.72)
                         .foregroundStyle(t.accent)
-                    Text(isEN ? "Display & Font" : "Huruf & Tema")
+                    Text(L.m(lang, en: "Display & Font", id: "Huruf & Tema", nl: "Weergave & font", fr: "Affichage & police", de: "Anzeige & Schrift", zh: "显示与字体", ja: "表示・フォント"))
                         .font(.system(size: 12.5, weight: .semibold))
                         .foregroundStyle(t.primaryInk)
                 }
@@ -1668,7 +1681,7 @@ private struct AyahListReaderView: View {
         let t = theme.tokens
         let lang = store.language
         let isDark = isDarkResolved
-        let activeAyahInSurah = (audio.currentSurahNumber == surah.number) ? audio.currentAyahNumber : nil
+        let activeAyahInSurah = (audio.currentSurahNumber == surah.number && !audio.isPlayingBismillahPrelude) ? audio.currentAyahNumber : nil
         let arabicHighlights = store.highlightsInSurah(surah.number, layer: .arabic)
         let transLayer = HighlightTextLayer.translation(for: lang)
         let transHighlights = store.highlightsInSurah(surah.number, layer: transLayer)
@@ -2064,7 +2077,7 @@ private struct MushafSurahScrollReaderView: View {
         let t = theme.tokens
         let lang = store.language
         let isDark = (appearance.preferredColorScheme ?? systemScheme) == .dark
-        let activeAyahInSurah = (audio.currentSurahNumber == surah.number) ? audio.currentAyahNumber : nil
+        let activeAyahInSurah = (audio.currentSurahNumber == surah.number && !audio.isPlayingBismillahPrelude) ? audio.currentAyahNumber : nil
         let arabicHighlights = store.highlightsInSurah(surah.number, layer: .arabic)
         let effectiveSpacing = store.arabicFontChoice.lineSpacingAdjustment(for: store.arabicLineSpacing)
         let groups = pageGroups
@@ -2321,7 +2334,7 @@ private struct MushafTranslationFlowReaderView: View {
         let t = theme.tokens
         let lang = store.language
         let isDark = (appearance.preferredColorScheme ?? systemScheme) == .dark
-        let activeAyahInSurah = (audio.currentSurahNumber == surah.number) ? audio.currentAyahNumber : nil
+        let activeAyahInSurah = (audio.currentSurahNumber == surah.number && !audio.isPlayingBismillahPrelude) ? audio.currentAyahNumber : nil
         let transLayer = HighlightTextLayer.translation(for: lang)
         let transHighlights = store.highlightsInSurah(surah.number, layer: transLayer)
         let groups = pageGroups
@@ -2651,6 +2664,7 @@ private struct QuranContinuousTranslationFlow: View {
 
 private struct SurahHeroHeaderBanner: View {
     @EnvironmentObject private var store: QuranStore
+    @EnvironmentObject private var audio: QuranAudioPlayer
     @Environment(\.quranTheme) private var theme
     let surah: Surah
     var showArabicScript: Bool = true
@@ -2662,6 +2676,7 @@ private struct SurahHeroHeaderBanner: View {
         let lang = store.language
         let primaryTitle = showArabicScript ? surah.name : surah.meaning(for: lang)
         let secondaryTitle = showArabicScript ? surah.meaning(for: lang) : surah.name
+        let isRecitingBismillahHere = (audio.currentSurahNumber == surah.number && audio.isPlayingBismillahPrelude)
 
         VStack(spacing: 10) {
             Button(action: onOpenSurahInfo) {
@@ -2713,7 +2728,16 @@ private struct SurahHeroHeaderBanner: View {
                             Text(
                                 showArabicScript
                                     ? "Asbabun Nuzul"
-                                    : (lang == .english ? "Revelation Context" : "Sebab Turunnya Ayat")
+                                    : L.m(
+                                        lang,
+                                        en: "Revelation Context",
+                                        id: "Sebab Turunnya Ayat",
+                                        nl: "Openbaringscontext",
+                                        fr: "Contexte de révélation",
+                                        de: "Offenbarungskontext",
+                                        zh: "降示背景",
+                                        ja: "啓示の背景"
+                                    )
                             )
                             .font(.system(size: 11.5, weight: .semibold))
                             Image(systemName: "chevron.right")
@@ -2732,29 +2756,91 @@ private struct SurahHeroHeaderBanner: View {
             .padding(.horizontal, 18)
 
             if surah.showHeaderBismillah {
-                if showArabicScript {
-                    Text(QuranRepository.bismillahArabic)
-                        .font(store.arabicFontChoice.swiftUIFont(size: min(31, store.arabicFontSize)))
-                        .foregroundStyle(t.primaryInk.opacity(0.95))
-                        .padding(.top, 6)
-                        .padding(.bottom, 2)
-                        .environment(\.layoutDirection, .rightToLeft)
-                        .contentShape(Rectangle())
-                        .onTapGesture(perform: onTapCanvas)
-                } else {
-                    Text(L.startBismillahTranslated(lang))
-                        .font(.system(size: max(13.5, store.translationFontSize - 0.5), weight: .regular))
-                        .italic()
-                        .foregroundStyle(t.secondaryInk)
-                        .multilineTextAlignment(.center)
+                Button {
+                    QuranHaptics.selection()
+                    if isRecitingBismillahHere {
+                        audio.togglePlayPause()
+                    } else {
+                        audio.playFromBismillah(surah: surah.number)
+                    }
+                } label: {
+                    if showArabicScript {
+                        if isRecitingBismillahHere && store.audioWordSyncEnabled {
+                            ReaderActiveWordSyncScope(wordSync: audio.wordSync, isEnabled: true) { liveWordPos in
+                                SurahBismillahProgressiveArabicLine(
+                                    font: store.arabicFontChoice.swiftUIFont(size: min(31, store.arabicFontSize)),
+                                    activeWordPosition: liveWordPos,
+                                    scrubber: audio.scrubber,
+                                    activeColor: t.accent,
+                                    idleColor: t.primaryInk.opacity(0.34)
+                                )
+                            }
+                            .padding(.top, 6)
+                            .padding(.bottom, 2)
+                        } else {
+                            Text(QuranRepository.bismillahArabic)
+                                .font(store.arabicFontChoice.swiftUIFont(size: min(31, store.arabicFontSize)))
+                                .foregroundStyle(isRecitingBismillahHere ? t.accent : t.primaryInk.opacity(0.95))
+                                .padding(.top, 6)
+                                .padding(.bottom, 2)
+                                .environment(\.layoutDirection, .rightToLeft)
+                        }
+                    } else {
+                        HStack(spacing: 6) {
+                            if isRecitingBismillahHere {
+                                AnimatedRecitationEqualizer(isPlaying: audio.isPlaying, tint: t.accent)
+                                    .scaleEffect(0.75)
+                            }
+                            Text(L.startBismillahTranslated(lang))
+                                .font(.system(size: max(13.5, store.translationFontSize - 0.5), weight: .regular))
+                                .italic()
+                                .foregroundStyle(isRecitingBismillahHere ? t.accent : t.secondaryInk)
+                                .multilineTextAlignment(.center)
+                        }
                         .padding(.horizontal, 28)
                         .padding(.top, 4)
                         .padding(.bottom, 2)
-                        .contentShape(Rectangle())
-                        .onTapGesture(perform: onTapCanvas)
+                    }
                 }
+                .quranLiquidPress(intensity: 1.06)
+                .accessibilityLabel(L.bismillahShortLabel(lang))
             }
         }
+    }
+}
+
+private struct SurahBismillahProgressiveArabicLine: View {
+    let font: Font
+    let activeWordPosition: Int?
+    @ObservedObject var scrubber: QuranAudioScrubberState
+    let activeColor: Color
+    let idleColor: Color
+
+    private static let words: [String] = QuranWordByWordService.splitUthmaniWords(QuranRepository.bismillahArabic)
+
+    var body: some View {
+        let resolvedPos = activeWordPosition ?? scrubber.activeWordPosition ?? 1
+        let liveFill: Double = {
+            if let scrubPos = scrubber.activeWordPosition, scrubPos == resolvedPos {
+                return min(1.0, max(0.08, scrubber.activeWordFill))
+            }
+            return activeWordPosition != nil ? 0.55 : 0.0
+        }()
+
+        HStack(spacing: 7) {
+            ForEach(Array(Self.words.enumerated()), id: \.offset) { idx, word in
+                let pos = idx + 1
+                let fill: Double = pos < resolvedPos ? 1.0 : (pos == resolvedPos ? liveFill : 0.0)
+                QuranProgressiveArabicWord(
+                    text: word,
+                    font: font,
+                    fillFraction: fill,
+                    activeColor: activeColor,
+                    idleColor: idleColor
+                )
+            }
+        }
+        .environment(\.layoutDirection, .rightToLeft)
     }
 }
 
@@ -3159,7 +3245,6 @@ private struct DockedLiquidHighlightCommentCard: View {
     var body: some View {
         let t = theme.tokens
         let isDark = isDarkResolved
-        let isEN = (language == .english)
         let trimmedNote = draft.note.trimmingCharacters(in: .whitespacesAndNewlines)
         let hasNote = !trimmedNote.isEmpty
         let swatch = (draft.color == .none ? VerseHighlightColor.amber : draft.color).swatchColor
@@ -3281,7 +3366,7 @@ private struct DockedLiquidHighlightCommentCard: View {
                         HStack(spacing: 5) {
                             Image(systemName: "pencil")
                                 .font(.system(size: 11, weight: .semibold))
-                            Text(isEN ? "Edit" : "Edit")
+                            Text(L.editLabel(language))
                                 .font(.system(size: 12, weight: .semibold))
                         }
                         .foregroundStyle(t.primaryInk)
@@ -3298,7 +3383,7 @@ private struct DockedLiquidHighlightCommentCard: View {
                         Image(systemName: "plus.bubble")
                             .font(.system(size: 12.5, weight: .semibold))
                             .foregroundStyle(swatch)
-                        Text(isEN ? "Add Note" : "Tambah Catatan")
+                        Text(L.m(language, en: "Add Note", id: "Tambah Catatan", nl: "Notitie toevoegen", fr: "Ajouter une note", de: "Notiz hinzufügen", zh: "添加批注", ja: "メモを追加"))
                             .font(.system(size: 13, weight: .semibold))
                             .foregroundStyle(t.primaryInk)
                         Spacer(minLength: 0)
@@ -3370,7 +3455,6 @@ private struct FloatingLiquidHighlightNoteBar: View {
     var body: some View {
         let t = theme.tokens
         let isDark = isDarkResolved
-        let isEN = (language == .english)
         let paletteColors: [VerseHighlightColor] = [.amber, .sage, .sky, .rose, .lavender]
         let swatch = (draft.color == .none ? VerseHighlightColor.amber : draft.color).swatchColor
         let expandedCard = isExpandedMultiLineCard
@@ -3454,7 +3538,7 @@ private struct FloatingLiquidHighlightNoteBar: View {
                         .padding(.top, expandedCard ? 3 : 0)
 
                     TextField(
-                        isEN ? "Write note on highlight" : "Tulis catatan sorotan",
+                        L.m(language, en: "Write note on highlight", id: "Tulis catatan sorotan", nl: "Schrijf notitie bij markering", fr: "Écrire une note sur le surlignage", de: "Notiz zur Markierung schreiben", zh: "为高亮添加笔记", ja: "ハイライトにメモを書く"),
                         text: $localNoteText,
                         axis: .vertical
                     )
@@ -3479,7 +3563,7 @@ private struct FloatingLiquidHighlightNoteBar: View {
                         }
 
                         // Native Liquid Glass Save Button INSIDE the Pillbar on the Right!
-                        insideLiquidSaveButton(isExpanded: false, isEN: isEN, swatch: swatch, isDark: isDark, tokens: t)
+                        insideLiquidSaveButton(isExpanded: false, swatch: swatch, isDark: isDark, tokens: t)
                     }
                 }
 
@@ -3491,7 +3575,7 @@ private struct FloatingLiquidHighlightNoteBar: View {
                                 localNoteText = ""
                             }
                         } label: {
-                            Text(isEN ? "Clear" : "Hapus Teks")
+                            Text(L.clearLabel(language))
                                 .font(.system(size: 11.5, weight: .medium))
                                 .foregroundStyle(t.secondaryInk)
                                 .padding(.horizontal, 10)
@@ -3503,7 +3587,7 @@ private struct FloatingLiquidHighlightNoteBar: View {
                         Spacer(minLength: 0)
 
                         // Native Liquid Glass Save Button Tucked INSIDE Bottom-Right of the Expanded Card!
-                        insideLiquidSaveButton(isExpanded: true, isEN: isEN, swatch: swatch, isDark: isDark, tokens: t)
+                        insideLiquidSaveButton(isExpanded: true, swatch: swatch, isDark: isDark, tokens: t)
                     }
                     .transition(
                         .asymmetric(
@@ -3548,12 +3632,12 @@ private struct FloatingLiquidHighlightNoteBar: View {
 
     private func insideLiquidSaveButton(
         isExpanded: Bool,
-        isEN: Bool,
         swatch: Color,
         isDark: Bool,
         tokens t: QuranThemeTokens
     ) -> some View {
-        Button {
+        let saveText = L.m(language, en: "Save", id: "Simpan", nl: "Opslaan", fr: "Enregistrer", de: "Speichern", zh: "保存", ja: "保存")
+        return Button {
             QuranHaptics.success()
             onCommitSave(localNoteText)
         } label: {
@@ -3561,7 +3645,7 @@ private struct FloatingLiquidHighlightNoteBar: View {
                 Image(systemName: "checkmark")
                     .font(.system(size: 12.5, weight: .bold))
                 if isExpanded || !localNoteText.isEmpty {
-                    Text(isEN ? "Save" : "Simpan")
+                    Text(saveText)
                         .font(.system(size: 12.5, weight: .semibold))
                 }
             }
@@ -3575,7 +3659,7 @@ private struct FloatingLiquidHighlightNoteBar: View {
             )
         }
         .quranLiquidPress(intensity: 1.25)
-        .accessibilityLabel(isEN ? "Save Highlight" : "Simpan Sorotan")
+        .accessibilityLabel(saveText)
     }
 }
 
@@ -3640,6 +3724,9 @@ struct QuranLiveWordGlossBar: View {
     @ObservedObject var scrubber: QuranAudioScrubberState
     var mode: AudioLyricBarMode = .wordByWord
     let language: AppLanguage
+    var barHeight: CGFloat = 44
+    var isCompactInline: Bool = false
+    var appliesGlassChrome: Bool = true
 
     var body: some View {
         let t = theme.tokens
@@ -3664,52 +3751,63 @@ struct QuranLiveWordGlossBar: View {
         }
     }
 
+    @ViewBuilder
+    private func maybeWrapGlass<Content: View>(_ content: Content) -> some View {
+        if appliesGlassChrome {
+            content.quranGlassCapsule(interactive: false)
+        } else {
+            content
+        }
+    }
+
     private func arabicAyahLineCapsule(
         words: [QuranWordItem],
         resolvedPos: Int,
         liveFill: Double,
         tokens t: QuranThemeTokens
     ) -> some View {
-        let wordFont = store.arabicFontChoice.swiftUIFont(size: 21.5)
+        let wordFont = store.arabicFontChoice.swiftUIFont(size: isCompactInline ? 19.5 : 21.5)
         let globalNum = ayah.globalNumber
 
-        return ScrollViewReader { lineProxy in
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    ForEach(words, id: \.position) { item in
-                        arabicLineWordView(
-                            item: item,
-                            resolvedPos: resolvedPos,
-                            liveFill: liveFill,
-                            wordFont: wordFont,
-                            globalNum: globalNum,
-                            tokens: t
-                        )
+        return maybeWrapGlass(
+            ScrollViewReader { lineProxy in
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: isCompactInline ? 6.5 : 8) {
+                        ForEach(words, id: \.position) { item in
+                            arabicLineWordView(
+                                item: item,
+                                resolvedPos: resolvedPos,
+                                liveFill: liveFill,
+                                wordFont: wordFont,
+                                globalNum: globalNum,
+                                tokens: t
+                            )
+                        }
+                    }
+                    .padding(.horizontal, 4)
+                    .frame(minHeight: max(30, barHeight - 10))
+                }
+                .environment(\.layoutDirection, .rightToLeft)
+                .onAppear {
+                    let anchor: UnitPoint = resolvedPos <= 2 ? .leading : .center
+                    lineProxy.scrollTo("lyric-line-\(globalNum)-\(resolvedPos)", anchor: anchor)
+                }
+                .onChange(of: resolvedPos) { _, nextPos in
+                    let anchor: UnitPoint = nextPos <= 2 ? .leading : .center
+                    withAnimation(.spring(response: 0.36, dampingFraction: 0.85)) {
+                        lineProxy.scrollTo("lyric-line-\(globalNum)-\(nextPos)", anchor: anchor)
                     }
                 }
-                .padding(.horizontal, 4)
-                .frame(minHeight: 34)
-            }
-            .environment(\.layoutDirection, .rightToLeft)
-            .onAppear {
-                let anchor: UnitPoint = resolvedPos <= 2 ? .leading : .center
-                lineProxy.scrollTo("lyric-line-\(globalNum)-\(resolvedPos)", anchor: anchor)
-            }
-            .onChange(of: resolvedPos) { _, nextPos in
-                let anchor: UnitPoint = nextPos <= 2 ? .leading : .center
-                withAnimation(.spring(response: 0.36, dampingFraction: 0.85)) {
-                    lineProxy.scrollTo("lyric-line-\(globalNum)-\(nextPos)", anchor: anchor)
+                .onChange(of: globalNum) { _, nextGlobal in
+                    withAnimation(.spring(response: 0.38, dampingFraction: 0.86)) {
+                        lineProxy.scrollTo("lyric-line-\(nextGlobal)-1", anchor: .leading)
+                    }
                 }
             }
-            .onChange(of: globalNum) { _, nextGlobal in
-                withAnimation(.spring(response: 0.38, dampingFraction: 0.86)) {
-                    lineProxy.scrollTo("lyric-line-\(nextGlobal)-1", anchor: .leading)
-                }
-            }
-        }
-        .padding(.horizontal, 15)
-        .frame(height: 44)
-        .quranGlassCapsule(interactive: false)
+            .padding(.horizontal, isCompactInline ? 12 : 15)
+            .frame(maxWidth: .infinity)
+            .frame(height: barHeight)
+        )
         .id("lyric-mode-ayah-\(globalNum)")
         .transition(.blurReplace)
     }
@@ -3744,48 +3842,66 @@ struct QuranLiveWordGlossBar: View {
         liveFill: Double,
         tokens t: QuranThemeTokens
     ) -> some View {
-        HStack(spacing: 11) {
-            QuranProgressiveArabicWord(
-                text: current.arabic,
-                font: store.arabicFontChoice.swiftUIFont(size: 22),
-                fillFraction: liveFill,
-                activeColor: t.accent,
-                idleColor: t.primaryInk.opacity(0.28)
-            )
-            .environment(\.layoutDirection, .rightToLeft)
-            .id("wbw-ar-\(ayah.globalNumber)-\(current.position)")
-            .transition(.blurReplace)
+        let wordLabel = L.m(
+            language,
+            en: "Word",
+            id: "Kata",
+            nl: "Woord",
+            fr: "Mot",
+            de: "Wort",
+            zh: "词",
+            ja: "語"
+        )
 
-            if !current.translation.isEmpty {
-                Text(current.translation)
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(t.primaryInk)
-                    .lineLimit(1)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .id("wbw-tr-\(ayah.globalNumber)-\(current.position)")
-                    .transition(.blurReplace)
-            } else if !current.transliteration.isEmpty {
-                Text(current.transliteration)
-                    .font(.system(size: 12.5, weight: .medium))
-                    .italic()
-                    .foregroundStyle(t.primaryInk.opacity(0.9))
-                    .lineLimit(1)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            } else {
-                Text("\(language == .english ? "Word" : "Kata") \(current.position)")
-                    .font(.system(size: 12.5, weight: .medium))
-                    .foregroundStyle(t.secondaryInk)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+        return maybeWrapGlass(
+            HStack(spacing: isCompactInline ? 8 : 11) {
+                QuranProgressiveArabicWord(
+                    text: current.arabic,
+                    font: store.arabicFontChoice.swiftUIFont(size: isCompactInline ? 19.5 : 22),
+                    fillFraction: liveFill,
+                    activeColor: t.accent,
+                    idleColor: t.primaryInk.opacity(0.28)
+                )
+                .environment(\.layoutDirection, .rightToLeft)
+                .id("wbw-ar-\(ayah.globalNumber)-\(current.position)")
+                .transition(.blurReplace)
+
+                if !current.translation.isEmpty {
+                    Text(current.translation)
+                        .font(.system(size: isCompactInline ? 12.2 : 13, weight: .semibold))
+                        .foregroundStyle(t.primaryInk)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.84)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .id("wbw-tr-\(ayah.globalNumber)-\(current.position)")
+                        .transition(.blurReplace)
+                } else if !current.transliteration.isEmpty {
+                    Text(current.transliteration)
+                        .font(.system(size: isCompactInline ? 12 : 12.5, weight: .medium))
+                        .italic()
+                        .foregroundStyle(t.primaryInk.opacity(0.9))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.84)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                } else {
+                    Text("\(wordLabel) \(current.position)")
+                        .font(.system(size: isCompactInline ? 12 : 12.5, weight: .medium))
+                        .foregroundStyle(t.secondaryInk)
+                        .lineLimit(1)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+
+                if !isCompactInline {
+                    Text("\(idx + 1)/\(totalCount)")
+                        .font(.system(size: 10.5, weight: .semibold).monospacedDigit())
+                        .foregroundStyle(t.secondaryInk)
+                        .fixedSize()
+                }
             }
-
-            Text("\(idx + 1)/\(totalCount)")
-                .font(.system(size: 10.5, weight: .semibold).monospacedDigit())
-                .foregroundStyle(t.secondaryInk)
-                .fixedSize()
-        }
-        .padding(.horizontal, 15)
-        .frame(height: 44)
-        .quranGlassCapsule(interactive: false)
+            .padding(.horizontal, isCompactInline ? 12 : 15)
+            .frame(maxWidth: .infinity)
+            .frame(height: barHeight)
+        )
         .animation(QuranLiquidSpring.morph, value: current.position)
     }
 }
@@ -3835,9 +3951,11 @@ private struct ReaderInlineAudioPillbar: View {
 
                         VStack(alignment: .leading, spacing: 0.5) {
                             Text(
-                                isCenteredMushaf || compactMode
-                                    ? "\(surahName) · \(aNum)"
-                                    : "\(surahName) · \(L.verse(store.language)) \(aNum)"
+                                audio.isPlayingBismillahPrelude
+                                    ? "\(surahName) · \(L.bismillahShortLabel(store.language))"
+                                    : (isCenteredMushaf || compactMode
+                                        ? "\(surahName) · \(aNum)"
+                                        : "\(surahName) · \(L.verse(store.language)) \(aNum)")
                             )
                             .font(.system(size: compactMode ? 12 : 12.5, weight: .semibold).monospacedDigit())
                             .foregroundStyle(t.primaryInk)

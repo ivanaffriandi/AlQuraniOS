@@ -267,61 +267,51 @@ enum QuranAppTheme: String, CaseIterable, Identifiable, Codable, Sendable {
     }
 
     func subtitle(for language: AppLanguage, isDark: Bool) -> String {
-        switch (self, isDark, language) {
-        case (.ivory, false, .indonesian): return "Sutra porselen & safir klasik"
-        case (.ivory, false, _): return "Porcelain silk & royal sapphire"
-        case (.ivory, true, .indonesian): return "Obsidian malam & biru rembulan"
-        case (.ivory, true, _): return "Midnight obsidian & moonlit blue"
-
-        case (.madinah, false, .indonesian): return "Krem Mushaf & zamrud Nabawi"
-        case (.madinah, false, _): return "Rawdah parchment & Nabawi emerald"
-        case (.madinah, true, .indonesian): return "Malam teduh & hijau giok"
-        case (.madinah, true, _): return "Sanctuary night & luminous jade"
-
-        case (.linen, false, .indonesian): return "Kertas katun hangat & terakota"
-        case (.linen, false, _): return "Artisanal cotton & warm terracotta"
-        case (.linen, true, .indonesian): return "Espresso hangat & terakota lembut"
-        case (.linen, true, _): return "Velvet espresso & amber clay"
-
-        case (.ink, false, .indonesian): return "Monokrom bersih & aksen emas"
-        case (.ink, false, _): return "Gallery monochrome & brass leaf"
-        case (.ink, true, .indonesian): return "Karbon matte & putih bersih"
-        case (.ink, true, _): return "Pure matte carbon & crisp chalk"
-
-        case (.sage, false, .indonesian): return "Embun eukaliptus & hijau teduh"
-        case (.sage, false, _): return "Eucalyptus mist & botanical jade"
-        case (.sage, true, .indonesian): return "Cemara malam & hijau lembut"
-        case (.sage, true, _): return "Deep cypress & soft celadon"
-
-        case (.mist, false, .indonesian): return "Langit pagi & biru cerah"
-        case (.mist, false, _): return "Morning sky & luminous cerulean"
-        case (.mist, true, .indonesian): return "Langit malam & biru glasier"
-        case (.mist, true, _): return "Astral slate & glacier sky"
-
-        case (.dusk, false, .indonesian): return "Ufuk lavender & ungu iris"
-        case (.dusk, false, _): return "Lavender horizon & velvet iris"
-        case (.dusk, true, .indonesian): return "Kosmos senja & ametis lembut"
-        case (.dusk, true, _): return "Twilight cosmos & soft amethyst"
-
-        case (.dune, false, .indonesian): return "Pasir keemasan & aprikot senja"
-        case (.dune, false, _): return "Golden Sahara & desert apricot"
-        case (.dune, true, .indonesian): return "Gurun berbintang & madu amber"
-        case (.dune, true, _): return "Starlit desert & honey amber"
-
-        case (.jumuah, false, .indonesian): return "Raudhah teduh & cahaya Jum'at"
-        case (.jumuah, false, _): return "Rawdah sanctuary & sunlit brass"
-        case (.jumuah, true, .indonesian): return "Malam Jum'at & zamrud keemasan"
-        case (.jumuah, true, _): return "Sanctuary Friday & luminous emerald"
-
-        case (.ramadan, false, .indonesian): return "Cahaya lentera emas & sutra Ramadhan"
-        case (.ramadan, false, _): return "Illuminated silk & fanous lantern gold"
-        case (.ramadan, true, .indonesian): return "Malam Lailatul Qadr & lentera emas"
-        case (.ramadan, true, _): return "Laylatul Qadr night & glowing fanous"
-
-        case (.eid, false, .indonesian): return "Sutra mutiara & cahaya hari raya"
-        case (.eid, false, _): return "Pearl silk & festive champagne gold"
-        case (.eid, true, .indonesian): return "Zamrud malam & kilau hari raya"
-        case (.eid, true, _): return "Royal emerald & celebratory gold"
+        switch (self, isDark) {
+        case (.ivory, false):
+            return L.m(language, en: "Porcelain silk & royal sapphire", id: "Sutra porselen & safir klasik", nl: "Porseleinzijde & koninklijk saffier", fr: "Soie porcelaine & saphir royal", de: "Porzellanseide & Königssaphir", zh: "瓷白丝绸与皇家蓝宝石", ja: "白磁シルクとロイヤルサファイア")
+        case (.ivory, true):
+            return L.m(language, en: "Midnight obsidian & moonlit blue", id: "Obsidian malam & biru rembulan", nl: "Middernacht-obsidiaan & maanblauw", fr: "Obsidienne de minuit & bleu lunaire", de: "Mitternachtsobsidian & Mondblau", zh: "午夜黑曜与月光蓝", ja: "真夜中の黒曜石と月光ブルー")
+        case (.madinah, false):
+            return L.m(language, en: "Rawdah parchment & Nabawi emerald", id: "Krem Mushaf & zamrud Nabawi", nl: "Rawdah-perkament & Nabawi-smaragd", fr: "Parchemin Rawdah & émeraude Nabawi", de: "Rawdah-Pergament & Nabawi-Smaragd", zh: "圣寺羊皮纸与先知寺翡翠绿", ja: "ラウダの羊皮紙とナバウィ・エメラルド")
+        case (.madinah, true):
+            return L.m(language, en: "Sanctuary night & luminous jade", id: "Malam teduh & hijau giok", nl: "Heiligdomsnacht & lichtend jade", fr: "Nuit du sanctuaire & jade lumineux", de: "Heiligtumsnacht & leuchtende Jade", zh: "静谧圣夜与温润碧玉", ja: "聖域の夜と輝く翡翠")
+        case (.linen, false):
+            return L.m(language, en: "Artisanal cotton & warm terracotta", id: "Kertas katun hangat & terakota", nl: "Ambachtelijk katoen & warm terracotta", fr: "Coton artisanal & terre cuite chaude", de: "Handwerkliche Baumwolle & warmes Terrakotta", zh: "手作棉纸与暖调陶土", ja: "手漉きコットンと温かいテラコッタ")
+        case (.linen, true):
+            return L.m(language, en: "Velvet espresso & amber clay", id: "Espresso hangat & terakota lembut", nl: "Fluwelen espresso & amberklei", fr: "Espresso velouté & argile ambrée", de: "Samtiger Espresso & Amberton", zh: "丝绒浓咖与琥珀陶泥", ja: "ベルベットエスプレッソと琥珀色の粘土")
+        case (.ink, false):
+            return L.m(language, en: "Gallery monochrome & brass leaf", id: "Monokrom bersih & aksen emas", nl: "Galerie-monochroom & messingblad", fr: "Monochrome galerie & feuille de laiton", de: "Galerie-Monochrom & Messingblatt", zh: "画廊单色与黄铜金箔", ja: "ギャラリーモノクロームと真鍮箔")
+        case (.ink, true):
+            return L.m(language, en: "Pure matte carbon & crisp chalk", id: "Karbon matte & putih bersih", nl: "Zuiver mat carbon & helder krijt", fr: "Carbone mat pur & craie nette", de: "Reines Mattkarbon & klares Kreideweiß", zh: "纯粹哑光碳黑与清透粉白", ja: "純マットカーボンと鮮明なチョークホワイト")
+        case (.sage, false):
+            return L.m(language, en: "Eucalyptus mist & botanical jade", id: "Embun eukaliptus & hijau teduh", nl: "Eucalyptusnevel & botanisch jade", fr: "Brume d’eucalyptus & jade botanique", de: "Eukalyptusnebel & botanische Jade", zh: "尤加利薄雾与草木青玉", ja: "ユーカリの霧とボタニカルジェイド")
+        case (.sage, true):
+            return L.m(language, en: "Deep cypress & soft celadon", id: "Cemara malam & hijau lembut", nl: "Diepe cipres & zacht celadon", fr: "Cyprès profond & céladon doux", de: "Tiefe Zypresse & sanftes Seladon", zh: "深邃柏林与柔和青瓷", ja: "深い糸杉と柔らかな青磁")
+        case (.mist, false):
+            return L.m(language, en: "Morning sky & luminous cerulean", id: "Langit pagi & biru cerah", nl: "Ochtendhemel & helder ceruleum", fr: "Ciel du matin & céruléen lumineux", de: "Morgenhimmel & leuchtendes Coelinblau", zh: "晨曦晴空与澄澈天青", ja: "朝の空と澄んだセルリアン")
+        case (.mist, true):
+            return L.m(language, en: "Astral slate & glacier sky", id: "Langit malam & biru glasier", nl: "Astrale leisteen & gletsjerhemel", fr: "Ardoise astrale & ciel glacier", de: "Astralschiefer & Gletscherhimmel", zh: "星夜岩灰与冰川蓝", ja: "星夜のストレートと氷河の空")
+        case (.dusk, false):
+            return L.m(language, en: "Lavender horizon & velvet iris", id: "Ufuk lavender & ungu iris", nl: "Lavendelhorizon & fluwelen iris", fr: "Horizon lavande & iris velouté", de: "Lavendelhorizont & samtige Iris", zh: "薰衣草天际与丝绒鸢尾", ja: "ラベンダーの地平線とベルベットアイリス")
+        case (.dusk, true):
+            return L.m(language, en: "Twilight cosmos & soft amethyst", id: "Kosmos senja & ametis lembut", nl: "Schemerkosmos & zacht amethist", fr: "Cosmos crépusculaire & améthyste douce", de: "Dämmerungskosmos & sanfter Amethyst", zh: "暮色星空与柔光紫晶", ja: "黄昏の宇宙と柔らかなアメジスト")
+        case (.dune, false):
+            return L.m(language, en: "Golden Sahara & desert apricot", id: "Pasir keemasan & aprikot senja", nl: "Gouden Sahara & woestijnabrikoos", fr: "Sahara doré & abricot du désert", de: "Goldene Sahara & Wüstenaprikose", zh: "金色撒哈拉与沙漠杏黄", ja: "黄金のサハラと砂漠のアプリコット")
+        case (.dune, true):
+            return L.m(language, en: "Starlit desert & honey amber", id: "Gurun berbintang & madu amber", nl: "Sterrenwoestijn & honingamber", fr: "Désert étoilé & ambre miel", de: "Sternenwüste & Honigbernstein", zh: "星光大漠与蜂蜜琥珀", ja: "星明かりの砂漠とハニーアンバー")
+        case (.jumuah, false):
+            return L.m(language, en: "Rawdah sanctuary & sunlit brass", id: "Raudhah teduh & cahaya Jum'at", nl: "Rawdah-heiligdom & zonnig messing", fr: "Sanctuaire Rawdah & laiton ensoleillé", de: "Rawdah-Heiligtum & sonniges Messing", zh: "圣园静谧与主麻暖金", ja: "ラウダの聖域と金曜の陽光")
+        case (.jumuah, true):
+            return L.m(language, en: "Sanctuary Friday & luminous emerald", id: "Malam Jum'at & zamrud keemasan", nl: "Heiligdomsvrijdag & lichtend smaragd", fr: "Vendredi du sanctuaire & émeraude lumineuse", de: "Heiligtumsfreitag & leuchtender Smaragd", zh: "主麻静夜与流光翡翠", ja: "金曜の聖夜と輝くエメラルド")
+        case (.ramadan, false):
+            return L.m(language, en: "Illuminated silk & fanous lantern gold", id: "Cahaya lentera emas & sutra Ramadhan", nl: "Verlichte zijde & fanous-lantaarngoud", fr: "Soie illuminée & or de lanterne fanous", de: "Leuchtende Seide & Fanous-Laternengold", zh: "流光丝绸与斋月金色灯笼", ja: "輝くシルクとファヌースの黄金灯")
+        case (.ramadan, true):
+            return L.m(language, en: "Laylatul Qadr night & glowing fanous", id: "Malam Lailatul Qadr & lentera emas", nl: "Laylatul Qadr-nacht & gloeiende fanous", fr: "Nuit d’Al-Qadr & fanous rayonnant", de: "Laylatul-Qadr-Nacht & leuchtende Fanous", zh: "盖德尔之夜与璀璨斋灯", ja: "ライラトル・カドルの夜と灯るファヌース")
+        case (.eid, false):
+            return L.m(language, en: "Pearl silk & festive champagne gold", id: "Sutra mutiara & cahaya hari raya", nl: "Parelzijde & feestelijk champagnegoud", fr: "Soie nacrée & or champagne festif", de: "Perlseide & festliches Champagnergold", zh: "珍珠丝绸与节日香槟金", ja: "パールシルクと祝祭のシャンパンゴールド")
+        case (.eid, true):
+            return L.m(language, en: "Royal emerald & celebratory gold", id: "Zamrud malam & kilau hari raya", nl: "Koninklijk smaragd & feestelijk goud", fr: "Émeraude royale & or de fête", de: "Königssmaragd & festliches Gold", zh: "皇家翡翠与盛典鎏金", ja: "ロイヤルエメラルドと祝祭のゴールド")
         }
     }
 

@@ -152,20 +152,39 @@ final class QuranWordByWordService: ObservableObject {
 
     // MARK: - Instant Offline Word Tokenizer & Core Qur'anic Vocabulary Glossary
 
+    private struct WBWGloss7: Sendable {
+        let en: String
+        let id: String
+        let nl: String
+        let fr: String
+        let de: String
+        let zh: String
+        let ja: String
+
+        func value(for lang: AppLanguage) -> String {
+            switch lang {
+            case .english: return en
+            case .indonesian: return id
+            case .dutch: return nl
+            case .french: return fr
+            case .german: return de
+            case .chinese: return zh
+            case .japanese: return ja
+            }
+        }
+    }
+
     nonisolated static func offlineFallbackWords(surah: Int, ayah: Ayah, language: AppLanguage) -> [QuranWordItem] {
         let tokens = splitUthmaniWords(ayah.arabic)
-        let isEN = (language == .english)
-
-        // Built-in exact word-by-word for Surah Al-Fatihah, Al-Ikhlas, Al-Falaq & An-Nas so first open is 100% complete even offline!
         let exactTable = builtInVerseGlosses["\(surah):\(ayah.number)"]
         return tokens.enumerated().map { idx, word in
             let gloss: String = {
                 if let exactTable, idx < exactTable.count {
-                    return isEN ? exactTable[idx].en : exactTable[idx].id
+                    return exactTable[idx].value(for: language)
                 }
                 let norm = QuranTextNormalizer.normalizeArabic(word)
                 if let hit = coreGlossary[norm] {
-                    return isEN ? hit.en : hit.id
+                    return hit.value(for: language)
                 }
                 return ""
             }()
@@ -193,101 +212,165 @@ final class QuranWordByWordService: ObservableObject {
         return merged
     }
 
-    private nonisolated static let builtInVerseGlosses: [String: [(en: String, id: String)]] = [
-        "1:1": [("In the name", "Dengan nama"), ("of Allah", "Allah"), ("the Entirely Merciful", "Maha Pengasih"), ("the Especially Merciful", "Maha Penyayang")],
-        "1:2": [("All praise", "Segala puji"), ("is for Allah", "bagi Allah"), ("Lord", "Tuhan"), ("of the worlds", "semesta alam")],
-        "1:3": [("The Entirely Merciful", "Maha Pengasih"), ("the Especially Merciful", "Maha Penyayang")],
-        "1:4": [("Sovereign", "Pemilik"), ("of the Day", "Hari"), ("of Recompense", "Pembalasan")],
-        "1:5": [("You alone", "Hanya kepada-Mu"), ("we worship", "kami menyembah"), ("and You alone", "dan hanya kepada-Mu"), ("we ask for help", "kami mohon pertolongan")],
-        "1:6": [("Guide us", "Tunjukilah kami"), ("to the path", "jalan"), ("the straight", "yang lurus")],
-        "1:7": [("The path", "Jalan"), ("of those", "orang-orang yang"), ("You blessed", "Engkau beri nikmat"), ("upon them", "atas mereka"), ("not", "bukan"), ("those who earned wrath", "yang dimurkai"), ("upon them", "atas mereka"), ("and not", "dan bukan"), ("those astray", "yang sesat")],
-        "112:1": [("Say", "Katakanlah"), ("He", "Dia-lah"), ("is Allah", "Allah"), ("One", "Yang Maha Esa")],
-        "112:2": [("Allah", "Allah"), ("the Eternal Refuge", "tempat bergantung")],
-        "112:3": [("Not", "Tidak"), ("He begets", "beranak"), ("and not", "dan tidak"), ("is He born", "diperanakkan")],
-        "112:4": [("And not", "Dan tidak"), ("is", "ada"), ("for Him", "bagi-Nya"), ("equivalent", "setara"), ("anyone", "seorang pun")],
-        "113:1": [("Say", "Katakanlah"), ("I seek refuge", "aku berlindung"), ("in the Lord", "kepada Tuhan"), ("of daybreak", "waktu subuh")],
-        "113:2": [("From", "Dari"), ("the evil", "kejahatan"), ("of what", "apa yang"), ("He created", "Dia ciptakan")],
-        "113:3": [("And from", "Dan dari"), ("the evil", "kejahatan"), ("of darkness", "malam gelap"), ("when", "apabila"), ("it settles", "telah kelam")],
-        "113:4": [("And from", "Dan dari"), ("the evil", "kejahatan"), ("of the blowers", "penyihir yang meniup"), ("in", "pada"), ("the knots", "buhul-buhul")],
-        "113:5": [("And from", "Dan dari"), ("the evil", "kejahatan"), ("of an envier", "pendengki"), ("when", "apabila"), ("he envies", "ia dengki")],
-        "114:1": [("Say", "Katakanlah"), ("I seek refuge", "aku berlindung"), ("in the Lord", "kepada Tuhan"), ("of mankind", "manusia")],
-        "114:2": [("The Sovereign", "Raja"), ("of mankind", "manusia")],
-        "114:3": [("The God", "Sembahan"), ("of mankind", "manusia")],
-        "114:4": [("From", "Dari"), ("the evil", "kejahatan"), ("of the whisperer", "bisikan setan"), ("who withdraws", "yang bersembunyi")],
-        "114:5": [("Who", "Yang"), ("whispers", "membisikkan"), ("into", "ke dalam"), ("the breasts", "dada"), ("of mankind", "manusia")],
-        "114:6": [("From among", "Dari golongan"), ("the jinn", "jin"), ("and mankind", "dan manusia")]
+    private nonisolated static let builtInVerseGlosses: [String: [WBWGloss7]] = [
+        "1:1": [
+            .init(en: "In the name", id: "Dengan nama", nl: "In de naam", fr: "Au nom", de: "Im Namen", zh: "奉…之名", ja: "御名において"),
+            .init(en: "of Allah", id: "Allah", nl: "van Allah", fr: "d’Allah", de: "Allahs", zh: "真主", ja: "アッラーの"),
+            .init(en: "the Entirely Merciful", id: "Maha Pengasih", nl: "de Erbarmer", fr: "le Tout Miséricordieux", de: "des Allerbarmers", zh: "至仁的", ja: "最も慈悲深き"),
+            .init(en: "the Especially Merciful", id: "Maha Penyayang", nl: "de Meest Barmhartige", fr: "le Très Miséricordieux", de: "des Barmherzigen", zh: "至慈的", ja: "限りなく慈愛深き")
+        ],
+        "1:2": [
+            .init(en: "All praise", id: "Segala puji", nl: "Alle lof", fr: "Louange", de: "Alles Lob", zh: "一切赞颂", ja: "すべての称賛は"),
+            .init(en: "is for Allah", id: "bagi Allah", nl: "behoort aan Allah", fr: "à Allah", de: "gebührt Allah", zh: "全归真主", ja: "アッラーに"),
+            .init(en: "Lord", id: "Tuhan", nl: "Heer", fr: "Seigneur", de: "dem Herrn", zh: "养主", ja: "主"),
+            .init(en: "of the worlds", id: "semesta alam", nl: "der werelden", fr: "des mondes", de: "der Welten", zh: "众世界", ja: "万有の")
+        ],
+        "1:3": [
+            .init(en: "The Entirely Merciful", id: "Maha Pengasih", nl: "De Erbarmer", fr: "Le Tout Miséricordieux", de: "Dem Allerbarmer", zh: "至仁的主", ja: "最も慈悲深き御方"),
+            .init(en: "the Especially Merciful", id: "Maha Penyayang", nl: "de Meest Barmhartige", fr: "le Très Miséricordieux", de: "dem Barmherzigen", zh: "至慈的主", ja: "限りなく慈愛深き御方")
+        ],
+        "1:4": [
+            .init(en: "Sovereign", id: "Pemilik", nl: "Heerser", fr: "Maître", de: "Dem Herrscher", zh: "执掌者", ja: "主宰者"),
+            .init(en: "of the Day", id: "Hari", nl: "op de Dag", fr: "du Jour", de: "am Tag", zh: "之日", ja: "日の"),
+            .init(en: "of Recompense", id: "Pembalasan", nl: "des Oordeels", fr: "de la Rétribution", de: "des Gerichts", zh: "报应", ja: "報いの")
+        ],
+        "1:5": [
+            .init(en: "You alone", id: "Hanya kepada-Mu", nl: "U alleen", fr: "C’est Toi seul", de: "Dir allein", zh: "唯独你", ja: "あなたのみに"),
+            .init(en: "we worship", id: "kami menyembah", nl: "aanbidden wij", fr: "que nous adorons", de: "dienen wir", zh: "我们崇拜", ja: "私たちは仕え"),
+            .init(en: "and You alone", id: "dan hanya kepada-Mu", nl: "en U alleen", fr: "et c’est Toi seul", de: "und Dich allein", zh: "并唯独向你", ja: "あなたのみに"),
+            .init(en: "we ask for help", id: "kami mohon pertolongan", nl: "smeken wij om hulp", fr: "dont nous implorons secours", de: "bitten wir um Hilfe", zh: "我们求助", ja: "助けを求めます")
+        ],
+        "1:6": [
+            .init(en: "Guide us", id: "Tunjukilah kami", nl: "Leid ons", fr: "Guide-nous", de: "Leite uns", zh: "求你引导我们", ja: "私たちを導き給え"),
+            .init(en: "to the path", id: "jalan", nl: "op het pad", fr: "dans le chemin", de: "den Weg", zh: "走上道路", ja: "道へ"),
+            .init(en: "the straight", id: "yang lurus", nl: "het rechte", fr: "droit", de: "den geraden", zh: "正道", ja: "まっすぐな")
+        ],
+        "1:7": [
+            .init(en: "The path", id: "Jalan", nl: "Het pad", fr: "Le chemin", de: "Den Weg", zh: "道路", ja: "道"),
+            .init(en: "of those", id: "orang-orang yang", nl: "van degenen", fr: "de ceux", de: "derer", zh: "那些人", ja: "人々の"),
+            .init(en: "You blessed", id: "Engkau beri nikmat", nl: "die U hebt begunstigd", fr: "que Tu as comblés", de: "denen Du Gnade erwiesen", zh: "你所施恩的", ja: "恩恵を授けた"),
+            .init(en: "upon them", id: "atas mereka", nl: "op hen", fr: "de faveurs", de: "auf ihnen", zh: "于他们", ja: "彼らに"),
+            .init(en: "not", id: "bukan", nl: "niet", fr: "non pas", de: "nicht", zh: "不是", ja: "ではなく"),
+            .init(en: "those who earned wrath", id: "yang dimurkai", nl: "van hen onder toorn", fr: "des encourant colère", de: "derer im Zorn", zh: "受谴怒者", ja: "怒りを受けた者"),
+            .init(en: "upon them", id: "atas mereka", nl: "op hen", fr: "sur eux", de: "über ihnen", zh: "于他们", ja: "彼らの"),
+            .init(en: "and not", id: "dan bukan", nl: "en niet", fr: "ni", de: "und nicht", zh: "也不是", ja: "また〜でもなく"),
+            .init(en: "those astray", id: "yang sesat", nl: "der dwalenden", fr: "des égarés", de: "der Irrenden", zh: "迷误者", ja: "迷える者")
+        ],
+        "112:1": [
+            .init(en: "Say", id: "Katakanlah", nl: "Zeg", fr: "Dis", de: "Sag", zh: "你说", ja: "言え"),
+            .init(en: "He", id: "Dia-lah", nl: "Hij", fr: "Il", de: "Er", zh: "他", ja: "かれは"),
+            .init(en: "is Allah", id: "Allah", nl: "is Allah", fr: "est Allah", de: "ist Allah", zh: "是真主", ja: "アッラー"),
+            .init(en: "One", id: "Yang Maha Esa", nl: "de Ene", fr: "Unique", de: "Einer", zh: "独一的", ja: "唯一なる御方")
+        ],
+        "112:2": [
+            .init(en: "Allah", id: "Allah", nl: "Allah", fr: "Allah", de: "Allah", zh: "真主", ja: "アッラー"),
+            .init(en: "the Eternal Refuge", id: "tempat bergantung", nl: "de Eeuwige Toevlucht", fr: "Le Seul imploré", de: "der Überlegene", zh: "万物所仰赖的", ja: "万物に頼られる御方")
+        ],
+        "112:3": [
+            .init(en: "Not", id: "Tidak", nl: "Niet", fr: "Il n’a jamais", de: "Nicht", zh: "他没有", ja: "かれは"),
+            .init(en: "He begets", id: "beranak", nl: "heeft Hij verwekt", fr: "engendré", de: "zeugt Er", zh: "生育", ja: "産まず"),
+            .init(en: "and not", id: "dan tidak", nl: "en niet", fr: "et n’a pas", de: "und nicht", zh: "也没有", ja: "また"),
+            .init(en: "is He born", id: "diperanakkan", nl: "is Hij verwekt", fr: "été engendré", de: "ist Er gezeugt", zh: "被生育", ja: "産まれず")
+        ],
+        "112:4": [
+            .init(en: "And not", id: "Dan tidak", nl: "En niet", fr: "Et nul", de: "Und nicht", zh: "也没有", ja: "そしてない"),
+            .init(en: "is", id: "ada", nl: "is er", fr: "n’est", de: "ist", zh: "存在", ja: "である"),
+            .init(en: "for Him", id: "bagi-Nya", nl: "aan Hem", fr: "égal à Lui", de: "Ihm", zh: "与他", ja: "かれに"),
+            .init(en: "equivalent", id: "setara", nl: "gelijkwaardig", fr: "pareil", de: "ebenbürtig", zh: "匹敌者", ja: "匹敵する"),
+            .init(en: "anyone", id: "seorang pun", nl: "ook maar iemand", fr: "quiconque", de: "irgendjemand", zh: "任何一物", ja: "何一つ")
+        ],
+        "113:1": [
+            .init(en: "Say", id: "Katakanlah", nl: "Zeg", fr: "Dis", de: "Sag", zh: "你说", ja: "言え"),
+            .init(en: "I seek refuge", id: "aku berlindung", nl: "ik zoek toevlucht", fr: "je cherche protection", de: "ich nehme Zuflucht", zh: "我求庇佑", ja: "私は庇護を求める"),
+            .init(en: "in the Lord", id: "kepada Tuhan", nl: "bij de Heer", fr: "auprès du Seigneur", de: "beim Herrn", zh: "于养主", ja: "主のもとに"),
+            .init(en: "of daybreak", id: "waktu subuh", nl: "van de dageraad", fr: "de l’aube", de: "des Tagesanbruchs", zh: "曙光的", ja: "黎明の")
+        ],
+        "114:1": [
+            .init(en: "Say", id: "Katakanlah", nl: "Zeg", fr: "Dis", de: "Sag", zh: "你说", ja: "言え"),
+            .init(en: "I seek refuge", id: "aku berlindung", nl: "ik zoek toevlucht", fr: "je cherche protection", de: "ich nehme Zuflucht", zh: "我求庇佑", ja: "私は庇護を求める"),
+            .init(en: "in the Lord", id: "kepada Tuhan", nl: "bij de Heer", fr: "auprès du Seigneur", de: "beim Herrn", zh: "于养主", ja: "主のもとに"),
+            .init(en: "of mankind", id: "manusia", nl: "der mensen", fr: "des hommes", de: "der Menschen", zh: "世人的", ja: "人々の")
+        ],
+        "114:2": [
+            .init(en: "The Sovereign", id: "Raja", nl: "De Koning", fr: "Le Souverain", de: "Dem König", zh: "君王", ja: "王"),
+            .init(en: "of mankind", id: "manusia", nl: "der mensen", fr: "des hommes", de: "der Menschen", zh: "世人的", ja: "人々の")
+        ],
+        "114:3": [
+            .init(en: "The God", id: "Sembahan", nl: "De God", fr: "Le Dieu", de: "Dem Gott", zh: "神明", ja: "神"),
+            .init(en: "of mankind", id: "manusia", nl: "der mensen", fr: "des hommes", de: "der Menschen", zh: "世人的", ja: "人々の")
+        ]
     ]
 
-    private nonisolated static let coreGlossary: [String: (en: String, id: String)] = [
-        "الله": ("Allah", "Allah"),
-        "لله": ("for Allah", "bagi Allah"),
-        "بالله": ("in Allah", "kepada Allah"),
-        "رب": ("Lord", "Tuhan"),
-        "ربنا": ("Our Lord", "Ya Tuhan kami"),
-        "ربكم": ("your Lord", "Tuhanmu"),
-        "ربهم": ("their Lord", "Tuhan mereka"),
-        "الرحمن": ("the Most Merciful", "Maha Pengasih"),
-        "الرحيم": ("the Especially Merciful", "Maha Penyayang"),
-        "الحمد": ("All praise", "Segala puji"),
-        "العالمين": ("the worlds", "semesta alam"),
-        "قل": ("Say", "Katakanlah"),
-        "قال": ("He said", "Berkata"),
-        "قالوا": ("They said", "Mereka berkata"),
-        "ان": ("Indeed", "Sesungguhnya"),
-        "انما": ("Only", "Sesungguhnya hanyalah"),
-        "من": ("from / who", "dari / siapa"),
-        "في": ("in", "di dalam"),
-        "على": ("upon", "atas"),
-        "الى": ("to", "kepada"),
-        "عن": ("from / about", "dari / tentang"),
-        "مع": ("with", "bersama"),
-        "لا": ("no / not", "tidak"),
-        "ما": ("what / not", "apa / tidak"),
-        "لم": ("did not", "tidak"),
-        "لن": ("never", "tidak akan"),
-        "الا": ("except", "kecuali"),
-        "يايها": ("O you", "Wahai"),
-        "الذين": ("those who", "orang-orang yang"),
-        "الذي": ("the one who", "yang"),
-        "امنوا": ("believed", "beriman"),
-        "وعملوا": ("and did", "dan beramal"),
-        "الصالحات": ("righteous deeds", "kebajikan"),
-        "الناس": ("mankind", "manusia"),
-        "الكتاب": ("the Book", "Kitab"),
-        "القران": ("the Qur'an", "Al-Qur'an"),
-        "الحق": ("the Truth", "kebenaran"),
-        "النور": ("the Light", "cahaya"),
-        "السماوات": ("the heavens", "langit"),
-        "السماء": ("the sky", "langit"),
-        "الارض": ("the earth", "bumi"),
-        "والارض": ("and the earth", "dan bumi"),
-        "يوم": ("Day", "hari"),
-        "اليوم": ("the Day", "hari"),
-        "الدين": ("the Religion / Judgment", "agama / pembalasan"),
-        "الاخر": ("the Last", "akhir"),
-        "الجنه": ("Paradise", "surga"),
-        "النار": ("the Fire", "neraka"),
-        "الصلاه": ("the Prayer", "shalat"),
-        "الزكاه": ("Zakah", "zakat"),
-        "الصبر": ("patience", "sabar"),
-        "التقوى": ("piety", "takwa"),
-        "عليم": ("All-Knowing", "Maha Mengetahui"),
-        "حكيم": ("All-Wise", "Mahabijaksana"),
-        "غفور": ("All-Forgiving", "Maha Pengampun"),
-        "رحيم": ("Merciful", "Maha Penyayang"),
-        "قدير": ("All-Powerful", "Mahakuasa"),
-        "سميع": ("All-Hearing", "Maha Mendengar"),
-        "بصير": ("All-Seeing", "Maha Melihat"),
-        "هو": ("He", "Dia"),
-        "هم": ("they", "mereka"),
-        "انتم": ("you all", "kamu"),
-        "نحن": ("We", "Kami"),
-        "هذا": ("this", "ini"),
-        "ذلك": ("that", "itu"),
-        "اوليك": ("those", "mereka itulah"),
-        "كان": ("was / is", "adalah"),
-        "شيء": ("thing", "sesuatu"),
-        "كل": ("every / all", "setiap")
+    private nonisolated static let coreGlossary: [String: WBWGloss7] = [
+        "الله": .init(en: "Allah", id: "Allah", nl: "Allah", fr: "Allah", de: "Allah", zh: "真主", ja: "アッラー"),
+        "لله": .init(en: "for Allah", id: "bagi Allah", nl: "voor Allah", fr: "à Allah", de: "für Allah", zh: "归于真主", ja: "アッラーに"),
+        "بالله": .init(en: "in Allah", id: "kepada Allah", nl: "in Allah", fr: "en Allah", de: "an Allah", zh: "归信真主", ja: "アッラーを"),
+        "رب": .init(en: "Lord", id: "Tuhan", nl: "Heer", fr: "Seigneur", de: "Herr", zh: "养主", ja: "主"),
+        "ربنا": .init(en: "Our Lord", id: "Ya Tuhan kami", nl: "Onze Heer", fr: "Notre Seigneur", de: "Unser Herr", zh: "我们的主", ja: "私たちの主よ"),
+        "ربكم": .init(en: "your Lord", id: "Tuhanmu", nl: "jullie Heer", fr: "votre Seigneur", de: "euer Herr", zh: "你们的主", ja: "あなたがたの主"),
+        "ربهم": .init(en: "their Lord", id: "Tuhan mereka", nl: "hun Heer", fr: "leur Seigneur", de: "ihr Herr", zh: "他们的主", ja: "彼らの主"),
+        "الرحمن": .init(en: "the Most Merciful", id: "Maha Pengasih", nl: "de Erbarmer", fr: "le Tout Miséricordieux", de: "der Allerbarmer", zh: "至仁的主", ja: "最も慈悲深き御方"),
+        "الرحيم": .init(en: "the Especially Merciful", id: "Maha Penyayang", nl: "de Barmhartige", fr: "le Très Miséricordieux", de: "der Barmherzige", zh: "至慈的主", ja: "慈愛あまねき御方"),
+        "الحمد": .init(en: "All praise", id: "Segala puji", nl: "Alle lof", fr: "La louange", de: "Alles Lob", zh: "一切赞颂", ja: "すべての称賛"),
+        "العالمين": .init(en: "the worlds", id: "semesta alam", nl: "de werelden", fr: "les mondes", de: "die Welten", zh: "众世界", ja: "万有"),
+        "قل": .init(en: "Say", id: "Katakanlah", nl: "Zeg", fr: "Dis", de: "Sag", zh: "你说", ja: "言え"),
+        "قال": .init(en: "He said", id: "Berkata", nl: "Hij zei", fr: "Il dit", de: "Er sagte", zh: "他说", ja: "彼は言った"),
+        "قالوا": .init(en: "They said", id: "Mereka berkata", nl: "Zij zeiden", fr: "Ils dirent", de: "Sie sagten", zh: "他们说", ja: "彼らは言った"),
+        "ان": .init(en: "Indeed", id: "Sesungguhnya", nl: "Voorwaar", fr: "Certes", de: "Gewiss", zh: "确实", ja: "まことに"),
+        "انما": .init(en: "Only", id: "Sesungguhnya hanyalah", nl: "Slechts", fr: "Seulement", de: "Nur", zh: "只是", ja: "ただ〜のみ"),
+        "من": .init(en: "from / who", id: "dari / siapa", nl: "van / wie", fr: "de / qui", de: "von / wer", zh: "从 / 谁", ja: "から / 誰"),
+        "في": .init(en: "in", id: "di dalam", nl: "in", fr: "dans", de: "in", zh: "在…之中", ja: "の中に"),
+        "على": .init(en: "upon", id: "atas", nl: "op", fr: "sur", de: "auf", zh: "在…之上", ja: "の上に"),
+        "الى": .init(en: "to", id: "kepada", nl: "naar", fr: "vers", de: "zu", zh: "向", ja: "へ"),
+        "عن": .init(en: "from / about", id: "dari / tentang", nl: "van / over", fr: "de / au sujet", de: "von / über", zh: "关于", ja: "について"),
+        "مع": .init(en: "with", id: "bersama", nl: "met", fr: "avec", de: "mit", zh: "同…一起", ja: "と共に"),
+        "لا": .init(en: "no / not", id: "tidak", nl: "niet", fr: "non / ne", de: "nicht", zh: "不", ja: "ない"),
+        "ما": .init(en: "what / not", id: "apa / tidak", nl: "wat / niet", fr: "ce que", de: "was / nicht", zh: "所…的", ja: "もの"),
+        "لم": .init(en: "did not", id: "tidak", nl: "niet", fr: "n’a pas", de: "nicht", zh: "未曾", ja: "しなかった"),
+        "لن": .init(en: "never", id: "tidak akan", nl: "nooit", fr: "jamais", de: "niemals", zh: "绝不", ja: "決して〜ない"),
+        "الا": .init(en: "except", id: "kecuali", nl: "behalve", fr: "sauf", de: "außer", zh: "唯除", ja: "以外に"),
+        "يايها": .init(en: "O you", id: "Wahai", nl: "O jullie", fr: "Ô vous", de: "O ihr", zh: "众人啊", ja: "人々よ"),
+        "الذين": .init(en: "those who", id: "orang-orang yang", nl: "degenen die", fr: "ceux qui", de: "diejenigen, die", zh: "那些…的人", ja: "〜する人々"),
+        "الذي": .init(en: "the one who", id: "yang", nl: "degene die", fr: "celui qui", de: "derjenige, der", zh: "那位", ja: "〜する御方"),
+        "امنوا": .init(en: "believed", id: "beriman", nl: "geloven", fr: "croient", de: "glauben", zh: "信道", ja: "信仰した"),
+        "وعملوا": .init(en: "and did", id: "dan beramal", nl: "en verrichten", fr: "et accomplissent", de: "und tun", zh: "并力行", ja: "そして行った"),
+        "الصالحات": .init(en: "righteous deeds", id: "kebajikan", nl: "goede daden", fr: "bonnes œuvres", de: "rechtschaffene Werke", zh: "善功", ja: "善行"),
+        "الناس": .init(en: "mankind", id: "manusia", nl: "de mensen", fr: "les hommes", de: "die Menschen", zh: "世人", ja: "人々"),
+        "الكتاب": .init(en: "the Book", id: "Kitab", nl: "het Boek", fr: "le Livre", de: "das Buch", zh: "经典", ja: "啓典"),
+        "القران": .init(en: "the Qur'an", id: "Al-Qur'an", nl: "de Koran", fr: "le Coran", de: "der Qur'an", zh: "古兰经", ja: "クルアーン"),
+        "الحق": .init(en: "the Truth", id: "kebenaran", nl: "de Waarheid", fr: "la Vérité", de: "die Wahrheit", zh: "真理", ja: "真理"),
+        "النور": .init(en: "the Light", id: "cahaya", nl: "het Licht", fr: "la Lumière", de: "das Licht", zh: "光明", ja: "光"),
+        "السماوات": .init(en: "the heavens", id: "langit", nl: "de hemelen", fr: "les cieux", de: "die Himmel", zh: "诸天", ja: "諸天"),
+        "السماء": .init(en: "the sky", id: "langit", nl: "de hemel", fr: "le ciel", de: "der Himmel", zh: "天空", ja: "天"),
+        "الارض": .init(en: "the earth", id: "bumi", nl: "de aarde", fr: "la terre", de: "die Erde", zh: "大地", ja: "大地"),
+        "والارض": .init(en: "and the earth", id: "dan bumi", nl: "en de aarde", fr: "et la terre", de: "und die Erde", zh: "与大地", ja: "そして大地"),
+        "يوم": .init(en: "Day", id: "hari", nl: "Dag", fr: "Jour", de: "Tag", zh: "日", ja: "日"),
+        "اليوم": .init(en: "the Day", id: "hari", nl: "de Dag", fr: "le Jour", de: "der Tag", zh: "那日", ja: "その日"),
+        "الدين": .init(en: "the Religion / Judgment", id: "agama / pembalasan", nl: "de Godsdienst / het Oordeel", fr: "la Religion / le Jugement", de: "die Religion / das Gericht", zh: "宗教 / 报应", ja: "宗教・報い"),
+        "الاخر": .init(en: "the Last", id: "akhir", nl: "de Laatste", fr: "le Dernier", de: "der Jüngste", zh: "末后", ja: "最後の"),
+        "الجنه": .init(en: "Paradise", id: "surga", nl: "het Paradijs", fr: "le Paradis", de: "das Paradies", zh: "乐园", ja: "楽園"),
+        "النار": .init(en: "the Fire", id: "neraka", nl: "het Vuur", fr: "le Feu", de: "das Feuer", zh: "火狱", ja: "業火"),
+        "الصلاه": .init(en: "the Prayer", id: "shalat", nl: "het Gebed", fr: "la Prière", de: "das Gebet", zh: "拜功", ja: "礼拝"),
+        "الزكاه": .init(en: "Zakah", id: "zakat", nl: "de Zakaat", fr: "la Zakât", de: "die Zakah", zh: "天课", ja: "ザカート"),
+        "الصبر": .init(en: "patience", id: "sabar", nl: "geduld", fr: "patience", de: "Geduld", zh: "坚忍", ja: "忍耐"),
+        "التقوى": .init(en: "piety", id: "takwa", nl: "godsvrucht", fr: "piété", de: "Gottesfurcht", zh: "敬畏", ja: "敬虔"),
+        "عليم": .init(en: "All-Knowing", id: "Maha Mengetahui", nl: "Alwetend", fr: "Omniscient", de: "Allwissend", zh: "全知的", ja: "全知なる"),
+        "حكيم": .init(en: "All-Wise", id: "Mahabijaksana", nl: "Alwijs", fr: "Sage", de: "Allweise", zh: "至睿的", ja: "至賢なる"),
+        "غفور": .init(en: "All-Forgiving", id: "Maha Pengampun", nl: "Vergevingsgezind", fr: "Pardonneur", de: "Allvergebend", zh: "至赦的", ja: "寛容なる"),
+        "رحيم": .init(en: "Merciful", id: "Maha Penyayang", nl: "Barmhartig", fr: "Miséricordieux", de: "Barmherzig", zh: "至慈的", ja: "慈悲深き"),
+        "قدير": .init(en: "All-Powerful", id: "Mahakuasa", nl: "Almachtig", fr: "Omnipotent", de: "Allmächtig", zh: "全能的", ja: "全能なる"),
+        "سميع": .init(en: "All-Hearing", id: "Maha Mendengar", nl: "Alhorend", fr: "Audient", de: "Allhörend", zh: "全聪的", ja: "全聴なる"),
+        "بصير": .init(en: "All-Seeing", id: "Maha Melihat", nl: "Alziend", fr: "Clairvoyant", de: "Allsehend", zh: "全明的", ja: "全視なる"),
+        "هو": .init(en: "He", id: "Dia", nl: "Hij", fr: "Il", de: "Er", zh: "他", ja: "かれ"),
+        "هم": .init(en: "they", id: "mereka", nl: "zij", fr: "eux", de: "sie", zh: "他们", ja: "彼ら"),
+        "انتم": .init(en: "you all", id: "kamu", nl: "jullie", fr: "vous", de: "ihr", zh: "你们", ja: "あなたがた"),
+        "نحن": .init(en: "We", id: "Kami", nl: "Wij", fr: "Nous", de: "Wir", zh: "我们", ja: "われら"),
+        "هذا": .init(en: "this", id: "ini", nl: "dit", fr: "ceci", de: "dies", zh: "这", ja: "これ"),
+        "ذلك": .init(en: "that", id: "itu", nl: "dat", fr: "cela", de: "jenes", zh: "那", ja: "それ"),
+        "اوليك": .init(en: "those", id: "mereka itulah", nl: "zij", fr: "ceux-là", de: "jene", zh: "那些人", ja: "それらの人々"),
+        "كان": .init(en: "was / is", id: "adalah", nl: "is / was", fr: "est / était", de: "ist / war", zh: "是", ja: "である"),
+        "شيء": .init(en: "thing", id: "sesuatu", nl: "iets", fr: "chose", de: "Ding", zh: "事物", ja: "物事"),
+        "كل": .init(en: "every / all", id: "setiap", nl: "elk / alle", fr: "tout / chaque", de: "jedes / alle", zh: "一切 / 每个", ja: "すべての")
     ]
 }
 

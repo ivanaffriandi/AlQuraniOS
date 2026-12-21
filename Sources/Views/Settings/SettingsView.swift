@@ -12,6 +12,27 @@ enum SettingsSubpage: String, Hashable, Identifiable {
     case about
 
     var id: String { rawValue }
+
+    func title(for lang: AppLanguage) -> String {
+        switch self {
+        case .appearance:
+            return L.m(lang, en: "Appearance & Language", id: "Tampilan & Bahasa", nl: "Weergave & Taal", fr: "Apparence & Langue", de: "Darstellung & Sprache", zh: "外观与语言", ja: "外観と言語")
+        case .reading:
+            return L.m(lang, en: "Reading & Typography", id: "Bacaan & Tipografi", nl: "Lezen & Typografie", fr: "Lecture & Typographie", de: "Lesen & Typografie", zh: "阅读与排版", ja: "読書と文字設定")
+        case .audio:
+            return L.m(lang, en: "Audio & Offline Downloads", id: "Audio & Unduhan Offline", nl: "Audio & Offline Downloads", fr: "Audio & Téléchargements", de: "Audio & Offline-Downloads", zh: "音频与离线下载", ja: "音声とオフライン保存")
+        case .prayerAndHijri:
+            return L.m(lang, en: "Prayer, Alerts & Hijri", id: "Sholat, Notifikasi & Hijriah", nl: "Gebed, Meldingen & Hijri", fr: "Prière, Alertes & Hégire", de: "Gebet, Hinweise & Hijri", zh: "礼拜、提醒与伊历", ja: "礼拝・通知・ヒジュラ暦")
+        case .widgetsAndGoals:
+            return L.m(lang, en: "Widgets & Reading Goals", id: "Widget & Target Baca", nl: "Widgets & Leesdoelen", fr: "Widgets & Objectifs", de: "Widgets & Leseziele", zh: "小组件与阅读目标", ja: "ウィジェットと読書目標")
+        case .iCloudSync:
+            return L.m(lang, en: "Native iCloud Sync", id: "Sinkronisasi iCloud", nl: "iCloud-synchronisatie", fr: "Synchronisation iCloud", de: "iCloud-Synchronisierung", zh: "iCloud 原生同步", ja: "iCloud 同期")
+        case .reportIssue:
+            return L.m(lang, en: "Report an Issue", id: "Laporkan Masalah", nl: "Probleem melden", fr: "Signaler un problème", de: "Problem melden", zh: "反馈与报告问题", ja: "問題を報告")
+        case .about:
+            return L.m(lang, en: "About & Sources", id: "Tentang & Sumber", nl: "Over & Bronnen", fr: "À propos & Sources", de: "Über & Quellen", zh: "关于与资料来源", ja: "アプリ情報と出典")
+        }
+    }
 }
 
 private enum IssueReportCategory: String, CaseIterable, Identifiable, Codable {
@@ -33,13 +54,28 @@ private enum IssueReportCategory: String, CaseIterable, Identifiable, Codable {
         }
     }
 
-    func title(isEN: Bool) -> String {
+    var englishLabel: String {
         switch self {
-        case .uiBug: return isEN ? "UI & Layout" : "Tampilan & UI"
-        case .audioSync: return isEN ? "Audio & Sync" : "Audio & Perkata"
-        case .quranText: return isEN ? "Text & Tajwid" : "Teks & Tajwid"
-        case .prayerHijri: return isEN ? "Prayer & Calendar" : "Sholat & Kalender"
-        case .suggestion: return isEN ? "Feature Idea" : "Ide & Saran"
+        case .uiBug: return "UI & Layout"
+        case .audioSync: return "Audio & Sync"
+        case .quranText: return "Text & Tajwid"
+        case .prayerHijri: return "Prayer & Calendar"
+        case .suggestion: return "Feature Idea"
+        }
+    }
+
+    func title(for lang: AppLanguage) -> String {
+        switch self {
+        case .uiBug:
+            return L.m(lang, en: "UI & Layout", id: "Tampilan & UI", nl: "UI & Lay-out", fr: "Interface & UI", de: "UI & Layout", zh: "界面与布局", ja: "表示・レイアウト")
+        case .audioSync:
+            return L.m(lang, en: "Audio & Sync", id: "Audio & Perkata", nl: "Audio & Sync", fr: "Audio & Synchro", de: "Audio & Sync", zh: "音频与逐词", ja: "音声と同期")
+        case .quranText:
+            return L.m(lang, en: "Text & Tajwid", id: "Teks & Tajwid", nl: "Tekst & Tajwid", fr: "Texte & Tajwid", de: "Text & Tadschwid", zh: "经文与诵读法", ja: "本文とタジュウィード")
+        case .prayerHijri:
+            return L.m(lang, en: "Prayer & Calendar", id: "Sholat & Kalender", nl: "Gebed & Kalender", fr: "Prière & Calendrier", de: "Gebet & Kalender", zh: "礼拜与日历", ja: "礼拝とカレンダー")
+        case .suggestion:
+            return L.m(lang, en: "Feature Idea", id: "Ide & Saran", nl: "Functie-idee", fr: "Idée & Suggestion", de: "Funktionsidee", zh: "功能建议", ja: "機能のご提案")
         }
     }
 }
@@ -67,12 +103,12 @@ struct SettingsView: View {
     var body: some View {
         let t = theme.tokens
         let lang = store.language
-        let isEN = (lang == .english)
         let resolvedCity = PrayerCityPreset.resolve(presetID: store.prayerCityPresetID)
+        let offlineLabel = L.m(lang, en: "Offline", id: "Offline", nl: "Offline", fr: "Hors ligne", de: "Offline", zh: "离线", ja: "オフライン")
         let offlineReciterSummary: String = {
             let count = audio.downloadedSurahCount(for: store.selectedReciter)
             if count == 114 {
-                return "\(store.selectedReciter.shortName) · Offline"
+                return "\(store.selectedReciter.shortName) · \(offlineLabel)"
             } else if count > 0 {
                 return "\(store.selectedReciter.shortName) · \(count)/114"
             }
@@ -95,7 +131,7 @@ struct SettingsView: View {
                         VStack(spacing: 0) {
                             settingsNavRow(
                                 icon: "swatchpalette",
-                                title: isEN ? "Appearance & Language" : "Tampilan & Bahasa",
+                                title: SettingsSubpage.appearance.title(for: lang),
                                 value: store.effectiveTheme.title(for: lang)
                             ) {
                                 settingsPath = [.appearance]
@@ -105,7 +141,7 @@ struct SettingsView: View {
 
                             settingsNavRow(
                                 icon: "textformat.size",
-                                title: isEN ? "Reading & Typography" : "Bacaan & Tipografi",
+                                title: SettingsSubpage.reading.title(for: lang),
                                 value: "\(Int(store.arabicFontSize))pt · \(store.readerDisplayMode.title(for: lang))"
                             ) {
                                 settingsPath = [.reading]
@@ -115,7 +151,7 @@ struct SettingsView: View {
 
                             settingsNavRow(
                                 icon: "waveform",
-                                title: isEN ? "Audio & Offline Downloads" : "Audio & Unduhan Offline",
+                                title: SettingsSubpage.audio.title(for: lang),
                                 value: offlineReciterSummary
                             ) {
                                 settingsPath = [.audio]
@@ -127,7 +163,7 @@ struct SettingsView: View {
                         VStack(spacing: 0) {
                             settingsNavRow(
                                 icon: "bell",
-                                title: isEN ? "Prayer, Alerts & Hijri" : "Sholat, Notifikasi & Hijriah",
+                                title: SettingsSubpage.prayerAndHijri.title(for: lang),
                                 value: resolvedCity.cityName
                             ) {
                                 settingsPath = [.prayerAndHijri]
@@ -137,8 +173,17 @@ struct SettingsView: View {
 
                             settingsNavRow(
                                 icon: "square.grid.2x2",
-                                title: isEN ? "Widgets & Reading Goals" : "Widget & Target Baca",
-                                value: isEN ? "\(store.dailyPageGoal) p/day" : "\(store.dailyPageGoal) hal/hr"
+                                title: SettingsSubpage.widgetsAndGoals.title(for: lang),
+                                value: L.m(
+                                    lang,
+                                    en: "\(store.dailyPageGoal) p/day",
+                                    id: "\(store.dailyPageGoal) hal/hr",
+                                    nl: "\(store.dailyPageGoal) p/dag",
+                                    fr: "\(store.dailyPageGoal) p/j",
+                                    de: "\(store.dailyPageGoal) S./Tag",
+                                    zh: "每日 \(store.dailyPageGoal) 页",
+                                    ja: "\(store.dailyPageGoal)頁/日"
+                                )
                             ) {
                                 settingsPath = [.widgetsAndGoals]
                             }
@@ -147,10 +192,12 @@ struct SettingsView: View {
 
                             settingsNavRow(
                                 icon: "icloud",
-                                title: isEN ? "Native iCloud Sync" : "Sinkronisasi iCloud",
+                                title: SettingsSubpage.iCloudSync.title(for: lang),
                                 value: store.iCloudSyncEnabled
-                                    ? (cloudSync.isICloudAccountSignedIn ? "iCloud" : (isEN ? "On" : "Aktif"))
-                                    : (isEN ? "Paused" : "Dijeda")
+                                    ? (cloudSync.isICloudAccountSignedIn
+                                        ? "iCloud"
+                                        : L.m(lang, en: "On", id: "Aktif", nl: "Aan", fr: "Activé", de: "Ein", zh: "已开启", ja: "オン"))
+                                    : L.m(lang, en: "Paused", id: "Dijeda", nl: "Gepauzeerd", fr: "En pause", de: "Pausiert", zh: "已暂停", ja: "一時停止")
                             ) {
                                 settingsPath = [.iCloudSync]
                             }
@@ -161,8 +208,17 @@ struct SettingsView: View {
                         VStack(spacing: 0) {
                             settingsNavRow(
                                 icon: "exclamationmark.bubble",
-                                title: isEN ? "Report an Issue" : "Laporkan Masalah",
-                                value: isEN ? "Bug & Feedback" : "Bug & Masukan"
+                                title: SettingsSubpage.reportIssue.title(for: lang),
+                                value: L.m(
+                                    lang,
+                                    en: "Bug & Feedback",
+                                    id: "Bug & Masukan",
+                                    nl: "Bug & Feedback",
+                                    fr: "Bug & Retours",
+                                    de: "Bug & Feedback",
+                                    zh: "问题与建议",
+                                    ja: "不具合・ご意見"
+                                )
                             ) {
                                 settingsPath = [.reportIssue]
                             }
@@ -171,8 +227,8 @@ struct SettingsView: View {
 
                             settingsNavRow(
                                 icon: "info.circle",
-                                title: isEN ? "About & Sources" : "Tentang & Sumber",
-                                value: "v4.2.0"
+                                title: SettingsSubpage.about.title(for: lang),
+                                value: "v4.7.0"
                             ) {
                                 settingsPath = [.about]
                             }
@@ -367,23 +423,9 @@ private struct SettingsSubpageHostView: View {
         (appearance.preferredColorScheme ?? systemScheme) == .dark
     }
 
-    private func pageTitle(isEN: Bool) -> String {
-        switch subpage {
-        case .appearance: return isEN ? "Appearance & Language" : "Tampilan & Bahasa"
-        case .reading: return isEN ? "Reading & Typography" : "Bacaan & Tipografi"
-        case .audio: return isEN ? "Audio & Offline Downloads" : "Audio & Unduhan Offline"
-        case .prayerAndHijri: return isEN ? "Prayer, Alerts & Hijri" : "Sholat, Notifikasi & Hijriah"
-        case .widgetsAndGoals: return isEN ? "Widgets & Reading Goals" : "Widget & Target Baca"
-        case .iCloudSync: return isEN ? "Native iCloud Sync" : "Sinkronisasi iCloud"
-        case .reportIssue: return isEN ? "Report an Issue" : "Laporkan Masalah"
-        case .about: return isEN ? "About & Sources" : "Tentang & Sumber"
-        }
-    }
-
     var body: some View {
         let t = theme.tokens
         let lang = store.language
-        let isEN = (lang == .english)
 
         ZStack(alignment: .top) {
             QuranLiquidCanvas()
@@ -392,23 +434,23 @@ private struct SettingsSubpageHostView: View {
                 VStack(alignment: .leading, spacing: 18) {
                     switch subpage {
                     case .appearance:
-                        appearanceCard(isEN: isEN)
+                        appearanceCard(lang: lang)
                         languageCard
                     case .reading:
-                        typographyCard(isEN: isEN)
+                        typographyCard(lang: lang)
                     case .audio:
-                        audioAndDownloadsCard(isEN: isEN)
+                        audioAndDownloadsCard(lang: lang)
                     case .prayerAndHijri:
-                        prayerCard(isEN: isEN)
-                        hijriSettingsCard(isEN: isEN)
+                        prayerCard(lang: lang)
+                        hijriSettingsCard(lang: lang)
                     case .widgetsAndGoals:
-                        khatamGoalCard(isEN: isEN)
+                        khatamGoalCard(lang: lang)
                     case .iCloudSync:
-                        iCloudSyncCard(isEN: isEN)
+                        iCloudSyncCard(lang: lang)
                     case .reportIssue:
-                        reportIssueCard(isEN: isEN)
+                        reportIssueCard(lang: lang)
                     case .about:
-                        aboutCard(isEN: isEN)
+                        aboutCard(lang: lang)
                     }
                 }
                 .padding(.horizontal, 18)
@@ -434,9 +476,9 @@ private struct SettingsSubpageHostView: View {
                             .quranGlassOrb(interactive: true)
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel(isEN ? "Back" : "Kembali")
+                    .accessibilityLabel(L.back(lang))
 
-                    Text(pageTitle(isEN: isEN))
+                    Text(subpage.title(for: lang))
                         .font(.system(size: 15.5, weight: .semibold))
                         .tracking(-0.15)
                         .foregroundStyle(t.primaryInk)
@@ -472,7 +514,16 @@ private struct SettingsSubpageHostView: View {
             Button(L.cancelLabel(lang), role: .cancel) {}
         }
         .confirmationDialog(
-            isEN ? "Remove all downloaded offline audio?" : "Hapus semua audio offline yang telah diunduh?",
+            L.m(
+                lang,
+                en: "Remove all downloaded offline audio?",
+                id: "Hapus semua audio offline yang telah diunduh?",
+                nl: "Alle gedownloade offline audio verwijderen?",
+                fr: "Supprimer tous les audios hors ligne téléchargés ?",
+                de: "Alle heruntergeladenen Offline-Audios entfernen?",
+                zh: "确定删除所有已下载的离线音频吗？",
+                ja: "ダウンロード済みのオフライン音声をすべて削除しますか？"
+            ),
             isPresented: $showClearAllAudioConfirm,
             titleVisibility: .visible
         ) {
@@ -503,9 +554,8 @@ private struct SettingsSubpageHostView: View {
 
     // MARK: - 1. Appearance & Language
 
-    private func appearanceCard(isEN: Bool) -> some View {
+    private func appearanceCard(lang: AppLanguage) -> some View {
         let t = theme.tokens
-        let lang = store.language
         let isDark = isDarkResolved
         let activeTheme = store.effectiveTheme
         let isAutoOccasionActive = (activeTheme != store.selectedTheme)
@@ -528,7 +578,7 @@ private struct SettingsSubpageHostView: View {
                                     .foregroundStyle(t.primaryInk)
 
                                 if isAutoOccasionActive {
-                                    Text(isEN ? "Today" : "Hari Ini")
+                                    Text(L.today(lang))
                                         .font(.system(size: 10, weight: .bold))
                                         .foregroundStyle(t.accent)
                                         .padding(.horizontal, 6.5)
@@ -585,10 +635,26 @@ private struct SettingsSubpageHostView: View {
                 Divider().overlay(t.hairline)
 
                 QuranToggleRow(
-                    title: isEN ? "Jumu'ah & Islamic Days Theme" : "Tema Hari Jum'at & Hari Besar",
-                    subtitle: isEN
-                        ? "Automatic greeting & dedicated theme on first open of Friday and Islamic holidays"
-                        : "Sambutan animasi & tema khusus otomatis saat buka aplikasi di hari Jum'at dan hari besar Islam",
+                    title: L.m(
+                        lang,
+                        en: "Jumu'ah & Islamic Days Theme",
+                        id: "Tema Hari Jum'at & Hari Besar",
+                        nl: "Jumu'ah & Islamitische feestdagen-thema",
+                        fr: "Thème Jumu'ah & fêtes islamiques",
+                        de: "Jumu'ah- & islamische Feiertage-Design",
+                        zh: "主麻日与伊斯兰节日主题",
+                        ja: "金曜・イスラーム祝祭日テーマ"
+                    ),
+                    subtitle: L.m(
+                        lang,
+                        en: "Automatic greeting & dedicated theme on first open of Friday and Islamic holidays",
+                        id: "Sambutan animasi & tema khusus otomatis saat buka aplikasi di hari Jum'at dan hari besar Islam",
+                        nl: "Automatische begroeting & speciaal thema op vrijdag en islamitische feestdagen",
+                        fr: "Accueil animé et thème dédié le vendredi et lors des fêtes islamiques",
+                        de: "Automatische Begrüßung & spezielles Design am Freitag und an islamischen Feiertagen",
+                        zh: "周五及伊斯兰重要节日首次打开时自动展示问候与专属主题",
+                        ja: "金曜日やイスラーム祝祭日の初回起動時に挨拶と専用テーマを表示します"
+                    ),
                     isOn: Binding(
                         get: { store.autoSpecialDayThemeEnabled },
                         set: { newVal in
@@ -605,9 +671,27 @@ private struct SettingsSubpageHostView: View {
                 Divider().overlay(t.hairline)
 
                 QuranSettingsMenuRow(
-                    title: isEN ? "Preview Special Day" : "Pratinjau Hari Besar",
-                    subtitle: isEN ? "Experience Friday & holiday welcome screens" : "Lihat tampilan sambutan Jum'at & hari besar Islam",
-                    valueText: isEN ? "Open" : "Buka"
+                    title: L.m(
+                        lang,
+                        en: "Preview Special Day",
+                        id: "Pratinjau Hari Besar",
+                        nl: "Voorbeeld speciale dag",
+                        fr: "Aperçu des jours spéciaux",
+                        de: "Vorschau besonderer Tage",
+                        zh: "预览节日迎宾画面",
+                        ja: "特別な日のプレビュー"
+                    ),
+                    subtitle: L.m(
+                        lang,
+                        en: "Experience Friday & holiday welcome screens",
+                        id: "Lihat tampilan sambutan Jum'at & hari besar Islam",
+                        nl: "Bekijk welkomstschermen voor vrijdag & feestdagen",
+                        fr: "Découvrir les écrans d'accueil du vendredi et des fêtes",
+                        de: "Begrüßungsbildschirme für Freitag & Feiertage ansehen",
+                        zh: "体验主麻日与伊斯兰节日的问候画面",
+                        ja: "金曜日や祝祭日のウェルカム画面を確認"
+                    ),
+                    valueText: L.openLabel(lang)
                 ) {
                     ForEach(IslamicSpecialOccasion.allCases) { item in
                         Button {
@@ -675,16 +759,23 @@ private struct SettingsSubpageHostView: View {
 
     // MARK: - 2. Reading & Typography (Consistent 3-Way Toggle State + Complete Sliders!)
 
-    private func typographyCard(isEN: Bool) -> some View {
+    private func typographyCard(lang: AppLanguage) -> some View {
         let t = theme.tokens
-        let lang = store.language
         let isDark = isDarkResolved
         let translationOnly = store.isTranslationOnlyActive
         let sampleArabic = "ٱلْحَمْدُ لِلَّهِ رَبِّ ٱلْعَٰلَمِينَ \u{FD3F}٢\u{FD3E}"
         let sampleTranslit = "Al-ḥamdu lillāhi rabbil-‘ālamīn"
-        let sampleTrans = isEN
-            ? "All praise is due to Allah, Lord of the worlds."
-            : "Segala puji bagi Allah, Tuhan seluruh alam."
+        let sampleTrans = repository.ayah(surah: 1, ayah: 2)?.translation(for: lang)
+            ?? L.m(
+                lang,
+                en: "All praise is due to Allah, Lord of the worlds.",
+                id: "Segala puji bagi Allah, Tuhan seluruh alam.",
+                nl: "Alle lof zij Allah, de Heer der Werelden.",
+                fr: "Louange à Allah, Seigneur de l'univers.",
+                de: "Alles Lob gehört Allah, dem Herrn der Welten.",
+                zh: "一切赞颂，全归真主，全世界的主。",
+                ja: "万有の主、アッラーにこそ凡ての称讃はあれ、"
+            )
         let arabFont = store.arabicFontChoice.swiftUIFont(size: store.arabicFontSize)
         let translitSize = max(12.0, store.translationFontSize - 1.0)
 
@@ -779,7 +870,16 @@ private struct SettingsSubpageHostView: View {
                 )
 
                 sliderRow(
-                    title: isEN ? "Tafsir Text Size" : "Ukuran Teks Tafsir",
+                    title: L.m(
+                        lang,
+                        en: "Tafsir Text Size",
+                        id: "Ukuran Teks Tafsir",
+                        nl: "Tekstgrootte Tafsir",
+                        fr: "Taille du texte Tafsir",
+                        de: "Textgröße Tafsir",
+                        zh: "经注字号",
+                        ja: "タフスィール文字サイズ"
+                    ),
                     valueText: String(format: "%.1f", store.tafsirFontSize),
                     value: $store.tafsirFontSize,
                     range: 13...21,
@@ -917,8 +1017,26 @@ private struct SettingsSubpageHostView: View {
                 Divider().overlay(t.hairline)
 
                 QuranSettingsMenuRow(
-                    title: isEN ? "Hifz / Muraja'ah Blur" : "Mode Hafalan (Hifz / Muraja'ah)",
-                    subtitle: isEN ? "Blur verses & tap individual ayahs to test memorization" : "Blur ayat/terjemahan & ketuk per ayat untuk uji hafalan",
+                    title: L.m(
+                        lang,
+                        en: "Hifz / Muraja'ah Veil",
+                        id: "Mode Hafalan (Hifz / Muraja'ah)",
+                        nl: "Hifz / Muraja'ah-sluier",
+                        fr: "Mode mémorisation (Hifz)",
+                        de: "Hifz / Muraja'ah-Modus",
+                        zh: "背诵遮罩模式 (Hifz)",
+                        ja: "暗記モード (ヒフズ)"
+                    ),
+                    subtitle: L.m(
+                        lang,
+                        en: "Conceal words with particle veil & swipe progressively to test memorization",
+                        id: "Tutup kata dengan partikel & usap bertahap untuk uji hafalan",
+                        nl: "Verberg woorden met sluier & veeg om je memorisatie te testen",
+                        fr: "Masquez les mots et balayez progressivement pour réviser votre mémorisation",
+                        de: "Verberge Wörter und streiche schrittweise zum Prüfen deiner Rezitation",
+                        zh: "以粒子遮罩隐藏词句，滑动逐步揭开以检验背诵",
+                        ja: "単語をパーティクルで隠し、スワイプで順番に開いて暗記を確認します"
+                    ),
                     valueText: store.hifzBlurMode.title(for: lang)
                 ) {
                     ForEach(HifzBlurMode.allCases) { hm in
@@ -996,9 +1114,8 @@ private struct SettingsSubpageHostView: View {
 
     // MARK: - 3. Audio Streaming & Explicit Per-Reciter Offline Downloads
 
-    private func audioAndDownloadsCard(isEN: Bool) -> some View {
+    private func audioAndDownloadsCard(lang: AppLanguage) -> some View {
         let t = theme.tokens
-        let lang = store.language
         let speeds: [Float] = [0.75, 1.0, 1.25, 1.5]
 
         return VStack(alignment: .leading, spacing: 18) {
@@ -1009,7 +1126,16 @@ private struct SettingsSubpageHostView: View {
                 VStack(spacing: 14) {
                     QuranSettingsMenuRow(
                         title: L.defaultReciter(lang),
-                        subtitle: isEN ? "Streams online unless downloaded below" : "Streaming online kecuali diunduh di bawah",
+                        subtitle: L.m(
+                            lang,
+                            en: "Streams online unless downloaded below",
+                            id: "Streaming online kecuali diunduh di bawah",
+                            nl: "Streamt online tenzij hieronder gedownload",
+                            fr: "Lecture en ligne sauf si téléchargé ci-dessous",
+                            de: "Streamt online, sofern unten nicht heruntergeladen",
+                            zh: "默认在线播放，也可在下方离线下载",
+                            ja: "下部でオフライン保存しない限りオンライン再生します"
+                        ),
                         valueText: store.selectedReciter.shortName
                     ) {
                         ForEach(QuranReciter.allCases) { q in
@@ -1028,7 +1154,18 @@ private struct SettingsSubpageHostView: View {
                     Divider().overlay(t.hairline)
 
                     VStack(alignment: .leading, spacing: 8) {
-                        Text(isEN ? "Playback Speed" : "Kecepatan Audio")
+                        Text(
+                            L.m(
+                                lang,
+                                en: "Playback Speed",
+                                id: "Kecepatan Audio",
+                                nl: "Afspeelsnelheid",
+                                fr: "Vitesse de lecture",
+                                de: "Wiedergabegeschwindigkeit",
+                                zh: "播放速度",
+                                ja: "再生速度"
+                            )
+                        )
                             .font(.system(size: 14, weight: .medium))
                             .foregroundStyle(t.primaryInk)
 
@@ -1057,7 +1194,16 @@ private struct SettingsSubpageHostView: View {
                     Divider().overlay(t.hairline)
 
                     QuranSettingsMenuRow(
-                        title: isEN ? "Repeat Mode" : "Mode Pengulangan",
+                        title: L.m(
+                            lang,
+                            en: "Repeat Mode",
+                            id: "Mode Pengulangan",
+                            nl: "Herhaalmodus",
+                            fr: "Mode répétition",
+                            de: "Wiederholungsmodus",
+                            zh: "循环模式",
+                            ja: "リピート設定"
+                        ),
                         valueText: audio.repeatMode.title(for: lang)
                     ) {
                         ForEach(AudioRepeatMode.allCases) { rm in
@@ -1084,10 +1230,26 @@ private struct SettingsSubpageHostView: View {
                     Divider().overlay(t.hairline)
 
                     QuranToggleRow(
-                        title: isEN ? "Live Progressive Word Fill" : "Teks Mengalir Sesuai Tempo Audio",
-                        subtitle: isEN
-                            ? "Illuminates each word progressively in sync with the Qari's voice."
-                            : "Mengisi warna huruf perkata secara akurat mengikuti tempo suara Qari.",
+                        title: L.m(
+                            lang,
+                            en: "Live Progressive Word Fill",
+                            id: "Teks Mengalir Sesuai Tempo Audio",
+                            nl: "Vloeiende woord-voor-woord markering",
+                            fr: "Suivi progressif mot à mot",
+                            de: "Fließende Wort-für-Wort-Hervorhebung",
+                            zh: "逐词随诵读进度高亮",
+                            ja: "音声テンポに合わせた逐語ハイライト"
+                        ),
+                        subtitle: L.m(
+                            lang,
+                            en: "Illuminates each word progressively in sync with the Qari's voice.",
+                            id: "Mengisi warna huruf perkata secara akurat mengikuti tempo suara Qari.",
+                            nl: "Verlicht elk woord geleidelijk synchroon met de stem van de Qari.",
+                            fr: "Illumine progressivement chaque mot en synchronisation avec la voix du Qari.",
+                            de: "Hebt jedes Wort fließend im Takt der Stimme des Qari hervor.",
+                            zh: "按照诵经家的声音节奏平滑点亮每一个阿拉伯语词汇。",
+                            ja: "クルアーン読誦者の声に合わせて各単語を滑らかに色付けします。"
+                        ),
                         isOn: $store.audioWordSyncEnabled
                     )
                 }
@@ -1098,7 +1260,18 @@ private struct SettingsSubpageHostView: View {
             // Explicit Per-Reciter Full Offline Download Manager (All 114 Surahs)
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
-                    sectionTitle(isEN ? "Offline Audio per Reciter" : "Unduh Offline per Qari (114 Surah)")
+                    sectionTitle(
+                        L.m(
+                            lang,
+                            en: "Offline Audio per Reciter",
+                            id: "Unduh Offline per Qari (114 Surah)",
+                            nl: "Offline audio per reciteur (114 Soera's)",
+                            fr: "Audio hors ligne par récitateur (114 Sourates)",
+                            de: "Offline-Audio pro Rezitator (114 Suren)",
+                            zh: "按诵经家离线下载（全114章）",
+                            ja: "読誦者別オフライン保存（全114章）"
+                        )
+                    )
                     Spacer()
                     if audio.cacheSizeBytes > 0 {
                         Text(audio.formattedCacheSize)
@@ -1110,7 +1283,7 @@ private struct SettingsSubpageHostView: View {
 
                 VStack(spacing: 0) {
                     ForEach(Array(QuranReciter.allCases.enumerated()), id: \.element.id) { idx, qari in
-                        reciterOfflineDownloadRow(qari: qari, tokens: t, lang: lang, isEN: isEN)
+                        reciterOfflineDownloadRow(qari: qari, tokens: t, lang: lang)
 
                         if idx < QuranReciter.allCases.count - 1 {
                             Divider().overlay(t.hairline).padding(.horizontal, 16)
@@ -1120,9 +1293,16 @@ private struct SettingsSubpageHostView: View {
                 .quranEditorialSurface(cornerRadius: 20)
 
                 Text(
-                    isEN
-                        ? "Recitation streams online by default to save iPhone storage. Download all 114 Surahs for a reciter above, or touch and hold the audio pillbar while listening to download an individual Surah."
-                        : "Audio murattal diputar secara online (streaming) secara bawaan agar hemat penyimpanan. Unduh penuh 114 Surah per Qari di atas, atau tahan (hold) pillbar audio saat memutar ayat untuk mengunduh Surah tertentu saja."
+                    L.m(
+                        lang,
+                        en: "Recitation streams online by default to save iPhone storage. Download all 114 Surahs for a reciter above, or touch and hold the audio pillbar while listening to download an individual Surah.",
+                        id: "Audio murattal diputar secara online (streaming) secara bawaan agar hemat penyimpanan. Unduh penuh 114 Surah per Qari di atas, atau tahan (hold) pillbar audio saat memutar ayat untuk mengunduh Surah tertentu saja.",
+                        nl: "Recitatie streamt standaard online om opslagruimte te besparen. Download alle 114 Soera's hierboven, of houd de audiobalk ingedrukt tijdens het luisteren om één Soera te downloaden.",
+                        fr: "La récitation est diffusée en ligne par défaut pour économiser l'espace. Téléchargez les 114 Sourates ci-dessus ou maintenez la barre audio appuyée pour télécharger une seule Sourate.",
+                        de: "Die Rezitation wird standardmäßig online gestreamt, um Speicherplatz zu sparen. Lade oben alle 114 Suren herunter oder halte die Audioleiste gedrückt, um eine einzelne Sure zu speichern.",
+                        zh: "诵读音频默认在线流式播放以节省存储空间。您可在上方下载某位诵经家的全部114章，或在播放时长按音频条单独下载当前章节。",
+                        ja: "容量節約のため、標準ではオンライン再生されます。上で全114章を一括保存するか、再生中にオーディオバーを長押しして個別の章を保存できます。"
+                    )
                 )
                 .font(.system(size: 12))
                 .foregroundStyle(t.secondaryInk)
@@ -1137,7 +1317,18 @@ private struct SettingsSubpageHostView: View {
                     } label: {
                         HStack(spacing: 6) {
                             QuranRoundedIcon(glyph: .trashBin, size: 13)
-                            Text(isEN ? "Remove All Offline Downloads (\(audio.formattedCacheSize))" : "Hapus Semua Unduhan Offline (\(audio.formattedCacheSize))")
+                            Text(
+                                L.m(
+                                    lang,
+                                    en: "Remove All Offline Downloads (\(audio.formattedCacheSize))",
+                                    id: "Hapus Semua Unduhan Offline (\(audio.formattedCacheSize))",
+                                    nl: "Verwijder alle offline downloads (\(audio.formattedCacheSize))",
+                                    fr: "Supprimer les téléchargements (\(audio.formattedCacheSize))",
+                                    de: "Alle Offline-Downloads löschen (\(audio.formattedCacheSize))",
+                                    zh: "删除全部离线下载 (\(audio.formattedCacheSize))",
+                                    ja: "オフライン保存をすべて削除 (\(audio.formattedCacheSize))"
+                                )
+                            )
                                 .font(.system(size: 13, weight: .semibold))
                         }
                         .foregroundStyle(Color(red: 0.86, green: 0.27, blue: 0.25))
@@ -1155,8 +1346,7 @@ private struct SettingsSubpageHostView: View {
     private func reciterOfflineDownloadRow(
         qari: QuranReciter,
         tokens t: QuranThemeTokens,
-        lang: AppLanguage,
-        isEN: Bool
+        lang: AppLanguage
     ) -> some View {
         let dlState = audio.reciterDownloads[qari]
         let isDownloading = (dlState?.isDownloading == true)
@@ -1166,21 +1356,52 @@ private struct SettingsSubpageHostView: View {
         let statusLine: String = {
             if let dlState, dlState.isDownloading {
                 let pct = Int((dlState.fraction * 100.0).rounded())
-                return isEN
-                    ? "Downloading Surah \(dlState.currentSurahNumber)/114 · \(pct)%"
-                    : "Mengunduh Surah \(dlState.currentSurahNumber)/114 · \(pct)%"
+                return L.m(
+                    lang,
+                    en: "Downloading Surah \(dlState.currentSurahNumber)/114 · \(pct)%",
+                    id: "Mengunduh Surah \(dlState.currentSurahNumber)/114 · \(pct)%",
+                    nl: "Soera \(dlState.currentSurahNumber)/114 downloaden · \(pct)%",
+                    fr: "Téléchargement Sourate \(dlState.currentSurahNumber)/114 · \(pct)%",
+                    de: "Lade Sure \(dlState.currentSurahNumber)/114 · \(pct)%",
+                    zh: "正在下载第 \(dlState.currentSurahNumber)/114 章 · \(pct)%",
+                    ja: "第\(dlState.currentSurahNumber)/114章をダウンロード中 · \(pct)%"
+                )
             }
             if isCompleteAll {
-                return isEN
-                    ? "All 114 Surahs offline · \(audio.formattedSize(for: qari))"
-                    : "114 Surah tersimpan offline · \(audio.formattedSize(for: qari))"
+                return L.m(
+                    lang,
+                    en: "All 114 Surahs offline · \(audio.formattedSize(for: qari))",
+                    id: "114 Surah tersimpan offline · \(audio.formattedSize(for: qari))",
+                    nl: "Alle 114 Soera's offline · \(audio.formattedSize(for: qari))",
+                    fr: "114 Sourates hors ligne · \(audio.formattedSize(for: qari))",
+                    de: "Alle 114 Suren offline · \(audio.formattedSize(for: qari))",
+                    zh: "全 114 章已离线保存 · \(audio.formattedSize(for: qari))",
+                    ja: "全114章オフライン保存済み · \(audio.formattedSize(for: qari))"
+                )
             }
             if doneSurahs > 0 || recBytes > 0 {
-                return isEN
-                    ? "\(doneSurahs) / 114 Surahs offline · \(audio.formattedSize(for: qari))"
-                    : "\(doneSurahs) / 114 Surah offline · \(audio.formattedSize(for: qari))"
+                return L.m(
+                    lang,
+                    en: "\(doneSurahs) / 114 Surahs offline · \(audio.formattedSize(for: qari))",
+                    id: "\(doneSurahs) / 114 Surah offline · \(audio.formattedSize(for: qari))",
+                    nl: "\(doneSurahs) / 114 Soera's offline · \(audio.formattedSize(for: qari))",
+                    fr: "\(doneSurahs) / 114 Sourates hors ligne · \(audio.formattedSize(for: qari))",
+                    de: "\(doneSurahs) / 114 Suren offline · \(audio.formattedSize(for: qari))",
+                    zh: "已离线 \(doneSurahs) / 114 章 · \(audio.formattedSize(for: qari))",
+                    ja: "\(doneSurahs) / 114章 オフライン · \(audio.formattedSize(for: qari))"
+                )
             }
-            return isEN ? "Online streaming · \(qari.styleNote(for: lang))" : "Streaming online · \(qari.styleNote(for: lang))"
+            let streamPrefix = L.m(
+                lang,
+                en: "Online streaming",
+                id: "Streaming online",
+                nl: "Online streaming",
+                fr: "Streaming en ligne",
+                de: "Online-Streaming",
+                zh: "在线播放",
+                ja: "オンライン再生"
+            )
+            return "\(streamPrefix) · \(qari.styleNote(for: lang))"
         }()
 
         return VStack(alignment: .leading, spacing: 10) {
@@ -1202,7 +1423,18 @@ private struct SettingsSubpageHostView: View {
                                 Image(systemName: "speaker.wave.2.circle.fill")
                                     .font(.system(size: 15, weight: .semibold))
                                     .foregroundStyle(t.accent)
-                                    .accessibilityLabel(isEN ? "Selected reciter" : "Qari terpilih")
+                                    .accessibilityLabel(
+                                        L.m(
+                                            lang,
+                                            en: "Selected reciter",
+                                            id: "Qari terpilih",
+                                            nl: "Geselecteerde reciteur",
+                                            fr: "Récitateur sélectionné",
+                                            de: "Ausgewählter Rezitator",
+                                            zh: "当前诵经家",
+                                            ja: "選択中の読誦者"
+                                        )
+                                    )
                             }
                         }
 
@@ -1244,7 +1476,11 @@ private struct SettingsSubpageHostView: View {
                                 HStack(spacing: 4.5) {
                                     Image(systemName: "arrow.down.circle")
                                         .font(.system(size: 12.5, weight: .semibold))
-                                    Text(doneSurahs > 0 ? (isEN ? "Resume" : "Lanjut") : (isEN ? "Download" : "Unduh"))
+                                    Text(
+                                        doneSurahs > 0
+                                            ? L.m(lang, en: "Resume", id: "Lanjut", nl: "Hervat", fr: "Reprendre", de: "Fortsetzen", zh: "继续", ja: "再開")
+                                            : L.m(lang, en: "Download", id: "Unduh", nl: "Download", fr: "Télécharger", de: "Laden", zh: "下载", ja: "保存")
+                                    )
                                         .font(.system(size: 12, weight: .semibold))
                                 }
                                 .foregroundStyle(t.accent)
@@ -1264,7 +1500,18 @@ private struct SettingsSubpageHostView: View {
                                 QuranHaptics.light()
                                 Task {
                                     await audio.removeOfflineReciter(qari)
-                                    store.showToast(isEN ? "Removed \(qari.shortName) offline audio" : "Audio offline \(qari.shortName) dihapus")
+                                    store.showToast(
+                                        L.m(
+                                            lang,
+                                            en: "Removed \(qari.shortName) offline audio",
+                                            id: "Audio offline \(qari.shortName) dihapus",
+                                            nl: "Offline audio van \(qari.shortName) verwijderd",
+                                            fr: "Audio hors ligne de \(qari.shortName) supprimé",
+                                            de: "Offline-Audio von \(qari.shortName) entfernt",
+                                            zh: "已移除 \(qari.shortName) 的离线音频",
+                                            ja: "\(qari.shortName)のオフライン音声を削除しました"
+                                        )
+                                    )
                                 }
                             } label: {
                                 QuranRoundedIcon(glyph: .trashBin, size: 12.5)
@@ -1299,12 +1546,12 @@ private struct SettingsSubpageHostView: View {
 
     // MARK: - 4. Prayer, Alerts & Hijri
 
-    private func prayerCard(isEN: Bool) -> some View {
+    private func prayerCard(lang: AppLanguage) -> some View {
         let t = theme.tokens
-        let lang = store.language
         let resolved = PrayerCityPreset.resolve(presetID: store.prayerCityPresetID)
+        let autoPrefix = L.m(lang, en: "Auto", id: "Otomatis", nl: "Auto", fr: "Auto", de: "Auto", zh: "自动", ja: "自動")
         let valueLabel = store.prayerCityPresetID == PrayerCityPreset.autoID
-            ? "Auto (\(resolved.cityName))"
+            ? "\(autoPrefix) (\(resolved.cityName))"
             : resolved.cityName
         return VStack(alignment: .leading, spacing: 8) {
             sectionTitle(L.secPrayer(lang))
@@ -1348,7 +1595,18 @@ private struct SettingsSubpageHostView: View {
                     QuranHaptics.selection()
                     qiblaService.requestGPSForPrayerTimes { city in
                         store.prayerCityPresetID = PrayerCityPreset.gpsID
-                        store.showToast(isEN ? "Location set to \(city)" : "Lokasi disetel ke \(city)")
+                        store.showToast(
+                            L.m(
+                                lang,
+                                en: "Location set to \(city)",
+                                id: "Lokasi disetel ke \(city)",
+                                nl: "Locatie ingesteld op \(city)",
+                                fr: "Position définie sur \(city)",
+                                de: "Standort auf \(city) gesetzt",
+                                zh: "位置已设为 \(city)",
+                                ja: "現在地を\(city)に設定しました"
+                            )
+                        )
                     }
                 } label: {
                     HStack(spacing: 10) {
@@ -1359,10 +1617,32 @@ private struct SettingsSubpageHostView: View {
                             .background(t.accent.opacity(0.12), in: Circle())
 
                         VStack(alignment: .leading, spacing: 1.5) {
-                            Text(isEN ? "Use Current GPS Location" : "Gunakan Lokasi GPS Saat Ini")
+                            Text(
+                                L.m(
+                                    lang,
+                                    en: "Use Current GPS Location",
+                                    id: "Gunakan Lokasi GPS Saat Ini",
+                                    nl: "Gebruik huidige GPS-locatie",
+                                    fr: "Utiliser la position GPS actuelle",
+                                    de: "Aktuellen GPS-Standort verwenden",
+                                    zh: "使用当前 GPS 位置",
+                                    ja: "現在のGPS位置情報を使用"
+                                )
+                            )
                                 .font(.system(size: 14, weight: .medium))
                                 .foregroundStyle(t.primaryInk)
-                            Text(isEN ? "Update prayer schedule from device coordinates" : "Perbarui jadwal sholat sesuai koordinat perangkat")
+                            Text(
+                                L.m(
+                                    lang,
+                                    en: "Update prayer schedule from device coordinates",
+                                    id: "Perbarui jadwal sholat sesuai koordinat perangkat",
+                                    nl: "Gebedstijden bijwerken op basis van apparaatlocatie",
+                                    fr: "Mettre à jour les horaires selon les coordonnées de l'appareil",
+                                    de: "Gebetszeiten anhand der Gerätekoordinaten aktualisieren",
+                                    zh: "根据设备当前坐标精准计算礼拜时间",
+                                    ja: "デバイスの現在地座標から礼拝時刻を更新します"
+                                )
+                            )
                                 .font(.system(size: 12))
                                 .foregroundStyle(t.secondaryInk)
                         }
@@ -1387,10 +1667,26 @@ private struct SettingsSubpageHostView: View {
                 Divider().overlay(t.hairline)
 
                 QuranToggleRow(
-                    title: isEN ? "Dynamic Island & Lock Screen" : "Dynamic Island & Layar Kunci",
-                    subtitle: isEN
-                        ? "Live ticking next-prayer countdown on Lock Screen & Dynamic Island"
-                        : "Hitung mundur waktu sholat berikutnya secara live di Dynamic Island & Layar Kunci",
+                    title: L.m(
+                        lang,
+                        en: "Dynamic Island & Lock Screen",
+                        id: "Dynamic Island & Layar Kunci",
+                        nl: "Dynamic Island & Toegangsscherm",
+                        fr: "Dynamic Island & Écran verrouillé",
+                        de: "Dynamic Island & Sperrbildschirm",
+                        zh: "灵动岛与锁屏实时活动",
+                        ja: "Dynamic Island とロック画面"
+                    ),
+                    subtitle: L.m(
+                        lang,
+                        en: "Live ticking next-prayer countdown on Lock Screen & Dynamic Island",
+                        id: "Hitung mundur waktu sholat berikutnya secara live di Dynamic Island & Layar Kunci",
+                        nl: "Live aftellen tot het volgende gebed op Toegangsscherm & Dynamic Island",
+                        fr: "Compte à rebours en direct de la prochaine prière sur l'écran verrouillé et Dynamic Island",
+                        de: "Live-Countdown bis zum nächsten Gebet auf Sperrbildschirm & Dynamic Island",
+                        zh: "在锁屏与灵动岛实时显示下一礼拜倒计时与诵读进度",
+                        ja: "ロック画面とDynamic Islandに次の礼拝までのカウントダウンを表示します"
+                    ),
                     isOn: $store.prayerLiveActivityEnabled
                 )
 
@@ -1406,17 +1702,44 @@ private struct SettingsSubpageHostView: View {
                     Divider().overlay(t.hairline)
 
                     QuranToggleRow(
-                        title: isEN ? "Prayer Time Alerts" : "Waktu Sholat 5 Waktu",
+                        title: L.m(
+                            lang,
+                            en: "Prayer Time Alerts",
+                            id: "Waktu Sholat 5 Waktu",
+                            nl: "Gebedstijd-meldingen",
+                            fr: "Alertes des 5 prières",
+                            de: "Gebetszeit-Benachrichtigungen",
+                            zh: "五番礼拜提醒",
+                            ja: "礼拝時刻の通知"
+                        ),
                         isOn: $store.notifyPrayerTimes
                     )
 
                     QuranToggleRow(
-                        title: isEN ? "Daily Qur'an & Adhkar" : "Tilawah & Dzikir Harian",
+                        title: L.m(
+                            lang,
+                            en: "Daily Qur'an & Adhkar",
+                            id: "Tilawah & Dzikir Harian",
+                            nl: "Dagelijkse Koran & Adhkar",
+                            fr: "Coran & Adhkar quotidiens",
+                            de: "Täglicher Koran & Adhkar",
+                            zh: "每日诵读与赞词提醒",
+                            ja: "毎日のクルアーンとズィクル"
+                        ),
                         isOn: $store.notifyDailyReadingAndAdhkar
                     )
 
                     QuranToggleRow(
-                        title: isEN ? "Sunnah Fasting & Jumu'ah" : "Puasa Sunnah & Hari Jum'at",
+                        title: L.m(
+                            lang,
+                            en: "Sunnah Fasting & Jumu'ah",
+                            id: "Puasa Sunnah & Hari Jum'at",
+                            nl: "Sunnah-vasten & Jumu'ah",
+                            fr: "Jeûne Sunnah & Jumu'ah",
+                            de: "Sunnah-Fasten & Jumu'ah",
+                            zh: "圣行斋与主麻日提醒",
+                            ja: "スンナ断食と金曜日の通知"
+                        ),
                         isOn: $store.notifyFastingAndJumuah
                     )
 
@@ -1547,11 +1870,21 @@ private struct SettingsSubpageHostView: View {
         }
     }
 
-    private func hijriSettingsCard(isEN: Bool) -> some View {
+    private func hijriSettingsCard(lang: AppLanguage) -> some View {
         let t = theme.tokens
-        let lang = store.language
         return VStack(alignment: .leading, spacing: 8) {
-            sectionTitle(isEN ? "Hijri Calendar" : "Kalender Hijriah")
+            sectionTitle(
+                L.m(
+                    lang,
+                    en: "Hijri Calendar",
+                    id: "Kalender Hijriah",
+                    nl: "Hijri-kalender",
+                    fr: "Calendrier Hégirien",
+                    de: "Hijri-Kalender",
+                    zh: "伊斯兰历",
+                    ja: "ヒジュラ暦"
+                )
+            )
 
             VStack(spacing: 14) {
                 Button {
@@ -1560,7 +1893,18 @@ private struct SettingsSubpageHostView: View {
                 } label: {
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(isEN ? "Islamic Calendar & Hilal Offset" : "Kalender Hijriah & Penyesuaian Hilal")
+                            Text(
+                                L.m(
+                                    lang,
+                                    en: "Islamic Calendar & Hilal Offset",
+                                    id: "Kalender Hijriah & Penyesuaian Hilal",
+                                    nl: "Islamitische kalender & Hilal-correctie",
+                                    fr: "Calendrier islamique & ajustement Hilal",
+                                    de: "Islamischer Kalender & Hilal-Korrektur",
+                                    zh: "伊斯兰历与新月日期微调",
+                                    ja: "ヒジュラ暦と新月日数の調整"
+                                )
+                            )
                                 .font(.system(size: 14, weight: .medium))
                                 .foregroundStyle(t.primaryInk)
                             Text("\(store.hijriMethod.shortTitle(for: lang)) · \(store.hijriDayOffset >= 0 ? "+\(store.hijriDayOffset)" : "\(store.hijriDayOffset)") \(L.daysUnit(lang))")
@@ -1582,9 +1926,8 @@ private struct SettingsSubpageHostView: View {
 
     // MARK: - 5. Widgets & Reading Goals (Liquid Glass Steppers, Zero Misplaced Duplicates!)
 
-    private func khatamGoalCard(isEN: Bool) -> some View {
+    private func khatamGoalCard(lang: AppLanguage) -> some View {
         let t = theme.tokens
-        let lang = store.language
         return VStack(alignment: .leading, spacing: 8) {
             sectionTitle(L.secGoal(lang))
 
@@ -1669,10 +2012,32 @@ private struct SettingsSubpageHostView: View {
                 } label: {
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(isEN ? "Home Widget Stack" : "Tumpukan Widget Beranda")
+                            Text(
+                                L.m(
+                                    lang,
+                                    en: "Home Widget Stack",
+                                    id: "Tumpukan Widget Beranda",
+                                    nl: "Widgets op Lees-tabblad",
+                                    fr: "Widgets de l'écran Lecture",
+                                    de: "Widgets auf der Lese-Seite",
+                                    zh: "阅读页小组件面板",
+                                    ja: "読書タブのウィジェット"
+                                )
+                            )
                                 .font(.system(size: 14, weight: .medium))
                                 .foregroundStyle(t.primaryInk)
-                            Text(isEN ? "Choose & reorder daily cards on Read" : "Pilih & urutkan kartu harian di halaman Baca")
+                            Text(
+                                L.m(
+                                    lang,
+                                    en: "Choose & reorder daily cards on Read",
+                                    id: "Pilih & urutkan kartu harian di halaman Baca",
+                                    nl: "Kies & orden dagelijkse kaarten op Lezen",
+                                    fr: "Choisir et réorganiser les cartes sur Lecture",
+                                    de: "Tägliche Karten auf Lesen auswählen & sortieren",
+                                    zh: "自定义阅读首页的每日卡片与顺序",
+                                    ja: "読書ページのカードを選択・並べ替え"
+                                )
+                            )
                                 .font(.system(size: 12))
                                 .foregroundStyle(t.secondaryInk)
                         }
@@ -1692,10 +2057,32 @@ private struct SettingsSubpageHostView: View {
                 } label: {
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(isEN ? "iPhone Home Screen Widgets" : "Widget Layar Utama iPhone")
+                            Text(
+                                L.m(
+                                    lang,
+                                    en: "iPhone Home Screen Widgets",
+                                    id: "Widget Layar Utama iPhone",
+                                    nl: "iPhone Beginscherm-widgets",
+                                    fr: "Widgets d'écran d'accueil iPhone",
+                                    de: "iPhone Home-Bildschirm-Widgets",
+                                    zh: "iPhone 主屏幕小组件",
+                                    ja: "iPhone ホーム画面ウィジェット"
+                                )
+                            )
                                 .font(.system(size: 14, weight: .medium))
                                 .foregroundStyle(t.primaryInk)
-                            Text(isEN ? "Add Prayer Times, Daily Verse & Khatam to iOS" : "Pasang Jadwal Sholat, Ayat Harian & Khatam di iOS")
+                            Text(
+                                L.m(
+                                    lang,
+                                    en: "Add Prayer Times, Daily Verse & Khatam to iOS",
+                                    id: "Pasang Jadwal Sholat, Ayat Harian & Khatam di iOS",
+                                    nl: "Voeg Gebedstijden, Dagelijks Vers & Khatam toe aan iOS",
+                                    fr: "Ajouter Prières, Verset du jour & Khatam sur iOS",
+                                    de: "Gebetszeiten, Tagesvers & Khatam auf iOS hinzufügen",
+                                    zh: "将礼拜时间、每日经文与通读进度添加至 iOS 桌面",
+                                    ja: "礼拝時間・今日の節・ハタム進捗をiOSに追加"
+                                )
+                            )
                                 .font(.system(size: 12))
                                 .foregroundStyle(t.secondaryInk)
                         }
@@ -1714,7 +2101,7 @@ private struct SettingsSubpageHostView: View {
 
     // MARK: - 5B. Native Apple iCloud Sync Subpage
 
-    private func iCloudSyncCard(isEN: Bool) -> some View {
+    private func iCloudSyncCard(lang: AppLanguage) -> some View {
         let t = theme.tokens
         return VStack(alignment: .leading, spacing: 16) {
             VStack(alignment: .leading, spacing: 14) {
@@ -1905,33 +2292,65 @@ private struct SettingsSubpageHostView: View {
             .quranEditorialSurface(cornerRadius: 18)
 
             VStack(alignment: .leading, spacing: 10) {
-                sectionTitle(isEN ? "iOS System Integrations" : "Integrasi Sistem iPhone")
+                sectionTitle(
+                    L.m(
+                        lang,
+                        en: "iOS System Integrations",
+                        id: "Integrasi Sistem iPhone",
+                        nl: "iOS-systeemintegraties",
+                        fr: "Intégrations système iOS",
+                        de: "iOS-Systemintegrationen",
+                        zh: "iOS 系统深度集成",
+                        ja: "iOS システム連携"
+                    )
+                )
 
                 VStack(alignment: .leading, spacing: 12) {
                     integrationInfoRow(
                         icon: "magnifyingglass",
                         title: "iPhone Spotlight",
-                        subtitle: isEN
-                            ? "Search any Surah, Ayat Kursi, saved Bookmark, Highlight, or Journal Note directly from your iPhone Home Screen."
-                            : "Cari Surah, Ayat Kursi, Penanda, Sorotan, atau Catatan Jurnal langsung dari layar pencarian Spotlight iPhone.",
+                        subtitle: L.m(
+                            lang,
+                            en: "Search any Surah, Ayat Kursi, saved Bookmark, Highlight, or Journal Note directly from your iPhone Home Screen.",
+                            id: "Cari Surah, Ayat Kursi, Penanda, Sorotan, atau Catatan Jurnal langsung dari layar pencarian Spotlight iPhone.",
+                            nl: "Zoek elke Soera, Ayat Kursi, Bladwijzer, Markering of Dagboeknotitie direct vanaf je iPhone-beginscherm.",
+                            fr: "Recherchez toute Sourate, Ayat Kursi, Signet, Surlignage ou Note directement depuis Spotlight sur iPhone.",
+                            de: "Suche jede Sure, Ayat Kursi, Lesezeichen, Markierungen oder Journalnotizen direkt über die iPhone-Spotlight-Suche.",
+                            zh: "直接在 iPhone 主屏幕聚焦搜索（Spotlight）中查找任意章节、宝座经文、书签、高亮或札记。",
+                            ja: "iPhoneのSpotlight検索からスーラ、アーヤ・クルスィー、ブックマーク、ハイライト、ノートを直接検索できます。"
+                        ),
                         tokens: t
                     )
                     Divider().overlay(t.hairline)
                     integrationInfoRow(
                         icon: "sparkles",
                         title: "Siri & Shortcuts",
-                        subtitle: isEN
-                            ? "Ready in Apple Shortcuts & Siri: Continue Last Read, Open Surah, Play Murattal, Next Prayer Time & Hifz Blur Mode."
-                            : "Tersedia otomatis di aplikasi Pintasan (Shortcuts) & Siri: Lanjut Ngaji, Buka Surah, Putar Murattal, Jadwal Sholat & Mode Hifz.",
+                        subtitle: L.m(
+                            lang,
+                            en: "Ready in Apple Shortcuts & Siri: Continue Last Read, Open Surah, Play Murattal, Next Prayer Time & Hifz Mode.",
+                            id: "Tersedia otomatis di aplikasi Pintasan (Shortcuts) & Siri: Lanjut Ngaji, Buka Surah, Putar Murattal, Jadwal Sholat & Mode Hifz.",
+                            nl: "Beschikbaar in Opdrachten & Siri: Lees verder, Open Soera, Speel Murattal, Volgende gebedstijd & Hifz-modus.",
+                            fr: "Disponible dans Raccourcis & Siri : Reprendre la lecture, Ouvrir Sourate, Écouter Murattal, Prochaine prière & Mode Hifz.",
+                            de: "Bereit in Kurzbefehle & Siri: Weiterlesen, Sure öffnen, Murattal abspielen, Nächstes Gebet & Hifz-Modus.",
+                            zh: "已支持 Siri 与快捷指令：继续阅读、打开章节、播放诵读、下一礼拜时间及背诵模式。",
+                            ja: "Siriとショートカットに対応：続きを読む、スーラを開く、読誦を再生、次の礼拝時刻、暗記モード。"
+                        ),
                         tokens: t
                     )
                     Divider().overlay(t.hairline)
                     integrationInfoRow(
                         icon: "capsule.portrait",
                         title: "Dynamic Island & Live Activity",
-                        subtitle: isEN
-                            ? "Displays live Murattal recitation progress and ticking Next Prayer countdown on Dynamic Island & Lock Screen."
-                            : "Menampilkan progres ayat Murattal yang sedang diputar serta hitung mundur waktu sholat di Dynamic Island & Layar Kunci.",
+                        subtitle: L.m(
+                            lang,
+                            en: "Displays live Murattal recitation progress and ticking Next Prayer countdown on Dynamic Island & Lock Screen.",
+                            id: "Menampilkan progres ayat Murattal yang sedang diputar serta hitung mundur waktu sholat di Dynamic Island & Layar Kunci.",
+                            nl: "Toont live Murattal-voortgang en aftellen tot het volgende gebed op Dynamic Island & Toegangsscherm.",
+                            fr: "Affiche la récitation en cours et le compte à rebours de la prochaine prière sur Dynamic Island et l'écran verrouillé.",
+                            de: "Zeigt den Live-Rezitationsfortschritt und den Gebets-Countdown auf Dynamic Island & Sperrbildschirm.",
+                            zh: "在灵动岛与锁屏界面实时展示诵读播放进度及下一礼拜倒计时。",
+                            ja: "Dynamic Islandとロック画面に読誦の再生進捗と次の礼拝までのカウントダウンをリアルタイム表示します。"
+                        ),
                         tokens: t
                     )
                 }
@@ -1964,9 +2383,8 @@ private struct SettingsSubpageHostView: View {
 
     // MARK: - 6. About & Verified Scholarly Sources
 
-    private func aboutCard(isEN: Bool) -> some View {
+    private func aboutCard(lang: AppLanguage) -> some View {
         let t = theme.tokens
-        let lang = store.language
 
         return VStack(alignment: .leading, spacing: 18) {
             VStack(alignment: .leading, spacing: 8) {
@@ -1974,7 +2392,16 @@ private struct SettingsSubpageHostView: View {
 
                 VStack(spacing: 0) {
                     inlineSourceColophonRow(
-                        label: isEN ? "Mushaf Script" : "Teks Mushaf",
+                        label: L.m(
+                            lang,
+                            en: "Mushaf Script",
+                            id: "Teks Mushaf",
+                            nl: "Mushaf-schrift",
+                            fr: "Texte du Mushaf",
+                            de: "Mushaf-Schrift",
+                            zh: "古兰经阿拉伯语定本",
+                            ja: "ムスハフ本文"
+                        ),
                         edition: "Rasm Uthmani · 114 Surahs · 6,236 Ayahs",
                         archive: "Tanzil Project · King Fahd Complex",
                         tokens: t
@@ -2046,7 +2473,16 @@ private struct SettingsSubpageHostView: View {
                     Divider().overlay(t.hairline).padding(.horizontal, 16)
 
                     inlineSourceColophonRow(
-                        label: isEN ? "Classical Tafsir" : "Kitab Tafsir",
+                        label: L.m(
+                            lang,
+                            en: "Classical Tafsir",
+                            id: "Kitab Tafsir",
+                            nl: "Klassieke Tafsir",
+                            fr: "Tafsir classique",
+                            de: "Klassischer Tafsir",
+                            zh: "经典经注",
+                            ja: "古典タフスィール"
+                        ),
                         edition: "Ibn Kathir · Al-Jalalayn · Ma'ariful Qur'an · Kemenag",
                         archive: "Quran.com v4 · Open Tafsir Library",
                         tokens: t
@@ -2055,7 +2491,16 @@ private struct SettingsSubpageHostView: View {
                     Divider().overlay(t.hairline).padding(.horizontal, 16)
 
                     inlineSourceColophonRow(
-                        label: isEN ? "Adhkar & Audio" : "Dzikir & Audio",
+                        label: L.m(
+                            lang,
+                            en: "Adhkar & Audio",
+                            id: "Dzikir & Audio",
+                            nl: "Adhkar & Audio",
+                            fr: "Adhkar & Audio",
+                            de: "Adhkar & Audio",
+                            zh: "赞词与诵读音频",
+                            ja: "ズィクルと音声"
+                        ),
                         edition: "Hisnul Muslim · Forced-Aligned Murattal",
                         archive: "Quran.com Audio · EveryAyah",
                         tokens: t
@@ -2064,14 +2509,32 @@ private struct SettingsSubpageHostView: View {
                 .quranEditorialSurface(cornerRadius: 18)
 
                 VStack(alignment: .leading, spacing: 7) {
-                    Text(isEN ? "Reader Note" : "Catatan Pembaca")
+                    Text(
+                        L.m(
+                            lang,
+                            en: "Reader Note",
+                            id: "Catatan Pembaca",
+                            nl: "Opmerking voor de lezer",
+                            fr: "Note au lecteur",
+                            de: "Hinweis für Leser",
+                            zh: "读者说明",
+                            ja: "ご利用にあたって"
+                        )
+                    )
                         .font(.system(size: 11.5, weight: .semibold))
                         .foregroundStyle(t.secondaryInk)
 
                     Text(
-                        isEN
-                            ? "All Qur'an script, translations, tafsir, and adhkar are displayed verbatim from their original scholarly sources without alteration. As an independent reading tool rather than an official tashih or fatwa body, we encourage consulting a certified printed Mushaf and qualified teachers (ulama / ustadz) for recitation (talaqqi) and religious rulings (fiqh)."
-                            : "Seluruh teks Arab Al-Qur'an, terjemahan, tafsir, dan dzikir ditampilkan sesuai naskah sumbernya tanpa pengubahan. Aplikasi ini dibuat sebagai pendamping baca harian independen, bukan lembaga fatwa atau instansi tashih resmi. Untuk bimbingan bacaan (talaqqi) dan hukum fikih, silakan merujuk pada mushaf cetak bertashih resmi serta guru atau ustadz/ulama."
+                        L.m(
+                            lang,
+                            en: "All Qur'an script, translations, tafsir, and adhkar are displayed verbatim from their original scholarly sources without alteration. As an independent reading tool rather than an official tashih or fatwa body, we encourage consulting a certified printed Mushaf and qualified teachers (ulama / ustadz) for recitation (talaqqi) and religious rulings (fiqh).",
+                            id: "Seluruh teks Arab Al-Qur'an, terjemahan, tafsir, dan dzikir ditampilkan sesuai naskah sumbernya tanpa pengubahan. Aplikasi ini dibuat sebagai pendamping baca harian independen, bukan lembaga fatwa atau instansi tashih resmi. Untuk bimbingan bacaan (talaqqi) dan hukum fikih, silakan merujuk pada mushaf cetak bertashih resmi serta guru atau ustadz/ulama.",
+                            nl: "Alle Koranteksten, vertalingen, tafsir en adhkar worden ongewijzigd weergegeven vanuit hun oorspronkelijke wetenschappelijke bronnen. Als onafhankelijk leeshulpmiddel raden wij aan een gecertificeerde gedrukte Mushaf en gekwalificeerde geleerden te raadplegen voor recitatie (talaqqi) en religieuze voorschriften (fiqh).",
+                            fr: "L'ensemble du texte coranique, des traductions, du tafsir et des adhkar est reproduit fidèlement à partir de ses sources savantes d'origine. En tant qu'outil de lecture indépendant, nous encourageons à consulter un Mushaf imprimé certifié et des enseignants qualifiés pour la récitation (talaqqi) et la jurisprudence (fiqh).",
+                            de: "Alle Korantexte, Übersetzungen, Tafsir und Adhkar werden unverändert aus ihren ursprünglichen wissenschaftlichen Quellen wiedergegeben. Als unabhängige Lesehilfe empfehlen wir für Rezitation (Talaqqi) und Rechtsfragen (Fiqh) einen zertifizierten gedruckten Mushaf sowie qualifizierte Gelehrte zu konsultieren.",
+                            zh: "所有古兰经原文、译本、经注与赞词均原样引自权威学术文献，未作任何篡改。本应用为独立日常阅读工具而非官方审定或教法机构，涉及诵读正音（口授）与教法判例时，请参考权威印刷本并请教合格学者。",
+                            ja: "すべてのクルアーン本文、翻訳、タフスィール、ズィクルは学術的出典の原文のまま掲載しています。本アプリは独立した読書補助ツールであり、読誦指導（タラッキー）や法学上の判断（フィクフ）については公認の印刷版ムスハフおよび専門の学者・指導者にご確認ください。"
+                        )
                     )
                     .font(.system(size: 12.5))
                     .foregroundStyle(t.secondaryInk)
@@ -2089,7 +2552,7 @@ private struct SettingsSubpageHostView: View {
                 sectionTitle(L.secAbout(lang))
 
                 VStack(alignment: .leading, spacing: 12) {
-                    infoRow(label: L.versionLabel(lang), value: "4.6.0")
+                    infoRow(label: L.versionLabel(lang), value: "4.7.0")
                     Divider().overlay(t.hairline)
                     infoRow(label: L.createdByLabel(lang), value: L.authorName)
                     Divider().overlay(t.hairline)
@@ -2190,11 +2653,11 @@ private struct SettingsSubpageHostView: View {
         }
     }
 
-    private func formattedIssueReportBody(isEN: Bool) -> String {
+    private func formattedIssueReportBody() -> String {
         let trimmedMsg = reportMessageText.trimmingCharacters(in: .whitespacesAndNewlines)
         let trimmedCtx = reportContextText.trimmingCharacters(in: .whitespacesAndNewlines)
         var lines: [String] = []
-        lines.append("Category: \(reportCategory.title(isEN: true))")
+        lines.append("Category: \(reportCategory.englishLabel)")
         if !trimmedCtx.isEmpty {
             lines.append("Screen / Verse: \(trimmedCtx)")
         }
@@ -2204,8 +2667,9 @@ private struct SettingsSubpageHostView: View {
             let device = UIDevice.current
             lines.append("")
             lines.append("--- Diagnostics ---")
-            lines.append("App: Al-Qur'an v4.6.0 (Build 38)")
+            lines.append("App: Al-Qur'an v4.7.0 (Build 39)")
             lines.append("System: \(device.systemName) \(device.systemVersion) (\(device.model))")
+            lines.append("Language: \(store.language.rawValue)")
             lines.append("Theme: \(store.effectiveTheme.rawValue) (\(store.appearanceMode.rawValue))")
             lines.append("Reading Mode: \(store.readerDisplayMode.rawValue) · Font: \(store.arabicFontChoice.rawValue)")
             if let lr = store.lastRead {
@@ -2229,7 +2693,7 @@ private struct SettingsSubpageHostView: View {
         persistSavedIssueReports(Array(updated))
     }
 
-    private func reportIssueCard(isEN: Bool) -> some View {
+    private func reportIssueCard(lang: AppLanguage) -> some View {
         let t = theme.tokens
         let trimmedMsg = reportMessageText.trimmingCharacters(in: .whitespacesAndNewlines)
         let canSubmit = !trimmedMsg.isEmpty
@@ -2246,7 +2710,7 @@ private struct SettingsSubpageHostView: View {
                                 reportCategory = cat
                             }
                         } label: {
-                            Text(cat.title(isEN: isEN))
+                            Text(cat.title(for: lang))
                                 .font(.system(size: 12.5, weight: selected ? .semibold : .medium))
                                 .foregroundStyle(selected ? t.primaryButtonLabel : t.primaryInk)
                                 .padding(.horizontal, 13)
@@ -2268,7 +2732,16 @@ private struct SettingsSubpageHostView: View {
             // 2. Clean Minimalist Form Card
             VStack(alignment: .leading, spacing: 11) {
                 TextField(
-                    isEN ? "Screen or verse" : "Halaman atau ayat",
+                    L.m(
+                        lang,
+                        en: "Screen or verse",
+                        id: "Halaman atau ayat",
+                        nl: "Scherm of vers",
+                        fr: "Écran ou verset",
+                        de: "Bildschirm oder Vers",
+                        zh: "涉及页面或经文节号",
+                        ja: "画面または章・節"
+                    ),
                     text: $reportContextText
                 )
                 .font(.system(size: 14))
@@ -2279,7 +2752,18 @@ private struct SettingsSubpageHostView: View {
 
                 ZStack(alignment: .topLeading) {
                     if reportMessageText.isEmpty {
-                        Text(isEN ? "Write issue or feedback" : "Tulis kendala atau masukan")
+                        Text(
+                            L.m(
+                                lang,
+                                en: "Write issue or feedback",
+                                id: "Tulis kendala atau masukan",
+                                nl: "Beschrijf probleem of feedback",
+                                fr: "Décrivez le problème ou votre avis",
+                                de: "Problem oder Feedback beschreiben",
+                                zh: "请描述您遇到的问题或建议",
+                                ja: "不具合やご意見を入力してください"
+                            )
+                        )
                             .font(.system(size: 14))
                             .foregroundStyle(t.secondaryInk.opacity(0.55))
                             .padding(.top, 8)
@@ -2298,7 +2782,16 @@ private struct SettingsSubpageHostView: View {
                 Divider().overlay(t.hairline)
 
                 QuranToggleRow(
-                    title: isEN ? "Include device info" : "Sertakan info perangkat",
+                    title: L.m(
+                        lang,
+                        en: "Include device info",
+                        id: "Sertakan info perangkat",
+                        nl: "Apparaatgegevens meesturen",
+                        fr: "Inclure les infos de l'appareil",
+                        de: "Geräteinformationen beifügen",
+                        zh: "附带设备诊断信息",
+                        ja: "デバイス情報を含める"
+                    ),
                     subtitle: nil,
                     isOn: $includeDiagnostics
                 )
@@ -2312,8 +2805,8 @@ private struct SettingsSubpageHostView: View {
                     guard canSubmit else { return }
                     isReportFieldFocused = false
                     quranDismissKeyboard()
-                    let reportBody = formattedIssueReportBody(isEN: isEN)
-                    let subject = "[Al-Qur'an v4.6.0] \(reportCategory.title(isEN: true))"
+                    let reportBody = formattedIssueReportBody()
+                    let subject = "[Al-Qur'an v4.7.0] \(reportCategory.englishLabel)"
                     recordLocalReportEntry()
                     UIPasteboard.general.string = reportBody
 
@@ -2327,9 +2820,11 @@ private struct SettingsSubpageHostView: View {
                     }
                     reportMessageText = ""
                     reportContextText = ""
-                    store.showSavedFeedback(isEN ? "Sent" : "Siap dikirim")
+                    store.showSavedFeedback(
+                        L.m(lang, en: "Sent", id: "Siap dikirim", nl: "Verzonden", fr: "Prêt à envoyer", de: "Versandbereit", zh: "已准备发送", ja: "送信準備完了")
+                    )
                 } label: {
-                    Text(isEN ? "Send" : "Kirim")
+                    Text(L.m(lang, en: "Send", id: "Kirim", nl: "Verstuur", fr: "Envoyer", de: "Senden", zh: "发送", ja: "送信"))
                         .font(.system(size: 14, weight: .semibold))
                         .foregroundStyle(canSubmit ? t.primaryButtonLabel : t.secondaryInk.opacity(0.45))
                         .frame(maxWidth: .infinity)
@@ -2346,8 +2841,8 @@ private struct SettingsSubpageHostView: View {
                     guard canSubmit else { return }
                     isReportFieldFocused = false
                     quranDismissKeyboard()
-                    let subject = "[Al-Qur'an v4.6.0] \(reportCategory.title(isEN: true))"
-                    let reportBody = formattedIssueReportBody(isEN: isEN)
+                    let subject = "[Al-Qur'an v4.7.0] \(reportCategory.englishLabel)"
+                    let reportBody = formattedIssueReportBody()
                     recordLocalReportEntry()
                     UIPasteboard.general.string = "\(subject)\n\n\(reportBody)"
                     QuranShareCardRenderer.presentSystemShare(items: ["\(subject)\n\n\(reportBody)"])
@@ -2363,7 +2858,7 @@ private struct SettingsSubpageHostView: View {
                 }
                 .buttonStyle(.plain)
                 .disabled(!canSubmit)
-                .accessibilityLabel(isEN ? "Share" : "Bagikan")
+                .accessibilityLabel(L.m(lang, en: "Share", id: "Bagikan", nl: "Deel", fr: "Partager", de: "Teilen", zh: "分享", ja: "共有"))
             }
 
             // 4. Minimal Saved History (Only When Present)
@@ -2374,7 +2869,7 @@ private struct SettingsSubpageHostView: View {
                         HStack(alignment: .top, spacing: 10) {
                             VStack(alignment: .leading, spacing: 2.5) {
                                 HStack(spacing: 6) {
-                                    Text(cat.title(isEN: isEN))
+                                    Text(cat.title(for: lang))
                                         .font(.system(size: 11.5, weight: .semibold))
                                         .foregroundStyle(t.accent)
                                     if !item.locationContext.isEmpty {

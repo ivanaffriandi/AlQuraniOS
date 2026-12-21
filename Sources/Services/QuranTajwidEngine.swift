@@ -79,115 +79,226 @@ enum TajwidRule: String, CaseIterable, Identifiable, Sendable {
     }
 
     func title(for lang: AppLanguage) -> String {
-        switch (self, lang) {
-        case (.ghunnah, _): return "Ghunnah"
-        case (.idghamBighunnah, .indonesian): return "Idgham Bighunnah"
-        case (.idghamBighunnah, _): return "Idgham with Ghunnah"
-        case (.idghamBilaghunnah, .indonesian): return "Idgham Bilaghunnah"
-        case (.idghamBilaghunnah, _): return "Idgham without Ghunnah"
-        case (.idghamMimi, _): return "Idgham Mimi"
-        case (.ikhfaHaqiqi, _): return "Ikhfa Haqiqi"
-        case (.ikhfaSyafawi, .indonesian): return "Ikhfa Syafawi"
-        case (.ikhfaSyafawi, _): return "Ikhfa Shafawi"
-        case (.iqlab, _): return "Iqlab"
-        case (.qalqalah, _): return "Qalqalah"
-        case (.madThabii, .indonesian): return "Mad Thabi'i"
-        case (.madThabii, _): return "Mad Thabi'i (Natural)"
-        case (.madWajib, .indonesian): return "Mad Wajib Muttashil"
-        case (.madWajib, _): return "Mad Wajib Muttasil"
-        case (.madJaiz, .indonesian): return "Mad Jaiz Munfashil"
-        case (.madJaiz, _): return "Mad Jaiz Munfasil"
-        case (.madLazim, _): return "Mad Lazim"
-        case (.madShilah, .indonesian): return "Mad Shilah"
-        case (.madShilah, _): return "Mad Silah"
-        case (.tafkhim, .indonesian): return "Tafkhim (Tebal)"
-        case (.tafkhim, _): return "Tafkhim (Heavy)"
-        case (.silentLetter, .indonesian): return "Huruf Diam / Wasl"
-        case (.silentLetter, _): return "Silent / Hamzatul Wasl"
+        switch self {
+        case .ghunnah:
+            return L.m(lang, en: "Ghunnah", id: "Ghunnah", nl: "Ghunnah", fr: "Ghunnah", de: "Ghunnah", zh: "鼻音（Ghunnah）", ja: "グンナ（鼻音）")
+        case .idghamBighunnah:
+            return L.m(lang, en: "Idgham with Ghunnah", id: "Idgham Bighunnah", nl: "Idgham met Ghunnah", fr: "Idgham avec Ghunnah", de: "Idgham mit Ghunnah", zh: "带鼻音并读（Idgham Bighunnah）", ja: "イドガーム・ビグンナ")
+        case .idghamBilaghunnah:
+            return L.m(lang, en: "Idgham without Ghunnah", id: "Idgham Bilaghunnah", nl: "Idgham zonder Ghunnah", fr: "Idgham sans Ghunnah", de: "Idgham ohne Ghunnah", zh: "无鼻音并读（Idgham Bilaghunnah）", ja: "イドガーム・ビラーグンナ")
+        case .idghamMimi:
+            return L.m(lang, en: "Idgham Mimi", id: "Idgham Mimi", nl: "Idgham Mimi", fr: "Idgham Mimi", de: "Idgham Mimi", zh: "双米姆并读（Idgham Mimi）", ja: "イドガーム・ミーミー")
+        case .ikhfaHaqiqi:
+            return L.m(lang, en: "Ikhfa Haqiqi", id: "Ikhfa Haqiqi", nl: "Ikhfa Haqiqi", fr: "Ikhfa Haqiqi", de: "Ikhfa Haqiqi", zh: "真隐读（Ikhfa Haqiqi）", ja: "イフファー・ハキーキー")
+        case .ikhfaSyafawi:
+            return L.m(lang, en: "Ikhfa Shafawi", id: "Ikhfa Syafawi", nl: "Ikhfa Shafawi", fr: "Ikhfa Chafawi", de: "Ikhfa Schafawi", zh: "唇隐读（Ikhfa Shafawi）", ja: "イフファー・シャファウィー")
+        case .iqlab:
+            return L.m(lang, en: "Iqlab", id: "Iqlab", nl: "Iqlab", fr: "Iqlab", de: "Iqlab", zh: "换读（Iqlab）", ja: "イクラーブ")
+        case .qalqalah:
+            return L.m(lang, en: "Qalqalah", id: "Qalqalah", nl: "Qalqalah", fr: "Qalqalah", de: "Qalqalah", zh: "动音回弹（Qalqalah）", ja: "カルカラ")
+        case .madThabii:
+            return L.m(lang, en: "Mad Thabi'i (Natural)", id: "Mad Thabi'i", nl: "Mad Thabi'i (Natuurlijk)", fr: "Mad Thabi'i (Naturel)", de: "Mad Thabi'i (Natürlich)", zh: "自然长音（Mad Thabi'i）", ja: "マッド・タビーイー（自然長音）")
+        case .madWajib:
+            return L.m(lang, en: "Mad Wajib Muttasil", id: "Mad Wajib Muttashil", nl: "Mad Wajib Muttasil", fr: "Mad Wajib Muttasil", de: "Mad Wadschib Muttasil", zh: "连读必延音（Mad Wajib）", ja: "マッド・ワージブ・ムッタスィル")
+        case .madJaiz:
+            return L.m(lang, en: "Mad Jaiz Munfasil", id: "Mad Jaiz Munfashil", nl: "Mad Jaiz Munfasil", fr: "Mad Jaiz Munfasil", de: "Mad Dschaiz Munfasil", zh: "分读可延音（Mad Jaiz）", ja: "マッド・ジャーイズ・ムンファスィル")
+        case .madLazim:
+            return L.m(lang, en: "Mad Lazim", id: "Mad Lazim", nl: "Mad Lazim", fr: "Mad Lazim", de: "Mad Lazim", zh: "定长音（Mad Lazim）", ja: "マッド・ラーズィム")
+        case .madShilah:
+            return L.m(lang, en: "Mad Silah", id: "Mad Shilah", nl: "Mad Silah", fr: "Mad Silah", de: "Mad Silah", zh: "代词连延音（Mad Silah）", ja: "マッド・スィラ")
+        case .tafkhim:
+            return L.m(lang, en: "Tafkhim (Heavy)", id: "Tafkhim (Tebal)", nl: "Tafkhim (Volle klank)", fr: "Tafkhim (Emphase)", de: "Tafkhim (Voller Klang)", zh: "粗重音（Tafkhim）", ja: "タフヒーム（重音）")
+        case .silentLetter:
+            return L.m(lang, en: "Silent / Hamzatul Wasl", id: "Huruf Diam / Wasl", nl: "Stille letter / Wasl", fr: "Lettre muette / Wasl", de: "Stummer Buchstabe / Wasl", zh: "不发音字母 / 连读海姆宰", ja: "無音文字・ハムザトゥル・ワスル")
         }
     }
 
     func harakat(for lang: AppLanguage) -> String {
-        switch (self, lang) {
-        case (.ghunnah, _), (.idghamBighunnah, _), (.idghamMimi, _), (.ikhfaHaqiqi, _), (.ikhfaSyafawi, _), (.iqlab, _), (.madThabii, _), (.madShilah, _):
-            return lang == .indonesian ? "2 harakat" : "2 counts"
-        case (.idghamBilaghunnah, _):
-            return lang == .indonesian ? "Tanpa dengung" : "No nasal"
-        case (.qalqalah, _):
-            return lang == .indonesian ? "Memantul" : "Echo bounce"
-        case (.madWajib, _), (.madJaiz, _):
-            return lang == .indonesian ? "4–5 harakat" : "4–5 counts"
-        case (.madLazim, _):
-            return lang == .indonesian ? "6 harakat" : "6 counts"
-        case (.tafkhim, _):
-            return lang == .indonesian ? "Dibaca tebal" : "Full mouth"
-        case (.silentLetter, _):
-            return lang == .indonesian ? "Tidak dibaca" : "Not pronounced"
+        switch self {
+        case .ghunnah, .idghamBighunnah, .idghamMimi, .ikhfaHaqiqi, .ikhfaSyafawi, .iqlab, .madThabii, .madShilah:
+            return L.m(lang, en: "2 counts", id: "2 harakat", nl: "2 tellen", fr: "2 temps", de: "2 Zählzeiten", zh: "2 拍音长", ja: "2拍")
+        case .idghamBilaghunnah:
+            return L.m(lang, en: "No nasal", id: "Tanpa dengung", nl: "Zonder neusklank", fr: "Sans nasillement", de: "Ohne Nasalton", zh: "不带鼻音", ja: "鼻音なし")
+        case .qalqalah:
+            return L.m(lang, en: "Echo bounce", id: "Memantul", nl: "Lichte terugslag", fr: "Rebond sonore", de: "Leichter Nachhall", zh: "轻弹回响", ja: "反響音")
+        case .madWajib, .madJaiz:
+            return L.m(lang, en: "4–5 counts", id: "4–5 harakat", nl: "4–5 tellen", fr: "4–5 temps", de: "4–5 Zählzeiten", zh: "4–5 拍音长", ja: "4〜5拍")
+        case .madLazim:
+            return L.m(lang, en: "6 counts", id: "6 harakat", nl: "6 tellen", fr: "6 temps", de: "6 Zählzeiten", zh: "6 拍音长", ja: "6拍")
+        case .tafkhim:
+            return L.m(lang, en: "Full mouth", id: "Dibaca tebal", nl: "Vol uitgesproken", fr: "Son emphatique", de: "Voll ausgesprochen", zh: "满口浑厚", ja: "太く発音")
+        case .silentLetter:
+            return L.m(lang, en: "Not pronounced", id: "Tidak dibaca", nl: "Niet uitgesproken", fr: "Non prononcé", de: "Stumm", zh: "连读略去", ja: "発音しない")
         }
     }
 
     func explanation(for lang: AppLanguage) -> String {
-        switch (self, lang) {
-        case (.ghunnah, .indonesian):
-            return "Nun (نّ) atau Mim (مّ) bertasydid. Tahan suara dengung dari rongga hidung selama 2 harakat."
-        case (.ghunnah, _):
-            return "Nun (نّ) or Mim (مّ) with a shaddah. Hold a gentle nasal hum through the nose for 2 counts."
-        case (.idghamBighunnah, .indonesian):
-            return "Nun sukun atau tanwin bertemu ي ن م و. Leburkan bunyi ke huruf berikutnya sambil berdengung 2 harakat."
-        case (.idghamBighunnah, _):
-            return "Nun sukun or tanwin meeting ي ن م و. Merge smoothly into the next letter with a 2-count nasal hum."
-        case (.idghamBilaghunnah, .indonesian):
-            return "Nun sukun atau tanwin bertemu ل atau ر. Leburkan penuh ke huruf berikutnya tanpa dengung."
-        case (.idghamBilaghunnah, _):
-            return "Nun sukun or tanwin meeting ل or ر. Merge completely into the next letter with no nasal hum."
-        case (.idghamMimi, .indonesian):
-            return "Mim sukun bertemu huruf Mim (م). Leburkan jadi satu bunyi Mim berdengung selama 2 harakat."
-        case (.idghamMimi, _):
-            return "Mim sukun meeting another Mim (م). Merge both into one nasalized Mim held for 2 counts."
-        case (.ikhfaHaqiqi, .indonesian):
-            return "Nun sukun atau tanwin bertemu salah satu dari 15 huruf ikhfa (ت ث ج د ذ ز س ش ص ض ط ظ ف ق ك). Samarkan bunyi nun dengan dengung 2 harakat."
-        case (.ikhfaHaqiqi, _):
-            return "Nun sukun or tanwin before the 15 Ikhfa letters (ت ث ج د ذ ز س ش ص ض ط ظ ف ق ك). Softly conceal the N sound with a 2-count nasal."
-        case (.ikhfaSyafawi, .indonesian):
-            return "Mim sukun bertemu huruf Ba (ب). Samarkan bunyi mim di bibir dengan dengung lembut 2 harakat."
-        case (.ikhfaSyafawi, _):
-            return "Mim sukun before Ba (ب). Gently close the lips without pressing tightly and hum for 2 counts."
-        case (.iqlab, .indonesian):
-            return "Nun sukun atau tanwin bertemu huruf Ba (ب). Ubah bunyi nun menjadi bunyi mim ringan dengan dengung 2 harakat."
-        case (.iqlab, _):
-            return "Nun sukun or tanwin before Ba (ب). Convert the N sound into a light M sound with a 2-count nasal."
-        case (.qalqalah, .indonesian):
-            return "Huruf ق ط ب ج د yang berharakat sukun. Ucapkan dengan pantulan ringan dan jelas (lebih kuat saat waqaf)."
-        case (.qalqalah, _):
-            return "One of the 5 echoing letters (ق ط ب ج د) carrying a sukun. Release with a crisp, light bounce—stronger when stopping."
-        case (.madThabii, .indonesian):
-            return "Panjangkan bacaan secara alami 2 harakat pada huruf Alif, Waw, Ya mad, atau harakat tegak (ـٰ)."
-        case (.madThabii, _):
-            return "Natural 2-count elongation on Alif after fatha, Waw after damma, Ya after kasra, or standing dagger Alif (ـٰ)."
-        case (.madWajib, .indonesian):
-            return "Huruf mad bertemu hamzah (ء) dalam satu kata. Panjangkan bacaan wajib 4–5 harakat."
-        case (.madWajib, _):
-            return "A long vowel (mad) followed by hamzah (ء) within the same word. Elongate firmly for 4–5 counts."
-        case (.madJaiz, .indonesian):
-            return "Huruf mad di akhir kata bertemu hamzah di awal kata berikutnya. Panjangkan 4–5 harakat (boleh 2 harakat)."
-        case (.madJaiz, _):
-            return "A long vowel (mad) at the end of a word followed by hamzah (أ/إ/آ) at the next word. Stretch for 4–5 counts (2 when permissible)."
-        case (.madLazim, .indonesian):
-            return "Huruf mad bertemu tasydid atau sukun asli. Panjangkan secara penuh selama 6 harakat."
-        case (.madLazim, _):
-            return "A long vowel (mad) followed by a permanent shaddah or sukun. Always hold smoothly for a full 6 counts."
-        case (.madShilah, .indonesian):
-            return "Waw kecil (ۥ) atau ya kecil (ۦ) setelah ha dhamir (ه). Panjangkan 2 harakat saat dibaca sambung."
-        case (.madShilah, _):
-            return "Small waw (ۥ) or small ya (ۦ) after pronoun Ha (ه). Lengthen smoothly for 2 counts when continuing."
-        case (.tafkhim, .indonesian):
-            return "Bunyi tebal memenuhi rongga mulut pada 7 huruf Isti'la (خ ص ض غ ط ق ظ) serta Lafzhul Jalalah (اللّٰه) setelah fathah atau dhammah."
-        case (.tafkhim, _):
-            return "Heavy elevated-tongue pronunciation on the 7 Isti'la letters (خ ص ض غ ط ق ظ) and Lafzul Jalalah (اللّٰه) after fatha or damma."
-        case (.silentLetter, .indonesian):
-            return "Huruf diam (bertanda bulat kecil) atau hamzah washal. Dilewati saat membaca sambung dari kata sebelumnya."
-        case (.silentLetter, _):
-            return "Silent letter or connecting hamzatul wasl (marked with a small circle or wasl). Skip when continuing from the previous word."
+        switch self {
+        case .ghunnah:
+            return L.m(
+                lang,
+                en: "Nun (نّ) or Mim (مّ) with a shaddah. Hold a gentle nasal hum through the nose for 2 counts.",
+                id: "Nun (نّ) atau Mim (مّ) bertasydid. Tahan suara dengung dari rongga hidung selama 2 harakat.",
+                nl: "Nun (نّ) of Mim (مّ) met een shaddah. Houd gedurende 2 tellen een zachte neusklank aan.",
+                fr: "Noun (نّ) ou Mim (مّ) portant une chadda. Maintenez un léger nasillement pendant 2 temps.",
+                de: "Nun (نّ) oder Mim (مّ) mit Schadda. Halten Sie einen sanften Nasalton für 2 Zählzeiten.",
+                zh: "带叠音符的努恩（نّ）或米姆（مّ），从鼻腔保持柔和鼻音共鸣 2 拍。",
+                ja: "シャッダ付きのヌーン（نّ）またはミーム（مّ）。鼻腔で柔らかい鼻音を2拍保ちます。"
+            )
+        case .idghamBighunnah:
+            return L.m(
+                lang,
+                en: "Nun sukun or tanwin meeting ي ن م و. Merge smoothly into the next letter with a 2-count nasal hum.",
+                id: "Nun sukun atau tanwin bertemu ي ن م و. Leburkan bunyi ke huruf berikutnya sambil berdengung 2 harakat.",
+                nl: "Nun sukun of tanwin gevolgd door ي ن م و. Laat vloeiend samensmelten met 2 tellen neusklank.",
+                fr: "Noun soukoun ou tanwin suivi de ي ن م و. Fusionnez avec la lettre suivante avec un nasillement de 2 temps.",
+                de: "Nun Sukun oder Tanwin vor ي ن م و. Sanft mit 2 Zählzeiten Nasalton in den Folge-Buchstaben verschmelzen.",
+                zh: "静符努恩或双音符遇到 ي ن م و 时，柔和并入后一字母并保持 2 拍鼻音。",
+                ja: "ヌーン・スクーンまたはタンウィーンが ي ن م و に続く際、2拍の鼻音を伴って次の文字へ滑らかに同化させます。"
+            )
+        case .idghamBilaghunnah:
+            return L.m(
+                lang,
+                en: "Nun sukun or tanwin meeting ل or ر. Merge completely into the next letter with no nasal hum.",
+                id: "Nun sukun atau tanwin bertemu ل atau ر. Leburkan penuh ke huruf berikutnya tanpa dengung.",
+                nl: "Nun sukun of tanwin gevolgd door ل of ر. Smelt volledig samen met de volgende letter zonder neusklank.",
+                fr: "Noun soukoun ou tanwin suivi de ل ou ر. Fusionnez complètement dans la lettre suivante sans nasillement.",
+                de: "Nun Sukun oder Tanwin vor ل oder ر. Vollständig ohne Nasalton mit dem nächsten Buchstaben verbinden.",
+                zh: "静符努恩或双音符遇到 ل 或 ر 时，完全并入下一字母且不带鼻音。",
+                ja: "ヌーン・スクーンまたはタンウィーンが ل または ر に続く際、鼻音を伴わず完全に次の文字へ同化させます。"
+            )
+        case .idghamMimi:
+            return L.m(
+                lang,
+                en: "Mim sukun meeting another Mim (م). Merge both into one nasalized Mim held for 2 counts.",
+                id: "Mim sukun bertemu huruf Mim (م). Leburkan jadi satu bunyi Mim berdengung selama 2 harakat.",
+                nl: "Mim sukun gevolgd door een andere Mim (م). Smelt samen tot één genasaleerde Mim van 2 tellen.",
+                fr: "Mim soukoun suivi d’un autre Mim (م). Fusionnez les deux en un Mim nasalisé tenu 2 temps.",
+                de: "Mim Sukun trifft auf ein weiteres Mim (م). Zu einem nasalierten Mim über 2 Zählzeiten verschmelzen.",
+                zh: "静符米姆遇到另一个米姆（م）时，合并为一个带 2 拍鼻音的米姆。",
+                ja: "ミーム・スクーンの後にミーム（م）が続く際、2拍の鼻音を伴う一つのミームに同化させます。"
+            )
+        case .ikhfaHaqiqi:
+            return L.m(
+                lang,
+                en: "Nun sukun or tanwin before the 15 Ikhfa letters (ت ث ج د ذ ز س ش ص ض ط ظ ف ق ك). Softly conceal the N sound with a 2-count nasal.",
+                id: "Nun sukun atau tanwin bertemu salah satu dari 15 huruf ikhfa (ت ث ج د ذ ز س ش ص ض ط ظ ف ق ك). Samarkan bunyi nun dengan dengung 2 harakat.",
+                nl: "Nun sukun of tanwin vóór een van de 15 Ikhfa-letters. Verberg de N-klank zachtjes met 2 tellen neusklank.",
+                fr: "Noun soukoun ou tanwin devant les 15 lettres d’Ikhfa. Voilez légèrement le son N avec 2 temps de nasillement.",
+                de: "Nun Sukun oder Tanwin vor den 15 Ikhfa-Buchstaben. Den N-Laut sanft mit 2 Zählzeiten Nasalton verbergen.",
+                zh: "静符努恩或双音符位于 15 个隐读字母前时，轻柔隐去 N 音并保持 2 拍鼻音。",
+                ja: "ヌーン・スクーンまたはタンウィーンが15のイフファー文字の前に来る際、2拍の鼻音でN音を柔らかく隠して発音します。"
+            )
+        case .ikhfaSyafawi:
+            return L.m(
+                lang,
+                en: "Mim sukun before Ba (ب). Gently close the lips without pressing tightly and hum for 2 counts.",
+                id: "Mim sukun bertemu huruf Ba (ب). Samarkan bunyi mim di bibir dengan dengung lembut 2 harakat.",
+                nl: "Mim sukun vóór Ba (ب). Sluit de lippen lichtjes zonder druk en houd 2 tellen neusklank aan.",
+                fr: "Mim soukoun devant Ba (ب). Fermez doucement les lèvres sans appuyer avec un nasillement de 2 temps.",
+                de: "Mim Sukun vor Ba (ب). Lippen locker schließen und 2 Zählzeiten sanft nasalieren.",
+                zh: "静符米姆遇到巴（ب）时，双唇轻合不紧抿，保持柔和鼻音 2 拍。",
+                ja: "ミーム・スクーンの後にバー（ب）が続く際、唇を強く閉じずに軽く合わせ2拍鼻音を響かせます。"
+            )
+        case .iqlab:
+            return L.m(
+                lang,
+                en: "Nun sukun or tanwin before Ba (ب). Convert the N sound into a light M sound with a 2-count nasal.",
+                id: "Nun sukun atau tanwin bertemu huruf Ba (ب). Ubah bunyi nun menjadi bunyi mim ringan dengan dengung 2 harakat.",
+                nl: "Nun sukun of tanwin vóór Ba (ب). Verander de N-klank in een lichte M-klank met 2 tellen neusklank.",
+                fr: "Noun soukoun ou tanwin devant Ba (ب). Transformez le son N en un M léger avec 2 temps de nasillement.",
+                de: "Nun Sukun oder Tanwin vor Ba (ب). Den N-Laut in ein sanftes M mit 2 Zählzeiten Nasalton umwandeln.",
+                zh: "静符努恩或双音符遇到巴（ب）时，将 N 音转为轻柔的 M 音并保持 2 拍鼻音。",
+                ja: "ヌーン・スクーンまたはタンウィーンがバー（ب）の前に来る際、N音を軽いM音に換えて2拍の鼻音を保ちます。"
+            )
+        case .qalqalah:
+            return L.m(
+                lang,
+                en: "One of the 5 echoing letters (ق ط ب ج د) carrying a sukun. Release with a crisp, light bounce—stronger when stopping.",
+                id: "Huruf ق ط ب ج د yang berharakat sukun. Ucapkan dengan pantulan ringan dan jelas (lebih kuat saat waqaf).",
+                nl: "Een van de 5 Qalqalah-letters (ق ط ب ج د) met sukun. Laat los met een heldere terugslag, sterker bij een stop.",
+                fr: "L’une des 5 lettres de Qalqalah (ق ط ب ج د) portant un soukoun. Prononcez avec un léger rebond net.",
+                de: "Einer der 5 Qalqalah-Buchstaben (ق ط ب ج د) mit Sukun. Mit klarem, leichtem Nachhall lösen.",
+                zh: "五个动音字母（ق ط ب ج د）带静符时，发音清晰轻弹，停顿时回弹更明显。",
+                ja: "5つのカルカラ文字（ق ط ب ج د）がスクーンを持つ際、軽やかで明瞭な反響音を伴って発音します。"
+            )
+        case .madThabii:
+            return L.m(
+                lang,
+                en: "Natural 2-count elongation on Alif after fatha, Waw after damma, Ya after kasra, or standing dagger Alif (ـٰ).",
+                id: "Panjangkan bacaan secara alami 2 harakat pada huruf Alif, Waw, Ya mad, atau harakat tegak (ـٰ).",
+                nl: "Natuurlijke verlenging van 2 tellen op Alif, Waw, Ya of staande Alif (ـٰ).",
+                fr: "Allongement naturel de 2 temps sur Alif, Waw, Ya ou Alif suscrit (ـٰ).",
+                de: "Natürliche Dehnung über 2 Zählzeiten bei Alif, Waw, Ya oder stehendem Alif (ـٰ).",
+                zh: "在长音字母（Alif、Waw、Ya）或竖音符（ـٰ）处自然延长 2 拍。",
+                ja: "長母音（アリフ・ワーウ・ヤー）または短剣アリフ（ـٰ）を自然に2拍伸ばします。"
+            )
+        case .madWajib:
+            return L.m(
+                lang,
+                en: "A long vowel (mad) followed by hamzah (ء) within the same word. Elongate firmly for 4–5 counts.",
+                id: "Huruf mad bertemu hamzah (ء) dalam satu kata. Panjangkan bacaan wajib 4–5 harakat.",
+                nl: "Een lange klinker (mad) gevolgd door hamzah (ء) in hetzelfde woord. Verleng 4–5 tellen.",
+                fr: "Une voyelle longue (mad) suivie d’une hamza (ء) dans le même mot. Allongez de 4 à 5 temps.",
+                de: "Ein Langvokal (Mad) gefolgt von Hamza (ء) im selben Wort. Verbindlich 4–5 Zählzeiten dehnen.",
+                zh: "同一词内长音字母后接海姆宰（ء），须稳定延长 4–5 拍。",
+                ja: "同一語内で長母音の後にハムザ（ء）が続く場合、4〜5拍しっかり伸ばします。"
+            )
+        case .madJaiz:
+            return L.m(
+                lang,
+                en: "A long vowel (mad) at the end of a word followed by hamzah (أ/إ/آ) at the next word. Stretch for 4–5 counts (2 when permissible).",
+                id: "Huruf mad di akhir kata bertemu hamzah di awal kata berikutnya. Panjangkan 4–5 harakat (boleh 2 harakat).",
+                nl: "Een mad aan het einde van een woord gevolgd door een hamzah in het volgende woord. Verleng 4–5 tellen.",
+                fr: "Un mad en fin de mot suivi d’une hamza au début du mot suivant. Allongez de 4 à 5 temps.",
+                de: "Ein Mad am Wortende vor Hamza am nächsten Wortanfang. Über 4–5 Zählzeiten dehnen.",
+                zh: "词尾长音后接下一词词首海姆宰（أ/إ/آ），延长 4–5 拍（亦可读 2 拍）。",
+                ja: "語末の長母音が次の語頭のハムザ（أ/إ/آ）に続く場合、4〜5拍（許容時は2拍）伸ばします。"
+            )
+        case .madLazim:
+            return L.m(
+                lang,
+                en: "A long vowel (mad) followed by a permanent shaddah or sukun. Always hold smoothly for a full 6 counts.",
+                id: "Huruf mad bertemu tasydid atau sukun asli. Panjangkan secara penuh selama 6 harakat.",
+                nl: "Een mad gevolgd door een vaste shaddah of sukun. Houd altijd 6 volledige tellen aan.",
+                fr: "Un mad suivi d’une chadda ou d’un soukoun permanent. Maintenez toujours 6 temps complets.",
+                de: "Ein Mad vor fester Schadda oder Sukun. Stets gleichmäßig über volle 6 Zählzeiten halten.",
+                zh: "长音字母后接固定叠音符或原静符，须饱满延长 6 拍。",
+                ja: "長母音の後に本来のシャッダまたはスクーンが続く場合、常に6拍しっかり伸ばします。"
+            )
+        case .madShilah:
+            return L.m(
+                lang,
+                en: "Small waw (ۥ) or small ya (ۦ) after pronoun Ha (ه). Lengthen smoothly for 2 counts when continuing.",
+                id: "Waw kecil (ۥ) atau ya kecil (ۦ) setelah ha dhamir (ه). Panjangkan 2 harakat saat dibaca sambung.",
+                nl: "Kleine waw (ۥ) of kleine ya (ۦ) na voornaamwoord Ha (ه). Verleng 2 tellen bij doorlezen.",
+                fr: "Petit waw (ۥ) ou petit ya (ۦ) après le pronom Ha (ه). Allongez de 2 temps en liaison.",
+                de: "Kleines Waw (ۥ) oder Ya (ۦ) nach dem Pronomen Ha (ه). Beim Weiterlesen 2 Zählzeiten dehnen.",
+                zh: "代词哈（ه）后的小 Waw（ۥ）或小 Ya（ۦ），连读时平滑延长 2 拍。",
+                ja: "代名詞ハー（ه）の後の小さなワーウ（ۥ）やヤー（ۦ）。続けて読む際に2拍伸ばします。"
+            )
+        case .tafkhim:
+            return L.m(
+                lang,
+                en: "Heavy elevated-tongue pronunciation on the 7 Isti'la letters (خ ص ض غ ط ق ظ) and Lafzul Jalalah (اللّٰه) after fatha or damma.",
+                id: "Bunyi tebal memenuhi rongga mulut pada 7 huruf Isti'la (خ ص ض غ ط ق ظ) serta Lafzhul Jalalah (اللّٰه) setelah fathah atau dhammah.",
+                nl: "Volle, zware uitspraak op de 7 Isti'la-letters (خ ص ض غ ط ق ظ) en de Naam van Allah na fatha of damma.",
+                fr: "Prononciation emphatique sur les 7 lettres d’Isti'la (خ ص ض غ ط ق ظ) et le Nom d’Allah après fatha ou damma.",
+                de: "Volle, kräftige Aussprache bei den 7 Isti'la-Buchstaben (خ ص ض غ ط ق ظ) sowie اللّٰه nach Fatha oder Damma.",
+                zh: "7 个高舌音字母（خ ص ض غ ط ق ظ）及开口/合口符后的尊名（اللّٰه）读作浑厚重音。",
+                ja: "7つのイスティウラー文字（خ ص ض غ ط ق ظ）およびファトハ・ダンマ後のアッラーの御名を重厚に発音します。"
+            )
+        case .silentLetter:
+            return L.m(
+                lang,
+                en: "Silent letter or connecting hamzatul wasl (marked with a small circle or wasl). Skip when continuing from the previous word.",
+                id: "Huruf diam (bertanda bulat kecil) atau hamzah washal. Dilewati saat membaca sambung dari kata sebelumnya.",
+                nl: "Stille letter of verbindende hamzatul wasl. Wordt overgeslagen bij doorlezen vanaf het vorige woord.",
+                fr: "Lettre muette ou hamzatul wasl de liaison. Non prononcée lors de la liaison avec le mot précédent.",
+                de: "Stummer Buchstabe oder verbindendes Hamzatul Wasl. Beim Weiterlesen vom vorherigen Wort überspringen.",
+                zh: "带小圆圈的不发音字母或连读海姆宰（ٱ），从前一词连读时略过不读。",
+                ja: "無音記号付きの文字またはハムザトゥル・ワスル（ٱ）。前の語から続けて読む際は発音しません。"
+            )
         }
     }
 
@@ -213,12 +324,28 @@ enum TajwidRule: String, CaseIterable, Identifiable, Sendable {
 
     /// Reference-only rules shown in the Tajwid Guide sheet (uncolored in Mushaf for clean readability).
     static func izharTitle(for lang: AppLanguage) -> String {
-        lang == .english ? "Izhar Halqi & Shafawi" : "Izhar Halqi & Syafawi"
+        L.m(
+            lang,
+            en: "Izhar Halqi & Shafawi",
+            id: "Izhar Halqi & Syafawi",
+            nl: "Izhar Halqi & Shafawi",
+            fr: "Izhar Halqi & Chafawi",
+            de: "Izhar Halqi & Schafawi",
+            zh: "显读（Izhar Halqi & Shafawi）",
+            ja: "イズハール（明瞭発音）"
+        )
     }
     static func izharDesc(for lang: AppLanguage) -> String {
-        lang == .english
-            ? "Shown in normal ink: Nun sukun / tanwin before ء ه ع ح غ خ, or Mim sukun before any letter except م / ب — read clearly with no nasal hum."
-            : "Ditampilkan tinta biasa: Nun sukun / tanwin bertemu ء ه ع ح غ خ, atau Mim sukun selain م / ب — dibaca jelas tanpa dengung."
+        L.m(
+            lang,
+            en: "Shown in normal ink: Nun sukun / tanwin before ء ه ع ح غ خ, or Mim sukun before any letter except م / ب — read clearly with no nasal hum.",
+            id: "Ditampilkan tinta biasa: Nun sukun / tanwin bertemu ء ه ع ح غ خ, atau Mim sukun selain م / ب — dibaca jelas tanpa dengung.",
+            nl: "Weergegeven in normale inkt: Nun sukun / tanwin vóór ء ه ع ح غ خ, of Mim sukun behalve vóór م / ب — helder uitspreken zonder neusklank.",
+            fr: "Affiché en encre normale : Noun soukoun / tanwin devant ء ه ع ح غ خ, ou Mim soukoun hors م / ب — lire clairement sans nasillement.",
+            de: "In normaler Schrift: Nun Sukun / Tanwin vor ء ه ع ح غ خ oder Mim Sukun außer vor م / ب — klar und ohne Nasalton lesen.",
+            zh: "以常规墨色显示：静符努恩/双音符遇喉音字母（ء ه ع ح غ خ），或静符米姆遇 م / ب 以外字母——清晰直读，不带鼻音。",
+            ja: "通常文字で表示：ヌーン・スクーン／タンウィーンが喉音（ء ه ع ح غ خ）の前、またはミーム・スクーンが م / ب 以外の前に来る場合は鼻音なしで明瞭に読みます。"
+        )
     }
 
     enum RuleGroup: String, CaseIterable, Identifiable, Sendable {
@@ -230,12 +357,15 @@ enum TajwidRule: String, CaseIterable, Identifiable, Sendable {
         var id: String { rawValue }
 
         func title(for lang: AppLanguage) -> String {
-            let isEN = (lang == .english)
             switch self {
-            case .all: return isEN ? "All Rules" : "Semua"
-            case .nasalAndMerging: return isEN ? "Nun & Mim" : "Nun & Mim"
-            case .elongation: return isEN ? "Mad (Length)" : "Mad (Panjang)"
-            case .articulation: return isEN ? "Bounce & Heavy" : "Qalqalah & Tebal"
+            case .all:
+                return L.m(lang, en: "All Rules", id: "Semua", nl: "Alle regels", fr: "Toutes", de: "Alle Regeln", zh: "全部规则", ja: "すべて")
+            case .nasalAndMerging:
+                return L.m(lang, en: "Nun & Mim", id: "Nun & Mim", nl: "Nun & Mim", fr: "Noun & Mim", de: "Nun & Mim", zh: "努恩与米姆", ja: "ヌーン・ミーム")
+            case .elongation:
+                return L.m(lang, en: "Mad (Length)", id: "Mad (Panjang)", nl: "Mad (Lengte)", fr: "Mad (Durée)", de: "Mad (Dehnung)", zh: "长音（Mad）", ja: "マッド（長音）")
+            case .articulation:
+                return L.m(lang, en: "Bounce & Heavy", id: "Qalqalah & Tebal", nl: "Qalqalah & Vol", fr: "Rebond & Emphase", de: "Qalqalah & Voll", zh: "回弹与重音", ja: "反響・重音")
             }
         }
     }
@@ -252,38 +382,39 @@ enum TajwidRule: String, CaseIterable, Identifiable, Sendable {
     }
 
     func practiceKeyLetters(for lang: AppLanguage) -> String {
-        let isEN = (lang == .english)
+        let lettersWord = L.m(lang, en: "Letters", id: "Huruf", nl: "Letters", fr: "Lettres", de: "Buchstaben", zh: "字母", ja: "文字")
+        let triggerWord = L.m(lang, en: "Trigger", id: "Tanda", nl: "Teken", fr: "Repère", de: "Merkmal", zh: "标志", ja: "目印")
         switch self {
         case .ghunnah:
-            return isEN ? "Trigger: نّ  مّ (Shaddah)" : "Tanda: نّ  مّ (Bertasydid)"
+            return "\(triggerWord): نّ  مّ (Shaddah)"
         case .idghamBighunnah:
-            return isEN ? "Letters: ي  ن  م  و" : "Huruf: ي  ن  م  و"
+            return "\(lettersWord): ي  ن  م  و"
         case .idghamBilaghunnah:
-            return isEN ? "Letters: ل  ر" : "Huruf: ل  ر"
+            return "\(lettersWord): ل  ر"
         case .idghamMimi:
-            return isEN ? "Trigger: مْ + م" : "Pertemuan: مْ + م"
+            return "\(triggerWord): مْ + م"
         case .ikhfaHaqiqi:
-            return isEN ? "15 Letters: ت ث ج د ذ ز س ش ص ض ط ظ ف ق ك" : "15 Huruf: ت ث ج د ذ ز س ش ص ض ط ظ ف ق ك"
+            return "15 \(lettersWord): ت ث ج د ذ ز س ش ص ض ط ظ ف ق ك"
         case .ikhfaSyafawi:
-            return isEN ? "Trigger: مْ + ب" : "Pertemuan: مْ + ب"
+            return "\(triggerWord): مْ + ب"
         case .iqlab:
-            return isEN ? "Trigger: نْ / Tanwin + ب (small م)" : "Tanda: نْ / Tanwin + ب (م kecil)"
+            return "\(triggerWord): نْ / Tanwin + ب (م)"
         case .qalqalah:
-            return isEN ? "5 Letters: ق  ط  ب  ج  د (Sukun)" : "5 Huruf: ق  ط  ب  ج  د (Baju Di Toko)"
+            return "5 \(lettersWord): ق  ط  ب  ج  د (Sukun)"
         case .madThabii:
-            return isEN ? "Vowels: ـَا  ـِي  ـُو  ـٰ" : "Tanda: ـَا  ـِي  ـُو  ـٰ"
+            return "\(triggerWord): ـَا  ـِي  ـُو  ـٰ"
         case .madWajib:
-            return isEN ? "Mad + ء in one word ( ـٓ )" : "Mad + ء dalam satu kata ( ـٓ )"
+            return L.m(lang, en: "Mad + ء in one word ( ـٓ )", id: "Mad + ء dalam satu kata ( ـٓ )", nl: "Mad + ء in één woord ( ـٓ )", fr: "Mad + ء dans un mot ( ـٓ )", de: "Mad + ء in einem Wort ( ـٓ )", zh: "同词内 Mad + ء ( ـٓ )", ja: "同一語内の Mad + ء ( ـٓ )")
         case .madJaiz:
-            return isEN ? "Mad + أ / إ across two words" : "Mad di akhir kata + أ / إ di kata berikutnya"
+            return L.m(lang, en: "Mad + أ / إ across two words", id: "Mad di akhir kata + أ / إ", nl: "Mad + أ / إ over twee woorden", fr: "Mad + أ / إ entre deux mots", de: "Mad + أ / إ über zwei Wörter", zh: "跨词 Mad + أ / إ", ja: "2語にまたがる Mad + أ / إ")
         case .madLazim:
-            return isEN ? "Mad ( ـٓ ) + Shaddah / Sukun" : "Mad ( ـٓ ) + Tasydid / Sukun asli"
+            return L.m(lang, en: "Mad ( ـٓ ) + Shaddah / Sukun", id: "Mad ( ـٓ ) + Tasydid / Sukun asli", nl: "Mad ( ـٓ ) + Shaddah / Sukun", fr: "Mad ( ـٓ ) + Chadda / Soukoun", de: "Mad ( ـٓ ) + Schadda / Sukun", zh: "Mad ( ـٓ ) + 叠音 / 原静符", ja: "Mad ( ـٓ ) + シャッダ / スクーン")
         case .madShilah:
-            return isEN ? "Pronoun ـهُۥ / ـهِۦ" : "Ha Dhamir ـهُۥ / ـهِۦ"
+            return "\(triggerWord): ـهُۥ / ـهِۦ"
         case .tafkhim:
-            return isEN ? "7 Letters: خ ص ض غ ط ق ظ + اللّٰه" : "7 Huruf: خ ص ض غ ط ق ظ + اللّٰه"
+            return "7 \(lettersWord): خ ص ض غ ط ق ظ + اللّٰه"
         case .silentLetter:
-            return isEN ? "Sign: ٱ (Wasl) or ۟ (Zero circle)" : "Tanda: ٱ (Washal) atau ۟ (Bulat diam)"
+            return "\(triggerWord): ٱ (Wasl) · ۟"
         }
     }
 }

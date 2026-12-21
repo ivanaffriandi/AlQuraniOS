@@ -12,7 +12,6 @@ struct QiblaCompassSheet: View {
     var body: some View {
         let t = theme.tokens
         let lang = store.language
-        let isEN = (lang == .english)
         let snap = QuranPrayerCalculator.snapshot(presetID: store.prayerCityPresetID)
         let bearing = snap.qiblaBearingDegrees
         let aligned = qibla.isAlignedToQibla
@@ -33,7 +32,7 @@ struct QiblaCompassSheet: View {
                         .foregroundStyle(aligned ? dialHighlight : t.primaryInk)
                         .contentTransition(.numericText())
 
-                    Text(statusLine(isEN: isEN, aligned: aligned))
+                    Text(statusLine(lang: lang, aligned: aligned))
                         .font(.system(size: 12.5, weight: aligned ? .semibold : .regular))
                         .foregroundStyle(aligned ? dialHighlight : t.secondaryInk)
                 }
@@ -136,9 +135,16 @@ struct QiblaCompassSheet: View {
                             .font(.system(size: 13.5, weight: .semibold))
                             .foregroundStyle(t.primaryInk)
                         Text(
-                            isEN
-                                ? "Makkah bearing \(String(format: "%.1f°", bearing))"
-                                : "Arah Makkah \(String(format: "%.1f°", bearing))"
+                            L.m(
+                                lang,
+                                en: "Makkah bearing \(String(format: "%.1f°", bearing))",
+                                id: "Arah Makkah \(String(format: "%.1f°", bearing))",
+                                nl: "Richting Mekka \(String(format: "%.1f°", bearing))",
+                                fr: "Direction La Mecque \(String(format: "%.1f°", bearing))",
+                                de: "Richtung Mekka \(String(format: "%.1f°", bearing))",
+                                zh: "麦加方位角 \(String(format: "%.1f°", bearing))",
+                                ja: "マッカ方位 \(String(format: "%.1f°", bearing))"
+                            )
                         )
                         .font(.system(size: 11.5).monospacedDigit())
                         .foregroundStyle(t.secondaryInk)
@@ -150,7 +156,9 @@ struct QiblaCompassSheet: View {
                         QuranHaptics.selection()
                         qibla.requestGPSForPrayerTimes { city in
                             store.prayerCityPresetID = PrayerCityPreset.gpsID
-                            store.showToast(isEN ? "Updated to \(city)" : "Diperbarui ke \(city)")
+                            store.showToast(
+                                L.m(lang, en: "Updated to \(city)", id: "Diperbarui ke \(city)", nl: "Bijgewerkt naar \(city)", fr: "Mis à jour : \(city)", de: "Aktualisiert auf \(city)", zh: "已更新为 \(city)", ja: "\(city) に更新しました")
+                            )
                         }
                     } label: {
                         HStack(spacing: 6) {
@@ -160,7 +168,7 @@ struct QiblaCompassSheet: View {
                                 Image(systemName: "location.fill")
                                     .font(.system(size: 11.5, weight: .semibold))
                             }
-                            Text(isEN ? "Use GPS" : "Pakai GPS")
+                            Text(L.m(lang, en: "Use GPS", id: "Pakai GPS", nl: "Gebruik GPS", fr: "Utiliser GPS", de: "GPS nutzen", zh: "使用定位", ja: "GPSを使用"))
                                 .font(.system(size: 12.5, weight: .semibold))
                         }
                         .foregroundStyle(t.accent)
@@ -197,18 +205,55 @@ struct QiblaCompassSheet: View {
             .rotationEffect(.degrees(angle))
     }
 
-    private func statusLine(isEN: Bool, aligned: Bool) -> String {
+    private func statusLine(lang: AppLanguage, aligned: Bool) -> String {
         if !qibla.hasLiveHeading {
-            return isEN ? "Hold iPhone flat to align live compass" : "Letakkan iPhone mendatar untuk kompas aktif"
+            return L.m(
+                lang,
+                en: "Hold iPhone flat to align live compass",
+                id: "Letakkan iPhone mendatar untuk kompas aktif",
+                nl: "Houd je iPhone vlak om het kompas uit te lijnen",
+                fr: "Tenez l’iPhone à plat pour aligner la boussole",
+                de: "iPhone flach halten, um den Kompass auszurichten",
+                zh: "请将 iPhone 平放以校准实时指南针",
+                ja: "iPhoneを水平に持ってコンパスを合わせてください"
+            )
         }
         if aligned {
-            return isEN ? "Aligned toward Al-Ka'bah" : "Tepat menghadap Ka'bah"
+            return L.m(
+                lang,
+                en: "Aligned toward Al-Ka'bah",
+                id: "Tepat menghadap Ka'bah",
+                nl: "Uitgelijnd richting de Ka'bah",
+                fr: "Aligné vers la Ka'bah",
+                de: "Ausgerichtet zur Ka'bah",
+                zh: "已正对麦加克尔白方向",
+                ja: "カアバの方向と一致しています"
+            )
         }
         let offset = Int(qibla.angularOffsetToQibla.rounded())
         if offset > 0 {
-            return isEN ? "Turn \(offset)° right" : "Putar \(offset)° ke kanan"
+            return L.m(
+                lang,
+                en: "Turn \(offset)° right",
+                id: "Putar \(offset)° ke kanan",
+                nl: "Draai \(offset)° naar rechts",
+                fr: "Tournez de \(offset)° à droite",
+                de: "\(offset)° nach rechts drehen",
+                zh: "向右转动 \(offset)°",
+                ja: "右へ \(offset)° 回転"
+            )
         } else {
-            return isEN ? "Turn \(abs(offset))° left" : "Putar \(abs(offset))° ke kiri"
+            let deg = abs(offset)
+            return L.m(
+                lang,
+                en: "Turn \(deg)° left",
+                id: "Putar \(deg)° ke kiri",
+                nl: "Draai \(deg)° naar links",
+                fr: "Tournez de \(deg)° à gauche",
+                de: "\(deg)° nach links drehen",
+                zh: "向左转动 \(deg)°",
+                ja: "左へ \(deg)° 回転"
+            )
         }
     }
 }
@@ -243,7 +288,6 @@ struct KhatamPlannerSheet: View {
     var body: some View {
         let t = theme.tokens
         let lang = store.language
-        let isEN = (lang == .english)
         let readCount = store.readPagesAllTime.count
         let remainingPages = max(0, 604 - readCount)
         let dailyTarget = max(1, store.dailyPageGoal)
@@ -252,10 +296,16 @@ struct KhatamPlannerSheet: View {
         let daysLeft = Int(ceil(Double(max(1, remainingPages)) / Double(dailyTarget)))
         let estDate = Calendar.current.date(byAdding: .day, value: daysLeft, to: Date()) ?? Date()
         let resumePage = store.lastRead?.page ?? 1
+        let estFormatted: String = {
+            let f = DateFormatter()
+            f.locale = Locale(identifier: lang.localeIdentifier)
+            f.dateStyle = .medium
+            return f.string(from: estDate)
+        }()
 
         QuranAutosizingSheet(prefersFullWhenRich: false) {
             QuranSheetHeader(
-                title: isEN ? "Khatam Planner" : "Rencana Khatam",
+                title: L.m(lang, en: "Khatam Planner", id: "Rencana Khatam", nl: "Khatam-planner", fr: "Planificateur Khatam", de: "Khatam-Planer", zh: "通读计划", ja: "ハタム計画"),
                 onClose: { dismiss() }
             )
         } content: {
@@ -263,7 +313,7 @@ struct KhatamPlannerSheet: View {
                 // Today's Quiet Progress Card
                 VStack(alignment: .leading, spacing: 10) {
                     HStack(alignment: .firstTextBaseline) {
-                        Text(isEN ? "Today's Pace" : "Target Hari Ini")
+                        Text(L.m(lang, en: "Today's Pace", id: "Target Hari Ini", nl: "Doel van vandaag", fr: "Rythme du jour", de: "Heutiges Ziel", zh: "今日进度", ja: "今日のペース"))
                             .font(.system(size: 12.5, weight: .semibold))
                             .foregroundStyle(t.secondaryInk)
                         Spacer()
@@ -286,10 +336,8 @@ struct KhatamPlannerSheet: View {
                     HStack {
                         Text(
                             remainingPages == 0
-                                ? (isEN ? "Khatam completed" : "Alhamdulillah khatam")
-                                : (isEN
-                                    ? "Est. completion \(estDate.formatted(.dateTime.day().month(.abbreviated).year()))"
-                                    : "Estimasi selesai \(estDate.formatted(.dateTime.day().month(.abbreviated).year()))")
+                                ? L.m(lang, en: "Khatam completed", id: "Alhamdulillah khatam", nl: "Khatam voltooid", fr: "Khatam accompli", de: "Khatam abgeschlossen", zh: "已完成全经通读", ja: "ハタム達成")
+                                : L.m(lang, en: "Est. completion \(estFormatted)", id: "Estimasi selesai \(estFormatted)", nl: "Verwacht klaar \(estFormatted)", fr: "Fin estimée \(estFormatted)", de: "Voraussichtlich \(estFormatted)", zh: "预计完成：\(estFormatted)", ja: "完了予定：\(estFormatted)")
                         )
                         .font(.system(size: 11.5))
                         .foregroundStyle(t.secondaryInk)
@@ -318,7 +366,7 @@ struct KhatamPlannerSheet: View {
                             }
                         } label: {
                             VStack(spacing: 2) {
-                                Text(isEN ? "\(p.days) Days" : "\(p.days) Hari")
+                                Text(L.m(lang, en: "\(p.days) Days", id: "\(p.days) Hari", nl: "\(p.days) Dagen", fr: "\(p.days) Jours", de: "\(p.days) Tage", zh: "\(p.days) 天", ja: "\(p.days) 日間"))
                                     .font(.system(size: 13, weight: .semibold))
                                     .foregroundStyle(selected ? t.accent : t.primaryInk)
                                 Text("\(p.pages) \(L.pagesUnit(lang))/\(L.daysUnit(lang))")
@@ -357,7 +405,7 @@ struct KhatamPlannerSheet: View {
                 .quranEditorialSurface(cornerRadius: 16)
 
                 QuranPrimaryPill(
-                    title: isEN ? "Continue From Page \(resumePage)" : "Lanjut Halaman \(resumePage)",
+                    title: L.m(lang, en: "Continue From Page \(resumePage)", id: "Lanjut Halaman \(resumePage)", nl: "Verder vanaf pagina \(resumePage)", fr: "Continuer page \(resumePage)", de: "Weiter ab Seite \(resumePage)", zh: "从第 \(resumePage) 页继续", ja: "\(resumePage) ページから続ける"),
                     glyph: .mushafBook
                 ) {
                     QuranHaptics.light()

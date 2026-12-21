@@ -1,210 +1,340 @@
 import SwiftUI
 import UIKit
 
-// MARK: - 1A. Native iOS 26 / 27 Tab Bar Bottom Accessory Audio Pillbar (Side-by-Side When Minimized)
+// MARK: - 1A. Global iOS 26 / 27 Smart Liquid Glass Audio Text Dock & Apple Music Minimized-Navbar Trio
 
-#if compiler(>=6.2)
-@available(iOS 26.1, *)
-struct AdaptiveTabAudioAccessory: View {
+private struct GlobalDockGlassOrbModifier: ViewModifier {
+    let glassID: String
+    let namespace: Namespace.ID
+
+    func body(content: Content) -> some View {
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            content
+                .glassEffect(.regular.interactive(), in: .circle)
+                .glassEffectID(glassID, in: namespace)
+        } else {
+            content
+                .quranGlassOrb(interactive: true)
+                .matchedGeometryEffect(id: glassID, in: namespace)
+        }
+        #else
+        content
+            .quranGlassOrb(interactive: true)
+            .matchedGeometryEffect(id: glassID, in: namespace)
+        #endif
+    }
+}
+
+private struct GlobalDockGlassCapsuleModifier: ViewModifier {
+    let glassID: String
+    let namespace: Namespace.ID
+
+    func body(content: Content) -> some View {
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            content
+                .glassEffect(.regular.interactive(), in: .capsule)
+                .glassEffectID(glassID, in: namespace)
+        } else {
+            content
+                .quranGlassCapsule(interactive: true)
+                .matchedGeometryEffect(id: glassID, in: namespace)
+        }
+        #else
+        content
+            .quranGlassCapsule(interactive: true)
+            .matchedGeometryEffect(id: glassID, in: namespace)
+        #endif
+    }
+}
+
+@ViewBuilder
+private func smartAudioGlassContainer<Content: View>(@ViewBuilder content: () -> Content) -> some View {
+    #if compiler(>=6.2)
+    if #available(iOS 26.0, *) {
+        GlassEffectContainer(spacing: 8) {
+            content()
+        }
+    } else {
+        content()
+    }
+    #else
+    content()
+    #endif
+}
+
+/// Shared Liquid Glass Row: `[ Center/Left Audio Text Pillbar (or Paused Track / Toast Morph) ]` + `[ Right Circular Play/Pause Orb ]`
+struct SmartAudioLiquidRow: View {
     @EnvironmentObject private var repository: QuranRepository
     @EnvironmentObject private var store: QuranStore
     @EnvironmentObject private var audio: QuranAudioPlayer
     @Environment(\.quranTheme) private var theme
-    @Environment(\.tabViewBottomAccessoryPlacement) private var placement
+
+    let namespace: Namespace.ID
+    var pillGlassID: String = "global-smart-audio-pill"
+    var orbGlassID: String = "global-smart-audio-orb"
+    var barHeight: CGFloat = 46
+    var isCompactInline: Bool = false
+    var activeNotice: String? = nil
+    var isSavedCheck: Bool = false
 
     var body: some View {
         let t = theme.tokens
-        let rootNotice = (!store.isInsideSurahReader && !store.isEditingJournalNote)
-            ? (store.savedFeedbackText ?? store.toastMessage)
-            : nil
-        if let rootNotice {
-            HStack(spacing: 8) {
-                if store.savedFeedbackText != nil {
-                    Image(systemName: "checkmark.circle.fill")
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(t.accent)
-                }
-                Text(rootNotice)
-                    .font(.system(size: 12.5, weight: .semibold))
-                    .foregroundStyle(t.primaryInk)
-                    .lineLimit(1)
-                Spacer(minLength: 0)
-            }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 8)
-            .transition(.blurReplace)
-        } else if let sNum = audio.currentSurahNumber, let aNum = audio.currentAyahNumber {
-            let surahObj = repository.surah(sNum)
-            let useTranslated = store.isTranslationOnlyActive
-            let surahName = surahObj?.displayTitle(for: store.language, translationOnly: useTranslated) ?? "Surah \(sNum)"
-            let dlProg = audio.surahActiveDownloadProgress(sNum)
-            let isOffline = audio.isSurahDownloaded(sNum)
+        let lang = store.language
 
-            if placement == .inline {
+        smartAudioGlassContainer {
+            if let sNum = audio.currentSurahNumber, let aNum = audio.currentAyahNumber {
+                let surahObj = repository.surah(sNum)
+                let useTranslated = store.isTranslationOnlyActive
+                let surahName = surahObj?.displayTitle(for: lang, translationOnly: useTranslated) ?? "Surah \(sNum)"
+                let isBismillah = audio.isPlayingBismillahPrelude
+                let lyricSurahNum = isBismillah ? 1 : sNum
+                let lyricAyahObj = repository.ayah(surah: lyricSurahNum, ayah: isBismillah ? 1 : aNum)
+                let showAudioText = (activeNotice == nil)
+                    && store.audioWordSyncEnabled
+                    && store.audioLyricBarMode != .off
+                    && (audio.isPlaying || isCompactInline)
+                    && (lyricAyahObj != nil)
+
                 HStack(spacing: 8) {
-                    Button {
-                        QuranHaptics.selection()
-                        let p = repository.ayah(surah: sNum, ayah: aNum)?.page
-                        store.jumpToActiveAudioVerse(surah: sNum, ayah: aNum, page: p)
-                    } label: {
-                        HStack(spacing: 7) {
-                            if audio.isBuffering {
-                                ProgressView()
-                                    .controlSize(.mini)
-                                    .tint(t.accent)
-                                    .frame(width: 14, height: 14)
-                            } else {
-                                AnimatedRecitationEqualizer(isPlaying: audio.isPlaying, tint: t.accent)
-                                    .scaleEffect(0.82)
+                    // 1. Center / Leading Morphing Pillbar: Toast Notice <-> Live Progressive Audio Text <-> Paused Track Info
+                    if let activeNotice {
+                        HStack(spacing: 8) {
+                            if isSavedCheck {
+                                Image(systemName: "checkmark.circle.fill")
+                                    .font(.system(size: 15, weight: .semibold))
+                                    .foregroundStyle(t.accent)
                             }
-
-                            Text("\(surahName) · \(aNum)")
-                                .font(.system(size: 12.5, weight: .semibold).monospacedDigit())
+                            Text(activeNotice)
+                                .font(.system(size: 12.8, weight: .semibold))
                                 .foregroundStyle(t.primaryInk)
                                 .lineLimit(1)
-
-                            if isOffline {
-                                Image(systemName: "arrow.down.circle.fill")
-                                    .font(.system(size: 10))
-                                    .foregroundStyle(t.accent.opacity(0.85))
-                            }
+                                .minimumScaleFactor(0.85)
                         }
-                        .contentShape(Rectangle())
+                        .padding(.horizontal, 15)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: barHeight)
+                        .modifier(GlobalDockGlassCapsuleModifier(glassID: pillGlassID, namespace: namespace))
+                        .allowsHitTesting(false)
+                        .transition(
+                            .asymmetric(
+                                insertion: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.90)),
+                                removal: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.92))
+                            )
+                        )
+                    } else if showAudioText, let lyricAyahObj {
+                        Button {
+                            QuranHaptics.selection()
+                            let p = repository.ayah(surah: sNum, ayah: aNum)?.page
+                            store.jumpToActiveAudioVerse(surah: sNum, ayah: aNum, page: p)
+                        } label: {
+                            ReaderActiveWordSyncScope(wordSync: audio.wordSync, isEnabled: true) { liveWordPos in
+                                QuranLiveWordGlossBar(
+                                    surahNumber: lyricSurahNum,
+                                    ayah: lyricAyahObj,
+                                    activeWordPosition: liveWordPos,
+                                    scrubber: audio.scrubber,
+                                    mode: store.audioLyricBarMode,
+                                    language: lang,
+                                    barHeight: barHeight,
+                                    isCompactInline: isCompactInline,
+                                    appliesGlassChrome: false
+                                )
+                            }
+                            .contentShape(Capsule(style: .continuous))
+                        }
+                        .buttonStyle(.plain)
+                        .modifier(GlobalDockGlassCapsuleModifier(glassID: pillGlassID, namespace: namespace))
+                        .contentShape(.contextMenuPreview, Capsule(style: .continuous))
+                        .contextMenu {
+                            AudioPillbarContextMenuItems(
+                                surahNumber: sNum,
+                                ayahNumber: aNum,
+                                surah: surahObj,
+                                useTranslatedNames: useTranslated
+                            )
+                        }
+                    } else {
+                        pausedOrTrackInfoCapsule(
+                            surahNumber: sNum,
+                            ayahNumber: aNum,
+                            surahName: surahName,
+                            surahObj: surahObj,
+                            isBismillah: isBismillah,
+                            useTranslated: useTranslated,
+                            tokens: t,
+                            lang: lang
+                        )
                     }
-                    .buttonStyle(.plain)
 
-                    Spacer(minLength: 2)
-
+                    // 2. Right Circular Native Liquid Glass Play / Pause Button
                     Button {
                         QuranHaptics.light()
                         audio.togglePlayPause()
                     } label: {
-                        QuranRoundedIcon(glyph: audio.isPlaying ? .pauseBars : .playTriangle, size: 13.5)
-                            .foregroundStyle(t.primaryInk)
-                            .frame(width: 28, height: 28)
-                            .background(t.subtleFill, in: Circle())
+                        ZStack {
+                            if audio.isBuffering {
+                                ProgressView()
+                                    .controlSize(.mini)
+                                    .tint(t.accent)
+                            } else {
+                                QuranRoundedIcon(
+                                    glyph: audio.isPlaying ? .pauseBars : .playTriangle,
+                                    size: isCompactInline ? 14.5 : 15
+                                )
+                                .foregroundStyle(t.primaryInk)
+                            }
+                        }
+                        .frame(width: barHeight, height: barHeight)
+                        .contentShape(Circle())
+                        .modifier(GlobalDockGlassOrbModifier(glassID: orbGlassID, namespace: namespace))
                     }
-                    .quranLiquidPress(intensity: 1.05)
+                    .buttonStyle(.plain)
+                    .contentShape(.contextMenuPreview, Circle())
+                    .contextMenu {
+                        AudioPillbarContextMenuItems(
+                            surahNumber: sNum,
+                            ayahNumber: aNum,
+                            surah: surahObj,
+                            useTranslatedNames: useTranslated
+                        )
+                    }
+                    .accessibilityLabel(L.playRecitation(lang))
                 }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 6)
-                .contentShape(.contextMenuPreview, Capsule(style: .continuous))
-                .contextMenu {
-                    AudioPillbarContextMenuItems(
-                        surahNumber: sNum,
-                        ayahNumber: aNum,
-                        surah: surahObj,
-                        useTranslatedNames: useTranslated
+                .animation(QuranLiquidSpring.islandMorph, value: showAudioText)
+                .animation(QuranLiquidSpring.islandMorph, value: activeNotice)
+                .animation(QuranLiquidSpring.islandMorph, value: audio.isPlaying)
+                .animation(QuranLiquidSpring.islandMorph, value: isCompactInline)
+            } else if let activeNotice {
+                HStack(spacing: 8) {
+                    if isSavedCheck {
+                        Image(systemName: "checkmark.circle.fill")
+                            .font(.system(size: 15.5, weight: .semibold))
+                            .foregroundStyle(t.accent)
+                    }
+                    Text(activeNotice)
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(t.primaryInk)
+                        .lineLimit(1)
+                }
+                .padding(.horizontal, 18)
+                .frame(height: 46)
+                .modifier(GlobalDockGlassCapsuleModifier(glassID: pillGlassID, namespace: namespace))
+                .allowsHitTesting(false)
+                .transition(
+                    .asymmetric(
+                        insertion: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.86, anchor: .bottom)),
+                        removal: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.90, anchor: .bottom))
                     )
-                }
-            } else {
-                expandedAccessoryContent(
-                    surahNumber: sNum,
-                    surahName: surahName,
-                    surahObj: surahObj,
-                    ayahNumber: aNum,
-                    dlProg: dlProg,
-                    isOffline: isOffline,
-                    useTranslated: useTranslated,
-                    tokens: t
                 )
             }
         }
     }
 
-    private func expandedAccessoryContent(
+    private func pausedOrTrackInfoCapsule(
         surahNumber: Int,
+        ayahNumber: Int,
         surahName: String,
         surahObj: Surah?,
-        ayahNumber: Int,
-        dlProg: Double?,
-        isOffline: Bool,
+        isBismillah: Bool,
         useTranslated: Bool,
-        tokens t: QuranThemeTokens
+        tokens t: QuranThemeTokens,
+        lang: AppLanguage
     ) -> some View {
-        HStack(spacing: 11) {
+        let dlProg = audio.surahActiveDownloadProgress(surahNumber)
+        let isOffline = audio.isSurahDownloaded(surahNumber)
+        let titleText: String = {
+            if isBismillah {
+                return "\(surahName) · \(L.bismillahShortLabel(lang))"
+            }
+            if isCompactInline {
+                return "\(surahName) · \(ayahNumber)"
+            }
+            return "\(surahName) · \(L.verse(lang)) \(ayahNumber)"
+        }()
+
+        return HStack(spacing: isCompactInline ? 7 : 9) {
             Button {
                 QuranHaptics.selection()
                 let p = repository.ayah(surah: surahNumber, ayah: ayahNumber)?.page
                 store.jumpToActiveAudioVerse(surah: surahNumber, ayah: ayahNumber, page: p)
             } label: {
-                HStack(spacing: 10) {
+                HStack(spacing: 8) {
                     ZStack {
                         Circle()
                             .fill(t.accent.opacity(0.15))
-                            .frame(width: 34, height: 34)
+                            .frame(width: isCompactInline ? 27 : 30, height: isCompactInline ? 27 : 30)
                         if audio.isBuffering {
                             ProgressView()
                                 .controlSize(.mini)
                                 .tint(t.accent)
                         } else {
                             AnimatedRecitationEqualizer(isPlaying: audio.isPlaying, tint: t.accent)
+                                .scaleEffect(isCompactInline ? 0.76 : 0.84)
                         }
                     }
 
-                    VStack(alignment: .leading, spacing: 1.5) {
-                        Text("\(surahName) · \(L.verse(store.language)) \(ayahNumber)")
-                            .font(.system(size: 13, weight: .semibold))
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(titleText)
+                            .font(.system(size: isCompactInline ? 12.2 : 12.8, weight: .semibold).monospacedDigit())
                             .foregroundStyle(t.primaryInk)
                             .lineLimit(1)
-                        HStack(spacing: 5) {
-                            Text(audio.reciter.shortName)
-                                .font(.system(size: 11))
-                                .foregroundStyle(t.secondaryInk)
-                                .lineLimit(1)
-                            if let dlProg {
-                                Text("· \(Int(dlProg * 100))%")
-                                    .font(.system(size: 10.5, weight: .semibold).monospacedDigit())
-                                    .foregroundStyle(t.accent)
-                            } else if isOffline {
-                                Image(systemName: "arrow.down.circle.fill")
-                                    .font(.system(size: 10))
-                                    .foregroundStyle(t.accent.opacity(0.85))
+                            .minimumScaleFactor(0.84)
+
+                        if !isCompactInline {
+                            HStack(spacing: 4) {
+                                Text(audio.reciter.shortName)
+                                    .font(.system(size: 10.5))
+                                    .foregroundStyle(t.secondaryInk)
+                                    .lineLimit(1)
+                                if let dlProg {
+                                    Text("· \(Int(dlProg * 100))%")
+                                        .font(.system(size: 10, weight: .semibold).monospacedDigit())
+                                        .foregroundStyle(t.accent)
+                                } else if isOffline {
+                                    Image(systemName: "arrow.down.circle.fill")
+                                        .font(.system(size: 9.5))
+                                        .foregroundStyle(t.accent.opacity(0.85))
+                                }
                             }
                         }
                     }
-                    Spacer(minLength: 4)
+                    Spacer(minLength: 2)
                 }
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
 
-            HStack(spacing: 3) {
-                Button {
-                    QuranHaptics.light()
-                    audio.togglePlayPause()
-                } label: {
-                    QuranRoundedIcon(glyph: audio.isPlaying ? .pauseBars : .playTriangle, size: 14.5)
-                        .foregroundStyle(t.primaryInk)
-                        .frame(width: 32, height: 32)
-                        .background(t.subtleFill, in: Circle())
-                }
-                .quranLiquidPress(intensity: 1.05)
+            if !isCompactInline {
+                HStack(spacing: 2) {
+                    Button {
+                        QuranHaptics.light()
+                        audio.nextAyah()
+                    } label: {
+                        QuranRoundedIcon(glyph: .skipNext, size: 13, weight: .medium)
+                            .foregroundStyle(t.primaryInk)
+                            .frame(width: 28, height: 30)
+                    }
+                    .quranLiquidPress(intensity: 1.05)
 
-                Button {
-                    QuranHaptics.light()
-                    audio.nextAyah()
-                } label: {
-                    QuranRoundedIcon(glyph: .skipNext, size: 13.5, weight: .medium)
-                        .foregroundStyle(t.primaryInk)
-                        .frame(width: 30, height: 30)
+                    Button {
+                        QuranHaptics.light()
+                        audio.stop()
+                    } label: {
+                        QuranRoundedIcon(glyph: .closeCross, size: 11, weight: .semibold)
+                            .foregroundStyle(t.secondaryInk)
+                            .frame(width: 28, height: 30)
+                    }
+                    .quranLiquidPress(intensity: 1.05)
                 }
-                .quranLiquidPress(intensity: 1.05)
-
-                Button {
-                    QuranHaptics.light()
-                    audio.stop()
-                } label: {
-                    QuranRoundedIcon(glyph: .closeCross, size: 11.5, weight: .semibold)
-                        .foregroundStyle(t.secondaryInk)
-                        .frame(width: 28, height: 28)
-                }
-                .quranLiquidPress(intensity: 1.05)
             }
         }
-        .padding(.leading, 10)
-        .padding(.trailing, 8)
-        .padding(.vertical, 6)
+        .padding(.leading, isCompactInline ? 9 : 10)
+        .padding(.trailing, isCompactInline ? 10 : 8)
+        .frame(maxWidth: .infinity)
+        .frame(height: barHeight)
+        .modifier(GlobalDockGlassCapsuleModifier(glassID: pillGlassID, namespace: namespace))
         .contentShape(.contextMenuPreview, Capsule(style: .continuous))
         .contextMenu {
             AudioPillbarContextMenuItems(
@@ -216,140 +346,96 @@ struct AdaptiveTabAudioAccessory: View {
         }
     }
 }
-#endif
 
-// MARK: - 1B. Standalone Floating Liquid Glass Mini-Player (Inside Reader & Legacy OS — Tap Jumps to Active Verse, Hold Opens Compact Menu!)
-
-struct MiniAudioPlayerBar: View {
+/// Global Root & Subpage Smart Audio Text Dock:
+/// - Root Tabs (Expanded Navbar): Floats cleanly above the expanded 4-tab bar.
+/// - Root Tabs (Minimized Navbar): Glides inline beside the minimized left navbar into an Apple Music Trio (`[ Left Navbar ] · [ Center Audio Text Pillbar ] · [ Right Play/Pause Orb ]`).
+/// - Pushed Subpages (`Prayer Times`, `Fasting`, `Adhkar`, `Highlights`, `Surah Context`, `Settings` subpages): Rests cleanly at bottom baseline.
+/// - Auto-yields whenever Surah Reader, Journal Note Editor, any modal drawer, or keyboard is active!
+struct GlobalSmartAudioDockOverlay: View {
     @EnvironmentObject private var repository: QuranRepository
     @EnvironmentObject private var store: QuranStore
     @EnvironmentObject private var audio: QuranAudioPlayer
-    @Environment(\.quranTheme) private var theme
+    @ObservedObject private var chrome = QuranChromeOrchestrator.shared
+    @Namespace private var globalAudioDockNS
+
+    private var subscreenBottomOffset: CGFloat {
+        let raw = QuranDeviceMetrics.rawBottomInset
+        return raw > 0 ? max(16, raw - 14) : 12
+    }
 
     var body: some View {
-        let t = theme.tokens
-        let rootNotice = (!store.isInsideSurahReader && !store.isEditingJournalNote)
-            ? (store.savedFeedbackText ?? store.toastMessage)
-            : nil
-        if let rootNotice {
-            HStack(spacing: 8) {
-                if store.savedFeedbackText != nil {
-                    Image(systemName: "checkmark.circle.fill")
-                        .font(.system(size: 15.5, weight: .semibold))
-                        .foregroundStyle(t.accent)
+        let isSuppressed = !repository.isLoaded
+            || !store.hasCompletedOnboarding
+            || store.isInsideSurahReader
+            || store.isEditingJournalNote
+            || chrome.isKeyboardVisible
+            || chrome.activeDrawerCount > 0
+            || store.activeSpecialOccasionOverlay != nil
+            || store.showRamadanWelcomeOverlay
+            || store.showNewNoteEditor
+
+        let activeNotice = store.savedFeedbackText ?? store.toastMessage
+        let hasSomethingToShow = audio.hasActiveTrack || activeNotice != nil
+
+        if !isSuppressed && hasSomethingToShow {
+            let inSubscreen = store.isInsideFullSubscreen
+            let isMinimizedTrio = (!inSubscreen && chrome.isTabBarMinimized && audio.hasActiveTrack)
+
+            let leadingInset: CGFloat = isMinimizedTrio ? (chrome.minimizedLeadingMaxX + 8) : 18
+            let trailingInset: CGFloat = isMinimizedTrio ? 20 : 18
+            let bottomOffset: CGFloat = {
+                if inSubscreen {
+                    return subscreenBottomOffset
                 }
-                Text(rootNotice)
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(t.primaryInk)
-                    .lineLimit(1)
-            }
-            .padding(.horizontal, 18)
-            .frame(height: 48)
-            .quranGlassCapsule()
-            .shadow(color: Color.black.opacity(0.11), radius: 16, x: 0, y: 6)
-            .transition(.blurReplace)
-        } else if let sNum = audio.currentSurahNumber, let aNum = audio.currentAyahNumber {
-            let surahObj = repository.surah(sNum)
-            let useTranslated = store.isTranslationOnlyActive
-            let surahName = surahObj?.displayTitle(for: store.language, translationOnly: useTranslated) ?? "Surah \(sNum)"
-            let dlProg = audio.surahActiveDownloadProgress(sNum)
-            let isOffline = audio.isSurahDownloaded(sNum)
+                return isMinimizedTrio ? chrome.minimizedBottomFromScreenEdge : chrome.expandedClearanceFromBottom
+            }()
+            let barHeight: CGFloat = isMinimizedTrio ? chrome.minimizedBarHeight : 46
 
-            HStack(spacing: 12) {
-                Button {
-                    QuranHaptics.selection()
-                    let p = repository.ayah(surah: sNum, ayah: aNum)?.page
-                    store.jumpToActiveAudioVerse(surah: sNum, ayah: aNum, page: p)
-                } label: {
-                    HStack(spacing: 11) {
-                        ZStack {
-                            Circle()
-                                .fill(t.accent.opacity(0.15))
-                                .frame(width: 36, height: 36)
-                            if audio.isBuffering {
-                                ProgressView()
-                                    .controlSize(.mini)
-                                    .tint(t.accent)
-                            } else {
-                                AnimatedRecitationEqualizer(isPlaying: audio.isPlaying, tint: t.accent)
-                            }
-                        }
-
-                        VStack(alignment: .leading, spacing: 1.5) {
-                            Text("\(surahName) · \(L.verse(store.language)) \(aNum)")
-                                .font(.system(size: 13, weight: .semibold))
-                                .foregroundStyle(t.primaryInk)
-                                .lineLimit(1)
-                            HStack(spacing: 5) {
-                                Text(audio.reciter.shortName)
-                                    .font(.system(size: 11))
-                                    .foregroundStyle(t.secondaryInk)
-                                    .lineLimit(1)
-                                if let dlProg {
-                                    Text("· \(Int(dlProg * 100))%")
-                                        .font(.system(size: 10.5, weight: .semibold).monospacedDigit())
-                                        .foregroundStyle(t.accent)
-                                } else if isOffline {
-                                    Image(systemName: "arrow.down.circle.fill")
-                                        .font(.system(size: 10))
-                                        .foregroundStyle(t.accent.opacity(0.85))
-                                }
-                            }
-                        }
-                        Spacer(minLength: 4)
-                    }
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-
-                HStack(spacing: 4) {
-                    Button {
-                        QuranHaptics.light()
-                        audio.togglePlayPause()
-                    } label: {
-                        QuranRoundedIcon(glyph: audio.isPlaying ? .pauseBars : .playTriangle, size: 15)
-                            .foregroundStyle(t.primaryInk)
-                            .frame(width: 34, height: 34)
-                            .background(t.subtleFill, in: Circle())
-                    }
-                    .quranLiquidPress(intensity: 1.05)
-
-                    Button {
-                        QuranHaptics.light()
-                        audio.nextAyah()
-                    } label: {
-                        QuranRoundedIcon(glyph: .skipNext, size: 14, weight: .medium)
-                            .foregroundStyle(t.primaryInk)
-                            .frame(width: 32, height: 32)
-                    }
-                    .quranLiquidPress(intensity: 1.05)
-
-                    Button {
-                        QuranHaptics.light()
-                        audio.stop()
-                    } label: {
-                        QuranRoundedIcon(glyph: .closeCross, size: 12, weight: .semibold)
-                            .foregroundStyle(t.secondaryInk)
-                            .frame(width: 30, height: 30)
-                    }
-                    .quranLiquidPress(intensity: 1.05)
-                }
-            }
-            .padding(.leading, 10)
-            .padding(.trailing, 8)
-            .padding(.vertical, 8)
-            .quranGlassCapsule()
-            .shadow(color: Color.black.opacity(0.11), radius: 16, x: 0, y: 6)
-            .contentShape(.contextMenuPreview, Capsule(style: .continuous))
-            .contextMenu {
-                AudioPillbarContextMenuItems(
-                    surahNumber: sNum,
-                    ayahNumber: aNum,
-                    surah: surahObj,
-                    useTranslatedNames: useTranslated
+            SmartAudioLiquidRow(
+                namespace: globalAudioDockNS,
+                pillGlassID: "global-smart-audio-pill",
+                orbGlassID: "global-smart-audio-orb",
+                barHeight: barHeight,
+                isCompactInline: isMinimizedTrio,
+                activeNotice: activeNotice,
+                isSavedCheck: store.savedFeedbackText != nil
+            )
+            .padding(.leading, leadingInset)
+            .padding(.trailing, trailingInset)
+            .padding(.bottom, bottomOffset)
+            .animation(QuranLiquidSpring.islandMorph, value: isMinimizedTrio)
+            .animation(QuranLiquidSpring.islandMorph, value: inSubscreen)
+            .animation(QuranLiquidSpring.islandMorph, value: audio.hasActiveTrack)
+            .animation(QuranLiquidSpring.islandMorph, value: activeNotice)
+            .transition(
+                .asymmetric(
+                    insertion: AnyTransition(.blurReplace)
+                        .combined(with: .scale(scale: 0.90, anchor: .bottom))
+                        .combined(with: .move(edge: .bottom)),
+                    removal: AnyTransition(.blurReplace)
+                        .combined(with: .scale(scale: 0.92, anchor: .bottom))
                 )
-            }
+            )
         }
+    }
+}
+
+/// Smart Audio Text Bar inside Journal Note Editor (`NativeJournalEditorView`):
+/// Shown above the editor toolbar while reading/reviewing; automatically tucks into a compact circular Play/Pause orb while typing or formatting!
+struct JournalEditorSmartAudioBar: View {
+    let namespace: Namespace.ID
+
+    var body: some View {
+        SmartAudioLiquidRow(
+            namespace: namespace,
+            pillGlassID: "journal-smart-audio-pill",
+            orbGlassID: "journal-smart-audio-orb",
+            barHeight: 44,
+            isCompactInline: false,
+            activeNotice: nil,
+            isSavedCheck: false
+        )
     }
 }
 
@@ -369,7 +455,6 @@ struct AudioPillbarContextMenuItems: View {
 
     var body: some View {
         let lang = store.language
-        let isEN = (lang == .english)
         let resolvedTranslated = useTranslatedNames ?? store.isTranslationOnlyActive
         let sName = surah?.displayTitle(for: lang, translationOnly: resolvedTranslated) ?? "Surah \(surahNumber)"
 
@@ -379,7 +464,7 @@ struct AudioPillbarContextMenuItems: View {
             store.jumpToActiveAudioVerse(surah: surahNumber, ayah: ayahNumber, page: p)
         } label: {
             Label(
-                isEN ? "Go to \(sName) · \(surahNumber):\(ayahNumber)" : "Ke Ayat \(sName) · \(surahNumber):\(ayahNumber)",
+                L.m(lang, en: "Go to \(sName) · \(surahNumber):\(ayahNumber)", id: "Ke Ayat \(sName) · \(surahNumber):\(ayahNumber)", nl: "Ga naar \(sName) · \(surahNumber):\(ayahNumber)", fr: "Aller à \(sName) · \(surahNumber):\(ayahNumber)", de: "Gehe zu \(sName) · \(surahNumber):\(ayahNumber)", zh: "跳转至 \(sName) · \(surahNumber):\(ayahNumber)", ja: "\(sName) · \(surahNumber):\(ayahNumber) へ移動"),
                 systemImage: "text.magnifyingglass"
             )
         }
@@ -390,7 +475,7 @@ struct AudioPillbarContextMenuItems: View {
                 audio.cancelSurahDownload(surahNumber)
             } label: {
                 Label(
-                    isEN ? "Cancel Download (\(Int(prog * 100))%)" : "Batalkan Unduhan (\(Int(prog * 100))%)",
+                    L.m(lang, en: "Cancel Download (\(Int(prog * 100))%)", id: "Batalkan Unduhan (\(Int(prog * 100))%)", nl: "Annuleer download (\(Int(prog * 100))%)", fr: "Annuler le téléchargement (\(Int(prog * 100))%)", de: "Download abbrechen (\(Int(prog * 100))%)", zh: "取消下载 (\(Int(prog * 100))%)", ja: "ダウンロードを中止 (\(Int(prog * 100))%)"),
                     systemImage: "xmark.circle"
                 )
             }
@@ -400,7 +485,7 @@ struct AudioPillbarContextMenuItems: View {
                 Task { await audio.removeOfflineSurah(surahNumber) }
             } label: {
                 Label(
-                    isEN ? "Remove Offline Audio (\(sName))" : "Hapus Audio Offline (\(sName))",
+                    L.m(lang, en: "Remove Offline Audio (\(sName))", id: "Hapus Audio Offline (\(sName))", nl: "Verwijder offline audio (\(sName))", fr: "Supprimer l’audio hors ligne (\(sName))", de: "Offline-Audio entfernen (\(sName))", zh: "移除离线音频 (\(sName))", ja: "オフライン音声を削除 (\(sName))"),
                     systemImage: "trash"
                 )
             }
@@ -410,7 +495,7 @@ struct AudioPillbarContextMenuItems: View {
                 audio.startSurahDownload(surah)
             } label: {
                 Label(
-                    isEN ? "Download \(sName) Offline" : "Unduh \(sName) Offline",
+                    L.m(lang, en: "Download \(sName) Offline", id: "Unduh \(sName) Offline", nl: "Download \(sName) offline", fr: "Télécharger \(sName) hors ligne", de: "\(sName) offline laden", zh: "离线下载 \(sName)", ja: "\(sName) をオフライン保存"),
                     systemImage: "arrow.down.circle"
                 )
             }
@@ -432,8 +517,9 @@ struct AudioPillbarContextMenuItems: View {
                 }
             }
         } label: {
+            let audioTextLabel = L.m(lang, en: "Audio Text", id: "Teks Audio", nl: "Audiotekst", fr: "Texte audio", de: "Audiotext", zh: "音频文本", ja: "オーディオテキスト")
             Label(
-                isEN ? "Audio Text: \(store.audioLyricBarMode.shortTitle(for: lang))" : "Teks Audio: \(store.audioLyricBarMode.shortTitle(for: lang))",
+                "\(audioTextLabel): \(store.audioLyricBarMode.shortTitle(for: lang))",
                 systemImage: "text.line.first.and.arrowtriangle.forward"
             )
         }
@@ -458,7 +544,8 @@ struct AudioPillbarContextMenuItems: View {
                 }
             }
         } label: {
-            Label("\(isEN ? "Reciter" : "Qari") · \(audio.reciter.shortName)", systemImage: "person.wave.2")
+            let reciterWord = L.m(lang, en: "Reciter", id: "Qari", nl: "Recitant", fr: "Récitateur", de: "Rezitator", zh: "诵读者", ja: "朗誦者")
+            Label("\(reciterWord) · \(audio.reciter.shortName)", systemImage: "person.wave.2")
         }
 
         Menu {
@@ -475,8 +562,9 @@ struct AudioPillbarContextMenuItems: View {
                 }
             }
         } label: {
+            let speedWord = L.m(lang, en: "Speed", id: "Kecepatan", nl: "Snelheid", fr: "Vitesse", de: "Tempo", zh: "倍速", ja: "再生速度")
             Label(
-                isEN ? "Speed · \(String(format: "%.2g×", audio.playbackRate))" : "Kecepatan · \(String(format: "%.2g×", audio.playbackRate))",
+                "\(speedWord) · \(String(format: "%.2g×", audio.playbackRate))",
                 systemImage: "gauge.with.dots.needle.50percent"
             )
         }
@@ -520,7 +608,7 @@ struct AudioPillbarContextMenuItems: View {
             store.audioWordSyncEnabled.toggle()
         } label: {
             Label(
-                isEN ? "Word-by-Word Follow" : "Teks Jalan Perkata",
+                L.m(lang, en: "Word-by-Word Follow", id: "Teks Jalan Perkata", nl: "Woord-voor-woord volgen", fr: "Suivi mot à mot", de: "Wort-für-Wort-Sync", zh: "逐词同步高亮", ja: "単語ごとの同期"),
                 systemImage: store.audioWordSyncEnabled ? "checkmark.circle.fill" : "circle"
             )
         }
@@ -531,7 +619,10 @@ struct AudioPillbarContextMenuItems: View {
             QuranHaptics.light()
             audio.stop()
         } label: {
-            Label(isEN ? "Stop Recitation" : "Hentikan Audio", systemImage: "stop.circle")
+            Label(
+                L.m(lang, en: "Stop Recitation", id: "Hentikan Audio", nl: "Stop recitatie", fr: "Arrêter la récitation", de: "Rezitation stoppen", zh: "停止诵读", ja: "朗誦を停止"),
+                systemImage: "stop.circle"
+            )
         }
     }
 }
@@ -609,11 +700,10 @@ struct ThemeAtelierSheet: View {
 
     private func specialOccasionThemesSection(isDark: Bool) -> some View {
         let lang = store.language
-        let isEN = (lang == .english)
         let at = theme.tokens
 
         return VStack(alignment: .leading, spacing: 9) {
-            Text(isEN ? "Special Editions" : "Edisi Hari Istimewa")
+            Text(L.m(lang, en: "Special Editions", id: "Edisi Hari Istimewa", nl: "Speciale edities", fr: "Éditions spéciales", de: "Sondereditionen", zh: "节日特辑主题", ja: "特別エディション"))
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(at.secondaryInk)
                 .padding(.leading, 2)
@@ -654,7 +744,6 @@ struct ThemeAtelierSheet: View {
         isDark: Bool
     ) -> some View {
         let lang = store.language
-        let isEN = (lang == .english)
         let rt = themeOption.previewTokens(isDark: isDark)
         let at = theme.tokens
         let selected = (store.effectiveTheme == themeOption)
@@ -695,7 +784,11 @@ struct ThemeAtelierSheet: View {
                         Text(themeOption.title(for: lang))
                             .font(.system(size: 15, weight: .bold))
                             .foregroundStyle(at.primaryInk)
-                        Text(themeOption == .jumuah ? (isEN ? "Friday" : "Jum'at") : (isEN ? "Special" : "Khusus"))
+                        Text(
+                            themeOption == .jumuah
+                                ? L.m(lang, en: "Friday", id: "Jum'at", nl: "Vrijdag", fr: "Vendredi", de: "Freitag", zh: "主麻", ja: "金曜")
+                                : L.m(lang, en: "Special", id: "Khusus", nl: "Speciaal", fr: "Spécial", de: "Spezial", zh: "特辑", ja: "特別")
+                        )
                             .font(.system(size: 10, weight: .bold))
                             .foregroundStyle(badgeTint)
                             .padding(.horizontal, 7)
@@ -870,7 +963,6 @@ struct ReadingSettingsSheet: View {
     var body: some View {
         let t = theme.tokens
         let lang = store.language
-        let isEN = (lang == .english)
 
         QuranAutosizingSheet(prefersFullWhenRich: false) {
             QuranSheetHeader(
@@ -1048,7 +1140,7 @@ struct ReadingSettingsSheet: View {
                     }
 
                     compactFeatureChip(
-                        title: isEN ? "Word Sync" : "Teks Jalan",
+                        title: L.m(lang, en: "Word Sync", id: "Teks Jalan", nl: "Woordsync", fr: "Sync mots", de: "Wortsync", zh: "逐词同步", ja: "単語同期"),
                         icon: "waveform",
                         isOn: store.audioWordSyncEnabled,
                         tokens: t
@@ -1059,7 +1151,7 @@ struct ReadingSettingsSheet: View {
 
                 // 5B. Live Audio Text Pillbar Mode (Words · Verse · Off — Works in All Modes!)
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(isEN ? "Audio Text Bar" : "Baris Teks Audio")
+                    Text(L.m(lang, en: "Audio Text Bar", id: "Baris Teks Audio", nl: "Audiotekst-pil", fr: "Barre de texte audio", de: "Audiotext-Leiste", zh: "音频同步文本栏", ja: "オーディオテキストバー"))
                         .font(.system(size: 11.5, weight: .semibold))
                         .foregroundStyle(t.secondaryInk)
                         .padding(.leading, 2)
@@ -1094,7 +1186,7 @@ struct ReadingSettingsSheet: View {
 
                 // 5C. Hifz / Muraja'ah Memorization Blur Selector
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(isEN ? "Memorize (Hifz / Muraja'ah)" : "Mode Hafalan (Hifz / Muraja'ah)")
+                    Text(L.m(lang, en: "Memorize (Hifz / Muraja'ah)", id: "Mode Hafalan (Hifz / Muraja'ah)", nl: "Memoriseren (Hifz / Muraja'ah)", fr: "Mémorisation (Hifz / Muraja'ah)", de: "Auswendiglernen (Hifz / Muraja'ah)", zh: "背诵与温习 (Hifz / Muraja'ah)", ja: "暗記・復習 (Hifz / Muraja'ah)"))
                         .font(.system(size: 11.5, weight: .semibold))
                         .foregroundStyle(t.secondaryInk)
                         .padding(.leading, 2)
@@ -1104,10 +1196,10 @@ struct ReadingSettingsSheet: View {
                             let active = (store.hifzBlurMode == hMode)
                             let shortLabel: String = {
                                 switch hMode {
-                                case .off: return isEN ? "Off" : "Mati"
-                                case .arabicOnly: return isEN ? "Arabic" : "Arab"
-                                case .translationOnly: return isEN ? "Meaning" : "Arti"
-                                case .both: return isEN ? "Both" : "Semua"
+                                case .off: return L.m(lang, en: "Off", id: "Mati", nl: "Uit", fr: "Off", de: "Aus", zh: "关", ja: "オフ")
+                                case .arabicOnly: return L.m(lang, en: "Arabic", id: "Arab", nl: "Arabisch", fr: "Arabe", de: "Arabisch", zh: "阿文", ja: "アラビア語")
+                                case .translationOnly: return L.m(lang, en: "Meaning", id: "Arti", nl: "Vertaling", fr: "Sens", de: "Bedeutung", zh: "译义", ja: "意味")
+                                case .both: return L.m(lang, en: "Both", id: "Semua", nl: "Beide", fr: "Les deux", de: "Beides", zh: "全部", ja: "両方")
                                 }
                             }()
                             Button {
@@ -1215,9 +1307,18 @@ struct ReadingSettingsSheet: View {
             }
 
             if store.showTranslation || translationOnly {
-                Text(lang == .english
-                     ? "[All] praise is [due] to Allah, Lord of the worlds."
-                     : "Segala puji bagi Allah, Tuhan seluruh alam.")
+                Text(
+                    L.m(
+                        lang,
+                        en: "[All] praise is [due] to Allah, Lord of the worlds.",
+                        id: "Segala puji bagi Allah, Tuhan seluruh alam.",
+                        nl: "Alle lof zij Allah, de Heer der Werelden.",
+                        fr: "Louange à Allah, Seigneur de l’univers.",
+                        de: "Alles Lob gebührt Allah, dem Herrn der Welten.",
+                        zh: "一切赞颂，全归真主，全世界的主。",
+                        ja: "万有の主、アッラーにこそ凡ての称讃あれ。"
+                    )
+                )
                     .font(.system(size: min(17.5, translationOnly ? max(15.0, store.translationFontSize + 0.5) : store.translationFontSize)))
                     .foregroundStyle(translationOnly ? t.primaryInk.opacity(0.93) : t.secondaryInk)
                     .lineLimit(2)
@@ -1393,7 +1494,9 @@ struct AyahActionSheet: View {
             HStack(spacing: 8) {
                 compactActionTile(
                     icon: isPlayingThisVerse ? "pause.fill" : "play.fill",
-                    title: isPlayingThisVerse ? (lang == .english ? "Pause" : "Jeda") : (lang == .english ? "Play Verse" : "Putar Ayat"),
+                    title: isPlayingThisVerse
+                        ? L.m(lang, en: "Pause", id: "Jeda", nl: "Pauze", fr: "Pause", de: "Pause", zh: "暂停", ja: "一時停止")
+                        : L.playVerse(lang),
                     isActive: isPlayingThisVerse,
                     tokens: t
                 ) {
@@ -3104,7 +3207,6 @@ struct QuranSourcesDisclaimerSheet: View {
     var body: some View {
         let t = theme.tokens
         let lang = store.language
-        let isEN = (lang == .english)
 
         QuranAutosizingSheet(prefersFullWhenRich: true) {
             QuranSheetHeader(
@@ -3116,7 +3218,7 @@ struct QuranSourcesDisclaimerSheet: View {
                 // Clean Editorial Specification Table (No flashy icons, pure typographic hierarchy)
                 VStack(spacing: 0) {
                     colophonRow(
-                        label: isEN ? "Mushaf Script" : "Teks Mushaf",
+                        label: L.m(lang, en: "Mushaf Script", id: "Teks Mushaf", nl: "Mushaf-schrift", fr: "Texte du Mushaf", de: "Mushaf-Schrift", zh: "奥斯曼定本经文", ja: "ムスハフ本文"),
                         edition: "Rasm Uthmani · 114 Surahs · 6,236 Ayahs",
                         archive: "Tanzil Project · King Fahd Complex",
                         tokens: t
@@ -3188,7 +3290,7 @@ struct QuranSourcesDisclaimerSheet: View {
                     Divider().overlay(t.hairline).padding(.horizontal, 16)
 
                     colophonRow(
-                        label: isEN ? "Classical Tafsir" : "Kitab Tafsir",
+                        label: L.m(lang, en: "Classical Tafsir", id: "Kitab Tafsir", nl: "Klassieke Tafsir", fr: "Tafsir classique", de: "Klassischer Tafsir", zh: "经典经注", ja: "古典タフスィール"),
                         edition: "Ibn Kathir · Al-Jalalayn · Ma'ariful Qur'an · Kemenag",
                         archive: "Quran.com v4 · Open Tafsir Library",
                         tokens: t
@@ -3197,7 +3299,7 @@ struct QuranSourcesDisclaimerSheet: View {
                     Divider().overlay(t.hairline).padding(.horizontal, 16)
 
                     colophonRow(
-                        label: isEN ? "Adhkar & Audio" : "Dzikir & Audio",
+                        label: L.m(lang, en: "Adhkar & Audio", id: "Dzikir & Audio", nl: "Adhkar & Audio", fr: "Adhkar & Audio", de: "Adhkar & Audio", zh: "赞念与诵读音频", ja: "ズィクル・朗誦音声"),
                         edition: "Hisnul Muslim · Murattal Recitations",
                         archive: "EveryAyah.com · Quran.com Audio",
                         tokens: t
@@ -3207,14 +3309,21 @@ struct QuranSourcesDisclaimerSheet: View {
 
                 // Quiet, dignified editorial note
                 VStack(alignment: .leading, spacing: 7) {
-                    Text(isEN ? "Reader Note" : "Catatan Pembaca")
+                    Text(L.m(lang, en: "Reader Note", id: "Catatan Pembaca", nl: "Noot voor de lezer", fr: "Note au lecteur", de: "Hinweis für Leser", zh: "读者说明", ja: "ご利用にあたって"))
                         .font(.system(size: 11.5, weight: .semibold))
                         .foregroundStyle(t.secondaryInk)
 
                     Text(
-                        isEN
-                        ? "All Qur'an script, translations, tafsir, and adhkar are displayed verbatim from their original scholarly sources without alteration. As an independent reading tool rather than an official tashih or fatwa body, we encourage consulting a certified printed Mushaf and qualified teachers (ulama / ustadz) for recitation (talaqqi) and religious rulings (fiqh)."
-                        : "Seluruh teks Arab Al-Qur'an, terjemahan, tafsir, dan dzikir ditampilkan sesuai naskah sumbernya tanpa pengubahan. Aplikasi ini dibuat sebagai pendamping baca harian independen, bukan lembaga fatwa atau instansi tashih resmi. Untuk bimbingan bacaan (talaqqi) dan hukum fikih, silakan merujuk pada mushaf cetak bertashih resmi serta guru atau ustadz/ulama."
+                        L.m(
+                            lang,
+                            en: "All Qur'an script, translations, tafsir, and adhkar are displayed verbatim from their original scholarly sources without alteration. As an independent reading tool rather than an official tashih or fatwa body, we encourage consulting a certified printed Mushaf and qualified teachers (ulama / ustadz) for recitation (talaqqi) and religious rulings (fiqh).",
+                            id: "Seluruh teks Arab Al-Qur'an, terjemahan, tafsir, dan dzikir ditampilkan sesuai naskah sumbernya tanpa pengubahan. Aplikasi ini dibuat sebagai pendamping baca harian independen, bukan lembaga fatwa atau instansi tashih resmi. Untuk bimbingan bacaan (talaqqi) dan hukum fikih, silakan merujuk pada mushaf cetak bertashih resmi serta guru atau ustadz/ulama.",
+                            nl: "Alle Koranteksten, vertalingen, tafsir en adhkar worden ongewijzigd weergegeven uit hun oorspronkelijke wetenschappelijke bronnen. Raadpleeg een gecertificeerde gedrukte Mushaf en bevoegde geleerden (ulama) voor recitatie (talaqqi) en religieuze oordelen (fiqh).",
+                            fr: "L’ensemble du texte coranique, des traductions, du tafsir et des adhkar est reproduit fidèlement à partir de ses sources académiques officielles. Pour l’apprentissage de la récitation (talaqqi) et les avis juridiques (fiqh), veuillez consulter un Mushaf certifié et des savants qualifiés.",
+                            de: "Alle Qur'an-Texte, Übersetzungen, Tafsir und Adhkar werden wortgetreu aus ihren wissenschaftlichen Originalquellen wiedergegeben. Für Rezitationsunterricht (Talaqqi) und Rechtsfragen (Fiqh) konsultieren Sie bitte einen zertifizierten Mushaf und qualifizierte Gelehrte.",
+                            zh: "本应用内所有古兰经原文、译本、经注及赞词均原样引自权威学术与官方出版源，未作任何改动。本应用为独立日常阅读工具，有关诵读口授（Talaqqi）与教法判例（Fiqh），请以权威印刷定本为准并咨询专业学者。",
+                            ja: "すべてのクルアーン本文、翻訳、タフスィール、およびズィクルは、原典の学術・公認資料から改変なくそのまま掲載しています。朗誦の指導（タラッキー）や法学上の判断（フィクフ）については、公認の印刷ムスハフおよび専門の学者をご参照ください。"
+                        )
                     )
                     .font(.system(size: 12.5))
                     .foregroundStyle(t.secondaryInk)

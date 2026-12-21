@@ -1937,8 +1937,18 @@ private struct QuranDrawerItemPresenter<Item: Identifiable, DrawerContent: View>
         host.statusBarStyleOverride = statusBar
 
         ctrl.requestClose = { [weak host] in host?.beginAnimatedClose(completion: nil) }
-        host.onBeginCloseAnimation = { [weak ctrl] in ctrl?.animateOut() }
+        var didNotifyDrawerClosed = false
+        let notifyDrawerClosedOnce = {
+            guard !didNotifyDrawerClosed else { return }
+            didNotifyDrawerClosed = true
+            QuranChromeOrchestrator.shared.drawerWillClose()
+        }
+        host.onBeginCloseAnimation = { [weak ctrl] in
+            notifyDrawerClosedOnce()
+            ctrl?.animateOut()
+        }
         host.onBindingReset = { [weak coordinator] in
+            notifyDrawerClosedOnce()
             coordinator?.presentedItemID = nil
             coordinator?.latestBindingReset?()
         }
@@ -1946,6 +1956,7 @@ private struct QuranDrawerItemPresenter<Item: Identifiable, DrawerContent: View>
         coordinator.presentedItemID = AnyHashable(activeItem.id)
         coordinator.dismissController = ctrl
         coordinator.presentedHost = host
+        QuranChromeOrchestrator.shared.drawerDidOpen()
         top.present(host, animated: false)
     }
 
@@ -2018,6 +2029,201 @@ extension View {
 
 // MARK: - Liquid Tab Bar Show/Hide & Native Interactive Edge-Swipe Back Coordinators
 
+@MainActor
+final class QuranChromeOrchestrator: ObservableObject {
+    static let shared = QuranChromeOrchestrator()
+
+    @Published private(set) var isTabBarMinimized: Bool = false
+    @Published private(set) var minimizedLeadingMaxX: CGFloat = 88
+    @Published private(set) var minimizedBottomFromScreenEdge: CGFloat = 20
+    @Published private(set) var minimizedBarHeight: CGFloat = 48
+    @Published private(set) var expandedClearanceFromBottom: CGFloat = 92
+    @Published private(set) var isKeyboardVisible: Bool = false
+    @Published private(set) var activeDrawerCount: Int = 0
+
+    private weak var tabBarController: UITabBarController?
+    private var displayLink: CADisplayLink?
+    private var displayLinkProxy: DisplayLinkTargetProxy?
+    private var keyboardShowObserver: NSObjectProtocol?
+    private var keyboardHideObserver: NSObjectProtocol?
+
+    private final class DisplayLinkTargetProxy {
+        var onTick: (() -> Void)?
+        @objc func handleTick() {
+            onTick?()
+        }
+    }
+
+    private init() {
+        let rawBottom = QuranDeviceMetrics.rawBottomInset
+        self.minimizedBottomFromScreenEdge = rawBottom > 0 ? max(16, rawBottom - 14) : 12
+        self.expandedClearanceFromBottom = (rawBottom > 0 ? rawBottom : 14) + 58
+
+        keyboardShowObserver = NotificationCenter.default.addObserver(
+            forName: UIResponder.keyboardWillShowNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, !self.isKeyboardVisible else { return }
+                withAnimation(QuranLiquidSpring.islandMorph) {
+                    self.isKeyboardVisible = true
+                }
+            }
+        }
+
+        keyboardHideObserver = NotificationCenter.default.addObserver(
+            forName: UIResponder.keyboardWillHideNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, self.isKeyboardVisible else { return }
+                withAnimation(QuranLiquidSpring.islandMorph) {
+                    self.isKeyboardVisible = false
+                }
+            }
+        }
+    }
+
+    func drawerDidOpen() {
+        withAnimation(QuranLiquidSpring.islandMorph) {
+            activeDrawerCount += 1
+        }
+    }
+
+    func drawerWillClose() {
+        withAnimation(QuranLiquidSpring.islandMorph) {
+            activeDrawerCount = max(0, activeDrawerCount - 1)
+        }
+    }
+
+    func attachTabBarController(_ tbc: UITabBarController) {
+        if tabBarController !== tbc {
+            tabBarController = tbc
+        }
+        startDisplayLinkIfNeeded()
+        sampleTabBarGeometry()
+    }
+
+    func refreshNow() {
+        sampleTabBarGeometry()
+    }
+
+    private func startDisplayLinkIfNeeded() {
+        guard displayLink == nil else { return }
+        let proxy = DisplayLinkTargetProxy()
+        proxy.onTick = { [weak self] in
+            self?.sampleTabBarGeometry()
+        }
+        let link = CADisplayLink(target: proxy, selector: #selector(DisplayLinkTargetProxy.handleTick))
+        link.preferredFrameRateRange = CAFrameRateRange(minimum: 15, maximum: 60, preferred: 30)
+        link.add(to: .main, forMode: .common)
+        displayLinkProxy = proxy
+        displayLink = link
+    }
+
+    private func sampleTabBarGeometry() {
+        guard let tbc = tabBarController else { return }
+        if #available(iOS 18.0, *), tbc.isTabBarHidden {
+            return
+        }
+        let tabBar = tbc.tabBar
+        guard let win = tabBar.window, !tabBar.isHidden, tabBar.alpha > 0.05 else { return }
+        let barW = tabBar.bounds.width
+        let winH = win.bounds.height
+        guard barW > 180, winH > 300 else { return }
+
+        let expanded = QuranTabReselectBroadcaster.isTabBarCurrentlyExpanded(tabBar)
+        let minimized = !expanded
+
+        var candidatePlatters: [CGRect] = []
+        var leftControlMaxX: CGFloat? = nil
+
+        func inspect(_ view: UIView, depth: Int) {
+            guard depth <= 4, !view.isHidden, view.alpha > 0.14 else { return }
+            let rectInWin = view.convert(view.bounds, to: win)
+            if depth >= 1,
+               rectInWin.height >= 34 && rectInWin.height <= 78,
+               rectInWin.width >= 36,
+               rectInWin.maxY <= winH + 6,
+               rectInWin.minY >= winH - 136 {
+                candidatePlatters.append(rectInWin)
+            }
+            let cls = NSStringFromClass(type(of: view))
+            let isTabItem = (view is UIControl || cls.contains("TabBarButton") || cls.contains("TabButton") || cls.contains("TabItem"))
+            if isTabItem, rectInWin.minX < barW * 0.36, rectInWin.width >= 20, rectInWin.width <= barW * 0.42, rectInWin.height >= 20 {
+                leftControlMaxX = max(leftControlMaxX ?? 0, rectInWin.maxX)
+            }
+            for sub in view.subviews {
+                inspect(sub, depth: depth + 1)
+            }
+        }
+        inspect(tabBar, depth: 0)
+
+        if minimized {
+            let leftPlatter = candidatePlatters
+                .filter { $0.minX >= 4 && $0.minX <= barW * 0.24 && $0.width >= 36 && $0.width <= barW * 0.46 && $0.height >= 36 && $0.height <= 68 }
+                .max(by: { ($0.width * $0.height) < ($1.width * $1.height) })
+
+            let rawBottom = QuranDeviceMetrics.rawBottomInset
+            let fallbackBottom = rawBottom > 0 ? max(16, rawBottom - 14) : 12
+
+            let nextMaxX: CGFloat
+            let nextBottom: CGFloat
+            let nextHeight: CGFloat
+
+            if let platter = leftPlatter {
+                nextMaxX = min(barW * 0.43, max(72, round(platter.maxX)))
+                nextBottom = min(42, max(10, round(winH - platter.maxY)))
+                nextHeight = min(54, max(44, round(platter.height)))
+            } else {
+                nextMaxX = min(barW * 0.42, max(78, round((leftControlMaxX ?? 76) + 10)))
+                nextBottom = fallbackBottom
+                nextHeight = 48
+            }
+
+            if !isTabBarMinimized {
+                withAnimation(QuranLiquidSpring.islandMorph) {
+                    isTabBarMinimized = true
+                    minimizedLeadingMaxX = nextMaxX
+                    minimizedBottomFromScreenEdge = nextBottom
+                    minimizedBarHeight = nextHeight
+                }
+            } else if abs(nextMaxX - minimizedLeadingMaxX) >= 2.0
+                        || abs(nextBottom - minimizedBottomFromScreenEdge) >= 2.0
+                        || abs(nextHeight - minimizedBarHeight) >= 2.0 {
+                withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
+                    minimizedLeadingMaxX = nextMaxX
+                    minimizedBottomFromScreenEdge = nextBottom
+                    minimizedBarHeight = nextHeight
+                }
+            }
+        } else {
+            let widePlatter = candidatePlatters
+                .filter { $0.width >= barW * 0.50 && $0.height >= 42 && $0.height <= 78 }
+                .min(by: { $0.minY < $1.minY })
+
+            let rawBottom = QuranDeviceMetrics.rawBottomInset
+            let nextClearance: CGFloat
+            if let wide = widePlatter {
+                nextClearance = min(114, max(68, round(winH - wide.minY + 8)))
+            } else {
+                nextClearance = (rawBottom > 0 ? rawBottom : 14) + 58
+            }
+
+            if isTabBarMinimized {
+                withAnimation(QuranLiquidSpring.islandMorph) {
+                    isTabBarMinimized = false
+                    expandedClearanceFromBottom = nextClearance
+                }
+            } else if abs(nextClearance - expandedClearanceFromBottom) >= 2.0 {
+                expandedClearanceFromBottom = nextClearance
+            }
+        }
+    }
+}
+
 enum QuranTabBarAnimator {
     @MainActor
     static func setHidden(_ hidden: Bool, from vc: UIViewController, animated: Bool) {
@@ -2052,10 +2258,18 @@ enum QuranTabBarAnimator {
     @MainActor
     private static func applyHidden(_ hidden: Bool, on tbc: UITabBarController, animated: Bool) {
         if #available(iOS 18.0, *) {
-            guard tbc.isTabBarHidden != hidden else { return }
+            guard tbc.isTabBarHidden != hidden else {
+                if !hidden { QuranChromeOrchestrator.shared.refreshNow() }
+                return
+            }
             tbc.setTabBarHidden(hidden, animated: animated)
         } else {
             tbc.tabBar.isHidden = hidden
+        }
+        if !hidden {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.04) {
+                QuranChromeOrchestrator.shared.refreshNow()
+            }
         }
     }
 }
@@ -2294,6 +2508,7 @@ private struct QuranRootTabBarVisibilityCoordinator: UIViewControllerRepresentab
 
         private func installTabReselectObserverIfNeeded() {
             guard let tbc = tabBarController else { return }
+            QuranChromeOrchestrator.shared.attachTabBarController(tbc)
             if let existing = objc_getAssociatedObject(tbc, &quranTabReselectProxyAssocKey) as? QuranTabBarReselectDelegateProxy {
                 if tbc.delegate !== existing {
                     existing.originalDelegate = tbc.delegate

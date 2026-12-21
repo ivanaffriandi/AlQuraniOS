@@ -44,7 +44,6 @@ struct QuranAgendaView: View {
     var body: some View {
         let t = theme.tokens
         let lang = store.language
-        let isEN = (lang == .english)
 
         NavigationStack(path: $store.agendaNavigationPath) {
             ZStack(alignment: .top) {
@@ -69,17 +68,46 @@ struct QuranAgendaView: View {
                                             VStack(alignment: .leading, spacing: 2) {
                                                 Text(
                                                     ramadanInfo.daysUntil <= 0
-                                                        ? (isEN ? "Set 1st of Ramadan Date" : "Atur Tanggal 1 Ramadhan")
-                                                        : (isEN ? "H-\(ramadanInfo.daysUntil) to Ramadan · Set Fasting Start" : "H-\(ramadanInfo.daysUntil) Menuju Ramadhan · Atur Mulai Puasa")
+                                                        ? L.m(
+                                                            lang,
+                                                            en: "Set 1st of Ramadan Date",
+                                                            id: "Atur Tanggal 1 Ramadhan",
+                                                            nl: "Stel 1 Ramadan in",
+                                                            fr: "Régler le 1er Ramadan",
+                                                            de: "1. Ramadan festlegen",
+                                                            zh: "设置斋月首日",
+                                                            ja: "ラマダン初日を設定"
+                                                        )
+                                                        : L.m(
+                                                            lang,
+                                                            en: "H-\(ramadanInfo.daysUntil) to Ramadan · Set Fasting Start",
+                                                            id: "H-\(ramadanInfo.daysUntil) Menuju Ramadhan · Atur Mulai Puasa",
+                                                            nl: "Nog \(ramadanInfo.daysUntil)d tot Ramadan · Stel start in",
+                                                            fr: "J-\(ramadanInfo.daysUntil) avant Ramadan · Régler le début",
+                                                            de: "Noch \(ramadanInfo.daysUntil)T bis Ramadan · Start festlegen",
+                                                            zh: "距斋月 \(ramadanInfo.daysUntil) 天 · 设置开斋日期",
+                                                            ja: "ラマダンまであと\(ramadanInfo.daysUntil)日 · 開始日を設定"
+                                                        )
                                                 )
                                                 .font(.system(size: 13, weight: .bold))
                                                 .foregroundStyle(t.primaryInk)
-                                                Text(isEN ? "Choose which date your Ramadan fasting begins" : "Pilih tanggal kapan kamu mulai puasa 1 Ramadhan")
+                                                Text(
+                                                    L.m(
+                                                        lang,
+                                                        en: "Choose which date your Ramadan fasting begins",
+                                                        id: "Pilih tanggal kapan kamu mulai puasa 1 Ramadhan",
+                                                        nl: "Kies op welke datum jouw Ramadan-vasten begint",
+                                                        fr: "Choisissez la date de début de votre jeûne du Ramadan",
+                                                        de: "Wähle das Datum, an dem dein Ramadan-Fasten beginnt",
+                                                        zh: "选择您开始斋月斋戒的日期",
+                                                        ja: "ラマダンの断食を開始する日を選択してください"
+                                                    )
+                                                )
                                                     .font(.system(size: 11.5))
                                                     .foregroundStyle(t.secondaryInk)
                                             }
                                             Spacer()
-                                            Text(isEN ? "Set" : "Atur")
+                                            Text(L.m(lang, en: "Set", id: "Atur", nl: "Stel in", fr: "Régler", de: "Festlegen", zh: "设置", ja: "設定"))
                                                 .font(.system(size: 12, weight: .semibold))
                                                 .foregroundStyle(t.primaryButtonLabel)
                                                 .padding(.horizontal, 12)
@@ -93,13 +121,13 @@ struct QuranAgendaView: View {
                                 }
 
                                 // 1. Weekly-Default Expandable Dual Hijri-Gregorian Calendar
-                                expandableCalendarCard(tokens: t, lang: lang, isEN: isEN)
+                                expandableCalendarCard(tokens: t, lang: lang)
 
                                 // 2. Focused Selected-Day Event & Personal Reminders (No Duplicate Worship/Notes Cards!)
-                                selectedDayAgendaSection(tokens: t, lang: lang, isEN: isEN)
+                                selectedDayAgendaSection(tokens: t, lang: lang)
 
                                 // 3. Upcoming Islamic Landmarks
-                                upcomingEventsSection(tokens: t, isEN: isEN)
+                                upcomingEventsSection(tokens: t, lang: lang)
                             }
                             .padding(.horizontal, 18)
                             .padding(.bottom, 96)
@@ -146,7 +174,7 @@ struct QuranAgendaView: View {
                 .quranStatusBarScrollBlur()
                 }
 
-                headerBar(tokens: t, lang: lang, isEN: isEN)
+                headerBar(tokens: t, lang: lang)
                     .padding(.horizontal, 18)
                     .padding(.top, 6)
                     .zIndex(20)
@@ -219,11 +247,11 @@ struct QuranAgendaView: View {
         #endif
     }
 
-    private func compactGregorianSlimText(isEN: Bool) -> String {
+    private func compactGregorianSlimText(lang: AppLanguage) -> String {
         if isMonthExpanded {
-            return Self.formatter(format: "MMM yyyy", isEN: isEN).string(from: baseMonthDate)
+            return Self.formatter(format: "MMM yyyy", lang: lang).string(from: baseMonthDate)
         }
-        return Self.formatter(format: "d MMM yyyy", isEN: isEN).string(from: selectedDate)
+        return Self.formatter(format: "d MMM yyyy", lang: lang).string(from: selectedDate)
     }
 
     private func compactHijriSlimText(lang: AppLanguage) -> String {
@@ -237,10 +265,10 @@ struct QuranAgendaView: View {
         return "\(hDay) \(hMonthShort)"
     }
 
-    private func headerBar(tokens t: QuranThemeTokens, lang: AppLanguage, isEN: Bool) -> some View {
+    private func headerBar(tokens t: QuranThemeTokens, lang: AppLanguage) -> some View {
         let todayStart = Calendar.current.startOfDay(for: Date())
         let showTodayReset = (selectedDate != todayStart || (isMonthExpanded && displayedMonthOffset != 0))
-        let parts = monthAndYearParts(for: headerReferenceDate, isEN: isEN)
+        let parts = monthAndYearParts(for: headerReferenceDate, lang: lang)
         let hijriTint = visibleSpanTouchesRamadan ? t.softGold : t.accent
         let orbSize: CGFloat = isAgendaSlimPill ? 36 : 40
         let hijriMinimalBadge = compactHijriSlimText(lang: lang)
@@ -254,7 +282,7 @@ struct QuranAgendaView: View {
                 } label: {
                     HStack(spacing: isAgendaSlimPill ? 5 : 6) {
                         if isAgendaSlimPill {
-                            Text(compactGregorianSlimText(isEN: isEN))
+                            Text(compactGregorianSlimText(lang: lang))
                                 .font(.system(size: 13, weight: .semibold).monospacedDigit())
                                 .tracking(-0.15)
                                 .foregroundStyle(t.primaryInk)
@@ -337,7 +365,18 @@ struct QuranAgendaView: View {
                     .quranGlassOrb(interactive: true)
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(isEN ? "Hijri Calendar" : "Kalender Hijriah")
+                .accessibilityLabel(
+                    L.m(
+                        lang,
+                        en: "Hijri Calendar",
+                        id: "Kalender Hijriah",
+                        nl: "Hijri-kalender",
+                        fr: "Calendrier Hégirien",
+                        de: "Hijri-Kalender",
+                        zh: "伊斯兰历",
+                        ja: "ヒジュラ暦"
+                    )
+                )
 
                 Button {
                     QuranHaptics.soft()
@@ -356,7 +395,18 @@ struct QuranAgendaView: View {
                         .quranGlassOrb(interactive: true)
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(isEN ? "New Reminder" : "Tambah Agenda")
+                .accessibilityLabel(
+                    L.m(
+                        lang,
+                        en: "New Reminder",
+                        id: "Tambah Agenda",
+                        nl: "Nieuwe herinnering",
+                        fr: "Nouveau rappel",
+                        de: "Neue Erinnerung",
+                        zh: "新建日程",
+                        ja: "予定を追加"
+                    )
+                )
             }
         }
         .animation(QuranLiquidSpring.morph, value: showTodayReset)
@@ -366,12 +416,20 @@ struct QuranAgendaView: View {
 
     // MARK: - 1. Default Weekly Strip -> Expandable Full Monthly Calendar
 
-    private func expandableCalendarCard(tokens t: QuranThemeTokens, lang: AppLanguage, isEN: Bool) -> some View {
+    private func expandableCalendarCard(tokens t: QuranThemeTokens, lang: AppLanguage) -> some View {
         let cal = Calendar.current
         let todayStart = cal.startOfDay(for: Date())
-        let weekdays = isEN
-            ? ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"]
-            : ["MIN", "SEN", "SEL", "RAB", "KAM", "JUM", "SAB"]
+        let weekdays: [String] = {
+            switch lang {
+            case .english:    return ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"]
+            case .indonesian: return ["MIN", "SEN", "SEL", "RAB", "KAM", "JUM", "SAB"]
+            case .dutch:      return ["ZON", "MAA", "DIN", "WOE", "DON", "VRI", "ZAT"]
+            case .french:     return ["DIM", "LUN", "MAR", "MER", "JEU", "VEN", "SAM"]
+            case .german:     return ["SO", "MO", "DI", "MI", "DO", "FR", "SA"]
+            case .chinese:    return ["日", "一", "二", "三", "四", "五", "六"]
+            case .japanese:   return ["日", "月", "火", "水", "木", "金", "土"]
+            }
+        }()
 
         let rowCount = max(4, buildMonthCells(for: baseMonthDate).count / 7)
         let fallbackExpandedH: CGFloat = CGFloat(rowCount * 48 + max(0, rowCount - 1) * 4 + 44)
@@ -414,7 +472,7 @@ struct QuranAgendaView: View {
                         .opacity(max(0.0, 1.0 - dragProgress * 1.45))
                         .offset(y: -dragProgress * 8)
 
-                    expandedMonthGrid(todayStart: todayStart, lang: lang, tokens: t, isEN: isEN)
+                    expandedMonthGrid(todayStart: todayStart, lang: lang, tokens: t)
                         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { h in
                             if h > 100 && abs(h - measuredExpandedHeight) > 1 {
                                 measuredExpandedHeight = h
@@ -425,7 +483,7 @@ struct QuranAgendaView: View {
                 .frame(height: max(measuredCompactHeight - 10, liveHeight), alignment: .top)
                 .clipped()
             } else if isMonthExpanded {
-                expandedMonthGrid(todayStart: todayStart, lang: lang, tokens: t, isEN: isEN)
+                expandedMonthGrid(todayStart: todayStart, lang: lang, tokens: t)
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { h in
                         if h > 100 && abs(h - measuredExpandedHeight) > 1 {
                             measuredExpandedHeight = h
@@ -459,7 +517,7 @@ struct QuranAgendaView: View {
                         Circle()
                             .fill(visibleSpanTouchesRamadan ? t.softGold : t.accent)
                             .frame(width: 5.5, height: 5.5)
-                        Text(selectedDualDateFooterLabel(isEN: isEN))
+                        Text(selectedDualDateFooterLabel(lang: lang))
                             .font(.system(size: 11.5, weight: .medium).monospacedDigit())
                             .foregroundStyle(t.secondaryInk.opacity(0.90))
                             .lineLimit(1)
@@ -497,7 +555,7 @@ struct QuranAgendaView: View {
                         .transition(.opacity.combined(with: .scale(scale: 0.85)))
                     } else {
                         HStack(spacing: 3.5) {
-                            Text(isEN ? "Month" : "Bulan")
+                            Text(L.m(lang, en: "Month", id: "Bulan", nl: "Maand", fr: "Mois", de: "Monat", zh: "月视图", ja: "月表示"))
                                 .font(.system(size: 11, weight: .semibold))
                             Image(systemName: "chevron.down")
                                 .font(.system(size: 9.5, weight: .bold))
@@ -571,8 +629,14 @@ struct QuranAgendaView: View {
                     }
             )
             .accessibilityElement(children: .combine)
-            .accessibilityLabel(isMonthExpanded ? (isEN ? "Collapse to week" : "Tutup ke minggu") : (isEN ? "Expand to month" : "Buka ke bulan"))
-            .accessibilityHint(isEN ? "Tap or drag vertically" : "Ketuk atau tarik ke atas atau bawah")
+            .accessibilityLabel(
+                isMonthExpanded
+                    ? L.m(lang, en: "Collapse to week", id: "Tutup ke minggu", nl: "Inklappen naar week", fr: "Réduire à la semaine", de: "Zur Woche einklappen", zh: "收起为周视图", ja: "週表示に折りたたむ")
+                    : L.m(lang, en: "Expand to month", id: "Buka ke bulan", nl: "Uitklappen naar maand", fr: "Développer au mois", de: "Zum Monat ausklappen", zh: "展开为月视图", ja: "月表示に展開")
+            )
+            .accessibilityHint(
+                L.m(lang, en: "Tap or drag vertically", id: "Ketuk atau tarik ke atas atau bawah", nl: "Tik of sleep verticaal", fr: "Touchez ou faites glisser verticalement", de: "Tippen oder vertikal ziehen", zh: "轻点或上下拖动", ja: "タップまたは上下にドラッグ")
+            )
         }
         .padding(.horizontal, 12)
         .padding(.top, 12)
@@ -693,7 +757,7 @@ struct QuranAgendaView: View {
         .buttonStyle(.plain)
     }
 
-    private func expandedMonthGrid(todayStart: Date, lang: AppLanguage, tokens t: QuranThemeTokens, isEN: Bool) -> some View {
+    private func expandedMonthGrid(todayStart: Date, lang: AppLanguage, tokens t: QuranThemeTokens) -> some View {
         let cells = buildMonthCells(for: baseMonthDate)
         let cols = Array(repeating: GridItem(.flexible(), spacing: 3), count: 7)
 
@@ -864,14 +928,14 @@ struct QuranAgendaView: View {
 
     // MARK: - 2. Calm, Focused Selected-Day Agenda (Zero Duplicate Bloat!)
 
-    private func selectedDayAgendaSection(tokens t: QuranThemeTokens, lang: AppLanguage, isEN: Bool) -> some View {
+    private func selectedDayAgendaSection(tokens t: QuranThemeTokens, lang: AppLanguage) -> some View {
         let ctx = store.islamicDayContext(for: selectedDate)
         let tasks = store.agendaTasks(for: selectedDate)
         let showComposer = isAddingReminder || isTaskInputFocused || !newTaskTitle.isEmpty
 
         return VStack(alignment: .leading, spacing: 11) {
             HStack(alignment: .firstTextBaseline) {
-                Text(selectedDayHeading(for: selectedDate, isEN: isEN))
+                Text(selectedDayHeading(for: selectedDate, lang: lang))
                     .font(.system(size: 15.5, weight: .bold))
                     .tracking(-0.2)
                     .foregroundStyle(t.primaryInk)
@@ -910,8 +974,8 @@ struct QuranAgendaView: View {
                         HStack(spacing: 3.5) {
                             Text(
                                 isFastingContext
-                                    ? (isEN ? "Fasting & Qadha" : "Puasa & Qadha")
-                                    : (isEN ? "Prayer Times" : "Waktu Sholat")
+                                    ? L.m(lang, en: "Fasting & Qadha", id: "Puasa & Qadha", nl: "Vasten & Qadha", fr: "Jeûne & Qadha", de: "Fasten & Qadha", zh: "斋戒与补斋", ja: "断食とカダー")
+                                    : L.m(lang, en: "Prayer Times", id: "Waktu Sholat", nl: "Gebedstijden", fr: "Heures de prière", de: "Gebetszeiten", zh: "礼拜时间", ja: "礼拝時間")
                             )
                                 .font(.system(size: 11.5, weight: .medium))
                             Image(systemName: "chevron.right")
@@ -933,7 +997,9 @@ struct QuranAgendaView: View {
                         QuranSwipeActionRow(
                             cornerRadius: 15,
                             leadingAction: QuranSwipeActionSpec(
-                                title: item.isPriority ? (isEN ? "Normal" : "Biasa") : (isEN ? "Priority" : "Prioritas"),
+                                title: item.isPriority
+                                    ? L.m(lang, en: "Normal", id: "Biasa", nl: "Normaal", fr: "Normal", de: "Normal", zh: "普通", ja: "通常")
+                                    : L.m(lang, en: "Priority", id: "Prioritas", nl: "Prioriteit", fr: "Priorité", de: "Priorität", zh: "重要", ja: "優先"),
                                 systemIcon: item.isPriority ? "flag.slash.fill" : "flag.fill",
                                 tint: t.softGold
                             ) {
@@ -998,7 +1064,16 @@ struct QuranAgendaView: View {
                                 .foregroundStyle(t.accent.opacity(0.75))
 
                             TextField(
-                                isEN ? "Write reminder" : "Tulis agenda",
+                                L.m(
+                                    lang,
+                                    en: "Write reminder",
+                                    id: "Tulis agenda",
+                                    nl: "Herinnering schrijven",
+                                    fr: "Écrire un rappel",
+                                    de: "Erinnerung schreiben",
+                                    zh: "输入日程提醒",
+                                    ja: "予定を入力"
+                                ),
                                 text: $newTaskTitle
                             )
                             .font(.system(size: 14.5))
@@ -1011,7 +1086,7 @@ struct QuranAgendaView: View {
 
                             if !newTaskTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                                 Button(action: submitNewReminder) {
-                                    Text(isEN ? "Add" : "Tambah")
+                                    Text(L.m(lang, en: "Add", id: "Tambah", nl: "Voeg toe", fr: "Ajouter", de: "Hinzufügen", zh: "添加", ja: "追加"))
                                         .font(.system(size: 13, weight: .semibold))
                                         .foregroundStyle(t.accent)
                                 }
@@ -1043,7 +1118,18 @@ struct QuranAgendaView: View {
                         .font(.system(size: 13.5, weight: .medium))
                         .foregroundStyle(t.secondaryInk.opacity(0.65))
 
-                    Text(isEN ? "No agenda for this day" : "Belum ada agenda di hari ini")
+                    Text(
+                        L.m(
+                            lang,
+                            en: "No agenda for this day",
+                            id: "Belum ada agenda di hari ini",
+                            nl: "Geen agenda voor deze dag",
+                            fr: "Aucun agenda pour ce jour",
+                            de: "Keine Einträge für diesen Tag",
+                            zh: "当日暂无日程",
+                            ja: "この日の予定はありません"
+                        )
+                    )
                         .font(.system(size: 13.5))
                         .foregroundStyle(t.secondaryInk)
 
@@ -1058,7 +1144,7 @@ struct QuranAgendaView: View {
                             isTaskInputFocused = true
                         }
                     } label: {
-                        Text(isEN ? "Add" : "Tambah")
+                        Text(L.m(lang, en: "Add", id: "Tambah", nl: "Voeg toe", fr: "Ajouter", de: "Hinzufügen", zh: "添加", ja: "追加"))
                             .font(.system(size: 12.5, weight: .semibold))
                             .foregroundStyle(t.accent)
                             .padding(.horizontal, 11)
@@ -1093,12 +1179,12 @@ struct QuranAgendaView: View {
 
     // MARK: - 3. Upcoming Islamic Landmarks
 
-    private func upcomingEventsSection(tokens t: QuranThemeTokens, isEN: Bool) -> some View {
+    private func upcomingEventsSection(tokens t: QuranThemeTokens, lang: AppLanguage) -> some View {
         let upcoming = upcomingIslamicDays(limit: 4)
 
         return VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text(isEN ? "Upcoming" : "Terdekat")
+                Text(L.m(lang, en: "Upcoming", id: "Terdekat", nl: "Aankomend", fr: "À venir", de: "Bevorstehend", zh: "近期节日", ja: "今後の予定"))
                     .font(.system(size: 15, weight: .bold))
                     .tracking(-0.2)
                     .foregroundStyle(t.primaryInk)
@@ -1207,44 +1293,44 @@ struct QuranAgendaView: View {
     private static let cachedFormattersLock = NSLock()
     private static var cachedFormatters: [String: DateFormatter] = [:]
 
-    private static func formatter(format: String, isEN: Bool) -> DateFormatter {
-        let key = "\(isEN ? "en" : "id")|\(format)"
+    private static func formatter(format: String, lang: AppLanguage) -> DateFormatter {
+        let key = "\(lang.rawValue)|\(format)"
         cachedFormattersLock.lock()
         defer { cachedFormattersLock.unlock() }
         if let existing = cachedFormatters[key] { return existing }
         let f = DateFormatter()
-        f.locale = Locale(identifier: isEN ? "en_US" : "id_ID")
+        f.locale = Locale(identifier: lang.localeIdentifier)
         f.dateFormat = format
         cachedFormatters[key] = f
         return f
     }
 
-    private func selectedDualDateFooterLabel(isEN: Bool) -> String {
-        let gStr = Self.formatter(format: "d MMM", isEN: isEN).string(from: selectedDate)
+    private func selectedDualDateFooterLabel(lang: AppLanguage) -> String {
+        let gStr = Self.formatter(format: "d MMM", lang: lang).string(from: selectedDate)
         let hComps = store.hijriComponents(for: selectedDate)
         let hDay = hComps.day ?? 1
-        let hMonth = QuranStore.canonicalHijriMonthName(hComps.month ?? 1, short: false, language: store.language)
+        let hMonth = QuranStore.canonicalHijriMonthName(hComps.month ?? 1, short: false, language: lang)
         return "\(gStr) · \(hDay) \(hMonth)"
     }
 
-    private func monthAndYearParts(for date: Date, isEN: Bool) -> (month: String, year: String) {
-        let mf = Self.formatter(format: "MMMM", isEN: isEN)
-        let yf = Self.formatter(format: "yyyy", isEN: isEN)
+    private func monthAndYearParts(for date: Date, lang: AppLanguage) -> (month: String, year: String) {
+        let mf = Self.formatter(format: "MMMM", lang: lang)
+        let yf = Self.formatter(format: "yyyy", lang: lang)
         return (mf.string(from: date), yf.string(from: date))
     }
 
-    private func adjacentMonthShortName(offset: Int, isEN: Bool) -> String {
+    private func adjacentMonthShortName(offset: Int, lang: AppLanguage) -> String {
         let target = Calendar.current.date(byAdding: .month, value: offset, to: baseMonthDate) ?? baseMonthDate
-        return Self.formatter(format: "MMM", isEN: isEN).string(from: target)
+        return Self.formatter(format: "MMM", lang: lang).string(from: target)
     }
 
-    private func selectedDayHeading(for date: Date, isEN: Bool) -> String {
+    private func selectedDayHeading(for date: Date, lang: AppLanguage) -> String {
         let cal = Calendar.current
         if cal.isDateInToday(date) {
-            let str = Self.formatter(format: "d MMM", isEN: isEN).string(from: date)
-            return (isEN ? "Today · " : "Hari Ini · ") + str
+            let str = Self.formatter(format: "d MMM", lang: lang).string(from: date)
+            return "\(L.today(lang)) · \(str)"
         }
-        return Self.formatter(format: "EEEE, d MMM", isEN: isEN).string(from: date)
+        return Self.formatter(format: "EEEE, d MMM", lang: lang).string(from: date)
     }
 
     private func buildMonthCells(for monthDate: Date) -> [Date?] {
@@ -1354,7 +1440,7 @@ private enum AgendaCalendarMemoCache {
     static func upcomingIslamicDays(
         limit: Int,
         store: QuranStore,
-        formatterProvider: (String, Bool) -> DateFormatter
+        formatterProvider: (String, AppLanguage) -> DateFormatter
     ) -> [QuranAgendaView.UpcomingEventRow] {
         let lang = store.language
         ensureSignature(store: store, lang: lang)
@@ -1365,8 +1451,7 @@ private enum AgendaCalendarMemoCache {
             return cachedUpcomingRows
         }
 
-        let isEN = (lang == .english)
-        let mFmt = formatterProvider("MMM", isEN)
+        let mFmt = formatterProvider("MMM", lang)
         var results: [QuranAgendaView.UpcomingEventRow] = []
         var includesRamadan = false
 
@@ -1377,9 +1462,20 @@ private enum AgendaCalendarMemoCache {
                     includesRamadan = true
                 }
                 let rel: String = {
-                    if offset == 0 { return isEN ? "Today" : "Hari Ini" }
-                    if offset == 1 { return isEN ? "Tomorrow" : "Besok" }
-                    return isEN ? "In \(offset)d" : "\(offset) hr lagi"
+                    if offset == 0 { return L.today(lang) }
+                    if offset == 1 {
+                        return L.m(lang, en: "Tomorrow", id: "Besok", nl: "Morgen", fr: "Demain", de: "Morgen", zh: "明天", ja: "明日")
+                    }
+                    return L.m(
+                        lang,
+                        en: "In \(offset)d",
+                        id: "\(offset) hr lagi",
+                        nl: "Over \(offset)d",
+                        fr: "Dans \(offset)j",
+                        de: "In \(offset)T",
+                        zh: "\(offset)天后",
+                        ja: "\(offset)日後"
+                    )
                 }()
                 results.append(
                     QuranAgendaView.UpcomingEventRow(
@@ -1404,9 +1500,27 @@ private enum AgendaCalendarMemoCache {
                         date: d,
                         monthAbbrev: mFmt.string(from: d),
                         dayNum: cal.component(.day, from: d),
-                        title: isEN ? "1st of Ramadan" : "1 Ramadhan",
+                        title: L.m(
+                            lang,
+                            en: "1st of Ramadan",
+                            id: "1 Ramadhan",
+                            nl: "1 Ramadan",
+                            fr: "1er Ramadan",
+                            de: "1. Ramadan",
+                            zh: "斋月第一天",
+                            ja: "ラマダン1日"
+                        ),
                         isMajor: true,
-                        relativeBadge: isEN ? "In \(offset)d" : "\(offset) hr lagi"
+                        relativeBadge: L.m(
+                            lang,
+                            en: "In \(offset)d",
+                            id: "\(offset) hr lagi",
+                            nl: "Over \(offset)d",
+                            fr: "Dans \(offset)j",
+                            de: "In \(offset)T",
+                            zh: "\(offset)天后",
+                            ja: "\(offset)日後"
+                        )
                     )
                     if results.count >= limit {
                         results[results.count - 1] = row

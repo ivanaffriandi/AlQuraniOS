@@ -17,15 +17,24 @@ struct AsbabunNuzulNarration: Identifiable, Equatable, Sendable {
     let sourceID: String
 
     func title(for lang: AppLanguage) -> String {
-        lang == .english ? titleEN : titleID
+        switch lang {
+        case .indonesian: return titleID
+        default: return titleEN
+        }
     }
 
     func narrative(for lang: AppLanguage) -> String {
-        lang == .english ? narrativeEN : narrativeID
+        switch lang {
+        case .indonesian: return narrativeID
+        default: return narrativeEN
+        }
     }
 
     func source(for lang: AppLanguage) -> String {
-        lang == .english ? sourceEN : sourceID
+        switch lang {
+        case .indonesian: return sourceID
+        default: return sourceEN
+        }
     }
 }
 
@@ -224,15 +233,29 @@ final class QuranSurahInfoService: ObservableObject {
     // MARK: - Offline Revelation Period Overview (Guaranteed for All 114 Surahs)
 
     nonisolated static func offlinePeriodSummary(for surah: Surah, language: AppLanguage) -> String {
-        let isEN = (language == .english)
+        let meaning = surah.meaning(for: language)
         if surah.isMakkiyah {
-            return isEN
-                ? "Surah \(surah.name) (\"\(surah.meaning(for: .english))\") belongs to the Meccan (Makkiyah) revelation phase before the Hijrah to Madinah, comprising \(surah.ayahCount) verses starting on Mushaf page \(surah.startPage) (Juz \(surah.startJuz)). Meccan Surahs establish pure monotheism (Tawhid), certainty in the Hereafter, moral resilience, and reflection upon creation and prophetic history."
-                : "Surah \(surah.name) (\"\(surah.meaning(for: .indonesian))\") termasuk kelompok surah Makkiyah yang diturunkan sebelum Hijrah ke Madinah, terdiri atas \(surah.ayahCount) ayat mulai halaman Mushaf \(surah.startPage) (Juz \(surah.startJuz)). Surah-surah Makkiyah menitikberatkan kemurnian tauhid, keimanan terhadap hari akhir, keteguhan akhlak, serta tadabbur atas penciptaan dan sejarah para nabi."
+            return L.m(
+                language,
+                en: "Surah \(surah.name) (\"\(meaning)\") belongs to the Meccan (Makkiyah) revelation phase before the Hijrah to Madinah, comprising \(surah.ayahCount) verses starting on Mushaf page \(surah.startPage) (Juz \(surah.startJuz)). Meccan Surahs establish pure monotheism (Tawhid), certainty in the Hereafter, moral resilience, and reflection upon creation and prophetic history.",
+                id: "Surah \(surah.name) (\"\(meaning)\") termasuk kelompok surah Makkiyah yang diturunkan sebelum Hijrah ke Madinah, terdiri atas \(surah.ayahCount) ayat mulai halaman Mushaf \(surah.startPage) (Juz \(surah.startJuz)). Surah-surah Makkiyah menitikberatkan kemurnian tauhid, keimanan terhadap hari akhir, keteguhan akhlak, serta tadabbur atas penciptaan dan sejarah para nabi.",
+                nl: "Soera \(surah.name) (\"\(meaning)\") behoort tot de Mekkaanse (Makkiyah) openbaringsperiode vóór de Hidjra naar Medina en telt \(surah.ayahCount) verzen vanaf Mushaf-pagina \(surah.startPage) (Juz \(surah.startJuz)). Mekkaanse soera’s vestigen het zuivere monotheïsme (Tawhid), het geloof in het Hiernamaals, morele standvastigheid en bezinning op de schepping.",
+                fr: "La sourate \(surah.name) (« \(meaning) ») appartient à la période mecquoise (Makkiyah) avant l’Hégire vers Médine et compte \(surah.ayahCount) versets à partir de la page \(surah.startPage) du Mushaf (Juz \(surah.startJuz)). Les sourates mecquoises établissent le monothéisme pur (Tawhid), la foi en l’au-delà et la méditation sur la création.",
+                de: "Sure \(surah.name) („\(meaning)“) gehört zur mekkanischen Offenbarungsperiode (Makkiyah) vor der Hidschra nach Medina und umfasst \(surah.ayahCount) Verse ab Mushaf-Seite \(surah.startPage) (Juz \(surah.startJuz)). Mekkanische Suren verankern den reinen Monotheismus (Tauhid), die Gewissheit über das Jenseits und die Betrachtung der Schöpfung.",
+                zh: "《\(meaning)》（\(surah.name)）属于迁徙麦地那之前的麦加期（Makkiyah）启示，共 \(surah.ayahCount) 节经文，始于定本第 \(surah.startPage) 页（第 \(surah.startJuz) 卷）。麦加期各章着重确立认主独一（Tawhid）、后世信念、道德坚韧以及对造化与先知历史的沉思。",
+                ja: "スーラ・\(surah.name)（「\(meaning)」）はマディーナへのヒジュラ以前に啓示されたマッカ期（マッキーヤ）の章で、ムスハフ \(surah.startPage) ページ（第 \(surah.startJuz) ジュズウ）から始まる全 \(surah.ayahCount) 節から成ります。純粋な唯一神信仰（タウヒード）、来世への確信、創造と預言者たちの歴史への省察を軸としています。"
+            )
         } else {
-            return isEN
-                ? "Surah \(surah.name) (\"\(surah.meaning(for: .english))\") belongs to the Medinan (Madaniyah) revelation phase after the Hijrah to Madinah, comprising \(surah.ayahCount) verses starting on Mushaf page \(surah.startPage) (Juz \(surah.startJuz)). Medinan Surahs guide worship, family and civic justice, social ethics, and the spiritual cohesion of the Muslim community."
-                : "Surah \(surah.name) (\"\(surah.meaning(for: .indonesian))\") termasuk kelompok surah Madaniyah yang diturunkan setelah Hijrah ke Madinah, terdiri atas \(surah.ayahCount) ayat mulai halaman Mushaf \(surah.startPage) (Juz \(surah.startJuz)). Surah-surah Madaniyah membimbing tatanan ibadah, hukum keluarga dan kemasyarakatan, adab sosial, serta keutuhan umat."
+            return L.m(
+                language,
+                en: "Surah \(surah.name) (\"\(meaning)\") belongs to the Medinan (Madaniyah) revelation phase after the Hijrah to Madinah, comprising \(surah.ayahCount) verses starting on Mushaf page \(surah.startPage) (Juz \(surah.startJuz)). Medinan Surahs guide worship, family and civic justice, social ethics, and the spiritual cohesion of the Muslim community.",
+                id: "Surah \(surah.name) (\"\(meaning)\") termasuk kelompok surah Madaniyah yang diturunkan setelah Hijrah ke Madinah, terdiri atas \(surah.ayahCount) ayat mulai halaman Mushaf \(surah.startPage) (Juz \(surah.startJuz)). Surah-surah Madaniyah membimbing tatanan ibadah, hukum keluarga dan kemasyarakatan, adab sosial, serta keutuhan umat.",
+                nl: "Soera \(surah.name) (\"\(meaning)\") behoort tot de Medinensische (Madaniyah) openbaringsperiode na de Hidjra naar Medina en telt \(surah.ayahCount) verzen vanaf Mushaf-pagina \(surah.startPage) (Juz \(surah.startJuz)). Medinensische soera’s bieden leiding over aanbidding, familie- en maatschappelijke rechtvaardigheid en sociale ethiek.",
+                fr: "La sourate \(surah.name) (« \(meaning) ») appartient à la période médinoise (Madaniyah) après l’Hégire vers Médine et compte \(surah.ayahCount) versets à partir de la page \(surah.startPage) du Mushaf (Juz \(surah.startJuz)). Les sourates médinoises guident le culte, la justice familiale et sociale ainsi que l’éthique communautaire.",
+                de: "Sure \(surah.name) („\(meaning)“) gehört zur medinensischen Offenbarungsperiode (Madaniyah) nach der Hidschra nach Medina und umfasst \(surah.ayahCount) Verse ab Mushaf-Seite \(surah.startPage) (Juz \(surah.startJuz)). Medinensische Suren leiten Gottesdienst, Familien- und Sozialgerechtigkeit sowie gesellschaftliche Ethik.",
+                zh: "《\(meaning)》（\(surah.name)）属于迁徙麦地那之后的麦地那期（Madaniyah）启示，共 \(surah.ayahCount) 节经文，始于定本第 \(surah.startPage) 页（第 \(surah.startJuz) 卷）。麦地那期各章指导礼拜功修、家庭与社会公义、伦理礼仪以及社群精神凝聚。",
+                ja: "スーラ・\(surah.name)（「\(meaning)」）はマディーナへのヒジュラ以降に啓示されたマディーナ期（マダニーヤ）の章で、ムスハフ \(surah.startPage) ページ（第 \(surah.startJuz) ジュズウ）から始まる全 \(surah.ayahCount) 節から成ります。礼拝の実践、家族や社会の公正、倫理と共同体の調和を導いています。"
+            )
         }
     }
 
@@ -775,17 +798,18 @@ struct SurahContextPageView: View {
     var body: some View {
         let t = theme.tokens
         let lang = store.language
-        let isEN = (lang == .english)
         let pureTranslation = route.isTranslationOnly || !store.showArabic
         let surah = repository.surah(route.surahNumber)
-        let narrations = QuranSurahInfoService.curatedNarrations(for: route.surahNumber)
+        let narrations = (lang == .english || lang == .indonesian)
+            ? QuranSurahInfoService.curatedNarrations(for: route.surahNumber)
+            : []
         let loading = infoService.isLoading(surah: route.surahNumber, language: lang)
 
         let pageHeaderTitle: String = {
             if pureTranslation {
-                return isEN ? "Revelation Context" : "Sebab Turunnya Ayat"
+                return L.m(lang, en: "Revelation Context", id: "Sebab Turunnya Ayat", nl: "Openbaringscontext", fr: "Contexte de révélation", de: "Offenbarungskontext", zh: "降示背景", ja: "啓示の背景")
             }
-            return isEN ? "Asbabun Nuzul & Context" : "Asbabun Nuzul & Konteks"
+            return L.m(lang, en: "Asbabun Nuzul & Context", id: "Asbabun Nuzul & Konteks", nl: "Asbabun Nuzul & Context", fr: "Asbabun Nuzul & Contexte", de: "Asbabun Nuzul & Kontext", zh: "降示背景与概述", ja: "啓示の背景と概説")
         }()
 
         ZStack(alignment: .top) {
@@ -850,8 +874,8 @@ struct SurahContextPageView: View {
                             VStack(alignment: .leading, spacing: 11) {
                                 Text(
                                     pureTranslation
-                                        ? (isEN ? "Context of Revelation" : "Riwayat Sebab Turunnya Ayat")
-                                        : (isEN ? "Classical Asbabun Nuzul" : "Riwayat Asbabun Nuzul")
+                                        ? L.m(lang, en: "Context of Revelation", id: "Riwayat Sebab Turunnya Ayat", nl: "Context van openbaring", fr: "Récits de révélation", de: "Anlass der Offenbarung", zh: "降示缘由传述", ja: "啓示の経緯")
+                                        : L.m(lang, en: "Classical Asbabun Nuzul", id: "Riwayat Asbabun Nuzul", nl: "Klassieke Asbabun Nuzul", fr: "Asbabun Nuzul classiques", de: "Klassische Asbabun Nuzul", zh: "经典降示背景", ja: "古典アスバーブン・ヌズール")
                                 )
                                 .font(.system(size: 13, weight: .semibold))
                                 .foregroundStyle(t.secondaryInk)
@@ -922,7 +946,7 @@ struct SurahContextPageView: View {
                         // 3. Historical Context & Surah Introduction
                         VStack(alignment: .leading, spacing: 11) {
                             HStack {
-                                Text(isEN ? "Historical Context & Overview" : "Konteks Turunnya Surah & Ikhtisar")
+                                Text(L.m(lang, en: "Historical Context & Overview", id: "Konteks Turunnya Surah & Ikhtisar", nl: "Historische context & overzicht", fr: "Contexte historique & aperçu", de: "Historischer Kontext & Überblick", zh: "历史背景与章旨概述", ja: "歴史的背景と概要"))
                                     .font(.system(size: 13, weight: .semibold))
                                     .foregroundStyle(t.secondaryInk)
                                 Spacer()
@@ -964,9 +988,16 @@ struct SurahContextPageView: View {
                                         Divider().overlay(t.hairline)
 
                                         Text(
-                                            isEN
-                                                ? "In classical sciences of the Qur'an, scholars such as Imam Al-Wahidi and Imam As-Suyuthi explain that revelation descended in two forms: direct divine guidance on faith, creation, and ethics without a specific incident trigger, and verses revealed in response to an event or question."
-                                                : "Dalam ilmu-ilmu Al-Qur'an klasik, para ulama seperti Imam Al-Wahidi dan Imam As-Suyuthi menjelaskan bahwa wahyu turun dalam dua bentuk: petunjuk langsung mengenai akidah, kisah umat terdahulu, dan akhlak tanpa didahului peristiwa khusus, serta ayat yang turun menjawab peristiwa atau pertanyaan tertentu."
+                                            L.m(
+                                                lang,
+                                                en: "In classical sciences of the Qur'an, scholars such as Imam Al-Wahidi and Imam As-Suyuthi explain that revelation descended in two forms: direct divine guidance on faith, creation, and ethics without a specific incident trigger, and verses revealed in response to an event or question.",
+                                                id: "Dalam ilmu-ilmu Al-Qur'an klasik, para ulama seperti Imam Al-Wahidi dan Imam As-Suyuthi menjelaskan bahwa wahyu turun dalam dua bentuk: petunjuk langsung mengenai akidah, kisah umat terdahulu, dan akhlak tanpa didahului peristiwa khusus, serta ayat yang turun menjawab peristiwa atau pertanyaan tertentu.",
+                                                nl: "In de klassieke Koranwetenschappen leggen geleerden zoals Imam Al-Wahidi en Imam As-Suyuthi uit dat de openbaring op twee wijzen plaatsvond: directe goddelijke leiding over geloof, schepping en ethiek, en verzen geopenbaard naar aanleiding van een specifieke gebeurtenis of vraag.",
+                                                fr: "Dans les sciences classiques du Coran, des savants tels que l’Imam Al-Wahidi et l’Imam As-Souyouti expliquent que la révélation est descendue sous deux formes : une guidée directe sur la foi, la création et l’éthique, et des versets révélés en réponse à un événement ou une question précise.",
+                                                de: "In den klassischen Qur'an-Wissenschaften erläutern Gelehrte wie Imam Al-Wahidi und Imam As-Suyuti, dass die Offenbarung auf zwei Weisen herabgesandt wurde: als direkte göttliche Rechtleitung zu Glauben, Schöpfung und Ethik sowie als Verse zu einem konkreten Ereignis oder einer Frage.",
+                                                zh: "在经典古兰经学中，瓦希迪与苏尤蒂等学者阐明启示分为两类：一是无需特定事件触发、直接阐明信仰、造化与伦理的神圣指引；二是针对具体事件或提问而降示的经文。",
+                                                ja: "古典クルアーン諸学において、イマーム・アル＝ワーヒディーやイマーム・アッ＝スユーティーらの学者は、啓示には信仰・創造・倫理を直接導くものと、特定の出来事や質問に応えて下された節の二つの形態があると説明しています。"
+                                            )
                                         )
                                         .font(.system(size: 13.5, weight: .regular))
                                         .foregroundStyle(t.secondaryInk)
@@ -987,13 +1018,16 @@ struct SurahContextPageView: View {
                                 .padding(.top, 1)
 
                             Text(
-                                pureTranslation
-                                    ? (isEN
-                                        ? "Summaries reference classical revelation-context collections (Lubabun Nuqul, Sahihayn), Muqaddimah Tafsir Kemenag RI, and Quran.com Chapter Info. For rulings and deeper study, consult qualified teachers and scholars."
-                                        : "Ringkasan merujuk kitab klasik sebab turunnya ayat (Lubabun Nuqul, Shahihain), Muqaddimah Tafsir Kemenag RI, dan arsip ilmiah Quran.com. Untuk hukum syariat dan pendalaman tafsir, rujuklah guru serta ulama yang berkompeten.")
-                                    : (isEN
-                                        ? "Summaries reference classical Asbabun Nuzul collections (Lubabun Nuqul, Sahihayn), Muqaddimah Tafsir Kemenag RI, and Quran.com Chapter Info. For rulings and deeper study, consult qualified teachers and scholars."
-                                        : "Ringkasan merujuk kitab klasik Asbabun Nuzul (Lubabun Nuqul, Shahihain), Muqaddimah Tafsir Kemenag RI, dan arsip ilmiah Quran.com. Untuk hukum syariat dan pendalaman tafsir, rujuklah guru serta ulama yang berkompeten.")
+                                L.m(
+                                    lang,
+                                    en: "Summaries reference classical Asbabun Nuzul collections (Lubabun Nuqul, Sahihayn), Muqaddimah Tafsir Kemenag RI, and Quran.com Chapter Info. For rulings and deeper study, consult qualified teachers and scholars.",
+                                    id: "Ringkasan merujuk kitab klasik Asbabun Nuzul (Lubabun Nuqul, Shahihain), Muqaddimah Tafsir Kemenag RI, dan arsip ilmiah Quran.com. Untuk hukum syariat dan pendalaman tafsir, rujuklah guru serta ulama yang berkompeten.",
+                                    nl: "Samenvattingen verwijzen naar klassieke Asbabun Nuzul-collecties (Lubabun Nuqul, Sahihayn) en Quran.com Chapter Info. Raadpleeg bevoegde geleerden voor verdere studie en fiqh-oordelen.",
+                                    fr: "Ces synthèses s’appuient sur les recueils classiques (Lubabun Nuqul, Sahihayn) et les notices de chapitres Quran.com. Pour les avis juridiques, consultez des savants qualifiés.",
+                                    de: "Zusammenfassungen stützen sich auf klassische Werke (Lubabun Nuqul, Sahihayn) und Quran.com-Kapitelinfos. Für Rechtsfragen konsultieren Sie qualifizierte Gelehrte.",
+                                    zh: "概述参考《降示缘由精华》（Lubabun Nuqul）、两大圣训实录及 Quran.com 章节资料。涉及教法判例请咨询专业学者。",
+                                    ja: "本概要は古典資料（ルバーブン・ヌクール、両サヒーフ）および Quran.com の章解説に基づいています。法学上の判断は専門の学者にご相談ください。"
+                                )
                             )
                             .font(.system(size: 12))
                             .foregroundStyle(t.secondaryInk.opacity(0.85))
@@ -1026,7 +1060,7 @@ struct SurahContextPageView: View {
                             .quranGlassOrb(interactive: true)
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel(isEN ? "Back" : "Kembali")
+                    .accessibilityLabel(L.m(lang, en: "Back", id: "Kembali", nl: "Terug", fr: "Retour", de: "Zurück", zh: "返回", ja: "戻る"))
 
                     Text(pageHeaderTitle)
                         .font(.system(size: 15, weight: .semibold))

@@ -31,9 +31,12 @@ enum PrayerKind: String, CaseIterable, Identifiable, Sendable {
     func title(for lang: AppLanguage) -> String {
         switch (self, lang) {
         case (.fajr, .indonesian): return "Subuh"
+        case (.fajr, .dutch): return "Fajr"
+        case (.fajr, .french): return "Fajr"
+        case (.fajr, .german): return "Fajr"
         case (.fajr, .chinese): return "晨礼"
         case (.fajr, .japanese): return "ファジュル"
-        case (.fajr, _): return "Fajr"
+        case (.fajr, .english): return "Fajr"
 
         case (.sunrise, .indonesian): return "Terbit"
         case (.sunrise, .dutch): return "Zonsopgang"
@@ -41,49 +44,76 @@ enum PrayerKind: String, CaseIterable, Identifiable, Sendable {
         case (.sunrise, .german): return "Sonnenaufgang"
         case (.sunrise, .chinese): return "日出"
         case (.sunrise, .japanese): return "日の出"
-        case (.sunrise, _): return "Sunrise"
+        case (.sunrise, .english): return "Sunrise"
 
         case (.dhuhr, .indonesian): return "Dzuhur"
+        case (.dhuhr, .dutch): return "Dhuhr"
+        case (.dhuhr, .french): return "Dhuhr"
+        case (.dhuhr, .german): return "Dhuhr"
         case (.dhuhr, .chinese): return "晌礼"
         case (.dhuhr, .japanese): return "ズフル"
-        case (.dhuhr, _): return "Dhuhr"
+        case (.dhuhr, .english): return "Dhuhr"
 
         case (.asr, .indonesian): return "Ashar"
+        case (.asr, .dutch): return "Asr"
+        case (.asr, .french): return "Asr"
+        case (.asr, .german): return "Asr"
         case (.asr, .chinese): return "晡礼"
         case (.asr, .japanese): return "アスル"
-        case (.asr, _): return "Asr"
+        case (.asr, .english): return "Asr"
 
+        case (.maghrib, .indonesian): return "Maghrib"
+        case (.maghrib, .dutch): return "Maghrib"
+        case (.maghrib, .french): return "Maghrib"
+        case (.maghrib, .german): return "Maghrib"
         case (.maghrib, .chinese): return "昏礼"
         case (.maghrib, .japanese): return "マグリブ"
-        case (.maghrib, _): return "Maghrib"
+        case (.maghrib, .english): return "Maghrib"
 
         case (.isha, .indonesian): return "Isya"
+        case (.isha, .dutch): return "Isha"
+        case (.isha, .french): return "Isha"
+        case (.isha, .german): return "Isha"
         case (.isha, .chinese): return "宵礼"
         case (.isha, .japanese): return "イシャー"
-        case (.isha, _): return "Isha"
+        case (.isha, .english): return "Isha"
         }
     }
 
     func shortLabel(for lang: AppLanguage) -> String {
         switch (self, lang) {
         case (.fajr, .indonesian): return "Sbh"
+        case (.fajr, .dutch), (.fajr, .french), (.fajr, .german), (.fajr, .english): return "Fajr"
         case (.fajr, .chinese): return "晨礼"
-        case (.fajr, _): return "Fajr"
+        case (.fajr, .japanese): return "暁礼"
+
         case (.sunrise, .indonesian): return "Trb"
+        case (.sunrise, .dutch): return "Zon"
+        case (.sunrise, .french): return "Lev"
+        case (.sunrise, .german): return "Aufg"
         case (.sunrise, .chinese): return "日出"
-        case (.sunrise, _): return "Sun"
+        case (.sunrise, .japanese): return "日出"
+        case (.sunrise, .english): return "Sun"
+
         case (.dhuhr, .indonesian): return "Dzh"
+        case (.dhuhr, .dutch), (.dhuhr, .french), (.dhuhr, .german), (.dhuhr, .english): return "Dhuhr"
         case (.dhuhr, .chinese): return "晌礼"
-        case (.dhuhr, _): return "Dhuhr"
+        case (.dhuhr, .japanese): return "昼礼"
+
         case (.asr, .indonesian): return "Ash"
+        case (.asr, .dutch), (.asr, .french), (.asr, .german), (.asr, .english): return "Asr"
         case (.asr, .chinese): return "晡礼"
-        case (.asr, _): return "Asr"
+        case (.asr, .japanese): return "午礼"
+
         case (.maghrib, .indonesian): return "Mgh"
+        case (.maghrib, .dutch), (.maghrib, .french), (.maghrib, .german), (.maghrib, .english): return "Magh"
         case (.maghrib, .chinese): return "昏礼"
-        case (.maghrib, _): return "Magh"
+        case (.maghrib, .japanese): return "夕礼"
+
         case (.isha, .indonesian): return "Isy"
+        case (.isha, .dutch), (.isha, .french), (.isha, .german), (.isha, .english): return "Isha"
         case (.isha, .chinese): return "宵礼"
-        case (.isha, _): return "Isha"
+        case (.isha, .japanese): return "夜礼"
         }
     }
 }
@@ -325,17 +355,41 @@ struct PrayerSnapshot: Equatable, Sendable {
         let weekday = cal.component(.weekday, from: now) // 6 == Friday
 
         if now >= imsakTime && now < fajrTime {
-            return "Imsak"
+            switch language {
+            case .chinese: return "封斋"
+            case .japanese: return "イムサック"
+            default: return "Imsak"
+            }
         }
         if now >= lastThirdNightTime && now < imsakTime {
-            return language == .english ? "Tahajjud" : "Sepertiga Malam"
+            switch language {
+            case .indonesian: return "Sepertiga Malam"
+            case .dutch: return "Tahajjud"
+            case .french: return "Tahajjud"
+            case .german: return "Tahajjud"
+            case .chinese: return "夜间拜（后三分之一夜）"
+            case .japanese: return "タハッジュド"
+            case .english: return "Tahajjud"
+            }
         }
         if let dhuhr = todayEntries.first(where: { $0.kind == .dhuhr })?.time {
             if weekday == 6 && now >= dhuhaTime && now < dhuhr {
-                return language == .english ? "Jumu'ah" : "Jumat"
+                switch language {
+                case .indonesian: return "Jumat"
+                case .dutch: return "Jumu'ah"
+                case .french: return "Joumou'a"
+                case .german: return "Jumu'ah"
+                case .chinese: return "主麻聚礼"
+                case .japanese: return "金曜礼拝"
+                case .english: return "Jumu'ah"
+                }
             }
             if now >= dhuhaTime && now < dhuhr.addingTimeInterval(-900) {
-                return "Dhuha"
+                switch language {
+                case .chinese: return "杜哈拜"
+                case .japanese: return "ドゥハー"
+                default: return "Dhuha"
+                }
             }
         }
         return nil

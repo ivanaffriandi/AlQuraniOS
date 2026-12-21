@@ -3,10 +3,6 @@ import Foundation
 // MARK: - 7-Language Localized UI Strings (English, Bahasa Indonesia, Nederlands, Français, Deutsch, 中文, 日本語)
 
 enum L {
-    static func t(_ lang: AppLanguage, _ en: String, _ id: String) -> String {
-        lang == .indonesian ? id : en
-    }
-
     static func m(
         _ lang: AppLanguage,
         en: String,
@@ -28,6 +24,16 @@ enum L {
         }
     }
 
+    static func back(_ l: AppLanguage) -> String {
+        m(l, en: "Back", id: "Kembali", nl: "Terug", fr: "Retour", de: "Zurück", zh: "返回", ja: "戻る")
+    }
+    static func continueButton(_ l: AppLanguage) -> String {
+        m(l, en: "Continue", id: "Lanjut", nl: "Verder", fr: "Continuer", de: "Weiter", zh: "继续", ja: "続ける")
+    }
+    static func editLabel(_ l: AppLanguage) -> String {
+        m(l, en: "Edit", id: "Ubah", nl: "Bewerk", fr: "Modifier", de: "Bearbeiten", zh: "编辑", ja: "編集")
+    }
+
     // Tabs
     static func tabRead(_ l: AppLanguage) -> String {
         m(l, en: "Read", id: "Baca", nl: "Lezen", fr: "Lire", de: "Lesen", zh: "诵读", ja: "読む")
@@ -46,6 +52,19 @@ enum L {
     }
 
     // Start Page & Official Verbatim QS. 1:1 Basmalah Translations Across All 7 Languages!
+    static func bismillahShortLabel(_ l: AppLanguage) -> String {
+        m(
+            l,
+            en: "Bismillah",
+            id: "Bismillah",
+            nl: "Bismillah",
+            fr: "Bismillah",
+            de: "Bismillah",
+            zh: "太斯米",
+            ja: "ビスミッラー"
+        )
+    }
+
     static func startBismillahTranslated(_ l: AppLanguage) -> String {
         switch l {
         case .english:

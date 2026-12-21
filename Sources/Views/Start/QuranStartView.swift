@@ -23,7 +23,7 @@ struct QuranStartView: View {
     let onContinue: () -> Void
 
     private var isDarkResolved: Bool {
-        (appearance.preferredColorScheme ?? systemScheme) == .dark
+        systemScheme == .dark
     }
 
     var body: some View {
@@ -131,7 +131,7 @@ struct QuranStartView: View {
             .allowsHitTesting(false)
 
             VStack(spacing: 0) {
-                // Symmetrical Minimal Top Bar: [ Sun/Moon Orb ] · [ Restore iCloud Pill ] · [ 7-Language Picker Orb ]
+                // Symmetrical Minimal Top Bar: [ Circular iCloud Restore Orb ] · Spacer · [ 7-Language Picker Orb ]
                 topUtilityBar(tokens: t, isDark: isDark, lang: lang)
                     .padding(.top, 10)
                     .opacity(showTopBar && !isLaunching ? 1 : 0)
@@ -237,6 +237,7 @@ struct QuranStartView: View {
             .environmentObject(store)
         }
         .onAppear {
+            AppearanceMode.applyWindowInterfaceStyle(.system)
             runEntranceChoreography()
             guard !didCheckCloudBackupOnStart else { return }
             didCheckCloudBackupOnStart = true
@@ -252,58 +253,34 @@ struct QuranStartView: View {
     }
 
     private func topUtilityBar(tokens t: QuranThemeTokens, isDark: Bool, lang: AppLanguage) -> some View {
-        HStack(alignment: .center, spacing: 10) {
-            Button {
-                QuranHaptics.selection()
-                withAnimation(QuranLiquidSpring.morph) {
-                    store.appearanceMode = isDark ? .light : .dark
-                }
-            } label: {
-                Image(systemName: isDark ? "sun.max" : "moon")
-                    .font(.system(size: 13.5, weight: .medium))
-                    .foregroundStyle(t.primaryInk)
-                    .contentTransition(.symbolEffect(.replace))
-                    .frame(width: 36, height: 36)
-                    .contentShape(Circle())
-                    .quranGlassOrb(interactive: true)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Appearance")
+        let restoreLabel = L.m(
+            lang,
+            en: "Restore from iCloud",
+            id: "Pulihkan dari iCloud",
+            nl: "Herstel vanuit iCloud",
+            fr: "Restaurer depuis iCloud",
+            de: "Aus iCloud wiederherstellen",
+            zh: "从 iCloud 恢复",
+            ja: "iCloudから復元"
+        )
+        let hasDetectedBackup = (cloudSync.discoveredCloudBackup != nil)
 
-            Spacer()
-
-            // Minimalist "Restore from iCloud" Capsule for Returning Users / New Installs
+        return HStack(alignment: .center, spacing: 10) {
+            // Top-Left Circular Native Liquid Glass iCloud Restore Button (Icon-Only)
             Button {
                 QuranHaptics.selection()
                 cloudSync.probeCloudBackupForRecovery()
                 showRecoveryPromptSheet = true
             } label: {
-                HStack(spacing: 5.5) {
-                    Image(systemName: "icloud.and.arrow.down")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(t.accent)
-                    Text(
-                        L.m(
-                            lang,
-                            en: "Restore iCloud",
-                            id: "Pulihkan iCloud",
-                            nl: "Herstel iCloud",
-                            fr: "Restaurer iCloud",
-                            de: "iCloud wiederherstellen",
-                            zh: "从 iCloud 恢复",
-                            ja: "iCloudから復元"
-                        )
-                    )
-                    .font(.system(size: 11.5, weight: .semibold))
-                    .foregroundStyle(t.primaryInk.opacity(0.88))
-                    .lineLimit(1)
-                }
-                .padding(.horizontal, 12)
-                .frame(height: 34)
-                .contentShape(Capsule())
-                .quranGlassCapsule(interactive: true)
+                Image(systemName: "icloud.and.arrow.down")
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundStyle(hasDetectedBackup ? t.accent : t.primaryInk)
+                    .frame(width: 36, height: 36)
+                    .contentShape(Circle())
+                    .quranGlassOrb(interactive: true)
             }
             .buttonStyle(.plain)
+            .accessibilityLabel(restoreLabel)
 
             Spacer()
 
@@ -716,10 +693,30 @@ private struct StartICloudRecoveryDrawer: View {
             parts.append("\(summary.readPagesCount) \(L.pagesFull(lang))")
         }
         if summary.notesCount > 0 {
-            parts.append("\(summary.notesCount) \(L.tabSaved(lang))")
+            let notesWord = L.m(
+                lang,
+                en: "notes",
+                id: "catatan",
+                nl: "notities",
+                fr: "notes",
+                de: "Notizen",
+                zh: "篇札记",
+                ja: "件のノート"
+            )
+            parts.append("\(summary.notesCount) \(notesWord)")
         }
         if summary.highlightsCount > 0 {
-            parts.append("\(summary.highlightsCount) \(L.filterAll(lang))")
+            let hlWord = L.m(
+                lang,
+                en: "highlights",
+                id: "sorotan",
+                nl: "markeringen",
+                fr: "surlignages",
+                de: "Markierungen",
+                zh: "处高亮",
+                ja: "件のハイライト"
+            )
+            parts.append("\(summary.highlightsCount) \(hlWord)")
         }
         let rel = RelativeDateTimeFormatter()
         rel.unitsStyle = .short

@@ -708,20 +708,9 @@ final class QuranStore: ObservableObject {
     }
 
     static func canonicalHijriMonthName(_ month: Int, short: Bool = false, language: AppLanguage) -> String {
-        let idx = max(1, min(12, month))
-        if language == .english {
-            let full = [
-                "Muharram", "Safar", "Rabi' al-Awwal", "Rabi' al-Thani",
-                "Jumada al-Ula", "Jumada al-Akhirah", "Rajab", "Sha'ban",
-                "Ramadan", "Shawwal", "Dhu al-Qi'dah", "Dhu al-Hijjah"
-            ]
-            let abbr = [
-                "Muh", "Saf", "Rab I", "Rab II",
-                "Jum I", "Jum II", "Raj", "Sha",
-                "Ram", "Shaw", "Dhu-Q", "Dhu-H"
-            ]
-            return short ? abbr[idx - 1] : full[idx - 1]
-        } else {
+        let idx = max(1, min(12, month)) - 1
+        switch language {
+        case .indonesian:
             let full = [
                 "Muharram", "Safar", "Rabiul Awal", "Rabiul Akhir",
                 "Jumadil Awal", "Jumadil Akhir", "Rajab", "Sya'ban",
@@ -732,7 +721,63 @@ final class QuranStore: ObservableObject {
                 "J.Awl", "J.Akh", "Raj", "Sya",
                 "Ram", "Syw", "Dz.Qa", "Dz.Hj"
             ]
-            return short ? abbr[idx - 1] : full[idx - 1]
+            return short ? abbr[idx] : full[idx]
+        case .chinese:
+            let full = [
+                "穆哈兰姆月", "色法尔月", "伊历三月", "伊历四月",
+                "伊历五月", "伊历六月", "莱哲卜月", "舍尔邦月",
+                "斋月", "闪瓦鲁月", "伊历十一月", "朝觐月"
+            ]
+            let abbr = [
+                "一月", "二月", "三月", "四月",
+                "五月", "六月", "七月", "八月",
+                "斋月", "十月", "十一月", "十二月"
+            ]
+            return short ? abbr[idx] : full[idx]
+        case .japanese:
+            let full = [
+                "ムハッラム", "サファル", "ラビー・アル＝アウワル", "ラビー・アッ＝サーニー",
+                "ジュマーダー・アル＝ウーラー", "ジュマーダー・アル＝アーヒラ", "ラジャブ", "シャアバーン",
+                "ラマダン", "シャウワール", "ズー・アル＝カアダ", "ズー・アル＝ヒッジャ"
+            ]
+            let abbr = [
+                "1月", "2月", "3月", "4月",
+                "5月", "6月", "7月", "8月",
+                "ラマダン", "10月", "11月", "12月"
+            ]
+            return short ? abbr[idx] : full[idx]
+        case .french:
+            let full = [
+                "Mouharram", "Safar", "Rabi' al-Awwal", "Rabi' ath-Thani",
+                "Joumada al-Oula", "Joumada al-Akhira", "Rajab", "Cha'ban",
+                "Ramadan", "Chawwal", "Dhou al-Qi'da", "Dhou al-Hijja"
+            ]
+            let abbr = [
+                "Mouh", "Saf", "Rab I", "Rab II",
+                "Joum I", "Joum II", "Raj", "Cha",
+                "Ram", "Chaw", "Dh-Q", "Dh-H"
+            ]
+            return short ? abbr[idx] : full[idx]
+        case .english, .dutch, .german:
+            let full = [
+                "Muharram", "Safar", "Rabi' al-Awwal", "Rabi' al-Thani",
+                "Jumada al-Ula", "Jumada al-Akhirah", "Rajab", "Sha'ban",
+                "Ramadan", "Shawwal", "Dhu al-Qi'dah", "Dhu al-Hijjah"
+            ]
+            let abbr = [
+                "Muh", "Saf", "Rab I", "Rab II",
+                "Jum I", "Jum II", "Raj", "Sha",
+                "Ram", "Shaw", "Dhu-Q", "Dhu-H"
+            ]
+            return short ? abbr[idx] : full[idx]
+        }
+    }
+
+    private var hijriYearSuffix: String {
+        switch language {
+        case .english: return "AH"
+        case .chinese: return "伊历"
+        default: return "H"
         }
     }
 
@@ -741,16 +786,20 @@ final class QuranStore: ObservableObject {
         let d = comps.day ?? 1
         let m = Self.canonicalHijriMonthName(comps.month ?? 1, short: false, language: language)
         let y = comps.year ?? 1448
-        let suffix = (language == .english) ? "AH" : "H"
-        return "\(d) \(m) \(y) \(suffix)"
+        if language == .chinese {
+            return "伊历 \(y)年 \(m) \(d)日"
+        }
+        return "\(d) \(m) \(y) \(hijriYearSuffix)"
     }
 
     func hijriMonthYearString(for date: Date) -> String {
         let comps = hijriComponents(for: date)
         let m = Self.canonicalHijriMonthName(comps.month ?? 1, short: false, language: language)
         let y = comps.year ?? 1448
-        let suffix = (language == .english) ? "AH" : "H"
-        return "\(m) \(y) \(suffix)"
+        if language == .chinese {
+            return "伊历 \(y)年 \(m)"
+        }
+        return "\(m) \(y) \(hijriYearSuffix)"
     }
 
     /// Formats the exact Hijri month span across any visible Gregorian week or month (e.g. "Jumadil Akhir – Rajab 1448 H").
@@ -761,14 +810,15 @@ final class QuranStore: ObservableObject {
         let y1 = a.year ?? 1448
         let m2 = b.month ?? m1
         let y2 = b.year ?? y1
-        let suffix = (language == .english) ? "AH" : "H"
+        let suffix = hijriYearSuffix
 
         if m1 == m2 && y1 == y2 {
-            return "\(Self.canonicalHijriMonthName(m1, short: false, language: language)) \(y1) \(suffix)"
+            let n1 = Self.canonicalHijriMonthName(m1, short: false, language: language)
+            return language == .chinese ? "伊历 \(y1)年 \(n1)" : "\(n1) \(y1) \(suffix)"
         } else if y1 == y2 {
             let n1 = Self.canonicalHijriMonthName(m1, short: false, language: language)
             let n2 = Self.canonicalHijriMonthName(m2, short: false, language: language)
-            return "\(n1) – \(n2) \(y1) \(suffix)"
+            return language == .chinese ? "伊历 \(y1)年 \(n1)–\(n2)" : "\(n1) – \(n2) \(y1) \(suffix)"
         } else {
             let n1 = Self.canonicalHijriMonthName(m1, short: true, language: language)
             let n2 = Self.canonicalHijriMonthName(m2, short: true, language: language)
@@ -878,7 +928,18 @@ final class QuranStore: ObservableObject {
         syncPrayerNotifications()
         syncWidgetSharedDefaults()
         QuranHaptics.success()
-        showSavedFeedback(language == .indonesian ? "Awal Ramadhan disimpan" : "Ramadan start saved")
+        showSavedFeedback(
+            L.m(
+                language,
+                en: "Ramadan start saved",
+                id: "Awal Ramadhan disimpan",
+                nl: "Startdatum Ramadan opgeslagen",
+                fr: "Début du Ramadan enregistré",
+                de: "Ramadan-Beginn gespeichert",
+                zh: "已保存斋月起始日",
+                ja: "ラマダン開始日を保存しました"
+            )
+        )
     }
 
     var activeHomeWidgets: [HomeSmartWidgetKind] {
@@ -1006,7 +1067,6 @@ final class QuranStore: ObservableObject {
     }
 
     func islamicDayContext(for date: Date) -> IslamicDayContext? {
-        let isEN = (language == .english)
         let comps = hijriComponents(for: date)
         let hMonth = comps.month ?? 1
         let hDay = comps.day ?? 1
@@ -1015,7 +1075,7 @@ final class QuranStore: ObservableObject {
         // Days where fasting is prohibited in fiqh (Eid al-Fitr, Eid al-Adha, Days of Tashreeq)
         if hMonth == 10 && hDay == 1 {
             return IslamicDayContext(
-                label: isEN ? "Eid al-Fitr (No Fasting)" : "Idul Fitri (Haram Berpuasa)",
+                label: L.m(language, en: "Eid al-Fitr (No Fasting)", id: "Idul Fitri (Haram Berpuasa)", nl: "Eid al-Fitr (Niet vasten)", fr: "Aïd al-Fitr (Pas de jeûne)", de: "Eid al-Fitr (Kein Fasten)", zh: "开斋节（禁止斋戒）", ja: "イード・アル＝フィトル（断食禁止日）"),
                 isMajorEvent: true,
                 isSunnahFast: false,
                 isFastingForbidden: true
@@ -1023,7 +1083,7 @@ final class QuranStore: ObservableObject {
         }
         if hMonth == 12 && hDay == 10 {
             return IslamicDayContext(
-                label: isEN ? "Eid al-Adha (No Fasting)" : "Idul Adha (Haram Berpuasa)",
+                label: L.m(language, en: "Eid al-Adha (No Fasting)", id: "Idul Adha (Haram Berpuasa)", nl: "Eid al-Adha (Niet vasten)", fr: "Aïd al-Adha (Pas de jeûne)", de: "Eid al-Adha (Kein Fasten)", zh: "古尔邦节（禁止斋戒）", ja: "イード・アル＝アドハー（断食禁止日）"),
                 isMajorEvent: true,
                 isSunnahFast: false,
                 isFastingForbidden: true
@@ -1031,7 +1091,7 @@ final class QuranStore: ObservableObject {
         }
         if hMonth == 12 && (11...13).contains(hDay) {
             return IslamicDayContext(
-                label: isEN ? "Days of Tashreeq (No Fasting)" : "Hari Tasyrik (Tidak Berpuasa)",
+                label: L.m(language, en: "Days of Tashreeq (No Fasting)", id: "Hari Tasyrik (Tidak Berpuasa)", nl: "Dagen van Tashreeq (Niet vasten)", fr: "Jours de Tachriq (Pas de jeûne)", de: "Taschriq-Tage (Kein Fasten)", zh: "晒肉日（禁止斋戒）", ja: "タシュリークの日々（断食禁止）"),
                 isMajorEvent: true,
                 isSunnahFast: false,
                 isFastingForbidden: true
@@ -1041,10 +1101,11 @@ final class QuranStore: ObservableObject {
         // Obligatory Month of Ramadan
         if hMonth == 9 {
             let qadrNote = hDay >= 21 && hDay % 2 == 1
-                ? (isEN ? " · Odd Night" : " · Malam Ganjil")
+                ? L.m(language, en: " · Odd Night", id: " · Malam Ganjil", nl: " · Oneven nacht", fr: " · Nuit impaire", de: " · Ungerade Nacht", zh: " · 后十夜单数夜", ja: " · 奇数夜")
                 : ""
+            let dayTitle = L.m(language, en: "Ramadan Day \(hDay)", id: "Puasa Ramadhan Hari \(hDay)", nl: "Ramadan Dag \(hDay)", fr: "Ramadan Jour \(hDay)", de: "Ramadan Tag \(hDay)", zh: "斋月第 \(hDay) 天", ja: "ラマダン \(hDay) 日目")
             return IslamicDayContext(
-                label: "\(isEN ? "Ramadan Day" : "Puasa Ramadhan Hari") \(hDay)\(qadrNote)",
+                label: "\(dayTitle)\(qadrNote)",
                 isMajorEvent: true,
                 isSunnahFast: false,
                 isFastingForbidden: false
@@ -1054,7 +1115,7 @@ final class QuranStore: ObservableObject {
         // Special Annual Sunnah Fasts & Islamic Landmarks
         if hMonth == 12 && hDay == 9 {
             return IslamicDayContext(
-                label: isEN ? "Fast of 'Arafah (9 Dhu al-Hijjah)" : "Puasa Sunnah Arafah (9 Dzulhijjah)",
+                label: L.m(language, en: "Fast of 'Arafah (9 Dhu al-Hijjah)", id: "Puasa Sunnah Arafah (9 Dzulhijjah)", nl: "Vasten van 'Arafah (9 Dhu al-Hijjah)", fr: "Jeûne d’Arafat (9 Dhou al-Hijja)", de: "Fasten am Tag von 'Arafah", zh: "阿拉法特日斋戒（朝觐月9日）", ja: "アラファ日の断食"),
                 isMajorEvent: true,
                 isSunnahFast: true,
                 isFastingForbidden: false
@@ -1062,7 +1123,7 @@ final class QuranStore: ObservableObject {
         }
         if hMonth == 1 && hDay == 1 {
             return IslamicDayContext(
-                label: isEN ? "Islamic New Year (1 Muharram)" : "Tahun Baru Hijriah (1 Muharram)",
+                label: L.m(language, en: "Islamic New Year (1 Muharram)", id: "Tahun Baru Hijriah (1 Muharram)", nl: "Islamitisch Nieuwjaar (1 Muharram)", fr: "Nouvel An hégirien (1 Mouharram)", de: "Islamisches Neujahr (1. Muharram)", zh: "伊历新年（穆哈兰姆月1日）", ja: "ヒジュラ暦新年"),
                 isMajorEvent: true,
                 isSunnahFast: false,
                 isFastingForbidden: false
@@ -1070,7 +1131,7 @@ final class QuranStore: ObservableObject {
         }
         if hMonth == 1 && hDay == 9 {
             return IslamicDayContext(
-                label: isEN ? "Fast of Tasu'a (9 Muharram)" : "Puasa Sunnah Tasu'a (9 Muharram)",
+                label: L.m(language, en: "Fast of Tasu'a (9 Muharram)", id: "Puasa Sunnah Tasu'a (9 Muharram)", nl: "Vasten van Tasu'a (9 Muharram)", fr: "Jeûne de Tasou'a (9 Mouharram)", de: "Tasu'a-Fasten (9. Muharram)", zh: "塔苏阿日斋戒（一月九日）", ja: "タースーアーの断食"),
                 isMajorEvent: true,
                 isSunnahFast: true,
                 isFastingForbidden: false
@@ -1078,7 +1139,7 @@ final class QuranStore: ObservableObject {
         }
         if hMonth == 1 && hDay == 10 {
             return IslamicDayContext(
-                label: isEN ? "Fast of 'Ashura (10 Muharram)" : "Puasa Sunnah 'Asyura (10 Muharram)",
+                label: L.m(language, en: "Fast of 'Ashura (10 Muharram)", id: "Puasa Sunnah 'Asyura (10 Muharram)", nl: "Vasten van 'Ashura (10 Muharram)", fr: "Jeûne d’Achoura (10 Mouharram)", de: "'Aschura-Fasten (10. Muharram)", zh: "阿舒拉日斋戒（一月十日）", ja: "アーシューラーの断食"),
                 isMajorEvent: true,
                 isSunnahFast: true,
                 isFastingForbidden: false
@@ -1086,7 +1147,7 @@ final class QuranStore: ObservableObject {
         }
         if hMonth == 7 && hDay == 27 {
             return IslamicDayContext(
-                label: isEN ? "Isra' & Mi'raj (27 Rajab)" : "Isra Mi'raj (27 Rajab)",
+                label: L.m(language, en: "Isra' & Mi'raj (27 Rajab)", id: "Isra Mi'raj (27 Rajab)", nl: "Isra' & Mi'raj (27 Rajab)", fr: "Isra' & Mi'raj (27 Rajab)", de: "Isra' & Mi'raj (27. Radschab)", zh: "夜行登霄（莱哲卜月27日）", ja: "イスラー・ミウラージュ"),
                 isMajorEvent: true,
                 isSunnahFast: false,
                 isFastingForbidden: false
@@ -1096,7 +1157,7 @@ final class QuranStore: ObservableObject {
         // Monthly Ayyamul Bidh (13, 14, 15 Hijriah)
         if (13...15).contains(hDay) {
             return IslamicDayContext(
-                label: isEN ? "Ayyamul Bidh (\(hDay)th Hijri)" : "Puasa Ayyamul Bidh (Tgl \(hDay) Hijriah)",
+                label: L.m(language, en: "Ayyamul Bidh (\(hDay)th Hijri)", id: "Puasa Ayyamul Bidh (Tgl \(hDay) Hijriah)", nl: "Ayyamul Bidh (\(hDay)e Hijri)", fr: "Jours Blancs (\(hDay) Hégire)", de: "Ayyamul Bidh (\(hDay). Hijri)", zh: "白昼三日斋（伊历\(hDay)日）", ja: "アイヤームル・ビード（ヒジュラ暦\(hDay)日）"),
                 isMajorEvent: false,
                 isSunnahFast: true,
                 isFastingForbidden: false
@@ -1106,7 +1167,7 @@ final class QuranStore: ObservableObject {
         // Weekly Sunnah Monday / Thursday
         if weekday == 2 {
             return IslamicDayContext(
-                label: isEN ? "Monday Sunnah Fast" : "Puasa Sunnah Senin",
+                label: L.m(language, en: "Monday Sunnah Fast", id: "Puasa Sunnah Senin", nl: "Maandag Sunnah-vasten", fr: "Jeûne sounnah du lundi", de: "Montags-Sunnah-Fasten", zh: "周一圣行斋", ja: "月曜のスンナ断食"),
                 isMajorEvent: false,
                 isSunnahFast: true,
                 isFastingForbidden: false
@@ -1114,7 +1175,7 @@ final class QuranStore: ObservableObject {
         }
         if weekday == 5 {
             return IslamicDayContext(
-                label: isEN ? "Thursday Sunnah Fast" : "Puasa Sunnah Kamis",
+                label: L.m(language, en: "Thursday Sunnah Fast", id: "Puasa Sunnah Kamis", nl: "Donderdag Sunnah-vasten", fr: "Jeûne sounnah du jeudi", de: "Donnerstags-Sunnah-Fasten", zh: "周四圣行斋", ja: "木曜のスンナ断食"),
                 isMajorEvent: false,
                 isSunnahFast: true,
                 isFastingForbidden: false
@@ -1123,7 +1184,7 @@ final class QuranStore: ObservableObject {
 
         if hMonth == 10 && hDay >= 2 {
             return IslamicDayContext(
-                label: isEN ? "Month of Shawwal (6-Day Sunnah Window)" : "Bulan Syawal (Waktu Puasa 6 Hari Syawal)",
+                label: L.m(language, en: "Month of Shawwal (6-Day Sunnah Window)", id: "Bulan Syawal (Waktu Puasa 6 Hari Syawal)", nl: "Maand Shawwal (6 dagen Sunnah-vasten)", fr: "Mois de Chawwal (Jeûne des 6 jours)", de: "Monat Schawwal (6 Tage Sunnah-Fasten)", zh: "闪瓦鲁月（六日副功斋期）", ja: "シャウワール月（6日間のスンナ断食）"),
                 isMajorEvent: false,
                 isSunnahFast: true,
                 isFastingForbidden: false
@@ -1238,18 +1299,17 @@ final class QuranStore: ObservableObject {
 
     func relativeTimeShort(from date: Date, now: Date = Date()) -> String {
         let diff = max(0, Int(now.timeIntervalSince(date)))
-        let isEN = (language == .english)
         if diff < 90 {
-            return isEN ? "Just now" : "Baru saja"
+            return L.m(language, en: "Just now", id: "Baru saja", nl: "Zojuist", fr: "À l’instant", de: "Gerade eben", zh: "刚刚", ja: "たった今")
         } else if diff < 3600 {
             return "\(diff / 60)m"
         } else if diff < 86400 {
             return "\(diff / 3600)h"
         } else if diff < 172800 {
-            return isEN ? "Yesterday" : "Kemarin"
+            return L.m(language, en: "Yesterday", id: "Kemarin", nl: "Gisteren", fr: "Hier", de: "Gestern", zh: "昨天", ja: "昨日")
         } else {
             let f = DateFormatter()
-            f.locale = Locale(identifier: isEN ? "en_US" : "id_ID")
+            f.locale = Locale(identifier: language.localeIdentifier)
             f.dateFormat = "d MMM"
             return f.string(from: date)
         }
@@ -1490,20 +1550,25 @@ final class QuranStore: ObservableObject {
             return
         }
 
-        let isEN = (language == .english)
         if isHijriRamadan(date: date) {
             let hDay = hijriDayNumber(date: date)
-            pendingPrefilledNoteTitle = isEN
-                ? "Ramadan Day \(hDay) · Sermon & Reflection"
-                : "Ramadhan Hari ke-\(hDay) · Kultum & Tadabbur"
+            pendingPrefilledNoteTitle = L.m(
+                language,
+                en: "Ramadan Day \(hDay) · Sermon & Reflection",
+                id: "Ramadhan Hari ke-\(hDay) · Kultum & Tadabbur",
+                nl: "Ramadan Dag \(hDay) · Overdenking",
+                fr: "Ramadan Jour \(hDay) · Méditation",
+                de: "Ramadan Tag \(hDay) · Reflexion",
+                zh: "斋月第 \(hDay) 天 · 省思与笔记",
+                ja: "ラマダン \(hDay) 日目 · 省察ノート"
+            )
         } else {
             let f = DateFormatter()
-            f.locale = Locale(identifier: isEN ? "en_US" : "id_ID")
+            f.locale = Locale(identifier: language.localeIdentifier)
             f.dateFormat = "d MMM"
             let dText = f.string(from: date)
-            pendingPrefilledNoteTitle = isEN
-                ? "Reflection · \(dText)"
-                : "Catatan & Tadabbur · \(dText)"
+            let reflWord = L.m(language, en: "Reflection", id: "Catatan & Tadabbur", nl: "Overdenking", fr: "Réflexion", de: "Reflexion", zh: "读经札记", ja: "省察ノート")
+            pendingPrefilledNoteTitle = "\(reflWord) · \(dText)"
         }
         pendingPrefilledNoteDate = Calendar.current.isDateInToday(date)
             ? Date()
@@ -1792,7 +1857,9 @@ final class QuranStore: ObservableObject {
 
         QuranHaptics.success()
         if showFeedback {
-            showSavedFeedback(language == .english ? "Saved to Highlights" : "Tersimpan di Sorotan")
+            showSavedFeedback(
+                L.m(language, en: "Saved to Highlights", id: "Tersimpan di Sorotan", nl: "Opgeslagen in markeringen", fr: "Enregistré dans les surlignages", de: "In Markierungen gespeichert", zh: "已保存至高亮", ja: "ハイライトに保存しました")
+            )
         }
         return clean
     }
@@ -1803,14 +1870,18 @@ final class QuranStore: ObservableObject {
         textHighlights[idx].note = note.trimmingCharacters(in: .whitespacesAndNewlines)
         textHighlights[idx].updatedAt = Date()
         QuranHaptics.success()
-        showSavedFeedback(language == .english ? "Highlight updated" : "Sorotan diperbarui")
+        showSavedFeedback(
+            L.m(language, en: "Highlight updated", id: "Sorotan diperbarui", nl: "Markering bijgewerkt", fr: "Surlignage mis à jour", de: "Markierung aktualisiert", zh: "已更新高亮", ja: "ハイライトを更新しました")
+        )
     }
 
     func removeTextHighlight(id: UUID) {
         QuranCloudSyncService.shared.recordDeletion(id: "hl:\(id.uuidString)")
         textHighlights.removeAll { $0.id == id }
         QuranHaptics.light()
-        showToast(language == .english ? "Highlight removed" : "Sorotan dihapus")
+        showToast(
+            L.m(language, en: "Highlight removed", id: "Sorotan dihapus", nl: "Markering verwijderd", fr: "Surlignage supprimé", de: "Markierung entfernt", zh: "已移除高亮", ja: "ハイライトを削除しました")
+        )
     }
 
     func togglePinTextHighlight(id: UUID) {
@@ -1899,13 +1970,11 @@ final class QuranStore: ObservableObject {
         } else {
             let span = "\(surah):\(range.lowerBound)–\(range.upperBound)"
             if color == .none {
-                showToast(language == .english ? "Removed highlight on \(span)" : "Sorotan \(span) dihapus")
-            } else {
                 showToast(
-                    language == .english
-                        ? "Highlighted \(span) in \(color.title(for: language))"
-                        : "Disorot \(span) · \(color.title(for: language))"
+                    L.m(language, en: "Removed highlight on \(span)", id: "Sorotan \(span) dihapus", nl: "Markering \(span) verwijderd", fr: "Surlignage \(span) supprimé", de: "Markierung \(span) entfernt", zh: "已移除 \(span) 高亮", ja: "\(span) のハイライトを削除しました")
                 )
+            } else {
+                showToast("\(L.toastHighlighted(language, color)) · \(span)")
             }
         }
     }

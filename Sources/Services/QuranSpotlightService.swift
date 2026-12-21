@@ -91,10 +91,17 @@ final class QuranSpotlightService: @unchecked Sendable {
     ) {
         let sNum = surah?.number ?? 1
         let sName = surah?.name ?? "Al-Fatihah"
-        let sMeaning = surah?.meaning(for: language) ?? (language == .english ? "The Opening" : "Pembukaan")
-        let title = language == .english
-            ? "Continue \(sName) · Verse \(ayahNumber)"
-            : "Lanjut \(sName) · Ayat \(ayahNumber)"
+        let sMeaning = surah?.meaning(for: language) ?? L.m(
+            language,
+            en: "The Opening",
+            id: "Pembukaan",
+            nl: "De Opening",
+            fr: "L’Ouverture",
+            de: "Die Eröffnung",
+            zh: "开端",
+            ja: "開端"
+        )
+        let title = "\(L.continueButton(language)) \(sName) · \(L.verse(language)) \(ayahNumber)"
         let desc = "\(sName) (\(sMeaning)) · \(sNum):\(ayahNumber) · \(L.page(language)) \(page)"
         let spotID = "alquran.ayah.\(sNum).\(ayahNumber)"
 

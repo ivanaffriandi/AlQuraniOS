@@ -165,7 +165,6 @@ final class QuranPrayerNotifier: NSObject, ObservableObject, UNUserNotificationC
         let prayerUNSound = sound.notificationSound
         let companionUNSound = (reminderSound ?? sound).notificationSound
 
-        let isEN = (language == .english)
         let now = Date()
         let preset = PrayerCityPreset.resolve(presetID: presetID)
         let tz = preset.resolvedTimeZone
@@ -201,10 +200,26 @@ final class QuranPrayerNotifier: NSObject, ObservableObject, UNUserNotificationC
                 let content = UNMutableNotificationContent()
                 let prayerName = entry.kind.title(for: language)
                 let timeStr = timeFmt.string(from: entry.time)
-                content.title = isEN ? "\(prayerName) · \(timeStr)" : "Waktu \(prayerName) · \(timeStr)"
-                content.body = isEN
-                    ? "It is time for \(prayerName) prayer in \(resolvedPreset.cityName)."
-                    : "Sudah masuk waktu sholat \(prayerName) untuk wilayah \(resolvedPreset.cityName)."
+                content.title = L.m(
+                    language,
+                    en: "\(prayerName) · \(timeStr)",
+                    id: "Waktu \(prayerName) · \(timeStr)",
+                    nl: "\(prayerName) · \(timeStr)",
+                    fr: "\(prayerName) · \(timeStr)",
+                    de: "\(prayerName) · \(timeStr)",
+                    zh: "\(prayerName)时间 · \(timeStr)",
+                    ja: "\(prayerName)の時間 · \(timeStr)"
+                )
+                content.body = L.m(
+                    language,
+                    en: "It is time for \(prayerName) prayer in \(resolvedPreset.cityName).",
+                    id: "Sudah masuk waktu sholat \(prayerName) untuk wilayah \(resolvedPreset.cityName).",
+                    nl: "Het is tijd voor het \(prayerName)-gebed in \(resolvedPreset.cityName).",
+                    fr: "C’est l’heure de la prière de \(prayerName) à \(resolvedPreset.cityName).",
+                    de: "Es ist Zeit für das \(prayerName)-Gebet in \(resolvedPreset.cityName).",
+                    zh: "\(resolvedPreset.cityName)已进入\(prayerName)时间。",
+                    ja: "\(resolvedPreset.cityName)は\(prayerName)の礼拝時刻です。"
+                )
                 content.sound = prayerUNSound
                 content.interruptionLevel = .timeSensitive
                 content.threadIdentifier = "alquran.prayer"
@@ -230,10 +245,17 @@ final class QuranPrayerNotifier: NSObject, ObservableObject, UNUserNotificationC
                    morningDate > now.addingTimeInterval(60) {
                     let c = gCal.dateComponents([.year, .month, .day, .hour, .minute], from: morningDate)
                     let content = UNMutableNotificationContent()
-                    content.title = isEN ? "Morning Adhkar" : "Dzikir Pagi"
-                    content.body = isEN
-                        ? "Begin your morning with remembrance and peace."
-                        : "Awali pagi hari dengan dzikir dan ketenangan hati."
+                    content.title = L.m(language, en: "Morning Adhkar", id: "Dzikir Pagi", nl: "Ochtend-Adhkar", fr: "Adhkar du matin", de: "Morgen-Adhkar", zh: "清晨赞念", ja: "朝のズィクル")
+                    content.body = L.m(
+                        language,
+                        en: "Begin your morning with remembrance and peace.",
+                        id: "Awali pagi hari dengan dzikir dan ketenangan hati.",
+                        nl: "Begin je ochtend met gedenken en innerlijke rust.",
+                        fr: "Commencez votre matinée par le rappel et la sérénité.",
+                        de: "Beginnen Sie den Morgen mit Gedenken und innerer Ruhe.",
+                        zh: "以赞念真主与宁静之心开启清晨。",
+                        ja: "ズィクルと心の安らぎとともに朝を始めましょう。"
+                    )
                     content.sound = companionUNSound
                     content.threadIdentifier = "alquran.companion"
                     content.userInfo = ["kind": "adhkar"]
@@ -249,10 +271,17 @@ final class QuranPrayerNotifier: NSObject, ObservableObject, UNUserNotificationC
                    eveningDate > now.addingTimeInterval(60) {
                     let c = gCal.dateComponents([.year, .month, .day, .hour, .minute], from: eveningDate)
                     let content = UNMutableNotificationContent()
-                    content.title = isEN ? "Evening Recitation · Al-Mulk" : "Tilawah Malam · Al-Mulk"
-                    content.body = isEN
-                        ? "A quiet moment for Qur'an and Surah Al-Mulk before rest."
-                        : "Luangkan waktu sejenak untuk tilawah dan Surah Al-Mulk sebelum tidur."
+                    content.title = L.m(language, en: "Evening Recitation · Al-Mulk", id: "Tilawah Malam · Al-Mulk", nl: "Avondrecitatie · Al-Mulk", fr: "Récitation du soir · Al-Mulk", de: "Abendrezitation · Al-Mulk", zh: "夜间诵读 · 国权章", ja: "夜の朗誦 · 大権章")
+                    content.body = L.m(
+                        language,
+                        en: "A quiet moment for Qur'an and Surah Al-Mulk before rest.",
+                        id: "Luangkan waktu sejenak untuk tilawah dan Surah Al-Mulk sebelum tidur.",
+                        nl: "Een rustig moment voor de Koran en Soera Al-Mulk voor het slapengaan.",
+                        fr: "Un moment paisible pour le Coran et Sourate Al-Mulk avant le repos.",
+                        de: "Ein stiller Moment für den Qur'an und Sure Al-Mulk vor der Nachtruhe.",
+                        zh: "睡前静心诵读古兰经与《国权章》。",
+                        ja: "就寝前にクルアーンと大権章（アル＝ムルク）を読む静かなひとときを。"
+                    )
                     content.sound = companionUNSound
                     content.threadIdentifier = "alquran.companion"
                     content.userInfo = ["kind": "mulk"]
@@ -282,10 +311,17 @@ final class QuranPrayerNotifier: NSObject, ObservableObject, UNUserNotificationC
                    scheduledCount < maxTotalAlerts {
                     let c = gCal.dateComponents([.year, .month, .day, .hour, .minute], from: thuEve)
                     let content = UNMutableNotificationContent()
-                    content.title = isEN ? "Jumu'ah Eve · Surah Al-Kahf" : "Malam Jum'at · Surah Al-Kahfi"
-                    content.body = isEN
-                        ? "Send Salawat and begin reading Surah Al-Kahf tonight."
-                        : "Perbanyak shalawat dan sempatkan membaca Surah Al-Kahfi malam ini."
+                    content.title = L.m(language, en: "Jumu'ah Eve · Surah Al-Kahf", id: "Malam Jum'at · Surah Al-Kahfi", nl: "Jumu'ah-avond · Soera Al-Kahf", fr: "Veille du vendredi · Sourate Al-Kahf", de: "Jumu'ah-Vorabend · Sure Al-Kahf", zh: "主麻前夜 · 山洞章", ja: "金曜前夜 · 洞窟章")
+                    content.body = L.m(
+                        language,
+                        en: "Send Salawat and begin reading Surah Al-Kahf tonight.",
+                        id: "Perbanyak shalawat dan sempatkan membaca Surah Al-Kahfi malam ini.",
+                        nl: "Spreek Salawat uit en begin vanavond met het lezen van Soera Al-Kahf.",
+                        fr: "Multipliez les prières sur le Prophète et lisez Sourate Al-Kahf ce soir.",
+                        de: "Sprechen Sie Salawat und beginnen Sie heute Abend mit Sure Al-Kahf.",
+                        zh: "今夜多诵赞圣词，并开始诵读《山洞章》。",
+                        ja: "今夜はサラワートを捧げ、洞窟章（アル＝カフフ）を読み始めましょう。"
+                    )
                     content.sound = companionUNSound
                     content.threadIdentifier = "alquran.companion"
                     content.userInfo = ["kind": "kahf"]
@@ -301,10 +337,17 @@ final class QuranPrayerNotifier: NSObject, ObservableObject, UNUserNotificationC
                    scheduledCount < maxTotalAlerts {
                     let c = gCal.dateComponents([.year, .month, .day, .hour, .minute], from: friMorning)
                     let content = UNMutableNotificationContent()
-                    content.title = isEN ? "Jumu'ah Mubarak" : "Jum'at Berkah"
-                    content.body = isEN
-                        ? "Illuminate your Friday with Surah Al-Kahf and heartfelt du'a."
-                        : "Hidupkan hari Jum'at dengan Surah Al-Kahfi, shalawat, dan doa."
+                    content.title = L.m(language, en: "Jumu'ah Mubarak", id: "Jum'at Berkah", nl: "Jumu'ah Mubarak", fr: "Joumou'a Moubarak", de: "Jumu'ah Mubarak", zh: "主麻吉庆", ja: "ジュムア・ムバーラク")
+                    content.body = L.m(
+                        language,
+                        en: "Illuminate your Friday with Surah Al-Kahf and heartfelt du'a.",
+                        id: "Hidupkan hari Jum'at dengan Surah Al-Kahfi, shalawat, dan doa.",
+                        nl: "Verlicht je vrijdag met Soera Al-Kahf en oprechte du'a.",
+                        fr: "Illuminez votre vendredi avec Sourate Al-Kahf et des invocations sincères.",
+                        de: "Erhellen Sie Ihren Freitag mit Sure Al-Kahf und aufrichtigem Du'a.",
+                        zh: "以《山洞章》与虔诚祈祷点亮主麻日。",
+                        ja: "洞窟章（アル＝カフフ）と心からの祈りで金曜日を照らしましょう。"
+                    )
                     content.sound = companionUNSound
                     content.threadIdentifier = "alquran.companion"
                     content.userInfo = ["kind": "kahf"]
@@ -322,12 +365,26 @@ final class QuranPrayerNotifier: NSObject, ObservableObject, UNUserNotificationC
                        scheduledCount < maxTotalAlerts {
                         let c = gCal.dateComponents([.year, .month, .day, .hour, .minute], from: h2AlertDate)
                         let content = UNMutableNotificationContent()
-                        content.title = isEN
-                            ? "2 Days Until Ramadan · Set Fasting Start"
-                            : "H-2 Menuju Ramadhan · Atur Awal Puasa"
-                        content.body = isEN
-                            ? "Confirm when your 1st of Ramadan begins (MABIMS, Hisab, Rukyat, or exact date) so Suhoor & Imsak match your fast."
-                            : "Tentukan kapan puasa 1 Ramadhan kamu dimulai (Sidang Isbat/Kemenag, Hisab, atau pilih tanggal) agar Sahur & Imsak akurat."
+                        content.title = L.m(
+                            language,
+                            en: "2 Days Until Ramadan · Set Fasting Start",
+                            id: "H-2 Menuju Ramadhan · Atur Awal Puasa",
+                            nl: "Nog 2 dagen tot Ramadan · Stel startdatum in",
+                            fr: "Ramadan dans 2 jours · Régler le début du jeûne",
+                            de: "Noch 2 Tage bis Ramadan · Fastenbeginn festlegen",
+                            zh: "距斋月还有 2 天 · 设置开斋起始日",
+                            ja: "ラマダンまであと2日 · 開始日を設定"
+                        )
+                        content.body = L.m(
+                            language,
+                            en: "Confirm when your 1st of Ramadan begins (MABIMS, Hisab, Rukyat, or exact date) so Suhoor & Imsak match your fast.",
+                            id: "Tentukan kapan puasa 1 Ramadhan kamu dimulai (Sidang Isbat/Kemenag, Hisab, atau pilih tanggal) agar Sahur & Imsak akurat.",
+                            nl: "Bevestig wanneer jouw 1 Ramadan begint zodat Suhoor & Imsak precies kloppen.",
+                            fr: "Confirmez la date de votre 1er Ramadan afin d’ajuster précisément Souhour et Imsak.",
+                            de: "Bestätigen Sie den Beginn Ihres 1. Ramadan, damit Suhoor & Imsak exakt stimmen.",
+                            zh: "请确认您的斋月首日（天文历算、新月观测或指定日期），以确保封斋提醒准确无误。",
+                            ja: "ラマダン初日の基準日を確認し、スフールとイムサックの時刻を正確に合わせましょう。"
+                        )
                         content.sound = companionUNSound
                         content.interruptionLevel = .timeSensitive
                         content.threadIdentifier = "alquran.companion"
@@ -351,10 +408,17 @@ final class QuranPrayerNotifier: NSObject, ObservableObject, UNUserNotificationC
                     if suhoorTime > now.addingTimeInterval(60) {
                         let c = gCal.dateComponents([.year, .month, .day, .hour, .minute], from: suhoorTime)
                         let content = UNMutableNotificationContent()
-                        content.title = isEN ? "Suhoor Time · Ramadan" : "Waktu Sahur · Ramadhan"
-                        content.body = isEN
-                            ? "Imsak is at \(timeFmt.string(from: snap.imsakTime)) in \(preset.cityName)."
-                            : "Waktu Imsak pukul \(timeFmt.string(from: snap.imsakTime)) untuk \(preset.cityName)."
+                        content.title = L.m(language, en: "Suhoor Time · Ramadan", id: "Waktu Sahur · Ramadhan", nl: "Suhoor-tijd · Ramadan", fr: "Heure du Souhour · Ramadan", de: "Suhoor-Zeit · Ramadan", zh: "封斋饭时间 · 斋月", ja: "スフールの時間 · ラマダン")
+                        content.body = L.m(
+                            language,
+                            en: "Imsak is at \(timeFmt.string(from: snap.imsakTime)) in \(preset.cityName).",
+                            id: "Waktu Imsak pukul \(timeFmt.string(from: snap.imsakTime)) untuk \(preset.cityName).",
+                            nl: "Imsak is om \(timeFmt.string(from: snap.imsakTime)) in \(preset.cityName).",
+                            fr: "L’Imsak est à \(timeFmt.string(from: snap.imsakTime)) à \(preset.cityName).",
+                            de: "Imsak ist um \(timeFmt.string(from: snap.imsakTime)) in \(preset.cityName).",
+                            zh: "\(preset.cityName)封斋（Imsak）时间为 \(timeFmt.string(from: snap.imsakTime))。",
+                            ja: "\(preset.cityName)のイムサックは \(timeFmt.string(from: snap.imsakTime)) です。"
+                        )
                         content.sound = companionUNSound
                         content.interruptionLevel = .timeSensitive
                         content.threadIdentifier = "alquran.companion"
@@ -373,12 +437,12 @@ final class QuranPrayerNotifier: NSObject, ObservableObject, UNUserNotificationC
                 let isForbidden = (tmrM == 10 && tmrD == 1) || (tmrM == 12 && (10...13).contains(tmrD))
                 let sunnahLabel: String? = {
                     guard !isForbidden && tmrM != 9 else { return nil }
-                    if tmrM == 12 && tmrD == 9 { return isEN ? "'Arafah Sunnah Fast" : "Puasa Sunnah Arafah" }
-                    if tmrM == 1 && tmrD == 9 { return isEN ? "Tasu'a Sunnah Fast" : "Puasa Sunnah Tasu'a" }
-                    if tmrM == 1 && tmrD == 10 { return isEN ? "'Ashura Sunnah Fast" : "Puasa Sunnah 'Asyura" }
-                    if (13...15).contains(tmrD) { return isEN ? "Ayyamul Bidh Fast" : "Puasa Ayyamul Bidh" }
-                    if tmrW == 2 { return isEN ? "Monday Sunnah Fast" : "Puasa Sunnah Senin" }
-                    if tmrW == 5 { return isEN ? "Thursday Sunnah Fast" : "Puasa Sunnah Kamis" }
+                    if tmrM == 12 && tmrD == 9 { return L.m(language, en: "'Arafah Sunnah Fast", id: "Puasa Sunnah Arafah", nl: "Sunnah-vasten van 'Arafah", fr: "Jeûne d’Arafat", de: "Sunnah-Fasten am Tag von 'Arafah", zh: "阿拉法特日副功斋", ja: "アラファ日のスンナ断食") }
+                    if tmrM == 1 && tmrD == 9 { return L.m(language, en: "Tasu'a Sunnah Fast", id: "Puasa Sunnah Tasu'a", nl: "Tasu'a Sunnah-vasten", fr: "Jeûne de Tasou'a", de: "Tasu'a Sunnah-Fasten", zh: "塔苏阿日副功斋", ja: "タースーアーのスンナ断食") }
+                    if tmrM == 1 && tmrD == 10 { return L.m(language, en: "'Ashura Sunnah Fast", id: "Puasa Sunnah 'Asyura", nl: "'Ashura Sunnah-vasten", fr: "Jeûne d’Achoura", de: "'Aschura Sunnah-Fasten", zh: "阿舒拉日副功斋", ja: "アーシューラーのスンナ断食") }
+                    if (13...15).contains(tmrD) { return L.m(language, en: "Ayyamul Bidh Fast", id: "Puasa Ayyamul Bidh", nl: "Ayyamul Bidh-vasten", fr: "Jeûne des Jours Blancs", de: "Ayyamul-Bidh-Fasten", zh: "白昼三日斋", ja: "アイヤームル・ビードの断食") }
+                    if tmrW == 2 { return L.m(language, en: "Monday Sunnah Fast", id: "Puasa Sunnah Senin", nl: "Maandag Sunnah-vasten", fr: "Jeûne du lundi", de: "Montags-Sunnah-Fasten", zh: "周一圣行斋", ja: "月曜のスンナ断食") }
+                    if tmrW == 5 { return L.m(language, en: "Thursday Sunnah Fast", id: "Puasa Sunnah Kamis", nl: "Donderdag Sunnah-vasten", fr: "Jeûne du jeudi", de: "Donnerstags-Sunnah-Fasten", zh: "周四圣行斋", ja: "木曜のスンナ断食") }
                     return nil
                 }()
 
@@ -390,10 +454,18 @@ final class QuranPrayerNotifier: NSObject, ObservableObject, UNUserNotificationC
                     let tmrSnap = QuranPrayerCalculator.snapshot(now: tmrNoon, presetID: presetID)
                     let c = gCal.dateComponents([.year, .month, .day, .hour, .minute], from: eveDate)
                     let content = UNMutableNotificationContent()
-                    content.title = isEN ? "Tomorrow · \(sunnahLabel)" : "Besok · \(sunnahLabel)"
-                    content.body = isEN
-                        ? "Imsak is at \(timeFmt.string(from: tmrSnap.imsakTime)) in \(preset.cityName)."
-                        : "Imsak besok pukul \(timeFmt.string(from: tmrSnap.imsakTime)) untuk \(preset.cityName)."
+                    let tmrWord = L.m(language, en: "Tomorrow", id: "Besok", nl: "Morgen", fr: "Demain", de: "Morgen", zh: "明日", ja: "明日")
+                    content.title = "\(tmrWord) · \(sunnahLabel)"
+                    content.body = L.m(
+                        language,
+                        en: "Imsak is at \(timeFmt.string(from: tmrSnap.imsakTime)) in \(preset.cityName).",
+                        id: "Imsak besok pukul \(timeFmt.string(from: tmrSnap.imsakTime)) untuk \(preset.cityName).",
+                        nl: "Imsak is morgen om \(timeFmt.string(from: tmrSnap.imsakTime)) in \(preset.cityName).",
+                        fr: "L’Imsak demain est à \(timeFmt.string(from: tmrSnap.imsakTime)) à \(preset.cityName).",
+                        de: "Imsak ist morgen um \(timeFmt.string(from: tmrSnap.imsakTime)) in \(preset.cityName).",
+                        zh: "明日\(preset.cityName)封斋（Imsak）时间为 \(timeFmt.string(from: tmrSnap.imsakTime))。",
+                        ja: "明日の\(preset.cityName)のイムサックは \(timeFmt.string(from: tmrSnap.imsakTime)) です。"
+                    )
                     content.sound = companionUNSound
                     content.threadIdentifier = "alquran.companion"
                     content.userInfo = ["kind": "fasting"]

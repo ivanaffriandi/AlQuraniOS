@@ -534,7 +534,6 @@ struct QuranHomeView: View {
     private var inlineSearchWorkspace: some View {
         let t = theme.tokens
         let lang = store.language
-        let isEN = (lang == .english)
         let smartTarget = repository.parseSmartJump(trimmedSearchQuery, contextSurahNumber: store.lastRead?.surahNumber)
         let visibleSurahs = (searchScope == .verses) ? [] : matchingSurahs
         let visibleHits = (searchScope == .surah) ? [] : ayahHits
@@ -543,7 +542,7 @@ struct QuranHomeView: View {
             VStack(alignment: .leading, spacing: 16) {
                 if trimmedSearchQuery.isEmpty {
                     // 1. Unified Specific Verse & Juz Navigator Card (Replaces Separate Quick Jump Drawer — Zero Pages Option!)
-                    inlineUnifiedNavigatorCard(tokens: t, lang: lang, isEN: isEN)
+                    inlineUnifiedNavigatorCard(tokens: t, lang: lang)
 
                     // 1B. Instant Topic & Theme Discovery Chips
                     VStack(alignment: .leading, spacing: 9) {
@@ -680,7 +679,7 @@ struct QuranHomeView: View {
                 } else {
                     // 1. Instant Smart Pinpoint Card ("2:255", "Baqarah 255", "Kahfi 1-10", "Ayat Kursi", "Juz 30")
                     if let smartTarget {
-                        smartPinpointJumpCard(target: smartTarget, tokens: t, lang: lang, isEN: isEN)
+                        smartPinpointJumpCard(target: smartTarget, tokens: t, lang: lang)
                             .transition(QuranTransition.glassExpandTop)
                     }
 
@@ -725,7 +724,7 @@ struct QuranHomeView: View {
                                 .padding(.leading, 2)
 
                             ForEach(visibleSurahs.prefix(8)) { s in
-                                matchedSurahCardWithInlineVerseJump(s, tokens: t, lang: lang, isEN: isEN)
+                                matchedSurahCardWithInlineVerseJump(s, tokens: t, lang: lang)
                             }
                         }
                     }
@@ -792,9 +791,16 @@ struct QuranHomeView: View {
                                 .font(.system(size: 13.5, weight: .medium))
                                 .foregroundStyle(t.primaryInk)
                             Text(
-                                isEN
-                                    ? "Try an Arabic or translated word, Surah + verse like “Baqarah 255”, or “Juz 30”."
-                                    : "Coba kata kunci, nama Surah + ayat seperti “Baqarah 255”, atau “Juz 30”."
+                                L.m(
+                                    lang,
+                                    en: "Try an Arabic or translated word, Surah + verse like “Baqarah 255”, or “Juz 30”.",
+                                    id: "Coba kata kunci, nama Surah + ayat seperti “Baqarah 255”, atau “Juz 30”.",
+                                    nl: "Probeer een Arabisch of vertaald woord, Soera + vers zoals “Baqarah 255”, of “Juz 30”.",
+                                    fr: "Essayez un mot arabe ou traduit, Sourate + verset comme « Baqarah 255 », ou « Juz 30 ».",
+                                    de: "Versuche ein arabisches oder übersetztes Wort, Sure + Vers wie „Baqarah 255“ oder „Juz 30“.",
+                                    zh: "可输入阿拉伯语或译文关键词、章名+节号（如“Baqarah 255”）或“Juz 30”。",
+                                    ja: "アラビア語・翻訳語句、「Baqarah 255」のような章と節、または「Juz 30」で検索できます。"
+                                )
                             )
                             .font(.system(size: 12))
                             .foregroundStyle(t.secondaryInk)
@@ -820,8 +826,7 @@ struct QuranHomeView: View {
     private func smartPinpointJumpCard(
         target: SmartQuranJumpTarget,
         tokens t: QuranThemeTokens,
-        lang: AppLanguage,
-        isEN: Bool
+        lang: AppLanguage
     ) -> some View {
         switch target {
         case .ayah(let s, let a, let endAyah, let customLabel):
@@ -983,8 +988,7 @@ struct QuranHomeView: View {
     private func matchedSurahCardWithInlineVerseJump(
         _ s: Surah,
         tokens t: QuranThemeTokens,
-        lang: AppLanguage,
-        isEN: Bool
+        lang: AppLanguage
     ) -> some View {
         let isExpanded = (expandedVersePickerSurahNumber == s.number)
         let clampedVerse = min(s.ayahCount, max(1, inlineMatchedAyahNumber))
@@ -1139,7 +1143,7 @@ struct QuranHomeView: View {
         .quranEditorialSurface(cornerRadius: 16)
     }
 
-    private func inlineUnifiedNavigatorCard(tokens t: QuranThemeTokens, lang: AppLanguage, isEN: Bool) -> some View {
+    private func inlineUnifiedNavigatorCard(tokens t: QuranThemeTokens, lang: AppLanguage) -> some View {
         let sObj = repository.surah(searchSelectedSurah)
         let maxAyah = max(1, sObj?.ayahCount ?? 7)
         let clampedAyah = min(maxAyah, max(1, searchSelectedAyah))
@@ -1153,7 +1157,18 @@ struct QuranHomeView: View {
 
         return VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 10) {
-                Text(isEN ? "Go to Specific Verse" : "Lompat ke Ayat & Juz")
+                Text(
+                    L.m(
+                        lang,
+                        en: "Go to Specific Verse",
+                        id: "Lompat ke Ayat & Juz",
+                        nl: "Ga naar specifiek vers",
+                        fr: "Aller à un verset précis",
+                        de: "Zu bestimmtem Vers springen",
+                        zh: "跳转至指定经文与卷",
+                        ja: "指定の節・ジュズへ移動"
+                    )
+                )
                     .font(.system(size: 12.5, weight: .semibold))
                     .foregroundStyle(t.secondaryInk)
 
@@ -1232,7 +1247,19 @@ struct QuranHomeView: View {
                         HStack(spacing: 7) {
                             QuranRoundedIcon(glyph: .searchLens, size: 12.5, strokeWidth: 1.8)
                                 .foregroundStyle(t.secondaryInk)
-                            TextField(isEN ? "Filter Surah" : "Cari Surah", text: $inlineSurahFilterText)
+                            TextField(
+                                L.m(
+                                    lang,
+                                    en: "Filter Surah",
+                                    id: "Cari Surah",
+                                    nl: "Zoek Soera",
+                                    fr: "Filtrer Sourate",
+                                    de: "Sure filtern",
+                                    zh: "筛选章名",
+                                    ja: "スーラを絞り込む"
+                                ),
+                                text: $inlineSurahFilterText
+                            )
                                 .font(.system(size: 13))
                                 .foregroundStyle(t.primaryInk)
                                 .textInputAutocapitalization(.never)
@@ -1299,7 +1326,18 @@ struct QuranHomeView: View {
                             .font(.system(size: 15, weight: .bold).monospacedDigit())
                             .foregroundStyle(t.primaryInk)
                             .contentTransition(.numericText())
-                        Text(isEN ? "of \(maxAyah) verses" : "dari \(maxAyah) ayat")
+                        Text(
+                            L.m(
+                                lang,
+                                en: "of \(maxAyah) verses",
+                                id: "dari \(maxAyah) ayat",
+                                nl: "van \(maxAyah) verzen",
+                                fr: "sur \(maxAyah) versets",
+                                de: "von \(maxAyah) Versen",
+                                zh: "共 \(maxAyah) 节",
+                                ja: "全\(maxAyah)節中"
+                            )
+                        )
                             .font(.system(size: 11).monospacedDigit())
                             .foregroundStyle(t.secondaryInk)
                     }
@@ -1377,7 +1415,8 @@ struct QuranHomeView: View {
                                         searchSelectedAyah = mark
                                     }
                                 } label: {
-                                    Text(mark == maxAyah ? "\(isEN ? "End" : "Akhir") · \(mark)" : "\(L.verse(lang)) \(mark)")
+                                    let endText = L.m(lang, en: "End", id: "Akhir", nl: "Einde", fr: "Fin", de: "Ende", zh: "末节", ja: "末尾")
+                                    Text(mark == maxAyah ? "\(endText) · \(mark)" : "\(L.verse(lang)) \(mark)")
                                         .font(.system(size: 11, weight: picked ? .semibold : .medium).monospacedDigit())
                                         .foregroundStyle(picked ? t.accent : t.secondaryInk)
                                         .padding(.horizontal, 9.5)
@@ -1536,7 +1575,6 @@ struct QuranHomeView: View {
     private var ramadanAtmosphericStrip: some View {
         let t = theme.tokens
         let lang = store.language
-        let isEN = (lang == .english)
         let gold = Color(red: 0.90, green: 0.74, blue: 0.38)
 
         return Button {
@@ -1565,13 +1603,35 @@ struct QuranHomeView: View {
                     Text("·")
                         .foregroundStyle(t.secondaryInk.opacity(0.5))
 
-                    Text(isEN ? "Ramadan Day \(store.hijriDayNumber())" : "Ramadhan Hari ke-\(store.hijriDayNumber())")
+                    Text(
+                        L.m(
+                            lang,
+                            en: "Ramadan Day \(store.hijriDayNumber())",
+                            id: "Ramadhan Hari ke-\(store.hijriDayNumber())",
+                            nl: "Ramadan dag \(store.hijriDayNumber())",
+                            fr: "Ramadan jour \(store.hijriDayNumber())",
+                            de: "Ramadan Tag \(store.hijriDayNumber())",
+                            zh: "斋月第 \(store.hijriDayNumber()) 天",
+                            ja: "ラマダン\(store.hijriDayNumber())日目"
+                        )
+                    )
                         .font(.system(size: 12.5, weight: .semibold).monospacedDigit())
                         .foregroundStyle(t.primaryInk)
 
                     Spacer()
 
-                    Text(isEN ? "30-Juz & Imsak" : "30 Juz & Imsak")
+                    Text(
+                        L.m(
+                            lang,
+                            en: "30-Juz & Imsak",
+                            id: "30 Juz & Imsak",
+                            nl: "30 Juz & Imsak",
+                            fr: "30 Juz & Imsak",
+                            de: "30 Juz & Imsak",
+                            zh: "30卷与封斋",
+                            ja: "30ジュズ・イムサーク"
+                        )
+                    )
                         .font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(t.accent)
                 }
@@ -1585,20 +1645,36 @@ struct QuranHomeView: View {
 
     private func ramadanApproachingReminderBanner(info: QuranStore.UpcomingRamadanStartInfo) -> some View {
         let t = theme.tokens
-        let isEN = (store.language == .english)
+        let lang = store.language
         let dateText: String = {
             let f = DateFormatter()
-            f.locale = Locale(identifier: isEN ? "en_US" : "id_ID")
+            f.locale = Locale(identifier: lang.localeIdentifier)
             f.dateFormat = "EEE, d MMM"
             return f.string(from: info.firstDayDate)
         }()
         let titleText: String = {
             if info.daysUntil <= 0 {
-                return isEN ? "Ramadan Starts · Set Your Day 1" : "Menjelang 1 Ramadhan · Atur Mulai Puasa"
+                return L.m(
+                    lang,
+                    en: "Ramadan Starts · Set Your Day 1",
+                    id: "Menjelang 1 Ramadhan · Atur Mulai Puasa",
+                    nl: "Ramadan begint · Stel dag 1 in",
+                    fr: "Début du Ramadan · Réglez le 1er jour",
+                    de: "Ramadan beginnt · Tag 1 festlegen",
+                    zh: "斋月将至 · 设置首日",
+                    ja: "ラマダン開始 · 初日を設定"
+                )
             }
-            return isEN
-                ? "H-\(info.daysUntil) to Ramadan · Set Fasting Start"
-                : "H-\(info.daysUntil) Menuju Ramadhan · Ikut Puasa Kapan?"
+            return L.m(
+                lang,
+                en: "H-\(info.daysUntil) to Ramadan · Set Fasting Start",
+                id: "H-\(info.daysUntil) Menuju Ramadhan · Ikut Puasa Kapan?",
+                nl: "Nog \(info.daysUntil)d tot Ramadan · Stel start in",
+                fr: "J-\(info.daysUntil) avant Ramadan · Régler le début",
+                de: "Noch \(info.daysUntil)T bis Ramadan · Start festlegen",
+                zh: "距斋月 \(info.daysUntil) 天 · 设置开斋日",
+                ja: "ラマダンまであと\(info.daysUntil)日 · 開始日を設定"
+            )
         }()
 
         return Button {
@@ -1615,7 +1691,18 @@ struct QuranHomeView: View {
                         .font(.system(size: 13, weight: .bold))
                         .foregroundStyle(t.primaryInk)
                         .lineLimit(1)
-                    Text(isEN ? "Currently \(dateText) · Tap to choose your start date" : "Saat ini \(dateText) · Ketuk untuk atur tanggal 1 Ramadhan")
+                    Text(
+                        L.m(
+                            lang,
+                            en: "Currently \(dateText) · Tap to choose your start date",
+                            id: "Saat ini \(dateText) · Ketuk untuk atur tanggal 1 Ramadhan",
+                            nl: "Nu \(dateText) · Tik om je startdatum te kiezen",
+                            fr: "Actuellement \(dateText) · Touchez pour choisir la date",
+                            de: "Aktuell \(dateText) · Tippen zum Wählen des Startdatums",
+                            zh: "当前设为 \(dateText) · 轻点更改斋月首日",
+                            ja: "現在 \(dateText) · タップして開始日を選択"
+                        )
+                    )
                         .font(.system(size: 11.5, weight: .medium))
                         .foregroundStyle(t.secondaryInk)
                         .lineLimit(1)
@@ -1623,7 +1710,7 @@ struct QuranHomeView: View {
 
                 Spacer(minLength: 4)
 
-                Text(isEN ? "Set" : "Atur")
+                Text(L.m(lang, en: "Set", id: "Atur", nl: "Stel in", fr: "Régler", de: "Festlegen", zh: "设置", ja: "設定"))
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(t.primaryButtonLabel)
                     .padding(.horizontal, 12)
@@ -1646,7 +1733,7 @@ struct QuranHomeView: View {
         let icon: String
     }
 
-    private func currentSmartSuggestion(isEN: Bool, activeSurahNum: Int) -> SmartSunnahSuggestion? {
+    private func currentSmartSuggestion(lang: AppLanguage, activeSurahNum: Int) -> SmartSunnahSuggestion? {
         let now = Date()
         let cal = Calendar.current
         let weekday = cal.component(.weekday, from: now) // 5 = Thu, 6 = Fri
@@ -1655,33 +1742,35 @@ struct QuranHomeView: View {
         // 1. Friday Sunnah: Thursday evening (>= 18) or all day Friday -> Surah Al-Kahf (resumes if started!)
         if (weekday == 6 || (weekday == 5 && hour >= 18)) && activeSurahNum != 18 {
             let savedAyah = store.recentPositions.first(where: { $0.surahNumber == 18 })?.ayahNumber ?? 1
-            let title = store.isTranslationOnlyActive
-                ? (isEN ? "Jumu'ah · The Cave" : "Sunnah Jumat · Gua")
-                : (isEN ? "Jumu'ah · Al-Kahf" : "Sunnah Jumat · Al-Kahfi")
-            return SmartSunnahSuggestion(label: title, surahNumber: 18, ayahNumber: savedAyah, icon: "sun.max.fill")
+            let kahfName = store.isTranslationOnlyActive
+                ? (repository.surah(18)?.meaning(for: lang) ?? "Al-Kahf")
+                : "Al-Kahf"
+            let prefix = L.m(lang, en: "Jumu'ah", id: "Sunnah Jumat", nl: "Jumu'ah", fr: "Jumu'ah", de: "Jumu'ah", zh: "主麻圣行", ja: "金曜のスンナ")
+            return SmartSunnahSuggestion(label: "\(prefix) · \(kahfName)", surahNumber: 18, ayahNumber: savedAyah, icon: "sun.max.fill")
         }
 
         // 2. Night Sunnah (20:00 .. 03:59) -> Surah Al-Mulk before sleep
         if (hour >= 20 || hour < 4) && activeSurahNum != 67 {
             let savedAyah = store.recentPositions.first(where: { $0.surahNumber == 67 })?.ayahNumber ?? 1
-            let title = store.isTranslationOnlyActive
-                ? (isEN ? "Before Sleep · The Sovereignty" : "Sebelum Tidur · Kerajaan")
-                : (isEN ? "Before Sleep · Al-Mulk" : "Sebelum Tidur · Al-Mulk")
-            return SmartSunnahSuggestion(label: title, surahNumber: 67, ayahNumber: savedAyah, icon: "moon.stars.fill")
+            let mulkName = store.isTranslationOnlyActive
+                ? (repository.surah(67)?.meaning(for: lang) ?? "Al-Mulk")
+                : "Al-Mulk"
+            let prefix = L.m(lang, en: "Before Sleep", id: "Sebelum Tidur", nl: "Voor het slapen", fr: "Avant de dormir", de: "Vor dem Schlafen", zh: "睡前诵读", ja: "就寝前")
+            return SmartSunnahSuggestion(label: "\(prefix) · \(mulkName)", surahNumber: 67, ayahNumber: savedAyah, icon: "moon.stars.fill")
         }
 
         // 3. Morning Reflection (04:00 .. 10:00) -> Surah Ya-Sin
         if (hour >= 4 && hour <= 10) && activeSurahNum != 36 {
             let savedAyah = store.recentPositions.first(where: { $0.surahNumber == 36 })?.ayahNumber ?? 1
-            let title = isEN ? "Morning · Ya-Sin" : "Pagi · Ya-Sin"
-            return SmartSunnahSuggestion(label: title, surahNumber: 36, ayahNumber: savedAyah, icon: "sunrise.fill")
+            let prefix = L.m(lang, en: "Morning", id: "Pagi", nl: "Ochtend", fr: "Matin", de: "Morgen", zh: "清晨", ja: "朝")
+            return SmartSunnahSuggestion(label: "\(prefix) · Ya-Sin", surahNumber: 36, ayahNumber: savedAyah, icon: "sunrise.fill")
         }
 
         // 4. Secondary Active Surah from Recent History (instant switch back after a quick lookup!)
         if let prevSpot = store.recentPositions.dropFirst().first,
            prevSpot.surahNumber != activeSurahNum,
            let prevSurah = repository.surah(prevSpot.surahNumber) {
-            let sName = store.isTranslationOnlyActive ? prevSurah.meaning(for: store.language) : prevSurah.name
+            let sName = store.isTranslationOnlyActive ? prevSurah.meaning(for: lang) : prevSurah.name
             return SmartSunnahSuggestion(
                 label: "\(sName) · \(prevSpot.surahNumber):\(prevSpot.ayahNumber)",
                 surahNumber: prevSpot.surahNumber,
@@ -1696,7 +1785,6 @@ struct QuranHomeView: View {
         let t = theme.tokens
         let isDark = isDarkResolved
         let lang = store.language
-        let isEN = (lang == .english)
         let isTranslationOnly = store.isTranslationOnlyActive
         let last = store.lastRead
         let surah = repository.surah(last?.surahNumber ?? 1)
@@ -1718,11 +1806,27 @@ struct QuranHomeView: View {
             }
             if let nextS = nextSurahAfterFinished {
                 let nextTitle = isTranslationOnly ? nextS.meaning(for: lang) : nextS.name
-                return isEN ? "Completed · Next \(nextTitle)" : "Selesai · Lanjut \(nextTitle)"
+                return L.m(
+                    lang,
+                    en: "Completed · Next \(nextTitle)",
+                    id: "Selesai · Lanjut \(nextTitle)",
+                    nl: "Voltooid · Volgende \(nextTitle)",
+                    fr: "Terminé · Suivant \(nextTitle)",
+                    de: "Abgeschlossen · Weiter \(nextTitle)",
+                    zh: "已读完 · 下一章 \(nextTitle)",
+                    ja: "読了 · 次は \(nextTitle)"
+                )
             }
-            return isEN
-                ? "Verse \(targetAyahNum) of \(totalAyahs)"
-                : "Ayat \(targetAyahNum) dari \(totalAyahs)"
+            return L.m(
+                lang,
+                en: "Verse \(targetAyahNum) of \(totalAyahs)",
+                id: "Ayat \(targetAyahNum) dari \(totalAyahs)",
+                nl: "Vers \(targetAyahNum) van \(totalAyahs)",
+                fr: "Verset \(targetAyahNum) sur \(totalAyahs)",
+                de: "Vers \(targetAyahNum) von \(totalAyahs)",
+                zh: "第 \(targetAyahNum) / \(totalAyahs) 节",
+                ja: "第\(targetAyahNum)節 / 全\(totalAyahs)節"
+            )
         }()
 
         let bottomQuietDetail: String = {
@@ -1857,7 +1961,7 @@ struct QuranHomeView: View {
                         HStack(spacing: 5) {
                             Text(
                                 isFinishedSurah && nextSurahAfterFinished != nil
-                                    ? (isEN ? "Next" : "Lanjut")
+                                    ? L.m(lang, en: "Next", id: "Lanjut", nl: "Volgende", fr: "Suivant", de: "Weiter", zh: "下一章", ja: "次へ")
                                     : (last == nil ? L.openLabel(lang) : L.continueLabel(lang))
                             )
                             .font(.system(size: 12.5, weight: .semibold))
@@ -1900,8 +2004,17 @@ struct QuranHomeView: View {
     private var iosWidgetStackGridSection: some View {
         let t = theme.tokens
         let lang = store.language
-        let isEN = (lang == .english)
         let rows = widgetGridRows
+        let addWidgetLabel = L.m(
+            lang,
+            en: "Add Widget",
+            id: "Tambah Widget",
+            nl: "Widget toevoegen",
+            fr: "Ajouter un widget",
+            de: "Widget hinzufügen",
+            zh: "添加小组件",
+            ja: "ウィジェットを追加"
+        )
 
         VStack(alignment: .leading, spacing: 11) {
             if isEditingWidgets {
@@ -1913,7 +2026,7 @@ struct QuranHomeView: View {
                         HStack(spacing: 5.5) {
                             Image(systemName: "plus")
                                 .font(.system(size: 12, weight: .bold))
-                            Text(isEN ? "Add Widget" : "Tambah Widget")
+                            Text(addWidgetLabel)
                                 .font(.system(size: 12.5, weight: .semibold))
                         }
                         .foregroundStyle(t.primaryInk)
@@ -1961,7 +2074,7 @@ struct QuranHomeView: View {
                                 Image(systemName: "plus.circle.fill")
                                     .font(.system(size: 14, weight: .semibold))
                                     .foregroundStyle(t.accent)
-                                Text(isEN ? "Add Widget" : "Tambah Widget")
+                                Text(addWidgetLabel)
                                     .font(.system(size: 13, weight: .semibold))
                                     .foregroundStyle(t.primaryInk)
                             }
@@ -2010,7 +2123,7 @@ struct QuranHomeView: View {
                                     }
                                 }
                             ) {
-                                widgetCardBody(kind: slot.kind, isSquare: false, tokens: t, lang: lang, isEN: isEN)
+                                widgetCardBody(kind: slot.kind, isSquare: false, tokens: t, lang: lang)
                             }
 
                         case .pair(let leftSlot, let rightSlot):
@@ -2044,7 +2157,7 @@ struct QuranHomeView: View {
                                         }
                                     }
                                 ) {
-                                    widgetCardBody(kind: leftSlot.kind, isSquare: true, tokens: t, lang: lang, isEN: isEN)
+                                    widgetCardBody(kind: leftSlot.kind, isSquare: true, tokens: t, lang: lang)
                                 }
 
                                 if let rightSlot {
@@ -2077,7 +2190,7 @@ struct QuranHomeView: View {
                                             }
                                         }
                                     ) {
-                                        widgetCardBody(kind: rightSlot.kind, isSquare: true, tokens: t, lang: lang, isEN: isEN)
+                                        widgetCardBody(kind: rightSlot.kind, isSquare: true, tokens: t, lang: lang)
                                     }
                                 } else if isEditingWidgets {
                                     Button {
@@ -2093,7 +2206,7 @@ struct QuranHomeView: View {
                                                         .foregroundStyle(t.accent)
                                                         .frame(width: 34, height: 34)
                                                         .background(t.accent.opacity(0.12), in: Circle())
-                                                    Text(isEN ? "Add Widget" : "Tambah Widget")
+                                                    Text(addWidgetLabel)
                                                         .font(.system(size: 12, weight: .semibold))
                                                         .foregroundStyle(t.secondaryInk)
                                                 }
@@ -2213,20 +2326,19 @@ struct QuranHomeView: View {
         kind: HomeSmartWidgetKind,
         isSquare: Bool,
         tokens t: QuranThemeTokens,
-        lang: AppLanguage,
-        isEN: Bool
+        lang: AppLanguage
     ) -> some View {
         switch kind {
         case .dailyVerse:
             dailyVerseWidgetBody(isSquare: isSquare, tokens: t, lang: lang)
         case .adhkar:
-            adhkarWidgetBody(isSquare: isSquare, tokens: t, lang: lang, isEN: isEN)
+            adhkarWidgetBody(isSquare: isSquare, tokens: t, lang: lang)
         case .fasting:
-            fastingWidgetBody(isSquare: isSquare, tokens: t, lang: lang, isEN: isEN)
+            fastingWidgetBody(isSquare: isSquare, tokens: t, lang: lang)
         case .qibla:
-            qiblaWidgetBody(isSquare: isSquare, tokens: t, lang: lang, isEN: isEN)
+            qiblaWidgetBody(isSquare: isSquare, tokens: t, lang: lang)
         case .khatam:
-            khatamWidgetBody(isSquare: isSquare, tokens: t, lang: lang, isEN: isEN)
+            khatamWidgetBody(isSquare: isSquare, tokens: t, lang: lang)
         }
     }
 
@@ -2343,7 +2455,7 @@ struct QuranHomeView: View {
         }
     }
 
-    private func adhkarWidgetBody(isSquare: Bool, tokens t: QuranThemeTokens, lang: AppLanguage, isEN: Bool) -> some View {
+    private func adhkarWidgetBody(isSquare: Bool, tokens t: QuranThemeTokens, lang: AppLanguage) -> some View {
         let rec = AdhkarCategory.recommendedForCurrentHour()
         let items = QuranDailyMuslimLibrary.entries(for: rec)
         let total = max(1, items.count)
@@ -2422,20 +2534,53 @@ struct QuranHomeView: View {
                                 }
                             }
                             .foregroundStyle(t.accent)
-                            Text(isEN ? "Adhkar & Du'a" : "Dzikir & Doa")
+                            Text(
+                                L.m(
+                                    lang,
+                                    en: "Adhkar & Du'a",
+                                    id: "Dzikir & Doa",
+                                    nl: "Adhkar & Du'a",
+                                    fr: "Adhkar & Du'a",
+                                    de: "Adhkar & Du'a",
+                                    zh: "赞词与祈祷",
+                                    ja: "ズィクルとドゥアー"
+                                )
+                            )
                                 .font(.system(size: 11.5, weight: .semibold))
                                 .foregroundStyle(t.secondaryInk)
                         }
 
                         Spacer(minLength: 0)
 
-                        Text(isEN ? "\(rec.title(for: lang)) Adhkar" : "Dzikir \(rec.title(for: lang))")
+                        Text(
+                            L.m(
+                                lang,
+                                en: "\(rec.title(for: lang)) Adhkar",
+                                id: "Dzikir \(rec.title(for: lang))",
+                                nl: "\(rec.title(for: lang)) Adhkar",
+                                fr: "Adhkar · \(rec.title(for: lang))",
+                                de: "\(rec.title(for: lang))-Adhkar",
+                                zh: "\(rec.title(for: lang))赞词",
+                                ja: "\(rec.title(for: lang))のズィクル"
+                            )
+                        )
                             .font(.system(size: 17, weight: .bold))
                             .tracking(-0.3)
                             .foregroundStyle(t.primaryInk)
                             .lineLimit(1)
 
-                        Text(isEN ? "\(completed) of \(items.count) completed · Tasbih \(store.tasbihCount)" : "\(completed) dari \(items.count) selesai · Tasbih \(store.tasbihCount)")
+                        Text(
+                            L.m(
+                                lang,
+                                en: "\(completed) of \(items.count) completed · Tasbih \(store.tasbihCount)",
+                                id: "\(completed) dari \(items.count) selesai · Tasbih \(store.tasbihCount)",
+                                nl: "\(completed) van \(items.count) voltooid · Tasbih \(store.tasbihCount)",
+                                fr: "\(completed) sur \(items.count) terminés · Tasbih \(store.tasbihCount)",
+                                de: "\(completed) von \(items.count) erledigt · Tasbih \(store.tasbihCount)",
+                                zh: "已完成 \(completed)/\(items.count) · 赞珠 \(store.tasbihCount)",
+                                ja: "\(completed)/\(items.count) 完了 · タスビーフ \(store.tasbihCount)"
+                            )
+                        )
                             .font(.system(size: 11.5, weight: .medium).monospacedDigit())
                             .foregroundStyle(t.secondaryInk)
                             .lineLimit(1)
@@ -2459,13 +2604,14 @@ struct QuranHomeView: View {
         }
     }
 
-    private func fastingWidgetBody(isSquare: Bool, tokens t: QuranThemeTokens, lang: AppLanguage, isEN: Bool) -> some View {
+    private func fastingWidgetBody(isSquare: Bool, tokens t: QuranThemeTokens, lang: AppLanguage) -> some View {
         let now = Date()
         let inRamadan = store.isHijriRamadan(date: now)
         let snap = QuranPrayerCalculator.snapshot(now: now, presetID: store.prayerCityPresetID, deviceTimeZone: currentTimeZone)
         let ctx = store.islamicDayContext(for: now)
         let fasted = store.isDateFasted(now)
         let dayProg = snap.fastingDayProgress(at: now) ?? 0.0
+        let fastingWord = L.m(lang, en: "Fasting", id: "Puasa", nl: "Vasten", fr: "Jeûne", de: "Fasten", zh: "斋戒", ja: "断食")
 
         return Group {
             if isSquare {
@@ -2479,7 +2625,7 @@ struct QuranHomeView: View {
 
                         Spacer()
 
-                        Text(fasted ? (isEN ? "Fasting" : "Puasa") : "Imsak \(snap.formattedTime(snap.imsakTime))")
+                        Text(fasted ? fastingWord : "Imsak \(snap.formattedTime(snap.imsakTime))")
                             .font(.system(size: 10, weight: .semibold).monospacedDigit())
                             .foregroundStyle(fasted ? t.accent : t.secondaryInk)
                             .padding(.horizontal, 7.5)
@@ -2502,8 +2648,19 @@ struct QuranHomeView: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(
                             inRamadan
-                                ? (isEN ? "Day \(store.hijriDayNumber(date: now))" : "Hari ke-\(store.hijriDayNumber(date: now))")
-                                : (ctx?.isSunnahFast == true ? (isEN ? "Sunnah Fast" : "Puasa Sunnah") : (isEN ? "Fasting" : "Puasa"))
+                                ? L.m(
+                                    lang,
+                                    en: "Day \(store.hijriDayNumber(date: now))",
+                                    id: "Hari ke-\(store.hijriDayNumber(date: now))",
+                                    nl: "Dag \(store.hijriDayNumber(date: now))",
+                                    fr: "Jour \(store.hijriDayNumber(date: now))",
+                                    de: "Tag \(store.hijriDayNumber(date: now))",
+                                    zh: "第 \(store.hijriDayNumber(date: now)) 天",
+                                    ja: "\(store.hijriDayNumber(date: now))日目"
+                                )
+                                : (ctx?.isSunnahFast == true
+                                    ? L.m(lang, en: "Sunnah Fast", id: "Puasa Sunnah", nl: "Sunnah-vasten", fr: "Jeûne Sunnah", de: "Sunnah-Fasten", zh: "圣行斋", ja: "スンナ断食")
+                                    : fastingWord)
                         )
                         .font(.system(size: 16, weight: .bold))
                         .tracking(-0.3)
@@ -2523,7 +2680,11 @@ struct QuranHomeView: View {
                             Image(systemName: "moon.stars.fill")
                                 .font(.system(size: 11.5, weight: .semibold))
                                 .foregroundStyle(t.softGold)
-                            Text(inRamadan ? L.ramadanTitle(lang) : (isEN ? "Fasting Schedule" : "Jadwal Puasa"))
+                            Text(
+                                inRamadan
+                                    ? L.ramadanTitle(lang)
+                                    : L.m(lang, en: "Fasting Schedule", id: "Jadwal Puasa", nl: "Vastenschema", fr: "Horaires de jeûne", de: "Fastenplan", zh: "斋戒时间表", ja: "断食スケジュール")
+                            )
                                 .font(.system(size: 11.5, weight: .semibold))
                                 .foregroundStyle(t.secondaryInk)
                         }
@@ -2538,8 +2699,27 @@ struct QuranHomeView: View {
 
                     Text(
                         inRamadan
-                            ? (isEN ? "Ramadan Day \(store.hijriDayNumber(date: now))" : "Ramadhan Hari ke-\(store.hijriDayNumber(date: now))")
-                            : (ctx?.label ?? (isEN ? "Monday–Thursday · Ayyamul Bidh" : "Senin–Kamis · Ayyamul Bidh"))
+                            ? L.m(
+                                lang,
+                                en: "Ramadan Day \(store.hijriDayNumber(date: now))",
+                                id: "Ramadhan Hari ke-\(store.hijriDayNumber(date: now))",
+                                nl: "Ramadan dag \(store.hijriDayNumber(date: now))",
+                                fr: "Ramadan jour \(store.hijriDayNumber(date: now))",
+                                de: "Ramadan Tag \(store.hijriDayNumber(date: now))",
+                                zh: "斋月第 \(store.hijriDayNumber(date: now)) 天",
+                                ja: "ラマダン\(store.hijriDayNumber(date: now))日目"
+                            )
+                            : (ctx?.label
+                                ?? L.m(
+                                    lang,
+                                    en: "Monday–Thursday · Ayyamul Bidh",
+                                    id: "Senin–Kamis · Ayyamul Bidh",
+                                    nl: "Maandag–Donderdag · Ayyamul Bidh",
+                                    fr: "Lundi–Jeudi · Ayyamul Bidh",
+                                    de: "Montag–Donnerstag · Ayyamul Bidh",
+                                    zh: "周一与周四 · 白昼斋",
+                                    ja: "月曜・木曜 · 白き日々の断食"
+                                ))
                     )
                     .font(.system(size: 16.5, weight: .bold))
                     .foregroundStyle(t.primaryInk)
@@ -2559,7 +2739,7 @@ struct QuranHomeView: View {
         }
     }
 
-    private func qiblaWidgetBody(isSquare: Bool, tokens t: QuranThemeTokens, lang: AppLanguage, isEN: Bool) -> some View {
+    private func qiblaWidgetBody(isSquare: Bool, tokens t: QuranThemeTokens, lang: AppLanguage) -> some View {
         let snap = QuranPrayerCalculator.snapshot(presetID: store.prayerCityPresetID, deviceTimeZone: currentTimeZone)
         let bearing = snap.qiblaBearingDegrees
 
@@ -2647,7 +2827,7 @@ struct QuranHomeView: View {
         .frame(width: size, height: size)
     }
 
-    private func khatamWidgetBody(isSquare: Bool, tokens t: QuranThemeTokens, lang: AppLanguage, isEN: Bool) -> some View {
+    private func khatamWidgetBody(isSquare: Bool, tokens t: QuranThemeTokens, lang: AppLanguage) -> some View {
         let todayDone = store.readPagesToday.count
         let goal = max(1, store.dailyPageGoal)
         let frac = min(1.0, Double(todayDone) / Double(goal))
@@ -2696,7 +2876,18 @@ struct QuranHomeView: View {
                             Image(systemName: "chart.pie")
                                 .font(.system(size: 11.5, weight: .semibold))
                                 .foregroundStyle(t.accent)
-                            Text(isEN ? "Khatam Pace" : "Progres Khatam")
+                            Text(
+                                L.m(
+                                    lang,
+                                    en: "Khatam Pace",
+                                    id: "Progres Khatam",
+                                    nl: "Khatam-voortgang",
+                                    fr: "Progression Khatam",
+                                    de: "Khatam-Fortschritt",
+                                    zh: "通读进度",
+                                    ja: "ハタム進捗"
+                                )
+                            )
                                 .font(.system(size: 11.5, weight: .semibold))
                                 .foregroundStyle(t.secondaryInk)
                         }
@@ -3227,7 +3418,6 @@ private struct HomePrayerHeaderPill: View {
 
     var body: some View {
         let t = theme.tokens
-        let isEN = (language == .english)
 
         TimelineView(.periodic(from: .now, by: 1.0)) { context in
             let now = context.date
@@ -3243,7 +3433,17 @@ private struct HomePrayerHeaderPill: View {
 
             let primaryName: String = {
                 if let entered {
-                    return "\(isEN ? "Now" : "Masuk") · \(entered.kind.title(for: language))"
+                    let nowBadge = L.m(
+                        language,
+                        en: "Now",
+                        id: "Masuk",
+                        nl: "Nu",
+                        fr: "Maintenant",
+                        de: "Jetzt",
+                        zh: "当前",
+                        ja: "現在"
+                    )
+                    return "\(nowBadge) · \(entered.kind.title(for: language))"
                 }
                 return snap.nextPrayer.kind.title(for: language)
             }()

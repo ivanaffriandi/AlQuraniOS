@@ -1207,15 +1207,32 @@ enum HighlightTextLayer: String, Codable, Equatable, Hashable, Sendable {
     }
 
     func badgeTitle(for uiLanguage: AppLanguage) -> String {
+        let matchesActiveLanguage: Bool = {
+            switch (self, uiLanguage) {
+            case (.translationEN, .english),
+                 (.translationID, .indonesian),
+                 (.translationNL, .dutch),
+                 (.translationFR, .french),
+                 (.translationDE, .german),
+                 (.translationZH, .chinese),
+                 (.translationJA, .japanese):
+                return true
+            default:
+                return false
+            }
+        }()
+        if matchesActiveLanguage {
+            return L.translationLabel(uiLanguage)
+        }
         switch self {
         case .arabic: return L.matchArabic(uiLanguage)
-        case .translationEN: return uiLanguage == .english ? L.translationLabel(uiLanguage) : "EN"
-        case .translationID: return uiLanguage == .indonesian ? L.translationLabel(uiLanguage) : "ID"
-        case .translationNL: return uiLanguage == .dutch ? L.translationLabel(uiLanguage) : "NL"
-        case .translationFR: return uiLanguage == .french ? L.translationLabel(uiLanguage) : "FR"
-        case .translationDE: return uiLanguage == .german ? L.translationLabel(uiLanguage) : "DE"
-        case .translationZH: return uiLanguage == .chinese ? L.translationLabel(uiLanguage) : "中文"
-        case .translationJA: return uiLanguage == .japanese ? L.translationLabel(uiLanguage) : "日本語"
+        case .translationEN: return "EN"
+        case .translationID: return "ID"
+        case .translationNL: return "NL"
+        case .translationFR: return "FR"
+        case .translationDE: return "DE"
+        case .translationZH: return "中文"
+        case .translationJA: return "日本語"
         }
     }
 }
@@ -1364,26 +1381,28 @@ enum HifzBlurMode: String, CaseIterable, Identifiable, Codable, Sendable {
     }
 
     func title(for language: AppLanguage) -> String {
-        let isEN = (language == .english)
         switch self {
         case .off:
-            return isEN ? "Off" : "Nonaktif"
+            return L.m(language, en: "Off", id: "Nonaktif", nl: "Uit", fr: "Désactivé", de: "Aus", zh: "关闭", ja: "オフ")
         case .arabicOnly:
-            return isEN ? "Blur Arabic" : "Blur Ayat Arab"
+            return L.m(language, en: "Blur Arabic", id: "Blur Ayat Arab", nl: "Vervaag Arabisch", fr: "Masquer l’arabe", de: "Arabisch verdecken", zh: "遮隐阿文", ja: "アラビア語を隠す")
         case .translationOnly:
-            return isEN ? "Blur Translation" : "Blur Terjemahan"
+            return L.m(language, en: "Blur Translation", id: "Blur Terjemahan", nl: "Vervaag vertaling", fr: "Masquer la traduction", de: "Übersetzung verdecken", zh: "遮隐译文", ja: "翻訳を隠す")
         case .both:
-            return isEN ? "Blur Both" : "Blur Keduanya"
+            return L.m(language, en: "Blur Both", id: "Blur Keduanya", nl: "Vervaag beide", fr: "Masquer les deux", de: "Beides verdecken", zh: "同时遮隐", ja: "両方を隠す")
         }
     }
 
     func shortBadge(for language: AppLanguage) -> String {
-        let isEN = (language == .english)
         switch self {
-        case .off: return isEN ? "Hifz Off" : "Hifz Mati"
-        case .arabicOnly: return isEN ? "Hifz · Arabic" : "Hifz · Arab"
-        case .translationOnly: return isEN ? "Hifz · Translation" : "Hifz · Arti"
-        case .both: return isEN ? "Hifz · Full" : "Hifz · Penuh"
+        case .off:
+            return L.m(language, en: "Hifz Off", id: "Hifz Mati", nl: "Hifz uit", fr: "Hifz désactivé", de: "Hifz aus", zh: "背诵关闭", ja: "暗記オフ")
+        case .arabicOnly:
+            return L.m(language, en: "Hifz · Arabic", id: "Hifz · Arab", nl: "Hifz · Arabisch", fr: "Hifz · Arabe", de: "Hifz · Arabisch", zh: "背诵 · 阿文", ja: "暗記 · アラビア語")
+        case .translationOnly:
+            return L.m(language, en: "Hifz · Translation", id: "Hifz · Arti", nl: "Hifz · Vertaling", fr: "Hifz · Traduction", de: "Hifz · Übersetzung", zh: "背诵 · 译文", ja: "暗記 · 翻訳")
+        case .both:
+            return L.m(language, en: "Hifz · Full", id: "Hifz · Penuh", nl: "Hifz · Volledig", fr: "Hifz · Complet", de: "Hifz · Komplett", zh: "背诵 · 全部", ja: "暗記 · すべて")
         }
     }
 }
@@ -1395,10 +1414,11 @@ enum HifzRevealStyle: String, CaseIterable, Identifiable, Codable, Sendable {
     var id: String { rawValue }
 
     func shortTitle(for language: AppLanguage) -> String {
-        let isEN = (language == .english)
         switch self {
-        case .sequential: return isEN ? "Swipe" : "Urut"
-        case .randomCloze: return isEN ? "Random" : "Acak"
+        case .sequential:
+            return L.m(language, en: "Swipe", id: "Urut", nl: "Volgorde", fr: "Séquentiel", de: "Der Reihe nach", zh: "顺序滑动", ja: "順番")
+        case .randomCloze:
+            return L.m(language, en: "Random", id: "Acak", nl: "Willekeurig", fr: "Aléatoire", de: "Zufällig", zh: "随机抽背", ja: "ランダム")
         }
     }
 }
@@ -1421,26 +1441,51 @@ enum AudioLyricBarMode: String, CaseIterable, Identifiable, Codable, Sendable {
     }
 
     func shortTitle(for language: AppLanguage) -> String {
-        let isEN = (language == .english)
         switch self {
         case .wordByWord:
-            return isEN ? "Words" : "Perkata"
+            return L.m(language, en: "Words", id: "Perkata", nl: "Woorden", fr: "Mots", de: "Wörter", zh: "逐词", ja: "単語")
         case .arabicAyahLine:
-            return isEN ? "Verse" : "Sebaris"
+            return L.m(language, en: "Verse", id: "Sebaris", nl: "Versregel", fr: "Verset", de: "Verszeile", zh: "整句阿文", ja: "1行表示")
         case .off:
-            return isEN ? "Off" : "Mati"
+            return L.m(language, en: "Off", id: "Mati", nl: "Uit", fr: "Désactivé", de: "Aus", zh: "关闭", ja: "オフ")
         }
     }
 
     func subtitle(for language: AppLanguage) -> String {
-        let isEN = (language == .english)
         switch self {
         case .wordByWord:
-            return isEN ? "Progressive Arabic word fill + word meaning" : "Huruf Arab terisi sesuai tempo + arti per kata"
+            return L.m(
+                language,
+                en: "Progressive Arabic word fill + word meaning",
+                id: "Huruf Arab terisi sesuai tempo + arti per kata",
+                nl: "Progressieve Arabische woordvulling + woordbetekenis",
+                fr: "Remplissage progressif du mot arabe + sens du mot",
+                de: "Fortschreitende arabische Wortfüllung + Wortbedeutung",
+                zh: "随诵读节奏渐进填充阿文词汇与词义",
+                ja: "朗誦テンポに合わせた単語ハイライトと語義"
+            )
         case .arabicAyahLine:
-            return isEN ? "Right-aligned continuous Arabic verse stream" : "Satu baris ayat Arab rata kanan berjalan sesuai bacaan"
+            return L.m(
+                language,
+                en: "Right-aligned continuous Arabic verse stream",
+                id: "Satu baris ayat Arab rata kanan berjalan sesuai bacaan",
+                nl: "Rechts uitgelijnde doorlopende Arabische versregel",
+                fr: "Ligne continue du verset arabe alignée à droite",
+                de: "Rechtsbündige fortlaufende arabische Verszeile",
+                zh: "右对齐单行连续滚动阿文经文",
+                ja: "右揃えの1行アラビア語スクロール表示"
+            )
         case .off:
-            return isEN ? "Hide floating audio text pillbar" : "Sembunyikan pillbar teks audio"
+            return L.m(
+                language,
+                en: "Hide floating audio text pillbar",
+                id: "Sembunyikan pillbar teks audio",
+                nl: "Verberg zwevende audiotekst-pil",
+                fr: "Masquer la barre de texte audio",
+                de: "Schwebende Audiotext-Leiste ausblenden",
+                zh: "隐藏悬浮音频文本胶囊栏",
+                ja: "オーディオテキストバーを非表示"
+            )
         }
     }
 }
@@ -1480,7 +1525,10 @@ enum TafsirEdition: String, CaseIterable, Identifiable, Codable, Sendable {
     /// Concrete edition resolved for a given app language.
     func resolved(for language: AppLanguage) -> TafsirEdition {
         if self == .autoLanguage {
-            return language == .indonesian ? .kemenag : .ibnKathir
+            switch language {
+            case .indonesian: return .kemenag
+            default: return .ibnKathir
+            }
         }
         return self
     }
@@ -1491,7 +1539,8 @@ enum TafsirEdition: String, CaseIterable, Identifiable, Codable, Sendable {
 
     func shortTitle(for language: AppLanguage) -> String {
         switch self {
-        case .autoLanguage: return language == .english ? "Auto (By Language)" : "Otomatis (Sesuai Bahasa)"
+        case .autoLanguage:
+            return L.m(language, en: "Auto (By Language)", id: "Otomatis (Sesuai Bahasa)", nl: "Automatisch (op taal)", fr: "Auto (selon la langue)", de: "Automatisch (nach Sprache)", zh: "自动（按语言）", ja: "自動（言語に合わせる）")
         case .ibnKathir: return "Ibn Kathir"
         case .jalalayn: return "Al-Jalalayn"
         case .maarif: return "Ma'ariful Qur'an"
@@ -1502,7 +1551,7 @@ enum TafsirEdition: String, CaseIterable, Identifiable, Codable, Sendable {
     func fullTitle(for language: AppLanguage) -> String {
         switch self {
         case .autoLanguage:
-            return language == .english ? "Auto · Ibn Kathir / Kemenag" : "Otomatis · Kemenag RI / Ibn Kathir"
+            return L.m(language, en: "Auto · Ibn Kathir / Kemenag", id: "Otomatis · Kemenag RI / Ibn Kathir", nl: "Auto · Ibn Kathir / Kemenag", fr: "Auto · Ibn Kathir / Kemenag", de: "Auto · Ibn Kathir / Kemenag", zh: "自动 · 伊本·凯西尔 / Kemenag", ja: "自動 · イブン・カスィール / Kemenag")
         case .ibnKathir:
             return "Tafsir Ibn Kathir (EN)"
         case .jalalayn:
@@ -1639,13 +1688,13 @@ enum ArabicFontChoice: String, CaseIterable, Identifiable, Codable, Sendable {
     }
 
     func subtitle(for language: AppLanguage) -> String {
-        switch (self, language) {
-        case (.amiriQuran, .indonesian): return "Khat Mushaf Uthmani klasik"
-        case (.amiriQuran, _): return "Classical Cairo & Uthmani Mushaf script"
-        case (.scheherazade, .indonesian): return "Naskh Uthmani jelas & nyaman untuk baca lama"
-        case (.scheherazade, _): return "Clear extended Uthmani Naskh for long reading"
-        case (.systemNaskh, .indonesian): return "Khat Naskh Damascus Arab klasik iOS"
-        case (.systemNaskh, _): return "Traditional Apple Damascus Arabic Naskh"
+        switch self {
+        case .amiriQuran:
+            return L.m(language, en: "Classical Cairo & Uthmani Mushaf script", id: "Khat Mushaf Uthmani klasik", nl: "Klassiek Uthmani Mushaf-schrift", fr: "Calligraphie classique du Mushaf Uthmani", de: "Klassische Uthmani-Mushaf-Schrift", zh: "经典开罗与奥斯曼定本书法", ja: "古典カイロ・ウスマーン書体")
+        case .scheherazade:
+            return L.m(language, en: "Clear extended Uthmani Naskh for long reading", id: "Naskh Uthmani jelas & nyaman untuk baca lama", nl: "Helder Uthmani Naskh voor langdurig lezen", fr: "Naskh Uthmani clair pour la lecture prolongée", de: "Klare Uthmani-Naskh-Schrift für langes Lesen", zh: "清晰舒展的纳斯赫体，适合长时间阅读", ja: "長時間の読書に適した明瞭なナスフ書体")
+        case .systemNaskh:
+            return L.m(language, en: "Traditional Apple Damascus Arabic Naskh", id: "Khat Naskh Damascus Arab klasik iOS", nl: "Traditioneel Apple Damascus Arabisch Naskh", fr: "Naskh arabe traditionnel Damascus d’iOS", de: "Traditionelle Apple-Damascus-Naskh-Schrift", zh: "iOS 传统大马士革阿拉伯纳斯赫体", ja: "iOS 伝統のダマスカス・アラビア書体")
         }
     }
 
@@ -1720,19 +1769,19 @@ enum QuranReciter: String, CaseIterable, Identifiable, Codable, Sendable {
     }
 
     func styleNote(for language: AppLanguage) -> String {
-        switch (self, language) {
-        case (.alafasy, .indonesian): return "Merdu & populer · 128 kbps"
-        case (.alafasy, _): return "Melodic & warm · 128 kbps"
-        case (.husary, .indonesian): return "Tartil jernih · 128 kbps"
-        case (.husary, _): return "Clear measured tartil · 128 kbps"
-        case (.minshawy, .indonesian): return "Syahdu & tenang · 128 kbps"
-        case (.minshawy, _): return "Reflective & serene · 128 kbps"
-        case (.sudais, .indonesian): return "Imam Masjidil Haram · 192 kbps"
-        case (.sudais, _): return "Imam of Masjid al-Haram · 192 kbps"
-        case (.abdulBasit, .indonesian): return "Klasik berwibawa · 64 kbps"
-        case (.abdulBasit, _): return "Classic resonance · 64 kbps"
-        case (.ghamadi, .indonesian): return "Ringan hemat kuota · 40 kbps"
-        case (.ghamadi, _): return "Lightweight stream · 40 kbps"
+        switch self {
+        case .alafasy:
+            return L.m(language, en: "Melodic & warm · 128 kbps", id: "Merdu & populer · 128 kbps", nl: "Melodieus & warm · 128 kbps", fr: "Mélodieux & chaleureux · 128 kbps", de: "Melodisch & warm · 128 kbps", zh: "悠扬柔和 · 128 kbps", ja: "温かく美しい朗誦 · 128 kbps")
+        case .husary:
+            return L.m(language, en: "Clear measured tartil · 128 kbps", id: "Tartil jernih · 128 kbps", nl: "Heldere tartil · 128 kbps", fr: "Tartil clair & posé · 128 kbps", de: "Klarer, ruhiger Tartil · 128 kbps", zh: "吐字清晰标准 · 128 kbps", ja: "明瞭で正確なタルティール · 128 kbps")
+        case .minshawy:
+            return L.m(language, en: "Reflective & serene · 128 kbps", id: "Syahdu & tenang · 128 kbps", nl: "Serene recitatie · 128 kbps", fr: "Serein & profond · 128 kbps", de: "Besinnlich & ruhig · 128 kbps", zh: "深沉宁静 · 128 kbps", ja: "静謐で心に響く朗誦 · 128 kbps")
+        case .sudais:
+            return L.m(language, en: "Imam of Masjid al-Haram · 192 kbps", id: "Imam Masjidil Haram · 192 kbps", nl: "Imam van Masjid al-Haram · 192 kbps", fr: "Imam de Masjid al-Haram · 192 kbps", de: "Imam der Masjid al-Haram · 192 kbps", zh: "麦加禁寺伊玛目 · 192 kbps", ja: "マスジド・ハラームのイマーム · 192 kbps")
+        case .abdulBasit:
+            return L.m(language, en: "Classic resonance · 64 kbps", id: "Klasik berwibawa · 64 kbps", nl: "Klassieke klank · 64 kbps", fr: "Résonance classique · 64 kbps", de: "Klassische Resonanz · 64 kbps", zh: "经典庄重 · 64 kbps", ja: "格調高い古典朗誦 · 64 kbps")
+        case .ghamadi:
+            return L.m(language, en: "Lightweight stream · 40 kbps", id: "Ringan hemat kuota · 40 kbps", nl: "Lichte stream · 40 kbps", fr: "Flux léger · 40 kbps", de: "Datensparend · 40 kbps", zh: "轻量省流 · 40 kbps", ja: "軽量ストリーム · 40 kbps")
         }
     }
 
@@ -1810,8 +1859,19 @@ enum SleepTimerOption: Int, CaseIterable, Identifiable, Sendable {
     var id: Int { rawValue }
 
     func title(for language: AppLanguage) -> String {
-        if rawValue == 0 { return language == .english ? "Off" : "Mati" }
-        return language == .english ? "\(rawValue) min" : "\(rawValue) mnt"
+        if rawValue == 0 {
+            return L.m(language, en: "Off", id: "Mati", nl: "Uit", fr: "Désactivé", de: "Aus", zh: "关闭", ja: "オフ")
+        }
+        return L.m(
+            language,
+            en: "\(rawValue) min",
+            id: "\(rawValue) mnt",
+            nl: "\(rawValue) min",
+            fr: "\(rawValue) min",
+            de: "\(rawValue) Min",
+            zh: "\(rawValue) 分钟",
+            ja: "\(rawValue) 分"
+        )
     }
 }
 
@@ -1921,11 +1981,13 @@ enum HijriCalendarMethod: String, CaseIterable, Identifiable, Codable, Sendable 
     }
 
     func shortTitle(for lang: AppLanguage) -> String {
-        switch (self, lang) {
-        case (.kemenagMabims, _): return "Umm al-Qura / MABIMS"
-        case (.hisabMuhammadiyah, _): return "Global Hisab"
-        case (.rukyatLocal, .indonesian): return "Rukyat Hilal"
-        case (.rukyatLocal, _): return "Local Hilal"
+        switch self {
+        case .kemenagMabims:
+            return "Umm al-Qura / MABIMS"
+        case .hisabMuhammadiyah:
+            return L.m(lang, en: "Global Hisab", id: "Hisab Global", nl: "Globale Hisab", fr: "Hisab global", de: "Globaler Hisab", zh: "天文历算", ja: "天文計算")
+        case .rukyatLocal:
+            return L.m(lang, en: "Local Hilal", id: "Rukyat Hilal", nl: "Lokale Hilal", fr: "Hilal local", de: "Lokale Hilal", zh: "新月观测", ja: "現地新月")
         }
     }
 }
@@ -2204,100 +2266,121 @@ enum IslamicSpecialOccasion: String, CaseIterable, Identifiable, Codable, Sendab
     }
 
     func menuTitle(for lang: AppLanguage) -> String {
-        let isEN = (lang == .english)
         switch self {
-        case .jumuah: return isEN ? "Jumu'ah (Friday)" : "Hari Jum'at (Sayyidul Ayyam)"
-        case .ramadan: return isEN ? "1st of Ramadan" : "Awal Ramadhan"
-        case .laylatulQadr: return isEN ? "Laylatul Qadr (Odd Nights)" : "Malam Lailatul Qadr"
-        case .nuzululQuran: return isEN ? "Nuzulul Qur'an (17 Ramadan)" : "Nuzulul Qur'an (17 Ramadhan)"
-        case .eidAlFitr: return isEN ? "Eid al-Fitr (1 Shawwal)" : "Idul Fitri (1 Syawal)"
-        case .dayOfArafah: return isEN ? "Day of 'Arafah (9 Dhu al-Hijjah)" : "Hari Arafah (9 Dzulhijjah)"
-        case .eidAlAdha: return isEN ? "Eid al-Adha (10 Dhu al-Hijjah)" : "Idul Adha (10 Dzulhijjah)"
-        case .islamicNewYear: return isEN ? "Islamic New Year (1 Muharram)" : "Tahun Baru Hijriah (1 Muharram)"
-        case .dayOfAshura: return isEN ? "Day of 'Ashura (10 Muharram)" : "Hari 'Asyura (10 Muharram)"
-        case .mawlidNabi: return isEN ? "12 Rabi' al-Awwal" : "Maulid Nabi (12 Rabiul Awal)"
-        case .israMiraj: return isEN ? "Isra' & Mi'raj (27 Rajab)" : "Isra Mi'raj (27 Rajab)"
+        case .jumuah:
+            return L.m(lang, en: "Jumu'ah (Friday)", id: "Hari Jum'at (Sayyidul Ayyam)", nl: "Jumu'ah (Vrijdag)", fr: "Joumou'a (Vendredi)", de: "Jumu'ah (Freitag)", zh: "主麻日（星期五）", ja: "ジュムア（金曜日）")
+        case .ramadan:
+            return L.m(lang, en: "1st of Ramadan", id: "Awal Ramadhan", nl: "1 Ramadan", fr: "1er Ramadan", de: "1. Ramadan", zh: "斋月首日", ja: "ラマダン初日")
+        case .laylatulQadr:
+            return L.m(lang, en: "Laylatul Qadr (Odd Nights)", id: "Malam Lailatul Qadr", nl: "Laylatul Qadr (Oneven nachten)", fr: "Laylat al-Qadr (Nuits impaires)", de: "Laylatul Qadr (Ungerade Nächte)", zh: "盖德尔夜（后十夜单数夜）", ja: "ライラトル・カドル（奇数夜）")
+        case .nuzululQuran:
+            return L.m(lang, en: "Nuzulul Qur'an (17 Ramadan)", id: "Nuzulul Qur'an (17 Ramadhan)", nl: "Nuzulul Qur'an (17 Ramadan)", fr: "Révélation du Coran (17 Ramadan)", de: "Herabsendung des Qur'an (17. Ramadan)", zh: "古兰经降示夜（斋月17日）", ja: "クルアーン啓示記念（ラマダン17日）")
+        case .eidAlFitr:
+            return L.m(lang, en: "Eid al-Fitr (1 Shawwal)", id: "Idul Fitri (1 Syawal)", nl: "Eid al-Fitr (1 Shawwal)", fr: "Aïd al-Fitr (1 Chawwal)", de: "Eid al-Fitr (1. Schawwal)", zh: "开斋节（闪瓦鲁月1日）", ja: "イード・アル＝フィトル")
+        case .dayOfArafah:
+            return L.m(lang, en: "Day of 'Arafah (9 Dhu al-Hijjah)", id: "Hari Arafah (9 Dzulhijjah)", nl: "Dag van 'Arafah (9 Dhu al-Hijjah)", fr: "Jour d’Arafat (9 Dhou al-Hijja)", de: "Tag von 'Arafah (9. Dhu l-Hiddscha)", zh: "阿拉法特日（朝觐月9日）", ja: "アラファの日（ズー・アル＝ヒッジャ9日）")
+        case .eidAlAdha:
+            return L.m(lang, en: "Eid al-Adha (10 Dhu al-Hijjah)", id: "Idul Adha (10 Dzulhijjah)", nl: "Eid al-Adha (10 Dhu al-Hijjah)", fr: "Aïd al-Adha (10 Dhou al-Hijja)", de: "Eid al-Adha (10. Dhu l-Hiddscha)", zh: "古尔邦节（朝觐月10日）", ja: "イード・アル＝アドハー")
+        case .islamicNewYear:
+            return L.m(lang, en: "Islamic New Year (1 Muharram)", id: "Tahun Baru Hijriah (1 Muharram)", nl: "Islamitisch Nieuwjaar (1 Muharram)", fr: "Nouvel An hégirien (1 Mouharram)", de: "Islamisches Neujahr (1. Muharram)", zh: "伊斯兰历新年（穆哈兰姆月1日）", ja: "ヒジュラ暦新年（ムハッラム1日）")
+        case .dayOfAshura:
+            return L.m(lang, en: "Day of 'Ashura (10 Muharram)", id: "Hari 'Asyura (10 Muharram)", nl: "Dag van 'Ashura (10 Muharram)", fr: "Jour d’Achoura (10 Mouharram)", de: "Tag von 'Aschura (10. Muharram)", zh: "阿舒拉日（穆哈兰姆月10日）", ja: "アーシューラーの日（ムハッラム10日）")
+        case .mawlidNabi:
+            return L.m(lang, en: "12 Rabi' al-Awwal", id: "Maulid Nabi (12 Rabiul Awal)", nl: "12 Rabi' al-Awwal", fr: "12 Rabi' al-Awwal", de: "12. Rabi' al-Awwal", zh: "圣纪日（伊历三月十二日）", ja: "ラビー・アル＝アウワル12日")
+        case .israMiraj:
+            return L.m(lang, en: "Isra' & Mi'raj (27 Rajab)", id: "Isra Mi'raj (27 Rajab)", nl: "Isra' & Mi'raj (27 Rajab)", fr: "Isra' & Mi'raj (27 Rajab)", de: "Isra' & Mi'raj (27. Radschab)", zh: "夜行登霄节（莱哲卜月27日）", ja: "イスラー・ミウラージュ（ラジャブ27日）")
         }
     }
 
     func headline(for lang: AppLanguage) -> String {
-        let isEN = (lang == .english)
         switch self {
-        case .jumuah: return isEN ? "Blessed Jumu'ah · Sayyidul Ayyam" : "Jum'at Berkah · Sayyidul Ayyam"
-        case .ramadan: return isEN ? "Welcome to the Blessed Month" : "Selamat Menunaikan Ibadah Ramadhan"
-        case .laylatulQadr: return isEN ? "Seeking the Night of Decree" : "Menjemput Kemuliaan Lailatul Qadr"
-        case .nuzululQuran: return isEN ? "Night of the Qur'an's Revelation" : "Malam Turunnya Al-Qur'an"
-        case .eidAlFitr: return isEN ? "Taqabbalallahu Minna wa Minkum" : "Selamat Hari Raya Idul Fitri"
-        case .dayOfArafah: return isEN ? "The Best Day of Supplication" : "Hari Arafah · Puncak Doa & Munajat"
-        case .eidAlAdha: return isEN ? "Blessed Eid of Devotion & Sacrifice" : "Selamat Hari Raya Idul Adha"
-        case .islamicNewYear: return isEN ? "A New Hijri Year of Reflection" : "Selamat Tahun Baru Islam"
-        case .dayOfAshura: return isEN ? "Day of Gratitude & Sunnah Fasting" : "Hari 'Asyura · Puasa & Syukur"
-        case .mawlidNabi: return isEN ? "Sending Salawat Upon the Messenger ﷺ" : "Memperbanyak Shalawat Nabi ﷺ"
-        case .israMiraj: return isEN ? "The Night Journey & Gift of Prayer" : "Isra Mi'raj · Hadiah Sholat Lima Waktu"
+        case .jumuah:
+            return L.m(lang, en: "Blessed Jumu'ah · Sayyidul Ayyam", id: "Jum'at Berkah · Sayyidul Ayyam", nl: "Gezegende Jumu'ah", fr: "Joumou'a bénie", de: "Gesegneter Freitag · Jumu'ah", zh: "吉庆主麻日", ja: "祝福された金曜日 · ジュムア")
+        case .ramadan:
+            return L.m(lang, en: "Welcome to the Blessed Month", id: "Selamat Menunaikan Ibadah Ramadhan", nl: "Welkom in de gezegende maand Ramadan", fr: "Bienvenue dans le mois béni du Ramadan", de: "Willkommen im gesegneten Monat Ramadan", zh: "欢迎步入吉庆斋月", ja: "祝福の月ラマダンへようこそ")
+        case .laylatulQadr:
+            return L.m(lang, en: "Seeking the Night of Decree", id: "Menjemput Kemuliaan Lailatul Qadr", nl: "Op zoek naar Laylatul Qadr", fr: "À la recherche de la Nuit du Destin", de: "Die Nacht der Bestimmung suchen", zh: "寻觅尊贵的盖德尔之夜", ja: "みいつ（カドル）の夜を求めて")
+        case .nuzululQuran:
+            return L.m(lang, en: "Night of the Qur'an's Revelation", id: "Malam Turunnya Al-Qur'an", nl: "Nacht van de openbaring van de Koran", fr: "Nuit de la révélation du Coran", de: "Nacht der Herabsendung des Qur'an", zh: "古兰经降示纪念之夜", ja: "クルアーン啓示の夜")
+        case .eidAlFitr:
+            return L.m(lang, en: "Taqabbalallahu Minna wa Minkum", id: "Selamat Hari Raya Idul Fitri", nl: "Gezegend Eid al-Fitr", fr: "Aïd al-Fitr Moubarak", de: "Gesegnetes Eid al-Fitr", zh: "开斋节吉庆 · 祈主悦纳善功", ja: "イード・アル＝フィトル・ムバーラク")
+        case .dayOfArafah:
+            return L.m(lang, en: "The Best Day of Supplication", id: "Hari Arafah · Puncak Doa & Munajat", nl: "De beste dag voor smeekbeden", fr: "Le meilleur jour d’invocation", de: "Der beste Tag des Bittgebets", zh: "阿拉法特日 · 最尊贵的祈祷之日", ja: "アラファの日 · 最良の祈りの日")
+        case .eidAlAdha:
+            return L.m(lang, en: "Blessed Eid of Devotion & Sacrifice", id: "Selamat Hari Raya Idul Adha", nl: "Gezegend Eid al-Adha", fr: "Aïd al-Adha Moubarak", de: "Gesegnetes Eid al-Adha", zh: "古尔邦节吉庆 · 虔敬与奉献", ja: "イード・アル＝アドハー・ムバーラク")
+        case .islamicNewYear:
+            return L.m(lang, en: "A New Hijri Year of Reflection", id: "Selamat Tahun Baru Islam", nl: "Een nieuw Hijri-jaar van bezinning", fr: "Une nouvelle année hégirienne de méditation", de: "Ein neues Hijri-Jahr der Besinnung", zh: "新伊历年 · 省思与启程", ja: "新しいヒジュラ暦の始まり")
+        case .dayOfAshura:
+            return L.m(lang, en: "Day of Gratitude & Sunnah Fasting", id: "Hari 'Asyura · Puasa & Syukur", nl: "Dag van dankbaarheid & Sunnah-vasten", fr: "Jour de gratitude & de jeûne sounnah", de: "Tag der Dankbarkeit & des Sunnah-Fastens", zh: "阿舒拉日 · 感恩与副功斋戒", ja: "アーシューラー · 感謝とスンナ断食の日")
+        case .mawlidNabi:
+            return L.m(lang, en: "Sending Salawat Upon the Messenger ﷺ", id: "Memperbanyak Shalawat Nabi ﷺ", nl: "Salawat over de Boodschapper ﷺ", fr: "Multiplier les prières sur le Messager ﷺ", de: "Segenswünsche auf den Gesandten ﷺ", zh: "赞颂先知穆罕默德 ﷺ", ja: "預言者ムハンマド ﷺ への祝福の祈り")
+        case .israMiraj:
+            return L.m(lang, en: "The Night Journey & Gift of Prayer", id: "Isra Mi'raj · Hadiah Sholat Lima Waktu", nl: "De Nachtreis & het geschenk van het gebed", fr: "Le Voyage nocturne & le don de la prière", de: "Die Nachtreise & das Geschenk des Gebets", zh: "夜行登霄与五番拜功之礼", ja: "夜の旅と五回の礼拝の賜物")
         }
     }
 
     func message(for lang: AppLanguage, hijriDate: String) -> String {
-        let isEN = (lang == .english)
         switch self {
         case .jumuah:
-            return isEN
-                ? "\(hijriDate) · Read Surah Al-Kahf and send Salawat today."
-                : "\(hijriDate) · Baca Surah Al-Kahfi dan perbanyak shalawat hari ini."
+            return "\(hijriDate) · " + L.m(lang, en: "Read Surah Al-Kahf and send Salawat today.", id: "Baca Surah Al-Kahfi dan perbanyak shalawat hari ini.", nl: "Lees Soera Al-Kahf en spreek vandaag Salawat uit.", fr: "Lisez Sourate Al-Kahf et multipliez les prières sur le Prophète.", de: "Lesen Sie Sure Al-Kahf und sprechen Sie heute Salawat.", zh: "今日宜诵读《山洞章》并多诵赞圣词。", ja: "今日は洞窟章（アル＝カフフ）を読み、サラワートを捧げましょう。")
         case .ramadan:
-            return isEN
-                ? "\(hijriDate) · Fasting, Imsak, and Iftar schedules are now active."
-                : "\(hijriDate) · Jadwal Imsak, buka puasa, dan catatan Ramadhan kini aktif."
+            return "\(hijriDate) · " + L.m(lang, en: "Fasting, Imsak, and Iftar schedules are now active.", id: "Jadwal Imsak, buka puasa, dan catatan Ramadhan kini aktif.", nl: "Vasten-, Imsak- en Iftar-tijden zijn nu actief.", fr: "Les horaires d’Imsak, d’Iftar et du jeûne sont actifs.", de: "Fasten-, Imsak- und Iftar-Zeiten sind nun aktiv.", zh: "封斋、开斋时间表与斋月记录现已启用。", ja: "イムサック・イフタール時刻とラマダン記録が有効になりました。")
         case .laylatulQadr:
-            return isEN
-                ? "\(hijriDate) · An odd night of the last ten. Increase recitation and du'a."
-                : "\(hijriDate) · Malam ganjil sepuluh terakhir. Perbanyak tilawah dan doa."
+            return "\(hijriDate) · " + L.m(lang, en: "An odd night of the last ten. Increase recitation and du'a.", id: "Malam ganjil sepuluh terakhir. Perbanyak tilawah dan doa.", nl: "Een oneven nacht van de laatste tien. Vermeerder recitatie en du'a.", fr: "Une nuit impaire des dix derniers jours. Multipliez récitation et invocations.", de: "Eine ungerade Nacht der letzten zehn Tage. Vermehren Sie Rezitation und Du'a.", zh: "斋月后十夜的单数夜，宜多诵经与祈祷。", ja: "ラマダン最後の10日間の奇数夜です。朗誦と祈りを増やしましょう。")
         case .nuzululQuran:
-            return isEN
-                ? "\(hijriDate) · Commemorating the revelation of the Qur'an."
-                : "\(hijriDate) · Memperingati malam diturunkannya Al-Qur'an."
+            return "\(hijriDate) · " + L.m(lang, en: "Commemorating the revelation of the Qur'an.", id: "Memperingati malam diturunkannya Al-Qur'an.", nl: "Ter herdenking van de openbaring van de Koran.", fr: "Commémoration de la révélation du Coran.", de: "Im Gedenken an die Herabsendung des Qur'an.", zh: "纪念尊贵的古兰经降示。", ja: "クルアーン啓示の夜を記念して。")
         case .eidAlFitr:
-            return isEN
-                ? "\(hijriDate) · May Allah accept our fasting and recitation."
-                : "\(hijriDate) · Taqabbalallahu minna wa minkum."
+            return "\(hijriDate) · " + L.m(lang, en: "May Allah accept our fasting and recitation.", id: "Taqabbalallahu minna wa minkum.", nl: "Moge Allah ons vasten en onze recitatie aanvaarden.", fr: "Qu’Allah accepte notre jeûne et nos récitations.", de: "Möge Allah unser Fasten und unsere Rezitation annehmen.", zh: "祈愿真主悦纳我们的斋戒与诵读。", ja: "アッラーが私たちの断食と朗誦を受け入れてくださいますように。")
         case .dayOfArafah:
-            return isEN
-                ? "\(hijriDate) · A blessed day for fasting and sincere supplication."
-                : "\(hijriDate) · Hari terbaik untuk berpuasa sunnah dan memanjatkan doa."
+            return "\(hijriDate) · " + L.m(lang, en: "A blessed day for fasting and sincere supplication.", id: "Hari terbaik untuk berpuasa sunnah dan memanjatkan doa.", nl: "Een gezegende dag voor vasten en oprechte smeekbeden.", fr: "Un jour béni pour le jeûne et les invocations sincères.", de: "Ein gesegneter Tag für Fasten und inniges Bittgebet.", zh: "吉庆之日，宜守副功斋并虔诚祈祷。", ja: "スンナ断食と心からの祈りに最良の祝福された日です。")
         case .eidAlAdha:
-            return isEN
-                ? "\(hijriDate) · A day of gratitude, takbir, and sincere devotion."
-                : "\(hijriDate) · Hari syukur, takbir, dan berbagi kebaikan."
+            return "\(hijriDate) · " + L.m(lang, en: "A day of gratitude, takbir, and sincere devotion.", id: "Hari syukur, takbir, dan berbagi kebaikan.", nl: "Een dag van dankbaarheid, takbir en oprechte toewijding.", fr: "Un jour de gratitude, de takbir et de dévotion sincère.", de: "Ein Tag der Dankbarkeit, des Takbir und der Hingabe.", zh: "感恩、赞主至大与真诚奉献之日。", ja: "感謝とタクビール、そして献身の日です。")
         case .islamicNewYear:
-            return isEN
-                ? "\(hijriDate) · Begin the new Hijri year with renewed intention."
-                : "\(hijriDate) · Awali tahun baru Hijriah dengan niat dan tilawah baru."
+            return "\(hijriDate) · " + L.m(lang, en: "Begin the new Hijri year with renewed intention.", id: "Awali tahun baru Hijriah dengan niat dan tilawah baru.", nl: "Begin het nieuwe Hijri-jaar met hernieuwde intentie.", fr: "Commencez la nouvelle année hégirienne avec une intention renouvelée.", de: "Beginnen Sie das neue Hijri-Jahr mit erneuerter Absicht.", zh: "以崭新的举意与诵读开启伊历新年。", ja: "新たな意図と朗誦とともにヒジュラ新年を始めましょう。")
         case .dayOfAshura:
-            return isEN
-                ? "\(hijriDate) · A blessed day of gratitude and Sunnah fasting."
-                : "\(hijriDate) · Hari penuh syukur yang disunnahkan untuk berpuasa."
+            return "\(hijriDate) · " + L.m(lang, en: "A blessed day of gratitude and Sunnah fasting.", id: "Hari penuh syukur yang disunnahkan untuk berpuasa.", nl: "Een gezegende dag van dankbaarheid en Sunnah-vasten.", fr: "Un jour béni de gratitude et de jeûne sounnah.", de: "Ein gesegneter Tag der Dankbarkeit und des Sunnah-Fastens.", zh: "感恩与圣行斋戒的吉庆之日。", ja: "感謝とスンナ断食が推奨される祝福の日です。")
         case .mawlidNabi:
-            return isEN
-                ? "\(hijriDate) · Send abundant Salawat upon the Prophet ﷺ."
-                : "\(hijriDate) · Perbanyak shalawat dan teladani akhlak Rasulullah ﷺ."
+            return "\(hijriDate) · " + L.m(lang, en: "Send abundant Salawat upon the Prophet ﷺ.", id: "Perbanyak shalawat dan teladani akhlak Rasulullah ﷺ.", nl: "Spreek overvloedig Salawat uit over de Profeet ﷺ.", fr: "Multipliez les salutations sur le Prophète ﷺ.", de: "Sprechen Sie reichlich Segenswünsche auf den Propheten ﷺ.", zh: "多多赞颂先知 ﷺ 并效法其美德。", ja: "預言者 ﷺ へ多くのサラワートを捧げましょう。")
         case .israMiraj:
-            return isEN
-                ? "\(hijriDate) · Remembering the gift of the five daily prayers."
-                : "\(hijriDate) · Mengenang hadiah sholat lima waktu bagi umat Islam."
+            return "\(hijriDate) · " + L.m(lang, en: "Remembering the gift of the five daily prayers.", id: "Mengenang hadiah sholat lima waktu bagi umat Islam.", nl: "Ter herinnering aan het geschenk van de vijf dagelijkse gebeden.", fr: "En souvenir du don des cinq prières quotidiennes.", de: "In Erinnerung an das Geschenk der fünf täglichen Gebete.", zh: "铭记每日五番拜功的珍贵恩赐。", ja: "一日五回の礼拝という尊い贈り物を思い起こして。")
         }
     }
 
     func slideTitle(for lang: AppLanguage) -> String {
-        let isEN = (lang == .english)
         switch self {
-        case .jumuah: return isEN ? "Slide to Read Al-Kahf" : "Geser Baca Al-Kahfi"
-        case .laylatulQadr: return isEN ? "Slide to Read Al-Qadr" : "Geser Baca Al-Qadr"
-        case .nuzululQuran: return isEN ? "Slide to Read Al-Baqarah 185" : "Geser Baca Al-Baqarah 185"
-        case .eidAlAdha: return isEN ? "Slide to Read Al-Kawthar" : "Geser Baca Al-Kautsar"
-        case .israMiraj: return isEN ? "Slide to Read Al-Isra'" : "Geser Baca Al-Isra'"
-        case .ramadan: return isEN ? "Slide to Begin Ramadan" : "Geser Mulai Ramadhan"
-        case .eidAlFitr: return isEN ? "Slide to Celebrate" : "Geser Masuk Aplikasi"
-        default: return isEN ? "Slide to Continue" : "Geser untuk Masuk"
+        case .jumuah:
+            return L.m(lang, en: "Slide to Read Al-Kahf", id: "Geser Baca Al-Kahfi", nl: "Schuif voor Al-Kahf", fr: "Glisser pour lire Al-Kahf", de: "Schieben für Al-Kahf", zh: "滑动阅读山洞章", ja: "スライドして洞窟章を読む")
+        case .laylatulQadr:
+            return L.m(lang, en: "Slide to Read Al-Qadr", id: "Geser Baca Al-Qadr", nl: "Schuif voor Al-Qadr", fr: "Glisser pour lire Al-Qadr", de: "Schieben für Al-Qadr", zh: "滑动阅读高贵章", ja: "スライドしてみいつ章を読む")
+        case .nuzululQuran:
+            return L.m(lang, en: "Slide to Read Al-Baqarah 185", id: "Geser Baca Al-Baqarah 185", nl: "Schuif voor Al-Baqarah 185", fr: "Glisser pour Al-Baqarah 185", de: "Schieben für Al-Baqarah 185", zh: "滑动阅读黄牛章 185", ja: "スライドして雌牛章185節へ")
+        case .eidAlAdha:
+            return L.m(lang, en: "Slide to Read Al-Kawthar", id: "Geser Baca Al-Kautsar", nl: "Schuif voor Al-Kawthar", fr: "Glisser pour Al-Kawthar", de: "Schieben für Al-Kawthar", zh: "滑动阅读多福章", ja: "スライドして多福章を読む")
+        case .israMiraj:
+            return L.m(lang, en: "Slide to Read Al-Isra'", id: "Geser Baca Al-Isra'", nl: "Schuif voor Al-Isra'", fr: "Glisser pour Al-Isra'", de: "Schieben für Al-Isra'", zh: "滑动阅读夜行章", ja: "スライドして夜の旅章を読む")
+        case .ramadan:
+            return L.m(lang, en: "Slide to Begin Ramadan", id: "Geser Mulai Ramadhan", nl: "Schuif om Ramadan te starten", fr: "Glisser pour commencer", de: "Schieben zum Starten", zh: "滑动开启斋月", ja: "スライドしてラマダンへ")
+        case .eidAlFitr:
+            return L.m(lang, en: "Slide to Celebrate", id: "Geser Masuk Aplikasi", nl: "Schuif om door te gaan", fr: "Glisser pour continuer", de: "Schieben zum Öffnen", zh: "滑动进入应用", ja: "スライドして開く")
+        default:
+            return L.m(lang, en: "Slide to Continue", id: "Geser untuk Masuk", nl: "Schuif om door te gaan", fr: "Glisser pour continuer", de: "Schieben zum Fortfahren", zh: "滑动继续", ja: "スライドして続ける")
+        }
+    }
+
+    func suggestedReadingTitle(for lang: AppLanguage) -> String? {
+        switch self {
+        case .jumuah:
+            return L.m(lang, en: "Open Surah Al-Kahf", id: "Baca Surah Al-Kahfi", nl: "Open Soera Al-Kahf", fr: "Lire Sourate Al-Kahf", de: "Sure Al-Kahf öffnen", zh: "阅读《山洞章》", ja: "洞窟章（アル＝カフフ）を開く")
+        case .laylatulQadr:
+            return L.m(lang, en: "Open Surah Al-Qadr", id: "Baca Surah Al-Qadr", nl: "Open Soera Al-Qadr", fr: "Lire Sourate Al-Qadr", de: "Sure Al-Qadr öffnen", zh: "阅读《高贵章》", ja: "みいつ章（アル＝カドル）を開く")
+        case .nuzululQuran:
+            return L.m(lang, en: "Read QS. Al-Baqarah 2:185", id: "Baca QS. Al-Baqarah 2:185", nl: "Lees QS. Al-Baqarah 2:185", fr: "Lire QS. Al-Baqarah 2:185", de: "QS. Al-Baqarah 2:185 lesen", zh: "阅读黄牛章 2:185", ja: "雌牛章 2:185 を読む")
+        case .israMiraj:
+            return L.m(lang, en: "Open Surah Al-Isra'", id: "Baca Surah Al-Isra'", nl: "Open Soera Al-Isra'", fr: "Lire Sourate Al-Isra'", de: "Sure Al-Isra' öffnen", zh: "阅读《夜行章》", ja: "夜の旅章（アル＝イスラー）を開く")
+        case .eidAlAdha:
+            return L.m(lang, en: "Open Surah Al-Kawthar", id: "Baca Surah Al-Kautsar", nl: "Open Soera Al-Kawthar", fr: "Lire Sourate Al-Kawthar", de: "Sure Al-Kawthar öffnen", zh: "阅读《多福章》", ja: "多福章（アル＝カウサル）を開く")
+        default:
+            return nil
         }
     }
 

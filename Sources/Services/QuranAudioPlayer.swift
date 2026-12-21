@@ -46,6 +46,7 @@ struct ReciterOfflineDownloadState: Equatable, Sendable {
 final class QuranAudioPlayer: ObservableObject {
     @Published private(set) var currentSurahNumber: Int? = nil
     @Published private(set) var currentAyahNumber: Int? = nil
+    @Published private(set) var isPlayingBismillahPrelude: Bool = false
     @Published private(set) var isPlaying: Bool = false
     @Published private(set) var isBuffering: Bool = false
     @Published private(set) var errorText: String? = nil
@@ -155,13 +156,132 @@ final class QuranAudioPlayer: ObservableObject {
         let reciterChanged = (self.reciter != newReciter)
         self.reciter = newReciter
         if reciterChanged, let s = currentSurahNumber, let a = currentAyahNumber {
-            play(surah: s, ayah: a)
+            if isPlayingBismillahPrelude {
+                playFromBismillah(surah: s)
+            } else {
+                play(surah: s, ayah: a)
+            }
         } else if metadataChanged, hasActiveTrack {
             updateNowPlayingInfo()
         }
     }
 
     // MARK: - Playback Controls (Online Streaming by Default; Offline Instant Playback When Downloaded!)
+
+    /// Recites the Surah's opening Bismillah (`001001.mp3`) first, then seamlessly continues into Ayah 1, 2, ... of `surah`.
+    func playFromBismillah(surah: Int) {
+        guard let repo = repository,
+              let sObj = repo.surah(surah) else {
+            return
+        }
+        // Surah 1 (Al-Fatihah: Ayah 1 is already Bismillah) & Surah 9 (At-Tawbah: no Bismillah) play Ayah 1 directly.
+        guard sObj.showHeaderBismillah,
+              let bismillahAyah = repo.ayah(surah: 1, ayah: 1) else {
+            isPlayingBismillahPrelude = false
+            play(surah: surah, ayah: 1)
+            return
+        }
+
+        playSetupTask?.cancel()
+        syncCalibrationTask?.cancel()
+        playGeneration &+= 1
+        let gen = playGeneration
+
+        configureAudioSession()
+        configureRemoteCommandsIfNeeded()
+
+        isPlayingBismillahPrelude = true
+        currentSurahNumber = surah
+        currentAyahNumber = 1
+        errorText = nil
+        isBuffering = true
+        scrubber.reset()
+
+        let seed = QuranWordSyncEngine.shared.instantTimeline(
+            reciter: reciter,
+            surah: 1,
+            ayah: 1,
+            arabicText: bismillahAyah.arabic
+        )
+        activeTimeline = seed
+        activeWordPosition = seed.segments.first?.position
+        scrubber.activeWordPosition = seed.segments.first?.position
+        scrubber.activeWordFill = 0
+        scrubber.durationMs = seed.durationMs
+
+        let currentLang = activeLanguage
+        let currentReciter = reciter
+        Task {
+            await QuranWordByWordService.shared.ensureChapterLoaded(surah: 1, language: currentLang)
+            await QuranWordByWordService.shared.ensureChapterLoaded(surah: surah, language: currentLang)
+            await QuranWordSyncEngine.shared.prefetchChapterSegments(reciter: currentReciter, surah: surah)
+        }
+
+        let offlineURL = localOfflineURL(reciter: currentReciter, surah: 1, ayah: 1)
+        if FileManager.default.fileExists(atPath: offlineURL.path) {
+            startPlayer(with: offlineURL, surah: sObj, ayah: 1, sourceAudioSurah: 1, sourceAudioAyah: 1)
+            scheduleAcousticCalibration(
+                surah: surah,
+                ayah: 1,
+                sourceAudioSurah: 1,
+                sourceAudioAyah: 1,
+                expectBismillahPrelude: true,
+                arabic: bismillahAyah.arabic,
+                localURL: offlineURL
+            )
+            Task {
+                await QuranWordSyncEngine.shared.prefetchChapterSegments(reciter: currentReciter, surah: 1)
+                guard self.playGeneration == gen,
+                      self.currentSurahNumber == surah,
+                      self.isPlayingBismillahPrelude,
+                      self.reciter == currentReciter else { return }
+                let upgraded = await QuranWordSyncEngine.shared.buildCalibratedTimeline(
+                    reciter: currentReciter,
+                    surah: 1,
+                    ayah: 1,
+                    arabicText: bismillahAyah.arabic,
+                    localMP3URL: offlineURL,
+                    fallbackDurationMs: max(1200, self.scrubber.durationMs)
+                )
+                guard self.playGeneration == gen, self.isPlayingBismillahPrelude else { return }
+                self.activeTimeline = upgraded
+                self.updateActiveWordForCurrentTime(self.scrubber.rawTimeMs)
+            }
+            return
+        }
+
+        playSetupTask = Task { @MainActor in
+            await QuranWordSyncEngine.shared.prefetchChapterSegments(reciter: currentReciter, surah: 1)
+            guard !Task.isCancelled,
+                  self.playGeneration == gen,
+                  self.currentSurahNumber == surah,
+                  self.isPlayingBismillahPrelude,
+                  self.reciter == currentReciter else { return }
+
+            let exactTimeline = QuranWordSyncEngine.shared.instantTimeline(
+                reciter: currentReciter,
+                surah: 1,
+                ayah: 1,
+                arabicText: bismillahAyah.arabic
+            )
+            self.activeTimeline = exactTimeline
+            self.activeWordPosition = exactTimeline.segments.first?.position
+            self.scrubber.activeWordPosition = exactTimeline.segments.first?.position
+            self.scrubber.activeWordFill = 0
+            self.scrubber.durationMs = exactTimeline.durationMs
+
+            if let streamURL = QuranWordSyncEngine.shared.alignedRemoteAudioURL(
+                reciter: currentReciter,
+                surah: 1,
+                ayah: 1
+            ) {
+                self.startPlayer(with: streamURL, surah: sObj, ayah: 1, sourceAudioSurah: 1, sourceAudioAyah: 1)
+            } else {
+                self.isPlayingBismillahPrelude = false
+                self.play(surah: surah, ayah: 1)
+            }
+        }
+    }
 
     func play(surah: Int, ayah: Int) {
         guard let repo = repository,
@@ -179,6 +299,7 @@ final class QuranAudioPlayer: ObservableObject {
         configureAudioSession()
         configureRemoteCommandsIfNeeded()
 
+        isPlayingBismillahPrelude = false
         currentSurahNumber = surah
         currentAyahNumber = ayah
         errorText = nil
@@ -312,7 +433,11 @@ final class QuranAudioPlayer: ObservableObject {
         configureAudioSession()
         guard let player else {
             if let s = currentSurahNumber, let a = currentAyahNumber {
-                play(surah: s, ayah: a)
+                if isPlayingBismillahPrelude {
+                    playFromBismillah(surah: s)
+                } else {
+                    play(surah: s, ayah: a)
+                }
             }
             return
         }
@@ -326,6 +451,7 @@ final class QuranAudioPlayer: ObservableObject {
         playSetupTask = nil
         playGeneration &+= 1
         tearDownPlayer()
+        isPlayingBismillahPrelude = false
         currentSurahNumber = nil
         currentAyahNumber = nil
         activeWordPosition = nil
@@ -344,12 +470,26 @@ final class QuranAudioPlayer: ObservableObject {
               let a = currentAyahNumber,
               let surahObj = repo.surah(s) else { return }
 
+        if isPlayingBismillahPrelude {
+            isPlayingBismillahPrelude = false
+            play(surah: s, ayah: 1)
+            return
+        }
+
         if a < surahObj.ayahCount {
             play(surah: s, ayah: a + 1)
         } else if repeatMode == .surah {
-            play(surah: s, ayah: 1)
+            if surahObj.showHeaderBismillah {
+                playFromBismillah(surah: s)
+            } else {
+                play(surah: s, ayah: 1)
+            }
         } else if autoAdvanceSurah, let next = repo.nextSurah(after: s) {
-            play(surah: next.number, ayah: 1)
+            if next.showHeaderBismillah {
+                playFromBismillah(surah: next.number)
+            } else {
+                play(surah: next.number, ayah: 1)
+            }
         } else {
             pause()
         }
@@ -360,7 +500,9 @@ final class QuranAudioPlayer: ObservableObject {
               let s = currentSurahNumber,
               let a = currentAyahNumber else { return }
 
-        if a > 1 {
+        if !isPlayingBismillahPrelude, a == 1, repo.surah(s)?.showHeaderBismillah == true {
+            playFromBismillah(surah: s)
+        } else if a > 1 {
             play(surah: s, ayah: a - 1)
         } else if let prev = repo.previousSurah(before: s) {
             play(surah: prev.number, ayah: prev.ayahCount)
@@ -763,9 +905,17 @@ final class QuranAudioPlayer: ObservableObject {
 
     // MARK: - Internal AVPlayer Setup & High-Precision 60Hz Word Sync
 
-    private func startPlayer(with url: URL, surah: Surah, ayah: Int) {
+    private func startPlayer(
+        with url: URL,
+        surah: Surah,
+        ayah: Int,
+        sourceAudioSurah: Int? = nil,
+        sourceAudioAyah: Int? = nil
+    ) {
         tearDownPlayer()
 
+        let srcSurah = sourceAudioSurah ?? surah.number
+        let srcAyah = sourceAudioAyah ?? ayah
         let item = AVPlayerItem(url: url)
         let newPlayer = AVPlayer(playerItem: item)
         newPlayer.automaticallyWaitsToMinimizeStalling = true
@@ -782,11 +932,11 @@ final class QuranAudioPlayer: ObservableObject {
                     if secs.isFinite && secs > 0.2 {
                         let durMs = secs * 1000.0
                         self.scrubber.durationMs = durMs
-                        if let aObj = self.repository?.ayah(surah: surah.number, ayah: ayah) {
+                        if let aObj = self.repository?.ayah(surah: srcSurah, ayah: srcAyah) {
                             let refreshed = QuranWordSyncEngine.shared.instantTimeline(
                                 reciter: self.reciter,
-                                surah: surah.number,
-                                ayah: ayah,
+                                surah: srcSurah,
+                                ayah: srcAyah,
                                 arabicText: aObj.arabic,
                                 durationMs: durMs
                             )
@@ -799,7 +949,7 @@ final class QuranAudioPlayer: ObservableObject {
                 case .failed:
                     self.isBuffering = false
                     self.isPlaying = false
-                    self.errorText = "Unable to stream recitation audio."
+                    self.errorText = L.audioError(self.activeLanguage)
                 default:
                     break
                 }
@@ -834,15 +984,18 @@ final class QuranAudioPlayer: ObservableObject {
                         self.scrubber.durationMs = durMs
                         if self.activeTimeline?.source == .phonologicalInstant,
                            let sNum = self.currentSurahNumber,
-                           let aNum = self.currentAyahNumber,
-                           let aObj = self.repository?.ayah(surah: sNum, ayah: aNum) {
-                            self.activeTimeline = QuranWordSyncEngine.shared.instantTimeline(
-                                reciter: self.reciter,
-                                surah: sNum,
-                                ayah: aNum,
-                                arabicText: aObj.arabic,
-                                durationMs: durMs
-                            )
+                           let aNum = self.currentAyahNumber {
+                            let effS = self.isPlayingBismillahPrelude ? 1 : sNum
+                            let effA = self.isPlayingBismillahPrelude ? 1 : aNum
+                            if let aObj = self.repository?.ayah(surah: effS, ayah: effA) {
+                                self.activeTimeline = QuranWordSyncEngine.shared.instantTimeline(
+                                    reciter: self.reciter,
+                                    surah: effS,
+                                    ayah: effA,
+                                    arabicText: aObj.arabic,
+                                    durationMs: durMs
+                                )
+                            }
                         }
                     }
                 }
@@ -867,15 +1020,25 @@ final class QuranAudioPlayer: ObservableObject {
         }
     }
 
-    private func scheduleAcousticCalibration(surah: Int, ayah: Int, arabic: String, localURL: URL) {
+    private func scheduleAcousticCalibration(
+        surah: Int,
+        ayah: Int,
+        sourceAudioSurah: Int? = nil,
+        sourceAudioAyah: Int? = nil,
+        expectBismillahPrelude: Bool = false,
+        arabic: String,
+        localURL: URL
+    ) {
         syncCalibrationTask?.cancel()
         let currentReciter = reciter
+        let srcS = sourceAudioSurah ?? surah
+        let srcA = sourceAudioAyah ?? ayah
         let fallbackMs = max(2000, scrubber.durationMs)
         syncCalibrationTask = Task {
             let calibrated = await QuranWordSyncEngine.shared.buildCalibratedTimeline(
                 reciter: currentReciter,
-                surah: surah,
-                ayah: ayah,
+                surah: srcS,
+                ayah: srcA,
                 arabicText: arabic,
                 localMP3URL: localURL,
                 fallbackDurationMs: fallbackMs
@@ -883,6 +1046,7 @@ final class QuranAudioPlayer: ObservableObject {
             guard !Task.isCancelled,
                   self.currentSurahNumber == surah,
                   self.currentAyahNumber == ayah,
+                  self.isPlayingBismillahPrelude == expectBismillahPrelude,
                   self.reciter == currentReciter else { return }
             self.activeTimeline = calibrated
             if calibrated.durationMs > 200 {
@@ -894,6 +1058,11 @@ final class QuranAudioPlayer: ObservableObject {
 
     private func handleTrackFinished() {
         guard let s = currentSurahNumber, let a = currentAyahNumber else { return }
+        if isPlayingBismillahPrelude {
+            isPlayingBismillahPrelude = false
+            play(surah: s, ayah: 1)
+            return
+        }
         switch repeatMode {
         case .ayah:
             play(surah: s, ayah: a)
@@ -975,7 +1144,7 @@ final class QuranAudioPlayer: ObservableObject {
         guard let sNum, let aNum else { return }
         let sObj = surah ?? repository?.surah(sNum)
         let titleSurah = sObj?.displayTitle(for: activeLanguage, translationOnly: useTranslatedSurahNames) ?? "Surah \(sNum)"
-        let verseWord = (activeLanguage == .english) ? "Verse" : "Ayat"
+        let verseWord = L.verse(activeLanguage)
         let revelationText = sObj?.revelationLabel(for: activeLanguage) ?? (sObj?.revelation ?? "")
         let arabicForDisplay = useTranslatedSurahNames ? "" : (sObj?.arabicName ?? "")
         let artwork = QuranNowPlayingArtworkRenderer.artwork(
@@ -988,8 +1157,12 @@ final class QuranAudioPlayer: ObservableObject {
             languageCode: activeLanguage.rawValue
         )
 
+        let trackDetailLabel = isPlayingBismillahPrelude
+            ? L.bismillahShortLabel(activeLanguage)
+            : "\(verseWord) \(aNum)"
+
         var info: [String: Any] = [
-            MPMediaItemPropertyTitle: "\(titleSurah) · \(verseWord) \(aNum)",
+            MPMediaItemPropertyTitle: "\(titleSurah) · \(trackDetailLabel)",
             MPMediaItemPropertyArtist: reciter.name,
             MPMediaItemPropertyAlbumTitle: "Al-Qur'an al-Karim",
             MPMediaItemPropertyArtwork: artwork,
@@ -1001,7 +1174,10 @@ final class QuranAudioPlayer: ObservableObject {
         }
         MPNowPlayingInfoCenter.default().nowPlayingInfo = info
 
-        let aObj = repository?.ayah(surah: sNum, ayah: aNum)
+        let aObj = isPlayingBismillahPrelude
+            ? repository?.ayah(surah: 1, ayah: 1)
+            : repository?.ayah(surah: sNum, ayah: aNum)
+        let targetMetaAyah = repository?.ayah(surah: sNum, ayah: aNum)
         let transSnippet = aObj?.translation(for: activeLanguage) ?? ""
         QuranLiveActivityManager.shared.updateRecitationLiveActivity(
             surahNumber: sNum,
@@ -1009,8 +1185,8 @@ final class QuranAudioPlayer: ObservableObject {
             surahArabic: arabicForDisplay,
             ayahNumber: aNum,
             totalAyahs: sObj?.ayahCount ?? 1,
-            pageNumber: aObj?.page ?? sObj?.startPage ?? 1,
-            juzNumber: aObj?.juz ?? sObj?.startJuz ?? 1,
+            pageNumber: targetMetaAyah?.page ?? sObj?.startPage ?? 1,
+            juzNumber: targetMetaAyah?.juz ?? sObj?.startJuz ?? 1,
             reciterShortName: reciter.shortName,
             isPlaying: isPlaying,
             ayahArabicSnippet: useTranslatedSurahNames ? "" : (aObj?.arabic ?? ""),

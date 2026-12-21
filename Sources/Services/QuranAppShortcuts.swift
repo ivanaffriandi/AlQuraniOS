@@ -310,10 +310,17 @@ struct CheckNextPrayerAppIntent: AppIntent {
             .map { "\($0.kind.title(for: lang)) \(snap.formattedTime($0.time))" }
             .joined(separator: " · ")
 
-        let msg: IntentDialog = (lang == .english)
-            ? IntentDialog("\(nextName) in \(snap.preset.cityName) is at \(nextClock) (\(left) left). Today: \(fullSchedule).")
-            : IntentDialog("Waktu \(nextName) di \(snap.preset.cityName) pukul \(nextClock) (\(left) lagi). Hari ini: \(fullSchedule).")
-        return .result(dialog: msg)
+        let dialogText = L.m(
+            lang,
+            en: "\(nextName) in \(snap.preset.cityName) is at \(nextClock) (\(left) left). Today: \(fullSchedule).",
+            id: "Waktu \(nextName) di \(snap.preset.cityName) pukul \(nextClock) (\(left) lagi). Hari ini: \(fullSchedule).",
+            nl: "\(nextName) in \(snap.preset.cityName) is om \(nextClock) (nog \(left)). Vandaag: \(fullSchedule).",
+            fr: "\(nextName) à \(snap.preset.cityName) est à \(nextClock) (dans \(left)). Aujourd’hui : \(fullSchedule).",
+            de: "\(nextName) in \(snap.preset.cityName) ist um \(nextClock) (noch \(left)). Heute: \(fullSchedule).",
+            zh: "\(snap.preset.cityName)的\(nextName)时间为 \(nextClock)（剩余 \(left)）。今日：\(fullSchedule)。",
+            ja: "\(snap.preset.cityName)の\(nextName)は \(nextClock)（残り \(left)）。本日：\(fullSchedule)。"
+        )
+        return .result(dialog: IntentDialog(stringLiteral: dialogText))
     }
 }
 
@@ -325,20 +332,17 @@ struct AskDailyVerseAppIntent: AppIntent {
     func perform() async throws -> some IntentResult & ProvidesDialog {
         let ud = UserDefaults.standard
         let lang = AppLanguage(rawValue: ud.string(forKey: "alquran.language") ?? "") ?? .english
-        let curated: [(ref: String, en: String, id: String)] = [
-            ("QS. Ar-Ra'd 13:28", "Unquestionably, by the remembrance of Allah hearts are assured.", "Ingatlah, hanya dengan mengingat Allah hati menjadi tenteram."),
-            ("QS. Ash-Sharh 94:5–6", "For indeed, with hardship will be ease. Indeed, with hardship will be ease.", "Maka sesungguhnya beserta kesulitan ada kemudahan."),
-            ("QS. Al-Baqarah 2:186", "Indeed I am near. I respond to the invocation of the supplicant when he calls upon Me.", "Sesungguhnya Aku dekat. Aku mengabulkan permohonan orang yang berdoa apabila ia memohon kepada-Ku."),
-            ("QS. Al-Baqarah 2:286", "Allah does not charge a soul except within its capacity.", "Allah tidak membebani seseorang melainkan sesuai dengan kesanggupannya."),
-            ("QS. Ibrahim 14:7", "If you are grateful, I will surely increase you in favor.", "Sesungguhnya jika kamu bersyukur, niscaya Aku akan menambah nikmat kepadamu."),
-            ("QS. At-Talaq 65:3", "And whoever relies upon Allah, then He is sufficient for him.", "Dan barangsiapa bertawakal kepada Allah, niscaya Allah akan mencukupkan keperluannya.")
+        let curated: [(ref: String, text: (AppLanguage) -> String)] = [
+            ("QS. Ar-Ra'd 13:28", { l in L.m(l, en: "Unquestionably, by the remembrance of Allah hearts are assured.", id: "Ingatlah, hanya dengan mengingat Allah hati menjadi tenteram.", nl: "Weet dat door het gedenken van Allah de harten tot rust komen.", fr: "N’est-ce point par l’évocation d’Allah que se tranquillisent les cœurs ?", de: "Wahrlich, im Gedenken Allahs finden die Herzen Ruhe.", zh: "真的，一切心境因记忆真主而安静。", ja: "本当にアッラーを念じることで、心は安らぐのである。") }),
+            ("QS. Ash-Sharh 94:5–6", { l in L.m(l, en: "For indeed, with hardship will be ease. Indeed, with hardship will be ease.", id: "Maka sesungguhnya beserta kesulitan ada kemudahan.", nl: "Voorwaar, met de moeilijkheid komt gemak.", fr: "À côté de la difficulté est, certes, une facilité.", de: "Gewiss, mit der Erschwernis ist Erleichterung.", zh: "与艰难相伴的，确是容易。", ja: "本当に困難とともに安楽はある。") }),
+            ("QS. Al-Baqarah 2:186", { l in L.m(l, en: "Indeed I am near. I respond to the invocation of the supplicant when he calls upon Me.", id: "Sesungguhnya Aku dekat. Aku mengabulkan permohonan orang yang berdoa apabila ia memohon kepada-Ku.", nl: "Voorwaar, Ik ben nabij. Ik verhoor de smeekbede van de smekende wanneer hij Mij aanroept.", fr: "Je suis tout proche. Je réponds à l’appel de celui qui Me prie quand il Me prie.", de: "Ich bin nahe. Ich erhöre den Ruf des Bittenden, wenn er Mich anruft.", zh: "我确是临近的，确是答应祈祷者的祈祷的。", ja: "本当にわれは近くにいる。祈る者がわれに祈る時、その祈りに応える。") }),
+            ("QS. Al-Baqarah 2:286", { l in L.m(l, en: "Allah does not charge a soul except within its capacity.", id: "Allah tidak membebani seseorang melainkan sesuai dengan kesanggupannya.", nl: "Allah belast geen ziel boven haar vermogen.", fr: "Allah n’impose à aucune âme une charge supérieure à sa capacité.", de: "Allah erlegt keiner Seele mehr auf, als sie zu leisten vermag.", zh: "真主只依各人的能力而加以责成。", ja: "アッラーは誰にも、その能力以上のものを負わせられない。") }),
+            ("QS. Ibrahim 14:7", { l in L.m(l, en: "If you are grateful, I will surely increase you in favor.", id: "Sesungguhnya jika kamu bersyukur, niscaya Aku akan menambah nikmat kepadamu.", nl: "Als jullie dankbaar zijn, zal Ik jullie zeker vermeerderen.", fr: "Si vous êtes reconnaissants, très certainement J’augmenterai Mes bienfaits pour vous.", de: "Wenn ihr dankbar seid, werde Ich euch ganz gewiss noch mehr geben.", zh: "如果你们感谢，我誓必对你们恩上加恩。", ja: "もしあなたがたが感謝するなら、われは必ずあなたがたに恵みを増し加えよう。") }),
+            ("QS. At-Talaq 65:3", { l in L.m(l, en: "And whoever relies upon Allah, then He is sufficient for him.", id: "Dan barangsiapa bertawakal kepada Allah, niscaya Allah akan mencukupkan keperluannya.", nl: "En wie op Allah vertrouwt, Hij is hem genoeg.", fr: "Et quiconque place sa confiance en Allah, Il lui suffit.", de: "Und wer auf Allah vertraut, für den ist Er sein Genüge.", zh: "凡信托真主者，真主必使他满足。", ja: "アッラーに信頼する者には、かれだけで十分である。") })
         ]
         let day = Calendar.current.ordinality(of: .day, in: .year, for: Date()) ?? 1
         let pick = curated[abs(day - 1) % curated.count]
-        let dialog: IntentDialog = (lang == .english)
-            ? IntentDialog("\(pick.en) (\(pick.ref))")
-            : IntentDialog("\(pick.id) (\(pick.ref))")
-        return .result(dialog: dialog)
+        return .result(dialog: IntentDialog(stringLiteral: "\(pick.text(lang)) (\(pick.ref))"))
     }
 }
 

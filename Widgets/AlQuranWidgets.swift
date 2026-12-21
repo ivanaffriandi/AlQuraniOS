@@ -41,6 +41,27 @@ enum AppLanguage: String, Sendable {
         default: return .english
         }
     }
+
+    static func m(
+        _ l: AppLanguage,
+        en: String,
+        id: String,
+        nl: String,
+        fr: String,
+        de: String,
+        zh: String,
+        ja: String
+    ) -> String {
+        switch l {
+        case .english: return en
+        case .indonesian: return id
+        case .dutch: return nl
+        case .french: return fr
+        case .german: return de
+        case .chinese: return zh
+        case .japanese: return ja
+        }
+    }
 }
 
 // MARK: - Shared Widget Storage Helper (Writes to App Group & Standard Defaults for Sideload Safety)
@@ -257,94 +278,142 @@ struct LogWidgetPageReadIntent: AppIntent {
 private struct WidgetCuratedVerse {
     let surahNumber: Int
     let ayahNumber: Int
-    let referenceEN: String
-    let referenceID: String
+    let reference: String
     let arabic: String
-    let english: String
-    let indonesian: String
+    let en: String
+    let id: String
+    let nl: String
+    let fr: String
+    let de: String
+    let zh: String
+    let ja: String
+
+    func translation(for lang: AppLanguage) -> String {
+        AppLanguage.m(lang, en: en, id: id, nl: nl, fr: fr, de: de, zh: zh, ja: ja)
+    }
 }
 
 private enum AlQuranWidgetData {
     static let verses: [WidgetCuratedVerse] = [
         WidgetCuratedVerse(
             surahNumber: 2, ayahNumber: 152,
-            referenceEN: "Al-Baqarah · 2:152",
-            referenceID: "Al-Baqarah · 2:152",
+            reference: "Al-Baqarah · 2:152",
             arabic: "فَاذْكُرُونِي أَذْكُرْكُمْ وَاشْكُرُوا لِي وَلَا تَكْفُرُونِ",
-            english: "So remember Me; I will remember you. And be grateful to Me and do not deny Me.",
-            indonesian: "Maka ingatlah kepada-Ku, Aku pun akan ingat kepadamu. Bersyukurlah kepada-Ku, dan janganlah kamu ingkar kepada-Ku."
+            en: "So remember Me; I will remember you. And be grateful to Me and do not deny Me.",
+            id: "Maka ingatlah kepada-Ku, Aku pun akan ingat kepadamu. Bersyukurlah kepada-Ku, dan janganlah kamu ingkar kepada-Ku.",
+            nl: "Gedenk Mij daarom, dan zal Ik jullie gedenken. Wees Mij dankbaar en wees niet ondankbaar.",
+            fr: "Souvenez-vous de Moi donc, Je me souviendrai de vous. Remerciez-Moi et ne soyez pas ingrats envers Moi.",
+            de: "So gedenkt Meiner, dann gedenke Ich euer; seid Mir dankbar und seid nicht undankbar gegen Mich.",
+            zh: "故你们当记忆我，我就记忆你们；你们当感谢我，不要孤负我。",
+            ja: "ゆえにわれを念ぜよ。そうすればわれもあなたがたを心に留めよう。われに感謝し、不信心であってはならない。"
         ),
         WidgetCuratedVerse(
             surahNumber: 2, ayahNumber: 186,
-            referenceEN: "Al-Baqarah · 2:186",
-            referenceID: "Al-Baqarah · 2:186",
+            reference: "Al-Baqarah · 2:186",
             arabic: "وَإِذَا سَأَلَكَ عِبَادِي عَنِّي فَإِنِّي قَرِيبٌ ۖ أُجِيبُ دَعْوَةَ الدَّاعِ إِذَا دَعَانِ",
-            english: "And when My servants ask you concerning Me, indeed I am near. I respond to the invocation of the supplicant when he calls upon Me.",
-            indonesian: "Dan apabila hamba-hamba-Ku bertanya kepadamu tentang Aku, maka sesungguhnya Aku dekat. Aku kabulkan permohonan orang yang berdoa apabila dia berdoa kepada-Ku."
+            en: "And when My servants ask you concerning Me, indeed I am near. I respond to the invocation of the supplicant when he calls upon Me.",
+            id: "Dan apabila hamba-hamba-Ku bertanya kepadamu tentang Aku, maka sesungguhnya Aku dekat. Aku kabulkan permohonan orang yang berdoa apabila dia berdoa kepada-Ku.",
+            nl: "En wanneer Mijn dienaren jou over Mij vragen: voorwaar, Ik ben nabij. Ik verhoor de smeekbede van de smekende wanneer hij Mij aanroept.",
+            fr: "Et quand Mes serviteurs t’interrogent sur Moi, alors Je suis tout proche : Je réponds à l’appel de celui qui Me prie quand il Me prie.",
+            de: "Und wenn dich Meine Diener nach Mir fragen, so bin Ich nahe; Ich erhöre den Ruf des Bittenden, wenn er Mich anruft.",
+            zh: "如果我的仆人询问我的情状，你就告诉他们：我确是临近的，确是答应祈祷者的祈祷的。",
+            ja: "わがしもべたちが、われについてあなたに問うならば、本当にわれは近くにいる。祈る者がわれに祈る時、その祈りに応える。"
         ),
         WidgetCuratedVerse(
             surahNumber: 2, ayahNumber: 286,
-            referenceEN: "Al-Baqarah · 2:286",
-            referenceID: "Al-Baqarah · 2:286",
+            reference: "Al-Baqarah · 2:286",
             arabic: "لَا يُكَلِّفُ اللَّهُ نَفْسًا إِلَّا وُسْعَهَا",
-            english: "Allah does not charge a soul except within its capacity.",
-            indonesian: "Allah tidak membebani seseorang melainkan sesuai dengan kesanggupannya."
+            en: "Allah does not charge a soul except within its capacity.",
+            id: "Allah tidak membebani seseorang melainkan sesuai dengan kesanggupannya.",
+            nl: "Allah belast geen ziel boven haar vermogen.",
+            fr: "Allah n’impose à aucune âme une charge supérieure à sa capacité.",
+            de: "Allah erlegt keiner Seele mehr auf, als sie zu leisten vermag.",
+            zh: "真主只依各人的能力而加以责成。",
+            ja: "アッラーは誰にも、その能力以上のものを負わせられない。"
         ),
         WidgetCuratedVerse(
             surahNumber: 3, ayahNumber: 8,
-            referenceEN: "Ali 'Imran · 3:8",
-            referenceID: "Ali 'Imran · 3:8",
+            reference: "Ali 'Imran · 3:8",
             arabic: "رَبَّنَا لَا تُزِغْ قُلُوبَنَا بَعْدَ إِذْ هَدَيْتَنَا وَهَبْ لَنَا مِنْ لَدُنْكَ رَحْمَةً",
-            english: "Our Lord, let not our hearts deviate after You have guided us and grant us from Yourself mercy.",
-            indonesian: "Ya Tuhan kami, janganlah Engkau condongkan hati kami kepada kesesatan setelah Engkau berikan petunjuk kepada kami, dan karuniakanlah kepada kami rahmat dari sisi-Mu."
+            en: "Our Lord, let not our hearts deviate after You have guided us and grant us from Yourself mercy.",
+            id: "Ya Tuhan kami, janganlah Engkau condongkan hati kami kepada kesesatan setelah Engkau berikan petunjuk kepada kami, dan karuniakanlah kepada kami rahmat dari sisi-Mu.",
+            nl: "Onze Heer, laat onze harten niet afwijken nadat U ons hebt geleid en schenk ons van Uw zijde barmhartigheid.",
+            fr: "Seigneur ! Ne laisse pas dévier nos cœurs après que Tu nous aies guidés ; et accorde-nous Ta miséricorde.",
+            de: "Unser Herr, lasse unsere Herzen nicht abschweifen, nachdem Du uns rechtgeleitet hast, und schenke uns von Dir aus Barmherzigkeit.",
+            zh: "我们的主啊！求你在引导我们之后，不要使我们的心背离正道，求你把从你那里发出的慈恩赏赐我们。",
+            ja: "主よ、私たちを導かれた後、私たちの心を逸らさないでください。そして御もとから私たちに慈悲をお授けください。"
         ),
         WidgetCuratedVerse(
             surahNumber: 13, ayahNumber: 28,
-            referenceEN: "Ar-Ra'd · 13:28",
-            referenceID: "Ar-Ra'd · 13:28",
+            reference: "Ar-Ra'd · 13:28",
             arabic: "أَلَا بِذِكْرِ اللَّهِ تَطْمَئِنُّ الْقُلُوبُ",
-            english: "Unquestionably, by the remembrance of Allah hearts are assured.",
-            indonesian: "Ingatlah, hanya dengan mengingat Allah hati menjadi tenteram."
+            en: "Unquestionably, by the remembrance of Allah hearts are assured.",
+            id: "Ingatlah, hanya dengan mengingat Allah hati menjadi tenteram.",
+            nl: "Weet dat door het gedenken van Allah de harten tot rust komen.",
+            fr: "N’est-ce point par l’évocation d’Allah que se tranquillisent les cœurs ?",
+            de: "Wahrlich, im Gedenken Allahs finden die Herzen Ruhe.",
+            zh: "真的，一切心境因记忆真主而安静。",
+            ja: "本当にアッラーを念じることで、心は安らぐのである。"
         ),
         WidgetCuratedVerse(
             surahNumber: 14, ayahNumber: 7,
-            referenceEN: "Ibrahim · 14:7",
-            referenceID: "Ibrahim · 14:7",
+            reference: "Ibrahim · 14:7",
             arabic: "لَئِنْ شَكَرْتُمْ لَأَزِيدَنَّكُمْ",
-            english: "If you are grateful, I will surely increase you in favor.",
-            indonesian: "Sesungguhnya jika kamu bersyukur, niscaya Aku akan menambah nikmat kepadamu."
+            en: "If you are grateful, I will surely increase you in favor.",
+            id: "Sesungguhnya jika kamu bersyukur, niscaya Aku akan menambah nikmat kepadamu.",
+            nl: "Als jullie dankbaar zijn, zal Ik jullie zeker vermeerderen.",
+            fr: "Si vous êtes reconnaissants, très certainement J’augmenterai Mes bienfaits pour vous.",
+            de: "Wenn ihr dankbar seid, werde Ich euch ganz gewiss noch mehr geben.",
+            zh: "如果你们感谢，我誓必对你们恩上加恩。",
+            ja: "もしあなたがたが感謝するなら、われは必ずあなたがたに恵みを増し加えよう。"
         ),
         WidgetCuratedVerse(
             surahNumber: 18, ayahNumber: 10,
-            referenceEN: "Al-Kahf · 18:10",
-            referenceID: "Al-Kahfi · 18:10",
+            reference: "Al-Kahf · 18:10",
             arabic: "رَبَّنَا آتِنَا مِنْ لَدُنْكَ رَحْمَةً وَهَيِّئْ لَنَا مِنْ أَمْرِنَا رَشَدًا",
-            english: "Our Lord, grant us from Yourself mercy and prepare for us from our affair right guidance.",
-            indonesian: "Ya Tuhan kami, berikanlah rahmat kepada kami dari sisi-Mu dan sempurnakanlah petunjuk yang lurus bagi kami dalam urusan kami."
+            en: "Our Lord, grant us from Yourself mercy and prepare for us from our affair right guidance.",
+            id: "Ya Tuhan kami, berikanlah rahmat kepada kami dari sisi-Mu dan sempurnakanlah petunjuk yang lurus bagi kami dalam urusan kami.",
+            nl: "Onze Heer, schenk ons van Uw zijde barmhartigheid en bereid voor ons rechte leiding in onze zaak.",
+            fr: "À Toi notre Seigneur ! Accorde-nous une miséricorde venue de Toi et assure-nous la droiture dans tout ce qui nous concerne.",
+            de: "Unser Herr, gib uns von Dir aus Barmherzigkeit und bereite uns in unserer Angelegenheit rechten Ausweg.",
+            zh: "我们的主啊！求你从你那里赏赐我们慈恩，求你使我们的事业完全端正。",
+            ja: "私たちの主よ、御もとから慈悲を授け、私たちの事柄に正しい導きをお与えください。"
         ),
         WidgetCuratedVerse(
             surahNumber: 20, ayahNumber: 25,
-            referenceEN: "Ta-Ha · 20:25-26",
-            referenceID: "Thaha · 20:25-26",
+            reference: "Ta-Ha · 20:25-26",
             arabic: "رَبِّ اشْرَحْ لِي صَدْرِي ۝ وَيَسِّرْ لِي أَمْرِي",
-            english: "My Lord, expand for me my breast and ease for me my task.",
-            indonesian: "Ya Tuhanku, lapangkanlah dadaku, dan mudahkanlah untukku urusanku."
+            en: "My Lord, expand for me my breast and ease for me my task.",
+            id: "Ya Tuhanku, lapangkanlah dadaku, dan mudahkanlah untukku urusanku.",
+            nl: "Mijn Heer, verruim voor mij mijn borst en maak mijn taak gemakkelijk voor mij.",
+            fr: "Seigneur, ouvre-moi ma poitrine et facilite ma mission.",
+            de: "Mein Herr, weite mir meine Brust und erleichtere mir meine Aufgabe.",
+            zh: "我的主啊！求你为我开阔我的胸襟，求你为我使我的事业顺利。",
+            ja: "主よ、私の胸を広く開いてください。そして私の務めを容易にしてください。"
         ),
         WidgetCuratedVerse(
             surahNumber: 65, ayahNumber: 3,
-            referenceEN: "At-Talaq · 65:3",
-            referenceID: "Ath-Thalaq · 65:3",
+            reference: "At-Talaq · 65:3",
             arabic: "وَمَنْ يَتَوَكَّلْ عَلَى اللَّهِ فَهُوَ حَسْبُهُ",
-            english: "And whoever relies upon Allah, then He is sufficient for him.",
-            indonesian: "Dan barangsiapa bertawakal kepada Allah, niscaya Allah akan mencukupkan keperluannya."
+            en: "And whoever relies upon Allah, then He is sufficient for him.",
+            id: "Dan barangsiapa bertawakal kepada Allah, niscaya Allah akan mencukupkan keperluannya.",
+            nl: "En wie op Allah vertrouwt, Hij is hem genoeg.",
+            fr: "Et quiconque place sa confiance en Allah, Il lui suffit.",
+            de: "Und wer auf Allah vertraut, für den ist Er sein Genüge.",
+            zh: "凡信托真主者，真主必使他满足。",
+            ja: "アッラーに信頼する者には、かれだけで十分である。"
         ),
         WidgetCuratedVerse(
             surahNumber: 94, ayahNumber: 5,
-            referenceEN: "Ash-Sharh · 94:5-6",
-            referenceID: "Asy-Syarh · 94:5-6",
+            reference: "Ash-Sharh · 94:5-6",
             arabic: "فَإِنَّ مَعَ الْعُسْرِ يُسْرًا ۝ إِنَّ مَعَ الْعُسْرِ يُسْرًا",
-            english: "For indeed, with hardship will be ease. Indeed, with hardship will be ease.",
-            indonesian: "Maka sesungguhnya beserta kesulitan ada kemudahan. Sesungguhnya beserta kesulitan itu ada kemudahan."
+            en: "For indeed, with hardship will be ease. Indeed, with hardship will be ease.",
+            id: "Maka sesungguhnya beserta kesulitan ada kemudahan. Sesungguhnya beserta kesulitan itu ada kemudahan.",
+            nl: "Voorwaar, met de moeilijkheid komt gemak. Voorwaar, met de moeilijkheid komt gemak.",
+            fr: "À côté de la difficulté est, certes, une facilité ! À côté de la difficulté est, certes, une facilité !",
+            de: "Gewiss, mit der Erschwernis ist Erleichterung, gewiss, mit der Erschwernis ist Erleichterung.",
+            zh: "与艰难相伴的，确是容易；与艰难相伴的，确是容易。",
+            ja: "本当に困難とともに安楽はある。本当に困難とともに安楽はある。"
         )
     ]
 
@@ -699,7 +768,7 @@ private struct PrayerWidgetView: View {
                         Text(snap.nextPrayer.kind.title(for: lang))
                             .font(.system(size: 17, weight: .bold))
                             .foregroundStyle(p.primaryInk)
-                        Text(entry.language == .english ? "Time remaining" : "Sisa waktu menuju adzan")
+                        Text(AppLanguage.m(entry.language, en: "Time remaining", id: "Sisa waktu menuju adzan", nl: "Resterende tijd", fr: "Temps restant", de: "Verbleibende Zeit", zh: "距离礼拜剩余时间", ja: "礼拝までの残り時間"))
                             .font(.system(size: 11, weight: .medium))
                             .foregroundStyle(p.secondaryInk)
                     }
@@ -1010,7 +1079,8 @@ private struct TasbihWidgetView: View {
                         .lineLimit(1)
                         .minimumScaleFactor(0.8)
 
-                    Text("\(inCycle) / \(entry.cycle) · \(entry.language == .english ? "Total" : "Total") \(entry.count)")
+                    let totalLabel = AppLanguage.m(entry.language, en: "Total", id: "Total", nl: "Totaal", fr: "Total", de: "Gesamt", zh: "累计", ja: "合計")
+                    Text("\(inCycle) / \(entry.cycle) · \(totalLabel) \(entry.count)")
                         .font(.system(size: 11, weight: .semibold).monospacedDigit())
                         .foregroundStyle(p.gold)
                         .contentTransition(.numericText())
@@ -1153,17 +1223,17 @@ private struct DailyVerseWidgetView: View {
 
     var body: some View {
         let p = WidgetSurfacePalette(isDark: colorScheme == .dark)
-        let isEN = (entry.language == .english)
+        let lang = entry.language
         let isLarge = (family == .systemLarge)
         let link = URL(string: "alquran://ayah/\(entry.verse.surahNumber)/\(entry.verse.ayahNumber)")
 
         VStack(alignment: .leading, spacing: isLarge ? 14 : 6) {
             HStack(spacing: 8) {
-                Text(isEN ? "Daily Verse" : "Ayat Hari Ini")
+                Text(AppLanguage.m(lang, en: "Daily Verse", id: "Ayat Hari Ini", nl: "Vers van de dag", fr: "Verset du jour", de: "Vers des Tages", zh: "每日经文", ja: "今日の聖句"))
                     .font(.system(size: isLarge ? 12.5 : 10.5, weight: .semibold))
                     .foregroundStyle(p.secondaryInk)
                 Spacer()
-                Text("QS. \(isEN ? entry.verse.referenceEN : entry.verse.referenceID)")
+                Text("QS. \(entry.verse.reference)")
                     .font(.system(size: isLarge ? 12 : 10.5, weight: .semibold).monospacedDigit())
                     .foregroundStyle(p.accent)
                     .widgetAccentable()
@@ -1188,7 +1258,7 @@ private struct DailyVerseWidgetView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .environment(\.layoutDirection, .rightToLeft)
 
-            Text(isEN ? entry.verse.english : entry.verse.indonesian)
+            Text(entry.verse.translation(for: lang))
                 .font(.system(size: isLarge ? 14 : 11.5))
                 .foregroundStyle(p.secondaryInk)
                 .lineSpacing(isLarge ? 4 : 2)
@@ -1198,7 +1268,7 @@ private struct DailyVerseWidgetView: View {
             if isLarge {
                 Spacer(minLength: 0)
                 HStack {
-                    Text(isEN ? "Tap verse to open in Al-Qur'an" : "Ketuk ayat untuk membuka mushaf")
+                    Text(AppLanguage.m(lang, en: "Tap verse to open in Al-Qur'an", id: "Ketuk ayat untuk membuka mushaf", nl: "Tik op vers om in Al-Qur'an te openen", fr: "Touchez le verset pour l’ouvrir", de: "Vers antippen, um im Mushaf zu öffnen", zh: "轻点经文在古兰经中打开", ja: "タップしてムスハフで開く"))
                         .font(.system(size: 11, weight: .medium))
                         .foregroundStyle(p.secondaryInk.opacity(0.78))
                     Spacer()
@@ -1276,14 +1346,16 @@ private struct ReadingProgressWidgetView: View {
 
     var body: some View {
         let p = WidgetSurfacePalette(isDark: colorScheme == .dark)
-        let isEN = (entry.language == .english)
+        let lang = entry.language
+        let verseLabel = AppLanguage.m(lang, en: "Verse", id: "Ayat", nl: "Vers", fr: "Verset", de: "Vers", zh: "第", ja: "節")
+        let pageLabel = AppLanguage.m(lang, en: "p.", id: "hal", nl: "p.", fr: "p.", de: "S.", zh: "页", ja: "頁")
         let pct = Int((min(1.0, Double(entry.allTimePages) / 604.0) * 100.0).rounded())
         let dailyFrac = min(1.0, Double(entry.todayPages) / Double(max(1, entry.dailyGoal)))
 
         switch family {
         case .accessoryCircular:
             Gauge(value: dailyFrac) {
-                Text(isEN ? "PG" : "HAL").font(.system(size: 8))
+                Text(AppLanguage.m(lang, en: "PG", id: "HAL", nl: "PG", fr: "PG", de: "S.", zh: "页", ja: "頁")).font(.system(size: 8))
             } currentValueLabel: {
                 Text("\(entry.todayPages)").font(.system(size: 16, weight: .bold).monospacedDigit())
             }
@@ -1296,7 +1368,7 @@ private struct ReadingProgressWidgetView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(entry.surahName)
                     .font(.system(size: 13.5, weight: .bold))
-                Text("\(isEN ? "Verse" : "Ayat") \(entry.ayahNumber) · \(isEN ? "p." : "hal") \(entry.pageNumber)")
+                Text("\(verseLabel) \(entry.ayahNumber) · \(pageLabel) \(entry.pageNumber)")
                     .font(.system(size: 11.5).monospacedDigit())
                     .foregroundStyle(.secondary)
                 ProgressView(value: dailyFrac)
@@ -1309,14 +1381,14 @@ private struct ReadingProgressWidgetView: View {
         case .systemMedium:
             HStack(spacing: 14) {
                 VStack(alignment: .leading, spacing: 5) {
-                    Text(isEN ? "Last Read" : "Terakhir Dibaca")
+                    Text(AppLanguage.m(lang, en: "Last Read", id: "Terakhir Dibaca", nl: "Laatst gelezen", fr: "Dernière lecture", de: "Zuletzt gelesen", zh: "上次阅读", ja: "前回の続き"))
                         .font(.system(size: 10.5, weight: .semibold))
                         .foregroundStyle(p.secondaryInk)
                     Text(entry.surahName)
                         .font(.system(size: 20, weight: .bold))
                         .foregroundStyle(p.primaryInk)
                         .lineLimit(1)
-                    Text("\(isEN ? "Verse" : "Ayat") \(entry.ayahNumber) · \(isEN ? "p." : "hal") \(entry.pageNumber)")
+                    Text("\(verseLabel) \(entry.ayahNumber) · \(pageLabel) \(entry.pageNumber)")
                         .font(.system(size: 12, weight: .medium).monospacedDigit())
                         .foregroundStyle(p.secondaryInk)
                     Spacer(minLength: 2)
@@ -1346,7 +1418,7 @@ private struct ReadingProgressWidgetView: View {
                     .frame(width: 66, height: 66)
 
                     Button(intent: LogWidgetPageReadIntent()) {
-                        Text(isEN ? "+1 Page" : "+1 Hal")
+                        Text(AppLanguage.m(lang, en: "+1 Page", id: "+1 Hal", nl: "+1 Pag.", fr: "+1 Page", de: "+1 Seite", zh: "+1 页", ja: "+1 頁"))
                             .font(.system(size: 11, weight: .bold))
                             .foregroundStyle(colorScheme == .dark ? Color.black : Color.white)
                             .padding(.horizontal, 12)
@@ -1393,11 +1465,12 @@ private struct ReadingProgressWidgetView: View {
                     .foregroundStyle(p.primaryInk)
                     .lineLimit(1)
 
-                Text("\(isEN ? "Verse" : "Ayat") \(entry.ayahNumber) · \(isEN ? "p." : "hal") \(entry.pageNumber)")
+                Text("\(verseLabel) \(entry.ayahNumber) · \(pageLabel) \(entry.pageNumber)")
                     .font(.system(size: 11).monospacedDigit())
                     .foregroundStyle(p.secondaryInk)
 
-                Text("\(entry.todayPages)/\(entry.dailyGoal) \(isEN ? "pg today" : "hal hari ini") · \(pct)%")
+                let pgTodayLabel = AppLanguage.m(lang, en: "pg today", id: "hal hari ini", nl: "p. vandaag", fr: "p. auj.", de: "S. heute", zh: "今日页", ja: "今日の頁")
+                Text("\(entry.todayPages)/\(entry.dailyGoal) \(pgTodayLabel) · \(pct)%")
                     .font(.system(size: 10, weight: .semibold).monospacedDigit())
                     .foregroundStyle(p.gold)
                     .contentTransition(.numericText())
@@ -1462,26 +1535,20 @@ private struct WorshipTrackerWidgetView: View {
     @Environment(\.colorScheme) private var colorScheme
     let entry: WorshipTrackerEntry
 
-    private let prayerList: [(id: String, en: String, idLabel: String)] = [
-        ("fajr", "Fajr", "Subuh"),
-        ("dhuhr", "Dhuhr", "Dzuhur"),
-        ("asr", "Asr", "Ashar"),
-        ("maghrib", "Maghrib", "Maghrib"),
-        ("isha", "Isha", "Isya")
-    ]
+    private let obligatoryPrayers: [PrayerKind] = [.fajr, .dhuhr, .asr, .maghrib, .isha]
 
     var body: some View {
         let p = WidgetSurfacePalette(isDark: colorScheme == .dark)
-        let isEN = (entry.language == .english)
-        let doneCount = prayerList.filter { entry.completed.contains($0.id) }.count
+        let lang = entry.language
+        let doneCount = obligatoryPrayers.filter { entry.completed.contains($0.rawValue) }.count
 
         VStack(alignment: .leading, spacing: 11) {
             HStack {
                 VStack(alignment: .leading, spacing: 1.5) {
-                    Text(isEN ? "Daily Worship" : "Ibadah Harian")
+                    Text(AppLanguage.m(lang, en: "Daily Worship", id: "Ibadah Harian", nl: "Dagelijkse aanbidding", fr: "Adoration quotidienne", de: "Täglicher Gottesdienst", zh: "每日功修", ja: "日々の礼拝記録"))
                         .font(.system(size: 13.5, weight: .bold))
                         .foregroundStyle(p.primaryInk)
-                    Text("\(doneCount)/5 \(isEN ? "prayers completed" : "sholat tercatat")")
+                    Text("\(doneCount)/5 " + AppLanguage.m(lang, en: "prayers completed", id: "sholat tercatat", nl: "gebeden voltooid", fr: "prières accomplies", de: "Gebete verrichtet", zh: "番礼拜已记录", ja: "回の礼拝を記録"))
                         .font(.system(size: 10.5, weight: .medium).monospacedDigit())
                         .foregroundStyle(p.secondaryInk)
                 }
@@ -1490,7 +1557,11 @@ private struct WorshipTrackerWidgetView: View {
                     HStack(spacing: 5) {
                         Image(systemName: entry.fastedToday ? "checkmark.circle.fill" : "moon.stars")
                             .font(.system(size: 11.5, weight: .bold))
-                        Text(entry.isRamadan ? (isEN ? "Ramadan" : "Ramadhan") : (isEN ? "Fasting" : "Puasa"))
+                        Text(
+                            entry.isRamadan
+                                ? AppLanguage.m(lang, en: "Ramadan", id: "Ramadhan", nl: "Ramadan", fr: "Ramadan", de: "Ramadan", zh: "斋月", ja: "ラマダン")
+                                : AppLanguage.m(lang, en: "Fasting", id: "Puasa", nl: "Vasten", fr: "Jeûne", de: "Fasten", zh: "斋戒", ja: "断食")
+                        )
                             .font(.system(size: 11, weight: .bold))
                     }
                     .foregroundStyle(entry.fastedToday ? (colorScheme == .dark ? Color.black : Color.white) : p.gold)
@@ -1502,14 +1573,14 @@ private struct WorshipTrackerWidgetView: View {
             }
 
             HStack(spacing: 7) {
-                ForEach(prayerList, id: \.id) { item in
-                    let isDone = entry.completed.contains(item.id)
-                    Button(intent: ToggleWidgetPrayerIntent(prayerID: item.id)) {
+                ForEach(obligatoryPrayers) { pKind in
+                    let isDone = entry.completed.contains(pKind.rawValue)
+                    Button(intent: ToggleWidgetPrayerIntent(prayerID: pKind.rawValue)) {
                         VStack(spacing: 5) {
                             Image(systemName: isDone ? "checkmark.circle.fill" : "circle")
                                 .font(.system(size: 16, weight: .semibold))
                                 .foregroundStyle(isDone ? p.emerald : p.secondaryInk.opacity(0.55))
-                            Text(isEN ? item.en : item.idLabel)
+                            Text(pKind.title(for: lang))
                                 .font(.system(size: 10, weight: isDone ? .bold : .medium))
                                 .foregroundStyle(isDone ? p.primaryInk : p.secondaryInk)
                                 .lineLimit(1)
@@ -1577,11 +1648,10 @@ private struct HijriCalendarProvider: TimelineProvider {
         let lang = AlQuranWidgetData.currentLanguage()
         let info = AlQuranWidgetData.hijriInfo(for: date, lang: lang)
         let weekday = Calendar.current.component(.weekday, from: date)
-        let isEN = (lang == .english)
         let hint: String? = {
-            if weekday == 6 { return isEN ? "Jumu'ah · Al-Kahf" : "Jum'at · Al-Kahfi" }
-            if (13...15).contains(info.day) { return isEN ? "Ayyamul Bidh Fast" : "Puasa Ayyamul Bidh" }
-            if weekday == 2 || weekday == 5 { return isEN ? "Sunnah Fast Day" : "Hari Puasa Sunnah" }
+            if weekday == 6 { return AppLanguage.m(lang, en: "Jumu'ah · Al-Kahf", id: "Jum'at · Al-Kahfi", nl: "Jumu'ah · Al-Kahf", fr: "Joumou'a · Al-Kahf", de: "Jumu'ah · Al-Kahf", zh: "主麻日 · 山洞章", ja: "金曜 · 洞窟章") }
+            if (13...15).contains(info.day) { return AppLanguage.m(lang, en: "Ayyamul Bidh Fast", id: "Puasa Ayyamul Bidh", nl: "Ayyamul Bidh-vasten", fr: "Jeûne des Jours Blancs", de: "Ayyamul-Bidh-Fasten", zh: "白昼三日斋", ja: "アイヤームル・ビード") }
+            if weekday == 2 || weekday == 5 { return AppLanguage.m(lang, en: "Sunnah Fast Day", id: "Hari Puasa Sunnah", nl: "Sunnah-vastendag", fr: "Jour de jeûne sounnah", de: "Sunnah-Fastentag", zh: "圣行斋戒日", ja: "スンナ断食日") }
             return nil
         }()
         return HijriCalendarEntry(date: date, monthName: info.monthName, day: info.day, year: info.year, fullText: info.text, sunnahHint: hint, language: lang)
@@ -1679,11 +1749,9 @@ struct AlQuranHijriCalendarWidget: Widget {
 // MARK: - 7. Interactive Morning & Evening Adhkar Counter Widget (Small + Medium)
 
 private struct AdhkarWidgetCardItem {
-    let titleEN: String
-    let titleID: String
+    let title: (AppLanguage) -> String
     let arabic: String
-    let meaningEN: String
-    let meaningID: String
+    let meaning: (AppLanguage) -> String
     let target: Int
 }
 
@@ -1697,35 +1765,27 @@ private struct AdhkarWidgetEntry: TimelineEntry {
 private struct AdhkarWidgetProvider: TimelineProvider {
     static let items: [AdhkarWidgetCardItem] = [
         AdhkarWidgetCardItem(
-            titleEN: "Morning & Evening",
-            titleID: "Dzikir Pagi & Petang",
+            title: { AppLanguage.m($0, en: "Morning & Evening", id: "Dzikir Pagi & Petang", nl: "Ochtend & Avond", fr: "Matin & Soir", de: "Morgen & Abend", zh: "早晚赞念", ja: "朝夕のズィクル") },
             arabic: "سُبْحَانَ اللَّهِ وَبِحَمْدِهِ",
-            meaningEN: "Glory is to Allah and praise is to Him.",
-            meaningID: "Mahasuci Allah dan segala puji bagi-Nya.",
+            meaning: { AppLanguage.m($0, en: "Glory is to Allah and praise is to Him.", id: "Mahasuci Allah dan segala puji bagi-Nya.", nl: "Glorie zij aan Allah en alle lof behoort Hem toe.", fr: "Gloire et pureté à Allah, et à Lui la louange.", de: "Preis sei Allah und alles Lob gebührt Ihm.", zh: "赞主超绝万物，一切赞颂全归真主。", ja: "アッラーに栄光と称賛あれ。") },
             target: 3
         ),
         AdhkarWidgetCardItem(
-            titleEN: "Remembrance",
-            titleID: "Dzikir Harian",
+            title: { AppLanguage.m($0, en: "Remembrance", id: "Dzikir Harian", nl: "Dagelijks gedenken", fr: "Rappel quotidien", de: "Tägliches Gedenken", zh: "日常赞念", ja: "日々のズィクル") },
             arabic: "سُبْحَانَ اللَّهِ الْعَظِيمِ",
-            meaningEN: "Glory is to Allah, the Most Great.",
-            meaningID: "Mahasuci Allah Yang Maha Agung.",
+            meaning: { AppLanguage.m($0, en: "Glory is to Allah, the Most Great.", id: "Mahasuci Allah Yang Maha Agung.", nl: "Glorie zij aan Allah, de Almachtige.", fr: "Gloire à Allah, l’Immense.", de: "Preis sei Allah, dem Allgewaltigen.", zh: "赞颂伟大的真主超绝万物。", ja: "至大なるアッラーに栄光あれ。") },
             target: 3
         ),
         AdhkarWidgetCardItem(
-            titleEN: "Seeking Forgiveness",
-            titleID: "Istighfar",
+            title: { AppLanguage.m($0, en: "Seeking Forgiveness", id: "Istighfar", nl: "Vergeving vragen", fr: "Demande de pardon", de: "Bitte um Vergebung", zh: "求恕词", ja: "イスティグファール") },
             arabic: "أَسْتَغْفِرُ اللَّهَ وَأَتُوبُ إِلَيْهِ",
-            meaningEN: "I seek Allah's forgiveness and turn to Him.",
-            meaningID: "Aku memohon ampun kepada Allah dan bertaubat kepada-Nya.",
+            meaning: { AppLanguage.m($0, en: "I seek Allah's forgiveness and turn to Him.", id: "Aku memohon ampun kepada Allah dan bertaubat kepada-Nya.", nl: "Ik vraag Allah om vergeving en keer mij berouwvol tot Hem.", fr: "Je demande pardon à Allah et je me repens à Lui.", de: "Ich bitte Allah um Vergebung und wende mich Ihm reuig zu.", zh: "我向真主求饶并向他悔罪。", ja: "アッラーに赦しを求め、かれに悔い改めます。") },
             target: 3
         ),
         AdhkarWidgetCardItem(
-            titleEN: "Reliance",
-            titleID: "Tawakkal",
+            title: { AppLanguage.m($0, en: "Reliance", id: "Tawakkal", nl: "Vertrouwen op Allah", fr: "Confiance en Allah", de: "Gottvertrauen", zh: "托靠真主", ja: "タワックル") },
             arabic: "حَسْبِيَ اللَّهُ لَا إِلَٰهَ إِلَّا هُوَ",
-            meaningEN: "Sufficient for me is Allah; there is no deity except Him.",
-            meaningID: "Cukuplah Allah bagiku; tiada Tuhan selain Dia.",
+            meaning: { AppLanguage.m($0, en: "Sufficient for me is Allah; there is no deity except Him.", id: "Cukuplah Allah bagiku; tiada Tuhan selain Dia.", nl: "Allah volstaat voor mij; er is geen god dan Hij.", fr: "Allah me suffit ; il n’y a de divinité que Lui.", de: "Allah genügt mir; es gibt keinen Gott außer Ihm.", zh: "真主是使我满足的，除他外绝无应受崇拜的。", ja: "アッラーだけで私には十分である。かれの他に神はない。") },
             target: 3
         )
     ]
@@ -1759,14 +1819,14 @@ private struct AdhkarWidgetView: View {
 
     var body: some View {
         let p = WidgetSurfacePalette(isDark: colorScheme == .dark)
-        let isEN = (entry.language == .english)
+        let lang = entry.language
         let list = AdhkarWidgetProvider.items
         let item = list[entry.itemIndex % list.count]
 
         if family == .systemMedium {
             VStack(alignment: .leading, spacing: 6) {
                 HStack {
-                    Text(isEN ? item.titleEN : item.titleID)
+                    Text(item.title(lang))
                         .font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(p.emerald)
                     Spacer()
@@ -1785,7 +1845,7 @@ private struct AdhkarWidgetView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .environment(\.layoutDirection, .rightToLeft)
 
-                Text(isEN ? item.meaningEN : item.meaningID)
+                Text(item.meaning(lang))
                     .font(.system(size: 11.5))
                     .foregroundStyle(p.secondaryInk)
                     .lineLimit(1)
@@ -1794,7 +1854,7 @@ private struct AdhkarWidgetView: View {
                     HStack {
                         Image(systemName: "hand.tap")
                             .font(.system(size: 11, weight: .semibold))
-                        Text(isEN ? "Tap to Count Dhikr" : "Ketuk Hitung Dzikir")
+                        Text(AppLanguage.m(lang, en: "Tap to Count Dhikr", id: "Ketuk Hitung Dzikir", nl: "Tik om Dhikr te tellen", fr: "Toucher pour compter", de: "Tippen zum Zählen", zh: "轻点记录赞念", ja: "タップしてカウント"))
                             .font(.system(size: 11.5, weight: .bold))
                         Spacer()
                         Text("\(entry.count) / \(item.target)×")
@@ -1814,7 +1874,7 @@ private struct AdhkarWidgetView: View {
         } else {
             VStack(alignment: .leading, spacing: 5) {
                 HStack {
-                    Text(isEN ? "Adhkar" : "Dzikir")
+                    Text(AppLanguage.m(lang, en: "Adhkar", id: "Dzikir", nl: "Adhkar", fr: "Adhkar", de: "Adhkar", zh: "赞念", ja: "ズィクル"))
                         .font(.system(size: 10.5, weight: .bold))
                         .foregroundStyle(p.emerald)
                     Spacer()
@@ -1838,7 +1898,7 @@ private struct AdhkarWidgetView: View {
 
                 Button(intent: CountWidgetAdhkarIntent()) {
                     HStack {
-                        Text(isEN ? "Count" : "Hitung")
+                        Text(AppLanguage.m(lang, en: "Count", id: "Hitung", nl: "Tel", fr: "Compter", de: "Zählen", zh: "计数", ja: "数える"))
                             .font(.system(size: 11, weight: .bold))
                         Spacer()
                         Text("\(entry.count)/\(item.target)×")
@@ -2075,12 +2135,13 @@ struct QuranPrayerLiveActivityWidget: Widget {
                             }
                         }
 
+                        let diLang = AppLanguage(rawValue: context.attributes.languageRaw) ?? .english
                         HStack(spacing: 6) {
                             Button(intent: LogWidgetPageReadIntent()) {
                                 HStack(spacing: 3.5) {
                                     Image(systemName: "plus.circle.fill")
                                         .font(.system(size: 10, weight: .bold))
-                                    Text("\(state.readPagesTodayCount)/\(max(1, state.dailyPageGoal)) \(context.attributes.isEnglish ? "pages" : "hal")")
+                                    Text("\(state.readPagesTodayCount)/\(max(1, state.dailyPageGoal)) \(AppLanguage.m(diLang, en: "pages", id: "hal", nl: "pag", fr: "p.", de: "S.", zh: "页", ja: "頁"))")
                                         .font(.system(size: 10, weight: .semibold).monospacedDigit())
                                 }
                                 .foregroundStyle(gold)
@@ -2094,7 +2155,7 @@ struct QuranPrayerLiveActivityWidget: Widget {
                                 HStack(spacing: 3.5) {
                                     Image(systemName: state.fastedToday ? "checkmark.circle.fill" : "moon.stars")
                                         .font(.system(size: 9.5, weight: .bold))
-                                    Text(context.attributes.isEnglish ? "Fast" : "Puasa")
+                                    Text(AppLanguage.m(diLang, en: "Fast", id: "Puasa", nl: "Vasten", fr: "Jeûne", de: "Fasten", zh: "斋戒", ja: "断食"))
                                         .font(.system(size: 10, weight: .semibold))
                                 }
                                 .foregroundStyle(state.fastedToday ? emerald : accent)

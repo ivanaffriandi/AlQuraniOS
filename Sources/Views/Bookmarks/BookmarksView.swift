@@ -85,11 +85,13 @@ struct BookmarksView: View {
 
     private var filteredJournalNotes: [QuranJournalNote] {
         let q = trimmedSearch.lowercased()
+        let lang = store.language
         let base = store.journalNotes.filter { note in
             guard !q.isEmpty else { return true }
             if note.title.lowercased().contains(q) || note.body.lowercased().contains(q) { return true }
             return note.quotedVerses.contains {
                 $0.surahName.lowercased().contains(q)
+                    || $0.translation(for: lang).lowercased().contains(q)
                     || $0.translationEN.lowercased().contains(q)
                     || $0.translationID.lowercased().contains(q)
             }
@@ -102,13 +104,19 @@ struct BookmarksView: View {
 
     private var filteredHighlights: [QuranTextHighlight] {
         let q = trimmedSearch.lowercased()
+        let lang = store.language
         let base = store.textHighlights
         let matching = q.isEmpty ? base : base.filter { h in
             if h.note.lowercased().contains(q) { return true }
             if h.selectedText.lowercased().contains(q) { return true }
-            if let s = repository.surah(h.surahNumber), s.name.lowercased().contains(q) { return true }
+            if let s = repository.surah(h.surahNumber),
+               (s.name.lowercased().contains(q) || s.meaning(for: lang).lowercased().contains(q)) {
+                return true
+            }
             if let a = repository.ayah(surah: h.surahNumber, ayah: h.ayahNumber) {
-                return a.translationEN.lowercased().contains(q) || a.translationID.lowercased().contains(q)
+                return a.translation(for: lang).lowercased().contains(q)
+                    || a.translationEN.lowercased().contains(q)
+                    || a.translationID.lowercased().contains(q)
             }
             return false
         }
@@ -120,11 +128,17 @@ struct BookmarksView: View {
 
     private var filteredBookmarks: [QuranBookmark] {
         let q = trimmedSearch.lowercased()
+        let lang = store.language
         let base = store.bookmarks.filter(\.isBookmarked)
         let matching = q.isEmpty ? base : base.filter { bm in
-            if let s = repository.surah(bm.surahNumber), s.name.lowercased().contains(q) { return true }
+            if let s = repository.surah(bm.surahNumber),
+               (s.name.lowercased().contains(q) || s.meaning(for: lang).lowercased().contains(q)) {
+                return true
+            }
             if let a = repository.ayah(surah: bm.surahNumber, ayah: bm.ayahNumber) {
-                return a.translationEN.lowercased().contains(q) || a.translationID.lowercased().contains(q)
+                return a.translation(for: lang).lowercased().contains(q)
+                    || a.translationEN.lowercased().contains(q)
+                    || a.translationID.lowercased().contains(q)
             }
             return false
         }
@@ -572,7 +586,6 @@ struct BookmarksView: View {
         let notes = filteredJournalNotes
         let highlights = filteredHighlights
         let bms = filteredBookmarks
-        let isEN = (lang == .english)
 
         return ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: 16) {
@@ -620,7 +633,7 @@ struct BookmarksView: View {
                         VStack(spacing: 8) {
                             QuranRoundedIcon(glyph: .searchLens, size: 22, strokeWidth: 1.6)
                                 .foregroundStyle(t.secondaryInk.opacity(0.6))
-                            Text(isEN ? "Search your journal and highlights" : "Cari di dalam jurnal dan sorotan ayat")
+                            Text(L.m(lang, en: "Search your journal and highlights", id: "Cari di dalam jurnal dan sorotan ayat", nl: "Zoek in je dagboek en markeringen", fr: "Rechercher dans votre journal et vos surlignages", de: "Journal und Markierungen durchsuchen", zh: "搜索札记与高亮内容", ja: "ジャーナルとハイライトを検索"))
                                 .font(.system(size: 13.5, weight: .medium))
                                 .foregroundStyle(t.secondaryInk)
                         }
@@ -2349,6 +2362,7 @@ private struct JournalPhotoBlockView: View {
 private struct NativeJournalEditorView: View {
     @EnvironmentObject private var repository: QuranRepository
     @EnvironmentObject private var store: QuranStore
+    @EnvironmentObject private var audio: QuranAudioPlayer
     @Environment(\.quranTheme) private var theme
     @Environment(\.quranAppearance) private var appearance
     @Environment(\.colorScheme) private var systemScheme
@@ -2370,6 +2384,7 @@ private struct NativeJournalEditorView: View {
     @State private var expandedQuoteBlockIDs: Set<UUID> = []
     @State private var didSaveExplicitly: Bool = false
     @State private var didDelete: Bool = false
+    @Namespace private var journalAudioDockNS
     @FocusState private var isTitleFocused: Bool
     @FocusState private var focusedTodoID: UUID?
     @FocusState private var focusedPhotoCaptionID: UUID?
@@ -2458,7 +2473,8 @@ private struct NativeJournalEditorView: View {
                             Spacer()
 
                             if totalWordCount > 0 {
-                                Text("\(totalWordCount) \(lang == .english ? "words" : "kata")")
+                                let wordsWord = L.m(lang, en: "words", id: "kata", nl: "woorden", fr: "mots", de: "Wörter", zh: "词", ja: "語")
+                                Text("\(totalWordCount) \(wordsWord)")
                                     .font(.system(size: 11.5).monospacedDigit())
                                     .foregroundStyle(t.secondaryInk.opacity(0.68))
                             }
@@ -2552,6 +2568,7 @@ private struct NativeJournalEditorView: View {
                 .zIndex(15)
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
+            let shouldTuckAudioInEditor = isAnyKeyboardOpen || showFormatBar || showStationeryPopover || showVersePicker
             VStack(spacing: 8) {
                 if showStationeryPopover {
                     unifiedStationeryBubbleCard(accent: accent, tokens: t, lang: lang)
@@ -2572,13 +2589,33 @@ private struct NativeJournalEditorView: View {
                         .transition(QuranTransition.glassFloatBottom)
                 }
 
-                // Bottom Bar: [ Aa · Checklist · Quote · Photo · Paper+Colour ]  Spacer  [ Keyboard Down ]  [ ✓ Save ]
-                editorBottomToolbar(accent: accent, tokens: t, lang: lang)
-                    .padding(.horizontal, 16)
-                    .padding(.bottom, 10)
+                if audio.hasActiveTrack && !shouldTuckAudioInEditor {
+                    JournalEditorSmartAudioBar(namespace: journalAudioDockNS)
+                        .padding(.horizontal, 16)
+                        .transition(
+                            .asymmetric(
+                                insertion: AnyTransition(.blurReplace)
+                                    .combined(with: .scale(scale: 0.90, anchor: .bottom)),
+                                removal: AnyTransition(.blurReplace)
+                                    .combined(with: .scale(scale: 0.92, anchor: .bottom))
+                            )
+                        )
+                }
+
+                // Bottom Bar: [ Aa · Checklist · Quote · Photo · Paper+Colour ]  Spacer  [ Compact Audio Orb when typing ]  [ Keyboard Down ]  [ ✓ Save ]
+                editorBottomToolbar(
+                    accent: accent,
+                    tokens: t,
+                    lang: lang,
+                    showCompactAudioOrb: audio.hasActiveTrack && shouldTuckAudioInEditor
+                )
+                .padding(.horizontal, 16)
+                .padding(.bottom, 10)
             }
             .animation(QuranLiquidSpring.morph, value: showFormatBar)
             .animation(QuranLiquidSpring.islandMorph, value: showStationeryPopover)
+            .animation(QuranLiquidSpring.islandMorph, value: shouldTuckAudioInEditor)
+            .animation(QuranLiquidSpring.islandMorph, value: audio.hasActiveTrack)
         }
         .onAppear {
             store.isEditingJournalNote = true
@@ -2660,7 +2697,7 @@ private struct NativeJournalEditorView: View {
             FullscreenPhotoPreview(fileName: item.fileName, caption: item.caption)
         }
         .confirmationDialog(
-            lang == .english ? "Delete this note?" : "Hapus catatan ini?",
+            L.m(lang, en: "Delete this note?", id: "Hapus catatan ini?", nl: "Deze notitie verwijderen?", fr: "Supprimer cette note ?", de: "Diese Notiz löschen?", zh: "确定删除这篇札记？", ja: "このノートを削除しますか？"),
             isPresented: $showDeleteConfirm,
             titleVisibility: .visible
         ) {
@@ -3001,7 +3038,6 @@ private struct NativeJournalEditorView: View {
     // MARK: - Top Bar (Working Pin, Share & Delete Controls — Save Lives at Bottom-Right!)
 
     private func editorTopBar(accent: Color, tokens t: QuranThemeTokens, lang: AppLanguage) -> some View {
-        let isEN = (lang == .english)
         let canShare = draft.isMeaningful
         let showTrash = isExisting || draft.isMeaningful
         let destructiveRed = Color(red: 0.90, green: 0.23, blue: 0.22)
@@ -3029,8 +3065,8 @@ private struct NativeJournalEditorView: View {
                         lastPersistedSnapshot = clean
                         store.showToast(
                             clean.isPinned
-                                ? (isEN ? "Note pinned" : "Catatan disematkan")
-                                : (isEN ? "Note unpinned" : "Semat dilepas")
+                                ? L.m(lang, en: "Note pinned", id: "Catatan disematkan", nl: "Notitie vastgepind", fr: "Note épinglée", de: "Notiz angeheftet", zh: "已置顶札记", ja: "ピン留めしました")
+                                : L.m(lang, en: "Note unpinned", id: "Semat dilepas", nl: "Losgemaakt", fr: "Note désépinglée", de: "Losgelöst", zh: "已取消置顶", ja: "ピン留めを解除しました")
                         )
                     }
                 } label: {
@@ -3331,7 +3367,12 @@ private struct NativeJournalEditorView: View {
 
     // MARK: - Bottom Bar: [ Aa · Checklist · Pick Verse · Photo · Unified Paper+Colour ]  Spacer  [ Keyboard Down ]  [ ✓ Save ]
 
-    private func editorBottomToolbar(accent: Color, tokens t: QuranThemeTokens, lang: AppLanguage) -> some View {
+    private func editorBottomToolbar(
+        accent: Color,
+        tokens t: QuranThemeTokens,
+        lang: AppLanguage,
+        showCompactAudioOrb: Bool = false
+    ) -> some View {
         let canSave = draft.isMeaningful
         let hasCustomStationery = (draft.paperStyle != .plain || draft.tint != .none)
 
@@ -3422,12 +3463,51 @@ private struct NativeJournalEditorView: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(lang == .english ? "Page Colour & Paper" : "Warna & Jenis Kertas")
+                .accessibilityLabel(L.m(lang, en: "Page Colour & Paper", id: "Warna & Jenis Kertas", nl: "Paginakleur & papier", fr: "Couleur & papier", de: "Seitenfarbe & Papier", zh: "纸张底色与样式", ja: "ページカラーと用紙"))
             }
             .padding(.horizontal, 6)
             .quranGlassCapsule(interactive: true)
 
             Spacer(minLength: 4)
+
+            if showCompactAudioOrb,
+               let sNum = audio.currentSurahNumber,
+               let aNum = audio.currentAyahNumber {
+                let sObj = repository.surah(sNum)
+                Button {
+                    QuranHaptics.light()
+                    audio.togglePlayPause()
+                } label: {
+                    ZStack {
+                        if audio.isBuffering {
+                            ProgressView()
+                                .controlSize(.mini)
+                                .tint(t.accent)
+                        } else {
+                            QuranRoundedIcon(
+                                glyph: audio.isPlaying ? .pauseBars : .playTriangle,
+                                size: 13.5
+                            )
+                            .foregroundStyle(audio.isPlaying ? t.accent : t.primaryInk)
+                        }
+                    }
+                    .frame(width: 38, height: 38)
+                    .contentShape(Circle())
+                    .quranGlassOrb(interactive: true)
+                }
+                .buttonStyle(.plain)
+                .contentShape(.contextMenuPreview, Circle())
+                .contextMenu {
+                    AudioPillbarContextMenuItems(
+                        surahNumber: sNum,
+                        ayahNumber: aNum,
+                        surah: sObj,
+                        useTranslatedNames: store.isTranslationOnlyActive
+                    )
+                }
+                .transition(QuranTransition.microPop)
+                .accessibilityLabel(L.playRecitation(lang))
+            }
 
             // Keyboard Dismiss Button — Immediately to the LEFT of Save!
             if isAnyKeyboardOpen {
@@ -3753,7 +3833,6 @@ private struct VerseQuotePickerSheet: View {
     var body: some View {
         let t = theme.tokens
         let lang = store.language
-        let isEN = (lang == .english)
         let maxAyah = max(1, currentSurahObj?.ayahCount ?? 7)
 
         QuranAutosizingSheet(prefersFullWhenRich: false) {
@@ -3806,7 +3885,7 @@ private struct VerseQuotePickerSheet: View {
                             .foregroundStyle(isQueryFocused ? t.accent : t.secondaryInk)
 
                         TextField(
-                            isEN ? "Surah or 2:255" : "Surah atau 2:255",
+                            L.m(lang, en: "Surah or 2:255", id: "Surah atau 2:255", nl: "Soera of 2:255", fr: "Sourate ou 2:255", de: "Sure oder 2:255", zh: "章名或 2:255", ja: "章名または 2:255"),
                             text: $query
                         )
                         .font(.system(size: 13.5))
@@ -3956,7 +4035,7 @@ private struct VerseQuotePickerSheet: View {
                         VStack(spacing: 8) {
                             HStack(spacing: 8) {
                                 compactInlineVerseStepper(
-                                    prefix: isEN ? "From" : "Dari",
+                                    prefix: L.m(lang, en: "From", id: "Dari", nl: "Van", fr: "De", de: "Von", zh: "起", ja: "開始"),
                                     value: startAyah,
                                     canDec: startAyah > 1,
                                     canInc: startAyah < maxAyah,
@@ -3978,7 +4057,7 @@ private struct VerseQuotePickerSheet: View {
                                     .foregroundStyle(t.secondaryInk.opacity(0.6))
 
                                 compactInlineVerseStepper(
-                                    prefix: isEN ? "To" : "Ke",
+                                    prefix: L.m(lang, en: "To", id: "Ke", nl: "Tot", fr: "À", de: "Bis", zh: "至", ja: "終了"),
                                     value: clampedEnd,
                                     canDec: clampedEnd > startAyah,
                                     canInc: clampedEnd < maxAyah,
@@ -4187,9 +4266,16 @@ private struct HighlightsSubpageView: View {
                                 .font(.system(size: 14.5, weight: .semibold))
                                 .foregroundStyle(t.primaryInk)
                             Text(
-                                lang == .english
-                                    ? "Hold and drag directly on Arabic or translation text in the reader to highlight phrases and add notes."
-                                    : "Tahan dan seret langsung pada teks Arab atau terjemahan di halaman baca untuk menyorot kata dan menambahkan catatan."
+                                L.m(
+                                    lang,
+                                    en: "Hold and drag directly on Arabic or translation text in the reader to highlight phrases and add notes.",
+                                    id: "Tahan dan seret langsung pada teks Arab atau terjemahan di halaman baca untuk menyorot kata dan menambahkan catatan.",
+                                    nl: "Houd vast en sleep over Arabische of vertaalde tekst om zinnen te markeren en notities toe te voegen.",
+                                    fr: "Maintenez et glissez sur le texte arabe ou la traduction pour surligner des passages et ajouter des notes.",
+                                    de: "Halten und ziehen Sie über den arabischen Text oder die Übersetzung, um Stellen zu markieren und Notizen hinzuzufügen.",
+                                    zh: "在阅读页长按并拖动阿文或译文即可高亮词句并添加批注。",
+                                    ja: "読書画面でアラビア語または翻訳を長押し・ドラッグするとハイライトやメモを追加できます。"
+                                )
                             )
                             .font(.system(size: 12.5))
                             .foregroundStyle(t.secondaryInk)
@@ -4263,7 +4349,7 @@ private struct HighlightsSubpageView: View {
                             .quranGlassOrb(interactive: true)
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel(lang == .english ? "Back" : "Kembali")
+                    .accessibilityLabel(L.m(lang, en: "Back", id: "Kembali", nl: "Terug", fr: "Retour", de: "Zurück", zh: "返回", ja: "戻る"))
 
                     HStack(spacing: 7) {
                         QuranRoundedBookmarkIcon(size: 14.5, filled: false, strokeWidth: 1.75)
@@ -4562,7 +4648,7 @@ private struct TextHighlightRowCard: View {
                 Label(highlight.isPinned ? L.unpinLabel(language) : L.pinLabel(language), systemImage: highlight.isPinned ? "pin.slash" : "pin")
             }
             Button(action: onEdit) {
-                Label(language == .english ? "Edit Note" : "Edit Catatan", systemImage: "pencil.line")
+                Label(L.m(language, en: "Edit Note", id: "Edit Catatan", nl: "Notitie bewerken", fr: "Modifier la note", de: "Notiz bearbeiten", zh: "编辑批注", ja: "メモを編集"), systemImage: "pencil.line")
             }
             Button(action: onOpen) {
                 Label(L.openVerse(language), systemImage: "book")
@@ -4700,7 +4786,7 @@ private struct HighlightQuickEditSheet: View {
                             .foregroundStyle(selectedColor.swatchColor)
 
                         TextField(
-                            lang == .english ? "Add a note to highlight" : "Tambah catatan sorotan",
+                            L.m(lang, en: "Add a note to highlight", id: "Tambah catatan sorotan", nl: "Voeg een notitie toe aan markering", fr: "Ajouter une note au surlignage", de: "Notiz zur Markierung hinzufügen", zh: "为高亮添加笔记", ja: "ハイライトにメモを追加"),
                             text: $noteDraft
                         )
                         .font(.system(size: 14))
@@ -5553,22 +5639,21 @@ private struct JournalHeaderTimelinePillContent: View {
     let language: AppLanguage
     let tokens: QuranThemeTokens
 
-    private static let monthENFormatter: DateFormatter = {
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "en_US")
-        f.dateFormat = "MMM yyyy"
-        return f
-    }()
-
-    private static let monthIDFormatter: DateFormatter = {
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "id_ID")
-        f.dateFormat = "MMM yyyy"
-        return f
-    }()
+    private static let formatterLock = NSLock()
+    private static var monthFormatters: [String: DateFormatter] = [:]
 
     private var monthYearText: String {
-        (language == .english ? Self.monthENFormatter : Self.monthIDFormatter).string(from: date)
+        let locID = language.localeIdentifier
+        Self.formatterLock.lock()
+        defer { Self.formatterLock.unlock() }
+        if let cached = Self.monthFormatters[locID] {
+            return cached.string(from: date)
+        }
+        let f = DateFormatter()
+        f.locale = Locale(identifier: locID)
+        f.dateFormat = "MMM yyyy"
+        Self.monthFormatters[locID] = f
+        return f.string(from: date)
     }
 
     private var dayText: String {

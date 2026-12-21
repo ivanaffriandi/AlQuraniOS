@@ -13,11 +13,17 @@ struct HilalSettingsSheet: View {
     var body: some View {
         let t = theme.tokens
         let lang = store.language
-        let isEN = (lang == .english)
+        let hSuffix: String = {
+            switch lang {
+            case .english: return "AH"
+            case .chinese: return "伊历"
+            default: return "H"
+            }
+        }()
 
         QuranAutosizingSheet(prefersFullWhenRich: false) {
             QuranSheetHeader(
-                title: isEN ? "Hijri Calendar" : "Kalender Hijriah",
+                title: L.m(lang, en: "Hijri Calendar", id: "Kalender Hijriah", nl: "Hijri-kalender", fr: "Calendrier hégirien", de: "Hijri-Kalender", zh: "伊斯兰历设置", ja: "ヒジュラ暦設定"),
                 onClose: { dismiss() }
             )
         } content: {
@@ -25,7 +31,7 @@ struct HilalSettingsSheet: View {
                 // Live Resulting Hijri Date Preview Banner
                 HStack(spacing: 12) {
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(isEN ? "Active Hijri Date" : "Tanggal Hijriah Aktif")
+                        Text(L.m(lang, en: "Active Hijri Date", id: "Tanggal Hijriah Aktif", nl: "Actieve Hijri-datum", fr: "Date hégirienne active", de: "Aktives Hijri-Datum", zh: "当前伊斯兰历日期", ja: "現在のヒジュラ暦日付"))
                             .font(.system(size: 11.5, weight: .semibold))
                             .foregroundStyle(t.secondaryInk)
 
@@ -51,7 +57,7 @@ struct HilalSettingsSheet: View {
 
                 // Calculation Standard Radio List
                 VStack(alignment: .leading, spacing: 8) {
-                    Text(isEN ? "Calculation Standard" : "Metode Rujukan")
+                    Text(L.m(lang, en: "Calculation Standard", id: "Metode Rujukan", nl: "Berekeningsstandaard", fr: "Méthode de référence", de: "Berechnungsstandard", zh: "历法标准", ja: "計算基準"))
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(t.secondaryInk)
                         .padding(.leading, 4)
@@ -70,7 +76,7 @@ struct HilalSettingsSheet: View {
                                         Text(method.shortTitle(for: lang))
                                             .font(.system(size: 14.5, weight: selected ? .semibold : .medium))
                                             .foregroundStyle(t.primaryInk)
-                                        Text(methodNote(for: method, isEN: isEN))
+                                        Text(methodNote(for: method, lang: lang))
                                             .font(.system(size: 11.5))
                                             .foregroundStyle(t.secondaryInk)
                                     }
@@ -103,11 +109,11 @@ struct HilalSettingsSheet: View {
 
                     VStack(alignment: .leading, spacing: 9) {
                         HStack {
-                            Text(isEN ? "1st of Ramadan Fasting Start" : "Mulai Puasa 1 Ramadhan")
+                            Text(L.m(lang, en: "1st of Ramadan Fasting Start", id: "Mulai Puasa 1 Ramadhan", nl: "Startdatum 1 Ramadan", fr: "Début du jeûne du 1er Ramadan", de: "Fastenbeginn 1. Ramadan", zh: "斋月首日开斋日期", ja: "ラマダン初日の断食開始日"))
                                 .font(.system(size: 12, weight: .semibold))
                                 .foregroundStyle(t.secondaryInk)
                             Spacer()
-                            Text("\(targetYear) \(isEN ? "AH" : "H")")
+                            Text(lang == .chinese ? "\(hSuffix) \(targetYear)" : "\(targetYear) \(hSuffix)")
                                 .font(.system(size: 11.5, weight: .semibold).monospacedDigit())
                                 .foregroundStyle(t.accent)
                         }
@@ -127,10 +133,10 @@ struct HilalSettingsSheet: View {
                                         store.syncPrayerNotifications()
                                     } label: {
                                         VStack(alignment: .leading, spacing: 3) {
-                                            Text(ramadanWeekdayLabel(for: opt.date, isEN: isEN))
+                                            Text(ramadanWeekdayLabel(for: opt.date, lang: lang))
                                                 .font(.system(size: 10.5, weight: .semibold))
                                                 .foregroundStyle(picked ? t.primaryButtonLabel.opacity(0.86) : t.secondaryInk)
-                                            Text(ramadanDayMonthLabel(for: opt.date, isEN: isEN))
+                                            Text(ramadanDayMonthLabel(for: opt.date, lang: lang))
                                                 .font(.system(size: 13.5, weight: .bold).monospacedDigit())
                                                 .foregroundStyle(picked ? t.primaryButtonLabel : t.primaryInk)
                                         }
@@ -159,8 +165,8 @@ struct HilalSettingsSheet: View {
                                     .font(.system(size: 13, weight: .semibold))
                                 Text(
                                     isConfirmed
-                                        ? (isEN ? "1 Ramadan Start Confirmed" : "Jadwal Awal Ramadhan Tersimpan")
-                                        : (isEN ? "Confirm My 1 Ramadan Start Date" : "Simpan Tanggal Mulai Puasa")
+                                        ? L.m(lang, en: "1 Ramadan Start Confirmed", id: "Jadwal Awal Ramadhan Tersimpan", nl: "Start 1 Ramadan bevestigd", fr: "Début du 1er Ramadan confirmé", de: "Start am 1. Ramadan bestätigt", zh: "已确认斋月起始日期", ja: "ラマダン開始日を保存済み")
+                                        : L.m(lang, en: "Confirm My 1 Ramadan Start Date", id: "Simpan Tanggal Mulai Puasa", nl: "Bevestig mijn 1 Ramadan-start", fr: "Confirmer la date du 1er Ramadan", de: "Startdatum 1. Ramadan bestätigen", zh: "保存斋月首日日期", ja: "断食開始日を確定する")
                                 )
                                 .font(.system(size: 13, weight: .semibold))
                             }
@@ -175,7 +181,7 @@ struct HilalSettingsSheet: View {
 
                 // Segmented Ramadan Hilal Day Offset (-2 | -1 | 0 | +1 | +2)
                 VStack(alignment: .leading, spacing: 8) {
-                    Text(isEN ? "Ramadan Hilal Offset" : "Penyesuaian Hilal Ramadhan")
+                    Text(L.m(lang, en: "Ramadan Hilal Offset", id: "Penyesuaian Hilal Ramadhan", nl: "Ramadan Hilal-correctie", fr: "Ajustement lunaire du Ramadan", de: "Ramadan-Hilal-Anpassung", zh: "斋月新月微调", ja: "ラマダン新月補正"))
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(t.secondaryInk)
                         .padding(.leading, 4)
@@ -203,9 +209,16 @@ struct HilalSettingsSheet: View {
                     }
 
                     Text(
-                        isEN
-                            ? "Adjusts ±1–2 days for Ramadan & Eid hilal determination."
-                            : "Geser ±1–2 hari khusus penentuan awal Ramadhan & Syawal."
+                        L.m(
+                            lang,
+                            en: "Adjusts ±1–2 days for Ramadan & Eid hilal determination.",
+                            id: "Geser ±1–2 hari khusus penentuan awal Ramadhan & Syawal.",
+                            nl: "Past ±1–2 dagen aan voor de maanbepaling van Ramadan & Eid.",
+                            fr: "Ajuste ±1–2 jours selon l’observation du croissant pour le Ramadan et l’Aïd.",
+                            de: "Passt ±1–2 Tage für die Mondsichtung zu Ramadan & Eid an.",
+                            zh: "根据当地斋月与开斋节新月观测结果微调 ±1–2 天。",
+                            ja: "ラマダンやイードの新月観測に合わせて ±1〜2 日補正します。"
+                        )
                     )
                     .font(.system(size: 11.5))
                     .foregroundStyle(t.secondaryInk)
@@ -219,27 +232,27 @@ struct HilalSettingsSheet: View {
         }
     }
 
-    private func methodNote(for method: HijriCalendarMethod, isEN: Bool) -> String {
+    private func methodNote(for method: HijriCalendarMethod, lang: AppLanguage) -> String {
         switch method {
         case .kemenagMabims:
-            return isEN ? "Umm al-Qura / MABIMS reference" : "Rujukan standar MABIMS / Kemenag RI"
+            return L.m(lang, en: "Umm al-Qura / MABIMS reference", id: "Rujukan standar MABIMS / Kemenag RI", nl: "Umm al-Qura / MABIMS-standaard", fr: "Référence Umm al-Qura / MABIMS", de: "Umm al-Qura / MABIMS-Referenz", zh: "乌姆古拉 / MABIMS 标准参考", ja: "ウンム・アル＝クラー / MABIMS 基準")
         case .hisabMuhammadiyah:
-            return isEN ? "Astronomical Hisab / Global KHGT" : "Hisab hakiki / Kalender Hijriah Global"
+            return L.m(lang, en: "Astronomical Hisab / Global KHGT", id: "Hisab hakiki / Kalender Hijriah Global", nl: "Astronomische Hisab / Globale kalender", fr: "Calcul astronomique Hisab global", de: "Astronomischer Hisab / Globaler Kalender", zh: "天文历算 / 全球统一伊历", ja: "天文学的ヒサーブ / グローバル基準")
         case .rukyatLocal:
-            return isEN ? "Observational lunar calendar" : "Kalender pengamatan rukyatul hilal"
+            return L.m(lang, en: "Observational lunar calendar", id: "Kalender pengamatan rukyatul hilal", nl: "Maankalender op basis van waarneming", fr: "Calendrier basé sur l’observation lunaire", de: "Auf Mondsichtung basierender Kalender", zh: "基于实地新月观测", ja: "現地の新月観測に基づく暦")
         }
     }
 
-    private func ramadanWeekdayLabel(for date: Date, isEN: Bool) -> String {
+    private func ramadanWeekdayLabel(for date: Date, lang: AppLanguage) -> String {
         let f = DateFormatter()
-        f.locale = Locale(identifier: isEN ? "en_US" : "id_ID")
+        f.locale = Locale(identifier: lang.localeIdentifier)
         f.dateFormat = "EEEE"
         return f.string(from: date)
     }
 
-    private func ramadanDayMonthLabel(for date: Date, isEN: Bool) -> String {
+    private func ramadanDayMonthLabel(for date: Date, lang: AppLanguage) -> String {
         let f = DateFormatter()
-        f.locale = Locale(identifier: isEN ? "en_US" : "id_ID")
+        f.locale = Locale(identifier: lang.localeIdentifier)
         f.dateFormat = "d MMM"
         return f.string(from: date)
     }
@@ -273,7 +286,6 @@ struct SpecialOccasionWelcomeView: View {
 
     var body: some View {
         let lang = store.language
-        let isEN = (lang == .english)
         let isDark = isDarkResolved
         let occasionTheme = occasion.recommendedTheme
         let t = occasionTheme.previewTokens(isDark: isDark)
@@ -363,7 +375,7 @@ struct SpecialOccasionWelcomeView: View {
                     // Ramadan-Only Hilal Adjuster (Hidden on Muharram, Ashura, Jumu'ah, Isra' Mi'raj, Mawlid, etc.)
                     if occasion.showsHilalAdjuster {
                         HStack(spacing: 8) {
-                            Text(isEN ? "Hilal Date" : "Tanggal Hilal")
+                            Text(L.m(lang, en: "Hilal Date", id: "Tanggal Hilal", nl: "Hilal-datum", fr: "Date du Hilal", de: "Hilal-Datum", zh: "新月日期", ja: "ヒラール日付"))
                                 .font(.system(size: 12, weight: .medium))
                                 .foregroundStyle(t.secondaryInk)
 
@@ -491,13 +503,12 @@ struct HomeStackCustomizerSheet: View {
     var body: some View {
         let t = theme.tokens
         let lang = store.language
-        let isEN = (lang == .english)
         let isDark = (appearance.preferredColorScheme ?? systemScheme) == .dark
         let inRamadan = store.isHijriRamadan()
 
         QuranAutosizingSheet(prefersFullWhenRich: true) {
             QuranSheetHeader(
-                title: isEN ? "Add Widgets" : "Tambah Widget",
+                title: L.m(lang, en: "Add Widgets", id: "Tambah Widget", nl: "Widgets toevoegen", fr: "Ajouter des widgets", de: "Widgets hinzufügen", zh: "添加小组件", ja: "ウィジェットを追加"),
                 onClose: { dismiss() }
             )
         } content: {
@@ -552,7 +563,7 @@ struct HomeStackCustomizerSheet: View {
                             )
 
                         let isSquarePreview = (selectedSize == .small)
-                        liveWidgetPreview(kind: selectedKind, isSquare: isSquarePreview, tokens: t, lang: lang, isEN: isEN)
+                        liveWidgetPreview(kind: selectedKind, isSquare: isSquarePreview, tokens: t, lang: lang)
                             .padding(isSquarePreview ? 14 : 15)
                             .frame(
                                 width: isSquarePreview ? 168 : nil,
@@ -578,7 +589,7 @@ struct HomeStackCustomizerSheet: View {
                             .tracking(-0.3)
                             .foregroundStyle(t.primaryInk)
 
-                        Text(galleryDescription(for: selectedKind, isEN: isEN, inRamadan: inRamadan))
+                        Text(galleryDescription(for: selectedKind, lang: lang, inRamadan: inRamadan))
                             .font(.system(size: 13))
                             .foregroundStyle(t.secondaryInk)
                             .multilineTextAlignment(.center)
@@ -617,7 +628,16 @@ struct HomeStackCustomizerSheet: View {
                     if let placed = existingSlot {
                         if placed.size != selectedSize {
                             QuranPrimaryPill(
-                                title: isEN ? "Update to \(selectedSize.shortTitle(for: lang))" : "Ubah ke Ukuran \(selectedSize.shortTitle(for: lang))",
+                                title: L.m(
+                                    lang,
+                                    en: "Update to \(selectedSize.shortTitle(for: lang))",
+                                    id: "Ubah ke Ukuran \(selectedSize.shortTitle(for: lang))",
+                                    nl: "Wijzig naar \(selectedSize.shortTitle(for: lang))",
+                                    fr: "Passer en \(selectedSize.shortTitle(for: lang))",
+                                    de: "Ändern auf \(selectedSize.shortTitle(for: lang))",
+                                    zh: "更改为\(selectedSize.shortTitle(for: lang))",
+                                    ja: "\(selectedSize.shortTitle(for: lang))に変更"
+                                ),
                                 glyph: .checkMark
                             ) {
                                 withAnimation(QuranLiquidSpring.morph) {
@@ -635,7 +655,7 @@ struct HomeStackCustomizerSheet: View {
                                 HStack(spacing: 6) {
                                     Image(systemName: "minus.circle.fill")
                                         .font(.system(size: 14, weight: .semibold))
-                                    Text(isEN ? "Remove from Read" : "Hapus dari Halaman Baca")
+                                    Text(L.m(lang, en: "Remove from Read", id: "Hapus dari Halaman Baca", nl: "Verwijder van Lezen", fr: "Retirer de Lecture", de: "Von Lesen entfernen", zh: "从阅读页移除", ja: "読書タブから削除"))
                                         .font(.system(size: 14, weight: .semibold))
                                 }
                                 .foregroundStyle(Color.red.opacity(0.88))
@@ -647,7 +667,7 @@ struct HomeStackCustomizerSheet: View {
                         }
                     } else {
                         QuranPrimaryPill(
-                            title: isEN ? "Add Widget" : "Tambah Widget",
+                            title: L.m(lang, en: "Add Widget", id: "Tambah Widget", nl: "Widget toevoegen", fr: "Ajouter le widget", de: "Widget hinzufügen", zh: "添加小组件", ja: "ウィジェットを追加"),
                             glyph: .plusSign
                         ) {
                             withAnimation(QuranLiquidSpring.morph) {
@@ -659,9 +679,16 @@ struct HomeStackCustomizerSheet: View {
                     }
 
                     Text(
-                        isEN
-                            ? "Tip: Touch and hold any widget on Read to rearrange or remove it."
-                            : "Tip: Tekan dan tahan widget di halaman Baca untuk mengubah ukuran atau menghapusnya."
+                        L.m(
+                            lang,
+                            en: "Tip: Touch and hold any widget on Read to rearrange or remove it.",
+                            id: "Tip: Tekan dan tahan widget di halaman Baca untuk mengubah ukuran atau menghapusnya.",
+                            nl: "Tip: Houd een widget op Lezen ingedrukt om deze aan te passen of te verwijderen.",
+                            fr: "Astuce : Maintenez un widget sur Lecture pour changer sa taille ou le retirer.",
+                            de: "Tipp: Widget auf Lesen gedrückt halten, um Größe zu ändern oder es zu entfernen.",
+                            zh: "提示：在阅读页长按任意小组件即可调整尺寸或移除。",
+                            ja: "ヒント：読書タブのウィジェットを長押しするとサイズ変更や削除ができます。"
+                        )
                     )
                     .font(.system(size: 11.5))
                     .foregroundStyle(t.secondaryInk.opacity(0.8))
@@ -684,28 +711,20 @@ struct HomeStackCustomizerSheet: View {
         }
     }
 
-    private func galleryDescription(for kind: HomeSmartWidgetKind, isEN: Bool, inRamadan: Bool) -> String {
+    private func galleryDescription(for kind: HomeSmartWidgetKind, lang: AppLanguage, inRamadan: Bool) -> String {
         switch kind {
         case .dailyVerse:
-            return isEN
-                ? "A curated daily Qur'anic verse with Arabic script and translation."
-                : "Ayat pilihan harian lengkap dengan teks Arab dan terjemahan."
+            return L.m(lang, en: "A curated daily Qur'anic verse with Arabic script and translation.", id: "Ayat pilihan harian lengkap dengan teks Arab dan terjemahan.", nl: "Een dagelijks gekozen Koranvers met Arabisch schrift en vertaling.", fr: "Un verset quotidien choisi avec texte arabe et traduction.", de: "Ein ausgewählter täglicher Qur'an-Vers mit Arabisch und Übersetzung.", zh: "每日精选古兰经文，含阿拉伯原文与译文。", ja: "毎日選ばれるクルアーンの聖句（アラビア語と翻訳付き）。")
         case .adhkar:
-            return isEN
-                ? "Time-aware Morning, Evening, and Post-Prayer Adhkar with Tasbih."
-                : "Dzikir Pagi, Petang, dan Ba'da Sholat sesuai waktu beserta Tasbih."
+            return L.m(lang, en: "Time-aware Morning, Evening, and Post-Prayer Adhkar with Tasbih.", id: "Dzikir Pagi, Petang, dan Ba'da Sholat sesuai waktu beserta Tasbih.", nl: "Ochtend-, avond- en gebedsadhkar met Tasbih.", fr: "Adhkar du matin, du soir et d’après-prière avec Tasbih.", de: "Zeitbezogene Morgen-, Abend- und Gebets-Adhkar mit Tasbih.", zh: "按时段智能切换的早晚与拜后赞念及念珠。", ja: "時間帯に応じた朝夕・礼拝後のズィクルとタスビーフ。")
         case .fasting:
             return inRamadan
-                ? (isEN ? "Live Imsak & Maghrib progress for Ramadan fasting." : "Progres waktu Imsak & Maghrib harian selama Ramadhan.")
-                : (isEN ? "Sunnah fasting reminders with daily Imsak and Maghrib times." : "Pengingat puasa Sunnah lengkap dengan jam Imsak dan Maghrib.")
+                ? L.m(lang, en: "Live Imsak & Maghrib progress for Ramadan fasting.", id: "Progres waktu Imsak & Maghrib harian selama Ramadhan.", nl: "Live Imsak- & Maghrib-voortgang tijdens Ramadan.", fr: "Progression Imsak & Maghrib en direct pour le Ramadan.", de: "Live-Imsak- & Maghrib-Fortschritt im Ramadan.", zh: "斋月每日封斋与开斋实时进度。", ja: "ラマダン中のイムサックとマグリブの進行状況。")
+                : L.m(lang, en: "Sunnah fasting reminders with daily Imsak and Maghrib times.", id: "Pengingat puasa Sunnah lengkap dengan jam Imsak dan Maghrib.", nl: "Herinneringen voor Sunnah-vasten met Imsak- en Maghrib-tijden.", fr: "Rappels de jeûne sounnah avec horaires d’Imsak et de Maghrib.", de: "Sunnah-Fasten-Erinnerungen mit Imsak- und Maghrib-Zeiten.", zh: "圣行斋戒提醒及每日封斋与开斋时刻。", ja: "スンナ断食の案内とイムサック・マグリブ時刻。")
         case .qibla:
-            return isEN
-                ? "Instant Qibla compass bearing and direction from your city."
-                : "Arah kompas Kiblat akurat langsung dari kota kamu."
+            return L.m(lang, en: "Instant Qibla compass bearing and direction from your city.", id: "Arah kompas Kiblat akurat langsung dari kota kamu.", nl: "Directe Qibla-kompasrichting vanuit jouw stad.", fr: "Direction précise de la Qibla depuis votre ville.", de: "Direkte Qibla-Kompassrichtung von Ihrer Stadt aus.", zh: "基于当前城市的精准天房朝向指南。", ja: "現在地からの正確なキブラ方位。")
         case .khatam:
-            return isEN
-                ? "Track today's reading goal toward completing 604 Mushaf pages."
-                : "Pantau target halaman harian menuju khatam 604 halaman Mushaf."
+            return L.m(lang, en: "Track today's reading goal toward completing 604 Mushaf pages.", id: "Pantau target halaman harian menuju khatam 604 halaman Mushaf.", nl: "Volg je dagelijkse leesdoel richting alle 604 Mushaf-pagina’s.", fr: "Suivez votre objectif quotidien vers les 604 pages du Mushaf.", de: "Verfolgen Sie Ihr Tagesziel auf dem Weg zu allen 604 Mushaf-Seiten.", zh: "追踪每日阅读目标，稳步完成 604 页定本通读。", ja: "全604ページ完読に向けた1日の読書目標を記録。")
         }
     }
 
@@ -714,8 +733,7 @@ struct HomeStackCustomizerSheet: View {
         kind: HomeSmartWidgetKind,
         isSquare: Bool,
         tokens t: QuranThemeTokens,
-        lang: AppLanguage,
-        isEN: Bool
+        lang: AppLanguage
     ) -> some View {
         let snap = QuranPrayerCalculator.snapshot(presetID: store.prayerCityPresetID)
         switch kind {
@@ -803,7 +821,7 @@ struct HomeStackCustomizerSheet: View {
                         .foregroundStyle(t.secondaryInk)
                 }
                 Spacer(minLength: 0)
-                Text(store.isHijriRamadan() ? L.ramadanTitle(lang) : (isEN ? "Sunnah Fast" : "Puasa Sunnah"))
+                Text(store.isHijriRamadan() ? L.ramadanTitle(lang) : L.m(lang, en: "Sunnah Fast", id: "Puasa Sunnah", nl: "Sunnah-vasten", fr: "Jeûne sounnah", de: "Sunnah-Fasten", zh: "圣行斋戒", ja: "スンナ断食"))
                     .font(.system(size: 16, weight: .bold))
                     .foregroundStyle(t.primaryInk)
                 Text("Maghrib \(snap.formattedTime(snap.maghribTime))")
@@ -868,15 +886,15 @@ struct HomeScreenWidgetsGuideSheet: View {
     var body: some View {
         let t = theme.tokens
         let lang = store.language
-        let isEN = (lang == .english)
         let snap = QuranPrayerCalculator.snapshot(presetID: store.prayerCityPresetID)
         let dailyRef = QuranDailyMuslimLibrary.verseOfTheDay()
         let surah = repository.surah(dailyRef.surah)
         let ayah = repository.ayah(surah: dailyRef.surah, ayah: dailyRef.ayah)
+        let obligatoryKinds: [PrayerKind] = [.fajr, .dhuhr, .asr, .maghrib, .isha]
 
         QuranAutosizingSheet(prefersFullWhenRich: true) {
             QuranSheetHeader(
-                title: isEN ? "iPhone Widgets" : "Widget iPhone",
+                title: L.m(lang, en: "iPhone Widgets", id: "Widget iPhone", nl: "iPhone-widgets", fr: "Widgets iPhone", de: "iPhone-Widgets", zh: "iPhone 桌面小组件", ja: "iPhone ウィジェット"),
                 onClose: { dismiss() }
             )
         } content: {
@@ -983,11 +1001,11 @@ struct HomeScreenWidgetsGuideSheet: View {
                         // 4. Medium Daily Worship & Fasting Interactive Widget
                         VStack(alignment: .leading, spacing: 10) {
                             HStack {
-                                Text(isEN ? "Daily Worship" : "Ibadah Harian")
+                                Text(L.m(lang, en: "Daily Worship", id: "Ibadah Harian", nl: "Dagelijkse aanbidding", fr: "Adoration quotidienne", de: "Täglicher Gottesdienst", zh: "每日功修", ja: "日々の礼拝記録"))
                                     .font(.system(size: 13, weight: .bold))
                                     .foregroundStyle(t.primaryInk)
                                 Spacer()
-                                Text(isEN ? "Fasting" : "Puasa")
+                                Text(L.m(lang, en: "Fasting", id: "Puasa", nl: "Vasten", fr: "Jeûne", de: "Fasten", zh: "斋戒", ja: "断食"))
                                     .font(.system(size: 10.5, weight: .bold))
                                     .foregroundStyle(t.softGold)
                                     .padding(.horizontal, 9)
@@ -995,14 +1013,17 @@ struct HomeScreenWidgetsGuideSheet: View {
                                     .background(t.softGold.opacity(0.16), in: Capsule())
                             }
                             HStack(spacing: 6) {
-                                ForEach(isEN ? ["Fajr", "Dhuhr", "Asr", "Magh.", "Isha"] : ["Subuh", "Dzuhur", "Ashar", "Magh.", "Isya"], id: \.self) { label in
+                                ForEach(obligatoryKinds) { pKind in
+                                    let isFirst = (pKind == .fajr)
                                     VStack(spacing: 4) {
-                                        Image(systemName: label == "Fajr" || label == "Subuh" ? "checkmark.circle.fill" : "circle")
+                                        Image(systemName: isFirst ? "checkmark.circle.fill" : "circle")
                                             .font(.system(size: 14, weight: .semibold))
-                                            .foregroundStyle(label == "Fajr" || label == "Subuh" ? t.accent : t.secondaryInk.opacity(0.5))
-                                        Text(label)
+                                            .foregroundStyle(isFirst ? t.accent : t.secondaryInk.opacity(0.5))
+                                        Text(pKind.shortLabel(for: lang))
                                             .font(.system(size: 9.5, weight: .semibold))
                                             .foregroundStyle(t.secondaryInk)
+                                            .lineLimit(1)
+                                            .minimumScaleFactor(0.75)
                                     }
                                     .frame(maxWidth: .infinity)
                                     .frame(height: 48)
@@ -1087,22 +1108,22 @@ struct HomeScreenWidgetsGuideSheet: View {
                 VStack(spacing: 0) {
                     widgetStepRow(
                         icon: "hand.tap",
-                        title: isEN ? "Hold Home Screen" : "Tahan Layar Utama",
-                        detail: isEN ? "Touch and hold an empty area until apps jiggle." : "Tekan dan tahan area kosong di Home Screen iPhone.",
+                        title: L.m(lang, en: "Hold Home Screen", id: "Tahan Layar Utama", nl: "Houd beginscherm vast", fr: "Maintenir l’écran d’accueil", de: "Home-Bildschirm halten", zh: "长按主屏幕空白处", ja: "ホーム画面を長押し"),
+                        detail: L.m(lang, en: "Touch and hold an empty area until apps jiggle.", id: "Tekan dan tahan area kosong di Home Screen iPhone.", nl: "Houd een leeg gebied ingedrukt tot de apps bewegen.", fr: "Maintenez une zone vide jusqu’à ce que les icônes vibrent.", de: "Leeren Bereich gedrückt halten, bis die Apps wackeln.", zh: "按住主屏幕空白区域直至图标轻晃。", ja: "アプリアイコンが揺れるまで空白部分を長押しします。"),
                         tokens: t
                     )
                     Divider().overlay(t.hairline).padding(.leading, 46)
                     widgetStepRow(
                         icon: "plus.circle",
-                        title: isEN ? "Tap Edit → Add Widget" : "Ketuk Edit → Tambah Widget",
-                        detail: isEN ? "Search Al-Qur'an in the iOS widget gallery." : "Cari Al-Qur'an di galeri widget iOS.",
+                        title: L.m(lang, en: "Tap Edit → Add Widget", id: "Ketuk Edit → Tambah Widget", nl: "Tik op Wijzig → Voeg widget toe", fr: "Toucher Modifier → Ajouter un widget", de: "Auf Bearbeiten → Widget hinzufügen", zh: "轻点编辑 → 添加小组件", ja: "編集 → ウィジェットを追加"),
+                        detail: L.m(lang, en: "Search Al-Qur'an in the iOS widget gallery.", id: "Cari Al-Qur'an di galeri widget iOS.", nl: "Zoek Al-Qur'an in de iOS-widgetgalerij.", fr: "Recherchez Al-Qur'an dans la galerie de widgets iOS.", de: "Suchen Sie Al-Qur'an in der iOS-Widget-Galerie.", zh: "在 iOS 小组件库中搜索 Al-Qur'an。", ja: "ウィジェットギャラリーで Al-Qur'an を検索します。"),
                         tokens: t
                     )
                     Divider().overlay(t.hairline).padding(.leading, 46)
                     widgetStepRow(
                         icon: "rectangle.3.group",
-                        title: isEN ? "Pick Size & Place" : "Pilih Ukuran & Pasang",
-                        detail: isEN ? "Available for Small, Medium, and Lock Screen." : "Tersedia ukuran Kotak, Lebar, serta Lock Screen.",
+                        title: L.m(lang, en: "Pick Size & Place", id: "Pilih Ukuran & Pasang", nl: "Kies formaat & plaats", fr: "Choisir la taille & placer", de: "Größe wählen & platzieren", zh: "选择尺寸并放置", ja: "サイズを選んで配置"),
+                        detail: L.m(lang, en: "Available for Small, Medium, and Lock Screen.", id: "Tersedia ukuran Kotak, Lebar, serta Lock Screen.", nl: "Beschikbaar voor Klein, Middel en Toegangsscherm.", fr: "Disponible en Petit, Moyen et Écran verrouillé.", de: "Verfügbar in Klein, Mittel und auf dem Sperrbildschirm.", zh: "支持小号、中号、大号及锁屏小组件。", ja: "小・中・大およびロック画面に対応しています。"),
                         tokens: t
                     )
                 }

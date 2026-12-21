@@ -32,22 +32,20 @@ struct AdhkarDuaPageView: View {
         let id: Int
         let arabic: String
         let latin: String
-        let meaningEN: String
-        let meaningID: String
+        let meaning: AdhkarLocalizedText
     }
 
     private static let tasbihPhrases: [TasbihPhraseOption] = [
-        TasbihPhraseOption(id: 0, arabic: "سُبْحَانَ اللَّهِ", latin: "SubhanAllah", meaningEN: "Glory be to Allah", meaningID: "Mahasuci Allah"),
-        TasbihPhraseOption(id: 1, arabic: "الْحَمْدُ لِلَّهِ", latin: "Alhamdulillah", meaningEN: "All praise is due to Allah", meaningID: "Segala puji bagi Allah"),
-        TasbihPhraseOption(id: 2, arabic: "اللَّهُ أَكْبَرُ", latin: "Allahu Akbar", meaningEN: "Allah is the Greatest", meaningID: "Allah Mahabesar"),
-        TasbihPhraseOption(id: 3, arabic: "أَسْتَغْفِرُ اللَّهَ", latin: "Astaghfirullah", meaningEN: "I seek forgiveness from Allah", meaningID: "Aku memohon ampun kepada Allah"),
-        TasbihPhraseOption(id: 4, arabic: "لَا إِلَٰهَ إِلَّا اللَّهُ", latin: "La ilaha illallah", meaningEN: "There is no deity worthy of worship except Allah", meaningID: "Tiada Tuhan selain Allah")
+        TasbihPhraseOption(id: 0, arabic: "سُبْحَانَ اللَّهِ", latin: "SubhanAllah", meaning: .init(en: "Glory be to Allah", id: "Mahasuci Allah", nl: "Glorie zij aan Allah", fr: "Gloire et pureté à Allah", de: "Preis sei Allah", zh: "赞主超绝万物", ja: "アッラーに栄光あれ")),
+        TasbihPhraseOption(id: 1, arabic: "الْحَمْدُ لِلَّهِ", latin: "Alhamdulillah", meaning: .init(en: "All praise is due to Allah", id: "Segala puji bagi Allah", nl: "Alle lof behoort aan Allah", fr: "Toute louange appartient à Allah", de: "Alles Lob gebührt Allah", zh: "一切赞颂全归真主", ja: "すべての称賛はアッラーに")),
+        TasbihPhraseOption(id: 2, arabic: "اللَّهُ أَكْبَرُ", latin: "Allahu Akbar", meaning: .init(en: "Allah is the Greatest", id: "Allah Mahabesar", nl: "Allah is de Grootste", fr: "Allah est le Plus Grand", de: "Allah ist der Größte", zh: "真主至大", ja: "アッラーは最も偉大なり")),
+        TasbihPhraseOption(id: 3, arabic: "أَسْتَغْفِرُ اللَّهَ", latin: "Astaghfirullah", meaning: .init(en: "I seek forgiveness from Allah", id: "Aku memohon ampun kepada Allah", nl: "Ik vraag Allah om vergeving", fr: "Je demande pardon à Allah", de: "Ich bitte Allah um Vergebung", zh: "我向真主求饶", ja: "アッラーに赦しを求めます")),
+        TasbihPhraseOption(id: 4, arabic: "لَا إِلَٰهَ إِلَّا اللَّهُ", latin: "La ilaha illallah", meaning: .init(en: "There is no deity worthy of worship except Allah", id: "Tiada Tuhan selain Allah", nl: "Er is geen god dan Allah", fr: "Nulle divinité n’est digne d’adoration sinon Allah", de: "Es gibt keinen Gott außer Allah", zh: "万物非主，唯有真主", ja: "アッラーの他に崇拝に値する神はなし"))
     ]
 
     var body: some View {
         let t = theme.tokens
         let lang = store.language
-        let isEN = (lang == .english)
 
         ZStack(alignment: .top) {
             QuranLiquidCanvas()
@@ -55,7 +53,7 @@ struct AdhkarDuaPageView: View {
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 14) {
                     if showTasbihMode {
-                        tasbihWorkspace(tokens: t, lang: lang, isEN: isEN)
+                        tasbihWorkspace(tokens: t, lang: lang)
                             .transition(
                                 .asymmetric(
                                     insertion: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.96)),
@@ -67,9 +65,9 @@ struct AdhkarDuaPageView: View {
 
                         Group {
                             if category == .quranicDua {
-                                quranicDuaList(tokens: t, lang: lang, isEN: isEN)
+                                quranicDuaList(tokens: t, lang: lang)
                             } else {
-                                adhkarCategoryList(tokens: t, lang: lang, isEN: isEN)
+                                adhkarCategoryList(tokens: t, lang: lang)
                             }
                         }
                         .id(category)
@@ -103,9 +101,9 @@ struct AdhkarDuaPageView: View {
                             .quranGlassOrb(interactive: true)
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel(isEN ? "Back" : "Kembali")
+                    .accessibilityLabel(L.m(lang, en: "Back", id: "Kembali", nl: "Terug", fr: "Retour", de: "Zurück", zh: "返回", ja: "戻る"))
 
-                    Text(showTasbihMode ? L.tasbihTitle(lang) : (isEN ? "Adhkar & Du'a" : "Dzikir & Doa"))
+                    Text(showTasbihMode ? L.tasbihTitle(lang) : L.m(lang, en: "Adhkar & Du'a", id: "Dzikir & Doa", nl: "Adhkar & Du'a", fr: "Adhkar & Du'a", de: "Adhkar & Du'a", zh: "赞念与祈祷", ja: "ズィクルと祈り"))
                         .id(showTasbihMode ? "hdr-tasbih" : "hdr-adhkar")
                         .font(.system(size: 15, weight: .semibold))
                         .tracking(-0.15)
@@ -130,7 +128,7 @@ struct AdhkarDuaPageView: View {
                             } else {
                                 QuranAdhkarBeadsIcon(size: 14.5, strokeWidth: 1.72)
                             }
-                            Text(showTasbihMode ? (isEN ? "Adhkar" : "Dzikir") : L.tasbihTitle(lang))
+                            Text(showTasbihMode ? L.adhkarTitle(lang) : L.tasbihTitle(lang))
                                 .font(.system(size: 13, weight: .semibold))
                                 .lineLimit(1)
                         }
@@ -209,7 +207,7 @@ struct AdhkarDuaPageView: View {
         }
     }
 
-    private func adhkarCategoryList(tokens t: QuranThemeTokens, lang: AppLanguage, isEN: Bool) -> some View {
+    private func adhkarCategoryList(tokens t: QuranThemeTokens, lang: AppLanguage) -> some View {
         let items = QuranDailyMuslimLibrary.entries(for: category)
         let doneTotal = items.filter { (store.adhkarCountsToday[$0.id] ?? 0) >= $0.targetCount }.count
         let anyCounted = items.contains { (store.adhkarCountsToday[$0.id] ?? 0) > 0 }
@@ -346,7 +344,7 @@ struct AdhkarDuaPageView: View {
                                     }
                                     Text(
                                         isDone
-                                            ? (isEN ? "Done" : "Selesai")
+                                            ? L.doneLabel(lang)
                                             : "\(clampedCount) / \(entry.targetCount)"
                                     )
                                     .font(.system(size: 12.5, weight: .bold).monospacedDigit())
@@ -392,7 +390,7 @@ struct AdhkarDuaPageView: View {
         }
     }
 
-    private func quranicDuaList(tokens t: QuranThemeTokens, lang: AppLanguage, isEN: Bool) -> some View {
+    private func quranicDuaList(tokens t: QuranThemeTokens, lang: AppLanguage) -> some View {
         let arabSize = max(25, min(35, store.arabicFontSize - 1))
         let transSize = max(14.0, min(18.0, store.translationFontSize))
         let useTranslated = store.isTranslationOnlyActive
@@ -452,7 +450,7 @@ struct AdhkarDuaPageView: View {
                                 store.openSurah(s.number, ayah: a.number, page: a.page)
                             } label: {
                                 HStack(spacing: 5) {
-                                    Text(isEN ? "Open Verse" : "Buka Ayat")
+                                    Text(L.m(lang, en: "Open Verse", id: "Buka Ayat", nl: "Open vers", fr: "Ouvrir le verset", de: "Vers öffnen", zh: "查看经文", ja: "節を開く"))
                                         .font(.system(size: 12, weight: .semibold))
                                     QuranRoundedIcon(glyph: .chevronRight, size: 9.5, strokeWidth: 2.0)
                                 }
@@ -473,7 +471,7 @@ struct AdhkarDuaPageView: View {
         }
     }
 
-    private func tasbihWorkspace(tokens t: QuranThemeTokens, lang: AppLanguage, isEN: Bool) -> some View {
+    private func tasbihWorkspace(tokens t: QuranThemeTokens, lang: AppLanguage) -> some View {
         let cycle = max(1, store.tasbihCycle)
         let inCycleRaw = store.tasbihCount % cycle
         let completedCycleJustNow = (store.tasbihCount > 0 && inCycleRaw == 0)
@@ -532,7 +530,7 @@ struct AdhkarDuaPageView: View {
                             .transition(.blurReplace)
                     }
 
-                    Text(isEN ? activePhrase.meaningEN : activePhrase.meaningID)
+                    Text(activePhrase.meaning.value(for: lang))
                         .font(.system(size: 13, weight: .regular))
                         .foregroundStyle(t.secondaryInk)
                         .multilineTextAlignment(.center)
@@ -663,7 +661,7 @@ struct AdhkarDuaPageView: View {
                             .frame(height: 22)
                             .background(t.accent.opacity(isDarkResolved ? 0.15 : 0.09), in: Capsule())
 
-                            Text(isEN ? "Tap" : "Ketuk")
+                            Text(L.m(lang, en: "Tap", id: "Ketuk", nl: "Tik", fr: "Toucher", de: "Tippen", zh: "轻点计数", ja: "タップ"))
                                 .font(.system(size: 11, weight: .medium))
                                 .foregroundStyle(t.secondaryInk.opacity(0.70))
                         }
@@ -714,7 +712,7 @@ struct AdhkarDuaPageView: View {
                     }
                     .quranLiquidPress(intensity: 1.2)
                     .transition(QuranTransition.microPop)
-                    .accessibilityLabel(isEN ? "Undo one" : "Kurangi satu")
+                    .accessibilityLabel(L.m(lang, en: "Undo one", id: "Kurangi satu", nl: "Eén terug", fr: "Annuler un", de: "Eins zurück", zh: "减一", ja: "1つ戻す"))
                 }
 
                 Button {

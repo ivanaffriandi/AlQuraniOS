@@ -76,11 +76,8 @@ private struct AlQuranRootView: View {
     @EnvironmentObject private var store: QuranStore
     @EnvironmentObject private var audio: QuranAudioPlayer
     @EnvironmentObject private var qibla: QuranQiblaService
+    @ObservedObject private var chrome = QuranChromeOrchestrator.shared
     @Environment(\.scenePhase) private var scenePhase
-
-    private var showRootAudioAccessory: Bool {
-        audio.hasActiveTrack && !store.isInsideFullSubscreen
-    }
 
     var body: some View {
         let withObservers = applyRootObservers(to: rootCanvasStack)
@@ -129,17 +126,20 @@ private struct AlQuranRootView: View {
                 .zIndex(90)
             }
         }
-        .quranThemeRoot(store.effectiveTheme, appearance: store.appearanceMode)
+        .quranThemeRoot(store.effectiveTheme, appearance: store.hasCompletedOnboarding ? store.appearanceMode : .system)
         .overlay(alignment: .top) {
             topNonIntrusiveFeedbackOverlay(tokens: t)
         }
         .overlay(alignment: .bottom) {
-            bottomFeedbackAndLegacyAudioOverlay(tokens: t)
+            GlobalSmartAudioDockOverlay()
+                .ignoresSafeArea(.container, edges: .bottom)
         }
     }
 
     private var hasActiveDrawerOrBottomEditor: Bool {
         store.isEditingJournalNote
+            || chrome.activeDrawerCount > 0
+            || chrome.isKeyboardVisible
             || store.showThemeSheet
             || store.showQuickJumpSheet
             || store.showTajwidGuideSheet
@@ -186,55 +186,13 @@ private struct AlQuranRootView: View {
         }
     }
 
-    @ViewBuilder
-    private func bottomFeedbackAndLegacyAudioOverlay(tokens t: QuranThemeTokens) -> some View {
-        if repository.isLoaded && store.hasCompletedOnboarding {
-            let morphedIntoBottomBar = store.isInsideSurahReader || showRootAudioAccessory || hasActiveDrawerOrBottomEditor
-            VStack(spacing: 10) {
-                if !morphedIntoBottomBar {
-                    if let savedMsg = store.savedFeedbackText {
-                        QuranSavedConfirmationBadge(message: savedMsg)
-                            .allowsHitTesting(false)
-                            .transition(
-                                .asymmetric(
-                                    insertion: AnyTransition(.blurReplace)
-                                        .combined(with: .scale(scale: 0.78, anchor: .bottom))
-                                        .combined(with: .move(edge: .bottom)),
-                                    removal: AnyTransition(.blurReplace)
-                                        .combined(with: .scale(scale: 0.88, anchor: .bottom))
-                                )
-                            )
-                    } else if let toast = store.toastMessage {
-                        Text(toast)
-                            .font(.system(size: 13, weight: .medium))
-                            .foregroundStyle(t.primaryInk)
-                            .padding(.horizontal, 18)
-                            .padding(.vertical, 10)
-                            .quranGlassCapsule()
-                            .allowsHitTesting(false)
-                            .transition(QuranTransition.glassFloatBottom)
-                    }
-                }
-
-                if shouldShowLegacyMiniPlayer {
-                    MiniAudioPlayerBar()
-                        .padding(.horizontal, 16)
-                        .animation(QuranLiquidSpring.islandMorph, value: store.savedFeedbackText ?? store.toastMessage)
-                        .transition(QuranTransition.glassFloatBottom)
-                }
-            }
-            .padding(.bottom, store.isInsideFullSubscreen ? 82 : (showRootAudioAccessory ? 118 : 94))
-            .animation(QuranLiquidSpring.islandMorph, value: store.savedFeedbackText)
-            .animation(QuranLiquidSpring.islandMorph, value: store.toastMessage)
-            .animation(QuranLiquidSpring.viscous, value: showRootAudioAccessory)
-            .animation(QuranLiquidSpring.viscous, value: store.isInsideFullSubscreen)
-        }
-    }
-
     private func applyRootObservers<Content: View>(to content: Content) -> some View {
         let step1 = content
             .onAppear {
-                AppearanceMode.applyWindowInterfaceStyle(store.appearanceMode)
+                AppearanceMode.applyWindowInterfaceStyle(store.hasCompletedOnboarding ? store.appearanceMode : .system)
+            }
+            .onChange(of: store.hasCompletedOnboarding) { _, completed in
+                AppearanceMode.applyWindowInterfaceStyle(completed ? store.appearanceMode : .system)
             }
             .onChange(of: store.hijriDayOffset) { _, _ in
                 store.checkRamadanArrivalOnOpen()
@@ -440,21 +398,11 @@ private struct AlQuranRootView: View {
             .animation(QuranLiquidSpring.viscous, value: store.hasCompletedOnboarding)
     }
 
-    private var shouldShowLegacyMiniPlayer: Bool {
-        guard showRootAudioAccessory else { return false }
-        #if compiler(>=6.2)
-        if #available(iOS 26.1, *) { return false }
-        return true
-        #else
-        return true
-        #endif
-    }
-
     // Exact native iOS 26 / 27 TabView architecture matching noonios:
     // - Real Apple Liquid Glass refraction, lensing, bottom curve geometry & drag-to-scrub
     // - Native `.tabBarMinimizeBehavior(.onScrollDown)` (never falsely expands at the bottom bounce!)
     // - Restored original custom `@3x` rounded icons (`QuranRoundedTabIcon`)
-    // - Native `tabViewBottomAccessory` places audio pillbar side-by-side when minimized (iOS 26.1+)
+    // - Synchronized `GlobalSmartAudioDockOverlay` morphs into an Apple Music Trio (`[ Left Navbar ] · [ Center Audio Text Pillbar ] · [ Right Play/Pause Orb ]`) when minimized!
     private var tabSelectionBinding: Binding<QuranTab> {
         Binding(
             get: { store.selectedTab },
@@ -525,22 +473,6 @@ private struct AlQuranRootView: View {
         }
         .tint(accent)
         .quranAdaptiveTabChrome()
-
-        #if compiler(>=6.2)
-        if #available(iOS 26.1, *) {
-            baseTabView
-                .tabViewBottomAccessory(isEnabled: showRootAudioAccessory) {
-                    AdaptiveTabAudioAccessory()
-                        .environmentObject(repository)
-                        .environmentObject(store)
-                        .environmentObject(audio)
-                }
-        } else {
-            baseTabView
-        }
-        #else
-        baseTabView
-        #endif
     }
 
     private func handleDeepLink(_ url: URL) {
