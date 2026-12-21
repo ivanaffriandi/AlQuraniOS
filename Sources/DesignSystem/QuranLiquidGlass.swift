@@ -10,13 +10,13 @@ enum QuranAppVersion {
     static var marketing: String {
         let raw = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String)?
             .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return raw.isEmpty ? "4.9.3" : raw
+        return raw.isEmpty ? "4.9.4" : raw
     }
 
     static var build: String {
         let raw = (Bundle.main.infoDictionary?["CFBundleVersion"] as? String)?
             .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return raw.isEmpty ? "52" : raw
+        return raw.isEmpty ? "53" : raw
     }
 
     static var prefixed: String {
@@ -126,8 +126,40 @@ struct QuranElasticCardButtonStyle: ButtonStyle {
 enum QuranHaptics {
     private static let lightGen = UIImpactFeedbackGenerator(style: .light)
     private static let softGen = UIImpactFeedbackGenerator(style: .soft)
+    private static let mediumGen = UIImpactFeedbackGenerator(style: .medium)
+    private static let rigidGen = UIImpactFeedbackGenerator(style: .rigid)
     private static let selectionGen = UISelectionFeedbackGenerator()
     private static let notifGen = UINotificationFeedbackGenerator()
+
+    static func prepareSlider() {
+        rigidGen.prepare()
+        softGen.prepare()
+        mediumGen.prepare()
+        selectionGen.prepare()
+        notifGen.prepare()
+    }
+
+    static func themeSliderDetent() {
+        selectionGen.selectionChanged()
+        rigidGen.impactOccurred(intensity: 0.78)
+        rigidGen.prepare()
+    }
+
+    static func slideTrackTick(progress: CGFloat) {
+        let clamped = min(1.0, max(0.0, progress))
+        if clamped < 0.45 {
+            softGen.impactOccurred(intensity: 0.46 + clamped * 0.55)
+            softGen.prepare()
+        } else {
+            rigidGen.impactOccurred(intensity: min(0.92, 0.48 + clamped * 0.48))
+            rigidGen.prepare()
+        }
+    }
+
+    static func slideUnlockSuccess() {
+        mediumGen.impactOccurred(intensity: 0.95)
+        notifGen.notificationOccurred(.success)
+    }
 
     static func light() {
         lightGen.impactOccurred(intensity: 0.72)
@@ -959,6 +991,7 @@ struct QuranLiquidSlideControl: View {
     @State private var isDragging: Bool = false
     @State private var didComplete: Bool = false
     @State private var passedMidpoint: Bool = false
+    @State private var lastHapticNotch: Int = 0
 
     var body: some View {
         GeometryReader { geo in
@@ -1037,15 +1070,23 @@ struct QuranLiquidSlideControl: View {
                             guard !didComplete else { return }
                             if !isDragging {
                                 isDragging = true
-                                QuranHaptics.light()
+                                QuranHaptics.prepareSlider()
+                                QuranHaptics.slideTrackTick(progress: 0.16)
                             }
                             let nextX = min(maxTravel, max(0, value.translation.width))
                             dragX = nextX
 
                             let nextPct = nextX / maxTravel
+                            let notch = min(11, max(0, Int((nextPct * 12.0).rounded())))
+                            if notch != lastHapticNotch {
+                                lastHapticNotch = notch
+                                if notch > 0 {
+                                    QuranHaptics.slideTrackTick(progress: nextPct)
+                                }
+                            }
+
                             if nextPct >= 0.50 && !passedMidpoint {
                                 passedMidpoint = true
-                                QuranHaptics.selection()
                             } else if nextPct < 0.45 && passedMidpoint {
                                 passedMidpoint = false
                             }
@@ -1063,6 +1104,8 @@ struct QuranLiquidSlideControl: View {
                                 completeSlide(maxTravel: maxTravel)
                             } else {
                                 passedMidpoint = false
+                                lastHapticNotch = 0
+                                QuranHaptics.soft()
                                 withAnimation(QuranLiquidSpring.islandMorph) {
                                     dragX = 0
                                 }
@@ -1085,7 +1128,7 @@ struct QuranLiquidSlideControl: View {
         guard !didComplete else { return }
         didComplete = true
         isDragging = false
-        QuranHaptics.success()
+        QuranHaptics.slideUnlockSuccess()
         withAnimation(.spring(duration: 0.26, bounce: 0.0)) {
             dragX = maxTravel
         }
@@ -2176,6 +2219,8 @@ final class QuranChromeOrchestrator: ObservableObject {
     private var displayLinkProxy: DisplayLinkTargetProxy?
     private var touchWakeRecognizer: ChromeTouchWakeRecognizer?
     private var cachedMinimizedMetrics: (leadInset: CGFloat, maxX: CGFloat, bottom: CGFloat, height: CGFloat)?
+    private var scrollDirectionAccum: CGFloat = 0
+    private var scrollPredictionLockUntil: CFTimeInterval = 0
     private var settleDeadline: CFTimeInterval = 0
     private var unchangedTicks: Int = 0
     private var lastSampleTime: CFTimeInterval = 0
@@ -2336,6 +2381,75 @@ final class QuranChromeOrchestrator: ObservableObject {
         _ = sampleTabBarGeometry()
     }
 
+    /// Drives `isTabBarMinimized` on **Frame 0 (`0.0ms`)** from the exact same `UIScrollView` offset delta that triggers iOS 26 / 27 `.tabBarMinimizeBehavior(.onScrollDown)`!
+    func handleRootVerticalScroll(oldY: CGFloat, newY: CGFloat, scrollableRange: CGFloat) {
+        wakeSampler(for: 1.4)
+        guard !isTabBarHidden, UIDevice.current.userInterfaceIdiom != .pad else {
+            _ = sampleTabBarGeometry()
+            return
+        }
+
+        let dy = newY - oldY
+        if abs(dy) < 0.4 { return }
+
+        // Reset accumulator on scroll direction reversal
+        if (dy > 0 && scrollDirectionAccum < 0) || (dy < 0 && scrollDirectionAccum > 0) {
+            scrollDirectionAccum = 0
+        }
+        scrollDirectionAccum += dy
+
+        let rawBottom = QuranDeviceMetrics.rawBottomInset
+        let fallbackBottom = rawBottom > 0 ? max(16, rawBottom - 14) : 12
+
+        if newY <= 6 {
+            // Reached top of scroll view -> iOS 26 immediately expands UITabBar
+            scrollDirectionAccum = 0
+            if isTabBarMinimized {
+                scrollPredictionLockUntil = CACurrentMediaTime() + 0.42
+                withAnimation(QuranLiquidSpring.chromeSync) {
+                    isTabBarMinimized = false
+                }
+            }
+        } else if scrollDirectionAccum >= 3.0 && newY > 10 && scrollableRange > 24 {
+            // Downward scroll -> iOS 26 immediately starts collapsing UITabBar into bottom-left orb! Drop audio dock in exact unison!
+            scrollDirectionAccum = 0
+            if !isTabBarMinimized {
+                scrollPredictionLockUntil = CACurrentMediaTime() + 0.44
+                let metrics = cachedMinimizedMetrics ?? (leadInset: 20, maxX: 84, bottom: fallbackBottom, height: 49)
+                withAnimation(QuranLiquidSpring.chromeSync) {
+                    isTabBarMinimized = true
+                    minimizedLeadingEdgeInset = metrics.leadInset
+                    minimizedLeadingMaxX = metrics.maxX
+                    minimizedBottomFromScreenEdge = metrics.bottom
+                    minimizedBarHeight = metrics.height
+                }
+            }
+        } else if scrollDirectionAccum <= -3.5 {
+            // Upward scroll -> iOS 26 immediately starts expanding UITabBar! Lift audio dock in exact unison!
+            scrollDirectionAccum = 0
+            if isTabBarMinimized {
+                scrollPredictionLockUntil = CACurrentMediaTime() + 0.44
+                withAnimation(QuranLiquidSpring.chromeSync) {
+                    isTabBarMinimized = false
+                }
+            }
+        }
+
+        _ = sampleTabBarGeometry()
+    }
+
+    /// Instant Frame-0 lift whenever the user taps the minimized bottom-left `UITabBar` orb directly to expand it!
+    func handleMinimizedTabBarTapped() {
+        scrollDirectionAccum = 0
+        scrollPredictionLockUntil = CACurrentMediaTime() + 0.44
+        wakeSampler(for: 1.1)
+        if isTabBarMinimized {
+            withAnimation(QuranLiquidSpring.chromeSync) {
+                isTabBarMinimized = false
+            }
+        }
+    }
+
     func refreshNow() {
         Task { @MainActor [weak self] in
             guard let self else { return }
@@ -2451,11 +2565,12 @@ final class QuranChromeOrchestrator: ObservableObject {
                 return view.convert(pBounds, to: tabBar)
             }()
 
-            if depth >= 1 && depth <= 2 {
-                if mAlpha > 0.22 && mRect.height >= 34 && mRect.height <= 74 && mRect.width >= 36 {
+            // Exclude full-bleed transparent UITabBar container wrappers (width > barW - 10) so only the real floating glass platter is measured!
+            if depth >= 1 && depth <= 3 {
+                if mAlpha > 0.22 && mRect.height >= 34 && mRect.height <= 74 && mRect.width >= 38 && mRect.width <= barW - 10 {
                     modelPlatterWidths.append(mRect.width)
                 }
-                if pAlpha > 0.22 && pRect.height >= 34 && pRect.height <= 74 && pRect.width >= 36 {
+                if pAlpha > 0.22 && pRect.height >= 34 && pRect.height <= 74 && pRect.width >= 38 && pRect.width <= barW - 10 {
                     presPlatterWidths.append(pRect.width)
                 }
             }
@@ -2580,7 +2695,10 @@ final class QuranChromeOrchestrator: ObservableObject {
         let winH = win.bounds.height
         guard barW > 180, winH > 220 else { return mutated }
 
-        let minimized = detectLiveTabBarMinimizedState(tabBar, currentlyMinimized: isTabBarMinimized)
+        let now = CACurrentMediaTime()
+        let detectedMinimized = detectLiveTabBarMinimizedState(tabBar, currentlyMinimized: isTabBarMinimized)
+        // While UIKit's UITabBar morph is mid-flight after a Frame-0 scroll/tap trigger, keep our locked target state so mid-animation wrapper frames never bounce it back!
+        let minimized = (now < scrollPredictionLockUntil) ? isTabBarMinimized : detectedMinimized
 
         var candidatePlatters: [CGRect] = []
         var floatingInsetPlatters: [CGRect] = []
@@ -2805,7 +2923,7 @@ enum QuranTabReselectBroadcaster {
                 rect = view.convert(liveBounds, to: tabBar)
             }
 
-            if depth == 1 && rect.height >= 28 && rect.height <= 74 {
+            if depth >= 1 && depth <= 3 && rect.height >= 28 && rect.height <= 74 && rect.width >= 38 && rect.width <= barW - 10 {
                 platterWidths.append(rect.width)
             }
 
@@ -2924,6 +3042,11 @@ private final class QuranTabBarTapReselectObserver: NSObject, UIGestureRecognize
             preTapSelectedIndex = tbc.selectedIndex
             QuranTabReselectBroadcaster.recordTouchDown(on: tbc.tabBar)
             wasExpandedBeforeTap = QuranTabReselectBroadcaster.wasExpandedOnLastTouchDown
+            if !wasExpandedBeforeTap {
+                Task { @MainActor in
+                    QuranChromeOrchestrator.shared.handleMinimizedTabBarTapped()
+                }
+            }
         } else {
             preTapSelectedIndex = -1
             wasExpandedBeforeTap = false
@@ -3303,7 +3426,8 @@ private struct QuranProgressiveStatusBarBlurRepresentable: UIViewRepresentable {
 
 private struct StatusBarScrollMetrics: Equatable {
     let blurStep: Int
-    let scrollBand: Int
+    let pixelY: Int
+    let scrollableRange: Int
 }
 
 private struct QuranSmartBottomClearanceModifier: ViewModifier {
@@ -3369,10 +3493,18 @@ private struct QuranStatusBarScrollBlurModifier: ViewModifier {
                     let normalized = min(1.0, (y - 1.5) / 28.0)
                     return Int((normalized * 20.0).rounded())
                 }()
-                let band = Int((y / 2.0).rounded())
-                return StatusBarScrollMetrics(blurStep: step, scrollBand: band)
+                let range = max(0.0, geo.contentSize.height + geo.contentInsets.top + geo.contentInsets.bottom - geo.containerSize.height)
+                return StatusBarScrollMetrics(
+                    blurStep: step,
+                    pixelY: Int(y.rounded()),
+                    scrollableRange: Int(range.rounded())
+                )
             } action: { oldMetrics, metrics in
-                QuranChromeOrchestrator.shared.notifyScrollOrTabActivity()
+                QuranChromeOrchestrator.shared.handleRootVerticalScroll(
+                    oldY: CGFloat(oldMetrics.pixelY),
+                    newY: CGFloat(metrics.pixelY),
+                    scrollableRange: CGFloat(metrics.scrollableRange)
+                )
                 if metrics.blurStep != oldMetrics.blurStep {
                     let next = CGFloat(metrics.blurStep) / 20.0
                     if abs(next - scrollBlurProgress) > 0.01 {

@@ -96,7 +96,7 @@ struct SmartAudioLiquidRow: View {
                 let showAudioText = (activeNotice == nil)
                     && store.audioWordSyncEnabled
                     && store.audioLyricBarMode != .off
-                    && (audio.isPlaying || isCompactInline)
+                    && audio.isPlaying
                     && (lyricAyahObj != nil)
 
                 HStack(spacing: 8) {
@@ -228,7 +228,7 @@ struct SmartAudioLiquidRow: View {
                 .animation(QuranLiquidSpring.islandMorph, value: showAudioText)
                 .animation(QuranLiquidSpring.islandMorph, value: activeNotice)
                 .animation(QuranLiquidSpring.islandMorph, value: audio.isPlaying)
-                .animation(QuranLiquidSpring.islandMorph, value: isCompactInline)
+                .animation(QuranLiquidSpring.chromeSync, value: isCompactInline)
             } else if let activeNotice {
                 HStack(spacing: 8) {
                     if isSavedCheck {
@@ -462,7 +462,7 @@ struct GlobalSmartAudioDockOverlay: View {
                 .frame(maxWidth: .infinity, alignment: isMinimizedTrio ? .trailing : .center)
                 .padding(.leading, leadingInset)
                 .padding(.trailing, trailingInset)
-                .padding(.bottom, bottomOffset)
+                .offset(y: -bottomOffset)
                 .transition(
                     .asymmetric(
                         insertion: AnyTransition(.blurReplace)
@@ -3378,8 +3378,6 @@ struct TafsirReaderSheet: View {
         let surahTitle = store.isTranslationOnlyActive ? surah.meaning(for: lang) : surah.name
 
         let editions = TafsirEdition.selectableEditions
-        let topRowEditions = Array(editions.prefix(2))
-        let bottomRowEditions = Array(editions.dropFirst(2))
 
         QuranAutosizingSheet(prefersFullWhenRich: true) {
             QuranSheetHeader(
@@ -3388,18 +3386,26 @@ struct TafsirReaderSheet: View {
             )
         } content: {
             VStack(alignment: .leading, spacing: 12) {
-                // Row 1: Full-Width Unclipped 2x2 Multi-Edition Switcher
-                VStack(spacing: 7) {
-                    HStack(spacing: 7) {
-                        ForEach(topRowEditions) { ed in
-                            drawerEditionButton(ed, tokens: t, lang: lang)
-                        }
-                    }
-                    if !bottomRowEditions.isEmpty {
-                        HStack(spacing: 7) {
-                            ForEach(bottomRowEditions) { ed in
-                                drawerEditionButton(ed, tokens: t, lang: lang)
+                // Row 1: Full-Bleed Edge-to-Edge Unclipped Horizontal Tafsir Edition Scroller
+                ScrollViewReader { edProxy in
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            ForEach(editions) { ed in
+                                drawerEditionButton(ed, tokens: t, lang: lang) {
+                                    withAnimation(QuranLiquidSpring.morph) {
+                                        edProxy.scrollTo("drawer-ed-\(ed.id)", anchor: .center)
+                                    }
+                                }
+                                .id("drawer-ed-\(ed.id)")
                             }
+                        }
+                        .padding(.horizontal, 20)
+                        .padding(.vertical, 4)
+                    }
+                    .padding(.horizontal, -20)
+                    .onAppear {
+                        DispatchQueue.main.async {
+                            edProxy.scrollTo("drawer-ed-\(activeEdition.id)", anchor: .center)
                         }
                     }
                 }
@@ -3712,7 +3718,12 @@ struct TafsirReaderSheet: View {
         }
     }
 
-    private func drawerEditionButton(_ ed: TafsirEdition, tokens t: QuranThemeTokens, lang: AppLanguage) -> some View {
+    private func drawerEditionButton(
+        _ ed: TafsirEdition,
+        tokens t: QuranThemeTokens,
+        lang: AppLanguage,
+        onScrolledToCenter: @escaping () -> Void
+    ) -> some View {
         let selected = (activeEdition == ed)
         return Button {
             QuranHaptics.selection()
@@ -3720,20 +3731,20 @@ struct TafsirReaderSheet: View {
                 activeEdition = ed
             }
             store.selectedTafsirEdition = ed
+            onScrolledToCenter()
             loadCurrent(force: false)
         } label: {
-            HStack(spacing: 5) {
+            HStack(spacing: 5.5) {
                 Text(ed.shortTitle(for: lang))
-                    .font(.system(size: 12, weight: selected ? .semibold : .medium))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.84)
+                    .font(.system(size: 12.5, weight: selected ? .semibold : .medium))
+                    .fixedSize(horizontal: true, vertical: false)
                 Text(ed.languageBadge)
                     .font(.system(size: 9.5, weight: .bold))
-                    .opacity(selected ? 0.86 : 0.55)
+                    .opacity(selected ? 0.88 : 0.56)
+                    .fixedSize(horizontal: true, vertical: false)
             }
             .foregroundStyle(selected ? t.primaryButtonLabel : t.primaryInk)
-            .padding(.horizontal, 10)
-            .frame(maxWidth: .infinity)
+            .padding(.horizontal, 14)
             .frame(height: 36)
             .background {
                 if selected {
@@ -3743,6 +3754,10 @@ struct TafsirReaderSheet: View {
                 } else {
                     Capsule(style: .continuous)
                         .fill(t.insetSurface)
+                        .overlay(
+                            Capsule(style: .continuous)
+                                .strokeBorder(t.hairline, lineWidth: 0.75)
+                        )
                 }
             }
             .contentShape(Capsule(style: .continuous))
