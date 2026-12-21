@@ -304,6 +304,60 @@ enum QuranAppTheme: String, CaseIterable, Identifiable, Codable, Sendable {
         }
     }
 
+    /// Clean, single-word minimalist label for the Start Page inline expanding pillbar.
+    func startPillTitle(for language: AppLanguage) -> String {
+        switch (self, language) {
+        case (.eid, .indonesian): return "Hari Raya"
+        case (.eid, .dutch): return "Eid"
+        case (.eid, .french): return "Aïd"
+        case (.eid, .german): return "Eid"
+        case (.eid, .chinese): return "节日"
+        case (.eid, .japanese): return "イード"
+        case (.eid, _): return "Eid"
+        case (.dusk, .german): return "Abend"
+        case (.dusk, .dutch): return "Schemer"
+        case (.jumuah, .chinese): return "主麻"
+        case (.jumuah, .japanese): return "金曜"
+        default:
+            return title(for: language)
+        }
+    }
+
+    /// Pure, serene, distinct minimalist satin swatch gradient for the Start Page theme dots (zero bullseye clutter).
+    func startSwatchGradient(isDark: Bool) -> LinearGradient {
+        let pair: (UInt32, UInt32) = {
+            switch (self, isDark) {
+            case (.ivory, false):   return (0xECE8DF, 0xD4CEC0)
+            case (.ivory, true):    return (0xDCE4F2, 0xA9B8D1)
+            case (.madinah, false): return (0x248260, 0x156347)
+            case (.madinah, true):  return (0x5FD3A6, 0x38A37A)
+            case (.linen, false):   return (0xBC673E, 0x994D28)
+            case (.linen, true):    return (0xEC9F6E, 0xC87A4A)
+            case (.ink, false):     return (0x2D2E33, 0x17181B)
+            case (.ink, true):      return (0x9497A1, 0x676A73)
+            case (.sage, false):    return (0x5E9674, 0x3F7555)
+            case (.sage, true):     return (0x7AD1A2, 0x4FA678)
+            case (.mist, false):    return (0x367AC9, 0x1F5CA6)
+            case (.mist, true):     return (0x70B0FF, 0x4686D9)
+            case (.dusk, false):    return (0x745DC2, 0x5741A3)
+            case (.dusk, true):     return (0xB09AFF, 0x866FDB)
+            case (.dune, false):    return (0xC97F34, 0xA6611C)
+            case (.dune, true):     return (0xF0AC5C, 0xCC8537)
+            case (.jumuah, false):  return (0x18694B, 0x0F4D36)
+            case (.jumuah, true):   return (0x4AC495, 0x2A966C)
+            case (.ramadan, false): return (0x274073, 0xC89229)
+            case (.ramadan, true):  return (0x3D5FA6, 0xF2C363)
+            case (.eid, false):     return (0xD6A840, 0xB88722)
+            case (.eid, true):      return (0xF2CC74, 0xCFA344)
+            }
+        }()
+        return LinearGradient(
+            colors: [Self.hexColor(pair.0), Self.hexColor(pair.1)],
+            startPoint: .topLeading,
+            endPoint: .bottomTrailing
+        )
+    }
+
     func subtitle(for language: AppLanguage, isDark: Bool) -> String {
         switch (self, isDark) {
         case (.ivory, false):

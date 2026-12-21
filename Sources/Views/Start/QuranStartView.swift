@@ -309,87 +309,89 @@ struct QuranStartView: View {
 
     private func bottomControlsSection(tokens t: QuranThemeTokens, isDark: Bool, lang: AppLanguage) -> some View {
         VStack(spacing: 22) {
-            VStack(spacing: 11) {
+            VStack(spacing: 10) {
                 Text(L.chooseAtmosphere(lang))
                     .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(t.secondaryInk.opacity(0.76))
+                    .tracking(0.1)
+                    .foregroundStyle(t.secondaryInk.opacity(0.72))
 
-                // Single Non-Scrolling Row Fitting ALL 11 Themes — Selected Theme Expands Inline Into a Liquid Glass Pillbar!
-                startThemeGlassRowContainer {
-                    HStack(spacing: 4) {
-                        ForEach(QuranAppTheme.allCases) { option in
-                            let selected = store.selectedTheme == option
-                            let preview = option.previewTokens(isDark: isDark)
-                            let dotColor = (option == .ramadan || option == .eid) ? preview.softGold : preview.accent
+                // Clean, Symmetrical Single-Row Minimalist Theme Bar (Flush With Slide-to-Read, Equal Gaps, Inline Pill Morph)
+                HStack(spacing: 0) {
+                    ForEach(Array(QuranAppTheme.allCases.enumerated()), id: \.element.id) { idx, option in
+                        let selected = (store.selectedTheme == option)
 
-                            Button {
-                                guard store.selectedTheme != option else { return }
-                                QuranHaptics.selection()
-                                withAnimation(QuranLiquidSpring.islandMorph) {
-                                    store.selectedTheme = option
-                                }
-                            } label: {
-                                if selected {
-                                    HStack(spacing: 5.5) {
+                        if idx > 0 {
+                            Spacer(minLength: 3)
+                        }
+
+                        Button {
+                            guard store.selectedTheme != option else { return }
+                            QuranHaptics.selection()
+                            withAnimation(QuranLiquidSpring.islandMorph) {
+                                store.selectedTheme = option
+                            }
+                        } label: {
+                            HStack(spacing: selected ? 6 : 0) {
+                                Circle()
+                                    .fill(option.startSwatchGradient(isDark: isDark))
+                                    .frame(width: selected ? 12.5 : 14.5, height: selected ? 12.5 : 14.5)
+                                    .overlay {
                                         Circle()
-                                            .fill(preview.canvas)
-                                            .frame(width: 15, height: 15)
-                                            .overlay {
-                                                Circle()
-                                                    .fill(dotColor)
-                                                    .frame(width: 5.5, height: 5.5)
-                                            }
-                                            .overlay {
-                                                Circle()
-                                                    .strokeBorder(t.strongHairline.opacity(0.7), lineWidth: 0.7)
-                                            }
-
-                                        Text(option.title(for: lang))
-                                            .font(.system(size: 11, weight: .semibold))
-                                            .foregroundStyle(t.primaryInk)
-                                            .lineLimit(1)
-                                            .minimumScaleFactor(0.76)
+                                            .strokeBorder(
+                                                option == .ivory && !isDark
+                                                    ? Color.black.opacity(0.14)
+                                                    : Color.white.opacity(isDark ? 0.24 : 0.42),
+                                                lineWidth: 0.7
+                                            )
                                     }
-                                    .padding(.horizontal, 8.5)
-                                    .frame(height: 30)
-                                    .quranGlassCapsule(interactive: true)
-                                    .overlay(
-                                        Capsule(style: .continuous)
-                                            .strokeBorder(t.accent.opacity(0.45), lineWidth: 0.9)
+                                    .shadow(
+                                        color: Color.black.opacity(isDark ? 0.24 : 0.07),
+                                        radius: selected ? 1.5 : 2.5,
+                                        x: 0,
+                                        y: 1
                                     )
-                                    .matchedGeometryEffect(id: "start-theme-active-capsule", in: themeRingNamespace)
-                                    .layoutPriority(1)
-                                    .transition(
-                                        .asymmetric(
-                                            insertion: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.88)),
-                                            removal: .opacity
+
+                                if selected {
+                                    Text(option.startPillTitle(for: lang))
+                                        .font(.system(size: 11.5, weight: .semibold))
+                                        .tracking(-0.1)
+                                        .foregroundStyle(t.primaryInk)
+                                        .lineLimit(1)
+                                        .fixedSize(horizontal: true, vertical: false)
+                                        .transition(
+                                            .asymmetric(
+                                                insertion: .opacity.combined(with: .scale(scale: 0.90, anchor: .leading)),
+                                                removal: .opacity
+                                            )
                                         )
-                                    )
-                                } else {
-                                    Circle()
-                                        .fill(preview.canvas)
-                                        .frame(width: 19, height: 19)
-                                        .overlay {
-                                            Circle()
-                                                .fill(dotColor)
-                                                .frame(width: 6, height: 6)
-                                        }
-                                        .overlay {
-                                            Circle()
-                                                .strokeBorder(t.strongHairline.opacity(0.72), lineWidth: 0.75)
-                                        }
-                                        .frame(maxWidth: .infinity)
-                                        .frame(height: 30)
-                                        .contentShape(Rectangle())
                                 }
                             }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel(option.title(for: lang))
+                            .padding(.horizontal, selected ? 10 : 0)
+                            .frame(height: 28)
+                            .background {
+                                if selected {
+                                    Capsule(style: .continuous)
+                                        .fill(.clear)
+                                        .quranGlassCapsule(interactive: false)
+                                        .overlay(
+                                            Capsule(style: .continuous)
+                                                .strokeBorder(t.strongHairline.opacity(0.50), lineWidth: 0.75)
+                                        )
+                                        .matchedGeometryEffect(id: "startThemeSelectedPill", in: themeRingNamespace)
+                                }
+                            }
+                            .padding(.horizontal, 4)
+                            .padding(.vertical, 3)
+                            .contentShape(Rectangle())
+                            .padding(.horizontal, -4)
+                            .padding(.vertical, -3)
                         }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(option.title(for: lang))
                     }
-                    .frame(maxWidth: .infinity)
                 }
-                .padding(.horizontal, -10)
+                .frame(maxWidth: .infinity)
+                .frame(height: 30)
             }
 
             // Full Liquid Glass Track + Liquid Glass Droplet Arrow Thumb
@@ -409,21 +411,6 @@ struct QuranStartView: View {
                 .tracking(0.15)
                 .foregroundStyle(t.secondaryInk.opacity(0.56))
         }
-    }
-
-    @ViewBuilder
-    private func startThemeGlassRowContainer<Content: View>(@ViewBuilder content: () -> Content) -> some View {
-        #if compiler(>=6.2)
-        if #available(iOS 26.0, *) {
-            GlassEffectContainer(spacing: 4) {
-                content()
-            }
-        } else {
-            content()
-        }
-        #else
-        content()
-        #endif
     }
 
     private func triggerBismillahLaunch() {

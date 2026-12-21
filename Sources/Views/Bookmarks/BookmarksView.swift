@@ -2385,9 +2385,7 @@ private struct NativeJournalEditorView: View {
     @State private var expandedQuoteBlockIDs: Set<UUID> = []
     @State private var didSaveExplicitly: Bool = false
     @State private var didDelete: Bool = false
-    @State private var editorTopBarWidth: CGFloat = 358
     @Namespace private var journalAudioDockNS
-    @Namespace private var editorTopBarNS
     @FocusState private var isTitleFocused: Bool
     @FocusState private var focusedTodoID: UUID?
     @FocusState private var focusedPhotoCaptionID: UUID?
@@ -3101,172 +3099,189 @@ private struct NativeJournalEditorView: View {
         let destructiveRed = Color(red: 0.90, green: 0.23, blue: 0.22)
         let trimmedTitle = draft.title.trimmingCharacters(in: .whitespacesAndNewlines)
         let placeholder = L.noteTitlePlaceholder(lang)
-        let measuredWidth = measureTitleTextWidth(trimmedTitle.isEmpty ? placeholder : draft.title)
+        let sizingString = draft.title.isEmpty ? placeholder : draft.title
+        let measuredWidth = measureTitleTextWidth(sizingString)
+        let innerHorizPad: CGFloat = 28
 
-        let expandedRightWidth: CGFloat = showTrash ? 128 : 80
-        let expandedAvailablePillWidth = max(92, editorTopBarWidth - 40 - expandedRightWidth - 16)
-        let compactAvailablePillWidth = max(120, editorTopBarWidth - 40 - 40 - 16)
-        let shouldCompactRightActions = (measuredWidth + 30) > expandedAvailablePillWidth
-        let shouldRunMarquee = !isTitleFocused && !trimmedTitle.isEmpty && (measuredWidth + 30) > compactAvailablePillWidth
+        return GeometryReader { geo in
+            // Strictly locked to parent container width — child text can NEVER inflate barW or push buttons off-screen!
+            let barW = max(260, geo.size.width)
+            let expandedRightWidth: CGFloat = showTrash ? 128 : 80
+            let maxExpandedPillWidth = max(84, barW - 40 - 8 - expandedRightWidth - 8)
+            let compactCenterPillWidth = max(110, barW - 40 - 8 - 8 - 40)
 
-        return editorGlassContainer {
-            HStack(spacing: 8) {
-                QuranHeaderOrb(glyph: .backArrow, size: 40, iconSize: 15.5, accessibilityTitle: L.savedTitle(lang)) {
-                    saveAndClose()
-                }
+            let shouldCompactRightActions = (measuredWidth + innerHorizPad) > maxExpandedPillWidth
+            let activePillWidth: CGFloat = shouldCompactRightActions
+                ? compactCenterPillWidth
+                : min(maxExpandedPillWidth, max(108, measuredWidth + innerHorizPad))
+            let shouldRunMarquee = !isTitleFocused && !trimmedTitle.isEmpty && (measuredWidth + innerHorizPad) > activePillWidth
 
-                // Native Liquid Glass Title Pillbar directly beside Back Orb!
-                Group {
-                    if shouldRunMarquee {
-                        Button {
-                            QuranHaptics.selection()
-                            isTitleFocused = true
-                        } label: {
-                            JournalTitleRunningMarquee(
-                                text: trimmedTitle,
-                                textColor: t.primaryInk
-                            )
-                            .frame(height: 40)
-                            .contentShape(Capsule())
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(trimmedTitle)
-                    } else {
-                        TextField(placeholder, text: $draft.title)
-                            .font(.system(size: 14.5, weight: .semibold))
-                            .foregroundStyle(t.primaryInk)
-                            .lineLimit(1)
-                            .focused($isTitleFocused)
-                            .submitLabel(.done)
-                            .onSubmit {
-                                isTitleFocused = false
+            editorGlassContainer {
+                HStack(spacing: 8) {
+                    QuranHeaderOrb(glyph: .backArrow, size: 40, iconSize: 15.5, accessibilityTitle: L.savedTitle(lang)) {
+                        saveAndClose()
+                    }
+
+                    // Strictly Width-Clamped Native Liquid Glass Title Pillbar (Never Overflows Screen!)
+                    ZStack(alignment: .leading) {
+                        if shouldRunMarquee {
+                            Button {
+                                QuranHaptics.selection()
+                                isTitleFocused = true
+                            } label: {
+                                JournalTitleRunningMarquee(
+                                    text: trimmedTitle,
+                                    textColor: t.primaryInk,
+                                    containerWidth: activePillWidth,
+                                    measuredTextWidth: measuredWidth
+                                )
+                                .contentShape(Capsule())
                             }
-                            .padding(.horizontal, 14)
-                            .frame(height: 40)
-                    }
-                }
-                .frame(
-                    minWidth: shouldCompactRightActions ? nil : min(expandedAvailablePillWidth, max(106, measuredWidth + 32)),
-                    maxWidth: shouldCompactRightActions ? .infinity : expandedAvailablePillWidth,
-                    alignment: .leading
-                )
-                .quranGlassCapsule(interactive: true)
-                .overlay(
-                    Capsule(style: .continuous)
-                        .strokeBorder(isTitleFocused ? accent.opacity(0.45) : Color.clear, lineWidth: 0.9)
-                )
-
-                if !shouldCompactRightActions {
-                    Spacer(minLength: 0)
-
-                    QuranHeaderPillGroup(height: 40) {
-                        Button {
-                            togglePinAction(lang: lang)
-                        } label: {
-                            QuranSymmetricalPinIcon(size: 16, filled: draft.isPinned, strokeWidth: 1.78)
-                                .foregroundStyle(draft.isPinned ? accent : t.primaryInk)
-                                .frame(width: 40, height: 40)
-                                .contentShape(Rectangle())
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(trimmedTitle)
+                        } else {
+                            GeometryReader { tfGeo in
+                                TextField(placeholder, text: $draft.title)
+                                    .font(.system(size: 14.5, weight: .semibold))
+                                    .foregroundStyle(t.primaryInk)
+                                    .lineLimit(1)
+                                    .focused($isTitleFocused)
+                                    .submitLabel(.done)
+                                    .onSubmit {
+                                        isTitleFocused = false
+                                    }
+                                    .frame(width: max(40, tfGeo.size.width - 28), height: 40, alignment: .leading)
+                                    .padding(.horizontal, 14)
+                            }
+                            .frame(width: activePillWidth, height: 40)
                         }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(draft.isPinned ? L.unpinLabel(lang) : L.pinLabel(lang))
-
-                        Divider().frame(height: 16).overlay(t.hairline)
-
-                        Button {
-                            shareNoteAction(lang: lang)
-                        } label: {
-                            Image(systemName: "square.and.arrow.up")
-                                .font(.system(size: 15, weight: .medium))
-                                .foregroundStyle(canShare ? t.primaryInk : t.secondaryInk.opacity(0.35))
-                                .frame(width: 40, height: 40)
-                                .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .disabled(!canShare)
-                        .accessibilityLabel(L.shareCard(lang))
                     }
-                    .transition(
-                        .asymmetric(
-                            insertion: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.86)),
-                            removal: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.84))
-                        )
+                    .frame(width: activePillWidth, height: 40, alignment: .leading)
+                    .clipShape(Capsule(style: .continuous))
+                    .quranGlassCapsule(interactive: true)
+                    .overlay(
+                        Capsule(style: .continuous)
+                            .strokeBorder(isTitleFocused ? accent.opacity(0.45) : Color.clear, lineWidth: 0.9)
                     )
 
-                    if showTrash {
-                        Button {
-                            deleteNoteAction()
-                        } label: {
-                            QuranRoundedIcon(glyph: .trashBin, size: 15, strokeWidth: 1.85)
-                                .foregroundStyle(Color.white)
-                                .frame(width: 40, height: 40)
-                                .background(destructiveRed, in: Circle())
-                                .overlay(
-                                    Circle()
-                                        .strokeBorder(Color.white.opacity(0.24), lineWidth: 0.75)
-                                )
-                                .shadow(color: destructiveRed.opacity(0.26), radius: 7, x: 0, y: 3)
-                                .contentShape(Circle())
-                        }
-                        .quranLiquidPress(intensity: 1.15)
-                        .transition(QuranTransition.microPop)
-                        .accessibilityLabel(L.deleteLabel(lang))
-                    }
-                } else {
-                    // Morphs cleanly into ONE compact circular Liquid Glass orb when title expands!
-                    Menu {
-                        Button {
-                            togglePinAction(lang: lang)
-                        } label: {
-                            Label(
-                                draft.isPinned ? L.unpinLabel(lang) : L.pinLabel(lang),
-                                systemImage: draft.isPinned ? "pin.slash" : "pin"
-                            )
-                        }
+                    if !shouldCompactRightActions {
+                        Spacer(minLength: 0)
 
-                        Button {
-                            shareNoteAction(lang: lang)
-                        } label: {
-                            Label(L.shareCard(lang), systemImage: "square.and.arrow.up")
+                        QuranHeaderPillGroup(height: 40) {
+                            Button {
+                                togglePinAction(lang: lang)
+                            } label: {
+                                QuranSymmetricalPinIcon(size: 16, filled: draft.isPinned, strokeWidth: 1.78)
+                                    .foregroundStyle(draft.isPinned ? accent : t.primaryInk)
+                                    .frame(width: 40, height: 40)
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(draft.isPinned ? L.unpinLabel(lang) : L.pinLabel(lang))
+
+                            Divider().frame(height: 16).overlay(t.hairline)
+
+                            Button {
+                                shareNoteAction(lang: lang)
+                            } label: {
+                                Image(systemName: "square.and.arrow.up")
+                                    .font(.system(size: 15, weight: .medium))
+                                    .foregroundStyle(canShare ? t.primaryInk : t.secondaryInk.opacity(0.35))
+                                    .frame(width: 40, height: 40)
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .disabled(!canShare)
+                            .accessibilityLabel(L.shareCard(lang))
                         }
-                        .disabled(!canShare)
+                        .transition(
+                            .asymmetric(
+                                insertion: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.86)),
+                                removal: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.84))
+                            )
+                        )
 
                         if showTrash {
-                            Divider()
-                            Button(role: .destructive) {
+                            Button {
                                 deleteNoteAction()
                             } label: {
-                                Label(L.deleteLabel(lang), systemImage: "trash")
+                                QuranRoundedIcon(glyph: .trashBin, size: 15, strokeWidth: 1.85)
+                                    .foregroundStyle(Color.white)
+                                    .frame(width: 40, height: 40)
+                                    .background(destructiveRed, in: Circle())
+                                    .overlay(
+                                        Circle()
+                                            .strokeBorder(Color.white.opacity(0.24), lineWidth: 0.75)
+                                    )
+                                    .shadow(color: destructiveRed.opacity(0.26), radius: 7, x: 0, y: 3)
+                                    .contentShape(Circle())
                             }
+                            .quranLiquidPress(intensity: 1.15)
+                            .transition(QuranTransition.microPop)
+                            .accessibilityLabel(L.deleteLabel(lang))
                         }
-                    } label: {
-                        ZStack {
-                            QuranReaderStudioClusterIcon(size: 16, strokeWidth: 1.75)
-                                .foregroundStyle(draft.isPinned ? accent : t.primaryInk)
+                    } else {
+                        // Pin, Share & Delete collapse cleanly into ONE single circular Liquid Glass orb!
+                        Menu {
+                            Button {
+                                togglePinAction(lang: lang)
+                            } label: {
+                                Label(
+                                    draft.isPinned ? L.unpinLabel(lang) : L.pinLabel(lang),
+                                    systemImage: draft.isPinned ? "pin.slash" : "pin"
+                                )
+                            }
+
+                            Button {
+                                shareNoteAction(lang: lang)
+                            } label: {
+                                Label(L.shareCard(lang), systemImage: "square.and.arrow.up")
+                            }
+                            .disabled(!canShare)
+
+                            if showTrash {
+                                Divider()
+                                Button(role: .destructive) {
+                                    deleteNoteAction()
+                                } label: {
+                                    Label(L.deleteLabel(lang), systemImage: "trash")
+                                }
+                            }
+                        } label: {
+                            ZStack(alignment: .topTrailing) {
+                                Image(systemName: "ellipsis")
+                                    .font(.system(size: 15.5, weight: .semibold))
+                                    .foregroundStyle(draft.isPinned ? accent : t.primaryInk)
+                                    .frame(width: 40, height: 40)
+
+                                if draft.isPinned {
+                                    Circle()
+                                        .fill(accent)
+                                        .frame(width: 5.5, height: 5.5)
+                                        .padding(.top, 9)
+                                        .padding(.trailing, 9)
+                                }
+                            }
+                            .frame(width: 40, height: 40)
+                            .contentShape(Circle())
+                            .quranGlassOrb(interactive: true)
                         }
-                        .frame(width: 40, height: 40)
-                        .contentShape(Circle())
-                        .quranGlassOrb(interactive: true)
-                    }
-                    .transition(
-                        .asymmetric(
-                            insertion: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.80)),
-                            removal: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.80))
+                        .transition(
+                            .asymmetric(
+                                insertion: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.80)),
+                                removal: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.80))
+                            )
                         )
-                    )
-                    .accessibilityLabel(L.m(lang, en: "Note actions", id: "Aksi catatan", nl: "Notitie-acties", fr: "Actions de la note", de: "Notizaktionen", zh: "札记操作", ja: "ノートの操作"))
+                        .accessibilityLabel(L.m(lang, en: "Note actions", id: "Aksi catatan", nl: "Notitie-acties", fr: "Actions de la note", de: "Notizaktionen", zh: "札记操作", ja: "ノートの操作"))
+                    }
                 }
+                .frame(width: barW, height: 40)
             }
-            .frame(maxWidth: .infinity)
-            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { newWidth in
-                if newWidth > 200 {
-                    editorTopBarWidth = newWidth
-                }
-            }
+            .animation(QuranLiquidSpring.islandMorph, value: shouldCompactRightActions)
+            .animation(QuranLiquidSpring.morph, value: showTrash)
+            .animation(QuranLiquidSpring.morph, value: isTitleFocused)
         }
-        .animation(QuranLiquidSpring.islandMorph, value: shouldCompactRightActions)
-        .animation(QuranLiquidSpring.morph, value: showTrash)
-        .animation(QuranLiquidSpring.morph, value: isTitleFocused)
+        .frame(height: 40)
     }
 
     // MARK: - Rich Formatting Strip (Shown Above Bottom Bar When `Aa` Active)
@@ -6010,71 +6025,76 @@ private struct JournalHeaderTimelinePillContent: View {
     }
 }
 
-// MARK: - Smooth Seamless Running-Text Marquee for Long Journal Titles Inside Top Pillbar
+// MARK: - Smooth Seamless Running-Text Marquee for Long Journal Titles Inside Top Pillbar (Strictly Width-Isolated!)
 
 private struct JournalTitleRunningMarquee: View {
     let text: String
     let textColor: Color
+    let containerWidth: CGFloat
+    let measuredTextWidth: CGFloat
     var fontSize: CGFloat = 14.5
-    var gap: CGFloat = 40
-    var speed: CGFloat = 28
-    var initialPause: Double = 1.3
+    var gap: CGFloat = 38
+    var speed: CGFloat = 30
+    var initialPause: Double = 1.0
 
-    @State private var textWidth: CGFloat = 0
-    @State private var containerWidth: CGFloat = 0
+    @State private var exactTextWidth: CGFloat = 0
     @State private var startDate: Date = Date()
 
     var body: some View {
-        let cycleDistance = max(1, textWidth + gap)
-        let shouldScroll = textWidth > max(0, containerWidth - 20)
+        let effectiveTextW = max(measuredTextWidth, exactTextWidth)
+        let innerVisibleW = max(40, containerWidth - 26)
+        let shouldScroll = effectiveTextW > innerVisibleW
+        let cycleDistance = max(1, effectiveTextW + gap)
 
-        TimelineView(.animation(paused: !shouldScroll)) { timeline in
-            let elapsed = max(0, timeline.date.timeIntervalSince(startDate) - initialPause)
-            let rawOffset = shouldScroll ? CGFloat(elapsed) * speed : 0
-            let loopOffset = rawOffset.truncatingRemainder(dividingBy: cycleDistance)
+        Color.clear
+            .frame(width: containerWidth, height: 40)
+            .overlay(alignment: .leading) {
+                TimelineView(.animation(minimumInterval: 1.0 / 60.0, paused: !shouldScroll)) { timeline in
+                    let elapsed = max(0, timeline.date.timeIntervalSince(startDate) - initialPause)
+                    let rawOffset = shouldScroll ? CGFloat(elapsed) * speed : 0
+                    let loopOffset = rawOffset.truncatingRemainder(dividingBy: cycleDistance)
 
-            HStack(spacing: gap) {
-                Text(text)
-                    .font(.system(size: fontSize, weight: .semibold))
-                    .foregroundStyle(textColor)
-                    .fixedSize()
-                    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { w in
-                        if abs(w - textWidth) > 0.5 {
-                            textWidth = w
-                            startDate = Date()
+                    HStack(spacing: gap) {
+                        Text(text)
+                            .font(.system(size: fontSize, weight: .semibold))
+                            .foregroundStyle(textColor)
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
+                            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { w in
+                                if w > 1 && abs(w - exactTextWidth) > 0.5 {
+                                    exactTextWidth = w
+                                }
+                            }
+
+                        if shouldScroll {
+                            Text(text)
+                                .font(.system(size: fontSize, weight: .semibold))
+                                .foregroundStyle(textColor)
+                                .lineLimit(1)
+                                .fixedSize(horizontal: true, vertical: false)
                         }
                     }
-
-                if shouldScroll {
-                    Text(text)
-                        .font(.system(size: fontSize, weight: .semibold))
-                        .foregroundStyle(textColor)
-                        .fixedSize()
+                    .offset(x: 13 - loopOffset)
                 }
             }
-            .offset(x: 12 - loopOffset)
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .clipped()
-        .mask {
-            LinearGradient(
-                stops: [
-                    .init(color: .clear, location: 0.0),
-                    .init(color: .black, location: 0.08),
-                    .init(color: .black, location: 0.92),
-                    .init(color: .clear, location: 1.0)
-                ],
-                startPoint: .leading,
-                endPoint: .trailing
-            )
-        }
-        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { w in
-            if abs(w - containerWidth) > 0.5 {
-                containerWidth = w
+            .clipped()
+            .mask {
+                LinearGradient(
+                    stops: [
+                        .init(color: .clear, location: 0.0),
+                        .init(color: .black, location: 0.07),
+                        .init(color: .black, location: 0.93),
+                        .init(color: .clear, location: 1.0)
+                    ],
+                    startPoint: .leading,
+                    endPoint: .trailing
+                )
             }
-        }
-        .onChange(of: text) { _, _ in
-            startDate = Date()
-        }
+            .onAppear {
+                startDate = Date()
+            }
+            .onChange(of: text) { _, _ in
+                startDate = Date()
+            }
     }
 }
