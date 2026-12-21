@@ -47,7 +47,6 @@ struct QuranHomeView: View {
     @State private var widgetGridWidth: CGFloat = 354
     @State private var showEmptyCanvasAddWidgetPrompt: Bool = false
     @State private var emptyCanvasPromptTask: Task<Void, Never>? = nil
-    @State private var showHabitSummarySheet: Bool = false
 
     // Inline Expanding Native Liquid Glass Smart Search & Verse Jump State (Unified Quick Jump + Search!)
     @State private var isSearchExpanded: Bool = false
@@ -208,24 +207,24 @@ struct QuranHomeView: View {
                             let y = max(0, geo.contentOffset.y + geo.contentInsets.top)
                             let maxOffset = max(1, geo.contentSize.height - geo.containerSize.height)
                             let clamped = min(y, maxOffset)
-                            return Int((clamped / 16.0).rounded(.down))
+                            return Int((clamped / 10.0).rounded(.down))
                         } action: { _, nextBand in
                             let delta = nextBand - lastScrollBand
                             guard delta != 0 else { return }
                             lastScrollBand = nextBand
 
-                            if nextBand <= 2 {
+                            if nextBand <= 1 {
                                 if isPrayerSlimPill {
-                                    withAnimation(QuranLiquidSpring.islandMorph) {
+                                    withAnimation(QuranLiquidSpring.chromeSync) {
                                         isPrayerSlimPill = false
                                     }
                                 }
-                            } else if delta >= 1 && nextBand >= 3 && !isPrayerSlimPill {
-                                withAnimation(QuranLiquidSpring.islandMorph) {
+                            } else if delta >= 1 && nextBand >= 2 && !isPrayerSlimPill {
+                                withAnimation(QuranLiquidSpring.chromeSync) {
                                     isPrayerSlimPill = true
                                 }
-                            } else if delta <= -2 && isPrayerSlimPill {
-                                withAnimation(QuranLiquidSpring.islandMorph) {
+                            } else if delta <= -1 && isPrayerSlimPill {
+                                withAnimation(QuranLiquidSpring.chromeSync) {
                                     isPrayerSlimPill = false
                                 }
                             }
@@ -299,10 +298,6 @@ struct QuranHomeView: View {
                 TafsirReaderSheet(surah: item.surah, initialAyahNumber: item.initialAyahNumber)
                     .environmentObject(store)
                     .environmentObject(tafsir)
-            }
-            .quranDrawer(isPresented: $showHabitSummarySheet) {
-                HabitJourneySummarySheet()
-                    .environmentObject(store)
             }
             .onAppear {
                 if let lr = store.lastRead, let s = repository.surah(lr.surahNumber) {
@@ -425,10 +420,10 @@ struct QuranHomeView: View {
 
                     Spacer(minLength: 2)
 
-                    // Circular Native Liquid Glass Habit & Worship Summary Orb (Immediately to the left of Search!)
+                    // Circular Native Liquid Glass Habit & Worship Summary Orb (Pushes Full Habit Summary Page!)
                     Button {
                         QuranHaptics.selection()
-                        showHabitSummarySheet = true
+                        store.openHabitSummaryPage()
                     } label: {
                         QuranHabitOrbitIcon(size: iconSz + 1.0, strokeWidth: 1.72)
                             .foregroundStyle(t.accent)
@@ -467,7 +462,7 @@ struct QuranHomeView: View {
                 }
             }
         }
-        .animation(QuranLiquidSpring.islandMorph, value: isPrayerSlimPill)
+        .animation(QuranLiquidSpring.chromeSync, value: isPrayerSlimPill)
     }
 
     @ViewBuilder
@@ -3357,16 +3352,25 @@ struct QuranSharedHomeRouteDestination: View {
                 .onAppear {
                     quranDismissKeyboard()
                 }
+        case .habitSummary:
+            HabitJourneySummaryPageView()
+                .environmentObject(store)
+                .quranEnableNativeSwipeBack()
+                .toolbar(.hidden, for: .navigationBar)
+                .toolbar(.hidden, for: .tabBar)
+                .onAppear {
+                    quranDismissKeyboard()
+                }
         }
     }
 }
 
-// MARK: - Serene Native Liquid Glass Habit & Worship Period Summary Drawer (Zero Stiff Charts!)
+// MARK: - Serene Native Liquid Glass Habit & Worship Period Summary Page (Full Pushed Page, Zero Stiff Charts!)
 
-private struct HabitJourneySummarySheet: View {
+struct HabitJourneySummaryPageView: View {
     @EnvironmentObject private var store: QuranStore
     @Environment(\.quranTheme) private var theme
-    @Environment(\.quranDismiss) private var dismiss
+    @Environment(\.dismiss) private var dismiss
     @Namespace private var periodSegNamespace
 
     private enum SummaryPeriod: String, CaseIterable, Identifiable {
@@ -3599,42 +3603,31 @@ private struct HabitJourneySummarySheet: View {
         let prayerRatio = min(1.0, Double(snap.obligatoryPrayersLogged) / Double(windowDays * 5))
         let consistencyPct = min(100, Int((Double(snap.activeDaysCount) / Double(windowDays) * 100.0).rounded()))
 
-        QuranAutosizingSheet(prefersFullWhenRich: true) {
-            QuranSheetHeader(
-                title: L.m(
-                    lang,
-                    en: "Habit Summary",
-                    id: "Ringkasan Habit",
-                    nl: "Gewoonte-overzicht",
-                    fr: "Résumé des habitudes",
-                    de: "Gewohnheitsübersicht",
-                    zh: "日常功修概览",
-                    ja: "習慣サマリー"
-                ),
-                onClose: { dismiss() }
-            )
-        } content: {
-            VStack(alignment: .leading, spacing: 13) {
-                // 1. Clean Time-Window Pill Selector
-                QuranSegmentedPillTrack {
-                    ForEach(SummaryPeriod.allCases) { p in
-                        let active = (selectedPeriod == p)
-                        Button {
-                            QuranHaptics.selection()
-                            withAnimation(QuranLiquidSpring.islandMorph) {
-                                selectedPeriod = p
+        ZStack(alignment: .top) {
+            QuranLiquidCanvas()
+
+            ScrollView(showsIndicators: false) {
+                VStack(alignment: .leading, spacing: 14) {
+                    // 1. Clean Time-Window Pill Selector
+                    QuranSegmentedPillTrack {
+                        ForEach(SummaryPeriod.allCases) { p in
+                            let active = (selectedPeriod == p)
+                            Button {
+                                QuranHaptics.selection()
+                                withAnimation(QuranLiquidSpring.islandMorph) {
+                                    selectedPeriod = p
+                                }
+                            } label: {
+                                Text(p.title(for: lang))
+                                    .font(.system(size: 12.5, weight: active ? .semibold : .medium))
+                                    .foregroundStyle(active ? t.primaryInk : t.secondaryInk)
+                                    .frame(maxWidth: .infinity)
+                                    .frame(height: 34)
+                                    .modifier(ActiveGlassPillModifier(isActive: active, id: "habitSummaryPeriodPill", namespace: periodSegNamespace))
                             }
-                        } label: {
-                            Text(p.title(for: lang))
-                                .font(.system(size: 12.5, weight: active ? .semibold : .medium))
-                                .foregroundStyle(active ? t.primaryInk : t.secondaryInk)
-                                .frame(maxWidth: .infinity)
-                                .frame(height: 32)
-                                .modifier(ActiveGlassPillModifier(isActive: active, id: "habitSummaryPeriodPill", namespace: periodSegNamespace))
+                            .buttonStyle(.plain)
                         }
-                        .buttonStyle(.plain)
                     }
-                }
 
                 // 2. Hero Concentric Harmony Emblem & 14-Day Tactile Rhythm Pebbles (Zero Stiff Axes!)
                 VStack(alignment: .leading, spacing: 13) {
@@ -4055,13 +4048,59 @@ private struct HabitJourneySummarySheet: View {
                 .quranEditorialSurface(cornerRadius: 20)
             }
             .padding(.horizontal, 18)
-            .padding(.top, 4)
-            .padding(.bottom, 16)
+            .padding(.top, 70)
+            .quranSmartBottomClearance(hasNavbar: false)
+            .quranAdaptiveCanvasColumn()
             .animation(QuranLiquidSpring.morph, value: selectedPeriod)
-            .onAppear {
-                withAnimation(.spring(response: 0.72, dampingFraction: 0.84)) {
-                    animateRings = true
+            }
+            .ignoresSafeArea(edges: .bottom)
+            .quranStatusBarScrollBlur()
+
+            // Floating Native iOS 26 / 27 Liquid Glass Page Header
+            HStack(spacing: 8) {
+                Button {
+                    QuranHaptics.light()
+                    dismiss()
+                } label: {
+                    QuranRoundedIcon(glyph: .backArrow, size: 15, strokeWidth: 2.0)
+                        .foregroundStyle(t.primaryInk)
+                        .frame(width: 40, height: 40)
+                        .contentShape(Circle())
+                        .quranGlassOrb(interactive: true)
                 }
+                .buttonStyle(.plain)
+                .accessibilityLabel(L.m(lang, en: "Back", id: "Kembali", nl: "Terug", fr: "Retour", de: "Zurück", zh: "返回", ja: "戻る"))
+
+                Text(
+                    L.m(
+                        lang,
+                        en: "Habit Summary",
+                        id: "Ringkasan Habit",
+                        nl: "Gewoonte-overzicht",
+                        fr: "Résumé des habitudes",
+                        de: "Gewohnheitsübersicht",
+                        zh: "日常功修概览",
+                        ja: "習慣サマリー"
+                    )
+                )
+                .font(.system(size: 15, weight: .semibold))
+                .tracking(-0.15)
+                .foregroundStyle(t.primaryInk)
+                .lineLimit(1)
+                .padding(.horizontal, 16)
+                .frame(height: 40)
+                .quranGlassCapsule(interactive: false)
+
+                Spacer(minLength: 4)
+            }
+            .padding(.horizontal, 18)
+            .padding(.top, 6)
+            .quranAdaptiveCanvasColumn()
+            .zIndex(15)
+        }
+        .onAppear {
+            withAnimation(.spring(response: 0.72, dampingFraction: 0.84)) {
+                animateRings = true
             }
         }
     }

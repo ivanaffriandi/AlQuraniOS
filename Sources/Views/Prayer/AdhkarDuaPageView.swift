@@ -181,65 +181,150 @@ struct AdhkarDuaPageView: View {
         }
     }
 
-    /// Computes a theme-harmonized shifting gradient wash, active tint, and rim border that evolves smoothly on EVERY tap!
+    private struct DhikrCardAuraPalette {
+        let gradientStops: [Color]
+        let fillStrength: Double
+        let primaryInk: Color
+        let secondaryInk: Color
+        let activeTint: Color
+        let badgeFill: Color
+        let badgeInk: Color
+        let borderTint: Color
+    }
+
+    /// Computes a theme-harmonized gradient that progressively shifts hue AND deepens into a rich, pekat saturated gradient as count approaches target!
     private func dhikrTapPalette(
         count: Int,
         target: Int,
         tokens t: QuranThemeTokens,
         isDark: Bool
-    ) -> (topWash: Color, bottomWash: Color, activeTint: Color, borderTint: Color) {
+    ) -> DhikrCardAuraPalette {
         guard count > 0 else {
-            return (.clear, .clear, t.accent, t.hairline)
-        }
-        let isDone = (count >= target)
-        if isDone {
-            return (
-                t.softGold.opacity(isDark ? 0.22 : 0.14),
-                t.accent.opacity(isDark ? 0.16 : 0.09),
-                t.softGold,
-                t.softGold.opacity(isDark ? 0.45 : 0.34)
+            return DhikrCardAuraPalette(
+                gradientStops: [.clear, .clear],
+                fillStrength: 0,
+                primaryInk: t.primaryInk,
+                secondaryInk: t.secondaryInk.opacity(0.95),
+                activeTint: t.accent,
+                badgeFill: t.accent.opacity(isDark ? 0.16 : 0.11),
+                badgeInk: t.accent,
+                borderTint: t.hairline
             )
         }
 
-        // Cycle smoothly through 4 theme-harmonized chromatic stages on every single tap!
-        let stage = (count - 1) % 4
-        let progressBoost = 0.75 + 0.25 * (Double(min(count, target)) / Double(max(1, target)))
-        let baseAlpha = (isDark ? 0.20 : 0.12) * progressBoost
+        let frac = min(1.0, max(0.0, Double(count) / Double(max(1, target))))
+        // Smooth nonlinear saturation curve: visible tint on tap 1, progressively deeper & pekat up to 100%!
+        let saturationCurve = min(1.0, 0.24 + 0.76 * pow(frac, 0.82))
 
-        // Derive subtle companion hues anchored to the active QuranAppTheme so every theme feels bespoke
-        let emeraldShift = isDark ? Color(red: 0.32, green: 0.82, blue: 0.66) : Color(red: 0.10, green: 0.54, blue: 0.42)
-        let skyShift = isDark ? Color(red: 0.46, green: 0.74, blue: 0.96) : Color(red: 0.16, green: 0.48, blue: 0.74)
+        // Rich, velvety jewel/earth gradient stops tailored to the active theme (deep enough for crisp luminous white ink when pekat!)
+        let richStops: (c1: Color, c2: Color, c3: Color) = {
+            switch theme {
+            case .madinah, .jumuah, .eid:
+                return (
+                    Color(red: 0.07, green: 0.42, blue: 0.33),
+                    Color(red: 0.05, green: 0.30, blue: 0.26),
+                    Color(red: 0.38, green: 0.31, blue: 0.12)
+                )
+            case .sage:
+                return (
+                    Color(red: 0.13, green: 0.44, blue: 0.35),
+                    Color(red: 0.09, green: 0.32, blue: 0.28),
+                    Color(red: 0.26, green: 0.35, blue: 0.22)
+                )
+            case .mist:
+                return (
+                    Color(red: 0.11, green: 0.39, blue: 0.62),
+                    Color(red: 0.08, green: 0.27, blue: 0.49),
+                    Color(red: 0.14, green: 0.22, blue: 0.44)
+                )
+            case .dusk:
+                return (
+                    Color(red: 0.35, green: 0.24, blue: 0.58),
+                    Color(red: 0.24, green: 0.16, blue: 0.45),
+                    Color(red: 0.42, green: 0.26, blue: 0.38)
+                )
+            case .linen:
+                return (
+                    Color(red: 0.58, green: 0.28, blue: 0.20),
+                    Color(red: 0.44, green: 0.20, blue: 0.16),
+                    Color(red: 0.52, green: 0.33, blue: 0.16)
+                )
+            case .dune, .ramadan:
+                return (
+                    Color(red: 0.58, green: 0.38, blue: 0.12),
+                    Color(red: 0.42, green: 0.26, blue: 0.10),
+                    Color(red: 0.26, green: 0.21, blue: 0.14)
+                )
+            case .ink:
+                return (
+                    Color(red: 0.20, green: 0.23, blue: 0.28),
+                    Color(red: 0.12, green: 0.14, blue: 0.18),
+                    Color(red: 0.28, green: 0.24, blue: 0.18)
+                )
+            case .ivory:
+                return (
+                    Color(red: 0.13, green: 0.35, blue: 0.56),
+                    Color(red: 0.09, green: 0.24, blue: 0.42),
+                    Color(red: 0.34, green: 0.28, blue: 0.16)
+                )
+            }
+        }()
 
-        switch stage {
-        case 0:
-            return (
-                t.accent.opacity(baseAlpha),
-                t.ambientGlow.opacity(isDark ? 0.45 : 0.40),
-                t.accent,
-                t.accent.opacity(isDark ? 0.38 : 0.26)
-            )
-        case 1:
-            return (
-                emeraldShift.opacity(baseAlpha * 0.95),
-                t.accent.opacity(baseAlpha * 0.55),
-                emeraldShift,
-                emeraldShift.opacity(isDark ? 0.38 : 0.26)
-            )
-        case 2:
-            return (
-                t.softGold.opacity(baseAlpha * 0.92),
-                t.secondaryGlow.opacity(isDark ? 0.50 : 0.44),
-                t.softGold,
-                t.softGold.opacity(isDark ? 0.40 : 0.28)
-            )
-        default:
-            return (
-                skyShift.opacity(baseAlpha * 0.90),
-                t.accent.opacity(baseAlpha * 0.62),
-                t.accent,
-                skyShift.opacity(isDark ? 0.38 : 0.26)
-            )
+        // Progressive opacity & hue shift from soft morning wash -> medium gradient -> deep pekat full-saturation gradient!
+        let fillAlpha = isDark
+            ? (0.22 + 0.74 * saturationCurve)
+            : (0.15 + 0.81 * saturationCurve)
+
+        let usesLuminousLightInk = isDark || fillAlpha >= 0.48
+        let luminousInk = Color(red: 0.98, green: 0.97, blue: 0.95)
+        let goldHighlight = Color(red: 0.96, green: 0.82, blue: 0.48)
+
+        let resolvedPrimaryInk = usesLuminousLightInk ? luminousInk : t.primaryInk
+        let resolvedSecondaryInk = usesLuminousLightInk ? luminousInk.opacity(0.86) : t.secondaryInk.opacity(0.95)
+        let resolvedTint = usesLuminousLightInk
+            ? (frac >= 0.999 ? goldHighlight : luminousInk)
+            : t.accent
+        let resolvedBadgeFill = usesLuminousLightInk
+            ? (frac >= 0.999 ? goldHighlight : Color.white.opacity(0.18))
+            : t.accent.opacity(0.14)
+        let resolvedBadgeInk = usesLuminousLightInk
+            ? (frac >= 0.999 ? Color(red: 0.10, green: 0.09, blue: 0.06) : luminousInk)
+            : t.accent
+        let resolvedBorder = usesLuminousLightInk
+            ? (frac >= 0.999 ? goldHighlight.opacity(0.58) : Color.white.opacity(0.28))
+            : t.accent.opacity(0.32 + 0.25 * frac)
+
+        let stops: [Color]
+        if frac < 0.45 {
+            stops = [
+                richStops.c1.opacity(fillAlpha),
+                richStops.c2.opacity(fillAlpha * 0.76)
+            ]
+        } else if frac < 0.999 {
+            stops = [
+                richStops.c1.opacity(fillAlpha),
+                richStops.c2.opacity(fillAlpha * 0.95),
+                richStops.c3.opacity(fillAlpha * 0.88)
+            ]
+        } else {
+            // 100% Completed: Full pekat deep gradient kissed with warm golden sanctuary glow!
+            stops = [
+                richStops.c1.opacity(0.96),
+                richStops.c2.opacity(0.97),
+                richStops.c3.opacity(0.96)
+            ]
         }
+
+        return DhikrCardAuraPalette(
+            gradientStops: stops,
+            fillStrength: fillAlpha,
+            primaryInk: resolvedPrimaryInk,
+            secondaryInk: resolvedSecondaryInk,
+            activeTint: resolvedTint,
+            badgeFill: resolvedBadgeFill,
+            badgeInk: resolvedBadgeInk,
+            borderTint: resolvedBorder
+        )
     }
 
     private func triggerDhikrCardTap(entry: AdhkarEntry) {
@@ -333,14 +418,14 @@ struct AdhkarDuaPageView: View {
                         HStack(alignment: .center, spacing: 9) {
                             ZStack {
                                 Circle()
-                                    .fill(isDone ? aura.activeTint : aura.activeTint.opacity(0.15))
+                                    .fill(aura.badgeFill)
                                 if isDone {
                                     QuranRoundedIcon(glyph: .checkMark, size: 10, strokeWidth: 2.3)
-                                        .foregroundStyle(isDark ? Color.black : Color.white)
+                                        .foregroundStyle(aura.badgeInk)
                                 } else {
                                     Text("\(idx + 1)")
                                         .font(.system(size: 11.5, weight: .bold).monospacedDigit())
-                                        .foregroundStyle(aura.activeTint)
+                                        .foregroundStyle(aura.badgeInk)
                                 }
                             }
                             .frame(width: 26, height: 26)
@@ -348,7 +433,7 @@ struct AdhkarDuaPageView: View {
                             Text(entry.title(for: lang))
                                 .font(.system(size: 15, weight: .semibold))
                                 .tracking(-0.2)
-                                .foregroundStyle(t.primaryInk)
+                                .foregroundStyle(aura.primaryInk)
                                 .lineLimit(2)
                                 .frame(maxWidth: .infinity, alignment: .leading)
 
@@ -367,7 +452,7 @@ struct AdhkarDuaPageView: View {
                                     .foregroundStyle(aura.activeTint)
                                     .padding(.horizontal, 9)
                                     .frame(height: 24)
-                                    .background(aura.activeTint.opacity(0.12), in: Capsule())
+                                    .background(aura.badgeFill, in: Capsule())
                                 }
                                 .buttonStyle(.plain)
                             }
@@ -377,7 +462,7 @@ struct AdhkarDuaPageView: View {
                             QuranArabicText(
                                 text: entry.arabic,
                                 font: store.arabicFontChoice.swiftUIFont(size: arabSize),
-                                color: isDone ? t.primaryInk.opacity(0.82) : t.primaryInk,
+                                color: aura.primaryInk,
                                 lineSpacing: store.arabicFontChoice.lineSpacingAdjustment(for: 12)
                             )
                             .fixedSize(horizontal: false, vertical: true)
@@ -387,17 +472,17 @@ struct AdhkarDuaPageView: View {
 
                         Text(entry.translation(for: lang))
                             .font(.system(size: transSize, weight: .regular))
-                            .foregroundStyle(t.secondaryInk.opacity(0.95))
+                            .foregroundStyle(aura.secondaryInk)
                             .lineSpacing(4.8)
                             .fixedSize(horizontal: false, vertical: true)
                             .frame(maxWidth: .infinity, alignment: .leading)
 
-                        Divider().overlay(aura.borderTint.opacity(0.55))
+                        Divider().overlay(aura.borderTint.opacity(0.60))
 
                         HStack(alignment: .center, spacing: 10) {
                             Text(entry.source(for: lang))
                                 .font(.system(size: 11, weight: .medium))
-                                .foregroundStyle(t.secondaryInk.opacity(0.76))
+                                .foregroundStyle(aura.secondaryInk.opacity(0.84))
                                 .lineLimit(2)
                                 .frame(maxWidth: .infinity, alignment: .leading)
 
@@ -410,9 +495,9 @@ struct AdhkarDuaPageView: View {
                                 } label: {
                                     Image(systemName: "arrow.uturn.backward")
                                         .font(.system(size: 11, weight: .semibold))
-                                        .foregroundStyle(t.secondaryInk)
+                                        .foregroundStyle(aura.primaryInk.opacity(0.86))
                                         .frame(width: 30, height: 30)
-                                        .background(t.insetSurface.opacity(0.85), in: Circle())
+                                        .background(aura.badgeFill, in: Circle())
                                 }
                                 .buttonStyle(.plain)
                                 .transition(QuranTransition.microPop)
@@ -440,17 +525,17 @@ struct AdhkarDuaPageView: View {
                                     .font(.system(size: 12.5, weight: .bold).monospacedDigit())
                                     .contentTransition(.numericText())
                                 }
-                                .foregroundStyle(isDone ? (isDark ? Color.black : Color.white) : aura.activeTint)
+                                .foregroundStyle(aura.badgeInk)
                                 .padding(.horizontal, 14)
                                 .frame(height: 34)
                                 .background {
                                     GeometryReader { g in
                                         ZStack(alignment: .leading) {
                                             Capsule(style: .continuous)
-                                                .fill(isDone ? aura.activeTint : aura.activeTint.opacity(isDark ? 0.16 : 0.10))
+                                                .fill(aura.badgeFill)
                                             if !isDone && clampedCount > 0 {
                                                 Capsule(style: .continuous)
-                                                    .fill(aura.activeTint.opacity(isDark ? 0.28 : 0.20))
+                                                    .fill(aura.activeTint.opacity(0.24))
                                                     .frame(width: max(12, g.size.width * itemFrac))
                                             }
                                         }
@@ -459,7 +544,7 @@ struct AdhkarDuaPageView: View {
                                 .clipShape(Capsule(style: .continuous))
                                 .overlay(
                                     Capsule(style: .continuous)
-                                        .strokeBorder(isDone ? Color.clear : aura.activeTint.opacity(0.32), lineWidth: 0.85)
+                                        .strokeBorder(isDone ? Color.clear : aura.borderTint, lineWidth: 0.85)
                                 )
                             }
                             .quranLiquidPress(intensity: 1.25)
@@ -470,13 +555,31 @@ struct AdhkarDuaPageView: View {
                     .background {
                         ZStack {
                             cardShape.fill(t.elevatedSurface)
-                            cardShape.fill(
-                                LinearGradient(
-                                    colors: [aura.topWash, aura.bottomWash],
-                                    startPoint: .topLeading,
-                                    endPoint: .bottomTrailing
+                            if clampedCount > 0 {
+                                cardShape.fill(
+                                    LinearGradient(
+                                        colors: aura.gradientStops,
+                                        startPoint: .topLeading,
+                                        endPoint: .bottomTrailing
+                                    )
                                 )
-                            )
+                                // Rising liquid saturation wave proportional to tap progress!
+                                GeometryReader { geo in
+                                    let fillH = geo.size.height * CGFloat(min(1.0, 0.25 + 0.75 * itemFrac))
+                                    VStack(spacing: 0) {
+                                        Spacer(minLength: 0)
+                                        LinearGradient(
+                                            colors: [
+                                                Color.clear,
+                                                aura.gradientStops.last ?? .clear
+                                            ],
+                                            startPoint: .top,
+                                            endPoint: .bottom
+                                        )
+                                        .frame(height: fillH)
+                                    }
+                                }
+                            }
                         }
                     }
                     .clipShape(cardShape)

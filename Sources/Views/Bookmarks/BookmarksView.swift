@@ -240,10 +240,10 @@ struct BookmarksView: View {
                         if abs(metrics.viewportHeight - journalViewportHeight) >= 4 {
                             journalViewportHeight = metrics.viewportHeight
                         }
-                        if !filteredJournalNotes.isEmpty && abs(metrics.offsetY - oldMetrics.offsetY) > 1.5 && metrics.offsetY > 4 {
+                        if !filteredJournalNotes.isEmpty && abs(metrics.offsetY - oldMetrics.offsetY) > 1.2 && metrics.offsetY > 4 {
                             scrollHideTask?.cancel()
                             if !isScrollingJournal {
-                                withAnimation(QuranLiquidSpring.islandMorph) {
+                                withAnimation(QuranLiquidSpring.chromeSync) {
                                     isScrollingJournal = true
                                 }
                             }
@@ -989,13 +989,13 @@ struct BookmarksView: View {
 
     private enum NotePreviewSlice: Identifiable {
         case text(id: UUID, content: String, rtfBase64: String?)
-        case checklist(id: UUID, items: [JournalTodoItem], doneCount: Int, totalCount: Int)
+        case checklist(id: UUID, title: String, items: [JournalTodoItem], doneCount: Int, totalCount: Int)
         case quote(id: UUID, verse: QuotedVerse)
         case photos(id: UUID, fileNames: [String])
 
         var id: UUID {
             switch self {
-            case .text(let id, _, _), .checklist(let id, _, _, _), .quote(let id, _), .photos(let id, _):
+            case .text(let id, _, _), .checklist(let id, _, _, _, _), .quote(let id, _), .photos(let id, _):
                 return id
             }
         }
@@ -1075,10 +1075,11 @@ struct BookmarksView: View {
                 }
             case .checklist(let id, let items):
                 let meaningful = items.filter { !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
-                if !meaningful.isEmpty {
+                let listTitle = note.checklistTitle(for: id).trimmingCharacters(in: .whitespacesAndNewlines)
+                if !meaningful.isEmpty || !listTitle.isEmpty {
                     flushPhotos()
                     let done = meaningful.filter(\.isCompleted).count
-                    slices.append(.checklist(id: id, items: meaningful, doneCount: done, totalCount: meaningful.count))
+                    slices.append(.checklist(id: id, title: listTitle, items: meaningful, doneCount: done, totalCount: meaningful.count))
                 }
             case .quote(let id, let verse):
                 flushPhotos()
@@ -1172,8 +1173,14 @@ struct BookmarksView: View {
                     .lineLimit(2)
                     .frame(maxWidth: .infinity, alignment: .leading)
 
-                case .checklist(_, let items, let doneCount, let totalCount):
+                case .checklist(_, let listTitle, let items, let doneCount, let totalCount):
                     VStack(alignment: .leading, spacing: 5) {
+                        if !listTitle.isEmpty {
+                            Text(listTitle)
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(t.primaryInk)
+                                .lineLimit(1)
+                        }
                         ForEach(items.prefix(2)) { item in
                             HStack(spacing: 7) {
                                 Image(systemName: item.isCompleted ? "checkmark.circle.fill" : "circle")
@@ -2136,10 +2143,13 @@ private struct RichNoteTextView: UIViewRepresentable {
 private struct JournalChecklistBlockView: View {
     @Environment(\.quranTheme) private var theme
     let blockID: UUID
+    let title: String
     let items: [JournalTodoItem]
     let accent: Color
     let language: AppLanguage
     var focusedTodoID: FocusState<UUID?>.Binding
+    var focusedChecklistTitleID: FocusState<UUID?>.Binding
+    let onUpdateTitle: (String) -> Void
     let onToggleItem: (UUID) -> Void
     let onUpdateText: (UUID, String) -> Void
     let onSubmitItem: (UUID) -> Void
@@ -2149,94 +2159,75 @@ private struct JournalChecklistBlockView: View {
 
     @State private var hideCompleted: Bool = false
     @State private var pulsedItemID: UUID? = nil
+    @State private var isEditingTitleRow: Bool = false
 
     var body: some View {
         let t = theme.tokens
         let doneCount = items.filter(\.isCompleted).count
-        let totalCount = max(1, items.count)
         let allDone = (!items.isEmpty && doneCount == items.count)
-        let progress = Double(doneCount) / Double(totalCount)
         let visibleItems = (hideCompleted && !allDone) ? items.filter { !$0.isCompleted } : items
+        let trimmedTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        let isTitleFocused = (focusedChecklistTitleID.wrappedValue == blockID)
+        let showTitleRow = !trimmedTitle.isEmpty || isTitleFocused || isEditingTitleRow
 
-        VStack(alignment: .leading, spacing: 11) {
-            // Smart Liquid Glass Checklist Header with Live Progress Pill & Completed Filter
-            HStack(spacing: 8) {
-                HStack(spacing: 6) {
-                    ZStack {
-                        Circle()
-                            .fill(allDone ? accent : accent.opacity(0.13))
-                            .frame(width: 22, height: 22)
-                        Image(systemName: allDone ? "checkmark" : "checklist")
-                            .font(.system(size: allDone ? 10 : 10.5, weight: .bold))
-                            .foregroundStyle(allDone ? Color.white : accent)
-                    }
-                    Text(L.checklistLabel(language))
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(allDone ? accent : t.primaryInk)
-                }
-
-                Spacer(minLength: 4)
-
-                if doneCount > 0 && !allDone {
-                    Button {
-                        QuranHaptics.selection()
-                        withAnimation(QuranLiquidSpring.islandMorph) {
-                            hideCompleted.toggle()
+        VStack(alignment: .leading, spacing: 10) {
+            // Optional Custom Title Row — Hidden Completely When Empty (Zero Forced "To-Do List" Label!)
+            if showTitleRow {
+                HStack(spacing: 8) {
+                    TextField(
+                        L.m(
+                            language,
+                            en: "List title",
+                            id: "Judul daftar",
+                            nl: "Lijsttitel",
+                            fr: "Titre de la liste",
+                            de: "Listentitel",
+                            zh: "清单标题",
+                            ja: "リスト名"
+                        ),
+                        text: Binding(
+                            get: { title },
+                            set: { onUpdateTitle($0) }
+                        )
+                    )
+                    .font(.system(size: 14.5, weight: .semibold))
+                    .foregroundStyle(allDone ? accent : t.primaryInk)
+                    .focused(focusedChecklistTitleID, equals: blockID)
+                    .submitLabel(.done)
+                    .onSubmit {
+                        focusedChecklistTitleID.wrappedValue = nil
+                        if title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                            onUpdateTitle("")
+                            withAnimation(QuranLiquidSpring.morph) {
+                                isEditingTitleRow = false
+                            }
                         }
-                    } label: {
-                        Text(
-                            hideCompleted
-                                ? L.m(language, en: "Show \(doneCount)", id: "Tampil \(doneCount)", nl: "Toon \(doneCount)", fr: "Voir \(doneCount)", de: "Zeige \(doneCount)", zh: "显示 \(doneCount)", ja: "\(doneCount)件表示")
-                                : L.m(language, en: "Hide done", id: "Sembunyi selesai", nl: "Verberg klaar", fr: "Masquer finis", de: "Erledigte aus", zh: "隐藏完成", ja: "完了を隠す")
-                        )
-                        .font(.system(size: 10.5, weight: .semibold))
-                        .foregroundStyle(hideCompleted ? accent : t.secondaryInk)
-                        .padding(.horizontal, 8)
-                        .frame(height: 21)
-                        .background(
-                            hideCompleted ? accent.opacity(0.13) : t.insetSurface,
-                            in: Capsule()
-                        )
+                    }
+
+                    if !title.isEmpty && isTitleFocused {
+                        Button {
+                            QuranHaptics.light()
+                            onUpdateTitle("")
+                        } label: {
+                            Image(systemName: "xmark.circle.fill")
+                                .font(.system(size: 13))
+                                .foregroundStyle(t.secondaryInk.opacity(0.65))
+                        }
+                        .buttonStyle(.plain)
+                    }
+
+                    Button(action: onDeleteChecklist) {
+                        Image(systemName: "trash")
+                            .font(.system(size: 10.5, weight: .semibold))
+                            .foregroundStyle(t.secondaryInk)
+                            .frame(width: 24, height: 24)
+                            .background(t.insetSurface, in: Circle())
                     }
                     .buttonStyle(.plain)
-                    .transition(.blurReplace)
                 }
 
-                HStack(spacing: 6) {
-                    GeometryReader { geo in
-                        ZStack(alignment: .leading) {
-                            Capsule().fill(t.insetSurface)
-                            Capsule()
-                                .fill(
-                                    LinearGradient(
-                                        colors: [accent, allDone ? t.softGold : accent.opacity(0.82)],
-                                        startPoint: .leading,
-                                        endPoint: .trailing
-                                    )
-                                )
-                                .frame(width: max(progress > 0 ? 6 : 0, geo.size.width * progress))
-                                .animation(QuranLiquidSpring.islandMorph, value: progress)
-                        }
-                    }
-                    .frame(width: 42, height: 4.5)
-
-                    Text("\(doneCount)/\(items.count)")
-                        .font(.system(size: 11, weight: .bold).monospacedDigit())
-                        .foregroundStyle(allDone ? accent : t.secondaryInk)
-                        .contentTransition(.numericText())
-                }
-
-                Button(action: onDeleteChecklist) {
-                    Image(systemName: "xmark")
-                        .font(.system(size: 9, weight: .bold))
-                        .foregroundStyle(t.secondaryInk)
-                        .frame(width: 22, height: 22)
-                        .background(t.insetSurface, in: Circle())
-                }
-                .buttonStyle(.plain)
+                Divider().overlay(t.hairline.opacity(0.75))
             }
-
-            Divider().overlay(t.hairline.opacity(0.75))
 
             VStack(alignment: .leading, spacing: 8) {
                 ForEach(visibleItems) { item in
@@ -2347,25 +2338,107 @@ private struct JournalChecklistBlockView: View {
             }
             .animation(QuranLiquidSpring.islandMorph, value: visibleItems.map(\.id))
 
-            HStack {
+            HStack(spacing: 6) {
                 Button(action: onAddItem) {
-                    HStack(spacing: 6) {
+                    HStack(spacing: 5) {
                         Image(systemName: "plus")
-                            .font(.system(size: 11, weight: .bold))
+                            .font(.system(size: 10.5, weight: .bold))
                         Text(L.addTodoItem(language))
-                            .font(.system(size: 12, weight: .semibold))
+                            .font(.system(size: 11.5, weight: .semibold))
+                            .lineLimit(1)
                     }
                     .foregroundStyle(accent)
-                    .padding(.horizontal, 11)
-                    .frame(height: 28)
+                    .padding(.horizontal, 10.5)
+                    .frame(height: 27)
                     .background(accent.opacity(0.11), in: Capsule())
                     .contentShape(Capsule())
                 }
                 .quranLiquidPress(intensity: 1.15)
 
-                Spacer()
+                if !showTitleRow {
+                    Button {
+                        QuranHaptics.selection()
+                        withAnimation(QuranLiquidSpring.morph) {
+                            isEditingTitleRow = true
+                        }
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
+                            focusedChecklistTitleID.wrappedValue = blockID
+                        }
+                    } label: {
+                        Text(
+                            L.m(
+                                language,
+                                en: "+ Title",
+                                id: "+ Judul",
+                                nl: "+ Titel",
+                                fr: "+ Titre",
+                                de: "+ Titel",
+                                zh: "+ 标题",
+                                ja: "+ タイトル"
+                            )
+                        )
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(t.secondaryInk)
+                        .padding(.horizontal, 9)
+                        .frame(height: 27)
+                        .background(t.insetSurface, in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                }
+
+                Spacer(minLength: 4)
+
+                if doneCount > 0 && !allDone {
+                    Button {
+                        QuranHaptics.selection()
+                        withAnimation(QuranLiquidSpring.islandMorph) {
+                            hideCompleted.toggle()
+                        }
+                    } label: {
+                        Text(
+                            hideCompleted
+                                ? L.m(language, en: "Show \(doneCount)", id: "Tampil \(doneCount)", nl: "Toon \(doneCount)", fr: "Voir \(doneCount)", de: "Zeige \(doneCount)", zh: "显示 \(doneCount)", ja: "\(doneCount)件表示")
+                                : L.m(language, en: "Hide done", id: "Sembunyi", nl: "Verberg", fr: "Masquer", de: "Ausblenden", zh: "隐藏完成", ja: "完了を隠す")
+                        )
+                        .font(.system(size: 10.5, weight: .semibold))
+                        .foregroundStyle(hideCompleted ? accent : t.secondaryInk)
+                        .padding(.horizontal, 8)
+                        .frame(height: 24)
+                        .background(
+                            hideCompleted ? accent.opacity(0.13) : t.insetSurface,
+                            in: Capsule()
+                        )
+                    }
+                    .buttonStyle(.plain)
+                }
+
+                if items.count > 1 || doneCount > 0 {
+                    Text("\(doneCount)/\(items.count)")
+                        .font(.system(size: 11, weight: .bold).monospacedDigit())
+                        .foregroundStyle(allDone ? accent : t.secondaryInk)
+                        .contentTransition(.numericText())
+                }
+
+                if !showTitleRow {
+                    Button(action: onDeleteChecklist) {
+                        Image(systemName: "trash")
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(t.secondaryInk)
+                            .frame(width: 24, height: 24)
+                            .background(t.insetSurface, in: Circle())
+                    }
+                    .buttonStyle(.plain)
+                }
             }
-            .padding(.top, 1)
+            .padding(.top, 2)
+        }
+        .onChange(of: isTitleFocused) { _, focused in
+            if !focused && title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                if !title.isEmpty { onUpdateTitle("") }
+                withAnimation(QuranLiquidSpring.morph) {
+                    isEditingTitleRow = false
+                }
+            }
         }
         .padding(14)
         .background {
@@ -2510,10 +2583,12 @@ private struct NativeJournalEditorView: View {
     @State private var didDelete: Bool = false
     @State private var isTitleEditing: Bool = false
     @State private var isEditorToolbarMinimized: Bool = false
+    @State private var toolbarIdleMinimizeTask: Task<Void, Never>? = nil
     @State private var lastEditorScrollY: CGFloat = 0
     @Namespace private var journalAudioDockNS
     @Namespace private var editorToolbarMorphNS
     @FocusState private var focusedTodoID: UUID?
+    @FocusState private var focusedChecklistTitleID: UUID?
     @FocusState private var focusedPhotoCaptionID: UUID?
 
     init(initialNote: QuranJournalNote, onCloseEditor: @escaping () -> Void = {}) {
@@ -2537,7 +2612,24 @@ private struct NativeJournalEditorView: View {
     }
 
     private var isAnyKeyboardOpen: Bool {
-        isTitleEditing || richCoordinator.isKeyboardActive || focusedTodoID != nil || focusedPhotoCaptionID != nil
+        isTitleEditing || richCoordinator.isKeyboardActive || focusedTodoID != nil || focusedChecklistTitleID != nil || focusedPhotoCaptionID != nil
+    }
+
+    /// True whenever an option drawer/popover directly owned by the 5-tool pillbar (`Aa`, Pick Verse, Stationery/Background) is visible!
+    private var isRelatedToolbarOptionOpen: Bool {
+        showFormatBar || showStationeryPopover || showVersePicker
+    }
+
+    private func scheduleEditorToolbarIdleMinimize(delayNanoseconds: UInt64 = 2_800_000_000) {
+        toolbarIdleMinimizeTask?.cancel()
+        guard !isRelatedToolbarOptionOpen else { return }
+        toolbarIdleMinimizeTask = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: delayNanoseconds)
+            guard !Task.isCancelled, !isRelatedToolbarOptionOpen, !isEditorToolbarMinimized else { return }
+            withAnimation(QuranLiquidSpring.chromeSync) {
+                isEditorToolbarMinimized = true
+            }
+        }
     }
 
     private var hasUnsavedChanges: Bool {
@@ -2602,29 +2694,26 @@ private struct NativeJournalEditorView: View {
                             .onChange(of: proxy.frame(in: .named("editorScrollSpace")).minY) { _, minY in
                                 let offset = max(0, -minY)
                                 let delta = offset - lastEditorScrollY
-                                if abs(delta) > 6 {
+                                if abs(delta) > 5 {
                                     lastEditorScrollY = offset
-                                    if delta > 14 && offset > 36 && !isAnyKeyboardOpen {
+                                    if delta > 10 && offset > 24 {
                                         if showStationeryPopover || showFormatBar {
-                                            withAnimation(QuranLiquidSpring.islandMorph) {
+                                            withAnimation(QuranLiquidSpring.chromeSync) {
                                                 showStationeryPopover = false
                                                 showFormatBar = false
                                             }
                                         }
                                         if !isEditorToolbarMinimized {
-                                            withAnimation(QuranLiquidSpring.islandMorph) {
+                                            toolbarIdleMinimizeTask?.cancel()
+                                            withAnimation(QuranLiquidSpring.chromeSync) {
                                                 isEditorToolbarMinimized = true
                                             }
                                         }
-                                    } else if (delta < -12 || offset < 20) && isEditorToolbarMinimized {
-                                        withAnimation(QuranLiquidSpring.islandMorph) {
+                                    } else if delta < -14 && isEditorToolbarMinimized {
+                                        withAnimation(QuranLiquidSpring.chromeSync) {
                                             isEditorToolbarMinimized = false
                                         }
-                                    }
-                                } else if offset < 12 && isEditorToolbarMinimized {
-                                    lastEditorScrollY = offset
-                                    withAnimation(QuranLiquidSpring.islandMorph) {
-                                        isEditorToolbarMinimized = false
+                                        scheduleEditorToolbarIdleMinimize()
                                     }
                                 }
                             }
@@ -2705,11 +2794,16 @@ private struct NativeJournalEditorView: View {
             .coordinateSpace(name: "editorScrollSpace")
             .scrollDismissesKeyboard(.interactively)
             .quranStatusBarScrollBlur()
-            .onChange(of: isAnyKeyboardOpen) { _, keyboardActive in
-                if keyboardActive && isEditorToolbarMinimized {
-                    withAnimation(QuranLiquidSpring.islandMorph) {
-                        isEditorToolbarMinimized = false
+            .onChange(of: isRelatedToolbarOptionOpen) { _, optionOpen in
+                if optionOpen {
+                    toolbarIdleMinimizeTask?.cancel()
+                    if isEditorToolbarMinimized {
+                        withAnimation(QuranLiquidSpring.chromeSync) {
+                            isEditorToolbarMinimized = false
+                        }
                     }
+                } else {
+                    scheduleEditorToolbarIdleMinimize()
                 }
             }
 
@@ -2786,6 +2880,7 @@ private struct NativeJournalEditorView: View {
         }
         .onAppear {
             store.isEditingJournalNote = true
+            scheduleEditorToolbarIdleMinimize(delayNanoseconds: 3_000_000_000)
             richCoordinator.currentInkColor = RichTextCodec.resolvedUIColor(t.primaryInk, isDark: isDark)
             richCoordinator.currentAccentColor = RichTextCodec.resolvedUIColor(accent, isDark: isDark)
             if richCoordinator.activeBlockID == nil {
@@ -2845,6 +2940,7 @@ private struct NativeJournalEditorView: View {
             }
         }
         .onDisappear {
+            toolbarIdleMinimizeTask?.cancel()
             if !didDelete && !didSaveExplicitly && hasUnsavedChanges {
                 var clean = draft
                 clean.syncDerivedFields()
@@ -2934,10 +3030,15 @@ private struct NativeJournalEditorView: View {
         case .checklist(let id, let items):
             JournalChecklistBlockView(
                 blockID: id,
+                title: draft.checklistTitle(for: id),
                 items: items,
                 accent: accent,
                 language: lang,
                 focusedTodoID: $focusedTodoID,
+                focusedChecklistTitleID: $focusedChecklistTitleID,
+                onUpdateTitle: { nextTitle in
+                    draft.setChecklistTitle(nextTitle, for: id)
+                },
                 onToggleItem: { itemID in
                     toggleTodoItem(blockID: id, itemID: itemID)
                 },
@@ -2956,6 +3057,7 @@ private struct NativeJournalEditorView: View {
                 onDeleteChecklist: {
                     QuranHaptics.light()
                     withAnimation(QuranLiquidSpring.morph) {
+                        draft.setChecklistTitle("", for: id)
                         removeBlock(id: id)
                     }
                 }
@@ -3773,13 +3875,15 @@ private struct NativeJournalEditorView: View {
         let hasCustomStationery = (draft.paperStyle != .plain || draft.tint != .none || draft.atmosphere != .none)
 
         return HStack(spacing: 6) {
-            // Smart Context- & Scroll-Aware Left Tool Bar (Minimizes into a Single Liquid Glass Orb While Reading/Scrolling Down!)
-            if isEditorToolbarMinimized && !isAnyKeyboardOpen && !showFormatBar && !showStationeryPopover {
+            // Smart Idle- & Scroll-Aware Left Tool Bar:
+            // Auto-minimizes into a single circular Liquid Glass orb when idle or scrolling, EXCEPT while a related option panel (Aa / Verse Picker / Paper+Atmosphere) is open!
+            if isEditorToolbarMinimized && !isRelatedToolbarOptionOpen {
                 Button {
                     QuranHaptics.selection()
-                    withAnimation(QuranLiquidSpring.islandMorph) {
+                    withAnimation(QuranLiquidSpring.chromeSync) {
                         isEditorToolbarMinimized = false
                     }
+                    scheduleEditorToolbarIdleMinimize(delayNanoseconds: 3_200_000_000)
                 } label: {
                     Image(systemName: "plus")
                         .font(.system(size: 15, weight: .semibold))
@@ -3800,9 +3904,14 @@ private struct NativeJournalEditorView: View {
                 HStack(spacing: 0) {
                     Button {
                         QuranHaptics.selection()
-                        withAnimation(QuranLiquidSpring.morph) {
+                        withAnimation(QuranLiquidSpring.chromeSync) {
                             if showStationeryPopover { showStationeryPopover = false }
                             showFormatBar.toggle()
+                        }
+                        if !showFormatBar {
+                            scheduleEditorToolbarIdleMinimize()
+                        } else {
+                            toolbarIdleMinimizeTask?.cancel()
                         }
                     } label: {
                         Text("Aa")
@@ -3822,6 +3931,7 @@ private struct NativeJournalEditorView: View {
                         showStationeryPopover = false
                         showFormatBar = false
                         insertChecklistBlock()
+                        scheduleEditorToolbarIdleMinimize()
                     } label: {
                         Image(systemName: "checklist")
                             .font(.system(size: 14, weight: .medium))
@@ -3837,6 +3947,7 @@ private struct NativeJournalEditorView: View {
                     // Pick a Verse (Refined Bespoke Quote-Card Icon!)
                     Button {
                         QuranHaptics.selection()
+                        toolbarIdleMinimizeTask?.cancel()
                         showStationeryPopover = false
                         showFormatBar = false
                         richCoordinator.snapshotCursorForInsertion()
@@ -3868,9 +3979,14 @@ private struct NativeJournalEditorView: View {
                     // Single Unified Minimalist Paper & Page Colour Bubble Trigger!
                     Button {
                         QuranHaptics.selection()
-                        withAnimation(QuranLiquidSpring.islandMorph) {
+                        withAnimation(QuranLiquidSpring.chromeSync) {
                             if showFormatBar { showFormatBar = false }
                             showStationeryPopover.toggle()
+                        }
+                        if !showStationeryPopover {
+                            scheduleEditorToolbarIdleMinimize()
+                        } else {
+                            toolbarIdleMinimizeTask?.cancel()
                         }
                     } label: {
                         QuranPaperAndColorUnifiedIcon(

@@ -1364,6 +1364,10 @@ final class QuranStore: ObservableObject {
         pushHomeRoute(.adhkarDua)
     }
 
+    func openHabitSummaryPage() {
+        pushHomeRoute(.habitSummary)
+    }
+
     func incrementAdhkar(id: String, target: Int) {
         let current = adhkarCountsToday[id] ?? 0
         if current >= target {

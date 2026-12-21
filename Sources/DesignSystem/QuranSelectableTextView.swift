@@ -1986,11 +1986,7 @@ struct QuranSelectableTextView: UIViewRepresentable {
             let hitExpanded = glyphRect.insetBy(dx: -10, dy: -8)
 
             guard hitExpanded.contains(pt) else {
-                if segments.count == 1, let only = segments.first {
-                    parent.onTapAyah(only.ayahNumber)
-                } else {
-                    parent.onTapEmptyCanvas?()
-                }
+                parent.onTapEmptyCanvas?()
                 return
             }
 
@@ -2033,17 +2029,8 @@ struct QuranSelectableTextView: UIViewRepresentable {
                 return
             }
 
-            // 3. Ayah text or marker tapped -> open compact AyahActionSheet
-            if let ayahNum = attrs[.quranAyahNumber] as? Int {
-                parent.onTapAyah(ayahNum)
-                return
-            }
-
-            if segments.count == 1, let only = segments.first {
-                parent.onTapAyah(only.ayahNumber)
-            } else {
-                parent.onTapEmptyCanvas?()
-            }
+            // 3. Plain verse text tapped -> do NOT pop open AyahActionSheet (only explicit 3-dot button opens it!)
+            parent.onTapEmptyCanvas?()
         }
     }
 }

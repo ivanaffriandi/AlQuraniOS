@@ -616,8 +616,8 @@ struct SurahReaderView: View {
                 }
                 .padding(.bottom, isHighlightNoteFocused ? 10 : bottomBarOffsetFromEdge)
                 .ignoresSafeArea(.container, edges: isHighlightNoteFocused ? [] : .bottom)
-                .animation(QuranLiquidSpring.islandMorph, value: audio.hasActiveTrack)
-                .animation(QuranLiquidSpring.islandMorph, value: isReaderCondensedDock)
+                .animation(QuranLiquidSpring.chromeSync, value: audio.hasActiveTrack)
+                .animation(QuranLiquidSpring.chromeSync, value: isReaderCondensedDock)
                 .animation(QuranLiquidSpring.morph, value: textSelection.activeDraft != nil)
                 .animation(QuranLiquidSpring.morph, value: isHighlightNoteFocused)
                 .zIndex(16)
@@ -1116,8 +1116,8 @@ struct SurahReaderView: View {
                     .accessibilityLabel(L.translationLabel(lang))
                 }
             }
-            .animation(QuranLiquidSpring.islandMorph, value: hasAudio)
-            .animation(QuranLiquidSpring.islandMorph, value: minimizeSideControls)
+            .animation(QuranLiquidSpring.chromeSync, value: hasAudio)
+            .animation(QuranLiquidSpring.chromeSync, value: minimizeSideControls)
             .animation(QuranLiquidSpring.morph, value: visiblePageNumber)
             }
         }
@@ -3056,13 +3056,21 @@ private struct AyahRowView: View {
                         .scaleEffect(0.75)
                 }
 
-                Image(systemName: "ellipsis")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(t.secondaryInk.opacity(0.42))
-                    .padding(.leading, 2)
+                // Strictly ONLY the 3-Dots Button opens AyahActionSheet!
+                Button {
+                    QuranHaptics.selection()
+                    onSelectAyah()
+                } label: {
+                    Image(systemName: "ellipsis")
+                        .font(.system(size: 12.5, weight: .bold))
+                        .foregroundStyle(t.secondaryInk.opacity(0.78))
+                        .frame(width: 34, height: 26)
+                        .background(t.insetSurface.opacity(0.82), in: Capsule(style: .continuous))
+                        .contentShape(Capsule(style: .continuous))
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("More verse actions")
             }
-            .contentShape(Rectangle())
-            .onTapGesture(perform: onSelectAyah)
 
             if showArabic {
                 let shouldBlurArabic = hifzBlurMode.blursArabic && !isHifzRevealed
@@ -4142,24 +4150,24 @@ private struct ReaderDockScrollCondenseModifier: ViewModifier {
                 let y = max(0, geo.contentOffset.y + geo.contentInsets.top)
                 let maxOffset = max(1, geo.contentSize.height - geo.containerSize.height)
                 let clamped = min(y, maxOffset)
-                return Int((clamped / 18.0).rounded(.down))
+                return Int((clamped / 10.0).rounded(.down))
             } action: { _, nextBand in
                 let delta = nextBand - lastBand
                 guard delta != 0 else { return }
                 lastBand = nextBand
 
-                if nextBand <= 2 {
+                if nextBand <= 1 {
                     if isCondensed {
-                        withAnimation(QuranLiquidSpring.islandMorph) {
+                        withAnimation(QuranLiquidSpring.chromeSync) {
                             isCondensed = false
                         }
                     }
-                } else if delta >= 1 && nextBand >= 3 && !isCondensed {
-                    withAnimation(QuranLiquidSpring.islandMorph) {
+                } else if delta >= 1 && nextBand >= 2 && !isCondensed {
+                    withAnimation(QuranLiquidSpring.chromeSync) {
                         isCondensed = true
                     }
-                } else if delta <= -2 && isCondensed {
-                    withAnimation(QuranLiquidSpring.islandMorph) {
+                } else if delta <= -1 && isCondensed {
+                    withAnimation(QuranLiquidSpring.chromeSync) {
                         isCondensed = false
                     }
                 }
@@ -4213,22 +4221,23 @@ private struct SurahTafsirStudyView: View {
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 14) {
                     Color.clear
-                        .frame(height: 62)
+                        .frame(height: 66)
                         .id("tafsir-study-top")
 
-                    // 1. Editorial Tafsir Study Control Card (Edition Track + iOS Wheel Verse Jumper + Typography + Return to Verses)
-                    VStack(alignment: .leading, spacing: 11) {
+                    // 1. Editorial Tafsir Study Control Card (Full-Width Unclipped Edition Track + Quick Verse Strip + iOS Wheel Jumper)
+                    VStack(alignment: .leading, spacing: 12) {
                         HStack(spacing: 8) {
                             HStack(spacing: 6) {
                                 QuranRoundedIcon(glyph: .tafsirBook, size: 14, strokeWidth: 1.78)
                                     .foregroundStyle(t.accent)
                                 Text("\(L.tafsirTitle(lang)) · \(surahTitle)")
-                                    .font(.system(size: 13, weight: .bold))
+                                    .font(.system(size: 13.5, weight: .bold))
                                     .foregroundStyle(t.primaryInk)
                                     .lineLimit(1)
+                                    .minimumScaleFactor(0.85)
                             }
 
-                            Spacer(minLength: 4)
+                            Spacer(minLength: 6)
 
                             Button(action: onExitTafsirMode) {
                                 HStack(spacing: 4.5) {
@@ -4241,23 +4250,24 @@ private struct SurahTafsirStudyView: View {
                                             nl: "Verzen",
                                             fr: "Versets",
                                             de: "Verse",
-                                            zh: "返回经文",
-                                            ja: "聖句へ"
+                                            zh: "经文",
+                                            ja: "聖句"
                                         )
                                     )
                                     .font(.system(size: 11.5, weight: .semibold))
+                                    .lineLimit(1)
                                 }
                                 .foregroundStyle(t.accent)
                                 .padding(.horizontal, 11)
-                                .frame(height: 28)
+                                .frame(height: 29)
                                 .background(t.accent.opacity(0.13), in: Capsule(style: .continuous))
                             }
                             .buttonStyle(.plain)
                         }
 
-                        // Multi-Edition Liquid Glass Track
+                        // Multi-Edition Liquid Glass Track (Full Unclipped Row Width!)
                         ScrollView(.horizontal, showsIndicators: false) {
-                            HStack(spacing: 5) {
+                            HStack(spacing: 6) {
                                 ForEach(TafsirEdition.selectableEditions) { ed in
                                     let selected = (activeEdition == ed)
                                     Button {
@@ -4271,13 +4281,15 @@ private struct SurahTafsirStudyView: View {
                                         HStack(spacing: 4) {
                                             Text(ed.shortTitle(for: lang))
                                                 .font(.system(size: 12, weight: selected ? .semibold : .medium))
+                                                .fixedSize(horizontal: true, vertical: false)
                                             Text(ed.languageBadge)
                                                 .font(.system(size: 9.5, weight: .bold))
                                                 .opacity(selected ? 0.84 : 0.55)
+                                                .fixedSize(horizontal: true, vertical: false)
                                         }
                                         .foregroundStyle(selected ? t.primaryButtonLabel : t.secondaryInk)
                                         .padding(.horizontal, 12)
-                                        .frame(height: 31)
+                                        .frame(height: 32)
                                         .background {
                                             if selected {
                                                 Capsule(style: .continuous)
@@ -4292,6 +4304,7 @@ private struct SurahTafsirStudyView: View {
                                     .buttonStyle(.plain)
                                 }
                             }
+                            .padding(.vertical, 2)
                         }
 
                         // Verse Wheel Trigger + Prev/Next Orbs + Font Size Controls
@@ -4306,6 +4319,7 @@ private struct SurahTafsirStudyView: View {
                                 HStack(spacing: 5) {
                                     Text("\(L.verse(lang)) \(clampedAyahNumber) / \(surah.ayahCount)")
                                         .font(.system(size: 12, weight: .bold).monospacedDigit())
+                                        .lineLimit(1)
                                         .contentTransition(.numericText())
                                     if surah.ayahCount > 1 {
                                         Image(systemName: "chevron.down")
@@ -4315,7 +4329,7 @@ private struct SurahTafsirStudyView: View {
                                 }
                                 .foregroundStyle(t.primaryInk)
                                 .padding(.horizontal, 12)
-                                .frame(height: 31)
+                                .frame(height: 32)
                                 .background(showInlineWheelPicker ? t.accent.opacity(0.16) : t.insetSurface, in: Capsule(style: .continuous))
                             }
                             .buttonStyle(.plain)
@@ -4325,7 +4339,7 @@ private struct SurahTafsirStudyView: View {
                             } label: {
                                 QuranRoundedIcon(glyph: .chevronLeft, size: 11.5, strokeWidth: 2.0)
                                     .foregroundStyle(clampedAyahNumber > 1 ? t.primaryInk : t.secondaryInk.opacity(0.32))
-                                    .frame(width: 31, height: 31)
+                                    .frame(width: 32, height: 32)
                                     .background(t.insetSurface, in: Circle())
                             }
                             .buttonStyle(.plain)
@@ -4336,7 +4350,7 @@ private struct SurahTafsirStudyView: View {
                             } label: {
                                 QuranRoundedIcon(glyph: .chevronRight, size: 11.5, strokeWidth: 2.0)
                                     .foregroundStyle(clampedAyahNumber < surah.ayahCount ? t.primaryInk : t.secondaryInk.opacity(0.32))
-                                    .frame(width: 31, height: 31)
+                                    .frame(width: 32, height: 32)
                                     .background(t.insetSurface, in: Circle())
                             }
                             .buttonStyle(.plain)
@@ -4352,7 +4366,7 @@ private struct SurahTafsirStudyView: View {
                                     Text("A−")
                                         .font(.system(size: 11.5, weight: .semibold))
                                         .foregroundStyle(t.primaryInk)
-                                        .frame(width: 31, height: 31)
+                                        .frame(width: 32, height: 32)
                                         .background(t.insetSurface, in: Circle())
                                 }
                                 .buttonStyle(.plain)
@@ -4364,10 +4378,51 @@ private struct SurahTafsirStudyView: View {
                                     Text("A+")
                                         .font(.system(size: 11.5, weight: .semibold))
                                         .foregroundStyle(t.primaryInk)
-                                        .frame(width: 31, height: 31)
+                                        .frame(width: 32, height: 32)
                                         .background(t.insetSurface, in: Circle())
                                 }
                                 .buttonStyle(.plain)
+                            }
+                        }
+
+                        // Instant Horizontal Quick-Verse Scroller Strip (1-tap jump to adjacent verses without opening wheel!)
+                        if surah.ayahCount > 1 && !showInlineWheelPicker {
+                            ScrollViewReader { chipProxy in
+                                ScrollView(.horizontal, showsIndicators: false) {
+                                    HStack(spacing: 5) {
+                                        ForEach(1...surah.ayahCount, id: \.self) { vNum in
+                                            let active = (vNum == clampedAyahNumber)
+                                            Button {
+                                                QuranHaptics.selection()
+                                                withAnimation(QuranLiquidSpring.morph) {
+                                                    activeAyahNumber = vNum
+                                                }
+                                            } label: {
+                                                Text("\(vNum)")
+                                                    .font(.system(size: 11.5, weight: active ? .bold : .medium).monospacedDigit())
+                                                    .foregroundStyle(active ? t.primaryButtonLabel : t.secondaryInk)
+                                                    .frame(minWidth: 30)
+                                                    .padding(.horizontal, 6)
+                                                    .frame(height: 26)
+                                                    .background(
+                                                        active ? t.accent : t.insetSurface.opacity(0.75),
+                                                        in: Capsule(style: .continuous)
+                                                    )
+                                            }
+                                            .buttonStyle(.plain)
+                                            .id("tafsir-chip-\(vNum)")
+                                        }
+                                    }
+                                    .padding(.vertical, 2)
+                                }
+                                .onAppear {
+                                    chipProxy.scrollTo("tafsir-chip-\(clampedAyahNumber)", anchor: .center)
+                                }
+                                .onChange(of: clampedAyahNumber) { _, nextNum in
+                                    withAnimation(QuranLiquidSpring.morph) {
+                                        chipProxy.scrollTo("tafsir-chip-\(nextNum)", anchor: .center)
+                                    }
+                                }
                             }
                         }
 
@@ -4376,18 +4431,19 @@ private struct SurahTafsirStudyView: View {
                                 ForEach(1...surah.ayahCount, id: \.self) { vNum in
                                     Text("\(surahTitle) · \(L.verse(lang)) \(vNum)")
                                         .font(.system(size: 14, weight: .semibold).monospacedDigit())
+                                        .lineLimit(1)
                                         .tag(vNum)
                                 }
                             }
                             .pickerStyle(.wheel)
                             .frame(maxWidth: .infinity)
-                            .frame(height: 126)
+                            .frame(height: 132)
                             .clipped()
                             .background(t.insetSurface.opacity(0.65), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                             .transition(QuranTransition.glassExpandTop)
                         }
                     }
-                    .padding(15)
+                    .padding(16)
                     .quranEditorialSurface(cornerRadius: 22)
 
                     // 2. Active Verse Quote Card (Arabic Script + Translation + Listen & Bookmark Orbs)
@@ -4503,35 +4559,58 @@ private struct SurahTafsirStudyView: View {
 
                             Divider().overlay(t.hairline)
 
-                            // Save Insight to Journal & Copy Bar
+                            // Full-Width Unclipped Save Insight to Journal & Copy Bar
                             HStack(spacing: 8) {
                                 if let ayah = currentAyah {
-                                    QuranSecondaryPill(
-                                        title: L.m(
-                                            lang,
-                                            en: "Save to Journal",
-                                            id: "Catat ke Jurnal",
-                                            nl: "Naar dagboek",
-                                            fr: "Noter au journal",
-                                            de: "Ins Journal",
-                                            zh: "记入笔记",
-                                            ja: "ジャーナルへ記録"
-                                        ),
-                                        glyph: .notePen
-                                    ) {
+                                    Button {
                                         let excerpt = "\(activeEdition.fullTitle(for: lang)) (\(surah.name) \(surah.number):\(clampedAyahNumber)):\n\(data.rawText)"
                                         QuranHaptics.selection()
                                         store.startNoteWithQuote(surah: surah, ayah: ayah, tafsirExcerpt: excerpt)
+                                    } label: {
+                                        HStack(spacing: 6) {
+                                            QuranRoundedIcon(glyph: .notePen, size: 13, strokeWidth: 1.75)
+                                            Text(
+                                                L.m(
+                                                    lang,
+                                                    en: "Save to Journal",
+                                                    id: "Catat ke Jurnal",
+                                                    nl: "Naar dagboek",
+                                                    fr: "Noter au journal",
+                                                    de: "Ins Journal",
+                                                    zh: "记入笔记",
+                                                    ja: "ジャーナルへ"
+                                                )
+                                            )
+                                            .font(.system(size: 12.5, weight: .semibold))
+                                            .lineLimit(1)
+                                            .minimumScaleFactor(0.82)
+                                        }
+                                        .foregroundStyle(t.primaryInk)
+                                        .frame(maxWidth: .infinity)
+                                        .frame(height: 38)
+                                        .background(t.insetSurface, in: Capsule(style: .continuous))
                                     }
+                                    .buttonStyle(.plain)
                                 }
 
-                                QuranSecondaryPill(title: L.tafsirCopy(lang), glyph: .copyStack) {
+                                Button {
                                     UIPasteboard.general.string = "\(surah.name) \(surah.number):\(clampedAyahNumber) — \(activeEdition.fullTitle(for: lang))\n\n\(data.rawText)"
                                     QuranHaptics.success()
                                     store.showToast(L.tafsirCopiedToast(lang))
+                                } label: {
+                                    HStack(spacing: 6) {
+                                        QuranRoundedIcon(glyph: .copyStack, size: 13, strokeWidth: 1.75)
+                                        Text(L.tafsirCopy(lang))
+                                            .font(.system(size: 12.5, weight: .semibold))
+                                            .lineLimit(1)
+                                            .minimumScaleFactor(0.82)
+                                    }
+                                    .foregroundStyle(t.primaryInk)
+                                    .frame(maxWidth: .infinity)
+                                    .frame(height: 38)
+                                    .background(t.insetSurface, in: Capsule(style: .continuous))
                                 }
-
-                                Spacer(minLength: 0)
+                                .buttonStyle(.plain)
 
                                 Button {
                                     QuranHaptics.selection()
@@ -4540,7 +4619,7 @@ private struct SurahTafsirStudyView: View {
                                     Image(systemName: "info.circle")
                                         .font(.system(size: 14, weight: .medium))
                                         .foregroundStyle(t.secondaryInk)
-                                        .frame(width: 34, height: 34)
+                                        .frame(width: 38, height: 38)
                                         .background(t.insetSurface, in: Circle())
                                 }
                                 .buttonStyle(.plain)
@@ -4659,11 +4738,12 @@ private struct SurahTafsirStudyView: View {
                         }
                     }
 
-                    Color.clear.frame(height: 110)
+                    Color.clear.frame(height: audio.hasActiveTrack ? 168 : 112)
                 }
                 .padding(.horizontal, 16)
                 .quranAdaptiveCanvasColumn()
             }
+            .quranStatusBarScrollBlur()
             .modifier(ReaderDockScrollCondenseModifier(isCondensed: $isCondensedDock))
             .onAppear {
                 if !didSeedEdition {

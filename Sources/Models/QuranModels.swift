@@ -1179,6 +1179,7 @@ struct QuranJournalNote: Codable, Identifiable, Equatable, Sendable {
     var atmosphere: JournalPaperAtmosphere
     var quotedVerses: [QuotedVerse]
     var blocks: [JournalContentBlock]
+    var checklistTitles: [String: String]
     var isPinned: Bool
     var createdAt: Date
     var updatedAt: Date
@@ -1193,6 +1194,7 @@ struct QuranJournalNote: Codable, Identifiable, Equatable, Sendable {
         atmosphere: JournalPaperAtmosphere = .none,
         quotedVerses: [QuotedVerse] = [],
         blocks: [JournalContentBlock]? = nil,
+        checklistTitles: [String: String] = [:],
         isPinned: Bool = false,
         createdAt: Date = Date(),
         updatedAt: Date = Date()
@@ -1206,9 +1208,22 @@ struct QuranJournalNote: Codable, Identifiable, Equatable, Sendable {
         self.atmosphere = atmosphere
         self.quotedVerses = quotedVerses
         self.blocks = blocks ?? Self.buildInitialBlocks(body: body, quotes: quotedVerses)
+        self.checklistTitles = checklistTitles
         self.isPinned = isPinned
         self.createdAt = createdAt
         self.updatedAt = updatedAt
+    }
+
+    func checklistTitle(for blockID: UUID) -> String {
+        checklistTitles[blockID.uuidString] ?? ""
+    }
+
+    mutating func setChecklistTitle(_ raw: String, for blockID: UUID) {
+        if raw.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && raw.isEmpty {
+            checklistTitles.removeValue(forKey: blockID.uuidString)
+        } else {
+            checklistTitles[blockID.uuidString] = raw
+        }
     }
 
     static func buildInitialBlocks(body: String, quotes: [QuotedVerse]) -> [JournalContentBlock] {
@@ -1274,6 +1289,7 @@ struct QuranJournalNote: Codable, Identifiable, Equatable, Sendable {
         !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             || !body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             || !quotedVerses.isEmpty
+            || checklistTitles.values.contains(where: { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty })
             || blocks.contains(where: { block in
                 switch block {
                 case .text(_, let t, _): return !t.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -1300,7 +1316,7 @@ struct QuranJournalNote: Codable, Identifiable, Equatable, Sendable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, title, body, tags, tint, paperStyle, atmosphere, quotedVerses, blocks, isPinned, createdAt, updatedAt
+        case id, title, body, tags, tint, paperStyle, atmosphere, quotedVerses, blocks, checklistTitles, isPinned, createdAt, updatedAt
     }
 
     init(from decoder: Decoder) throws {
@@ -1320,6 +1336,7 @@ struct QuranJournalNote: Codable, Identifiable, Equatable, Sendable {
         } else {
             self.blocks = Self.buildInitialBlocks(body: decodedBody, quotes: decodedQuotes)
         }
+        self.checklistTitles = (try? c.decode([String: String].self, forKey: .checklistTitles)) ?? [:]
         self.isPinned = (try? c.decode(Bool.self, forKey: .isPinned)) ?? false
         let now = Date()
         self.createdAt = (try? c.decode(Date.self, forKey: .createdAt)) ?? now
@@ -1564,6 +1581,7 @@ enum HomeRoute: Hashable, Identifiable, Sendable {
     case prayerTimes
     case fastingAndQadha
     case adhkarDua
+    case habitSummary
 
     var id: String {
         switch self {
@@ -1572,6 +1590,7 @@ enum HomeRoute: Hashable, Identifiable, Sendable {
         case .prayerTimes: return "prayer-times-page"
         case .fastingAndQadha: return "fasting-qadha-page"
         case .adhkarDua: return "adhkar-dua-page"
+        case .habitSummary: return "habit-summary-page"
         }
     }
 }

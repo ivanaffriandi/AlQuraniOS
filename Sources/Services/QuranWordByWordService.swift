@@ -520,8 +520,6 @@ struct QuranWordByWordAyahView: View {
                             }
                             if let onTapWord, activeWordPosition != nil {
                                 onTapWord(item.position)
-                            } else {
-                                onSelectAyah()
                             }
                             return .handled
                         })
@@ -594,8 +592,6 @@ struct QuranWordByWordAyahView: View {
                 .onTapGesture {
                     if let onTapWord, activeWordPosition != nil {
                         onTapWord(item.position)
-                    } else {
-                        onSelectAyah()
                     }
                 }
             }

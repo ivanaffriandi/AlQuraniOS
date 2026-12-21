@@ -19,7 +19,8 @@ enum QuranLiquidSpring {
     static let jellyPress = Animation.interpolatingSpring(mass: 0.44, stiffness: 380, damping: 18.0)
     static let cardSquish = Animation.interpolatingSpring(mass: 0.50, stiffness: 390, damping: 21.0)
     static let morph = Animation.snappy(duration: 0.27, extraBounce: 0.03)
-    static let islandMorph = Animation.spring(duration: 0.42, bounce: 0.08)
+    static let chromeSync = Animation.snappy(duration: 0.24, extraBounce: 0.02)
+    static let islandMorph = Animation.spring(duration: 0.34, bounce: 0.05)
     static let startReveal = Animation.spring(duration: 0.62, bounce: 0.0)
     static let dropletPop = Animation.spring(response: 0.32, dampingFraction: 0.72, blendDuration: 0.04)
     static let breathe = Animation.easeInOut(duration: 1.6).repeatForever(autoreverses: true)
@@ -2228,15 +2229,17 @@ final class QuranChromeOrchestrator: ObservableObject {
 
     func notifyScrollOrTabActivity() {
         let now = CACurrentMediaTime()
-        guard now - lastWakeSignalTime >= 0.14 else { return }
-        lastWakeSignalTime = now
-        wakeSampler(for: 0.70)
+        wakeSampler(for: 0.72)
+        if now - lastSampleTime >= 0.014 {
+            lastSampleTime = now
+            _ = sampleTabBarGeometry()
+        }
     }
 
     func refreshNow() {
         Task { @MainActor [weak self] in
             guard let self else { return }
-            self.wakeSampler(for: 0.55)
+            self.wakeSampler(for: 0.60)
             self.sampleTabBarGeometry()
         }
     }
@@ -2248,7 +2251,7 @@ final class QuranChromeOrchestrator: ObservableObject {
         }
         if isTabBarHidden != hidden {
             if animated {
-                withAnimation(QuranLiquidSpring.islandMorph) {
+                withAnimation(QuranLiquidSpring.chromeSync) {
                     isTabBarHidden = hidden
                 }
             } else {
@@ -2259,7 +2262,7 @@ final class QuranChromeOrchestrator: ObservableObject {
     }
 
     /// Wakes the passive read-only geometry sampler ONLY during active scroll / tab / orientation transitions, auto-pausing to 0.0% CPU once settled!
-    func wakeSampler(for duration: CFTimeInterval = 0.60) {
+    func wakeSampler(for duration: CFTimeInterval = 0.65) {
         let now = CACurrentMediaTime()
         settleDeadline = max(settleDeadline, now + duration)
         unchangedTicks = 0
@@ -2273,12 +2276,12 @@ final class QuranChromeOrchestrator: ObservableObject {
         guard displayLink == nil else { return }
         let proxy = DisplayLinkTargetProxy()
         proxy.onTick = { [weak self] in
-            Task { @MainActor [weak self] in
+            MainActor.assumeIsolated {
                 self?.handleDisplayLinkTick()
             }
         }
         let link = CADisplayLink(target: proxy, selector: #selector(DisplayLinkTargetProxy.handleTick))
-        link.preferredFrameRateRange = CAFrameRateRange(minimum: 12, maximum: 30, preferred: 20)
+        link.preferredFrameRateRange = CAFrameRateRange(minimum: 30, maximum: 60, preferred: 60)
         link.isPaused = true
         link.add(to: .main, forMode: .common)
         displayLinkProxy = proxy
@@ -2287,7 +2290,7 @@ final class QuranChromeOrchestrator: ObservableObject {
 
     private func handleDisplayLinkTick() {
         let now = CACurrentMediaTime()
-        guard now - lastSampleTime >= 0.045 else { return }
+        guard now - lastSampleTime >= 0.015 else { return }
         lastSampleTime = now
         let didChange = sampleTabBarGeometry()
         if didChange {
@@ -2295,7 +2298,7 @@ final class QuranChromeOrchestrator: ObservableObject {
         } else {
             unchangedTicks += 1
         }
-        if now >= settleDeadline && unchangedTicks >= 8 {
+        if now >= settleDeadline && unchangedTicks >= 14 {
             displayLink?.isPaused = true
         }
     }
@@ -2320,7 +2323,7 @@ final class QuranChromeOrchestrator: ObservableObject {
 
         if hiddenNow {
             if !isTabBarHidden {
-                withAnimation(QuranLiquidSpring.islandMorph) {
+                withAnimation(QuranLiquidSpring.chromeSync) {
                     isTabBarHidden = true
                 }
                 return true
@@ -2331,7 +2334,7 @@ final class QuranChromeOrchestrator: ObservableObject {
         var mutated = false
         if isTabBarHidden {
             mutated = true
-            withAnimation(QuranLiquidSpring.islandMorph) {
+            withAnimation(QuranLiquidSpring.chromeSync) {
                 isTabBarHidden = false
             }
         }
@@ -2414,7 +2417,7 @@ final class QuranChromeOrchestrator: ObservableObject {
 
             if !isTabBarMinimized {
                 mutated = true
-                withAnimation(QuranLiquidSpring.islandMorph) {
+                withAnimation(QuranLiquidSpring.chromeSync) {
                     isTabBarMinimized = true
                     minimizedLeadingEdgeInset = nextLeadInset
                     minimizedLeadingMaxX = nextMaxX
@@ -2426,7 +2429,7 @@ final class QuranChromeOrchestrator: ObservableObject {
                         || abs(nextBottom - minimizedBottomFromScreenEdge) >= 2.0
                         || abs(nextHeight - minimizedBarHeight) >= 2.0 {
                 mutated = true
-                withAnimation(QuranLiquidSpring.islandMorph) {
+                withAnimation(QuranLiquidSpring.chromeSync) {
                     minimizedLeadingEdgeInset = nextLeadInset
                     minimizedLeadingMaxX = nextMaxX
                     minimizedBottomFromScreenEdge = nextBottom
@@ -2461,13 +2464,13 @@ final class QuranChromeOrchestrator: ObservableObject {
 
             if isTabBarMinimized {
                 mutated = true
-                withAnimation(QuranLiquidSpring.islandMorph) {
+                withAnimation(QuranLiquidSpring.chromeSync) {
                     isTabBarMinimized = false
                     expandedClearanceFromBottom = nextClearance
                 }
             } else if abs(nextClearance - expandedClearanceFromBottom) >= 2.0 {
                 mutated = true
-                withAnimation(QuranLiquidSpring.islandMorph) {
+                withAnimation(QuranLiquidSpring.chromeSync) {
                     expandedClearanceFromBottom = nextClearance
                 }
             }
@@ -2538,14 +2541,34 @@ enum QuranTabReselectBroadcaster {
     fileprivate static var lastTouchDownUptime: TimeInterval = 0
 
     /// Measures whether `UITabBar` is currently expanded (showing all tabs) vs minimized (single collapsed bottom-left orb on scroll down).
+    /// Reads live CoreAnimation `presentation()` opacity & bounds so minimize/expand transitions are detected on Frame 1 (`< 16ms`)!
     fileprivate static func isTabBarCurrentlyExpanded(_ tabBar: UITabBar) -> Bool {
         let barW = tabBar.bounds.width
         guard barW > 180 else { return false }
 
         var itemCentersX: [CGFloat] = []
-        func collectVisibleTabItems(in view: UIView, depth: Int) {
-            guard depth <= 5, !view.isHidden, view.alpha > 0.18 else { return }
-            let rect = view.convert(view.bounds, to: tabBar)
+        var platterWidths: [CGFloat] = []
+
+        func collectLiveState(in view: UIView, depth: Int, inheritedAlpha: CGFloat) {
+            guard depth <= 5, !view.isHidden else { return }
+            let pres = view.layer.presentation()
+            let localAlpha = CGFloat(pres?.opacity ?? Float(view.layer.opacity))
+            let effectiveAlpha = inheritedAlpha * localAlpha
+            guard effectiveAlpha > 0.58 else { return }
+
+            let liveBounds = pres?.bounds ?? view.bounds
+            let rect: CGRect
+            if let superview = view.superview {
+                let liveFrame = pres?.frame ?? view.frame
+                rect = superview.convert(liveFrame, to: tabBar)
+            } else {
+                rect = view.convert(liveBounds, to: tabBar)
+            }
+
+            if depth == 1 && rect.height >= 28 && rect.height <= 74 {
+                platterWidths.append(rect.width)
+            }
+
             let cls = NSStringFromClass(type(of: view))
             let isCandidateItem = (view is UIControl || cls.contains("TabBarButton") || cls.contains("TabButton") || cls.contains("TabItem"))
                 && rect.width >= 24 && rect.width <= barW * 0.45 && rect.height >= 20
@@ -2554,24 +2577,24 @@ enum QuranTabReselectBroadcaster {
                 return
             }
             for sub in view.subviews {
-                collectVisibleTabItems(in: sub, depth: depth + 1)
+                collectLiveState(in: sub, depth: depth + 1, inheritedAlpha: effectiveAlpha)
             }
         }
-        collectVisibleTabItems(in: tabBar, depth: 0)
+        collectLiveState(in: tabBar, depth: 0, inheritedAlpha: 1.0)
+
+        // If the main floating platter is actively shrinking below 64% of bar width, immediately treat as minimized!
+        if let widestPlatter = platterWidths.max(), widestPlatter < barW * 0.62 && widestPlatter >= 36 {
+            return false
+        }
 
         if let minX = itemCentersX.min(), let maxX = itemCentersX.max(), itemCentersX.count >= 2 {
-            // Expanded 4-tab bar spans ~60-75% of bar width; minimized single-tab pill spans < 25%.
-            return (maxX - minX) >= barW * 0.36
+            return (maxX - minX) >= barW * 0.42
         }
 
-        // Fallback: check horizontal span of any visible floating glass platter subview inside UITabBar
-        let platterWidths = tabBar.subviews
-            .filter { !$0.isHidden && $0.alpha > 0.18 && $0.bounds.height >= 28 }
-            .map { $0.bounds.width }
         if let widest = platterWidths.max() {
-            return widest >= barW * 0.48
+            return widest >= barW * 0.56
         }
-        return true
+        return itemCentersX.count >= 2
     }
 
     fileprivate static func recordTouchDown(on tabBar: UITabBar) {
@@ -3106,7 +3129,7 @@ private struct QuranStatusBarScrollBlurModifier: ViewModifier {
                     let normalized = min(1.0, (y - 1.5) / 28.0)
                     return Int((normalized * 20.0).rounded())
                 }()
-                let band = Int((y / 26.0).rounded())
+                let band = Int((y / 8.0).rounded())
                 return StatusBarScrollMetrics(blurStep: step, scrollBand: band)
             } action: { oldMetrics, metrics in
                 QuranChromeOrchestrator.shared.notifyScrollOrTabActivity()

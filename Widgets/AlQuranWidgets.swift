@@ -583,10 +583,104 @@ private struct WidgetSurfacePalette {
         }
     }
 
+    /// Near-opaque self-contained sanctuary tint so Lock Screen banners remain crystal-clear over ANY bright, dark, or busy photo wallpaper.
     var lockScreenTint: Color {
         isDark
-            ? canvasPair.top.opacity(0.78)
-            : canvasPair.top.opacity(0.84)
+            ? canvasPair.bottom.opacity(0.97)
+            : canvasPair.top.opacity(0.97)
+    }
+
+    @ViewBuilder
+    var lockScreenSurface: some View {
+        let pair = canvasPair
+        ZStack {
+            LinearGradient(
+                colors: [
+                    pair.top.opacity(0.97),
+                    pair.bottom.opacity(0.98)
+                ],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+
+            LinearGradient(
+                colors: [
+                    isDark ? Color.white.opacity(0.06) : Color.white.opacity(0.65),
+                    Color.clear
+                ],
+                startPoint: .top,
+                endPoint: .center
+            )
+        }
+    }
+
+    var lockScreenPrimaryInk: Color {
+        isDark
+            ? Color.white
+            : Color(red: 0.05, green: 0.065, blue: 0.095)
+    }
+
+    var lockScreenSecondaryInk: Color {
+        isDark
+            ? Color(red: 0.85, green: 0.87, blue: 0.90)
+            : Color(red: 0.20, green: 0.23, blue: 0.28)
+    }
+
+    var lockScreenAccent: Color {
+        switch (themeRaw, isDark) {
+        case ("madinah", false), ("jumuah", false), ("eid", false):
+            return Color(red: 0.04, green: 0.42, blue: 0.31)
+        case ("madinah", true), ("jumuah", true), ("eid", true):
+            return Color(red: 0.42, green: 0.92, blue: 0.70)
+        case ("linen", false):
+            return Color(red: 0.58, green: 0.24, blue: 0.14)
+        case ("linen", true):
+            return Color(red: 0.98, green: 0.72, blue: 0.56)
+        case ("ink", false):
+            return Color(red: 0.09, green: 0.30, blue: 0.56)
+        case ("ink", true):
+            return Color(red: 0.68, green: 0.86, blue: 1.0)
+        case ("sage", false):
+            return Color(red: 0.08, green: 0.42, blue: 0.32)
+        case ("sage", true):
+            return Color(red: 0.48, green: 0.90, blue: 0.72)
+        case ("mist", false):
+            return Color(red: 0.07, green: 0.36, blue: 0.60)
+        case ("mist", true):
+            return Color(red: 0.54, green: 0.84, blue: 1.0)
+        case ("dusk", false):
+            return Color(red: 0.34, green: 0.20, blue: 0.58)
+        case ("dusk", true):
+            return Color(red: 0.80, green: 0.70, blue: 1.0)
+        case ("dune", false), ("ramadan", false):
+            return Color(red: 0.54, green: 0.32, blue: 0.04)
+        case ("dune", true), ("ramadan", true):
+            return Color(red: 0.99, green: 0.82, blue: 0.42)
+        case (_, true):
+            return Color(red: 0.56, green: 0.80, blue: 1.0)
+        default:
+            return Color(red: 0.09, green: 0.31, blue: 0.56)
+        }
+    }
+
+    var lockScreenGold: Color {
+        isDark
+            ? Color(red: 0.99, green: 0.84, blue: 0.46)
+            : Color(red: 0.52, green: 0.32, blue: 0.03)
+    }
+
+    var lockScreenEmerald: Color {
+        isDark
+            ? Color(red: 0.40, green: 0.92, blue: 0.68)
+            : Color(red: 0.04, green: 0.44, blue: 0.30)
+    }
+
+    var lockScreenPillFill: Color {
+        isDark ? Color.white.opacity(0.13) : Color.black.opacity(0.065)
+    }
+
+    var lockScreenPillBorder: Color {
+        isDark ? Color.white.opacity(0.22) : Color.black.opacity(0.14)
     }
 
     var elevatedFill: Color {
@@ -603,14 +697,14 @@ private struct WidgetSurfacePalette {
 
     var primaryInk: Color {
         isDark
-            ? Color(red: 0.96, green: 0.95, blue: 0.925)
-            : Color(red: 0.10, green: 0.115, blue: 0.140)
+            ? Color(red: 0.97, green: 0.96, blue: 0.94)
+            : Color(red: 0.08, green: 0.095, blue: 0.120)
     }
 
     var secondaryInk: Color {
         isDark
-            ? Color(red: 0.67, green: 0.69, blue: 0.72)
-            : Color(red: 0.40, green: 0.42, blue: 0.45)
+            ? Color(red: 0.76, green: 0.78, blue: 0.82)
+            : Color(red: 0.30, green: 0.33, blue: 0.37)
     }
 
     var accent: Color {
@@ -650,19 +744,40 @@ private struct WidgetSurfacePalette {
         }
     }
 
-    /// Vivid luminous accent tailored specifically for the pure-black OLED Dynamic Island hardware pill.
+    /// Vivid high-luminance accent calibrated specifically for the pure-black `#000000` OLED Dynamic Island hardware pill.
     var islandAccent: Color {
-        WidgetSurfacePalette(isDark: true, themeRaw: themeRaw).accent
+        switch themeRaw {
+        case "madinah", "jumuah", "eid":
+            return Color(red: 0.44, green: 0.94, blue: 0.72)
+        case "linen":
+            return Color(red: 0.99, green: 0.74, blue: 0.58)
+        case "ink":
+            return Color(red: 0.70, green: 0.87, blue: 1.0)
+        case "sage":
+            return Color(red: 0.50, green: 0.92, blue: 0.74)
+        case "mist":
+            return Color(red: 0.56, green: 0.86, blue: 1.0)
+        case "dusk":
+            return Color(red: 0.82, green: 0.72, blue: 1.0)
+        case "dune", "ramadan":
+            return Color(red: 1.0, green: 0.84, blue: 0.44)
+        default:
+            return Color(red: 0.58, green: 0.82, blue: 1.0)
+        }
     }
 
     var gold: Color {
         isDark
-            ? Color(red: 0.94, green: 0.78, blue: 0.44)
-            : Color(red: 0.70, green: 0.50, blue: 0.14)
+            ? Color(red: 0.96, green: 0.80, blue: 0.46)
+            : Color(red: 0.58, green: 0.38, blue: 0.06)
     }
 
     var islandGold: Color {
-        Color(red: 0.94, green: 0.78, blue: 0.46)
+        Color(red: 0.99, green: 0.85, blue: 0.48)
+    }
+
+    var islandEmerald: Color {
+        Color(red: 0.42, green: 0.94, blue: 0.70)
     }
 
     var emerald: Color {
@@ -771,16 +886,17 @@ private struct PrayerWidgetView: View {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 4) {
                     Image(systemName: snap.nextPrayer.kind.systemIcon)
-                        .font(.system(size: 11, weight: .semibold))
+                        .font(.system(size: 11, weight: .bold))
                     Text("\(snap.nextPrayer.kind.title(for: lang)) · \(snap.formattedTime(snap.nextPrayer.time))")
                         .font(.system(size: 13, weight: .bold).monospacedDigit())
                 }
+                .foregroundStyle(.primary)
                 .widgetAccentable()
 
                 Text(timerInterval: window, countsDown: true)
-                    .font(.system(size: 12.5, weight: .semibold).monospacedDigit())
+                    .font(.system(size: 12.5, weight: .bold).monospacedDigit())
                     .contentTransition(.numericText(countsDown: true))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.primary.opacity(0.92))
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .widgetURL(URL(string: "alquran://prayer"))
@@ -1431,12 +1547,13 @@ private struct ReadingProgressWidgetView: View {
             .containerBackground(.clear, for: .widget)
 
         case .accessoryRectangular:
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: 2.5) {
                 Text(entry.surahName)
                     .font(.system(size: 13.5, weight: .bold))
+                    .foregroundStyle(.primary)
                 Text("\(verseLabel) \(entry.ayahNumber) · \(pageLabel) \(entry.pageNumber)")
-                    .font(.system(size: 11.5).monospacedDigit())
-                    .foregroundStyle(.secondary)
+                    .font(.system(size: 11.5, weight: .semibold).monospacedDigit())
+                    .foregroundStyle(.primary.opacity(0.90))
                 ProgressView(value: dailyFrac)
                     .progressViewStyle(.linear)
             }
@@ -2001,42 +2118,48 @@ struct AlQuranAdhkarWidget: Widget {
     }
 }
 
-// MARK: - 8. Theme-Aware, Light/Dark Adaptive & Interactive Dynamic Island + Lock Screen Live Activities
+// MARK: - 8. Theme-Aware, Wallpaper-Proof High-Contrast Dynamic Island + Lock Screen Live Activities
 
 private struct LockScreenPrayerLiveActivityBanner: View {
     @Environment(\.colorScheme) private var systemScheme
+    @Environment(\.isLuminanceReduced) private var isLuminanceReduced
     let state: QuranPrayerActivityAttributes.ContentState
     let cityName: String
 
     var body: some View {
-        // Always adapt natively to iOS Lock Screen Light & Dark Mode!
-        let isDark = (systemScheme == .dark)
+        // Adapt to Lock Screen Light/Dark mode AND force luminous dark-palette inks on Always-On Display (where iOS forces a black background)!
+        let isDark = isLuminanceReduced || (systemScheme == .dark)
         let p = WidgetSurfacePalette(isDark: isDark, themeRaw: state.themeRaw)
+        let primaryInk = p.lockScreenPrimaryInk
+        let secondaryInk = p.lockScreenSecondaryInk
+        let accent = p.lockScreenAccent
+        let gold = p.lockScreenGold
+        let emerald = p.lockScreenEmerald
         let window = min(state.windowStart, state.targetTime)...max(state.windowStart.addingTimeInterval(1), state.targetTime)
 
         VStack(alignment: .leading, spacing: 11) {
             // Row 1: Next Prayer Identity + Live Countdown
             HStack(alignment: .center, spacing: 10) {
                 Image(systemName: state.prayerSystemIcon)
-                    .font(.system(size: 15.5, weight: .semibold))
-                    .foregroundStyle(p.accent)
+                    .font(.system(size: 15.5, weight: .bold))
+                    .foregroundStyle(accent)
                     .frame(width: 34, height: 34)
-                    .background(p.accent.opacity(isDark ? 0.18 : 0.12), in: Circle())
-                    .overlay(Circle().strokeBorder(p.accent.opacity(0.24), lineWidth: 0.75))
+                    .background(accent.opacity(isDark ? 0.22 : 0.14), in: Circle())
+                    .overlay(Circle().strokeBorder(accent.opacity(0.36), lineWidth: 0.9))
 
                 VStack(alignment: .leading, spacing: 1.5) {
                     HStack(spacing: 6) {
                         Text(state.prayerName)
                             .font(.system(size: 16.5, weight: .bold))
                             .tracking(-0.2)
-                            .foregroundStyle(p.primaryInk)
+                            .foregroundStyle(primaryInk)
                         Text(state.prayerArabic)
-                            .font(.custom("AmiriQuran-Regular", size: 15))
-                            .foregroundStyle(p.gold)
+                            .font(.custom("AmiriQuran-Regular", size: 15.5))
+                            .foregroundStyle(gold)
                     }
                     Text("\(cityName) · \(state.hijriDateText)")
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(p.secondaryInk)
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .foregroundStyle(secondaryInk)
                         .lineLimit(1)
                 }
 
@@ -2046,10 +2169,10 @@ private struct LockScreenPrayerLiveActivityBanner: View {
                     Text(state.formattedTargetTime)
                         .font(.system(size: 18.5, weight: .bold).monospacedDigit())
                         .tracking(-0.4)
-                        .foregroundStyle(p.primaryInk)
+                        .foregroundStyle(primaryInk)
                     Text(timerInterval: window, countsDown: true)
-                        .font(.system(size: 11.5, weight: .bold).monospacedDigit())
-                        .foregroundStyle(p.accent)
+                        .font(.system(size: 12, weight: .bold).monospacedDigit())
+                        .foregroundStyle(accent)
                         .multilineTextAlignment(.trailing)
                 }
             }
@@ -2064,12 +2187,12 @@ private struct LockScreenPrayerLiveActivityBanner: View {
                                     .font(.system(size: 10, weight: .bold))
                                     .foregroundStyle(
                                         slot.isCompleted
-                                            ? p.emerald
-                                            : (slot.isNext ? p.accent : p.secondaryInk.opacity(0.60))
+                                            ? emerald
+                                            : (slot.isNext ? accent : secondaryInk.opacity(0.85))
                                     )
                                 Text(slot.shortLabel)
-                                    .font(.system(size: 10, weight: (slot.isNext || slot.isCompleted) ? .bold : .medium))
-                                    .foregroundStyle(slot.isNext ? p.accent : p.primaryInk)
+                                    .font(.system(size: 10, weight: (slot.isNext || slot.isCompleted) ? .bold : .semibold))
+                                    .foregroundStyle(slot.isNext ? accent : primaryInk)
                                     .lineLimit(1)
                                     .minimumScaleFactor(0.75)
                             }
@@ -2077,17 +2200,17 @@ private struct LockScreenPrayerLiveActivityBanner: View {
                             .frame(height: 27)
                             .background(
                                 slot.isCompleted
-                                    ? p.emerald.opacity(isDark ? 0.17 : 0.11)
-                                    : (slot.isNext ? p.accent.opacity(isDark ? 0.18 : 0.11) : p.elevatedFill),
+                                    ? emerald.opacity(isDark ? 0.22 : 0.15)
+                                    : (slot.isNext ? accent.opacity(isDark ? 0.24 : 0.15) : p.lockScreenPillFill),
                                 in: Capsule(style: .continuous)
                             )
                             .overlay(
                                 Capsule(style: .continuous)
                                     .strokeBorder(
                                         slot.isCompleted
-                                            ? p.emerald.opacity(0.32)
-                                            : (slot.isNext ? p.accent.opacity(0.35) : p.hairline),
-                                        lineWidth: 0.75
+                                            ? emerald.opacity(0.46)
+                                            : (slot.isNext ? accent.opacity(0.48) : p.lockScreenPillBorder),
+                                        lineWidth: 0.85
                                     )
                             )
                         }
@@ -2096,8 +2219,8 @@ private struct LockScreenPrayerLiveActivityBanner: View {
                     }
                 } else {
                     Text(state.scheduleLine)
-                        .font(.system(size: 10.5, weight: .medium).monospacedDigit())
-                        .foregroundStyle(p.secondaryInk)
+                        .font(.system(size: 11, weight: .semibold).monospacedDigit())
+                        .foregroundStyle(secondaryInk)
                         .lineLimit(1)
                     Spacer(minLength: 4)
                 }
@@ -2110,13 +2233,13 @@ private struct LockScreenPrayerLiveActivityBanner: View {
                         Text("\(state.readPagesTodayCount)/\(max(1, state.dailyPageGoal))")
                             .font(.system(size: 10, weight: .bold).monospacedDigit())
                     }
-                    .foregroundStyle(p.gold)
-                    .padding(.horizontal, 8)
+                    .foregroundStyle(gold)
+                    .padding(.horizontal, 8.5)
                     .frame(height: 27)
-                    .background(p.gold.opacity(isDark ? 0.17 : 0.12), in: Capsule(style: .continuous))
+                    .background(gold.opacity(isDark ? 0.22 : 0.15), in: Capsule(style: .continuous))
                     .overlay(
                         Capsule(style: .continuous)
-                            .strokeBorder(p.gold.opacity(0.32), lineWidth: 0.75)
+                            .strokeBorder(gold.opacity(0.44), lineWidth: 0.85)
                     )
                 }
                 .buttonStyle(.plain)
@@ -2125,8 +2248,13 @@ private struct LockScreenPrayerLiveActivityBanner: View {
         }
         .padding(.horizontal, 15)
         .padding(.vertical, 12.5)
-        .activityBackgroundTint(p.lockScreenTint)
-        .activitySystemActionForegroundColor(p.accent)
+        .background {
+            if !isLuminanceReduced {
+                p.lockScreenSurface
+            }
+        }
+        .activityBackgroundTint(isLuminanceReduced ? Color.black : p.lockScreenTint)
+        .activitySystemActionForegroundColor(accent)
         .widgetURL(URL(string: "alquran://prayer"))
     }
 }
@@ -2141,21 +2269,21 @@ struct QuranPrayerLiveActivityWidget: Widget {
             let p = WidgetSurfacePalette(isDark: true, themeRaw: state.themeRaw)
             let accent = p.islandAccent
             let gold = p.islandGold
-            let emerald = p.emerald
+            let emerald = p.islandEmerald
 
             return DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
                     HStack(spacing: 7) {
                         Image(systemName: state.prayerSystemIcon)
-                            .font(.system(size: 14, weight: .semibold))
+                            .font(.system(size: 14, weight: .bold))
                             .foregroundStyle(accent)
                         VStack(alignment: .leading, spacing: 1) {
                             Text(state.prayerName)
                                 .font(.system(size: 14.5, weight: .bold))
                                 .foregroundStyle(.white)
                             Text(context.attributes.cityName)
-                                .font(.system(size: 10.5, weight: .medium))
-                                .foregroundStyle(.white.opacity(0.65))
+                                .font(.system(size: 10.5, weight: .semibold))
+                                .foregroundStyle(.white.opacity(0.86))
                         }
                     }
                     .padding(.leading, 4)
@@ -2167,7 +2295,7 @@ struct QuranPrayerLiveActivityWidget: Widget {
                             .font(.system(size: 15.5, weight: .bold).monospacedDigit())
                             .foregroundStyle(gold)
                         Text(timerInterval: window, countsDown: true)
-                            .font(.system(size: 11.5, weight: .semibold).monospacedDigit())
+                            .font(.system(size: 11.5, weight: .bold).monospacedDigit())
                             .foregroundStyle(accent)
                             .multilineTextAlignment(.trailing)
                     }
@@ -2184,10 +2312,10 @@ struct QuranPrayerLiveActivityWidget: Widget {
                                         HStack(spacing: 3) {
                                             Image(systemName: slot.isCompleted ? "checkmark.circle.fill" : "circle")
                                                 .font(.system(size: 9.5, weight: .bold))
-                                                .foregroundStyle(slot.isCompleted ? emerald : (slot.isNext ? accent : .white.opacity(0.48)))
+                                                .foregroundStyle(slot.isCompleted ? emerald : (slot.isNext ? accent : .white.opacity(0.78)))
                                             Text(slot.shortLabel)
-                                                .font(.system(size: 9.5, weight: slot.isNext ? .bold : .semibold))
-                                                .foregroundStyle(.white.opacity(slot.isNext || slot.isCompleted ? 0.96 : 0.72))
+                                                .font(.system(size: 9.5, weight: (slot.isNext || slot.isCompleted) ? .bold : .semibold))
+                                                .foregroundStyle(.white.opacity(slot.isNext || slot.isCompleted ? 1.0 : 0.90))
                                                 .lineLimit(1)
                                                 .minimumScaleFactor(0.72)
                                         }
@@ -2195,9 +2323,18 @@ struct QuranPrayerLiveActivityWidget: Widget {
                                         .frame(height: 24)
                                         .background(
                                             slot.isCompleted
-                                                ? emerald.opacity(0.20)
-                                                : (slot.isNext ? accent.opacity(0.22) : Color.white.opacity(0.08)),
+                                                ? emerald.opacity(0.26)
+                                                : (slot.isNext ? accent.opacity(0.28) : Color.white.opacity(0.14)),
                                             in: Capsule(style: .continuous)
+                                        )
+                                        .overlay(
+                                            Capsule(style: .continuous)
+                                                .strokeBorder(
+                                                    slot.isCompleted
+                                                        ? emerald.opacity(0.50)
+                                                        : (slot.isNext ? accent.opacity(0.52) : Color.white.opacity(0.20)),
+                                                    lineWidth: 0.75
+                                                )
                                         )
                                     }
                                     .buttonStyle(.plain)
@@ -2212,12 +2349,13 @@ struct QuranPrayerLiveActivityWidget: Widget {
                                     Image(systemName: "plus.circle.fill")
                                         .font(.system(size: 10, weight: .bold))
                                     Text("\(state.readPagesTodayCount)/\(max(1, state.dailyPageGoal)) \(AppLanguage.m(diLang, en: "pages", id: "hal", nl: "pag", fr: "p.", de: "S.", zh: "页", ja: "頁"))")
-                                        .font(.system(size: 10, weight: .semibold).monospacedDigit())
+                                        .font(.system(size: 10, weight: .bold).monospacedDigit())
                                 }
                                 .foregroundStyle(gold)
                                 .padding(.horizontal, 9)
                                 .frame(height: 22)
-                                .background(gold.opacity(0.16), in: Capsule())
+                                .background(gold.opacity(0.22), in: Capsule())
+                                .overlay(Capsule().strokeBorder(gold.opacity(0.42), lineWidth: 0.75))
                             }
                             .buttonStyle(.plain)
 
@@ -2226,19 +2364,20 @@ struct QuranPrayerLiveActivityWidget: Widget {
                                     Image(systemName: state.fastedToday ? "checkmark.circle.fill" : "moon.stars")
                                         .font(.system(size: 9.5, weight: .bold))
                                     Text(AppLanguage.m(diLang, en: "Fast", id: "Puasa", nl: "Vasten", fr: "Jeûne", de: "Fasten", zh: "斋戒", ja: "断食"))
-                                        .font(.system(size: 10, weight: .semibold))
+                                        .font(.system(size: 10, weight: .bold))
                                 }
                                 .foregroundStyle(state.fastedToday ? emerald : accent)
                                 .padding(.horizontal, 9)
                                 .frame(height: 22)
-                                .background((state.fastedToday ? emerald : accent).opacity(0.16), in: Capsule())
+                                .background((state.fastedToday ? emerald : accent).opacity(0.22), in: Capsule())
+                                .overlay(Capsule().strokeBorder((state.fastedToday ? emerald : accent).opacity(0.42), lineWidth: 0.75))
                             }
                             .buttonStyle(.plain)
 
                             Spacer(minLength: 0)
 
                             Text("\(state.completedObligatoryCount)/5")
-                                .font(.system(size: 10.5, weight: .bold).monospacedDigit())
+                                .font(.system(size: 11, weight: .bold).monospacedDigit())
                                 .foregroundStyle(emerald)
                         }
                     }
@@ -2251,9 +2390,9 @@ struct QuranPrayerLiveActivityWidget: Widget {
                         .font(.system(size: 10.5, weight: .bold))
                         .foregroundStyle(accent)
                         .frame(width: 20, height: 20)
-                        .background(accent.opacity(0.20), in: Circle())
+                        .background(accent.opacity(0.24), in: Circle())
                     Text(state.prayerName)
-                        .font(.system(size: 11.5, weight: .semibold))
+                        .font(.system(size: 11.5, weight: .bold))
                         .foregroundStyle(.white)
                         .lineLimit(1)
                 }
@@ -2261,12 +2400,14 @@ struct QuranPrayerLiveActivityWidget: Widget {
                 Text(timerInterval: window, countsDown: true)
                     .font(.system(size: 11.5, weight: .bold).monospacedDigit())
                     .foregroundStyle(accent)
-                    .frame(maxWidth: 54)
+                    .frame(maxWidth: 56)
                     .multilineTextAlignment(.trailing)
             } minimal: {
                 ZStack {
                     Circle()
-                        .strokeBorder(accent.opacity(0.32), lineWidth: 1.4)
+                        .fill(accent.opacity(0.18))
+                    Circle()
+                        .strokeBorder(accent.opacity(0.55), lineWidth: 1.4)
                     Image(systemName: state.prayerSystemIcon)
                         .font(.system(size: 11, weight: .bold))
                         .foregroundStyle(accent)
@@ -2281,40 +2422,46 @@ struct QuranPrayerLiveActivityWidget: Widget {
 
 private struct LockScreenRecitationLiveActivityBanner: View {
     @Environment(\.colorScheme) private var systemScheme
+    @Environment(\.isLuminanceReduced) private var isLuminanceReduced
     let state: QuranRecitationActivityAttributes.ContentState
 
     var body: some View {
         let s = state
-        // Always adapt natively to iOS Lock Screen Light & Dark Mode!
-        let isDark = (systemScheme == .dark)
+        // Adapt to Lock Screen Light/Dark mode AND force luminous dark-palette inks on Always-On Display!
+        let isDark = isLuminanceReduced || (systemScheme == .dark)
         let p = WidgetSurfacePalette(isDark: isDark, themeRaw: s.themeRaw)
+        let primaryInk = p.lockScreenPrimaryInk
+        let secondaryInk = p.lockScreenSecondaryInk
+        let accent = p.lockScreenAccent
+        let gold = p.lockScreenGold
         let frac = Double(min(s.ayahNumber, max(1, s.totalAyahs))) / Double(max(1, s.totalAyahs))
 
         VStack(alignment: .leading, spacing: 9) {
             HStack(spacing: 11) {
                 ZStack {
                     Circle()
-                        .fill(p.accent.opacity(isDark ? 0.18 : 0.12))
+                        .fill(accent.opacity(isDark ? 0.22 : 0.14))
                         .frame(width: 36, height: 36)
+                        .overlay(Circle().strokeBorder(accent.opacity(0.36), lineWidth: 0.9))
                     Image(systemName: s.isPlaying ? "waveform" : "pause.fill")
                         .font(.system(size: 14, weight: .bold))
-                        .foregroundStyle(p.accent)
+                        .foregroundStyle(accent)
                 }
 
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 6) {
                         Text("\(s.surahName) · \(s.ayahNumber)")
                             .font(.system(size: 15.5, weight: .bold).monospacedDigit())
-                            .foregroundStyle(p.primaryInk)
+                            .foregroundStyle(primaryInk)
                         if !s.surahArabic.isEmpty {
                             Text(s.surahArabic)
-                                .font(.custom("AmiriQuran-Regular", size: 15))
-                                .foregroundStyle(p.gold)
+                                .font(.custom("AmiriQuran-Regular", size: 15.5))
+                                .foregroundStyle(gold)
                         }
                     }
                     Text("\(s.reciterShortName) · Juz \(s.juzNumber) · Hal. \(s.pageNumber)")
-                        .font(.system(size: 11.5, weight: .medium).monospacedDigit())
-                        .foregroundStyle(p.secondaryInk)
+                        .font(.system(size: 11.5, weight: .semibold).monospacedDigit())
+                        .foregroundStyle(secondaryInk)
                         .lineLimit(1)
                 }
 
@@ -2322,31 +2469,40 @@ private struct LockScreenRecitationLiveActivityBanner: View {
 
                 Text("\(s.ayahNumber)/\(s.totalAyahs)")
                     .font(.system(size: 12, weight: .bold).monospacedDigit())
-                    .foregroundStyle(p.accent)
+                    .foregroundStyle(accent)
+                    .padding(.horizontal, 8.5)
+                    .frame(height: 24)
+                    .background(accent.opacity(isDark ? 0.20 : 0.13), in: Capsule())
+                    .overlay(Capsule().strokeBorder(accent.opacity(0.38), lineWidth: 0.8))
             }
 
             if !s.ayahArabicSnippet.isEmpty {
                 Text(s.ayahArabicSnippet)
-                    .font(.custom("AmiriQuran-Regular", size: 17.5))
-                    .foregroundStyle(p.primaryInk.opacity(0.95))
+                    .font(.custom("AmiriQuran-Regular", size: 18))
+                    .foregroundStyle(primaryInk)
                     .multilineTextAlignment(.trailing)
                     .lineLimit(1)
                     .frame(maxWidth: .infinity, alignment: .trailing)
             }
             if !s.ayahTranslationSnippet.isEmpty {
                 Text(s.ayahTranslationSnippet)
-                    .font(.system(size: 11.5, weight: .regular))
-                    .foregroundStyle(p.secondaryInk)
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(secondaryInk)
                     .lineLimit(1)
             }
 
             ProgressView(value: frac)
-                .tint(p.accent)
+                .tint(accent)
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 12.5)
-        .activityBackgroundTint(p.lockScreenTint)
-        .activitySystemActionForegroundColor(p.accent)
+        .background {
+            if !isLuminanceReduced {
+                p.lockScreenSurface
+            }
+        }
+        .activityBackgroundTint(isLuminanceReduced ? Color.black : p.lockScreenTint)
+        .activitySystemActionForegroundColor(accent)
         .widgetURL(URL(string: "alquran://ayah/\(s.surahNumber)/\(s.ayahNumber)"))
     }
 }
@@ -2374,8 +2530,8 @@ struct QuranRecitationLiveActivityWidget: Widget {
                                 .foregroundStyle(.white)
                                 .lineLimit(1)
                             Text(s.reciterShortName)
-                                .font(.system(size: 10.5, weight: .medium))
-                                .foregroundStyle(.white.opacity(0.65))
+                                .font(.system(size: 10.5, weight: .semibold))
+                                .foregroundStyle(.white.opacity(0.86))
                                 .lineLimit(1)
                         }
                     }
@@ -2386,12 +2542,12 @@ struct QuranRecitationLiveActivityWidget: Widget {
                     VStack(alignment: .trailing, spacing: 1) {
                         if !s.surahArabic.isEmpty {
                             Text(s.surahArabic)
-                                .font(.custom("AmiriQuran-Regular", size: 15))
+                                .font(.custom("AmiriQuran-Regular", size: 15.5))
                                 .foregroundStyle(gold)
                         }
                         Text("\(s.ayahNumber) / \(s.totalAyahs)")
                             .font(.system(size: 11.5, weight: .bold).monospacedDigit())
-                            .foregroundStyle(.white.opacity(0.85))
+                            .foregroundStyle(.white.opacity(0.94))
                     }
                     .padding(.trailing, 4)
                 }
@@ -2400,8 +2556,8 @@ struct QuranRecitationLiveActivityWidget: Widget {
                     VStack(alignment: .leading, spacing: 4) {
                         if !s.ayahArabicSnippet.isEmpty {
                             Text(s.ayahArabicSnippet)
-                                .font(.custom("AmiriQuran-Regular", size: 16))
-                                .foregroundStyle(.white.opacity(0.94))
+                                .font(.custom("AmiriQuran-Regular", size: 16.5))
+                                .foregroundStyle(.white)
                                 .multilineTextAlignment(.trailing)
                                 .lineLimit(1)
                                 .frame(maxWidth: .infinity, alignment: .trailing)
@@ -2413,8 +2569,8 @@ struct QuranRecitationLiveActivityWidget: Widget {
                             Spacer()
                             Text("Juz \(s.juzNumber) · Hal. \(s.pageNumber)")
                         }
-                        .font(.system(size: 10, weight: .medium).monospacedDigit())
-                        .foregroundStyle(.white.opacity(0.62))
+                        .font(.system(size: 10.5, weight: .semibold).monospacedDigit())
+                        .foregroundStyle(.white.opacity(0.86))
                     }
                     .padding(.horizontal, 6)
                     .padding(.top, 2)
@@ -2424,18 +2580,21 @@ struct QuranRecitationLiveActivityWidget: Widget {
                     .font(.system(size: 10.5, weight: .bold))
                     .foregroundStyle(accent)
                     .frame(width: 20, height: 20)
-                    .background(accent.opacity(0.20), in: Circle())
+                    .background(accent.opacity(0.24), in: Circle())
             } compactTrailing: {
                 Text("\(s.surahNumber):\(s.ayahNumber)")
                     .font(.system(size: 11.5, weight: .bold).monospacedDigit())
-                    .foregroundStyle(accent)
-                    .padding(.horizontal, 6)
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 6.5)
                     .frame(height: 20)
-                    .background(accent.opacity(0.16), in: Capsule())
+                    .background(accent.opacity(0.26), in: Capsule())
+                    .overlay(Capsule().strokeBorder(accent.opacity(0.50), lineWidth: 0.75))
             } minimal: {
                 ZStack {
                     Circle()
-                        .strokeBorder(accent.opacity(0.32), lineWidth: 1.4)
+                        .fill(accent.opacity(0.18))
+                    Circle()
+                        .strokeBorder(accent.opacity(0.55), lineWidth: 1.4)
                     Image(systemName: "waveform")
                         .font(.system(size: 10.5, weight: .bold))
                         .foregroundStyle(accent)

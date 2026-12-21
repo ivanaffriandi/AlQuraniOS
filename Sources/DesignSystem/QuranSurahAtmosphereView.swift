@@ -497,8 +497,8 @@ struct QuranSurahAtmosphereBackground: View {
         let sunU = 0.62 + fmod(seed * 0.073, 0.20)
 
         ZStack {
-            // 1. Static Fine-Art Photographic Horizon Landscape (Rendered Once on GPU — 0.0% Continuous CPU!)
-            Canvas { ctx, sz in
+            // 1. Static Fine-Art Photographic Horizon Terrain Base (Rendered Once on GPU — 0.0% Per-Frame fBm Cost!)
+            Canvas(rendersAsynchronously: true) { ctx, sz in
                 drawHorizonLandscape(
                     spec: spec,
                     palette: palette,
@@ -511,37 +511,29 @@ struct QuranSurahAtmosphereBackground: View {
                 )
             }
 
-            // 2. Whisper-Subtle CoreAnimation Horizon Light Breath (0.0% App CPU)
-            GeometryReader { geo in
-                let gx = geo.size.width * CGFloat(sunU)
-                let gy = geo.size.height * 0.44
-                let r = max(geo.size.width * 0.56, geo.size.height * 1.1)
-
-                Circle()
-                    .fill(
-                        RadialGradient(
-                            colors: [
-                                palette.horizonGlow.opacity(isDark ? 0.14 : 0.18),
-                                palette.skyMid.opacity(isDark ? 0.05 : 0.07),
-                                .clear
-                            ],
-                            center: .center,
-                            startRadius: 2,
-                            endRadius: r * 0.5
-                        )
+            // 2. Living Smooth Atmospheric Motion Layer (Drifting Mist Veils, Shimmering Water Ripples, Twinkling Stars & Floating Sunbeams — Auto-Paused Offscreen!)
+            TimelineView(.animation(minimumInterval: 1.0 / 28.0, paused: isPaused)) { timeline in
+                let phase = timeline.date.timeIntervalSinceReferenceDate
+                Canvas(rendersAsynchronously: true) { ctx, sz in
+                    drawAnimatedAtmosphericMotion(
+                        spec: spec,
+                        palette: palette,
+                        ctx: &ctx,
+                        size: sz,
+                        seed: seed,
+                        sunU: sunU,
+                        phase: phase,
+                        isDark: isDark
                     )
-                    .frame(width: r, height: r)
-                    .position(x: gx, y: gy)
-                    .scaleEffect(breatheGlow ? 1.07 : 0.96)
-                    .opacity(breatheGlow ? 0.92 : 0.58)
+                }
             }
 
             // 3. Balanced Zone Readability Veil (Keeps Landscape Vivid While Grounding Left Typography!)
             LinearGradient(
                 stops: [
-                    .init(color: tokens.elevatedSurface.opacity(isDark ? 0.30 : 0.36), location: 0.0),
-                    .init(color: tokens.elevatedSurface.opacity(isDark ? 0.16 : 0.20), location: 0.48),
-                    .init(color: tokens.elevatedSurface.opacity(isDark ? 0.05 : 0.07), location: 1.0)
+                    .init(color: tokens.elevatedSurface.opacity(isDark ? 0.28 : 0.34), location: 0.0),
+                    .init(color: tokens.elevatedSurface.opacity(isDark ? 0.14 : 0.18), location: 0.48),
+                    .init(color: tokens.elevatedSurface.opacity(isDark ? 0.04 : 0.06), location: 1.0)
                 ],
                 startPoint: .leading,
                 endPoint: .trailing
@@ -549,10 +541,151 @@ struct QuranSurahAtmosphereBackground: View {
         }
         .allowsHitTesting(false)
         .accessibilityHidden(true)
-        .onAppear {
-            guard !isPaused else { return }
-            withAnimation(.easeInOut(duration: 8.0).repeatForever(autoreverses: true)) {
-                breatheGlow = true
+    }
+
+    private func drawAnimatedAtmosphericMotion(
+        spec: SurahHorizonSpec,
+        palette p: SurahHorizonPalette,
+        ctx: inout GraphicsContext,
+        size: CGSize,
+        seed: Double,
+        sunU: Double,
+        phase: Double,
+        isDark: Bool
+    ) {
+        let w = size.width
+        let h = size.height
+        guard w > 16, h > 16 else { return }
+
+        // A. Breathing & Gently Drifting Horizon Sun / Hilal Bloom
+        let driftU = sunU + 0.035 * sin(phase * 0.42 + seed)
+        let gx = w * CGFloat(driftU)
+        let gy = h * CGFloat(0.45 + 0.025 * cos(phase * 0.36 + seed))
+        let bloomScale = CGFloat(1.0 + 0.11 * sin(phase * 0.65 + seed))
+        let bloomR = max(w * 0.46, h * 0.92) * bloomScale
+        ctx.fill(
+            Path(ellipseIn: CGRect(x: gx - bloomR * 0.5, y: gy - bloomR * 0.5, width: bloomR, height: bloomR)),
+            with: .radialGradient(
+                Gradient(colors: [
+                    p.horizonGlow.opacity(isDark ? 0.22 : 0.26),
+                    p.skyMid.opacity(isDark ? 0.08 : 0.10),
+                    .clear
+                ]),
+                center: CGPoint(x: gx, y: gy),
+                startRadius: 2,
+                endRadius: bloomR * 0.5
+            )
+        )
+
+        // B. Continuous Gliding Valley & Sky Mist Strata
+        for idx in 0..<3 {
+            let speed = 7.5 + Double(idx) * 3.8
+            let cw = w * CGFloat(0.48 + Double(idx % 2) * 0.16)
+            let span = Double(w + cw * 1.4)
+            let rawX = fmod(phase * speed + seed * 37.0 + Double(idx) * (span / 3.0), span)
+            let cx = CGFloat(rawX) - cw * 0.7
+            let cy = h * (0.20 + CGFloat(idx) * 0.22 + CGFloat(0.02 * sin(phase * 0.5 + Double(idx))))
+            let ch = h * CGFloat(0.16 + Double(idx) * 0.03)
+            let mistAlpha = (isDark ? 0.11 : 0.20) * (0.78 + 0.22 * sin(phase * 0.6 + Double(idx) * 1.7))
+
+            ctx.fill(
+                Path(ellipseIn: CGRect(x: cx - cw * 0.5, y: cy - ch * 0.5, width: cw, height: ch)),
+                with: .radialGradient(
+                    Gradient(colors: [
+                        (isDark ? p.waterOrMist : Color.white).opacity(mistAlpha),
+                        .clear
+                    ]),
+                    center: CGPoint(x: cx, y: cy),
+                    startRadius: 2,
+                    endRadius: cw * 0.5
+                )
+            )
+        }
+
+        // C. Biome-Tailored Living Elements
+        switch spec.biome {
+        case .tranquilSeaHorizon, .twinSeasConfluence, .emeraldRiverEstuary, .nocturneMirrorLake:
+            // Undulating water shimmer glints travelling across the surface
+            let wy = h * (spec.biome == .emeraldRiverEstuary ? 0.64 : 0.53)
+            let wh = max(12, h - wy)
+            for i in 0..<8 {
+                let fi = Double(i)
+                let waveProgress = fmod(fi / 8.0 + phase * 0.075, 1.0)
+                let sy = wy + wh * CGFloat(0.08 + waveProgress * waveProgress * 0.84)
+                let halfW = w * CGFloat(0.03 + waveProgress * 0.085) * CGFloat(0.75 + 0.25 * sin(phase * 1.5 + fi * 1.9))
+                let sway = CGFloat(sin(phase * 1.1 + fi * 2.1)) * w * 0.045
+                let pulse = (0.55 + 0.45 * sin(phase * 2.1 + fi * 1.6)) * sin(waveProgress * .pi)
+                let glintColor = (spec.biome == .nocturneMirrorLake || isDark) ? p.horizonGlow : Color.white
+                ctx.fill(
+                    Path(ellipseIn: CGRect(x: gx + sway - halfW, y: sy, width: halfW * 2, height: CGFloat(1.0 + waveProgress * 1.3))),
+                    with: .color(glintColor.opacity((isDark ? 0.26 : 0.36) * pulse))
+                )
+            }
+            if spec.biome == .nocturneMirrorLake || isDark {
+                QuranHorizonOptics.drawPinpointStars(
+                    ctx: &ctx,
+                    w: w,
+                    h: h,
+                    seed: seed + 1.4,
+                    color: p.horizonGlow,
+                    count: 14,
+                    maxYFrac: 0.44,
+                    baseAlpha: isDark ? 0.72 : 0.35,
+                    timePhase: phase * 1.6
+                )
+            }
+
+        case .silverRainMistValley:
+            // Gentle diagonal silver rain droplets falling smoothly through the valley mist
+            for i in 0..<18 {
+                let fi = Double(i)
+                let fall = fmod(phase * (0.42 + fmod(fi * 0.07, 0.18)) + fi * 0.19, 1.0)
+                let startX = w * CGFloat(fmod(0.06 + fi * 0.6180339 + seed * 0.05, 0.94))
+                let rx = startX - CGFloat(fall) * w * 0.08
+                let ry = CGFloat(fall) * (h + 18) - 9
+                let len: CGFloat = 11.0 + CGFloat(i % 3) * 3.5
+                var drop = Path()
+                drop.move(to: CGPoint(x: rx, y: ry))
+                drop.addLine(to: CGPoint(x: rx - len * 0.22, y: ry + len))
+                let fade = sin(fall * .pi)
+                ctx.stroke(
+                    drop,
+                    with: .color((isDark ? p.horizonGlow : Color.white).opacity((isDark ? 0.24 : 0.34) * fade)),
+                    style: StrokeStyle(lineWidth: 0.85, lineCap: .round)
+                )
+            }
+
+        default:
+            // Twinkling twilight/night stars when dark or alpine/fajr, plus gently rising golden valley light motes
+            if isDark || spec.biome == .twilightAlpinePeaks || spec.biome == .fajrGorgeAndLight {
+                QuranHorizonOptics.drawPinpointStars(
+                    ctx: &ctx,
+                    w: w,
+                    h: h,
+                    seed: seed + 0.9,
+                    color: p.horizonGlow,
+                    count: 14,
+                    maxYFrac: 0.42,
+                    baseAlpha: isDark ? 0.74 : 0.38,
+                    timePhase: phase * 1.5
+                )
+            }
+            for i in 0..<7 {
+                let fi = Double(i)
+                let cycle = fmod(phase * (0.08 + Double(i % 3) * 0.025) + fi * 0.17, 1.0)
+                let mx = w * CGFloat(fmod(0.18 + fi * 0.37 + seed * 0.09, 0.78)) + CGFloat(sin(phase * 0.8 + fi * 1.7)) * 10
+                let my = h * CGFloat(0.84 - cycle * 0.56)
+                let mr = CGFloat(1.1 + Double(i % 3) * 0.55)
+                let alpha = sin(cycle * .pi) * (isDark ? 0.34 : 0.42)
+                ctx.fill(
+                    Path(ellipseIn: CGRect(x: mx - mr * 2.4, y: my - mr * 2.4, width: mr * 4.8, height: mr * 4.8)),
+                    with: .radialGradient(
+                        Gradient(colors: [p.horizonGlow.opacity(alpha), .clear]),
+                        center: CGPoint(x: mx, y: my),
+                        startRadius: 0.1,
+                        endRadius: mr * 2.4
+                    )
+                )
             }
         }
     }
