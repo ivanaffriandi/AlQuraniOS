@@ -184,7 +184,7 @@ struct BookmarksView: View {
                                 }
                                 .padding(.horizontal, 18)
                                 .padding(.bottom, 96)
-                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .quranAdaptiveCanvasColumn()
                             }
                         }
                         .coordinateSpace(name: "journalScrollViewport")
@@ -263,6 +263,7 @@ struct BookmarksView: View {
                 headerBar(tokens: t, lang: lang)
                     .padding(.horizontal, 18)
                     .padding(.top, 6)
+                    .quranAdaptiveCanvasColumn()
                     .zIndex(20)
             }
             .quranRootTabBarVisibility()
@@ -819,13 +820,9 @@ struct BookmarksView: View {
         moodCelebrationClearTask?.cancel()
         let nextTrigger = MoodCelebrationTrigger(mood: mood, startTime: Date().timeIntervalSinceReferenceDate)
         activeMoodCelebration = nextTrigger
-        Task { @MainActor in
-            try? await Task.sleep(nanoseconds: 420_000_000)
-            guard activeMoodCelebration?.id == nextTrigger.id else { return }
-            QuranHaptics.soft()
-        }
+        QuranHaptics.soft()
         moodCelebrationClearTask = Task { @MainActor in
-            try? await Task.sleep(nanoseconds: 2_650_000_000)
+            try? await Task.sleep(nanoseconds: 5_300_000_000)
             guard !Task.isCancelled, activeMoodCelebration?.id == nextTrigger.id else { return }
             activeMoodCelebration = nil
         }
@@ -1997,7 +1994,7 @@ private struct RichNoteTextView: UIViewRepresentable {
 
     func sizeThatFits(_ proposal: ProposedViewSize, uiView: UITextView, context: Context) -> CGSize? {
         _ = layoutRevision
-        let targetWidth = max(120, proposal.width ?? UIScreen.main.bounds.width - 44)
+        let targetWidth = max(120, proposal.width ?? (QuranDeviceMetrics.windowBounds.width - 44))
         let fitting = uiView.sizeThatFits(CGSize(width: targetWidth, height: .greatestFiniteMagnitude))
         let pitch = RichTextCodec.linePitch
         let rawH = max(pitch, ceil(fitting.height))
@@ -5374,7 +5371,7 @@ private struct DailyMoodLiquidGlassBar: View {
     }
 }
 
-// MARK: - 60fps 2-Phase Full-Page Journal Background Mood Celebration ("Hold Tension -> Buoyant Release Burst"!)
+// MARK: - Serene Full-Page Ambient Atmospheric Mood Backdrop (Slow 5.2s Silk & Nature Phenomena, Cool 30fps -> 0% Idle CPU!)
 
 private struct MoodCelebrationTrigger: Identifiable, Equatable {
     let id = UUID()
@@ -5386,247 +5383,378 @@ private struct JournalMoodCelebrationBackdrop: View {
     let trigger: MoodCelebrationTrigger
     let isDark: Bool
 
-    private let totalDuration: Double = 2.60
-    private let holdPhaseEnd: Double = 0.44
+    private let totalDuration: Double = 5.20
 
     var body: some View {
-        TimelineView(.animation) { timeline in
+        TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { timeline in
             let elapsed = max(0.0, timeline.date.timeIntervalSinceReferenceDate - trigger.startTime)
-            let clamped = min(totalDuration, elapsed)
 
-            Canvas { ctx, size in
+            Canvas(opaque: false, colorMode: .linear, rendersAsynchronously: true) { ctx, size in
                 guard elapsed < totalDuration, size.width > 20, size.height > 20 else { return }
-                drawCelebration(ctx: &ctx, size: size, elapsed: clamped)
+                drawAmbientMoodAtmosphere(ctx: &ctx, size: size, elapsed: elapsed)
             }
         }
     }
 
-    private func drawHeartBalloon(center: CGPoint, radius: CGFloat, tilt: CGFloat) -> (body: Path, highlight: Path) {
-        var tr = CGAffineTransform.identity
-        tr = tr.translatedBy(x: center.x, y: center.y)
-        tr = tr.rotated(by: tilt)
-        let r = radius
-        var p = Path()
-        p.move(to: CGPoint(x: 0, y: r * 0.92))
-        p.addCurve(
-            to: CGPoint(x: -r * 1.05, y: -r * 0.22),
-            control1: CGPoint(x: -r * 0.58, y: r * 0.54),
-            control2: CGPoint(x: -r * 1.08, y: r * 0.16)
-        )
-        p.addArc(
-            center: CGPoint(x: -r * 0.52, y: -r * 0.30),
-            radius: r * 0.53,
-            startAngle: .degrees(175),
-            endAngle: .degrees(0),
-            clockwise: false
-        )
-        p.addArc(
-            center: CGPoint(x: r * 0.52, y: -r * 0.30),
-            radius: r * 0.53,
-            startAngle: .degrees(180),
-            endAngle: .degrees(5),
-            clockwise: false
-        )
-        p.addCurve(
-            to: CGPoint(x: 0, y: r * 0.92),
-            control1: CGPoint(x: r * 1.08, y: r * 0.16),
-            control2: CGPoint(x: r * 0.58, y: r * 0.54)
-        )
-        // Tiny balloon knot at bottom tip!
-        p.move(to: CGPoint(x: 0, y: r * 0.92))
-        p.addLine(to: CGPoint(x: -r * 0.14, y: r * 1.08))
-        p.addLine(to: CGPoint(x: r * 0.14, y: r * 1.08))
-        p.closeSubpath()
-
-        var sheen = Path()
-        sheen.addArc(
-            center: CGPoint(x: -r * 0.50, y: -r * 0.32),
-            radius: r * 0.32,
-            startAngle: .degrees(195),
-            endAngle: .degrees(260),
-            clockwise: false
-        )
-        return (p.applying(tr), sheen.applying(tr))
-    }
-
-    private func drawBotanicalLeaf(center: CGPoint, radius: CGFloat, tilt: CGFloat) -> Path {
-        var tr = CGAffineTransform.identity
-        tr = tr.translatedBy(x: center.x, y: center.y)
-        tr = tr.rotated(by: tilt)
-        let r = radius
-        var p = Path()
-        p.move(to: CGPoint(x: 0, y: r))
-        p.addQuadCurve(to: CGPoint(x: 0, y: -r), control: CGPoint(x: -r * 0.88, y: 0))
-        p.addQuadCurve(to: CGPoint(x: 0, y: r), control: CGPoint(x: r * 0.88, y: 0))
-        p.closeSubpath()
-        return p.applying(tr)
-    }
-
-    private func drawSkyLanternOrSpark(center: CGPoint, radius: CGFloat, isStar: Bool, tilt: CGFloat) -> Path {
-        var tr = CGAffineTransform.identity
-        tr = tr.translatedBy(x: center.x, y: center.y)
-        tr = tr.rotated(by: tilt)
-        let r = radius
-        var p = Path()
-        if isStar {
-            for i in 0..<8 {
-                let ang = CGFloat(i) * (.pi / 4.0)
-                let rad = (i % 2 == 0) ? r : r * 0.28
-                let pt = CGPoint(x: cos(ang) * rad, y: sin(ang) * rad)
-                if i == 0 { p.move(to: pt) } else { p.addLine(to: pt) }
-            }
-            p.closeSubpath()
-        } else {
-            p.move(to: CGPoint(x: -r * 0.65, y: -r * 0.78))
-            p.addQuadCurve(to: CGPoint(x: r * 0.65, y: -r * 0.78), control: CGPoint(x: 0, y: -r * 1.08))
-            p.addLine(to: CGPoint(x: r * 0.45, y: r * 0.82))
-            p.addLine(to: CGPoint(x: -r * 0.45, y: r * 0.82))
-            p.closeSubpath()
+    /// Smooth unhurried envelope: 0..1.15s gentle blossom in -> 1.15..3.75s serene linger -> 3.75..5.20s silky dissolve out.
+    private func envelopeAlpha(at t: Double) -> Double {
+        if t < 1.15 {
+            let p = max(0.0, t / 1.15)
+            return p * p * (3.0 - 2.0 * p)
+        } else if t > 3.75 {
+            let p = max(0.0, min(1.0, (t - 3.75) / (totalDuration - 3.75)))
+            let inv = 1.0 - p
+            return inv * inv * (3.0 - 2.0 * inv)
         }
+        return 1.0
+    }
+
+    private func drawSoftAuroraRibbon(
+        ctx: inout GraphicsContext,
+        w: CGFloat,
+        h: CGFloat,
+        yBase: CGFloat,
+        amp: CGFloat,
+        phase: Double,
+        thickness: CGFloat,
+        color: Color,
+        alpha: Double
+    ) {
+        var p = Path()
+        p.move(to: CGPoint(x: -24, y: yBase + CGFloat(sin(phase)) * amp))
+        p.addCurve(
+            to: CGPoint(x: w + 24, y: yBase - CGFloat(cos(phase * 0.85)) * amp),
+            control1: CGPoint(x: w * 0.34, y: yBase - amp * 1.45 * CGFloat(cos(phase))),
+            control2: CGPoint(x: w * 0.68, y: yBase + amp * 1.45 * CGFloat(sin(phase * 0.9)))
+        )
+        ctx.stroke(
+            p,
+            with: .color(color.opacity(alpha)),
+            style: StrokeStyle(lineWidth: thickness, lineCap: .round)
+        )
+    }
+
+    private func sakuraPetalPath(center: CGPoint, rx: CGFloat, ry: CGFloat, angle: CGFloat) -> Path {
+        var tr = CGAffineTransform.identity
+        tr = tr.translatedBy(x: center.x, y: center.y)
+        tr = tr.rotated(by: angle)
+        var p = Path()
+        p.move(to: CGPoint(x: 0, y: -ry))
+        p.addCurve(
+            to: CGPoint(x: 0, y: ry),
+            control1: CGPoint(x: rx * 1.25, y: -ry * 0.35),
+            control2: CGPoint(x: rx * 0.95, y: ry * 0.75)
+        )
+        p.addCurve(
+            to: CGPoint(x: 0, y: -ry),
+            control1: CGPoint(x: -rx * 0.95, y: ry * 0.75),
+            control2: CGPoint(x: -rx * 1.25, y: -ry * 0.35)
+        )
+        p.closeSubpath()
         return p.applying(tr)
     }
 
-    private func drawCrescentMoon(center: CGPoint, radius: CGFloat, tilt: CGFloat) -> Path {
-        var p = Path()
-        let start = tilt - 2.1
-        let end = tilt + 2.1
-        p.addArc(center: center, radius: radius, startAngle: .radians(Double(start)), endAngle: .radians(Double(end)), clockwise: false)
-        let inner = CGPoint(x: center.x + cos(tilt) * radius * 0.36, y: center.y + sin(tilt) * radius * 0.36)
-        p.addArc(center: inner, radius: radius * 0.84, startAngle: .radians(Double(end - 0.16)), endAngle: .radians(Double(start + 0.16)), clockwise: true)
-        p.closeSubpath()
-        return p
-    }
-
-    private func drawCelebration(ctx: inout GraphicsContext, size: CGSize, elapsed: Double) {
+    private func drawAmbientMoodAtmosphere(ctx: inout GraphicsContext, size: CGSize, elapsed: Double) {
         let w = size.width
         let h = size.height
+        let env = envelopeAlpha(at: elapsed)
+        guard env > 0.005 else { return }
+
+        let norm = min(1.0, elapsed / totalDuration)
         let mood = trigger.mood
-        let primaryTint = mood.tintColor
-        let secondaryTint: Color = {
-            switch mood {
-            case .grateful: return Color(red: 0.96, green: 0.38, blue: 0.52)
-            case .peaceful: return Color(red: 0.32, green: 0.80, blue: 0.66)
-            case .hopeful: return Color(red: 0.98, green: 0.76, blue: 0.28)
-            case .reflective: return Color(red: 0.68, green: 0.58, blue: 0.96)
-            case .tired: return Color(red: 0.56, green: 0.74, blue: 0.92)
-            case .heavy: return Color(red: 0.78, green: 0.62, blue: 0.76)
-            }
-        }()
+        let baseGain: Double = isDark ? 1.0 : 0.88
 
-        // Phase 1 (0 .. 0.44s): Gathering tension swell at bottom; Phase 2 (0.44 .. 2.60s): Buoyant release burst upward!
-        let isHolding = (elapsed < holdPhaseEnd)
-        let holdProg = min(1.0, elapsed / holdPhaseEnd)
-        let releaseProg = isHolding ? 0.0 : min(1.0, (elapsed - holdPhaseEnd) / (totalDuration - holdPhaseEnd))
+        switch mood {
+        case .grateful:
+            // Warm Rose-Gold Dawn Silk Aurora + Soft Luminous Bokeh Orbs + Slow Drifting Blossom Petals
+            let rose = Color(red: 0.95, green: 0.46, blue: 0.58)
+            let warmGold = Color(red: 0.98, green: 0.76, blue: 0.40)
 
-        // Bottom atmospheric pressure bloom that swells during hold, then rises & dissipates on release
-        let bloomAlpha: Double = isHolding
-            ? (0.18 * holdProg)
-            : (0.24 * pow(1.0 - releaseProg, 1.7))
-        let bloomY = h * CGFloat(0.96 - releaseProg * 0.48)
-        let bloomR = max(w * 0.85, h * 0.55)
-        ctx.fill(
-            Path(ellipseIn: CGRect(x: w * 0.5 - bloomR, y: bloomY - bloomR, width: bloomR * 2, height: bloomR * 2)),
-            with: .radialGradient(
-                Gradient(colors: [secondaryTint.opacity(bloomAlpha), primaryTint.opacity(bloomAlpha * 0.5), .clear]),
-                center: CGPoint(x: w * 0.5, y: bloomY),
-                startRadius: 8,
-                endRadius: bloomR
+            let topGlowC = CGPoint(x: w * CGFloat(0.28 + norm * 0.20), y: h * 0.32)
+            let topGlowR = max(w, h) * 0.72
+            ctx.fill(
+                Path(ellipseIn: CGRect(x: topGlowC.x - topGlowR, y: topGlowC.y - topGlowR, width: topGlowR * 2, height: topGlowR * 2)),
+                with: .radialGradient(
+                    Gradient(colors: [rose.opacity(0.20 * env * baseGain), warmGold.opacity(0.11 * env * baseGain), .clear]),
+                    center: topGlowC,
+                    startRadius: 10,
+                    endRadius: topGlowR
+                )
             )
-        )
 
-        let count = 36
-        for i in 0..<count {
-            let fi = Double(i)
-            let u = fmod(fi * 0.754877666 + 0.13, 1.0)
-            let v = fmod(fi * 0.569840291 + 0.29, 1.0)
-            let individualDelay = v * 0.16
-            let localRelease = max(0.0, min(1.0, (releaseProg - individualDelay) / max(0.2, 1.0 - individualDelay)))
-            // Fast explosive pop out of the gate -> smooth buoyant float to the top!
-            let burstCurve = 1.0 - pow(1.0 - localRelease, 2.55)
+            drawSoftAuroraRibbon(ctx: &ctx, w: w, h: h, yBase: h * 0.34, amp: h * 0.07, phase: elapsed * 0.55, thickness: h * 0.16, color: rose, alpha: 0.11 * env * baseGain)
+            drawSoftAuroraRibbon(ctx: &ctx, w: w, h: h, yBase: h * 0.62, amp: h * 0.08, phase: elapsed * 0.45 + 1.4, thickness: h * 0.18, color: warmGold, alpha: 0.10 * env * baseGain)
 
-            // Horizontal spread: gathers slightly toward center during hold, then fans across full width!
-            let gatherX = w * CGFloat(0.22 + u * 0.56)
-            let targetX = w * CGFloat(0.05 + u * 0.90)
-            let trembleX = isHolding ? CGFloat(sin(elapsed * 38.0 + fi * 2.3) * 3.2 * holdProg) : 0
-            let swayX = isHolding ? 0 : CGFloat(sin(localRelease * .pi * (1.8 + v) + fi)) * (14.0 + CGFloat(i % 4) * 5.0)
-            let px = gatherX + (targetX - gatherX) * CGFloat(burstCurve) + trembleX + swayX
+            // Slow soft bokeh light orbs & gentle drifting petals
+            for i in 0..<14 {
+                let fi = Double(i)
+                let u = fmod(fi * 0.75487 + 0.17, 1.0)
+                let v = fmod(fi * 0.56984 + 0.23, 1.0)
+                let driftX = w * CGFloat(0.08 + u * 0.84) + CGFloat(sin(elapsed * 0.65 + fi)) * 22.0 + CGFloat(norm) * 26.0
+                let driftY = h * CGFloat(0.86 - v * 0.66 - norm * (0.20 + (i % 3 == 0 ? 0.08 : 0.0)))
+                let col = (i % 2 == 0) ? rose : warmGold
 
-            // Vertical trajectory: holds & compresses slightly at bottom (y ≈ 0.88..0.98), then launches all the way past top!
-            let baseBottomY = h * CGFloat(0.89 + (v - 0.5) * 0.11)
-            let holdSquashY = isHolding ? CGFloat(sin(holdProg * .pi * 0.85)) * 12.0 : 12.0
-            let travelDistance = h * CGFloat(0.92 + (i % 5 == 0 ? 0.18 : 0.06))
-            let py = (baseBottomY + holdSquashY) - CGFloat(burstCurve) * travelDistance
-
-            // Elastic scale: swells during hold -> pops 1.25x at burst moment -> tapers gently near top
-            let scale: CGFloat = {
-                if isHolding {
-                    return CGFloat(0.25 + 0.72 * sin(holdProg * .pi * 0.5))
-                }
-                let popBounce = localRelease < 0.18 ? (1.0 + CGFloat(sin(localRelease / 0.18 * .pi)) * 0.28) : 1.0
-                return popBounce * CGFloat(1.0 - localRelease * 0.18)
-            }()
-
-            let fade: Double = {
-                if isHolding { return min(1.0, holdProg * 1.35) }
-                if localRelease > 0.66 {
-                    return max(0.0, 1.0 - (localRelease - 0.66) / 0.34)
-                }
-                return 1.0
-            }()
-            guard fade > 0.01 else { continue }
-
-            let baseRadius: CGFloat = (10.5 + CGFloat(i % 5) * 3.6) * scale
-            let tilt = CGFloat(sin(elapsed * 2.1 + fi)) * 0.24
-            let color = (i % 2 == 0) ? secondaryTint : primaryTint
-            let baseOpacity = (isDark ? 0.42 : 0.34) * fade
-
-            switch mood {
-            case .grateful:
-                let heart = drawHeartBalloon(center: CGPoint(x: px, y: py), radius: baseRadius, tilt: tilt)
-                ctx.fill(heart.body, with: .color(color.opacity(baseOpacity)))
-                ctx.stroke(heart.body, with: .color(color.opacity(min(0.85, baseOpacity * 1.55))), style: StrokeStyle(lineWidth: 1.05))
-                ctx.stroke(heart.highlight, with: .color(Color.white.opacity(baseOpacity * 1.2)), style: StrokeStyle(lineWidth: 1.3, lineCap: .round))
-
-            case .peaceful:
                 if i % 3 == 0 {
-                    // Glowing dandelion orb
-                    let rect = CGRect(x: px - baseRadius * 0.65, y: py - baseRadius * 0.65, width: baseRadius * 1.3, height: baseRadius * 1.3)
-                    ctx.fill(Path(ellipseIn: rect), with: .color(color.opacity(baseOpacity * 0.9)))
-                    ctx.stroke(Path(ellipseIn: rect.insetBy(dx: -2.5, dy: -2.5)), with: .color(color.opacity(baseOpacity * 1.3)), style: StrokeStyle(lineWidth: 0.9, dash: [2, 2.5]))
+                    let r: CGFloat = 24.0 + CGFloat(i % 4) * 11.0
+                    ctx.fill(
+                        Path(ellipseIn: CGRect(x: driftX - r, y: driftY - r, width: r * 2, height: r * 2)),
+                        with: .radialGradient(
+                            Gradient(colors: [col.opacity(0.18 * env * baseGain), .clear]),
+                            center: CGPoint(x: driftX, y: driftY),
+                            startRadius: 1,
+                            endRadius: r
+                        )
+                    )
                 } else {
-                    let leaf = drawBotanicalLeaf(center: CGPoint(x: px, y: py), radius: baseRadius, tilt: tilt + 0.5)
-                    ctx.fill(leaf, with: .color(color.opacity(baseOpacity)))
-                    ctx.stroke(leaf, with: .color(color.opacity(baseOpacity * 1.45)), style: StrokeStyle(lineWidth: 1.0))
+                    let tilt = CGFloat(elapsed * 0.55 + fi * 0.9)
+                    let pr: CGFloat = 6.5 + CGFloat(i % 4) * 2.1
+                    let petal = sakuraPetalPath(center: CGPoint(x: driftX, y: driftY), rx: pr * 0.62, ry: pr, angle: tilt)
+                    ctx.fill(petal, with: .color(col.opacity(0.28 * env * baseGain)))
                 }
+            }
 
-            case .hopeful:
-                let shape = drawSkyLanternOrSpark(center: CGPoint(x: px, y: py), radius: baseRadius * 0.92, isStar: i % 2 == 1, tilt: tilt * 0.6)
-                ctx.fill(shape, with: .color(color.opacity(baseOpacity * 1.1)))
-                ctx.stroke(shape, with: .color(color.opacity(baseOpacity * 1.5)), style: StrokeStyle(lineWidth: 0.95))
+        case .peaceful:
+            // Tranquil Emerald Sanctuary Pond Ripples + Drifting Morning Garden Mist + Firefly Dew Orbs
+            let sage = Color(red: 0.26, green: 0.78, blue: 0.62)
+            let mistTeal = Color(red: 0.34, green: 0.72, blue: 0.76)
 
-            case .reflective:
-                if i % 2 == 0 {
-                    let moon = drawCrescentMoon(center: CGPoint(x: px, y: py), radius: baseRadius * 0.85, tilt: -0.45 + tilt * 0.5)
-                    ctx.fill(moon, with: .color(color.opacity(baseOpacity * 1.1)))
-                } else {
-                    let star = drawSkyLanternOrSpark(center: CGPoint(x: px, y: py), radius: baseRadius * 0.78, isStar: true, tilt: tilt)
-                    ctx.fill(star, with: .color(color.opacity(baseOpacity * 1.15)))
+            let washR = max(w, h) * 0.76
+            let washC = CGPoint(x: w * 0.5, y: h * 0.48)
+            ctx.fill(
+                Path(ellipseIn: CGRect(x: washC.x - washR, y: washC.y - washR, width: washR * 2, height: washR * 2)),
+                with: .radialGradient(
+                    Gradient(colors: [sage.opacity(0.18 * env * baseGain), mistTeal.opacity(0.08 * env * baseGain), .clear]),
+                    center: washC,
+                    startRadius: 12,
+                    endRadius: washR
+                )
+            )
+
+            // Two slow meditative water ripple sources expanding across the canvas
+            let centers = [CGPoint(x: w * 0.36, y: h * 0.38), CGPoint(x: w * 0.68, y: h * 0.64)]
+            for (cIdx, center) in centers.enumerated() {
+                for ring in 0..<4 {
+                    let local = fmod(norm * 0.95 + Double(ring) * 0.24 + Double(cIdx) * 0.13, 1.0)
+                    let radius = max(w, h) * 0.46 * CGFloat(local) + 16.0
+                    let ringFade = sin(local * .pi)
+                    let rect = CGRect(x: center.x - radius, y: center.y - radius, width: radius * 2, height: radius * 2)
+                    ctx.stroke(
+                        Path(ellipseIn: rect),
+                        with: .color(sage.opacity(0.24 * ringFade * env * baseGain)),
+                        style: StrokeStyle(lineWidth: 1.4 - CGFloat(local) * 0.6)
+                    )
                 }
+            }
 
-            case .tired:
-                // Soft pillowy cloud-mist bubbles & feather plumes decompressing upward
-                let rx = baseRadius * 1.15
-                let ry = baseRadius * 0.72
-                let cloud = Path(ellipseIn: CGRect(x: px - rx, y: py - ry, width: rx * 2, height: ry * 2))
-                ctx.fill(cloud, with: .color(color.opacity(baseOpacity * 0.85)))
-                ctx.stroke(cloud, with: .color(Color.white.opacity(baseOpacity * 0.9)), style: StrokeStyle(lineWidth: 0.9))
+            // Lazy floating morning dew motes
+            for i in 0..<12 {
+                let fi = Double(i)
+                let px = w * CGFloat(0.10 + fmod(fi * 0.7548 + 0.11, 0.80)) + CGFloat(sin(elapsed * 0.48 + fi)) * 18.0
+                let py = h * CGFloat(0.16 + fmod(fi * 0.5698 + 0.19, 0.70)) - CGFloat(norm) * 34.0
+                let pulse = 0.5 + 0.5 * sin(elapsed * 1.15 + fi * 1.3)
+                let r: CGFloat = 10.0 + CGFloat(i % 4) * 6.0
+                ctx.fill(
+                    Path(ellipseIn: CGRect(x: px - r, y: py - r, width: r * 2, height: r * 2)),
+                    with: .radialGradient(
+                        Gradient(colors: [sage.opacity(0.26 * pulse * env * baseGain), .clear]),
+                        center: CGPoint(x: px, y: py),
+                        startRadius: 1,
+                        endRadius: r
+                    )
+                )
+            }
 
-            case .heavy:
-                // Cleansing rain-release halos expanding into warm clarity rings
-                let r = baseRadius * 0.95
-                let ring = Path(ellipseIn: CGRect(x: px - r, y: py - r, width: r * 2, height: r * 2))
-                ctx.fill(ring, with: .color(color.opacity(baseOpacity * 0.65)))
-                ctx.stroke(ring, with: .color(color.opacity(baseOpacity * 1.45)), style: StrokeStyle(lineWidth: 1.25))
+        case .hopeful:
+            // Golden Sunrise Crepuscular Horizon Rays + Warm Ascending Morning Light Orbs
+            let sunGold = Color(red: 0.99, green: 0.76, blue: 0.28)
+            let warmAmber = Color(red: 0.96, green: 0.56, blue: 0.24)
+            let origin = CGPoint(x: w * 0.86, y: h * 0.06)
+            let sunHaloR = max(w, h) * 0.80
+
+            ctx.fill(
+                Path(ellipseIn: CGRect(x: origin.x - sunHaloR, y: origin.y - sunHaloR, width: sunHaloR * 2, height: sunHaloR * 2)),
+                with: .radialGradient(
+                    Gradient(colors: [sunGold.opacity(0.28 * env * baseGain), warmAmber.opacity(0.10 * env * baseGain), .clear]),
+                    center: origin,
+                    startRadius: 6,
+                    endRadius: sunHaloR
+                )
+            )
+
+            // Slow fanning diagonal sunbeams
+            for b in 0..<5 {
+                let fb = Double(b)
+                let baseAng = 1.82 + fb * 0.22 + sin(elapsed * 0.35 + fb) * 0.035
+                let spread = 0.055
+                let rayLen = max(w, h) * 1.25
+                var ray = Path()
+                ray.move(to: origin)
+                ray.addLine(to: CGPoint(x: origin.x + CGFloat(cos(baseAng - spread)) * rayLen, y: origin.y + CGFloat(sin(baseAng - spread)) * rayLen))
+                ray.addLine(to: CGPoint(x: origin.x + CGFloat(cos(baseAng + spread)) * rayLen, y: origin.y + CGFloat(sin(baseAng + spread)) * rayLen))
+                ray.closeSubpath()
+                ctx.fill(ray, with: .color(sunGold.opacity((0.085 - fb * 0.01) * env * baseGain)))
+            }
+
+            // Unhurried ascending warm light bokeh
+            for i in 0..<14 {
+                let fi = Double(i)
+                let px = w * CGFloat(0.08 + fmod(fi * 0.7548 + 0.14, 0.84)) + CGFloat(sin(elapsed * 0.52 + fi)) * 14.0
+                let py = h * CGFloat(0.88 - fmod(fi * 0.5698, 0.68) - norm * 0.24)
+                let r: CGFloat = 12.0 + CGFloat(i % 5) * 7.5
+                ctx.fill(
+                    Path(ellipseIn: CGRect(x: px - r, y: py - r, width: r * 2, height: r * 2)),
+                    with: .radialGradient(
+                        Gradient(colors: [sunGold.opacity(0.24 * env * baseGain), .clear]),
+                        center: CGPoint(x: px, y: py),
+                        startRadius: 1,
+                        endRadius: r
+                    )
+                )
+            }
+
+        case .reflective:
+            // Velvet Indigo Twilight Aurora + Breathing Starlight Constellations + Single Graceful Shooting Star
+            let indigo = Color(red: 0.46, green: 0.42, blue: 0.88)
+            let violet = Color(red: 0.70, green: 0.58, blue: 0.98)
+            let moonGold = Color(red: 0.96, green: 0.86, blue: 0.58)
+
+            let skyR = max(w, h) * 0.82
+            let skyC = CGPoint(x: w * 0.5, y: h * 0.24)
+            ctx.fill(
+                Path(ellipseIn: CGRect(x: skyC.x - skyR, y: skyC.y - skyR, width: skyR * 2, height: skyR * 2)),
+                with: .radialGradient(
+                    Gradient(colors: [indigo.opacity(0.24 * env * baseGain), violet.opacity(0.10 * env * baseGain), .clear]),
+                    center: skyC,
+                    startRadius: 10,
+                    endRadius: skyR
+                )
+            )
+
+            drawSoftAuroraRibbon(ctx: &ctx, w: w, h: h, yBase: h * 0.28, amp: h * 0.06, phase: elapsed * 0.42, thickness: h * 0.14, color: violet, alpha: 0.12 * env * baseGain)
+
+            // Slow-twinkling constellation stars across the page
+            for i in 0..<22 {
+                let fi = Double(i)
+                let sx = w * CGFloat(0.08 + fmod(fi * 0.75487 + 0.09, 0.84))
+                let sy = h * CGFloat(0.10 + fmod(fi * 0.56984 + 0.15, 0.74))
+                let tw = 0.35 + 0.65 * (0.5 + 0.5 * sin(elapsed * 1.35 + fi * 1.7))
+                let sr: CGFloat = (i % 4 == 0) ? 2.4 : 1.5
+                let haloR = sr * 4.2
+                ctx.fill(
+                    Path(ellipseIn: CGRect(x: sx - haloR, y: sy - haloR, width: haloR * 2, height: haloR * 2)),
+                    with: .radialGradient(
+                        Gradient(colors: [violet.opacity(0.28 * tw * env * baseGain), .clear]),
+                        center: CGPoint(x: sx, y: sy),
+                        startRadius: 0.5,
+                        endRadius: haloR
+                    )
+                )
+                ctx.fill(
+                    Path(ellipseIn: CGRect(x: sx - sr, y: sy - sr, width: sr * 2, height: sr * 2)),
+                    with: .color(moonGold.opacity(0.68 * tw * env * baseGain))
+                )
+            }
+
+            // Single graceful slow shooting star gliding across upper twilight (1.0s .. 3.4s)
+            if elapsed > 0.9 && elapsed < 3.5 {
+                let sp = (elapsed - 0.9) / 2.6
+                let headX = w * CGFloat(0.82 - sp * 0.58)
+                let headY = h * CGFloat(0.14 + sp * 0.22)
+                let tailX = headX + w * 0.13
+                let tailY = headY - h * 0.05
+                let sFade = sin(sp * .pi)
+                var trail = Path()
+                trail.move(to: CGPoint(x: tailX, y: tailY))
+                trail.addLine(to: CGPoint(x: headX, y: headY))
+                ctx.stroke(
+                    trail,
+                    with: .linearGradient(
+                        Gradient(colors: [.clear, moonGold.opacity(0.55 * sFade * env)]),
+                        startPoint: CGPoint(x: tailX, y: tailY),
+                        endPoint: CGPoint(x: headX, y: headY)
+                    ),
+                    style: StrokeStyle(lineWidth: 1.6, lineCap: .round)
+                )
+            }
+
+        case .tired:
+            // Feather-Soft Silver-Blue Cloud Veil & Deep-Breathing Sanctuary Rest Halo
+            let mistBlue = Color(red: 0.52, green: 0.72, blue: 0.90)
+            let softSilver = Color(red: 0.76, green: 0.84, blue: 0.94)
+
+            // Slow 4-second deep breathing halo in center of screen
+            let breath = 0.5 + 0.5 * sin(elapsed * 1.4 - .pi * 0.5)
+            let breathR = max(w, h) * CGFloat(0.52 + 0.16 * breath)
+            let center = CGPoint(x: w * 0.5, y: h * 0.46)
+            ctx.fill(
+                Path(ellipseIn: CGRect(x: center.x - breathR, y: center.y - breathR, width: breathR * 2, height: breathR * 2)),
+                with: .radialGradient(
+                    Gradient(colors: [mistBlue.opacity((0.18 + 0.06 * breath) * env * baseGain), softSilver.opacity(0.08 * env * baseGain), .clear]),
+                    center: center,
+                    startRadius: 12,
+                    endRadius: breathR
+                )
+            )
+
+            // 4 slow-gliding feather-soft horizontal mist banks
+            for layer in 0..<4 {
+                let fl = Double(layer)
+                let dir: CGFloat = (layer % 2 == 0) ? 1.0 : -1.0
+                let cx = w * CGFloat(0.25 + fl * 0.18) + dir * CGFloat(norm) * 34.0
+                let cy = h * CGFloat(0.24 + fl * 0.18)
+                let rx = w * 0.52
+                let ry = h * 0.11
+                ctx.fill(
+                    Path(ellipseIn: CGRect(x: cx - rx, y: cy - ry, width: rx * 2, height: ry * 2)),
+                    with: .radialGradient(
+                        Gradient(colors: [mistBlue.opacity(0.14 * env * baseGain), .clear]),
+                        center: CGPoint(x: cx, y: cy),
+                        startRadius: 6,
+                        endRadius: rx
+                    )
+                )
+            }
+
+        case .heavy:
+            // Gentle Cleansing Silver Rain Mist Parting into a Warm Comforting Horizon Break
+            let rainSlate = Color(red: 0.56, green: 0.66, blue: 0.82)
+            let reliefAmber = Color(red: 0.94, green: 0.72, blue: 0.48)
+
+            // Rain mist softens as warm relief bloom emerges seamlessly in the second half!
+            let rainWeight = max(0.0, 1.0 - norm * 0.85)
+            let reliefWeight = min(1.0, max(0.0, (norm - 0.18) / 0.68))
+
+            let warmC = CGPoint(x: w * 0.5, y: h * 0.34)
+            let warmR = max(w, h) * 0.76
+            ctx.fill(
+                Path(ellipseIn: CGRect(x: warmC.x - warmR, y: warmC.y - warmR, width: warmR * 2, height: warmR * 2)),
+                with: .radialGradient(
+                    Gradient(colors: [
+                        reliefAmber.opacity(0.22 * reliefWeight * env * baseGain),
+                        rainSlate.opacity(0.14 * env * baseGain),
+                        .clear
+                    ]),
+                    center: warmC,
+                    startRadius: 10,
+                    endRadius: warmR
+                )
+            )
+
+            // Slow, peaceful diagonal rain threads
+            for i in 0..<18 {
+                let fi = Double(i)
+                let prog = fmod(norm * 1.15 + fi * 0.137, 1.0)
+                let rx = w * CGFloat(0.06 + fmod(fi * 0.7548, 0.90)) - CGFloat(prog) * 24.0
+                let ry = h * CGFloat(-0.05 + prog * 1.05)
+                let len: CGFloat = 26.0 + CGFloat(i % 3) * 10.0
+                var streak = Path()
+                streak.move(to: CGPoint(x: rx, y: ry))
+                streak.addLine(to: CGPoint(x: rx - 5.5, y: ry + len))
+                ctx.stroke(
+                    streak,
+                    with: .color(rainSlate.opacity(0.24 * rainWeight * env * baseGain)),
+                    style: StrokeStyle(lineWidth: 1.05, lineCap: .round)
+                )
             }
         }
     }

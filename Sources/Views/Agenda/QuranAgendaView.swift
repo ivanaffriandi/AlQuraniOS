@@ -131,7 +131,7 @@ struct QuranAgendaView: View {
                             }
                             .padding(.horizontal, 18)
                             .padding(.bottom, 96)
-                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .quranAdaptiveCanvasColumn()
                         }
                     }
                     .scrollDismissesKeyboard(.interactively)
@@ -177,6 +177,7 @@ struct QuranAgendaView: View {
                 headerBar(tokens: t, lang: lang)
                     .padding(.horizontal, 18)
                     .padding(.top, 6)
+                    .quranAdaptiveCanvasColumn()
                     .zIndex(20)
             }
             .quranRootTabBarVisibility()

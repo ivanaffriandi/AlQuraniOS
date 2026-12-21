@@ -168,6 +168,7 @@ struct QuranHomeView: View {
                                 .padding(.bottom, 92)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                             }
+                            .quranAdaptiveCanvasColumn()
                             .onGeometryChange(for: CGFloat.self) { geo in
                                 geo.size.width - 36
                             } action: { nextW in
@@ -241,6 +242,7 @@ struct QuranHomeView: View {
                 headerBar
                     .padding(.horizontal, 18)
                     .padding(.top, 6)
+                    .quranAdaptiveCanvasColumn()
                     .zIndex(20)
             }
             .quranRootTabBarVisibility()
@@ -426,8 +428,8 @@ struct QuranHomeView: View {
                         QuranHaptics.selection()
                         showHabitSummarySheet = true
                     } label: {
-                        QuranHabitOrbitIcon(size: iconSz + 0.5, strokeWidth: 1.78)
-                            .foregroundStyle(t.primaryInk)
+                        QuranHabitOrbitIcon(size: iconSz + 1.0, strokeWidth: 1.72)
+                            .foregroundStyle(t.accent)
                             .frame(width: orbSize, height: orbSize)
                             .contentShape(Circle())
                             .quranGlassOrb(interactive: true)
@@ -816,7 +818,7 @@ struct QuranHomeView: View {
             .padding(.horizontal, 18)
             .padding(.top, 64)
             .padding(.bottom, 36)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .quranAdaptiveCanvasColumn()
         }
         .scrollDismissesKeyboard(.interactively)
         .quranStatusBarScrollBlur()
@@ -1982,20 +1984,47 @@ struct QuranHomeView: View {
             }
         }
         .padding(.horizontal, 16)
-        .padding(.vertical, 14)
+        .padding(.vertical, 15)
         .background {
-            QuranSurahAtmosphereBackground(
-                surahNumber: surah?.number ?? 1,
-                isDark: isDark,
-                isPaused: lastScrollBand > 4 || store.selectedTab != .read || !store.navigationPath.isEmpty || isSearchExpanded,
-                tokens: t
-            )
-            .id("hero-surah-atmo-\(surah?.number ?? 1)")
-            .transition(.blurReplace)
-            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+            let heroShape = RoundedRectangle(cornerRadius: 22, style: .continuous)
+            ZStack {
+                heroShape
+                    .fill(t.elevatedSurface)
+
+                QuranSurahAtmosphereBackground(
+                    surahNumber: surah?.number ?? 1,
+                    isDark: isDark,
+                    isPaused: lastScrollBand > 4 || store.selectedTab != .read || !store.navigationPath.isEmpty || isSearchExpanded,
+                    tokens: t
+                )
+                .id("hero-surah-atmo-\(surah?.number ?? 1)")
+                .transition(.blurReplace)
+            }
+            .clipShape(heroShape)
         }
+        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 22, style: .continuous)
+                .strokeBorder(
+                    LinearGradient(
+                        stops: [
+                            .init(color: isDark ? Color.white.opacity(0.30) : Color.white.opacity(0.88), location: 0.0),
+                            .init(color: isDark ? Color.white.opacity(0.10) : Color.white.opacity(0.35), location: 0.45),
+                            .init(color: t.strongHairline.opacity(0.75), location: 1.0)
+                        ],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    ),
+                    lineWidth: 0.95
+                )
+        )
+        .shadow(
+            color: Color.black.opacity(isDark ? 0.26 : 0.06),
+            radius: 14,
+            x: 0,
+            y: 6
+        )
         .animation(QuranLiquidSpring.viscous, value: surah?.number ?? 1)
-        .quranGlassCard(cornerRadius: 22)
     }
 
     // MARK: - Native iOS Home Screen Widgets (Touch & Hold Jiggle Mode with `−` Delete & `+` Add Gallery!)
@@ -3673,6 +3702,7 @@ private struct HabitJourneySummarySheet: View {
     }
 
     private struct HabitPeriodSnapshot {
+        let activeDaysCount: Int
         let activeReadingDays: Int
         let pagesReadCount: Int
         let obligatoryPrayersLogged: Int
@@ -3684,10 +3714,12 @@ private struct HabitJourneySummarySheet: View {
         let journalNotesCount: Int
         let highlightsCount: Int
         let topMoods: [(mood: DailyJournalMood, count: Int)]
+        let recentDayIntensities: [(key: String, dayNumber: Int, level: Double, isToday: Bool)]
         let totalWindowDays: Int
     }
 
     @State private var selectedPeriod: SummaryPeriod = .days30
+    @State private var animateRings: Bool = false
 
     private static let isoParser: DateFormatter = {
         let f = DateFormatter()
@@ -3700,6 +3732,7 @@ private struct HabitJourneySummarySheet: View {
     private func computeSnapshot(for period: SummaryPeriod, lang: AppLanguage) -> HabitPeriodSnapshot {
         let cal = Calendar.current
         let todayStart = cal.startOfDay(for: Date())
+        let todayKey = QuranStore.dateKey(for: todayStart)
         let obligatoryOrder: [(id: String, kind: PrayerKind)] = [
             ("fajr", .fajr),
             ("dhuhr", .dhuhr),
@@ -3722,9 +3755,10 @@ private struct HabitJourneySummarySheet: View {
             dateKeys.formUnion(store.dailyWorshipByDate.keys)
             dateKeys.formUnion(store.fastedDateKeys)
             dateKeys.formUnion(store.dailyMoodByDate.keys)
-            dateKeys.insert(QuranStore.dateKey(for: todayStart))
+            dateKeys.insert(todayKey)
         }
 
+        var anyHabitActiveDays = 0
         var readingDays = 0
         var pagesUnion = Set<Int>()
         var totalPagesLogged = 0
@@ -3737,17 +3771,17 @@ private struct HabitJourneySummarySheet: View {
         var moodCounts: [DailyJournalMood: Int] = [:]
 
         for key in dateKeys {
-            let entry: DailyWorshipEntry = {
-                if key == QuranStore.dateKey(for: todayStart) {
-                    return store.worshipEntry(for: todayStart)
-                }
-                return store.dailyWorshipByDate[key] ?? DailyWorshipEntry()
-            }()
+            let entry: DailyWorshipEntry = (key == todayKey)
+                ? store.worshipEntry(for: todayStart)
+                : (store.dailyWorshipByDate[key] ?? DailyWorshipEntry())
+
+            var touchedToday = false
 
             if !entry.readPages.isEmpty {
                 readingDays += 1
                 pagesUnion.formUnion(entry.readPages)
                 totalPagesLogged += entry.readPages.count
+                touchedToday = true
             }
 
             var dayOb = 0
@@ -3755,24 +3789,34 @@ private struct HabitJourneySummarySheet: View {
                 dayOb += 1
                 perPrayerMap[item.id, default: 0] += 1
             }
+            if dayOb > 0 { touchedToday = true }
             obPrayers += dayOb
             if dayOb == 5 { fullPrayerDays += 1 }
 
             let extraPrayers = entry.completedPrayers.subtracting(["fajr", "dhuhr", "asr", "maghrib", "isha"])
+            if !extraPrayers.isEmpty { touchedToday = true }
             sunnahPrayers += extraPrayers.count
 
             if store.fastedDateKeys.contains(key) {
                 fastDays += 1
+                touchedToday = true
             } else if let parsedDate = Self.isoParser.date(from: key), store.isDateFasted(parsedDate) {
                 fastDays += 1
+                touchedToday = true
             }
 
             if entry.charityDone {
                 charityDays += 1
+                touchedToday = true
             }
 
             if let mood = store.dailyMoodByDate[key] {
                 moodCounts[mood, default: 0] += 1
+                touchedToday = true
+            }
+
+            if touchedToday {
+                anyHabitActiveDays += 1
             }
         }
 
@@ -3780,9 +3824,32 @@ private struct HabitJourneySummarySheet: View {
             pagesUnion.formUnion(store.readPagesAllTime)
             totalPagesLogged = max(totalPagesLogged, pagesUnion.count)
             readingDays = max(readingDays, pagesUnion.isEmpty ? 0 : max(1, store.streakDays))
+            anyHabitActiveDays = max(anyHabitActiveDays, readingDays)
         } else if !store.readPagesToday.isEmpty && readingDays == 0 {
             readingDays = 1
             totalPagesLogged = store.readPagesToday.count
+            anyHabitActiveDays = max(1, anyHabitActiveDays)
+        }
+
+        // Build clean 14-day recent tactile pebble strip (oldest -> today)
+        var recentPebbles: [(key: String, dayNumber: Int, level: Double, isToday: Bool)] = []
+        for back in stride(from: 13, through: 0, by: -1) {
+            guard let d = cal.date(byAdding: .day, value: -back, to: todayStart) else { continue }
+            let k = QuranStore.dateKey(for: d)
+            let e = (k == todayKey) ? store.worshipEntry(for: todayStart) : (store.dailyWorshipByDate[k] ?? DailyWorshipEntry())
+            var score = 0.0
+            if !e.readPages.isEmpty { score += 0.38 }
+            let pCount = obligatoryOrder.filter { e.completedPrayers.contains($0.id) }.count
+            score += (Double(pCount) / 5.0) * 0.42
+            if store.fastedDateKeys.contains(k) || store.dailyMoodByDate[k] != nil || e.charityDone {
+                score += 0.20
+            }
+            recentPebbles.append((
+                key: k,
+                dayNumber: cal.component(.day, from: d),
+                level: min(1.0, score),
+                isToday: back == 0
+            ))
         }
 
         let notesCount = store.journalNotes.filter { note in
@@ -3807,6 +3874,7 @@ private struct HabitJourneySummarySheet: View {
             .map { (mood: $0.key, count: $0.value) }
 
         return HabitPeriodSnapshot(
+            activeDaysCount: anyHabitActiveDays,
             activeReadingDays: readingDays,
             pagesReadCount: period == .allTime ? store.readPagesAllTime.count : totalPagesLogged,
             obligatoryPrayersLogged: obPrayers,
@@ -3818,6 +3886,7 @@ private struct HabitJourneySummarySheet: View {
             journalNotesCount: notesCount,
             highlightsCount: hlCount,
             topMoods: sortedMoods,
+            recentDayIntensities: recentPebbles,
             totalWindowDays: period.daySpan ?? max(1, dateKeys.count)
         )
     }
@@ -3826,6 +3895,10 @@ private struct HabitJourneySummarySheet: View {
         let t = theme.tokens
         let lang = store.language
         let snap = computeSnapshot(for: selectedPeriod, lang: lang)
+        let windowDays = max(1, snap.totalWindowDays)
+        let readingRatio = min(1.0, Double(snap.activeReadingDays) / Double(windowDays))
+        let prayerRatio = min(1.0, Double(snap.obligatoryPrayersLogged) / Double(windowDays * 5))
+        let consistencyPct = min(100, Int((Double(snap.activeDaysCount) / Double(windowDays) * 100.0).rounded()))
 
         QuranAutosizingSheet(prefersFullWhenRich: true) {
             QuranSheetHeader(
@@ -3842,7 +3915,7 @@ private struct HabitJourneySummarySheet: View {
                 onClose: { dismiss() }
             )
         } content: {
-            VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: 13) {
                 // 1. Clean Time-Window Pill Selector
                 QuranSegmentedPillTrack {
                     ForEach(SummaryPeriod.allCases) { p in
@@ -3857,33 +3930,158 @@ private struct HabitJourneySummarySheet: View {
                                 .font(.system(size: 12.5, weight: active ? .semibold : .medium))
                                 .foregroundStyle(active ? t.primaryInk : t.secondaryInk)
                                 .frame(maxWidth: .infinity)
-                                .frame(height: 31)
+                                .frame(height: 32)
                                 .modifier(ActiveGlassPillModifier(isActive: active, id: "habitSummaryPeriodPill", namespace: periodSegNamespace))
                         }
                         .buttonStyle(.plain)
                     }
                 }
 
-                // 2. Tilawah & Khatam Card (Organic Ring + Calm Metrics)
-                HStack(spacing: 14) {
-                    ZStack {
-                        Circle()
-                            .stroke(t.insetSurface, lineWidth: 5)
-                        Circle()
-                            .trim(from: 0, to: max(0.04, store.khatamProgressFraction))
-                            .stroke(
-                                LinearGradient(colors: [t.accent, t.softGold], startPoint: .topLeading, endPoint: .bottomTrailing),
-                                style: StrokeStyle(lineWidth: 5, lineCap: .round)
-                            )
-                            .rotationEffect(.degrees(-90))
-                        Text(store.khatamPercentText)
-                            .font(.system(size: 11.5, weight: .bold).monospacedDigit())
-                            .foregroundStyle(t.primaryInk)
-                    }
-                    .frame(width: 56, height: 56)
+                // 2. Hero Concentric Harmony Emblem & 14-Day Tactile Rhythm Pebbles (Zero Stiff Axes!)
+                VStack(alignment: .leading, spacing: 13) {
+                    HStack(spacing: 15) {
+                        ZStack {
+                            // Outer Ring: Tilawah Rhythm
+                            Circle()
+                                .stroke(t.insetSurface, lineWidth: 5.2)
+                            Circle()
+                                .trim(from: 0, to: animateRings ? max(0.06, readingRatio) : 0.02)
+                                .stroke(
+                                    t.accent,
+                                    style: StrokeStyle(lineWidth: 5.2, lineCap: .round)
+                                )
+                                .rotationEffect(.degrees(-90))
 
-                    VStack(alignment: .leading, spacing: 3.5) {
-                        Text(
+                            // Inner Ring: 5 Daily Prayers Rhythm
+                            Circle()
+                                .stroke(t.insetSurface.opacity(0.85), lineWidth: 4.5)
+                                .padding(8.5)
+                            Circle()
+                                .trim(from: 0, to: animateRings ? max(0.06, prayerRatio) : 0.02)
+                                .stroke(
+                                    t.softGold,
+                                    style: StrokeStyle(lineWidth: 4.5, lineCap: .round)
+                                )
+                                .rotationEffect(.degrees(-90))
+                                .padding(8.5)
+
+                            Text("\(consistencyPct)%")
+                                .font(.system(size: 12.5, weight: .bold).monospacedDigit())
+                                .foregroundStyle(t.primaryInk)
+                                .contentTransition(.numericText())
+                        }
+                        .frame(width: 64, height: 64)
+
+                        VStack(alignment: .leading, spacing: 4) {
+                            HStack(spacing: 6) {
+                                Text(
+                                    L.m(
+                                        lang,
+                                        en: "\(snap.activeDaysCount) Active Days",
+                                        id: "\(snap.activeDaysCount) Hari Aktif",
+                                        nl: "\(snap.activeDaysCount) Actieve dagen",
+                                        fr: "\(snap.activeDaysCount) Jours actifs",
+                                        de: "\(snap.activeDaysCount) Aktive Tage",
+                                        zh: "\(snap.activeDaysCount) 天活跃记录",
+                                        ja: "\(snap.activeDaysCount)日のアクティブ記録"
+                                    )
+                                )
+                                .font(.system(size: 18, weight: .bold).monospacedDigit())
+                                .tracking(-0.35)
+                                .foregroundStyle(t.primaryInk)
+                                .contentTransition(.numericText())
+
+                                if store.streakDays > 0 {
+                                    HStack(spacing: 3) {
+                                        Image(systemName: "flame.fill")
+                                            .font(.system(size: 10, weight: .semibold))
+                                        Text("\(store.streakDays)")
+                                            .font(.system(size: 11, weight: .bold).monospacedDigit())
+                                    }
+                                    .foregroundStyle(t.softGold)
+                                    .padding(.horizontal, 7.5)
+                                    .frame(height: 21)
+                                    .background(t.softGold.opacity(0.14), in: Capsule())
+                                }
+                            }
+
+                            Text(
+                                L.m(
+                                    lang,
+                                    en: "Reading (teal) & Prayer (gold) rhythm across \(pTitleLower(selectedPeriod, lang: lang))",
+                                    id: "harmoni tilawah & sholat dalam rentang \(pTitleLower(selectedPeriod, lang: lang))",
+                                    nl: "Lees- en gebedsritme over \(pTitleLower(selectedPeriod, lang: lang))",
+                                    fr: "Rythme de lecture et prière sur \(pTitleLower(selectedPeriod, lang: lang))",
+                                    de: "Lese- & Gebetsrhythmus über \(pTitleLower(selectedPeriod, lang: lang))",
+                                    zh: "\(selectedPeriod.title(for: lang))内的诵读与礼拜节律",
+                                    ja: "\(selectedPeriod.title(for: lang))の読誦と礼拝リズム"
+                                )
+                            )
+                            .font(.system(size: 11.5))
+                            .foregroundStyle(t.secondaryInk)
+                            .lineLimit(2)
+                        }
+                        Spacer(minLength: 0)
+                    }
+
+                    // 14-Day Tactile Daily Pebbles (Calm Visual Pulse of Recent 2 Weeks)
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack {
+                            Text(
+                                L.m(
+                                    lang,
+                                    en: "Last 14 Days Rhythm",
+                                    id: "Jejak 14 Hari Terakhir",
+                                    nl: "Laatste 14 dagen",
+                                    fr: "14 derniers jours",
+                                    de: "Letzte 14 Tage",
+                                    zh: "近14天日常轨迹",
+                                    ja: "直近14日間のリズム"
+                                )
+                            )
+                            .font(.system(size: 10.5, weight: .semibold))
+                            .foregroundStyle(t.secondaryInk)
+                            Spacer()
+                            Text(L.today(lang))
+                                .font(.system(size: 10, weight: .semibold))
+                                .foregroundStyle(t.accent)
+                        }
+
+                        HStack(spacing: 4.5) {
+                            ForEach(snap.recentDayIntensities, id: \.key) { pebble in
+                                let hasActivity = pebble.level > 0.02
+                                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                    .fill(
+                                        hasActivity
+                                            ? t.accent.opacity(0.22 + 0.72 * pebble.level)
+                                            : t.insetSurface
+                                    )
+                                    .frame(maxWidth: .infinity)
+                                    .frame(height: 22)
+                                    .overlay {
+                                        Text("\(pebble.dayNumber)")
+                                            .font(.system(size: 8.5, weight: pebble.isToday ? .bold : .medium).monospacedDigit())
+                                            .foregroundStyle(
+                                                pebble.level > 0.55
+                                                    ? t.primaryButtonLabel
+                                                    : (pebble.isToday ? t.accent : t.secondaryInk.opacity(0.75))
+                                            )
+                                    }
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                            .strokeBorder(pebble.isToday ? t.accent : Color.clear, lineWidth: 1.1)
+                                    )
+                            }
+                        }
+                    }
+                }
+                .padding(15)
+                .quranEditorialSurface(cornerRadius: 20)
+
+                // 3. Tilawah & Khatam Card
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack(alignment: .firstTextBaseline) {
+                        Label(
                             L.m(
                                 lang,
                                 en: "Qur'an Reading",
@@ -3893,39 +4091,58 @@ private struct HabitJourneySummarySheet: View {
                                 de: "Koran-Lesung",
                                 zh: "古兰经诵读",
                                 ja: "クルアーン読誦"
-                            )
+                            ),
+                            systemImage: "book.pages"
                         )
-                        .font(.system(size: 12, weight: .semibold))
+                        .font(.system(size: 12.5, weight: .semibold))
                         .foregroundStyle(t.accent)
 
+                        Spacer()
+
+                        Text("\(store.readPagesAllTime.count)/604 · \(store.khatamPercentText)")
+                            .font(.system(size: 11.5, weight: .semibold).monospacedDigit())
+                            .foregroundStyle(t.secondaryInk)
+                    }
+
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
                         Text("\(snap.pagesReadCount) \(L.pagesFull(lang))")
                             .font(.system(size: 20, weight: .bold).monospacedDigit())
                             .tracking(-0.4)
                             .foregroundStyle(t.primaryInk)
                             .contentTransition(.numericText())
 
+                        Spacer()
+
                         Text(
                             L.m(
                                 lang,
-                                en: "\(snap.activeReadingDays) active days · \(store.streakDays)-day streak · \(store.readPagesAllTime.count)/604 Khatam",
-                                id: "\(snap.activeReadingDays) hari aktif · beruntun \(store.streakDays) hari · \(store.readPagesAllTime.count)/604 Khatam",
-                                nl: "\(snap.activeReadingDays) actieve dagen · reeks \(store.streakDays) · \(store.readPagesAllTime.count)/604",
-                                fr: "\(snap.activeReadingDays) jours actifs · série \(store.streakDays) · \(store.readPagesAllTime.count)/604",
-                                de: "\(snap.activeReadingDays) aktive Tage · Serie \(store.streakDays) · \(store.readPagesAllTime.count)/604",
-                                zh: "\(snap.activeReadingDays) 天活跃 · 连续 \(store.streakDays) 天 · \(store.readPagesAllTime.count)/604",
-                                ja: "\(snap.activeReadingDays)日活動 · 連続\(store.streakDays)日 · \(store.readPagesAllTime.count)/604"
+                                en: "\(snap.activeReadingDays) reading days",
+                                id: "\(snap.activeReadingDays) hari mengaji",
+                                nl: "\(snap.activeReadingDays) leesdagen",
+                                fr: "\(snap.activeReadingDays) jours lus",
+                                de: "\(snap.activeReadingDays) Lesetage",
+                                zh: "\(snap.activeReadingDays) 天诵读",
+                                ja: "\(snap.activeReadingDays)日読誦"
                             )
                         )
-                        .font(.system(size: 11.5).monospacedDigit())
+                        .font(.system(size: 12, weight: .medium).monospacedDigit())
                         .foregroundStyle(t.secondaryInk)
-                        .lineLimit(2)
                     }
-                    Spacer(minLength: 0)
+
+                    GeometryReader { geo in
+                        ZStack(alignment: .leading) {
+                            Capsule().fill(t.insetSurface)
+                            Capsule()
+                                .fill(LinearGradient(colors: [t.accent, t.softGold], startPoint: .leading, endPoint: .trailing))
+                                .frame(width: max(8, geo.size.width * max(0.03, store.khatamProgressFraction)))
+                        }
+                    }
+                    .frame(height: 5)
                 }
                 .padding(15)
                 .quranEditorialSurface(cornerRadius: 20)
 
-                // 3. Five Daily Prayers & Sunnah Rhythm (Soft Organic Capsules — Zero Rigid Bar Charts!)
+                // 4. Five Daily Prayers & Sunnah Rhythm (Soft Organic Capsules)
                 VStack(alignment: .leading, spacing: 11) {
                     HStack {
                         Text(
@@ -3948,7 +4165,7 @@ private struct HabitJourneySummarySheet: View {
                         Text(
                             L.m(
                                 lang,
-                                en: "\(snap.obligatoryPrayersLogged) obligatory · \(snap.fullFivePrayerDays) full 5/5 days",
+                                en: "\(snap.obligatoryPrayersLogged) obligatory · \(snap.fullFivePrayerDays) full 5/5",
                                 id: "\(snap.obligatoryPrayersLogged) wajib · \(snap.fullFivePrayerDays) hari penuh 5/5",
                                 nl: "\(snap.obligatoryPrayersLogged) verplicht · \(snap.fullFivePrayerDays) volle 5/5",
                                 fr: "\(snap.obligatoryPrayersLogged) obligatoires · \(snap.fullFivePrayerDays) jours 5/5",
@@ -3963,7 +4180,7 @@ private struct HabitJourneySummarySheet: View {
 
                     HStack(spacing: 7) {
                         ForEach(snap.perObligatoryCounts, id: \.id) { item in
-                            let ratio = min(1.0, Double(item.count) / Double(max(1, snap.totalWindowDays)))
+                            let ratio = min(1.0, Double(item.count) / Double(windowDays))
                             VStack(spacing: 5) {
                                 Text("\(item.count)")
                                     .font(.system(size: 14.5, weight: .bold).monospacedDigit())
@@ -3978,12 +4195,12 @@ private struct HabitJourneySummarySheet: View {
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 9)
                             .background(
-                                t.accent.opacity(item.count > 0 ? (0.07 + 0.14 * ratio) : 0.0),
+                                t.accent.opacity(item.count > 0 ? (0.08 + 0.16 * ratio) : 0.0),
                                 in: RoundedRectangle(cornerRadius: 13, style: .continuous)
                             )
                             .overlay(
                                 RoundedRectangle(cornerRadius: 13, style: .continuous)
-                                    .strokeBorder(item.count > 0 ? t.accent.opacity(0.24) : t.hairline, lineWidth: 0.75)
+                                    .strokeBorder(item.count > 0 ? t.accent.opacity(0.26) : t.hairline, lineWidth: 0.75)
                             )
                         }
                     }
@@ -4008,7 +4225,7 @@ private struct HabitJourneySummarySheet: View {
                 .padding(15)
                 .quranEditorialSurface(cornerRadius: 20)
 
-                // 4. Two-Up Compact Summary Tiles: Fasting & Charity  |  Adhkar & Tasbih
+                // 5. Two-Up Compact Summary Tiles: Fasting & Qadha  |  Adhkar & Tasbih
                 HStack(spacing: 11) {
                     VStack(alignment: .leading, spacing: 6) {
                         HStack(spacing: 6) {
@@ -4085,7 +4302,7 @@ private struct HabitJourneySummarySheet: View {
                     .quranEditorialSurface(cornerRadius: 18)
                 }
 
-                // 5. Journal Reflections, Highlights & Mood Trail Summary
+                // 6. Journal Reflections, Highlights & Mood Trail Summary
                 VStack(alignment: .leading, spacing: 10) {
                     HStack {
                         HStack(spacing: 6) {
@@ -4142,6 +4359,15 @@ private struct HabitJourneySummarySheet: View {
             .padding(.top, 4)
             .padding(.bottom, 16)
             .animation(QuranLiquidSpring.morph, value: selectedPeriod)
+            .onAppear {
+                withAnimation(.spring(response: 0.72, dampingFraction: 0.84)) {
+                    animateRings = true
+                }
+            }
         }
+    }
+
+    private func pTitleLower(_ period: SummaryPeriod, lang: AppLanguage) -> String {
+        period.title(for: lang).lowercased()
     }
 }

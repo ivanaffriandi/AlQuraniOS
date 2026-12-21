@@ -228,7 +228,7 @@ struct SettingsView: View {
                             settingsNavRow(
                                 icon: "info.circle",
                                 title: SettingsSubpage.about.title(for: lang),
-                                value: "v4.7.0"
+                                value: "v4.8.0"
                             ) {
                                 settingsPath = [.about]
                             }
@@ -243,7 +243,7 @@ struct SettingsView: View {
                     }
                     .padding(.horizontal, 18)
                     .padding(.bottom, 102)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .quranAdaptiveCanvasColumn()
                         }
                 }
                 .onReceive(NotificationCenter.default.publisher(for: .quranActiveTabReselected)) { note in
@@ -280,6 +280,7 @@ struct SettingsView: View {
                 }
                 .padding(.horizontal, 18)
                 .padding(.top, 6)
+                .quranAdaptiveCanvasColumn()
                 .zIndex(20)
             }
             .quranRootTabBarVisibility()
@@ -456,7 +457,7 @@ private struct SettingsSubpageHostView: View {
                 .padding(.horizontal, 18)
                 .padding(.top, 62)
                 .padding(.bottom, max(76, QuranDeviceMetrics.rawBottomInset + 46))
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .quranAdaptiveCanvasColumn()
             }
             .scrollDismissesKeyboard(.interactively)
             .ignoresSafeArea(edges: .bottom)
@@ -492,6 +493,7 @@ private struct SettingsSubpageHostView: View {
             }
             .padding(.horizontal, 18)
             .padding(.top, 6)
+            .quranAdaptiveCanvasColumn()
             .zIndex(20)
         }
         .ignoresSafeArea(edges: .bottom)
@@ -2552,7 +2554,7 @@ private struct SettingsSubpageHostView: View {
                 sectionTitle(L.secAbout(lang))
 
                 VStack(alignment: .leading, spacing: 12) {
-                    infoRow(label: L.versionLabel(lang), value: "4.7.0")
+                    infoRow(label: L.versionLabel(lang), value: "4.8.0")
                     Divider().overlay(t.hairline)
                     infoRow(label: L.createdByLabel(lang), value: L.authorName)
                     Divider().overlay(t.hairline)
@@ -2667,7 +2669,7 @@ private struct SettingsSubpageHostView: View {
             let device = UIDevice.current
             lines.append("")
             lines.append("--- Diagnostics ---")
-            lines.append("App: Al-Qur'an v4.7.0 (Build 39)")
+            lines.append("App: Al-Qur'an v4.8.0 (Build 40)")
             lines.append("System: \(device.systemName) \(device.systemVersion) (\(device.model))")
             lines.append("Language: \(store.language.rawValue)")
             lines.append("Theme: \(store.effectiveTheme.rawValue) (\(store.appearanceMode.rawValue))")
@@ -2806,7 +2808,7 @@ private struct SettingsSubpageHostView: View {
                     isReportFieldFocused = false
                     quranDismissKeyboard()
                     let reportBody = formattedIssueReportBody()
-                    let subject = "[Al-Qur'an v4.7.0] \(reportCategory.englishLabel)"
+                    let subject = "[Al-Qur'an v4.8.0] \(reportCategory.englishLabel)"
                     recordLocalReportEntry()
                     UIPasteboard.general.string = reportBody
 
@@ -2841,7 +2843,7 @@ private struct SettingsSubpageHostView: View {
                     guard canSubmit else { return }
                     isReportFieldFocused = false
                     quranDismissKeyboard()
-                    let subject = "[Al-Qur'an v4.7.0] \(reportCategory.englishLabel)"
+                    let subject = "[Al-Qur'an v4.8.0] \(reportCategory.englishLabel)"
                     let reportBody = formattedIssueReportBody()
                     recordLocalReportEntry()
                     UIPasteboard.general.string = "\(subject)\n\n\(reportBody)"

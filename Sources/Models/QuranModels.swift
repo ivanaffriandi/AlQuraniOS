@@ -1360,24 +1360,40 @@ enum HomeRoute: Hashable, Identifiable, Sendable {
     }
 }
 
-// MARK: - Hifz / Muraja'ah Memorization Blur Mode
+// MARK: - Hifz / Muraja'ah Memorization Mode (Strictly Arabic-Only!)
 
 enum HifzBlurMode: String, CaseIterable, Identifiable, Codable, Sendable {
     case off
     case arabicOnly
-    case translationOnly
-    case both
 
     var id: String { rawValue }
 
-    var isActive: Bool { self != .off }
+    var isActive: Bool { self == .arabicOnly }
 
-    var blursArabic: Bool {
-        self == .arabicOnly || self == .both
+    var blursArabic: Bool { self == .arabicOnly }
+
+    var blursTranslation: Bool { false }
+
+    init?(rawValue: String) {
+        switch rawValue {
+        case "off", "":
+            self = .off
+        case "arabicOnly", "translationOnly", "both", "on":
+            self = .arabicOnly
+        default:
+            return nil
+        }
     }
 
-    var blursTranslation: Bool {
-        self == .translationOnly || self == .both
+    init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        let raw = (try? container.decode(String.self)) ?? "off"
+        self = HifzBlurMode(rawValue: raw) ?? .off
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        try container.encode(self == .arabicOnly ? "arabicOnly" : "off")
     }
 
     func title(for language: AppLanguage) -> String {
@@ -1385,11 +1401,7 @@ enum HifzBlurMode: String, CaseIterable, Identifiable, Codable, Sendable {
         case .off:
             return L.m(language, en: "Off", id: "Nonaktif", nl: "Uit", fr: "Désactivé", de: "Aus", zh: "关闭", ja: "オフ")
         case .arabicOnly:
-            return L.m(language, en: "Blur Arabic", id: "Blur Ayat Arab", nl: "Vervaag Arabisch", fr: "Masquer l’arabe", de: "Arabisch verdecken", zh: "遮隐阿文", ja: "アラビア語を隠す")
-        case .translationOnly:
-            return L.m(language, en: "Blur Translation", id: "Blur Terjemahan", nl: "Vervaag vertaling", fr: "Masquer la traduction", de: "Übersetzung verdecken", zh: "遮隐译文", ja: "翻訳を隠す")
-        case .both:
-            return L.m(language, en: "Blur Both", id: "Blur Keduanya", nl: "Vervaag beide", fr: "Masquer les deux", de: "Beides verdecken", zh: "同时遮隐", ja: "両方を隠す")
+            return L.m(language, en: "On · Arabic", id: "Aktif · Arab", nl: "Aan · Arabisch", fr: "Activé · Arabe", de: "Ein · Arabisch", zh: "开启 · 阿文", ja: "オン · アラビア語")
         }
     }
 
@@ -1398,11 +1410,7 @@ enum HifzBlurMode: String, CaseIterable, Identifiable, Codable, Sendable {
         case .off:
             return L.m(language, en: "Hifz Off", id: "Hifz Mati", nl: "Hifz uit", fr: "Hifz désactivé", de: "Hifz aus", zh: "背诵关闭", ja: "暗記オフ")
         case .arabicOnly:
-            return L.m(language, en: "Hifz · Arabic", id: "Hifz · Arab", nl: "Hifz · Arabisch", fr: "Hifz · Arabe", de: "Hifz · Arabisch", zh: "背诵 · 阿文", ja: "暗記 · アラビア語")
-        case .translationOnly:
-            return L.m(language, en: "Hifz · Translation", id: "Hifz · Arti", nl: "Hifz · Vertaling", fr: "Hifz · Traduction", de: "Hifz · Übersetzung", zh: "背诵 · 译文", ja: "暗記 · 翻訳")
-        case .both:
-            return L.m(language, en: "Hifz · Full", id: "Hifz · Penuh", nl: "Hifz · Volledig", fr: "Hifz · Complet", de: "Hifz · Komplett", zh: "背诵 · 全部", ja: "暗記 · すべて")
+            return L.m(language, en: "Hifz", id: "Hifz", nl: "Hifz", fr: "Hifz", de: "Hifz", zh: "背诵", ja: "ヒフズ")
         }
     }
 }

@@ -401,6 +401,8 @@ struct GlobalSmartAudioDockOverlay: View {
                 activeNotice: activeNotice,
                 isSavedCheck: store.savedFeedbackText != nil
             )
+            .frame(maxWidth: isMinimizedTrio ? .infinity : QuranDeviceMetrics.floatingDockMaxWidth)
+            .frame(maxWidth: .infinity, alignment: isMinimizedTrio ? .trailing : .center)
             .padding(.leading, leadingInset)
             .padding(.trailing, trailingInset)
             .padding(.bottom, bottomOffset)
@@ -1196,16 +1198,20 @@ struct ReadingSettingsSheet: View {
                             let active = (store.hifzBlurMode == hMode)
                             let shortLabel: String = {
                                 switch hMode {
-                                case .off: return L.m(lang, en: "Off", id: "Mati", nl: "Uit", fr: "Off", de: "Aus", zh: "关", ja: "オフ")
-                                case .arabicOnly: return L.m(lang, en: "Arabic", id: "Arab", nl: "Arabisch", fr: "Arabe", de: "Arabisch", zh: "阿文", ja: "アラビア語")
-                                case .translationOnly: return L.m(lang, en: "Meaning", id: "Arti", nl: "Vertaling", fr: "Sens", de: "Bedeutung", zh: "译义", ja: "意味")
-                                case .both: return L.m(lang, en: "Both", id: "Semua", nl: "Beide", fr: "Les deux", de: "Beides", zh: "全部", ja: "両方")
+                                case .off:
+                                    return L.m(lang, en: "Off", id: "Mati", nl: "Uit", fr: "Off", de: "Aus", zh: "关闭", ja: "オフ")
+                                case .arabicOnly:
+                                    return L.m(lang, en: "Arabic Hifz", id: "Hifz Arab", nl: "Arabisch Hifz", fr: "Hifz Arabe", de: "Arabisch Hifz", zh: "阿文背诵", ja: "アラビア語暗記")
                                 }
                             }()
                             Button {
                                 QuranHaptics.selection()
                                 withAnimation(QuranLiquidSpring.morph) {
                                     store.hifzBlurMode = hMode
+                                    if hMode == .arabicOnly && !store.showArabic {
+                                        store.showArabic = true
+                                        store.readerDisplayMode = .ayahList
+                                    }
                                 }
                             } label: {
                                 Text(shortLabel)

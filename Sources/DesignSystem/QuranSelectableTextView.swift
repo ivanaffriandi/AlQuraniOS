@@ -853,7 +853,7 @@ enum QuranAttributedPassageBuilder {
     }
 }
 
-// MARK: - Editorial Inline Verse Boundary Pill Badge Cache (Translation-Only Flow)
+// MARK: - Ornate Arabic-Mushaf Ayah Rosette Medallion Cache (Translation-Only Flow)
 
 private enum TranslationVerseBadgeCache {
     private static let lock = NSLock()
@@ -871,7 +871,7 @@ private enum TranslationVerseBadgeCache {
         tintColor.getRed(&r, green: &g, blue: &b, alpha: &a)
         let colorHash = Int((r * 255).rounded()) << 16 | Int((g * 255).rounded()) << 8 | Int((b * 255).rounded())
         let fontPt = Int((bodyFont.pointSize * 2).rounded())
-        let key = "\(number)-\(fontPt)-\(colorHash)-\(isActive ? 1 : 0)-\(isDimmed ? 1 : 0)-\(isDark ? 1 : 0)"
+        let key = "rosette-\(number)-\(fontPt)-\(colorHash)-\(isActive ? 1 : 0)-\(isDimmed ? 1 : 0)-\(isDark ? 1 : 0)"
 
         lock.lock()
         if let hit = imageCache[key] {
@@ -884,59 +884,136 @@ private enum TranslationVerseBadgeCache {
         lock.unlock()
 
         let labelText = "\(number)"
-        let numSize = max(10.5, min(13.5, bodyFont.pointSize * 0.72))
+        let numSize = max(10.0, min(13.0, bodyFont.pointSize * 0.68))
+        // Classic serif/calligraphic numeral styling for authentic Mushaf character
         let baseNumFont = UIFont.monospacedDigitSystemFont(ofSize: numSize, weight: .bold)
         let numFont: UIFont = {
-            if let roundedDesc = baseNumFont.fontDescriptor.withDesign(.rounded) {
-                return UIFont(descriptor: roundedDesc, size: numSize)
+            if let serifDesc = baseNumFont.fontDescriptor.withDesign(.serif) {
+                return UIFont(descriptor: serifDesc, size: numSize)
             }
             return baseNumFont
         }()
 
         let textAttrs: [NSAttributedString.Key: Any] = [.font: numFont]
         let textSize = (labelText as NSString).size(withAttributes: textAttrs)
-        let pillH = max(18.0, ceil(numSize + 6.5))
-        let pillW = max(pillH + 4.0, ceil(textSize.width + 13.0))
-        let size = CGSize(width: pillW, height: pillH)
+
+        // Medallion geometry: circular 8-lobed Islamic Mushaf rosette (stretches gracefully into a cartouche for 3-digit numbers like 286)
+        let coreDiameter = max(22.0, ceil(numSize + 11.5))
+        let extraW = max(0.0, ceil(textSize.width - (coreDiameter - 10.5)))
+        let wingSpan: CGFloat = 4.5
+        let badgeH = coreDiameter + 2.0
+        let badgeW = coreDiameter + extraW + wingSpan * 2.0 + 2.0
+        let size = CGSize(width: badgeW, height: badgeH)
 
         let format = UIGraphicsImageRendererFormat()
         format.scale = 3.0
         format.opaque = false
         let image = UIGraphicsImageRenderer(size: size, format: format).image { rendererCtx in
             let cg = rendererCtx.cgContext
-            let rect = CGRect(origin: .zero, size: size).insetBy(dx: 0.6, dy: 0.6)
-            let cr = rect.height * 0.5
-            let path = UIBezierPath(roundedRect: rect, cornerRadius: cr)
+            let alphaScale: CGFloat = isDimmed ? 0.50 : 1.0
 
-            let alphaScale: CGFloat = isDimmed ? 0.52 : 1.0
-            let fillColor: UIColor
-            let strokeColor: UIColor
+            let outerStroke: UIColor
+            let innerStroke: UIColor
+            let fillTint: UIColor
             let textColor: UIColor
 
             if isActive {
-                fillColor = tintColor.withAlphaComponent(isDark ? 0.92 : 0.90)
-                strokeColor = tintColor
-                textColor = isDark ? UIColor(white: 0.08, alpha: 1.0) : .white
+                fillTint = tintColor.withAlphaComponent(isDark ? 0.90 : 0.88)
+                outerStroke = tintColor
+                innerStroke = (isDark ? UIColor.black : UIColor.white).withAlphaComponent(0.38)
+                textColor = isDark ? UIColor(white: 0.07, alpha: 1.0) : .white
             } else {
-                fillColor = tintColor.withAlphaComponent((isDark ? 0.20 : 0.12) * alphaScale)
-                strokeColor = tintColor.withAlphaComponent((isDark ? 0.44 : 0.30) * alphaScale)
-                textColor = tintColor.withAlphaComponent((isDark ? 0.96 : 0.92) * alphaScale)
+                fillTint = tintColor.withAlphaComponent((isDark ? 0.17 : 0.11) * alphaScale)
+                outerStroke = tintColor.withAlphaComponent((isDark ? 0.72 : 0.56) * alphaScale)
+                innerStroke = tintColor.withAlphaComponent((isDark ? 0.36 : 0.26) * alphaScale)
+                textColor = tintColor.withAlphaComponent((isDark ? 0.98 : 0.94) * alphaScale)
             }
 
-            fillColor.setFill()
-            path.fill()
+            let center = CGPoint(x: size.width * 0.5, y: size.height * 0.5)
+            let halfExtra = extraW * 0.5
+            let outerR = coreDiameter * 0.47
+            let innerR = outerR - 2.35
 
-            // Subtle inner glass highlight along upper rim
-            cg.saveGState()
-            path.addClip()
-            let sheenRect = CGRect(x: rect.minX, y: rect.minY, width: rect.width, height: rect.height * 0.48)
-            UIColor.white.withAlphaComponent(isActive ? 0.16 : (isDark ? 0.07 : 0.28) * alphaScale).setFill()
-            cg.fill(sheenRect)
-            cg.restoreGState()
+            // Build 8-lobed scalloped Uthmani Mushaf rosette / cartouche path
+            let rosettePath = UIBezierPath()
+            if halfExtra < 0.5 {
+                // Pure circular 8-petal Islamic scalloped rosette (Rub-el-Hizb floral contour)
+                let lobes = 8
+                let step = (.pi * 2.0) / CGFloat(lobes)
+                let valleyR = outerR * 0.885
+                let peakR = outerR * 1.035
+                for i in 0..<lobes {
+                    let a0 = CGFloat(i) * step - (.pi * 0.5)
+                    let aMid = a0 + step * 0.5
+                    let a1 = a0 + step
+                    let p0 = CGPoint(x: center.x + cos(a0) * valleyR, y: center.y + sin(a0) * valleyR)
+                    let ctrl = CGPoint(x: center.x + cos(aMid) * (peakR * 1.08), y: center.y + sin(aMid) * (peakR * 1.08))
+                    let p1 = CGPoint(x: center.x + cos(a1) * valleyR, y: center.y + sin(a1) * valleyR)
+                    if i == 0 {
+                        rosettePath.move(to: p0)
+                    }
+                    rosettePath.addQuadCurve(to: p1, controlPoint: ctrl)
+                }
+                rosettePath.close()
+            } else {
+                // Extended Mughal/Mamluk scalloped cartouche for 3-digit verse numbers (100..286)
+                let leftC = CGPoint(x: center.x - halfExtra, y: center.y)
+                let rightC = CGPoint(x: center.x + halfExtra, y: center.y)
+                let r = outerR * 0.94
+                rosettePath.move(to: CGPoint(x: leftC.x, y: center.y - r))
+                rosettePath.addQuadCurve(
+                    to: CGPoint(x: rightC.x, y: center.y - r),
+                    controlPoint: CGPoint(x: center.x, y: center.y - r - 1.6)
+                )
+                rosettePath.addArc(withCenter: rightC, radius: r, startAngle: -.pi * 0.5, endAngle: .pi * 0.5, clockwise: true)
+                rosettePath.addQuadCurve(
+                    to: CGPoint(x: leftC.x, y: center.y + r),
+                    controlPoint: CGPoint(x: center.x, y: center.y + r + 1.6)
+                )
+                rosettePath.addArc(withCenter: leftC, radius: r, startAngle: .pi * 0.5, endAngle: .pi * 1.5, clockwise: true)
+                rosettePath.close()
+            }
 
-            strokeColor.setStroke()
-            path.lineWidth = isActive ? 1.0 : 0.85
-            path.stroke()
+            fillTint.setFill()
+            rosettePath.fill()
+
+            outerStroke.setStroke()
+            rosettePath.lineWidth = isActive ? 1.15 : 0.95
+            rosettePath.stroke()
+
+            // Concentric fine inner Mushaf filigree ring
+            let innerRect = CGRect(
+                x: center.x - halfExtra - innerR,
+                y: center.y - innerR,
+                width: (innerR + halfExtra) * 2.0,
+                height: innerR * 2.0
+            )
+            let innerPath = UIBezierPath(roundedRect: innerRect, cornerRadius: innerR)
+            innerStroke.setStroke()
+            innerPath.lineWidth = 0.65
+            innerPath.stroke()
+
+            // Left & right classical Arabic Mushaf marginalia finials (ornate diamond + pointed tip `﴿ ... ﴾` feel)
+            let leftEdgeX = center.x - halfExtra - outerR
+            let rightEdgeX = center.x + halfExtra + outerR
+            for dir in [-1.0 as CGFloat, 1.0 as CGFloat] {
+                let anchorX = dir < 0 ? leftEdgeX : rightEdgeX
+                let diamondCx = anchorX + dir * 2.0
+                let dPath = UIBezierPath()
+                dPath.move(to: CGPoint(x: anchorX + dir * 0.3, y: center.y))
+                dPath.addLine(to: CGPoint(x: diamondCx, y: center.y - 1.9))
+                dPath.addLine(to: CGPoint(x: anchorX + dir * 4.1, y: center.y))
+                dPath.addLine(to: CGPoint(x: diamondCx, y: center.y + 1.9))
+                dPath.close()
+                outerStroke.setFill()
+                dPath.fill()
+
+                // Tiny top & bottom cardinal pearl dots
+                let dotR: CGFloat = 0.75
+                cg.setFillColor(outerStroke.withAlphaComponent(0.75 * alphaScale).cgColor)
+                cg.fillEllipse(in: CGRect(x: center.x - dotR, y: center.y - outerR - 1.15, width: dotR * 2, height: dotR * 2))
+                cg.fillEllipse(in: CGRect(x: center.x - dotR, y: center.y + outerR - 0.35, width: dotR * 2, height: dotR * 2))
+            }
 
             let drawAttrs: [NSAttributedString.Key: Any] = [
                 .font: numFont,
@@ -950,8 +1027,8 @@ private enum TranslationVerseBadgeCache {
         }
 
         // Optical vertical alignment centered precisely on bodyFont's capHeight
-        let yOffset = (bodyFont.capHeight - pillH) * 0.5
-        let bounds = CGRect(x: 0, y: yOffset, width: pillW, height: pillH)
+        let yOffset = (bodyFont.capHeight - badgeH) * 0.5
+        let bounds = CGRect(x: 0, y: yOffset, width: badgeW, height: badgeH)
 
         lock.lock()
         if imageCache.count > 720 {
@@ -981,29 +1058,32 @@ final class SelectablePassageTextView: UITextView {
     var hasHifzVeiledWords: Bool = false {
         didSet {
             if oldValue != hasHifzVeiledWords {
+                invalidateCachedVeiledCapsules()
                 updateHifzDisplayLinkLifecycle()
                 setNeedsDisplay()
             }
         }
     }
     var hifzIsDark: Bool = false
-    var activeHifzScrubPoint: CGPoint? = nil {
-        didSet {
-            if activeHifzScrubPoint != oldValue {
-                setNeedsDisplay()
-            }
-        }
-    }
+    var activeHifzScrubPoint: CGPoint? = nil
 
-    private struct HifzRevealBurst {
+    private struct VeiledCapsuleDrawItem {
+        let wordRange: NSRange
         let rect: CGRect
-        let seed: Int
-        let startTime: CFTimeInterval
-        let duration: CFTimeInterval = 0.46
+        let isFrontier: Bool
     }
 
+    private struct HifzPopTransition {
+        let charRange: NSRange
+        let pillRect: CGRect
+        let startTime: CFTimeInterval
+        let duration: CFTimeInterval = 0.28
+    }
+
+    private var cachedVeiledCapsules: [VeiledCapsuleDrawItem]? = nil
+    private var cachedCapsulesWidth: CGFloat = -1
     private var trackedVeiledCharRanges: [NSRange: CGRect] = [:]
-    private var activeRevealBursts: [HifzRevealBurst] = []
+    private var activePopTransitions: [HifzPopTransition] = []
     private var hifzDisplayLink: CADisplayLink? = nil
     private var hifzPhaseTime: CFTimeInterval = CACurrentMediaTime()
     private weak var observedScrubber: QuranAudioScrubberState?
@@ -1061,48 +1141,70 @@ final class SelectablePassageTextView: UITextView {
         }
     }
 
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        if abs(bounds.width - cachedCapsulesWidth) > 0.5 {
+            cachedVeiledCapsules = nil
+        }
+    }
+
+    func invalidateCachedVeiledCapsules() {
+        cachedVeiledCapsules = nil
+    }
+
     private func updateHifzDisplayLinkLifecycle() {
-        let shouldRun = (window != nil) && (hasHifzVeiledWords || !activeRevealBursts.isEmpty)
+        // ZERO steady-state CADisplayLink! Runs ONLY for 0.28s when a word pops open, then stops to 0.0% CPU!
+        let shouldRun = (window != nil) && !activePopTransitions.isEmpty
         if shouldRun {
             if hifzDisplayLink == nil {
                 let proxy = HifzDisplayLinkProxy(self)
                 let link = CADisplayLink(target: proxy, selector: #selector(HifzDisplayLinkProxy.tick(_:)))
-                link.preferredFrameRateRange = CAFrameRateRange(minimum: 30, maximum: 60, preferred: 60)
+                link.preferredFrameRateRange = CAFrameRateRange(minimum: 60, maximum: 120, preferred: 120)
                 link.add(to: .main, forMode: .common)
                 hifzDisplayLink = link
             }
         } else {
             hifzDisplayLink?.invalidate()
             hifzDisplayLink = nil
-            if !hasHifzVeiledWords && activeRevealBursts.isEmpty {
+            if !hasHifzVeiledWords && activePopTransitions.isEmpty {
                 trackedVeiledCharRanges.removeAll()
+                cachedVeiledCapsules = nil
             }
         }
     }
 
     private func handleHifzDisplayTick(_ link: CADisplayLink) {
         guard window != nil else {
+            activePopTransitions.removeAll()
             updateHifzDisplayLinkLifecycle()
             return
         }
         hifzPhaseTime = link.timestamp
-        if !activeRevealBursts.isEmpty {
-            activeRevealBursts.removeAll { (hifzPhaseTime - $0.startTime) >= $0.duration }
-            if activeRevealBursts.isEmpty && !hasHifzVeiledWords {
-                updateHifzDisplayLinkLifecycle()
-            }
+        var dirtyUnion = CGRect.null
+        for pop in activePopTransitions {
+            dirtyUnion = dirtyUnion.union(pop.pillRect.insetBy(dx: -14, dy: -16))
         }
-        setNeedsDisplay()
+        activePopTransitions.removeAll { (hifzPhaseTime - $0.startTime) >= $0.duration }
+        if activePopTransitions.isEmpty {
+            updateHifzDisplayLinkLifecycle()
+        }
+        if !dirtyUnion.isNull {
+            setNeedsDisplay(dirtyUnion)
+        } else {
+            setNeedsDisplay()
+        }
     }
 
     func snapshotTrackedVeiledRanges() -> [NSRange: CGRect] {
-        let copy = trackedVeiledCharRanges
-        trackedVeiledCharRanges.removeAll(keepingCapacity: true)
-        return copy
+        if cachedVeiledCapsules == nil && hasHifzVeiledWords {
+            _ = resolveVeiledCapsulesIfNeeded()
+        }
+        return trackedVeiledCharRanges
     }
 
-    /// Detects newly revealed Hifz words when `attributedText` updates so they emit a 60fps stardust dispersion burst!
+    /// Triggers a crisp, snappy, zero-lag Apple-style Spring Pop on newly revealed words!
     func syncHifzTransitionBursts(previousRanges: [NSRange: CGRect]) {
+        invalidateCachedVeiledCapsules()
         guard !previousRanges.isEmpty, tk1TextStorage.length > 0 else { return }
         var currentVeiled = Set<NSRange>()
         let full = NSRange(location: 0, length: tk1TextStorage.length)
@@ -1115,12 +1217,14 @@ final class SelectablePassageTextView: UITextView {
         var spawned = false
         for (oldRange, rect) in previousRanges where !currentVeiled.contains(oldRange) {
             guard rect.width > 3 && rect.height > 3 else { continue }
-            activeRevealBursts.append(HifzRevealBurst(rect: rect, seed: oldRange.location, startTime: now))
+            activePopTransitions.append(
+                HifzPopTransition(charRange: oldRange, pillRect: rect, startTime: now)
+            )
             spawned = true
         }
         if spawned {
-            if activeRevealBursts.count > 24 {
-                activeRevealBursts.removeFirst(activeRevealBursts.count - 24)
+            if activePopTransitions.count > 16 {
+                activePopTransitions.removeFirst(activePopTransitions.count - 16)
             }
             hifzPhaseTime = now
             updateHifzDisplayLinkLifecycle()
@@ -1204,10 +1308,25 @@ final class SelectablePassageTextView: UITextView {
     }
 
     override func draw(_ rect: CGRect) {
-        super.draw(rect)
+        if activePopTransitions.isEmpty {
+            super.draw(rect)
+        } else if let ctx = UIGraphicsGetCurrentContext() {
+            // Mask out popping word rects from static super.draw, then draw those words with crisp elastic spring scale!
+            ctx.saveGState()
+            let clipPath = UIBezierPath(rect: bounds)
+            for pop in activePopTransitions where (hifzPhaseTime - pop.startTime) < pop.duration {
+                clipPath.append(UIBezierPath(rect: pop.pillRect.insetBy(dx: -4, dy: -10)))
+            }
+            clipPath.usesEvenOddFillRule = true
+            clipPath.addClip()
+            super.draw(rect)
+            ctx.restoreGState()
+        } else {
+            super.draw(rect)
+        }
 
-        if (hasHifzVeiledWords || !activeRevealBursts.isEmpty), let ctx = UIGraphicsGetCurrentContext() {
-            drawHifzInvisibleInkVeils(in: rect, ctx: ctx)
+        if (hasHifzVeiledWords || !activePopTransitions.isEmpty), let ctx = UIGraphicsGetCurrentContext() {
+            drawHifzCleanCapsulesAndPops(in: rect, ctx: ctx)
         }
 
         guard let charRange = progressiveWordCharRange,
@@ -1284,297 +1403,232 @@ final class SelectablePassageTextView: UITextView {
         ctx.restoreGState()
     }
 
-    private func drawHifzInvisibleInkVeils(in dirtyRect: CGRect, ctx: CGContext) {
+    private func resolveVeiledCapsulesIfNeeded() -> [VeiledCapsuleDrawItem] {
+        if let cached = cachedVeiledCapsules, abs(bounds.width - cachedCapsulesWidth) <= 0.5 {
+            return cached
+        }
         let totalLen = tk1TextStorage.length
-        let t = hifzPhaseTime
-        let accentColor = progressiveFillColor
-        let neutralInk = hifzIsDark ? UIColor(white: 0.90, alpha: 1.0) : UIColor(white: 0.18, alpha: 1.0)
+        guard totalLen > 0, hasHifzVeiledWords, bounds.width > 4 else {
+            trackedVeiledCharRanges.removeAll()
+            cachedVeiledCapsules = []
+            cachedCapsulesWidth = bounds.width
+            return []
+        }
 
-        if totalLen > 0 && hasHifzVeiledWords {
-            let origin = CGPoint(x: textContainerInset.left, y: textContainerInset.top)
-            let localRect = dirtyRect.offsetBy(dx: -origin.x, dy: -origin.y).insetBy(dx: -12, dy: -18)
-            let visGlyphs = tk1LayoutManager.glyphRange(forBoundingRect: localRect, in: tk1TextContainer)
-            if visGlyphs.length > 0 {
-                let visChars = tk1LayoutManager.characterRange(forGlyphRange: visGlyphs, actualGlyphRange: nil)
-                let safeRange = NSIntersectionRange(visChars, NSRange(location: 0, length: totalLen))
+        tk1LayoutManager.ensureLayout(for: tk1TextContainer)
+        let origin = CGPoint(x: textContainerInset.left, y: textContainerInset.top)
+        let fullRange = NSRange(location: 0, length: totalLen)
 
-                if safeRange.length > 0 {
-                    // 1. Collect all REVEALED non-whitespace glyph advance rects in `safeRange` so veiled capsules NEVER overlap revealed Tajwid words or ayah markers!
-                    var revealedExclusionRects: [CGRect] = []
-                    let nsStr = tk1TextStorage.string as NSString
-                    let wsSet = CharacterSet.whitespacesAndNewlines
+        var revealedExclusionRects: [CGRect] = []
+        let nsStr = tk1TextStorage.string as NSString
+        let wsSet = CharacterSet.whitespacesAndNewlines
 
-                    tk1TextStorage.enumerateAttribute(.quranHifzVeilPayload, in: safeRange, options: []) { val, spanRange, _ in
-                        guard !(val is HifzVeiledWordPayload), spanRange.length > 0 else { return }
-                        // Sub-tokenize revealed span into non-whitespace words so spaces between words don't over-clip
-                        var cursor = spanRange.location
-                        let end = NSMaxRange(spanRange)
-                        while cursor < end {
-                            while cursor < end, let sc = UnicodeScalar(nsStr.character(at: cursor)), wsSet.contains(sc) {
-                                cursor += 1
-                            }
-                            let wStart = cursor
-                            while cursor < end {
-                                if let sc = UnicodeScalar(nsStr.character(at: cursor)), wsSet.contains(sc) { break }
-                                cursor += 1
-                            }
-                            if cursor > wStart {
-                                let wRange = NSRange(location: wStart, length: cursor - wStart)
-                                let gRange = tk1LayoutManager.glyphRange(forCharacterRange: wRange, actualCharacterRange: nil)
-                                if gRange.length > 0 {
-                                    tk1LayoutManager.enumerateEnclosingRects(
-                                        forGlyphRange: gRange,
-                                        withinSelectedGlyphRange: NSRange(location: NSNotFound, length: 0),
-                                        in: tk1TextContainer
-                                    ) { enc, _ in
-                                        if enc.width > 1 && enc.height > 1 {
-                                            revealedExclusionRects.append(
-                                                enc.offsetBy(dx: origin.x, dy: origin.y).insetBy(dx: -1.4, dy: -2.0)
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    // 2. Collect non-overlapping, line-baseline-locked capsules for every veiled word
-                    struct VeiledCapsuleDrawItem {
-                        let wordRange: NSRange
-                        let rect: CGRect
-                        let isFrontier: Bool
-                    }
-                    var capsulesByLineY: [Int: [VeiledCapsuleDrawItem]] = [:]
-
-                    tk1TextStorage.enumerateAttribute(.quranHifzVeilPayload, in: safeRange, options: []) { val, wordRange, _ in
-                        guard let payload = val as? HifzVeiledWordPayload, wordRange.length > 0 else { return }
-                        let gRange = tk1LayoutManager.glyphRange(forCharacterRange: wordRange, actualCharacterRange: nil)
-                        guard gRange.length > 0 else { return }
-
-                        let lineFrag = tk1LayoutManager.lineFragmentUsedRect(forGlyphAt: gRange.location, effectiveRange: nil)
-                            .offsetBy(dx: origin.x, dy: origin.y)
-                        let sampleFont = (tk1TextStorage.attribute(.font, at: wordRange.location, effectiveRange: nil) as? UIFont)
-                            ?? UIFont.systemFont(ofSize: isPassageRTL ? 28 : 15)
-
-                        // Uniform per-line capsule band height anchored to font metrics (eliminates vertical harakat jitter!)
-                        let bandH: CGFloat = isPassageRTL
-                            ? min(24.5, max(16.5, sampleFont.pointSize * 0.72))
-                            : min(19.5, max(13.5, sampleFont.pointSize * 1.16))
-                        let bandMidY = lineFrag.midY + (isPassageRTL ? 1.5 : 0.0)
-                        let lineKey = Int((bandMidY * 0.5).rounded())
-
+        tk1TextStorage.enumerateAttribute(.quranHifzVeilPayload, in: fullRange, options: []) { val, spanRange, _ in
+            guard !(val is HifzVeiledWordPayload), spanRange.length > 0 else { return }
+            var cursor = spanRange.location
+            let end = NSMaxRange(spanRange)
+            while cursor < end {
+                while cursor < end, let sc = UnicodeScalar(nsStr.character(at: cursor)), wsSet.contains(sc) {
+                    cursor += 1
+                }
+                let wStart = cursor
+                while cursor < end {
+                    if let sc = UnicodeScalar(nsStr.character(at: cursor)), wsSet.contains(sc) { break }
+                    cursor += 1
+                }
+                if cursor > wStart {
+                    let wRange = NSRange(location: wStart, length: cursor - wStart)
+                    let gRange = tk1LayoutManager.glyphRange(forCharacterRange: wRange, actualCharacterRange: nil)
+                    if gRange.length > 0 {
                         tk1LayoutManager.enumerateEnclosingRects(
                             forGlyphRange: gRange,
                             withinSelectedGlyphRange: NSRange(location: NSNotFound, length: 0),
                             in: tk1TextContainer
                         ) { enc, _ in
-                            guard enc.width > 1.5 && enc.height > 1.5 else { return }
-                            var r = enc.offsetBy(dx: origin.x, dy: origin.y)
-                            // Inset horizontally inside the word's own advance so neighboring capsules never collide!
-                            let insetX = min(2.0, max(0.8, r.width * 0.07))
-                            r = CGRect(
-                                x: r.minX + insetX,
-                                y: bandMidY - bandH * 0.5,
-                                width: max(8.0, r.width - insetX * 2.0),
-                                height: bandH
-                            )
-
-                            // Trim horizontal edges against any revealed word rect on the same line!
-                            for rev in revealedExclusionRects where abs(rev.midY - r.midY) < bandH * 0.85 && r.intersects(rev) {
-                                if r.midX < rev.midX {
-                                    let newMaxX = min(r.maxX, rev.minX - 1.2)
-                                    r.size.width = max(0, newMaxX - r.minX)
-                                } else {
-                                    let newMinX = max(r.minX, rev.maxX + 1.2)
-                                    let newW = max(0, r.maxX - newMinX)
-                                    r.origin.x = newMinX
-                                    r.size.width = newW
-                                }
-                            }
-
-                            guard r.width >= 6.5 else { return }
-                            capsulesByLineY[lineKey, default: []].append(
-                                VeiledCapsuleDrawItem(
-                                    wordRange: wordRange,
-                                    rect: r,
-                                    isFrontier: payload.stepOffsetFromFrontier == 0
+                            if enc.width > 1 && enc.height > 1 {
+                                revealedExclusionRects.append(
+                                    enc.offsetBy(dx: origin.x, dy: origin.y).insetBy(dx: -1.4, dy: -2.0)
                                 )
-                            )
+                            }
                         }
                     }
-
-                    // 3. Enforce strict 2.2pt separation between adjacent veiled capsules on each line (zero double-stacking!)
-                    var finalCapsules: [VeiledCapsuleDrawItem] = []
-                    for (_, lineItems) in capsulesByLineY {
-                        let sorted = lineItems.sorted { $0.rect.minX < $1.rect.minX }
-                        var adjusted: [VeiledCapsuleDrawItem] = []
-                        for item in sorted {
-                            var curRect = item.rect
-                            if var prev = adjusted.last, prev.rect.maxX + 2.0 > curRect.minX {
-                                let mid = (prev.rect.maxX + curRect.minX) * 0.5
-                                let prevW = max(6.0, (mid - 1.0) - prev.rect.minX)
-                                prev = VeiledCapsuleDrawItem(
-                                    wordRange: prev.wordRange,
-                                    rect: CGRect(x: prev.rect.minX, y: prev.rect.minY, width: prevW, height: prev.rect.height),
-                                    isFrontier: prev.isFrontier
-                                )
-                                adjusted[adjusted.count - 1] = prev
-                                let newMinX = mid + 1.0
-                                curRect = CGRect(
-                                    x: newMinX,
-                                    y: curRect.minY,
-                                    width: max(6.0, curRect.maxX - newMinX),
-                                    height: curRect.height
-                                )
-                            }
-                            if curRect.width >= 6.0 {
-                                adjusted.append(
-                                    VeiledCapsuleDrawItem(wordRange: item.wordRange, rect: curRect, isFrontier: item.isFrontier)
-                                )
-                            }
-                        }
-                        finalCapsules.append(contentsOf: adjusted)
-                    }
-
-                    // 4. Render 60fps Animated Living Quantum Stardust & Traveling Aurora Sheen Inside Each Capsule
-                    ctx.saveGState()
-                    for cap in finalCapsules {
-                        trackedVeiledCharRanges[cap.wordRange] = cap.rect
-                        let pillRect = cap.rect
-                        guard pillRect.intersects(dirtyRect) else { continue }
-
-                        let cr = pillRect.height * 0.46
-                        let pillPath = UIBezierPath(roundedRect: pillRect, cornerRadius: cr)
-
-                        // Traveling frosted aurora wave across the line (moves RTL for Arabic, LTR for Translation)
-                        let dirSign: Double = isPassageRTL ? 1.0 : -1.0
-                        let waveArg = t * 2.15 + Double(pillRect.midX) * 0.018 * dirSign + Double(pillRect.midY) * 0.012
-                        let shimmer = CGFloat(0.5 + 0.5 * sin(waveArg))
-
-                        // Finger magnetic proximity boost while scrubbing
-                        var touchBoost: CGFloat = 0.0
-                        if let touch = activeHifzScrubPoint {
-                            let dx = pillRect.midX - touch.x
-                            let dy = pillRect.midY - touch.y
-                            let dist = sqrt(dx * dx + dy * dy)
-                            if dist < 84.0 {
-                                touchBoost = (1.0 - dist / 84.0)
-                            }
-                        }
-
-                        let baseAlpha: CGFloat = cap.isFrontier
-                            ? (hifzIsDark ? 0.16 : 0.105) + 0.055 * shimmer + 0.08 * touchBoost
-                            : (hifzIsDark ? 0.105 : 0.068) + 0.035 * shimmer + 0.06 * touchBoost
-                        let baseTint = (cap.isFrontier || touchBoost > 0.25) ? accentColor : neutralInk
-
-                        baseTint.withAlphaComponent(baseAlpha).setFill()
-                        pillPath.fill()
-
-                        // Traveling specular rim glow
-                        let strokeAlpha: CGFloat = cap.isFrontier
-                            ? (hifzIsDark ? 0.34 : 0.24) + 0.12 * shimmer
-                            : (hifzIsDark ? 0.15 : 0.10) + 0.07 * shimmer
-                        baseTint.withAlphaComponent(strokeAlpha).setStroke()
-                        pillPath.lineWidth = cap.isFrontier ? 0.90 : 0.65
-                        pillPath.stroke()
-
-                        // Living 60fps Golden-Ratio Halton Micro-Stardust Field (Clipped cleanly to capsule!)
-                        ctx.saveGState()
-                        pillPath.addClip()
-
-                        // Soft internal traveling aurora beam
-                        let beamCenterX = pillRect.minX + pillRect.width * CGFloat(0.5 + 0.46 * sin(waveArg * 0.85))
-                        let beamRect = CGRect(
-                            x: beamCenterX - pillRect.width * 0.28,
-                            y: pillRect.minY,
-                            width: pillRect.width * 0.56,
-                            height: pillRect.height
-                        )
-                        (cap.isFrontier ? accentColor : UIColor.white)
-                            .withAlphaComponent((hifzIsDark ? 0.08 : 0.16) * shimmer)
-                            .setFill()
-                        ctx.fillEllipse(in: beamRect.insetBy(dx: 0, dy: -4))
-
-                        let area = pillRect.width * pillRect.height
-                        let particleCount = min(44, max(10, Int(area / 26.0)))
-                        let dotTint = (cap.isFrontier || touchBoost > 0.2) ? accentColor : neutralInk
-                        let padX: CGFloat = 3.2
-                        let padY: CGFloat = 2.8
-                        let innerW = max(2.0, pillRect.width - padX * 2)
-                        let innerH = max(2.0, pillRect.height - padY * 2)
-
-                        for i in 0..<particleCount {
-                            // Low-discrepancy R2 quasi-random distribution (zero rigid grid lines!)
-                            let seedIdx = Double((cap.wordRange.location &* 131 &+ i &+ 1) % 9973)
-                            let u = (seedIdx * 0.7548776662466927).truncatingRemainder(dividingBy: 1.0)
-                            let v = (seedIdx * 0.5698402909980532).truncatingRemainder(dividingBy: 1.0)
-
-                            let freq = 1.55 + Double(i % 7) * 0.26
-                            let phase = seedIdx * 0.41
-                            let orbitAmp: CGFloat = 1.45 + touchBoost * 2.1
-                            let ox = CGFloat(sin(t * freq + phase)) * orbitAmp
-                            let oy = CGFloat(cos(t * freq * 0.84 + phase * 1.3)) * (orbitAmp * 0.78)
-
-                            var px = pillRect.minX + padX + CGFloat(u) * innerW + ox
-                            var py = pillRect.minY + padY + CGFloat(v) * innerH + oy
-
-                            // Gentle magnetic swirl away from live finger touch!
-                            if let touch = activeHifzScrubPoint, touchBoost > 0.02 {
-                                let vx = px - touch.x
-                                let vy = py - touch.y
-                                let d = max(6.0, sqrt(vx * vx + vy * vy))
-                                if d < 54.0 {
-                                    let push = (1.0 - d / 54.0) * 4.2
-                                    px += (vx / d) * push
-                                    py += (vy / d) * push
-                                }
-                            }
-
-                            let twinkle = CGFloat(0.5 + 0.5 * sin(t * (2.6 + Double(i % 5) * 0.45) + phase * 1.7))
-                            let dotAlpha = (cap.isFrontier ? 0.30 : 0.20) + 0.44 * twinkle
-                            let dotD: CGFloat = (1.25 + CGFloat(i % 4) * 0.34) * (0.84 + 0.30 * twinkle)
-
-                            dotTint.withAlphaComponent(min(0.88, dotAlpha)).setFill()
-                            ctx.fillEllipse(in: CGRect(x: px - dotD * 0.5, y: py - dotD * 0.5, width: dotD, height: dotD))
-                        }
-
-                        ctx.restoreGState()
-                    }
-                    ctx.restoreGState()
                 }
             }
         }
 
-        // 5. Render Active 60fps Swipe-Reveal Dispersion Bursts (Buoyant Stardust Scatter as Word Materializes!)
-        if !activeRevealBursts.isEmpty {
+        var capsulesByLineY: [Int: [VeiledCapsuleDrawItem]] = [:]
+        tk1TextStorage.enumerateAttribute(.quranHifzVeilPayload, in: fullRange, options: []) { val, wordRange, _ in
+            guard let payload = val as? HifzVeiledWordPayload, wordRange.length > 0 else { return }
+            let gRange = tk1LayoutManager.glyphRange(forCharacterRange: wordRange, actualCharacterRange: nil)
+            guard gRange.length > 0 else { return }
+
+            let lineFrag = tk1LayoutManager.lineFragmentUsedRect(forGlyphAt: gRange.location, effectiveRange: nil)
+                .offsetBy(dx: origin.x, dy: origin.y)
+            let sampleFont = (tk1TextStorage.attribute(.font, at: wordRange.location, effectiveRange: nil) as? UIFont)
+                ?? UIFont.systemFont(ofSize: isPassageRTL ? 28 : 15)
+
+            let bandH: CGFloat = isPassageRTL
+                ? min(23.5, max(16.0, sampleFont.pointSize * 0.68))
+                : min(19.0, max(13.5, sampleFont.pointSize * 1.12))
+            let bandMidY = lineFrag.midY + (isPassageRTL ? 1.5 : 0.0)
+            let lineKey = Int((bandMidY * 0.5).rounded())
+
+            tk1LayoutManager.enumerateEnclosingRects(
+                forGlyphRange: gRange,
+                withinSelectedGlyphRange: NSRange(location: NSNotFound, length: 0),
+                in: tk1TextContainer
+            ) { enc, _ in
+                guard enc.width > 1.5 && enc.height > 1.5 else { return }
+                var r = enc.offsetBy(dx: origin.x, dy: origin.y)
+                let insetX = min(2.2, max(1.0, r.width * 0.08))
+                r = CGRect(
+                    x: r.minX + insetX,
+                    y: bandMidY - bandH * 0.5,
+                    width: max(8.0, r.width - insetX * 2.0),
+                    height: bandH
+                )
+
+                for rev in revealedExclusionRects where abs(rev.midY - r.midY) < bandH * 0.85 && r.intersects(rev) {
+                    if r.midX < rev.midX {
+                        let newMaxX = min(r.maxX, rev.minX - 1.5)
+                        r.size.width = max(0, newMaxX - r.minX)
+                    } else {
+                        let newMinX = max(r.minX, rev.maxX + 1.5)
+                        let newW = max(0, r.maxX - newMinX)
+                        r.origin.x = newMinX
+                        r.size.width = newW
+                    }
+                }
+
+                guard r.width >= 6.5 else { return }
+                capsulesByLineY[lineKey, default: []].append(
+                    VeiledCapsuleDrawItem(
+                        wordRange: wordRange,
+                        rect: r,
+                        isFrontier: payload.stepOffsetFromFrontier == 0
+                    )
+                )
+            }
+        }
+
+        var finalCapsules: [VeiledCapsuleDrawItem] = []
+        var nextTracked: [NSRange: CGRect] = [:]
+        for (_, lineItems) in capsulesByLineY {
+            let sorted = lineItems.sorted { $0.rect.minX < $1.rect.minX }
+            var adjusted: [VeiledCapsuleDrawItem] = []
+            for item in sorted {
+                var curRect = item.rect
+                if var prev = adjusted.last, prev.rect.maxX + 2.6 > curRect.minX {
+                    let mid = (prev.rect.maxX + curRect.minX) * 0.5
+                    let prevW = max(6.0, (mid - 1.3) - prev.rect.minX)
+                    prev = VeiledCapsuleDrawItem(
+                        wordRange: prev.wordRange,
+                        rect: CGRect(x: prev.rect.minX, y: prev.rect.minY, width: prevW, height: prev.rect.height),
+                        isFrontier: prev.isFrontier
+                    )
+                    adjusted[adjusted.count - 1] = prev
+                    let newMinX = mid + 1.3
+                    curRect = CGRect(
+                        x: newMinX,
+                        y: curRect.minY,
+                        width: max(6.0, curRect.maxX - newMinX),
+                        height: curRect.height
+                    )
+                }
+                if curRect.width >= 6.0 {
+                    let built = VeiledCapsuleDrawItem(wordRange: item.wordRange, rect: curRect, isFrontier: item.isFrontier)
+                    adjusted.append(built)
+                    nextTracked[item.wordRange] = curRect
+                }
+            }
+            finalCapsules.append(contentsOf: adjusted)
+        }
+
+        trackedVeiledCharRanges = nextTracked
+        cachedVeiledCapsules = finalCapsules
+        cachedCapsulesWidth = bounds.width
+        return finalCapsules
+    }
+
+    private func drawHifzCleanCapsulesAndPops(in dirtyRect: CGRect, ctx: CGContext) {
+        let accentColor = progressiveFillColor
+        let neutralInk = hifzIsDark ? UIColor(white: 0.92, alpha: 1.0) : UIColor(white: 0.14, alpha: 1.0)
+
+        // 1. Static O(1) Cached Minimalist Tactile Pills (0.0% Idle CPU, Zero Particle Noise!)
+        if hasHifzVeiledWords {
+            let capsules = resolveVeiledCapsulesIfNeeded()
             ctx.saveGState()
-            for burst in activeRevealBursts {
-                let elapsed = max(0.0, t - burst.startTime)
-                let p = min(1.0, CGFloat(elapsed / burst.duration))
+            for cap in capsules {
+                let pillRect = cap.rect
+                guard pillRect.intersects(dirtyRect) else { continue }
+                let cr = pillRect.height * 0.5
+                let pillPath = UIBezierPath(roundedRect: pillRect, cornerRadius: cr)
+
+                if cap.isFrontier {
+                    accentColor.withAlphaComponent(hifzIsDark ? 0.20 : 0.14).setFill()
+                    pillPath.fill()
+
+                    accentColor.withAlphaComponent(hifzIsDark ? 0.48 : 0.34).setStroke()
+                    pillPath.lineWidth = 1.0
+                    pillPath.stroke()
+                } else {
+                    neutralInk.withAlphaComponent(hifzIsDark ? 0.11 : 0.075).setFill()
+                    pillPath.fill()
+
+                    neutralInk.withAlphaComponent(hifzIsDark ? 0.17 : 0.12).setStroke()
+                    pillPath.lineWidth = 0.75
+                    pillPath.stroke()
+                }
+            }
+            ctx.restoreGState()
+        }
+
+        // 2. Crisp 120Hz Minimalist Spring "Pop" Reveal on Newly Opened Arabic Words!
+        if !activePopTransitions.isEmpty {
+            let t = hifzPhaseTime
+            let origin = CGPoint(x: textContainerInset.left, y: textContainerInset.top)
+            let totalLen = tk1TextStorage.length
+
+            ctx.saveGState()
+            for pop in activePopTransitions {
+                let elapsed = max(0.0, t - pop.startTime)
+                let p = min(1.0, CGFloat(elapsed / pop.duration))
                 guard p < 1.0 else { continue }
-                let easeOut = 1.0 - pow(1.0 - p, 3.0)
-                let fade = pow(1.0 - p, 1.65)
-                let r = burst.rect
 
-                // Expanding soft luminous halo ring clearing outward
-                let ringRect = r.insetBy(dx: -easeOut * 9.0, dy: -easeOut * 5.5)
-                if ringRect.intersects(dirtyRect) {
-                    let ringPath = UIBezierPath(roundedRect: ringRect, cornerRadius: ringRect.height * 0.5)
-                    accentColor.withAlphaComponent(0.32 * fade).setStroke()
-                    ringPath.lineWidth = 1.15 * fade
-                    ringPath.stroke()
+                let r = pop.pillRect
+                guard r.insetBy(dx: -14, dy: -16).intersects(dirtyRect) else { continue }
 
-                    let sparkCount = 16
-                    for i in 0..<sparkCount {
-                        let angle = (Double(i) / Double(sparkCount)) * (.pi * 2.0) + Double(burst.seed % 17) * 0.37
-                        let speed: CGFloat = 10.0 + CGFloat((burst.seed + i * 7) % 13) * 1.35
-                        let startX = r.midX + CGFloat(cos(angle)) * (r.width * 0.32)
-                        let startY = r.midY + CGFloat(sin(angle)) * (r.height * 0.26)
-                        let px = startX + CGFloat(cos(angle)) * speed * easeOut
-                        let py = startY + CGFloat(sin(angle)) * (speed * 0.72) * easeOut - (easeOut * 6.5)
-                        let d: CGFloat = (2.3 - 1.3 * p)
-                        accentColor.withAlphaComponent(0.72 * fade).setFill()
-                        ctx.fillEllipse(in: CGRect(x: px - d * 0.5, y: py - d * 0.5, width: d, height: d))
+                // A) Soft minimalist capsule pop-dissolve (expands slightly 1.0 -> 1.14 and fades cleanly)
+                if p < 0.72 {
+                    let pillP = p / 0.72
+                    let pillEase = 1.0 - pow(1.0 - pillP, 2.4)
+                    let pillFade = pow(1.0 - pillP, 1.8)
+                    let popRect = r.insetBy(dx: -pillEase * 5.0, dy: -pillEase * 3.0)
+                    let popPath = UIBezierPath(roundedRect: popRect, cornerRadius: popRect.height * 0.5)
+                    accentColor.withAlphaComponent((hifzIsDark ? 0.22 : 0.16) * pillFade).setFill()
+                    popPath.fill()
+                    accentColor.withAlphaComponent((hifzIsDark ? 0.44 : 0.32) * pillFade).setStroke()
+                    popPath.lineWidth = 1.05
+                    popPath.stroke()
+                }
+
+                // B) Revealed Arabic word elastic spring pop-in (0.82 -> 1.055 -> 1.0 with fade-in!)
+                if NSMaxRange(pop.charRange) <= totalLen {
+                    let gRange = tk1LayoutManager.glyphRange(forCharacterRange: pop.charRange, actualCharacterRange: nil)
+                    if gRange.length > 0 {
+                        // Damped spring overshoot curve: 1 - exp(-6.2*p)*cos(8.5*p)*0.18
+                        let springScale = 1.0 - CGFloat(exp(-6.2 * Double(p)) * cos(8.6 * Double(p))) * 0.18
+                        let wordAlpha = min(1.0, p * 3.2)
+                        let cx = r.midX
+                        let cy = r.midY
+
+                        ctx.saveGState()
+                        ctx.setAlpha(wordAlpha)
+                        ctx.translateBy(x: cx, y: cy)
+                        ctx.scaleBy(x: springScale, y: springScale)
+                        ctx.translateBy(x: -cx, y: -cy)
+                        tk1LayoutManager.drawGlyphs(forGlyphRange: gRange, at: origin)
+                        ctx.restoreGState()
                     }
                 }
             }

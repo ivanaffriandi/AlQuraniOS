@@ -883,12 +883,14 @@ struct AnimatedRecitationEqualizer: View {
 
     private func bar(minH: CGFloat, maxH: CGFloat, delay: Double) -> some View {
         let color = tint ?? theme.tokens.accent
+        let minScale = max(0.25, minH / max(1, maxH))
         return Capsule()
             .fill(isPlaying ? color : color.opacity(0.45))
-            .frame(width: 2.2, height: (isPlaying && phase) ? maxH : minH)
+            .frame(width: 2.2, height: maxH)
+            .scaleEffect(x: 1.0, y: (isPlaying && phase) ? 1.0 : minScale, anchor: .center)
             .animation(
                 isPlaying
-                    ? .easeInOut(duration: 0.38).repeatForever(autoreverses: true).delay(delay)
+                    ? .easeInOut(duration: 0.40).repeatForever(autoreverses: true).delay(delay)
                     : .easeOut(duration: 0.2),
                 value: phase
             )
@@ -1285,38 +1287,72 @@ enum QuranRoundedTabIcon {
 
 // MARK: - Organic Habit Summary Rings, Unified Paper+Colour & Compact Pick-a-Verse Icons
 
-/// Serene, non-rigid concentric organic habit rings with a luminous milestone node (zero stiff bar/line chart!).
+/// Minimalist Living Bloom & Pulse Orb Icon for Habit Summary (0% CPU CoreAnimation GPU layer breath & slow orbit!).
 struct QuranHabitOrbitIcon: View {
     var size: CGFloat = 15.5
     var strokeWidth: CGFloat = 1.78
 
+    @State private var isAnimating: Bool = false
+
     var body: some View {
-        Canvas { ctx, sz in
-            let s = min(sz.width, sz.height) / 24.0
-            let lw = strokeWidth * s
-            let c = CGPoint(x: 12.0 * s, y: 12.0 * s)
+        ZStack {
+            // Outer gentle rotating broken halo ring + milestone pearl
+            Canvas { ctx, sz in
+                let s = min(sz.width, sz.height) / 24.0
+                let lw = strokeWidth * 0.92 * s
+                let c = CGPoint(x: 12.0 * s, y: 12.0 * s)
 
-            var outer = Path()
-            outer.addArc(center: c, radius: 8.6 * s, startAngle: .degrees(-62), endAngle: .degrees(246), clockwise: false)
-            ctx.stroke(outer, with: .foreground, style: StrokeStyle(lineWidth: lw, lineCap: .round))
+                var arcA = Path()
+                arcA.addArc(center: c, radius: 9.0 * s, startAngle: .degrees(-52), endAngle: .degrees(108), clockwise: false)
+                ctx.stroke(arcA, with: .foreground, style: StrokeStyle(lineWidth: lw, lineCap: .round))
 
-            var inner = Path()
-            inner.addArc(center: c, radius: 4.8 * s, startAngle: .degrees(28), endAngle: .degrees(308), clockwise: false)
-            ctx.stroke(inner, with: .foreground, style: StrokeStyle(lineWidth: lw * 0.96, lineCap: .round))
+                var arcB = Path()
+                arcB.addArc(center: c, radius: 9.0 * s, startAngle: .degrees(142), endAngle: .degrees(278), clockwise: false)
+                ctx.stroke(arcB, with: .foreground, style: StrokeStyle(lineWidth: lw, lineCap: .round))
 
-            // Luminous top-right orbit seed dot
-            let dotAngle = -26.0 * (.pi / 180.0)
-            let dotPt = CGPoint(
-                x: c.x + CGFloat(cos(dotAngle)) * 8.6 * s,
-                y: c.y + CGFloat(sin(dotAngle)) * 8.6 * s
-            )
-            let r = 1.75 * s
-            ctx.fill(
-                Path(ellipseIn: CGRect(x: dotPt.x - r, y: dotPt.y - r, width: r * 2, height: r * 2)),
-                with: .foreground
-            )
+                // Orbiting milestone dew dot
+                let dotRad = -78.0 * (.pi / 180.0)
+                let dotPt = CGPoint(
+                    x: c.x + CGFloat(cos(dotRad)) * 9.0 * s,
+                    y: c.y + CGFloat(sin(dotRad)) * 9.0 * s
+                )
+                let r = 1.55 * s
+                ctx.fill(
+                    Path(ellipseIn: CGRect(x: dotPt.x - r, y: dotPt.y - r, width: r * 2, height: r * 2)),
+                    with: .foreground
+                )
+            }
+            .rotationEffect(.degrees(isAnimating ? 18 : -18))
+
+            // Inner 4-point minimalist compass bloom star (gentle GPU breathing pulse)
+            Canvas { ctx, sz in
+                let s = min(sz.width, sz.height) / 24.0
+                let c = CGPoint(x: 12.0 * s, y: 12.0 * s)
+                let outerR = 4.9 * s
+                let waistR = 1.45 * s
+
+                var star = Path()
+                for i in 0..<4 {
+                    let aPeak = Double(i) * (.pi * 0.5) - (.pi * 0.5)
+                    let aNext = Double(i + 1) * (.pi * 0.5) - (.pi * 0.5)
+                    let aMid = (aPeak + aNext) * 0.5
+                    let peakPt = CGPoint(x: c.x + CGFloat(cos(aPeak)) * outerR, y: c.y + CGFloat(sin(aPeak)) * outerR)
+                    let waistPt = CGPoint(x: c.x + CGFloat(cos(aMid)) * waistR, y: c.y + CGFloat(sin(aMid)) * waistR)
+                    let nextPt = CGPoint(x: c.x + CGFloat(cos(aNext)) * outerR, y: c.y + CGFloat(sin(aNext)) * outerR)
+                    if i == 0 { star.move(to: peakPt) }
+                    star.addQuadCurve(to: nextPt, control: waistPt)
+                }
+                star.closeSubpath()
+                ctx.fill(star, with: .foreground)
+            }
+            .scaleEffect(isAnimating ? 1.12 : 0.86)
         }
         .frame(width: size, height: size)
+        .onAppear {
+            withAnimation(.easeInOut(duration: 2.8).repeatForever(autoreverses: true)) {
+                isAnimating = true
+            }
+        }
     }
 }
 

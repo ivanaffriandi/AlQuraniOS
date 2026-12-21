@@ -1040,7 +1040,7 @@ struct SurahContextPageView: View {
                     .padding(.horizontal, 18)
                     .padding(.top, 64)
                     .padding(.bottom, max(68, QuranDeviceMetrics.rawBottomInset + 40))
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .quranAdaptiveCanvasColumn()
                 }
                 .ignoresSafeArea(edges: .bottom)
                 .quranStatusBarScrollBlur()

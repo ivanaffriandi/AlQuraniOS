@@ -76,13 +76,62 @@ enum AppearanceMode: String, CaseIterable, Identifiable, Codable, Sendable {
     }
 }
 
-// MARK: - Physical iPhone Concentric Screen Metrics
+// MARK: - Universal Adaptive Device Metrics (All iPhones SE..Pro Max, iPad Split View/Stage Manager, & iPhone Duo Folded/Unfolded)
 
 @MainActor
 enum QuranDeviceMetrics {
-    static var drawerOuterGap: CGFloat { rawBottomSafeInset > 0 ? 9.0 : 8.0 }
+    private static var activeWindowScene: UIWindowScene? {
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        return scenes.first(where: { $0.activationState == .foregroundActive })
+            ?? scenes.first(where: { $0.activationState == .foregroundInactive })
+            ?? scenes.first
+    }
+
+    private static var activeKeyWindow: UIWindow? {
+        let scene = activeWindowScene
+        return scene?.windows.first(where: \.isKeyWindow) ?? scene?.windows.first
+    }
+
+    /// Live app window viewport bounds (dynamically reflects iPad Split View / Stage Manager & iPhone Duo fold/unfold!).
+    static var windowBounds: CGRect {
+        if let win = activeKeyWindow, win.bounds.width > 120, win.bounds.height > 120 {
+            return win.bounds
+        }
+        return screenBounds
+    }
+
+    static var screenBounds: CGRect {
+        if let win = activeKeyWindow, win.bounds.width > 120, win.bounds.height > 120 {
+            return win.bounds
+        }
+        return activeWindowScene?.screen.bounds ?? CGRect(x: 0, y: 0, width: 393, height: 852)
+    }
+
+    private static var screenScale: CGFloat {
+        activeWindowScene?.screen.scale ?? 3.0
+    }
+
+    static var isWideViewport: Bool {
+        windowBounds.width >= 640
+    }
+
+    static func isWideCanvas(for width: CGFloat) -> Bool {
+        width >= 640
+    }
+
+    /// Maximum comfortable editorial width on iPad & unfolded iPhone Duo (full width on all standard/compact iPhones).
+    static let readableColumnMaxWidth: CGFloat = 820
+    static let readerColumnMaxWidth: CGFloat = 780
+    static let floatingDrawerMaxWidth: CGFloat = 560
+    static let floatingDockMaxWidth: CGFloat = 540
+
+    static var drawerOuterGap: CGFloat {
+        if isWideViewport { return 16.0 }
+        return rawBottomSafeInset > 0 ? 9.0 : 8.0
+    }
 
     static var displayCornerRadius: CGFloat {
+        if isWideViewport { return 38.0 }
         guard rawBottomSafeInset > 0 else { return 28.0 }
         let width = round(min(screenBounds.width, screenBounds.height))
         let topSafe = topSafeInset
@@ -93,37 +142,26 @@ enum QuranDeviceMetrics {
         case 390: return 47.33
         case 414: return screenScale <= 2.1 ? 41.5 : 39.0
         case 375: return topSafe >= 50 ? 44.0 : 39.0
-        default: return width >= 400 ? 62.0 : 55.0
+        case 320...365: return topSafe >= 44 ? 42.0 : 28.0
+        default: return width >= 400 ? 62.0 : 50.0
         }
     }
 
     static var drawerCornerRadius: CGFloat {
-        guard rawBottomSafeInset > 0 else { return 20.0 }
+        if isWideViewport { return 30.0 }
+        guard rawBottomSafeInset > 0 else { return 22.0 }
         return max(26.0, displayCornerRadius - drawerOuterGap)
     }
 
-    static var screenBounds: CGRect {
-        (UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first?.screen.bounds)
-            ?? CGRect(x: 0, y: 0, width: 393, height: 852)
-    }
-
-    private static var screenScale: CGFloat {
-        (UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first?.screen.scale) ?? 3.0
-    }
-
     static var topSafeInset: CGFloat {
-        let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
-        let window = scene?.windows.first(where: \.isKeyWindow) ?? scene?.windows.first
-        return max(20, window?.safeAreaInsets.top ?? 59)
+        max(20, activeKeyWindow?.safeAreaInsets.top ?? 59)
     }
 
     private static var rawBottomSafeInset: CGFloat {
-        let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
-        let window = scene?.windows.first(where: \.isKeyWindow) ?? scene?.windows.first
-        return window?.safeAreaInsets.bottom ?? 34
+        activeKeyWindow?.safeAreaInsets.bottom ?? 34
     }
 
-    static var bottomSafeInset: CGFloat { max(20, rawBottomSafeInset) }
+    static var bottomSafeInset: CGFloat { max(16, rawBottomSafeInset) }
     static var rawBottomInset: CGFloat { rawBottomSafeInset }
 }
 

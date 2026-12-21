@@ -44,7 +44,7 @@ struct PrayerTimesPageView: View {
         ZStack(alignment: .top) {
             QuranLiquidCanvas()
 
-            TimelineView(.periodic(from: .now, by: 1.0)) { context in
+            TimelineView(.periodic(from: .now, by: 30.0)) { context in
                 let now = context.date
                 let snap = QuranPrayerCalculator.snapshot(
                     now: now,
@@ -147,7 +147,7 @@ struct PrayerTimesPageView: View {
                     .padding(.horizontal, 18)
                     .padding(.top, 60)
                     .padding(.bottom, max(68, QuranDeviceMetrics.rawBottomInset + 40))
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .quranAdaptiveCanvasColumn()
                 }
                 .ignoresSafeArea(edges: .bottom)
                 .quranStatusBarScrollBlur()
@@ -157,6 +157,7 @@ struct PrayerTimesPageView: View {
             topHeaderBar(tokens: t, lang: lang)
                 .padding(.horizontal, 18)
                 .padding(.top, 6)
+                .quranAdaptiveCanvasColumn()
                 .zIndex(20)
         }
         .ignoresSafeArea(edges: .bottom)
@@ -243,10 +244,16 @@ struct PrayerTimesPageView: View {
                         .foregroundStyle(entered != nil ? emerald : t.accent)
 
                     HStack(spacing: 4) {
-                        Text("−\(snap.formattedCountdown)")
-                            .font(.system(size: 13.5, weight: .semibold).monospacedDigit())
-                            .contentTransition(.numericText(countsDown: true))
-                            .foregroundStyle(t.primaryInk)
+                        TimelineView(.periodic(from: .now, by: 1.0)) { tick in
+                            let liveRemaining = max(0, Int(snap.nextPrayer.time.timeIntervalSince(tick.date)))
+                            let hh = liveRemaining / 3600
+                            let mm = (liveRemaining % 3600) / 60
+                            let ss = liveRemaining % 60
+                            Text(String(format: "−%02d:%02d:%02d", hh, mm, ss))
+                                .font(.system(size: 13.5, weight: .semibold).monospacedDigit())
+                                .contentTransition(.numericText(countsDown: true))
+                                .foregroundStyle(t.primaryInk)
+                        }
                         Text(L.prayerLeft(lang))
                             .font(.system(size: 12))
                             .foregroundStyle(t.secondaryInk)
