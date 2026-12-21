@@ -159,9 +159,11 @@ private struct HifzSwipeableTransliterationRow: View {
         } else {
             let words = ayah.transliteration.split(whereSeparator: \.isWhitespace).map(String.init)
             let total = words.count
-            let composed: AttributedString = {
-                var out = AttributedString()
+            let wordStates: [(text: String, isOpen: Bool, isFrontier: Bool)] = {
+                var result: [(String, Bool, Bool)] = []
+                result.reserveCapacity(total)
                 var veiledSlotIdx = 0
+                var markedFrontier = false
                 for (i, w) in words.enumerated() {
                     let initiallyOpen = QuranHifzWordTokenizer.isWordInitiallyOpen(
                         globalAyahNumber: ayah.globalNumber,
@@ -176,236 +178,81 @@ private struct HifzSwipeableTransliterationRow: View {
                         isOpen = veiledSlotIdx < revealedSteps
                         veiledSlotIdx += 1
                     }
-                    if isOpen {
-                        var piece = AttributedString(w)
-                        piece.foregroundColor = tokens.accent.opacity(0.92)
-                        out.append(piece)
-                    } else {
-                        let dots = String(repeating: "•", count: max(3, min(8, w.count)))
-                        var veiledPiece = AttributedString(dots)
-                        veiledPiece.foregroundColor = tokens.secondaryInk.opacity(0.38)
-                        veiledPiece.backgroundColor = tokens.accent.opacity(0.10)
-                        out.append(veiledPiece)
-                    }
-                    if i < total - 1 {
-                        out.append(AttributedString(" "))
-                    }
+                    let frontier = (!isOpen && !markedFrontier)
+                    if frontier { markedFrontier = true }
+                    result.append((w, isOpen, frontier))
                 }
-                return out
+                return result
             }()
 
-            Text(composed)
-                .font(.system(size: fontSize))
-                .italic()
-                .lineSpacing(3.5)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .contentShape(Rectangle())
-                .onTapGesture {
-                    QuranHaptics.selection()
-                    onAdvanceSteps(1)
-                }
-                .simultaneousGesture(
-                    DragGesture(minimumDistance: 16, coordinateSpace: .local)
-                        .onChanged { val in
-                            guard abs(val.translation.width) > abs(val.translation.height) * 1.1 else { return }
-                            let curX = val.location.x
-                            if let prev = lastDragX {
-                                rubAccumulator += abs(curX - prev)
-                                if rubAccumulator >= 24 {
-                                    let steps = max(1, Int(rubAccumulator / 24))
-                                    rubAccumulator = rubAccumulator.truncatingRemainder(dividingBy: 24)
-                                    QuranHaptics.selection()
-                                    onAdvanceSteps(steps)
-                                }
-                            } else {
-                                lastDragX = curX
-                                QuranHaptics.selection()
-                                onAdvanceSteps(1)
-                            }
-                            lastDragX = curX
-                        }
-                        .onEnded { _ in
-                            lastDragX = nil
-                            rubAccumulator = 0
-                        }
-                )
-        }
-    }
-}
-
-private struct HifzFloatingStudioDock: View {
-    let mode: HifzBlurMode
-    let revealStyle: HifzRevealStyle
-    let language: AppLanguage
-    let revealedCount: Int
-    let totalCount: Int
-    let hasAnyPartialOrRevealed: Bool
-    let tokens: QuranThemeTokens
-    let onSelectMode: (HifzBlurMode) -> Void
-    let onToggleStyle: () -> Void
-    let onStepRevealNext: () -> Void
-    let onReVeilAll: () -> Void
-    let onExitHifz: () -> Void
-
-    @Namespace private var hifzDockNamespace
-
-    private var progress: Double {
-        guard totalCount > 0 else { return 0 }
-        return min(1.0, max(0.0, Double(revealedCount) / Double(totalCount)))
-    }
-
-    @ViewBuilder
-    private func hifzGlassContainer<Content: View>(@ViewBuilder content: () -> Content) -> some View {
-        #if compiler(>=6.2)
-        if #available(iOS 26.0, *) {
-            GlassEffectContainer(spacing: 6) {
-                content()
-            }
-        } else {
-            content()
-        }
-        #else
-        content()
-        #endif
-    }
-
-    var body: some View {
-        let isEN = (language == .english)
-        let activeModes: [HifzBlurMode] = [.arabicOnly, .translationOnly, .both]
-
-        hifzGlassContainer {
-            HStack(spacing: 6) {
-                // 1. Minimalist Progress Ring + Revealed Counter
-                HStack(spacing: 5.5) {
-                    ZStack {
-                        Circle()
-                            .stroke(tokens.hairline, lineWidth: 1.9)
-                        Circle()
-                            .trim(from: 0, to: progress)
-                            .stroke(tokens.accent, style: StrokeStyle(lineWidth: 1.9, lineCap: .round))
-                            .rotationEffect(.degrees(-90))
-                            .animation(QuranLiquidSpring.morph, value: progress)
-                        if totalCount > 0 && revealedCount >= totalCount {
-                            QuranRoundedIcon(glyph: .checkMark, size: 8.5, strokeWidth: 2.2)
-                                .foregroundStyle(tokens.accent)
+            TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: wordStates.allSatisfy(\.isOpen))) { timeline in
+                let now = timeline.date.timeIntervalSinceReferenceDate
+                let composed: AttributedString = {
+                    var out = AttributedString()
+                    for (i, item) in wordStates.enumerated() {
+                        if item.isOpen {
+                            var piece = AttributedString(item.text)
+                            piece.foregroundColor = tokens.accent.opacity(0.94)
+                            out.append(piece)
                         } else {
-                            Circle()
-                                .fill(tokens.accent)
-                                .frame(width: 4.5, height: 4.5)
-                        }
-                    }
-                    .frame(width: 20, height: 20)
-
-                    Text("\(revealedCount)/\(max(1, totalCount))")
-                        .font(.system(size: 11, weight: .bold).monospacedDigit())
-                        .foregroundStyle(tokens.primaryInk)
-                        .contentTransition(.numericText())
-                }
-                .padding(.leading, 9)
-
-                // 2. Swipe vs Random Cloze Style Pill (Urut ↔ Acak)
-                Button {
-                    QuranHaptics.selection()
-                    withAnimation(QuranLiquidSpring.islandMorph) {
-                        onToggleStyle()
-                    }
-                } label: {
-                    Text(revealStyle.shortTitle(for: language))
-                        .font(.system(size: 10.5, weight: .semibold))
-                        .foregroundStyle(tokens.accent)
-                        .padding(.horizontal, 8)
-                        .frame(height: 25)
-                        .background(tokens.accent.opacity(0.12), in: Capsule(style: .continuous))
-                }
-                .buttonStyle(.plain)
-
-                // 3. Inline Morphing Layer Switcher (Arab · Arti · Semua)
-                HStack(spacing: 2) {
-                    ForEach(activeModes) { item in
-                        let selected = (mode == item)
-                        let title: String = {
-                            switch item {
-                            case .arabicOnly: return isEN ? "Arabic" : "Arab"
-                            case .translationOnly: return isEN ? "Meaning" : "Arti"
-                            case .both: return isEN ? "Both" : "Semua"
-                            case .off: return ""
+                            let wave = 0.5 + 0.5 * sin(now * 2.4 - Double(i) * 0.65)
+                            let glyphCount = max(3, min(8, item.text.count))
+                            var shimmerStr = ""
+                            for k in 0..<glyphCount {
+                                let tw = 0.5 + 0.5 * sin(now * 3.2 + Double(i * 5 + k) * 0.9)
+                                shimmerStr.append(tw > 0.52 ? "·" : "•")
                             }
-                        }()
-
-                        Button {
-                            QuranHaptics.selection()
-                            withAnimation(QuranLiquidSpring.islandMorph) {
-                                onSelectMode(item)
-                            }
-                        } label: {
-                            Text(title)
-                                .font(.system(size: 10.5, weight: selected ? .semibold : .medium))
-                                .foregroundStyle(selected ? tokens.primaryButtonLabel : tokens.secondaryInk)
-                                .padding(.horizontal, 7.5)
-                                .frame(height: 25)
-                                .background {
-                                    if selected {
-                                        Capsule(style: .continuous)
-                                            .fill(tokens.accent)
-                                            .matchedGeometryEffect(id: "hifzLiveDockMode", in: hifzDockNamespace)
-                                    }
-                                }
+                            var veiledPiece = AttributedString(" \(shimmerStr) ")
+                            veiledPiece.foregroundColor = (item.isFrontier ? tokens.accent : tokens.secondaryInk)
+                                .opacity((item.isFrontier ? 0.55 : 0.34) + 0.25 * wave)
+                            veiledPiece.backgroundColor = (item.isFrontier ? tokens.accent : tokens.secondaryInk)
+                                .opacity((item.isFrontier ? 0.14 : 0.08) + 0.05 * wave)
+                            out.append(veiledPiece)
                         }
-                        .buttonStyle(.plain)
-                    }
-                }
-                .padding(3)
-                .background(tokens.insetSurface.opacity(0.75), in: Capsule(style: .continuous))
-
-                // 4. Re-Veil All Reset (when any word or verse revealed) or +1 Step
-                if hasAnyPartialOrRevealed {
-                    Button {
-                        QuranHaptics.selection()
-                        onReVeilAll()
-                    } label: {
-                        Image(systemName: "arrow.counterclockwise")
-                            .font(.system(size: 10.5, weight: .bold))
-                            .foregroundStyle(tokens.primaryInk)
-                            .frame(width: 26, height: 26)
-                            .background(tokens.insetSurface, in: Circle())
-                    }
-                    .buttonStyle(.plain)
-                    .transition(QuranTransition.microPop)
-                    .accessibilityLabel(isEN ? "Hide all words again" : "Tutup kembali semua kata")
-                } else if revealedCount < totalCount {
-                    Button {
-                        QuranHaptics.selection()
-                        onStepRevealNext()
-                    } label: {
-                        HStack(spacing: 2.5) {
-                            QuranRoundedIcon(glyph: .plusSign, size: 9, strokeWidth: 2.1)
-                            Text("1")
-                                .font(.system(size: 11, weight: .bold).monospacedDigit())
+                        if i < total - 1 {
+                            out.append(AttributedString(" "))
                         }
-                        .foregroundStyle(tokens.accent)
-                        .padding(.horizontal, 8)
-                        .frame(height: 26)
-                        .background(tokens.accent.opacity(0.13), in: Capsule(style: .continuous))
                     }
-                    .buttonStyle(.plain)
-                }
+                    return out
+                }()
 
-                Button {
-                    QuranHaptics.light()
-                    onExitHifz()
-                } label: {
-                    QuranRoundedIcon(glyph: .closeCross, size: 9.5, strokeWidth: 2.0)
-                        .foregroundStyle(tokens.secondaryInk)
-                        .frame(width: 26, height: 26)
-                        .background(tokens.insetSurface.opacity(0.7), in: Circle())
-                }
-                .buttonStyle(.plain)
-                .padding(.trailing, 5)
-                .accessibilityLabel(isEN ? "Turn off Hifz mode" : "Matikan mode Hifz")
+                Text(composed)
+                    .font(.system(size: fontSize))
+                    .italic()
+                    .lineSpacing(3.5)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .animation(.spring(response: 0.34, dampingFraction: 0.80), value: revealedSteps)
             }
-            .frame(height: 38)
-            .quranGlassCapsule(interactive: true)
-            .shadow(color: Color.black.opacity(0.10), radius: 12, x: 0, y: 4)
+            .contentShape(Rectangle())
+            .onTapGesture {
+                QuranHaptics.selection()
+                onAdvanceSteps(1)
+            }
+            .simultaneousGesture(
+                DragGesture(minimumDistance: 14, coordinateSpace: .local)
+                    .onChanged { val in
+                        guard abs(val.translation.width) > abs(val.translation.height) * 1.08 else { return }
+                        let curX = val.location.x
+                        if let prev = lastDragX {
+                            rubAccumulator += abs(curX - prev)
+                            if rubAccumulator >= 22 {
+                                let steps = max(1, Int(rubAccumulator / 22))
+                                rubAccumulator = rubAccumulator.truncatingRemainder(dividingBy: 22)
+                                QuranHaptics.selection()
+                                onAdvanceSteps(steps)
+                            }
+                        } else {
+                            lastDragX = curX
+                            QuranHaptics.selection()
+                            onAdvanceSteps(1)
+                        }
+                        lastDragX = curX
+                    }
+                    .onEnded { _ in
+                        lastDragX = nil
+                        rubAccumulator = 0
+                    }
+            )
         }
     }
 }
@@ -581,6 +428,20 @@ struct SurahReaderView: View {
             }
             .ignoresSafeArea()
 
+            // Full-screen tap-outside dismissal catcher whenever the 2x2 Studio options card is open!
+            if showReaderStudioPopover {
+                Color.clear
+                    .contentShape(Rectangle())
+                    .ignoresSafeArea()
+                    .onTapGesture {
+                        QuranHaptics.light()
+                        withAnimation(QuranLiquidSpring.islandMorph) {
+                            showReaderStudioPopover = false
+                        }
+                    }
+                    .zIndex(14)
+            }
+
             // Floating Top Reader Bar + Organized Reader Options Popover (Permanently visible, zero fullscreen hiding!)
             VStack(alignment: .trailing, spacing: 8) {
                 readerTopBar
@@ -706,57 +567,6 @@ struct SurahReaderView: View {
                     }
 
                     if !isHighlightNoteFocused && textSelection.activeDraft == nil {
-                        if store.hifzBlurMode.isActive {
-                            let totalUnits = max(1, surah?.ayahCount ?? 1)
-                            let revealedUnits = revealedHifzAyahs.count
-                            let hasAnyProgress = !revealedHifzAyahs.isEmpty || !hifzRevealedWordsByAyah.isEmpty || !revealedHifzPages.isEmpty
-
-                            HifzFloatingStudioDock(
-                                mode: store.hifzBlurMode,
-                                revealStyle: store.hifzRevealStyle,
-                                language: lang,
-                                revealedCount: revealedUnits,
-                                totalCount: totalUnits,
-                                hasAnyPartialOrRevealed: hasAnyProgress,
-                                tokens: t,
-                                onSelectMode: { nextMode in
-                                    store.hifzBlurMode = nextMode
-                                },
-                                onToggleStyle: {
-                                    store.hifzRevealStyle = (store.hifzRevealStyle == .sequential) ? .randomCloze : .sequential
-                                    hifzRevealedWordsByAyah.removeAll()
-                                    revealedHifzAyahs.removeAll()
-                                },
-                                onStepRevealNext: {
-                                    stepRevealNextHifzUnit(isPageBased: false)
-                                },
-                                onReVeilAll: {
-                                    withAnimation(.spring(response: 0.40, dampingFraction: 0.80)) {
-                                        hifzRevealedWordsByAyah.removeAll()
-                                        revealedHifzAyahs.removeAll()
-                                        revealedHifzTransliterations.removeAll()
-                                        revealedHifzPages.removeAll()
-                                    }
-                                },
-                                onExitHifz: {
-                                    withAnimation(QuranLiquidSpring.islandMorph) {
-                                        store.hifzBlurMode = .off
-                                        hifzRevealedWordsByAyah.removeAll()
-                                        revealedHifzAyahs.removeAll()
-                                        revealedHifzTransliterations.removeAll()
-                                        revealedHifzPages.removeAll()
-                                    }
-                                }
-                            )
-                            .padding(.horizontal, 16)
-                            .transition(
-                                .asymmetric(
-                                    insertion: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.85, anchor: .bottom)),
-                                    removal: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.88, anchor: .bottom))
-                                )
-                            )
-                        }
-
                         if audio.hasActiveTrack,
                            store.audioWordSyncEnabled,
                            store.audioLyricBarMode != .off,
@@ -1554,6 +1364,7 @@ struct SurahReaderView: View {
             .background(t.insetSurface.opacity(0.82), in: Capsule(style: .continuous))
 
             if store.hifzBlurMode.isActive {
+                let hasRevealedAny = !hifzRevealedWordsByAyah.isEmpty || !revealedHifzAyahs.isEmpty || !revealedHifzTransliterations.isEmpty || !revealedHifzPages.isEmpty
                 HStack(spacing: 5) {
                     ForEach(HifzRevealStyle.allCases) { rStyle in
                         let selected = (store.hifzRevealStyle == rStyle)
@@ -1582,6 +1393,26 @@ struct SurahReaderView: View {
                                 )
                         }
                         .buttonStyle(.plain)
+                    }
+
+                    if hasRevealedAny {
+                        Button {
+                            QuranHaptics.selection()
+                            withAnimation(.spring(response: 0.38, dampingFraction: 0.80)) {
+                                hifzRevealedWordsByAyah.removeAll()
+                                revealedHifzAyahs.removeAll()
+                                revealedHifzTransliterations.removeAll()
+                                revealedHifzPages.removeAll()
+                            }
+                        } label: {
+                            Image(systemName: "arrow.counterclockwise")
+                                .font(.system(size: 10.5, weight: .bold))
+                                .foregroundStyle(t.accent)
+                                .frame(width: 27, height: 27)
+                                .background(t.accent.opacity(0.14), in: Circle())
+                        }
+                        .buttonStyle(.plain)
+                        .transition(QuranTransition.microPop)
                     }
                 }
                 .transition(.blurReplace)

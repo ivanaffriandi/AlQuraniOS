@@ -551,13 +551,19 @@ struct HomeStackCustomizerSheet: View {
                                     .strokeBorder(t.hairline, lineWidth: 0.75)
                             )
 
-                        liveWidgetPreview(kind: selectedKind, isSquare: selectedSize == .small, tokens: t, lang: lang, isEN: isEN)
-                            .padding(selectedSize == .small ? 14 : 15)
-                            .frame(width: selectedSize == .small ? 162 : nil, height: selectedSize == .small ? 162 : 132)
-                            .frame(maxWidth: selectedSize == .small ? nil : .infinity, alignment: .leading)
-                            .quranEditorialSurface(cornerRadius: 22)
+                        let isSquarePreview = (selectedSize == .small)
+                        liveWidgetPreview(kind: selectedKind, isSquare: isSquarePreview, tokens: t, lang: lang, isEN: isEN)
+                            .padding(isSquarePreview ? 14 : 15)
+                            .frame(
+                                width: isSquarePreview ? 168 : nil,
+                                height: isSquarePreview ? 168 : 132,
+                                alignment: .topLeading
+                            )
+                            .frame(maxWidth: isSquarePreview ? nil : .infinity, alignment: .leading)
+                            .quranEditorialSurface(cornerRadius: 22, expandsHorizontally: !isSquarePreview)
+                            .frame(width: isSquarePreview ? 168 : nil, height: isSquarePreview ? 168 : 132)
                             .shadow(color: Color.black.opacity(isDark ? 0.36 : 0.09), radius: 16, x: 0, y: 8)
-                            .padding(.horizontal, selectedSize == .small ? 0 : 18)
+                            .padding(.horizontal, isSquarePreview ? 0 : 18)
                             .id("gallery-\(selectedKind.rawValue)-\(selectedSize.rawValue)")
                             .transition(.blurReplace)
                     }

@@ -1,7 +1,7 @@
 import Foundation
 import ActivityKit
 
-// MARK: - Native Dynamic Island & Lock Screen Live Activity Coordinator
+// MARK: - Native Dynamic Island & Lock Screen Live Activity Coordinator (Theme & Mode Synced + Interactive Logs)
 
 @MainActor
 final class QuranLiveActivityManager: ObservableObject {
@@ -26,14 +26,19 @@ final class QuranLiveActivityManager: ObservableObject {
         isSystemLiveActivitiesAllowed = ActivityAuthorizationInfo().areActivitiesEnabled
     }
 
-    // MARK: - Prayer Schedule Countdown Live Activity
+    // MARK: - Prayer Schedule Countdown & Interactive Worship Log Live Activity
 
     func syncPrayerLiveActivity(
         enabled: Bool,
         presetID: String,
         language: AppLanguage,
         hijriDateText: String,
-        completedObligatoryCount: Int
+        completedPrayers: Set<String>,
+        readPagesTodayCount: Int = 0,
+        dailyPageGoal: Int = 4,
+        fastedToday: Bool = false,
+        themeRaw: String = "ivory",
+        appearanceRaw: String = "system"
     ) {
         refreshSystemAuthorization()
         guard enabled && isSystemLiveActivitiesAllowed else {
@@ -62,8 +67,21 @@ final class QuranLiveActivityManager: ObservableObject {
             case .isha: return "العشاء"
             }
         }()
-        let obligatorySummary = snap.todayEntries
-            .filter(\.kind.isObligatory)
+
+        let obligatoryEntries = snap.todayEntries.filter(\.kind.isObligatory)
+        let slots: [QuranPrayerActivityAttributes.ObligatorySlotItem] = obligatoryEntries.map { entry in
+            let pid = entry.kind.rawValue
+            return QuranPrayerActivityAttributes.ObligatorySlotItem(
+                id: pid,
+                shortLabel: entry.kind.shortLabel(for: language),
+                timeText: snap.formattedTime(entry.time),
+                isCompleted: completedPrayers.contains(pid),
+                isNext: entry.kind == next.kind
+            )
+        }
+        let obDoneCount = slots.filter(\.isCompleted).count
+
+        let obligatorySummary = obligatoryEntries
             .map { "\($0.kind.shortLabel(for: language)) \(snap.formattedTime($0.time))" }
             .joined(separator: " · ")
 
@@ -71,13 +89,20 @@ final class QuranLiveActivityManager: ObservableObject {
             prayerName: next.kind.title(for: language),
             prayerArabic: prayerArabic,
             prayerSystemIcon: next.kind.systemIcon,
+            nextPrayerID: next.kind.rawValue,
             targetTime: next.time,
             windowStart: min(prevTime, now),
             formattedTargetTime: snap.formattedTime(next.time),
             hijriDateText: hijriDateText,
-            completedObligatoryCount: completedObligatoryCount,
+            completedObligatoryCount: obDoneCount,
+            obligatorySlots: slots,
+            readPagesTodayCount: readPagesTodayCount,
+            dailyPageGoal: max(1, dailyPageGoal),
+            fastedToday: fastedToday,
             scheduleLine: obligatorySummary,
-            qiblaLabel: "\(Int(snap.qiblaBearingDegrees.rounded()))° \(snap.qiblaCardinalLabel)"
+            qiblaLabel: "\(Int(snap.qiblaBearingDegrees.rounded()))° \(snap.qiblaCardinalLabel)",
+            themeRaw: themeRaw,
+            appearanceRaw: appearanceRaw
         )
         let content = ActivityContent(state: state, staleDate: next.time.addingTimeInterval(120))
 
@@ -90,6 +115,7 @@ final class QuranLiveActivityManager: ObservableObject {
         } else {
             let attrs = QuranPrayerActivityAttributes(
                 cityName: snap.preset.cityName,
+                languageRaw: language.rawValue,
                 isEnglish: language == .english
             )
             do {
@@ -131,10 +157,19 @@ final class QuranLiveActivityManager: ObservableObject {
         reciterShortName: String,
         isPlaying: Bool,
         ayahArabicSnippet: String = "",
-        ayahTranslationSnippet: String = ""
+        ayahTranslationSnippet: String = "",
+        themeRaw: String? = nil,
+        appearanceRaw: String? = nil
     ) {
         refreshSystemAuthorization()
         guard isSystemLiveActivitiesAllowed else { return }
+
+        let resolvedTheme = themeRaw
+            ?? UserDefaults.standard.string(forKey: QuranAppTheme.storageKey)
+            ?? "ivory"
+        let resolvedAppearance = appearanceRaw
+            ?? UserDefaults.standard.string(forKey: AppearanceMode.storageKey)
+            ?? "system"
 
         let state = QuranRecitationActivityAttributes.ContentState(
             surahNumber: surahNumber,
@@ -147,7 +182,9 @@ final class QuranLiveActivityManager: ObservableObject {
             reciterShortName: reciterShortName,
             isPlaying: isPlaying,
             ayahArabicSnippet: String(ayahArabicSnippet.prefix(110)),
-            ayahTranslationSnippet: String(ayahTranslationSnippet.prefix(120))
+            ayahTranslationSnippet: String(ayahTranslationSnippet.prefix(120)),
+            themeRaw: resolvedTheme,
+            appearanceRaw: resolvedAppearance
         )
         let content = ActivityContent(
             state: state,
@@ -188,4 +225,3 @@ final class QuranLiveActivityManager: ObservableObject {
         }
     }
 }
-

@@ -548,41 +548,40 @@ struct QuranHeaderBrandMark: View {
 // MARK: - Bespoke Symmetrical Slightly-Rounded Pin & Uniform Rounded Bookmark Icons
 
 struct QuranSymmetricalPinIcon: View {
-    var size: CGFloat = 14
+    var size: CGFloat = 15
     var filled: Bool = true
     var slashed: Bool = false
-    var strokeWidth: CGFloat = 1.65
+    var strokeWidth: CGFloat = 1.75
 
     var body: some View {
         Canvas { ctx, sz in
             let s = min(sz.width, sz.height) / 24.0
             let lw = strokeWidth * s
 
-            // 1. Bilaterally Symmetrical Upright Rounded Pin Body (0° tilt!)
+            // Precision 0°-tilt bilaterally symmetrical rounded pushpin proportioned to match 24×24 Apple monoline toolbar icons
             var head = Path()
-            // Top softly rounded cap (x: 7.4 ... 16.6, y: 3.2 ... 5.8)
-            head.move(to: CGPoint(x: 8.6 * s, y: 3.2 * s))
-            head.addLine(to: CGPoint(x: 15.4 * s, y: 3.2 * s))
-            head.addQuadCurve(to: CGPoint(x: 16.7 * s, y: 4.5 * s), control: CGPoint(x: 16.7 * s, y: 3.2 * s))
-            head.addQuadCurve(to: CGPoint(x: 15.5 * s, y: 5.9 * s), control: CGPoint(x: 16.7 * s, y: 5.7 * s))
-            // Right smooth inward waist flaring to rounded lower shoulder
+            // Top rounded cap bar (x: 7.4 ... 16.6, y: 3.0 ... 5.6)
+            head.move(to: CGPoint(x: 8.5 * s, y: 3.0 * s))
+            head.addLine(to: CGPoint(x: 15.5 * s, y: 3.0 * s))
+            head.addQuadCurve(to: CGPoint(x: 16.8 * s, y: 4.3 * s), control: CGPoint(x: 16.8 * s, y: 3.0 * s))
+            head.addQuadCurve(to: CGPoint(x: 15.3 * s, y: 5.7 * s), control: CGPoint(x: 16.8 * s, y: 5.6 * s))
+            // Right smooth concave neck flaring into clean symmetrical lower bell skirt
             head.addCurve(
-                to: CGPoint(x: 17.6 * s, y: 12.6 * s),
-                control1: CGPoint(x: 14.9 * s, y: 8.2 * s),
-                control2: CGPoint(x: 17.2 * s, y: 10.6 * s)
+                to: CGPoint(x: 17.9 * s, y: 12.8 * s),
+                control1: CGPoint(x: 14.8 * s, y: 8.2 * s),
+                control2: CGPoint(x: 17.4 * s, y: 10.6 * s)
             )
-            head.addQuadCurve(to: CGPoint(x: 16.0 * s, y: 14.6 * s), control: CGPoint(x: 18.0 * s, y: 14.6 * s))
-            // Flat symmetrical base shoulder
-            head.addLine(to: CGPoint(x: 8.0 * s, y: 14.6 * s))
-            head.addQuadCurve(to: CGPoint(x: 6.4 * s, y: 12.6 * s), control: CGPoint(x: 6.0 * s, y: 14.6 * s))
-            // Left mirror waist back up to top cap
+            head.addQuadCurve(to: CGPoint(x: 16.4 * s, y: 14.4 * s), control: CGPoint(x: 18.2 * s, y: 14.4 * s))
+            head.addLine(to: CGPoint(x: 7.6 * s, y: 14.4 * s))
+            head.addQuadCurve(to: CGPoint(x: 6.1 * s, y: 12.8 * s), control: CGPoint(x: 5.8 * s, y: 14.4 * s))
+            // Exact left mirror curve back up to top cap
             head.addCurve(
-                to: CGPoint(x: 8.5 * s, y: 5.9 * s),
-                control1: CGPoint(x: 6.8 * s, y: 10.6 * s),
-                control2: CGPoint(x: 9.1 * s, y: 8.2 * s)
+                to: CGPoint(x: 8.7 * s, y: 5.7 * s),
+                control1: CGPoint(x: 6.6 * s, y: 10.6 * s),
+                control2: CGPoint(x: 9.2 * s, y: 8.2 * s)
             )
-            head.addQuadCurve(to: CGPoint(x: 7.3 * s, y: 4.5 * s), control: CGPoint(x: 7.3 * s, y: 5.7 * s))
-            head.addQuadCurve(to: CGPoint(x: 8.6 * s, y: 3.2 * s), control: CGPoint(x: 7.3 * s, y: 3.2 * s))
+            head.addQuadCurve(to: CGPoint(x: 7.2 * s, y: 4.3 * s), control: CGPoint(x: 7.2 * s, y: 5.6 * s))
+            head.addQuadCurve(to: CGPoint(x: 8.5 * s, y: 3.0 * s), control: CGPoint(x: 7.2 * s, y: 3.0 * s))
             head.closeSubpath()
 
             if filled {
@@ -595,25 +594,24 @@ struct QuranSymmetricalPinIcon: View {
                 )
             }
 
-            // 2. Centered Rounded-Tip Vertical Stem
+            // Centered vertical needle stem (x = 12.0, y: 14.4 ... 21.0)
             var stem = Path()
-            stem.move(to: CGPoint(x: 12.0 * s, y: 14.6 * s))
-            stem.addLine(to: CGPoint(x: 12.0 * s, y: 20.6 * s))
+            stem.move(to: CGPoint(x: 12.0 * s, y: 14.4 * s))
+            stem.addLine(to: CGPoint(x: 12.0 * s, y: 21.0 * s))
             ctx.stroke(
                 stem,
                 with: .foreground,
-                style: StrokeStyle(lineWidth: max(1.75 * s, lw * 1.08), lineCap: .round)
+                style: StrokeStyle(lineWidth: lw, lineCap: .round)
             )
 
-            // 3. Optional Clean Unpin Diagonal Slash
             if slashed {
                 var slash = Path()
-                slash.move(to: CGPoint(x: 4.4 * s, y: 4.4 * s))
-                slash.addLine(to: CGPoint(x: 19.6 * s, y: 19.6 * s))
+                slash.move(to: CGPoint(x: 4.2 * s, y: 4.2 * s))
+                slash.addLine(to: CGPoint(x: 19.8 * s, y: 19.8 * s))
                 ctx.stroke(
                     slash,
                     with: .foreground,
-                    style: StrokeStyle(lineWidth: lw * 1.05, lineCap: .round)
+                    style: StrokeStyle(lineWidth: lw, lineCap: .round)
                 )
             }
         }
@@ -1282,5 +1280,109 @@ enum QuranRoundedTabIcon {
         let rendered = img.withRenderingMode(.alwaysTemplate)
         cache[tab] = rendered
         return rendered
+    }
+}
+
+// MARK: - Organic Habit Summary Rings, Unified Paper+Colour & Compact Pick-a-Verse Icons
+
+/// Serene, non-rigid concentric organic habit rings with a luminous milestone node (zero stiff bar/line chart!).
+struct QuranHabitOrbitIcon: View {
+    var size: CGFloat = 15.5
+    var strokeWidth: CGFloat = 1.78
+
+    var body: some View {
+        Canvas { ctx, sz in
+            let s = min(sz.width, sz.height) / 24.0
+            let lw = strokeWidth * s
+            let c = CGPoint(x: 12.0 * s, y: 12.0 * s)
+
+            var outer = Path()
+            outer.addArc(center: c, radius: 8.6 * s, startAngle: .degrees(-62), endAngle: .degrees(246), clockwise: false)
+            ctx.stroke(outer, with: .foreground, style: StrokeStyle(lineWidth: lw, lineCap: .round))
+
+            var inner = Path()
+            inner.addArc(center: c, radius: 4.8 * s, startAngle: .degrees(28), endAngle: .degrees(308), clockwise: false)
+            ctx.stroke(inner, with: .foreground, style: StrokeStyle(lineWidth: lw * 0.96, lineCap: .round))
+
+            // Luminous top-right orbit seed dot
+            let dotAngle = -26.0 * (.pi / 180.0)
+            let dotPt = CGPoint(
+                x: c.x + CGFloat(cos(dotAngle)) * 8.6 * s,
+                y: c.y + CGFloat(sin(dotAngle)) * 8.6 * s
+            )
+            let r = 1.75 * s
+            ctx.fill(
+                Path(ellipseIn: CGRect(x: dotPt.x - r, y: dotPt.y - r, width: r * 2, height: r * 2)),
+                with: .foreground
+            )
+        }
+        .frame(width: size, height: size)
+    }
+}
+
+/// Clean minimalist unified Stationery Sheet + Page Colour Swatch icon for Journal editor toolbar.
+struct QuranPaperAndColorUnifiedIcon: View {
+    var size: CGFloat = 16
+    var swatchColor: Color? = nil
+    var hasPattern: Bool = false
+    var strokeWidth: CGFloat = 1.72
+
+    var body: some View {
+        Canvas { ctx, sz in
+            let s = min(sz.width, sz.height) / 24.0
+            let lw = strokeWidth * s
+
+            let pageRect = CGRect(x: 3.6 * s, y: 3.2 * s, width: 13.2 * s, height: 16.4 * s)
+            let pagePath = Path(roundedRect: pageRect, cornerRadius: 3.2 * s)
+            ctx.stroke(pagePath, with: .foreground, style: StrokeStyle(lineWidth: lw, lineCap: .round, lineJoin: .round))
+
+            if hasPattern {
+                var rules = Path()
+                rules.move(to: CGPoint(x: 6.8 * s, y: 8.2 * s))
+                rules.addLine(to: CGPoint(x: 13.6 * s, y: 8.2 * s))
+                rules.move(to: CGPoint(x: 6.8 * s, y: 12.0 * s))
+                rules.addLine(to: CGPoint(x: 11.4 * s, y: 12.0 * s))
+                ctx.stroke(rules, with: .foreground, style: StrokeStyle(lineWidth: lw * 0.85, lineCap: .round))
+            }
+
+            // Overlapping circular colour droplet badge at bottom-right
+            let badgeC = CGPoint(x: 17.2 * s, y: 16.8 * s)
+            let badgeR = 4.1 * s
+            let badgeRect = CGRect(x: badgeC.x - badgeR, y: badgeC.y - badgeR, width: badgeR * 2, height: badgeR * 2)
+            if let swatchColor {
+                ctx.fill(Path(ellipseIn: badgeRect), with: .color(swatchColor))
+                ctx.stroke(Path(ellipseIn: badgeRect), with: .foreground, style: StrokeStyle(lineWidth: lw * 0.72))
+            } else {
+                ctx.fill(Path(ellipseIn: badgeRect), with: .foreground)
+            }
+        }
+        .frame(width: size, height: size)
+    }
+}
+
+/// Sleek editorial Pick-a-Verse Quote Leaf icon for Journal toolbar.
+struct QuranPickVerseCompactIcon: View {
+    var size: CGFloat = 15.5
+    var strokeWidth: CGFloat = 1.75
+
+    var body: some View {
+        Canvas { ctx, sz in
+            let s = min(sz.width, sz.height) / 24.0
+            let lw = strokeWidth * s
+
+            let card = Path(roundedRect: CGRect(x: 3.8 * s, y: 3.6 * s, width: 16.4 * s, height: 16.8 * s), cornerRadius: 4.2 * s)
+            ctx.stroke(card, with: .foreground, style: StrokeStyle(lineWidth: lw, lineCap: .round, lineJoin: .round))
+
+            // Clean double opening quote curls + verse line
+            var q = Path()
+            q.move(to: CGPoint(x: 8.6 * s, y: 8.0 * s))
+            q.addQuadCurve(to: CGPoint(x: 7.4 * s, y: 11.2 * s), control: CGPoint(x: 7.4 * s, y: 9.2 * s))
+            q.move(to: CGPoint(x: 12.0 * s, y: 8.0 * s))
+            q.addQuadCurve(to: CGPoint(x: 10.8 * s, y: 11.2 * s), control: CGPoint(x: 10.8 * s, y: 9.2 * s))
+            q.move(to: CGPoint(x: 7.6 * s, y: 15.2 * s))
+            q.addLine(to: CGPoint(x: 16.4 * s, y: 15.2 * s))
+            ctx.stroke(q, with: .foreground, style: StrokeStyle(lineWidth: lw * 0.95, lineCap: .round))
+        }
+        .frame(width: size, height: size)
     }
 }

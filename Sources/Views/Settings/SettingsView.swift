@@ -726,38 +726,22 @@ private struct SettingsSubpageHostView: View {
                         .environment(\.openURL, OpenURLAction { _ in .handled })
                     }
 
-                    VStack(alignment: .leading, spacing: 5) {
-                        HStack(alignment: .firstTextBaseline, spacing: 6) {
-                            Text(sampleTranslit)
-                                .font(.system(size: translitSize))
-                                .italic()
-                                .foregroundStyle(store.showTransliteration ? t.accent : t.secondaryInk.opacity(0.50))
-                                .frame(maxWidth: .infinity, alignment: .leading)
-
-                            if !store.showTransliteration {
-                                Text(isEN ? "Hidden" : "Nonaktif")
-                                    .font(.system(size: 9.5, weight: .semibold))
-                                    .foregroundStyle(t.secondaryInk.opacity(0.75))
-                                    .padding(.horizontal, 6)
-                                    .frame(height: 16)
-                                    .background(t.elevatedSurface, in: Capsule())
+                    if store.showTransliteration || store.showTranslation || translationOnly {
+                        VStack(alignment: .leading, spacing: 5) {
+                            if store.showTransliteration {
+                                Text(sampleTranslit)
+                                    .font(.system(size: translitSize))
+                                    .italic()
+                                    .foregroundStyle(t.accent)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
                             }
-                        }
 
-                        HStack(alignment: .firstTextBaseline, spacing: 6) {
-                            Text(sampleTrans)
-                                .font(.system(size: translationOnly ? max(15.5, store.translationFontSize + 1.0) : store.translationFontSize))
-                                .foregroundStyle((store.showTranslation || translationOnly) ? t.primaryInk.opacity(0.92) : t.secondaryInk.opacity(0.50))
-                                .lineSpacing(translationOnly ? 5.0 : 3.4)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-
-                            if !store.showTranslation && !translationOnly {
-                                Text(isEN ? "Hidden" : "Nonaktif")
-                                    .font(.system(size: 9.5, weight: .semibold))
-                                    .foregroundStyle(t.secondaryInk.opacity(0.75))
-                                    .padding(.horizontal, 6)
-                                    .frame(height: 16)
-                                    .background(t.elevatedSurface, in: Capsule())
+                            if store.showTranslation || translationOnly {
+                                Text(sampleTrans)
+                                    .font(.system(size: translationOnly ? max(15.5, store.translationFontSize + 1.0) : store.translationFontSize))
+                                    .foregroundStyle(t.primaryInk.opacity(0.92))
+                                    .lineSpacing(translationOnly ? 5.0 : 3.4)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
                             }
                         }
                     }
@@ -1439,7 +1423,16 @@ private struct SettingsSubpageHostView: View {
                     Divider().overlay(t.hairline)
 
                     QuranSettingsMenuRow(
-                        title: L.alertToneLabel(lang),
+                        title: L.m(
+                            lang,
+                            en: "Prayer Time Tone",
+                            id: "Nada Waktu Sholat",
+                            nl: "Gebedstijd-toon",
+                            fr: "Son des heures de prière",
+                            de: "Gebetszeit-Ton",
+                            zh: "礼拜时间提示音",
+                            ja: "礼拝時刻の通知音"
+                        ),
                         subtitle: store.prayerAlertSound.subtitle(for: lang),
                         valueText: store.prayerAlertSound.title(for: lang)
                     ) {
@@ -1449,10 +1442,98 @@ private struct SettingsSubpageHostView: View {
                                 store.prayerAlertSound = tone
                                 QuranPrayerNotifier.shared.previewSound(tone)
                             } label: {
-                                HStack {
-                                    Text(tone.title(for: lang))
+                                HStack(spacing: 8) {
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(tone.title(for: lang))
+                                            .font(.system(size: 14.5, weight: .medium))
+                                        Text(tone.subtitle(for: lang))
+                                            .font(.system(size: 11.5))
+                                            .foregroundStyle(t.secondaryInk)
+                                    }
+                                    Spacer()
                                     if store.prayerAlertSound == tone {
                                         Image(systemName: "checkmark")
+                                            .foregroundStyle(t.accent)
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    Divider().overlay(t.hairline)
+
+                    let sameAsPrayerTitle = L.m(
+                        lang,
+                        en: "Same as Prayer Tone",
+                        id: "Sama dengan Nada Sholat",
+                        nl: "Zelfde als gebedstoon",
+                        fr: "Identique à la prière",
+                        de: "Wie Gebetszeit-Ton",
+                        zh: "与礼拜提示音相同",
+                        ja: "礼拝音と同じ"
+                    )
+                    let reminderDisplayValue = store.reminderAlertSoundRaw.isEmpty
+                        ? sameAsPrayerTitle
+                        : store.resolvedReminderAlertSound.title(for: lang)
+
+                    QuranSettingsMenuRow(
+                        title: L.m(
+                            lang,
+                            en: "Other Reminders Tone",
+                            id: "Nada Pengingat Lainnya",
+                            nl: "Overige herinneringstoon",
+                            fr: "Son des autres rappels",
+                            de: "Ton für sonstige Erinnerungen",
+                            zh: "其他功修提醒音",
+                            ja: "その他のリマインダー音"
+                        ),
+                        subtitle: store.reminderAlertSoundRaw.isEmpty
+                            ? L.m(
+                                lang,
+                                en: "Adhkar, Qur'an & Fasting use your Prayer tone",
+                                id: "Dzikir, Tilawah & Puasa mengikuti nada sholat",
+                                nl: "Adhkar, Koran & Vasten volgen gebedstoon",
+                                fr: "Adhkar, Coran et Jeûne suivent le son de prière",
+                                de: "Adhkar, Koran & Fasten nutzen Gebetston",
+                                zh: "赞念、诵读与斋戒跟随礼拜提示音",
+                                ja: "ズィクル・読誦・断食は礼拝音に従います"
+                            )
+                            : store.resolvedReminderAlertSound.subtitle(for: lang),
+                        valueText: reminderDisplayValue
+                    ) {
+                        Button {
+                            QuranHaptics.selection()
+                            store.reminderAlertSoundRaw = ""
+                            QuranPrayerNotifier.shared.previewSound(store.prayerAlertSound)
+                        } label: {
+                            HStack {
+                                Text(sameAsPrayerTitle)
+                                Spacer()
+                                if store.reminderAlertSoundRaw.isEmpty {
+                                    Image(systemName: "checkmark")
+                                        .foregroundStyle(t.accent)
+                                }
+                            }
+                        }
+
+                        ForEach(PrayerAlertSound.allCases) { tone in
+                            Button {
+                                QuranHaptics.selection()
+                                store.reminderAlertSoundRaw = tone.rawValue
+                                QuranPrayerNotifier.shared.previewSound(tone)
+                            } label: {
+                                HStack(spacing: 8) {
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(tone.title(for: lang))
+                                            .font(.system(size: 14.5, weight: .medium))
+                                        Text(tone.subtitle(for: lang))
+                                            .font(.system(size: 11.5))
+                                            .foregroundStyle(t.secondaryInk)
+                                    }
+                                    Spacer()
+                                    if store.reminderAlertSoundRaw == tone.rawValue {
+                                        Image(systemName: "checkmark")
+                                            .foregroundStyle(t.accent)
                                     }
                                 }
                             }
@@ -2008,7 +2089,7 @@ private struct SettingsSubpageHostView: View {
                 sectionTitle(L.secAbout(lang))
 
                 VStack(alignment: .leading, spacing: 12) {
-                    infoRow(label: L.versionLabel(lang), value: "4.5.0")
+                    infoRow(label: L.versionLabel(lang), value: "4.6.0")
                     Divider().overlay(t.hairline)
                     infoRow(label: L.createdByLabel(lang), value: L.authorName)
                     Divider().overlay(t.hairline)
@@ -2123,7 +2204,7 @@ private struct SettingsSubpageHostView: View {
             let device = UIDevice.current
             lines.append("")
             lines.append("--- Diagnostics ---")
-            lines.append("App: Al-Qur'an v4.5.0 (Build 37)")
+            lines.append("App: Al-Qur'an v4.6.0 (Build 38)")
             lines.append("System: \(device.systemName) \(device.systemVersion) (\(device.model))")
             lines.append("Theme: \(store.effectiveTheme.rawValue) (\(store.appearanceMode.rawValue))")
             lines.append("Reading Mode: \(store.readerDisplayMode.rawValue) · Font: \(store.arabicFontChoice.rawValue)")
@@ -2232,7 +2313,7 @@ private struct SettingsSubpageHostView: View {
                     isReportFieldFocused = false
                     quranDismissKeyboard()
                     let reportBody = formattedIssueReportBody(isEN: isEN)
-                    let subject = "[Al-Qur'an v4.5.0] \(reportCategory.title(isEN: true))"
+                    let subject = "[Al-Qur'an v4.6.0] \(reportCategory.title(isEN: true))"
                     recordLocalReportEntry()
                     UIPasteboard.general.string = reportBody
 
@@ -2265,7 +2346,7 @@ private struct SettingsSubpageHostView: View {
                     guard canSubmit else { return }
                     isReportFieldFocused = false
                     quranDismissKeyboard()
-                    let subject = "[Al-Qur'an v4.5.0] \(reportCategory.title(isEN: true))"
+                    let subject = "[Al-Qur'an v4.6.0] \(reportCategory.title(isEN: true))"
                     let reportBody = formattedIssueReportBody(isEN: isEN)
                     recordLocalReportEntry()
                     UIPasteboard.general.string = "\(subject)\n\n\(reportBody)"

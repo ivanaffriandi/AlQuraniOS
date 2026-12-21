@@ -48,10 +48,16 @@ final class QuranStore: ObservableObject {
         didSet {
             UserDefaults.standard.set(selectedTheme.rawValue, forKey: QuranAppTheme.storageKey)
             manualThemeOverrideDateKey = Self.todayKey()
+            scheduleWidgetSync()
+            if prayerLiveActivityEnabled { syncPrayerLiveActivity() }
         }
     }
     @Published var autoSpecialDayThemeEnabled: Bool {
-        didSet { UserDefaults.standard.set(autoSpecialDayThemeEnabled, forKey: Keys.autoSpecialDayTheme) }
+        didSet {
+            UserDefaults.standard.set(autoSpecialDayThemeEnabled, forKey: Keys.autoSpecialDayTheme)
+            scheduleWidgetSync()
+            if prayerLiveActivityEnabled { syncPrayerLiveActivity() }
+        }
     }
     @Published var manualThemeOverrideDateKey: String {
         didSet { UserDefaults.standard.set(manualThemeOverrideDateKey, forKey: Keys.manualThemeOverrideDateKey) }
@@ -73,6 +79,8 @@ final class QuranStore: ObservableObject {
         didSet {
             UserDefaults.standard.set(appearanceMode.rawValue, forKey: AppearanceMode.storageKey)
             AppearanceMode.applyWindowInterfaceStyle(appearanceMode)
+            scheduleWidgetSync()
+            if prayerLiveActivityEnabled { syncPrayerLiveActivity() }
         }
     }
 
@@ -347,7 +355,24 @@ final class QuranStore: ObservableObject {
         didSet { UserDefaults.standard.set(notifyFastingAndJumuah, forKey: Keys.notifyFastingAndJumuah) }
     }
     @Published var prayerAlertSound: PrayerAlertSound {
-        didSet { UserDefaults.standard.set(prayerAlertSound.rawValue, forKey: Keys.prayerAlertSound) }
+        didSet {
+            UserDefaults.standard.set(prayerAlertSound.rawValue, forKey: Keys.prayerAlertSound)
+            if prayerNotificationsEnabled { syncPrayerNotifications() }
+        }
+    }
+    /// `""` means follow `prayerAlertSound`; otherwise stores a separate `PrayerAlertSound.rawValue` for companion/habit reminders.
+    @Published var reminderAlertSoundRaw: String {
+        didSet {
+            UserDefaults.standard.set(reminderAlertSoundRaw, forKey: Keys.reminderAlertSoundRaw)
+            if prayerNotificationsEnabled { syncPrayerNotifications() }
+        }
+    }
+
+    var resolvedReminderAlertSound: PrayerAlertSound {
+        if reminderAlertSoundRaw.isEmpty {
+            return prayerAlertSound
+        }
+        return PrayerAlertSound(rawValue: reminderAlertSoundRaw) ?? prayerAlertSound
     }
     // Non-Published on purpose: updated while scrolling verses; publishing here would invalidate the whole app on scroll!
     var activeReaderLiveSpot: QuranReadingPosition? = nil
@@ -405,6 +430,7 @@ final class QuranStore: ObservableObject {
         static let notifyDailyReadingAndAdhkar = "alquran.notifyDailyReadingAndAdhkar"
         static let notifyFastingAndJumuah = "alquran.notifyFastingAndJumuah"
         static let prayerAlertSound = "alquran.prayerAlertSound"
+        static let reminderAlertSoundRaw = "alquran.reminderAlertSoundRaw"
         static let khatamTargetDays = "alquran.khatamTargetDays"
         static let showRamadanOnHome = "alquran.showRamadanOnHome"
         static let showDailyVerseOnHome = "alquran.showDailyVerseOnHome"
@@ -447,7 +473,8 @@ final class QuranStore: ObservableObject {
         self.notifyPrayerTimes = ud.object(forKey: Keys.notifyPrayerTimes) as? Bool ?? true
         self.notifyDailyReadingAndAdhkar = ud.object(forKey: Keys.notifyDailyReadingAndAdhkar) as? Bool ?? true
         self.notifyFastingAndJumuah = ud.object(forKey: Keys.notifyFastingAndJumuah) as? Bool ?? true
-        self.prayerAlertSound = PrayerAlertSound(rawValue: ud.string(forKey: Keys.prayerAlertSound) ?? "") ?? .glassDew
+        self.prayerAlertSound = PrayerAlertSound(rawValue: ud.string(forKey: Keys.prayerAlertSound) ?? "") ?? .madinahSanctuary
+        self.reminderAlertSoundRaw = ud.object(forKey: Keys.reminderAlertSoundRaw) as? String ?? PrayerAlertSound.tasbihWood.rawValue
         self.recentSearchQueries = Self.loadCodable([String].self, key: Keys.recentSearches) ?? []
         self.journalNotes = Self.loadCodable([QuranJournalNote].self, key: Keys.journalNotes) ?? []
         self.dailyMoodByDate = Self.loadCodable([String: DailyJournalMood].self, key: Keys.dailyMoodByDate) ?? [:]
@@ -1128,8 +1155,13 @@ final class QuranStore: ObservableObject {
         let isRamadanNow = isHijriRamadan()
         let hDay = hijriDayNumber()
 
+        let activeThemeRaw = effectiveTheme.rawValue
+        let activeAppearanceRaw = appearanceMode.rawValue
+
         for ud in stores {
             ud.set(language.rawValue, forKey: "widget.language")
+            ud.set(activeThemeRaw, forKey: "widget.themeRaw")
+            ud.set(activeAppearanceRaw, forKey: "widget.appearanceRaw")
             ud.set(prayerCityPresetID, forKey: "widget.prayerCityPresetID")
             ud.set(hijriMethod.rawValue, forKey: "widget.hijriMethod")
             ud.set(hijriDayOffset, forKey: "widget.hijriDayOffset")
@@ -1317,7 +1349,12 @@ final class QuranStore: ObservableObject {
             presetID: prayerCityPresetID,
             language: language,
             hijriDateText: hijriDateString(date: now),
-            completedObligatoryCount: worship.obligatoryCompletedCount
+            completedPrayers: worship.completedPrayers,
+            readPagesTodayCount: readPagesToday.count,
+            dailyPageGoal: dailyPageGoal,
+            fastedToday: isDateFasted(now),
+            themeRaw: effectiveTheme.rawValue,
+            appearanceRaw: appearanceMode.rawValue
         )
     }
 
@@ -1893,6 +1930,7 @@ final class QuranStore: ObservableObject {
         let includeFasting = notifyFastingAndJumuah
         let preset = prayerCityPresetID
         let sound = prayerAlertSound
+        let remSound = resolvedReminderAlertSound
         let lang = language
         let method = hijriMethod
         let offset = hijriDayOffset
@@ -1901,6 +1939,7 @@ final class QuranStore: ObservableObject {
                 enabled: enabled,
                 presetID: preset,
                 sound: sound,
+                reminderSound: remSound,
                 language: lang,
                 includePrayers: includePrayers,
                 includeDailyReadingAndAdhkar: includeDaily,

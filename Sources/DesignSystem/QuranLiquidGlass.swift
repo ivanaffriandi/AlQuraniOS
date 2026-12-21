@@ -289,30 +289,36 @@ private struct QuranEditorialSurfaceModifier: ViewModifier {
     @Environment(\.quranAppearance) private var appearance
     @Environment(\.colorScheme) private var systemScheme
     let cornerRadius: CGFloat
+    var expandsHorizontally: Bool = true
 
     func body(content: Content) -> some View {
         let t = theme.tokens
         let isDark = (appearance.preferredColorScheme ?? systemScheme) == .dark
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-        content
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background {
-                shape.fill(t.elevatedSurface)
+        Group {
+            if expandsHorizontally {
+                content.frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                content
             }
-            .clipShape(shape)
-            .overlay(
-                shape.strokeBorder(
-                    LinearGradient(
-                        colors: [
-                            isDark ? Color.white.opacity(0.14) : Color.white.opacity(0.75),
-                            t.hairline
-                        ],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    ),
-                    lineWidth: 0.75
-                )
+        }
+        .background {
+            shape.fill(t.elevatedSurface)
+        }
+        .clipShape(shape)
+        .overlay(
+            shape.strokeBorder(
+                LinearGradient(
+                    colors: [
+                        isDark ? Color.white.opacity(0.14) : Color.white.opacity(0.75),
+                        t.hairline
+                    ],
+                    startPoint: .top,
+                    endPoint: .bottom
+                ),
+                lineWidth: 0.75
             )
+        )
     }
 }
 
@@ -678,8 +684,8 @@ extension View {
         #endif
     }
 
-    func quranEditorialSurface(cornerRadius: CGFloat = 20) -> some View {
-        modifier(QuranEditorialSurfaceModifier(cornerRadius: cornerRadius))
+    func quranEditorialSurface(cornerRadius: CGFloat = 20, expandsHorizontally: Bool = true) -> some View {
+        modifier(QuranEditorialSurfaceModifier(cornerRadius: cornerRadius, expandsHorizontally: expandsHorizontally))
     }
 
     @ViewBuilder
@@ -1995,7 +2001,7 @@ extension View {
         return modifier(QuranItemDrawerModifier(item: mapped) { _ in content() })
     }
 
-    func quranStatusBarScrollBlur(extraHeight: CGFloat = 6) -> some View {
+    func quranStatusBarScrollBlur(extraHeight: CGFloat = 2) -> some View {
         modifier(QuranStatusBarScrollBlurModifier(extraHeight: extraHeight))
     }
 
@@ -2372,21 +2378,45 @@ private struct QuranPushedSubscreenCoordinator: UIViewControllerRepresentable {
     }
 }
 
-// MARK: - Progressive Untinted Optical Status Bar Scroll Blur
+// MARK: - Progressive Untinted Optical Status Bar Scroll Blur (Strictly Behind Device Status Bar, Gradual & Subtle)
 
 private final class QuranProgressiveStatusBarBlurUIView: UIVisualEffectView {
-    private static let maskWidth: CGFloat = 64
-    private static let maskHeight: CGFloat = 128
+    private static let maskWidth: Int = 32
+    private static let maskHeight: Int = 128
 
+    /// Top-down smooth cubic feather mask (top = y:0 -> alpha 1.0 behind clock/battery; bottom = y:H -> alpha 0.000 with zero hard seam!).
     private static let sharedTopDownMaskImage: CGImage? = {
-        let filter = CIFilter.smoothLinearGradient()
-        filter.color0 = CIColor.black
-        filter.color1 = CIColor.clear
-        // CoreImage origin is bottom-left: gentle blur strictly behind device status bar, feathering smoothly to zero at its bottom edge.
-        filter.point0 = CGPoint(x: 0, y: maskHeight * 0.30)
-        filter.point1 = CGPoint(x: 0, y: 0)
-        guard let output = filter.outputImage else { return nil }
-        return CIContext(options: nil).createCGImage(output, from: CGRect(x: 0, y: 0, width: maskWidth, height: maskHeight))
+        let w = maskWidth
+        let h = maskHeight
+        let colorSpace = CGColorSpaceCreateDeviceRGB()
+        guard let ctx = CGContext(
+            data: nil,
+            width: w,
+            height: h,
+            bitsPerComponent: 8,
+            bytesPerRow: w * 4,
+            space: colorSpace,
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ) else { return nil }
+
+        // In Quartz CGContext, y = h - 1 is the TOP of the CGImage and y = 0 is the BOTTOM of the CGImage.
+        for row in 0..<h {
+            // tTop = 0.0 at very top of status bar, 1.0 at bottom edge of status bar
+            let tTop = 1.0 - (Double(row) / Double(max(1, h - 1)))
+            // Gentle plateau in upper 38% behind Dynamic Island / clock, then long smooth quintic ease-out to 0.0 at bottom!
+            let normalized: Double
+            if tTop <= 0.34 {
+                normalized = 1.0 - (tTop / 0.34) * 0.12
+            } else {
+                let u = min(1.0, max(0.0, (tTop - 0.34) / 0.66))
+                // Smooth quintic decay: 0 derivative at both ends -> zero visible Mach band!
+                let inv = 1.0 - u
+                normalized = 0.88 * (inv * inv * inv * (u * 1.65 + 1.0) / 1.0).clamped01
+            }
+            ctx.setFillColor(red: 0, green: 0, blue: 0, alpha: CGFloat(normalized))
+            ctx.fill(CGRect(x: 0, y: row, width: w, height: 1))
+        }
+        return ctx.makeImage()
     }()
 
     private typealias FilterWithTypeIMP = @convention(c) (AnyClass, Selector, NSString) -> AnyObject?
@@ -2401,9 +2431,10 @@ private final class QuranProgressiveStatusBarBlurUIView: UIVisualEffectView {
 
     private lazy var variableBlurFilter: NSObject? = Self.makeVariableBlurFilter()
     private var fallbackAnimator: UIViewPropertyAnimator?
-    private let fixedMaxBlurRadius: CGFloat = 2.35
-    private var didConfigureFilter: Bool = false
-    private var isCurrentlyActive: Bool = false
+    private let fallbackGradientMask = CAGradientLayer()
+    /// Subtle optical blur radius (max 4.2pt — gentle, never thick or high-contrast!).
+    private let maxBlurRadius: CGFloat = 4.2
+    private var currentProgress: CGFloat = 0.0
 
     init() {
         super.init(effect: UIBlurEffect(style: .regular))
@@ -2413,9 +2444,19 @@ private final class QuranProgressiveStatusBarBlurUIView: UIVisualEffectView {
         alpha = 0.0
         isHidden = true
 
+        fallbackGradientMask.colors = [
+            UIColor.black.withAlphaComponent(0.95).cgColor,
+            UIColor.black.withAlphaComponent(0.68).cgColor,
+            UIColor.black.withAlphaComponent(0.26).cgColor,
+            UIColor.black.withAlphaComponent(0.05).cgColor,
+            UIColor.clear.cgColor
+        ]
+        fallbackGradientMask.locations = [0.0, 0.36, 0.68, 0.88, 1.0]
+        fallbackGradientMask.startPoint = CGPoint(x: 0.5, y: 0.0)
+        fallbackGradientMask.endPoint = CGPoint(x: 0.5, y: 1.0)
+
         registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (view: Self, _) in
-            view.didConfigureFilter = false
-            view.configureBackdropFilterOnceIfNeeded()
+            view.enforceProgressiveVariableBlur()
         }
     }
 
@@ -2430,33 +2471,32 @@ private final class QuranProgressiveStatusBarBlurUIView: UIVisualEffectView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        hideTintSubviews()
-        configureBackdropFilterOnceIfNeeded()
+        // CRITICAL: UIVisualEffectView resets subview filters during layoutSubviews on iOS 26!
+        // Re-applying variableBlur right after super.layoutSubviews() prevents uniform heavy blur & contrast lines!
+        enforceProgressiveVariableBlur()
     }
 
     override func didMoveToWindow() {
         super.didMoveToWindow()
-        configureBackdropFilterOnceIfNeeded()
+        enforceProgressiveVariableBlur()
     }
 
-    func setScrolled(_ active: Bool) {
-        guard isCurrentlyActive != active else { return }
-        isCurrentlyActive = active
-        configureBackdropFilterOnceIfNeeded()
-        if active {
+    func setScrollProgress(_ rawProgress: CGFloat) {
+        let clamped = min(1.0, max(0.0, rawProgress))
+        guard abs(clamped - currentProgress) > 0.008 || (clamped == 0 && !isHidden) || (clamped > 0 && isHidden) else {
+            return
+        }
+        currentProgress = clamped
+        if clamped <= 0.005 {
+            alpha = 0.0
+            isHidden = true
+            return
+        }
+        if isHidden {
             isHidden = false
         }
-        UIView.animate(
-            withDuration: 0.20,
-            delay: 0,
-            options: [.beginFromCurrentState, .allowUserInteraction, .curveEaseOut]
-        ) {
-            self.alpha = active ? 1.0 : 0.0
-        } completion: { _ in
-            if !self.isCurrentlyActive {
-                self.isHidden = true
-            }
-        }
+        alpha = clamped
+        enforceProgressiveVariableBlur()
     }
 
     private func hideTintSubviews() {
@@ -2466,23 +2506,27 @@ private final class QuranProgressiveStatusBarBlurUIView: UIVisualEffectView {
         }
     }
 
-    private func configureBackdropFilterOnceIfNeeded() {
+    private func enforceProgressiveVariableBlur() {
         hideTintSubviews()
-        guard !didConfigureFilter, subviews.first != nil else { return }
+        guard let backdropView = subviews.first else { return }
+        let backdropLayer = backdropView.layer
+        let effectiveRadius = Double(max(0.15, maxBlurRadius * max(0.25, currentProgress)))
 
         if let filter = variableBlurFilter ?? Self.makeVariableBlurFilter(),
-           let maskImage = Self.sharedTopDownMaskImage,
-           let backdropLayer = subviews.first?.layer {
+           let maskImage = Self.sharedTopDownMaskImage {
             variableBlurFilter = filter
-            filter.setValue(Double(fixedMaxBlurRadius), forKey: "inputRadius")
+            filter.setValue(effectiveRadius, forKey: "inputRadius")
             filter.setValue(maskImage, forKey: "inputMaskImage")
             filter.setValue(true, forKey: "inputNormalizeEdges")
+            // Replace ALL default UIBlurEffect filters (strips colorSaturate & colorBrightness tint blocks!)
             backdropLayer.filters = [filter]
-            didConfigureFilter = true
+            backdropLayer.mask = nil
+            layer.mask = nil
             hideTintSubviews()
             return
         }
 
+        // Safe feathered fallback if CAFilter("variableBlur") is ever unavailable
         if fallbackAnimator == nil {
             effect = nil
             let animator = UIViewPropertyAnimator(duration: 1.0, curve: .linear) { [weak self] in
@@ -2491,29 +2535,34 @@ private final class QuranProgressiveStatusBarBlurUIView: UIVisualEffectView {
             animator.pausesOnCompletion = true
             fallbackAnimator = animator
         }
-        fallbackAnimator?.fractionComplete = min(0.19, max(0.0, fixedMaxBlurRadius / 29.0))
-        didConfigureFilter = true
+        fallbackGradientMask.frame = bounds
+        layer.mask = fallbackGradientMask
+        fallbackAnimator?.fractionComplete = min(0.11, max(0.0, (maxBlurRadius * currentProgress) / 38.0))
         hideTintSubviews()
     }
 }
 
+private extension Double {
+    var clamped01: Double { min(1.0, max(0.0, self)) }
+}
+
 private struct QuranProgressiveStatusBarBlurRepresentable: UIViewRepresentable {
-    let isActive: Bool
+    let progress: CGFloat
 
     func makeUIView(context: Context) -> QuranProgressiveStatusBarBlurUIView {
         let view = QuranProgressiveStatusBarBlurUIView()
-        view.setScrolled(isActive)
+        view.setScrollProgress(progress)
         return view
     }
 
     func updateUIView(_ uiView: QuranProgressiveStatusBarBlurUIView, context: Context) {
-        uiView.setScrolled(isActive)
+        uiView.setScrollProgress(progress)
     }
 }
 
 private struct QuranStatusBarScrollBlurModifier: ViewModifier {
     var extraHeight: CGFloat = 2
-    @State private var isScrolledPastTop: Bool = false
+    @State private var scrollBlurProgress: CGFloat = 0.0
 
     @ViewBuilder
     private func applyScrollEdgeConfiguration<V: View>(_ view: V) -> some View {
@@ -2530,26 +2579,32 @@ private struct QuranStatusBarScrollBlurModifier: ViewModifier {
 
     func body(content: Content) -> some View {
         let topInset = QuranDeviceMetrics.topSafeInset
-        let clampedExtra = min(4.0, max(1.0, extraHeight))
+        // Strictly behind the iPhone status bar only (never extending over the header pillbars!)
+        let clampedExtra = min(4.0, max(0.0, extraHeight))
         let overlayHeight = max(24.0, topInset + clampedExtra)
 
         applyScrollEdgeConfiguration(content)
-            .onScrollGeometryChange(for: Bool.self) { geo in
-                (geo.contentOffset.y + geo.contentInsets.top) > 8.0
-            } action: { _, nextActive in
-                if isScrolledPastTop != nextActive {
-                    isScrolledPastTop = nextActive
+            .onScrollGeometryChange(for: Int.self) { geo in
+                let y = max(0.0, geo.contentOffset.y + geo.contentInsets.top)
+                if y <= 1.5 { return 0 }
+                let normalized = min(1.0, (y - 1.5) / 28.0)
+                return Int((normalized * 20.0).rounded())
+            } action: { _, step in
+                let next = CGFloat(step) / 20.0
+                if abs(next - scrollBlurProgress) > 0.01 {
+                    withAnimation(.easeOut(duration: 0.14)) {
+                        scrollBlurProgress = next
+                    }
                 }
             }
             .overlay {
-                Color.clear
-                    .overlay(alignment: .top) {
-                        QuranProgressiveStatusBarBlurRepresentable(isActive: isScrolledPastTop)
-                            .frame(maxWidth: .infinity)
-                            .frame(height: overlayHeight)
-                    }
-                    .ignoresSafeArea(edges: .top)
-                    .allowsHitTesting(false)
+                GeometryReader { _ in
+                    QuranProgressiveStatusBarBlurRepresentable(progress: scrollBlurProgress)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: overlayHeight)
+                }
+                .ignoresSafeArea(edges: .top)
+                .allowsHitTesting(false)
             }
     }
 }

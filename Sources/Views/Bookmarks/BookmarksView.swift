@@ -65,6 +65,8 @@ struct BookmarksView: View {
     @State private var journalScrollOffsetY: CGFloat = 0
     @State private var journalViewportHeight: CGFloat = 680
     @State private var noteMidYBox = JournalNoteMidYBox()
+    @State private var activeMoodCelebration: MoodCelebrationTrigger? = nil
+    @State private var moodCelebrationClearTask: Task<Void, Never>? = nil
     @FocusState private var isSearchFocused: Bool
 
     private static let previewAttrCache: NSCache<NSString, CachedPreviewAttributedBox> = {
@@ -139,6 +141,13 @@ struct BookmarksView: View {
         NavigationStack(path: $notesNavPath) {
             ZStack(alignment: .top) {
                 QuranLiquidCanvas()
+
+                if let burst = activeMoodCelebration {
+                    JournalMoodCelebrationBackdrop(trigger: burst, isDark: isDarkResolved)
+                        .id(burst.id)
+                        .ignoresSafeArea()
+                        .allowsHitTesting(false)
+                }
 
                 if showSearchBar {
                     notesInlineSearchWorkspace(tokens: t, lang: lang)
@@ -685,7 +694,9 @@ struct BookmarksView: View {
                 if !trimmedSearch.isEmpty {
                     emptySearchCard(tokens: t, lang: lang)
                 } else {
-                    DailyMoodLiquidGlassBar(tokens: t, lang: lang, isDark: isDarkResolved)
+                    DailyMoodLiquidGlassBar(tokens: t, lang: lang, isDark: isDarkResolved) { pickedMood in
+                        triggerMoodCelebration(pickedMood)
+                    }
 
                     VStack(spacing: 12) {
                         QuranFeatherQuillIcon(size: 27, strokeWidth: 1.65)
@@ -726,8 +737,10 @@ struct BookmarksView: View {
 
                 // Native iOS 26 / 27 Liquid Glass Daily Mood Pillbar (Selected Mood Morphs Beside Today Bubble!)
                 if trimmedSearch.isEmpty {
-                    DailyMoodLiquidGlassBar(tokens: t, lang: lang, isDark: isDarkResolved)
-                        .padding(.top, pinned.isEmpty ? 0 : 2)
+                    DailyMoodLiquidGlassBar(tokens: t, lang: lang, isDark: isDarkResolved) { pickedMood in
+                        triggerMoodCelebration(pickedMood)
+                    }
+                    .padding(.top, pinned.isEmpty ? 0 : 2)
                 }
 
                 if !others.isEmpty {
@@ -786,6 +799,22 @@ struct BookmarksView: View {
             withAnimation(.spring(response: 0.44, dampingFraction: 0.76)) {
                 isScrollingJournal = false
             }
+        }
+    }
+
+    private func triggerMoodCelebration(_ mood: DailyJournalMood) {
+        moodCelebrationClearTask?.cancel()
+        let nextTrigger = MoodCelebrationTrigger(mood: mood, startTime: Date().timeIntervalSinceReferenceDate)
+        activeMoodCelebration = nextTrigger
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 420_000_000)
+            guard activeMoodCelebration?.id == nextTrigger.id else { return }
+            QuranHaptics.soft()
+        }
+        moodCelebrationClearTask = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 2_650_000_000)
+            guard !Task.isCancelled, activeMoodCelebration?.id == nextTrigger.id else { return }
+            activeMoodCelebration = nil
         }
     }
 
@@ -1072,11 +1101,11 @@ struct BookmarksView: View {
                     ZStack {
                         Circle()
                             .fill(accent.opacity(isDark ? 0.22 : 0.13))
-                        QuranSymmetricalPinIcon(size: 11, filled: true)
+                        QuranSymmetricalPinIcon(size: 12.5, filled: true, strokeWidth: 1.75)
                             .foregroundStyle(accent)
                     }
-                    .frame(width: 22, height: 22)
-                    .padding(.top, 1)
+                    .frame(width: 24, height: 24)
+                    .padding(.top, 0.5)
                 }
 
                 Text(note.displayTitle)
@@ -2334,6 +2363,7 @@ private struct NativeJournalEditorView: View {
     @StateObject private var richCoordinator = RichEditorCoordinator()
     @State private var showVersePicker: Bool = false
     @State private var showFormatBar: Bool = false
+    @State private var showStationeryPopover: Bool = false
     @State private var showDeleteConfirm: Bool = false
     @State private var pickedPhotoItems: [PhotosPickerItem] = []
     @State private var fullscreenPhoto: FullscreenPhotoItem? = nil
@@ -2503,6 +2533,19 @@ private struct NativeJournalEditorView: View {
             .scrollDismissesKeyboard(.interactively)
             .quranStatusBarScrollBlur()
 
+            if showStationeryPopover {
+                Color.clear
+                    .contentShape(Rectangle())
+                    .ignoresSafeArea()
+                    .onTapGesture {
+                        QuranHaptics.light()
+                        withAnimation(QuranLiquidSpring.islandMorph) {
+                            showStationeryPopover = false
+                        }
+                    }
+                    .zIndex(14)
+            }
+
             editorTopBar(accent: accent, tokens: t, lang: lang)
                 .padding(.horizontal, 16)
                 .padding(.top, 6)
@@ -2510,18 +2553,32 @@ private struct NativeJournalEditorView: View {
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             VStack(spacing: 8) {
+                if showStationeryPopover {
+                    unifiedStationeryBubbleCard(accent: accent, tokens: t, lang: lang)
+                        .padding(.horizontal, 16)
+                        .transition(
+                            .asymmetric(
+                                insertion: AnyTransition(.blurReplace)
+                                    .combined(with: .scale(scale: 0.88, anchor: .bottom)),
+                                removal: AnyTransition(.blurReplace)
+                                    .combined(with: .scale(scale: 0.90, anchor: .bottom))
+                            )
+                        )
+                }
+
                 if showFormatBar {
                     richFormattingStrip(accent: accent, tokens: t)
                         .padding(.horizontal, 16)
                         .transition(QuranTransition.glassFloatBottom)
                 }
 
-                // Bottom Bar: [ Aa · Checklist · Quote · Photo · Tint ]  Spacer  [ Keyboard Down ]  [ ✓ Save ]
+                // Bottom Bar: [ Aa · Checklist · Quote · Photo · Paper+Colour ]  Spacer  [ Keyboard Down ]  [ ✓ Save ]
                 editorBottomToolbar(accent: accent, tokens: t, lang: lang)
                     .padding(.horizontal, 16)
                     .padding(.bottom, 10)
             }
             .animation(QuranLiquidSpring.morph, value: showFormatBar)
+            .animation(QuranLiquidSpring.islandMorph, value: showStationeryPopover)
         }
         .onAppear {
             store.isEditingJournalNote = true
@@ -2947,6 +3004,7 @@ private struct NativeJournalEditorView: View {
         let isEN = (lang == .english)
         let canShare = draft.isMeaningful
         let showTrash = isExisting || draft.isMeaningful
+        let destructiveRed = Color(red: 0.90, green: 0.23, blue: 0.22)
 
         return HStack(spacing: 8) {
             QuranHeaderOrb(glyph: .backArrow, size: 40, iconSize: 15.5, accessibilityTitle: L.savedTitle(lang)) {
@@ -2976,7 +3034,7 @@ private struct NativeJournalEditorView: View {
                         )
                     }
                 } label: {
-                    QuranSymmetricalPinIcon(size: 15, filled: draft.isPinned, strokeWidth: 1.70)
+                    QuranSymmetricalPinIcon(size: 16, filled: draft.isPinned, strokeWidth: 1.78)
                         .foregroundStyle(draft.isPinned ? accent : t.primaryInk)
                         .frame(width: 40, height: 40)
                         .contentShape(Rectangle())
@@ -3005,7 +3063,7 @@ private struct NativeJournalEditorView: View {
                     }
                 } label: {
                     Image(systemName: "square.and.arrow.up")
-                        .font(.system(size: 14.5, weight: .semibold))
+                        .font(.system(size: 15, weight: .medium))
                         .foregroundStyle(canShare ? t.primaryInk : t.secondaryInk.opacity(0.35))
                         .frame(width: 40, height: 40)
                         .contentShape(Rectangle())
@@ -3013,29 +3071,34 @@ private struct NativeJournalEditorView: View {
                 .buttonStyle(.plain)
                 .disabled(!canShare)
                 .accessibilityLabel(L.shareCard(lang))
+            }
 
-                if showTrash {
-                    Divider().frame(height: 16).overlay(t.hairline)
-
-                    Button {
-                        QuranHaptics.light()
-                        if isExisting {
-                            showDeleteConfirm = true
-                        } else {
-                            didDelete = true
-                            dismissAllKeyboards()
-                            onCloseEditor()
-                        }
-                    } label: {
-                        Image(systemName: "trash")
-                            .font(.system(size: 14.5, weight: .semibold))
-                            .foregroundStyle(Color.red.opacity(0.86))
-                            .frame(width: 40, height: 40)
-                            .contentShape(Rectangle())
+            // Separate Standalone Red Destructive Delete Orb with Crisp Contrast White Icon!
+            if showTrash {
+                Button {
+                    QuranHaptics.light()
+                    if isExisting {
+                        showDeleteConfirm = true
+                    } else {
+                        didDelete = true
+                        dismissAllKeyboards()
+                        onCloseEditor()
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(L.deleteLabel(lang))
+                } label: {
+                    QuranRoundedIcon(glyph: .trashBin, size: 15, strokeWidth: 1.85)
+                        .foregroundStyle(Color.white)
+                        .frame(width: 40, height: 40)
+                        .background(destructiveRed, in: Circle())
+                        .overlay(
+                            Circle()
+                                .strokeBorder(Color.white.opacity(0.24), lineWidth: 0.75)
+                        )
+                        .shadow(color: destructiveRed.opacity(0.26), radius: 7, x: 0, y: 3)
+                        .contentShape(Circle())
                 }
+                .quranLiquidPress(intensity: 1.15)
+                .transition(QuranTransition.microPop)
+                .accessibilityLabel(L.deleteLabel(lang))
             }
         }
     }
@@ -3135,10 +3198,142 @@ private struct NativeJournalEditorView: View {
         .buttonStyle(.plain)
     }
 
-    // MARK: - Bottom Bar: [ Aa · Checklist · Quote · Photo · Tint · Tag ]  Spacer  [ Keyboard Down ]  [ ✓ Save ]
+    // MARK: - Unified Liquid Glass Bubble Card for Page Colour + Paper Style
+
+    private func unifiedStationeryBubbleCard(accent: Color, tokens t: QuranThemeTokens, lang: AppLanguage) -> some View {
+        let isDark = isDarkResolved
+
+        return VStack(alignment: .leading, spacing: 11) {
+            // 1. Page Colour Swatches Row
+            VStack(alignment: .leading, spacing: 6) {
+                Text(
+                    L.m(
+                        lang,
+                        en: "Page Colour",
+                        id: "Warna Kertas",
+                        nl: "Paginakleur",
+                        fr: "Couleur de page",
+                        de: "Seitenfarbe",
+                        zh: "纸张底色",
+                        ja: "ページカラー"
+                    )
+                )
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(t.secondaryInk)
+                .padding(.leading, 2)
+
+                HStack(spacing: 10) {
+                    ForEach(VerseHighlightColor.allCases) { color in
+                        let selected = (draft.tint == color)
+                        let fill = color == .none
+                            ? t.elevatedSurface
+                            : color.journalPageColor(isDark: isDark, fallback: t.elevatedSurface)
+                        let ringTint = color == .none ? t.accent : color.swatchColor
+
+                        Button {
+                            QuranHaptics.selection()
+                            withAnimation(QuranLiquidSpring.dropletPop) {
+                                draft.tint = color
+                            }
+                        } label: {
+                            ZStack {
+                                Circle()
+                                    .fill(fill)
+                                    .frame(width: 28, height: 28)
+                                    .overlay(
+                                        Circle()
+                                            .strokeBorder(
+                                                color == .none ? t.strongHairline : color.swatchColor.opacity(0.75),
+                                                lineWidth: 1.15
+                                            )
+                                    )
+
+                                if color != .none {
+                                    Circle()
+                                        .fill(color.swatchColor)
+                                        .frame(width: 11, height: 11)
+                                }
+
+                                if selected {
+                                    Circle()
+                                        .strokeBorder(ringTint, lineWidth: 2.0)
+                                        .frame(width: 34, height: 34)
+                                }
+                            }
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 36)
+                            .contentShape(Circle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+
+            Divider().overlay(t.hairline.opacity(0.7))
+
+            // 2. Paper Style Pills Row
+            VStack(alignment: .leading, spacing: 6) {
+                Text(
+                    L.m(
+                        lang,
+                        en: "Paper Style",
+                        id: "Jenis Kertas",
+                        nl: "Papierstijl",
+                        fr: "Style de papier",
+                        de: "Papierstil",
+                        zh: "纸张样式",
+                        ja: "用紙スタイル"
+                    )
+                )
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(t.secondaryInk)
+                .padding(.leading, 2)
+
+                HStack(spacing: 5) {
+                    ForEach(JournalPaperStyle.allCases) { style in
+                        let selected = (draft.paperStyle == style)
+                        Button {
+                            QuranHaptics.selection()
+                            withAnimation(QuranLiquidSpring.morph) {
+                                draft.paperStyle = style
+                                store.defaultJournalPaperStyle = style
+                            }
+                        } label: {
+                            HStack(spacing: 4.5) {
+                                Image(systemName: style.systemIcon)
+                                    .font(.system(size: 11, weight: selected ? .semibold : .medium))
+                                Text(style.title(for: lang))
+                                    .font(.system(size: 11.5, weight: selected ? .semibold : .medium))
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.8)
+                            }
+                            .foregroundStyle(selected ? accent : t.primaryInk)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 32)
+                            .background(
+                                selected ? accent.opacity(0.15) : t.insetSurface.opacity(0.75),
+                                in: Capsule(style: .continuous)
+                            )
+                            .overlay(
+                                Capsule(style: .continuous)
+                                    .strokeBorder(selected ? accent.opacity(0.32) : Color.clear, lineWidth: 0.8)
+                            )
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+        }
+        .padding(13)
+        .quranGlassCard(cornerRadius: 22)
+        .shadow(color: Color.black.opacity(0.12), radius: 16, x: 0, y: 6)
+    }
+
+    // MARK: - Bottom Bar: [ Aa · Checklist · Pick Verse · Photo · Unified Paper+Colour ]  Spacer  [ Keyboard Down ]  [ ✓ Save ]
 
     private func editorBottomToolbar(accent: Color, tokens t: QuranThemeTokens, lang: AppLanguage) -> some View {
         let canSave = draft.isMeaningful
+        let hasCustomStationery = (draft.paperStyle != .plain || draft.tint != .none)
 
         return HStack(spacing: 6) {
             // Left Compact Liquid Glass Tool Pillbar
@@ -3146,13 +3341,14 @@ private struct NativeJournalEditorView: View {
                 Button {
                     QuranHaptics.selection()
                     withAnimation(QuranLiquidSpring.morph) {
+                        if showStationeryPopover { showStationeryPopover = false }
                         showFormatBar.toggle()
                     }
                 } label: {
                     Text("Aa")
                         .font(.system(size: 13.5, weight: showFormatBar ? .bold : .semibold))
                         .foregroundStyle(showFormatBar ? accent : t.primaryInk)
-                        .frame(width: 36, height: 42)
+                        .frame(width: 38, height: 42)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -3163,12 +3359,13 @@ private struct NativeJournalEditorView: View {
                 // Insert Native To-Do Checklist Block
                 Button {
                     QuranHaptics.selection()
+                    showStationeryPopover = false
                     insertChecklistBlock()
                 } label: {
                     Image(systemName: "checklist")
-                        .font(.system(size: 13.5, weight: .medium))
+                        .font(.system(size: 14, weight: .medium))
                         .foregroundStyle(t.primaryInk)
-                        .frame(width: 35, height: 42)
+                        .frame(width: 38, height: 42)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -3176,17 +3373,17 @@ private struct NativeJournalEditorView: View {
 
                 Divider().frame(height: 16).overlay(t.hairline)
 
-                // Quote Quran Verse Below Cursor
+                // Pick a Verse (Refined Bespoke Quote-Card Icon!)
                 Button {
                     QuranHaptics.selection()
+                    showStationeryPopover = false
                     richCoordinator.snapshotCursorForInsertion()
                     dismissAllKeyboards()
                     showVersePicker = true
                 } label: {
-                    Image(systemName: "book.closed")
-                        .font(.system(size: 13.5, weight: .medium))
+                    QuranPickVerseCompactIcon(size: 16, strokeWidth: 1.75)
                         .foregroundStyle(t.primaryInk)
-                        .frame(width: 35, height: 42)
+                        .frame(width: 38, height: 42)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -3197,77 +3394,37 @@ private struct NativeJournalEditorView: View {
                 // Add Gallery Photo
                 PhotosPicker(selection: $pickedPhotoItems, maxSelectionCount: 5, matching: .images) {
                     Image(systemName: "photo")
-                        .font(.system(size: 13.5, weight: .medium))
+                        .font(.system(size: 14, weight: .medium))
                         .foregroundStyle(t.primaryInk)
-                        .frame(width: 35, height: 42)
+                        .frame(width: 38, height: 42)
                         .contentShape(Rectangle())
                 }
                 .accessibilityLabel(L.addPhotoLabel(lang))
 
                 Divider().frame(height: 16).overlay(t.hairline)
 
-                // Single Paper Style Menu (Plain / Lined / Grid / Dotted)
-                Menu {
-                    ForEach(JournalPaperStyle.allCases) { style in
-                        Button {
-                            QuranHaptics.selection()
-                            withAnimation(QuranLiquidSpring.morph) {
-                                draft.paperStyle = style
-                                store.defaultJournalPaperStyle = style
-                            }
-                        } label: {
-                            HStack {
-                                Label(style.title(for: lang), systemImage: style.systemIcon)
-                                if draft.paperStyle == style { Image(systemName: "checkmark") }
-                            }
-                        }
+                // Single Unified Minimalist Paper & Page Colour Bubble Trigger!
+                Button {
+                    QuranHaptics.selection()
+                    withAnimation(QuranLiquidSpring.islandMorph) {
+                        if showFormatBar { showFormatBar = false }
+                        showStationeryPopover.toggle()
                     }
                 } label: {
-                    Image(systemName: draft.paperStyle.systemIcon)
-                        .font(.system(size: 13.5, weight: draft.paperStyle == .plain ? .medium : .semibold))
-                        .foregroundStyle(draft.paperStyle == .plain ? t.primaryInk : accent)
-                        .frame(width: 33, height: 42)
-                        .contentShape(Rectangle())
+                    QuranPaperAndColorUnifiedIcon(
+                        size: 16.5,
+                        swatchColor: draft.tint == .none ? nil : draft.tint.swatchColor,
+                        hasPattern: draft.paperStyle != .plain,
+                        strokeWidth: 1.75
+                    )
+                    .foregroundStyle(showStationeryPopover || hasCustomStationery ? accent : t.primaryInk)
+                    .frame(width: 38, height: 42)
+                    .contentShape(Rectangle())
                 }
-                .accessibilityLabel(lang == .english ? "Paper Style" : "Motif Kertas")
-
-                Divider().frame(height: 16).overlay(t.hairline)
-
-                // Page / Paper Color Menu (Affects Full Editor Canvas & List Preview Card!)
-                Menu {
-                    Section(lang == .english ? "Page Color" : "Warna Kertas") {
-                        ForEach(VerseHighlightColor.allCases) { color in
-                            Button {
-                                QuranHaptics.selection()
-                                withAnimation(QuranLiquidSpring.dropletPop) {
-                                    draft.tint = color
-                                }
-                            } label: {
-                                HStack {
-                                    Text(color == .none ? (lang == .english ? "Default Paper" : "Kertas Bawaan") : color.title(for: lang))
-                                    if draft.tint == color { Image(systemName: "checkmark") }
-                                }
-                            }
-                        }
-                    }
-                } label: {
-                    RoundedRectangle(cornerRadius: 4.5, style: .continuous)
-                        .fill(
-                            draft.tint == .none
-                                ? t.elevatedSurface
-                                : draft.tint.journalPageColor(isDark: isDarkResolved, fallback: t.elevatedSurface)
-                        )
-                        .frame(width: 15.5, height: 15.5)
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 4.5, style: .continuous)
-                                .strokeBorder(draft.tint == .none ? t.strongHairline : draft.tint.swatchColor, lineWidth: 1.1)
-                        )
-                        .frame(width: 34, height: 42)
-                        .contentShape(Rectangle())
-                }
-                .accessibilityLabel(lang == .english ? "Page Color" : "Warna Kertas")
+                .buttonStyle(.plain)
+                .accessibilityLabel(lang == .english ? "Page Colour & Paper" : "Warna & Jenis Kertas")
             }
-            .padding(.horizontal, 5)
+            .padding(.horizontal, 6)
             .quranGlassCapsule(interactive: true)
 
             Spacer(minLength: 4)
@@ -3599,140 +3756,99 @@ private struct VerseQuotePickerSheet: View {
         let isEN = (lang == .english)
         let maxAyah = max(1, currentSurahObj?.ayahCount ?? 7)
 
-        QuranAutosizingSheet(prefersFullWhenRich: true) {
+        QuranAutosizingSheet(prefersFullWhenRich: false) {
             QuranSheetHeader(title: L.pickVerseTitle(lang), onClose: { dismiss() })
         } content: {
-            VStack(alignment: .leading, spacing: 14) {
-                // 1. Direct Reference (`2:255`, `2:285-286`) or Surah Search Bar
-                HStack(spacing: 10) {
-                    QuranRoundedIcon(glyph: .searchLens, size: 14.5, strokeWidth: 1.85)
-                        .foregroundStyle(isQueryFocused ? t.accent : t.secondaryInk)
-
-                    TextField(
-                        isEN ? "Search Surah or type 2:285-286" : "Cari Surah atau ketik 2:285-286",
-                        text: $query
-                    )
-                    .font(.system(size: 14, weight: .regular))
-                    .foregroundStyle(t.primaryInk)
-                    .focused($isQueryFocused)
-                    .submitLabel(.done)
-                    .onSubmit { isQueryFocused = false }
-                    .onChange(of: query) { _, _ in
-                        if let ref = parsedRef {
-                            withAnimation(QuranLiquidSpring.morph) {
-                                selectedSurah = ref.surah.number
-                                startAyah = ref.start
-                                endAyah = ref.end
-                                isPickingSurah = false
-                            }
-                        }
-                    }
-
-                    if !query.isEmpty {
+            VStack(alignment: .leading, spacing: 10) {
+                // 1. Unified Compact Surah Pill + Quick Reference / Search Bar in One Clean Row!
+                HStack(spacing: 8) {
+                    if let s = currentSurahObj {
                         Button {
-                            QuranHaptics.light()
+                            QuranHaptics.selection()
+                            isQueryFocused = false
                             withAnimation(QuranLiquidSpring.morph) {
-                                query = ""
+                                if isSearchingSurahByText {
+                                    query = ""
+                                    isPickingSurah = false
+                                } else {
+                                    isPickingSurah.toggle()
+                                }
                             }
                         } label: {
-                            Image(systemName: "xmark.circle.fill")
-                                .font(.system(size: 15))
-                                .foregroundStyle(t.secondaryInk.opacity(0.65))
+                            HStack(spacing: 6) {
+                                Text("\(s.number)")
+                                    .font(.system(size: 11.5, weight: .bold).monospacedDigit())
+                                    .foregroundStyle(t.accent)
+                                    .padding(.horizontal, 6.5)
+                                    .frame(height: 21)
+                                    .background(t.accent.opacity(0.14), in: Capsule())
+
+                                Text(s.name)
+                                    .font(.system(size: 13.5, weight: .semibold))
+                                    .foregroundStyle(t.primaryInk)
+                                    .lineLimit(1)
+
+                                Image(systemName: showSurahBrowser ? "chevron.up" : "chevron.down")
+                                    .font(.system(size: 9.5, weight: .bold))
+                                    .foregroundStyle(t.secondaryInk)
+                            }
+                            .padding(.leading, 9)
+                            .padding(.trailing, 11)
+                            .frame(height: 38)
+                            .quranGlassCapsule(interactive: true)
                         }
                         .buttonStyle(.plain)
+                        .fixedSize(horizontal: true, vertical: false)
                     }
-                }
-                .padding(.horizontal, 14)
-                .frame(height: 44)
-                .quranEditorialSurface(cornerRadius: 999)
 
-                // 2. Selected Surah Selector Card (Tap to expand full spacious Surah Browser)
-                if let s = currentSurahObj {
-                    Button {
-                        QuranHaptics.selection()
-                        isQueryFocused = false
-                        withAnimation(QuranLiquidSpring.morph) {
-                            if isSearchingSurahByText {
-                                query = ""
-                                isPickingSurah = false
-                            } else {
-                                isPickingSurah.toggle()
+                    HStack(spacing: 7) {
+                        QuranRoundedIcon(glyph: .searchLens, size: 13.5, strokeWidth: 1.85)
+                            .foregroundStyle(isQueryFocused ? t.accent : t.secondaryInk)
+
+                        TextField(
+                            isEN ? "Surah or 2:255" : "Surah atau 2:255",
+                            text: $query
+                        )
+                        .font(.system(size: 13.5))
+                        .foregroundStyle(t.primaryInk)
+                        .focused($isQueryFocused)
+                        .submitLabel(.done)
+                        .onSubmit { isQueryFocused = false }
+                        .onChange(of: query) { _, _ in
+                            if let ref = parsedRef {
+                                withAnimation(QuranLiquidSpring.morph) {
+                                    selectedSurah = ref.surah.number
+                                    startAyah = ref.start
+                                    endAyah = ref.end
+                                    isPickingSurah = false
+                                }
                             }
                         }
-                    } label: {
-                        HStack(spacing: 12) {
-                            Text("\(s.number)")
-                                .font(.system(size: 13, weight: .bold).monospacedDigit())
-                                .foregroundStyle(t.accent)
-                                .frame(width: 36, height: 36)
-                                .background(t.accent.opacity(0.14), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
 
-                            VStack(alignment: .leading, spacing: 2.5) {
-                                Text(s.name)
-                                    .font(.system(size: 15, weight: .semibold))
-                                    .foregroundStyle(t.primaryInk)
-                                Text("\(s.meaning(for: lang)) · \(s.ayahCount) \(L.versesLabel(lang))")
-                                    .font(.system(size: 12))
-                                    .foregroundStyle(t.secondaryInk)
-                                    .lineLimit(1)
+                        if !query.isEmpty {
+                            Button {
+                                QuranHaptics.light()
+                                withAnimation(QuranLiquidSpring.morph) { query = "" }
+                            } label: {
+                                Image(systemName: "xmark.circle.fill")
+                                    .font(.system(size: 14))
+                                    .foregroundStyle(t.secondaryInk.opacity(0.65))
                             }
-
-                            Spacer(minLength: 8)
-
-                            Text(s.arabicName)
-                                .font(store.arabicFontChoice.swiftUIFont(size: 20))
-                                .foregroundStyle(t.primaryInk.opacity(0.88))
-                                .environment(\.layoutDirection, .rightToLeft)
-
-                            HStack(spacing: 4) {
-                                Text(showSurahBrowser ? (isEN ? "Done" : "Selesai") : (isEN ? "Change" : "Ganti"))
-                                    .font(.system(size: 11.5, weight: .semibold))
-                                Image(systemName: showSurahBrowser ? "chevron.up" : "chevron.down")
-                                    .font(.system(size: 10, weight: .bold))
-                            }
-                            .foregroundStyle(t.accent)
-                            .padding(.horizontal, 10)
-                            .frame(height: 28)
-                            .background(t.accent.opacity(0.12), in: Capsule())
+                            .buttonStyle(.plain)
                         }
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 11)
-                        .quranEditorialSurface(cornerRadius: 18)
                     }
-                    .buttonStyle(.plain)
+                    .padding(.horizontal, 12)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 38)
+                    .quranEditorialSurface(cornerRadius: 999)
                 }
 
-                // 3A. Spacious Surah Browser (Shown only while picking/searching a Surah)
+                // 2A. Compact Collapsible Surah Picker List
                 if showSurahBrowser {
-                    VStack(alignment: .leading, spacing: 10) {
-                        // Quick Surah Chips (Last Read + Frequent Surahs)
+                    VStack(alignment: .leading, spacing: 8) {
                         if query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                             ScrollView(.horizontal, showsIndicators: false) {
-                                HStack(spacing: 7) {
-                                    if let lr = store.lastRead, let lrSurah = repository.surah(lr.surahNumber) {
-                                        Button {
-                                            QuranHaptics.selection()
-                                            withAnimation(QuranLiquidSpring.morph) {
-                                                selectedSurah = lr.surahNumber
-                                                startAyah = min(lrSurah.ayahCount, max(1, lr.ayahNumber))
-                                                endAyah = startAyah
-                                                isPickingSurah = false
-                                            }
-                                        } label: {
-                                            HStack(spacing: 5) {
-                                                Image(systemName: "bookmark.fill")
-                                                    .font(.system(size: 10))
-                                                Text("\(lrSurah.name) \(lr.surahNumber):\(lr.ayahNumber)")
-                                                    .font(.system(size: 12, weight: .semibold).monospacedDigit())
-                                            }
-                                            .foregroundStyle(t.accent)
-                                            .padding(.horizontal, 11)
-                                            .frame(height: 30)
-                                            .background(t.accent.opacity(0.13), in: Capsule())
-                                        }
-                                        .buttonStyle(.plain)
-                                    }
-
+                                HStack(spacing: 6) {
                                     ForEach(quickSurahNumbers, id: \.self) { num in
                                         if let qs = repository.surah(num) {
                                             let active = (num == selectedSurah)
@@ -3746,10 +3862,10 @@ private struct VerseQuotePickerSheet: View {
                                                 }
                                             } label: {
                                                 Text(qs.name)
-                                                    .font(.system(size: 12, weight: active ? .semibold : .medium))
+                                                    .font(.system(size: 11.5, weight: active ? .semibold : .medium))
                                                     .foregroundStyle(active ? t.primaryButtonLabel : t.primaryInk)
-                                                    .padding(.horizontal, 11)
-                                                    .frame(height: 30)
+                                                    .padding(.horizontal, 10)
+                                                    .frame(height: 27)
                                                     .background(active ? t.accent : t.insetSurface, in: Capsule())
                                             }
                                             .buttonStyle(.plain)
@@ -3761,13 +3877,13 @@ private struct VerseQuotePickerSheet: View {
 
                         ScrollViewReader { proxy in
                             ScrollView(showsIndicators: false) {
-                                LazyVStack(spacing: 5) {
+                                LazyVStack(spacing: 3) {
                                     if filteredSurahs.isEmpty {
                                         Text(L.noResults(lang, query))
-                                            .font(.system(size: 13.5, weight: .medium))
+                                            .font(.system(size: 13, weight: .medium))
                                             .foregroundStyle(t.secondaryInk)
                                             .frame(maxWidth: .infinity)
-                                            .padding(.vertical, 36)
+                                            .padding(.vertical, 24)
                                     } else {
                                         ForEach(filteredSurahs) { s in
                                             let selected = (s.number == selectedSurah)
@@ -3778,50 +3894,40 @@ private struct VerseQuotePickerSheet: View {
                                                     selectedSurah = s.number
                                                     startAyah = 1
                                                     endAyah = 1
-                                                    if isSearchingSurahByText {
-                                                        query = ""
-                                                    }
+                                                    if isSearchingSurahByText { query = "" }
                                                     isPickingSurah = false
                                                 }
                                             } label: {
-                                                HStack(spacing: 12) {
+                                                HStack(spacing: 10) {
                                                     Text("\(s.number)")
-                                                        .font(.system(size: 12, weight: .semibold).monospacedDigit())
+                                                        .font(.system(size: 11.5, weight: .bold).monospacedDigit())
                                                         .foregroundStyle(selected ? t.accent : t.secondaryInk)
-                                                        .frame(width: 32, height: 32)
+                                                        .frame(width: 26, height: 26)
                                                         .background(
                                                             selected ? t.accent.opacity(0.16) : t.insetSurface,
-                                                            in: RoundedRectangle(cornerRadius: 9, style: .continuous)
+                                                            in: Circle()
                                                         )
 
-                                                    VStack(alignment: .leading, spacing: 2) {
-                                                        Text(s.name)
-                                                            .font(.system(size: 14, weight: selected ? .semibold : .medium))
-                                                            .foregroundStyle(t.primaryInk)
-                                                        Text("\(s.meaning(for: lang)) · \(s.ayahCount) \(L.versesLabel(lang))")
-                                                            .font(.system(size: 11.5))
-                                                            .foregroundStyle(t.secondaryInk)
-                                                            .lineLimit(1)
-                                                    }
+                                                    Text(s.name)
+                                                        .font(.system(size: 13.5, weight: selected ? .semibold : .medium))
+                                                        .foregroundStyle(t.primaryInk)
+
+                                                    Text("· \(s.ayahCount)")
+                                                        .font(.system(size: 11.5).monospacedDigit())
+                                                        .foregroundStyle(t.secondaryInk)
 
                                                     Spacer()
 
                                                     Text(s.arabicName)
-                                                        .font(store.arabicFontChoice.swiftUIFont(size: 19))
+                                                        .font(store.arabicFontChoice.swiftUIFont(size: 17.5))
                                                         .foregroundStyle(selected ? t.accent : t.primaryInk.opacity(0.82))
                                                         .environment(\.layoutDirection, .rightToLeft)
-
-                                                    if selected {
-                                                        Image(systemName: "checkmark.circle.fill")
-                                                            .font(.system(size: 15))
-                                                            .foregroundStyle(t.accent)
-                                                    }
                                                 }
-                                                .padding(.horizontal, 12)
-                                                .padding(.vertical, 9)
+                                                .padding(.horizontal, 10)
+                                                .padding(.vertical, 7)
                                                 .background(
                                                     selected ? t.accent.opacity(0.10) : Color.clear,
-                                                    in: RoundedRectangle(cornerRadius: 13, style: .continuous)
+                                                    in: RoundedRectangle(cornerRadius: 11, style: .continuous)
                                                 )
                                             }
                                             .buttonStyle(.plain)
@@ -3829,10 +3935,10 @@ private struct VerseQuotePickerSheet: View {
                                         }
                                     }
                                 }
-                                .padding(8)
+                                .padding(6)
                             }
-                            .frame(height: 310)
-                            .quranEditorialSurface(cornerRadius: 18)
+                            .frame(height: 214)
+                            .quranEditorialSurface(cornerRadius: 16)
                             .onAppear {
                                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
                                     proxy.scrollTo(selectedSurah, anchor: .center)
@@ -3842,16 +3948,15 @@ private struct VerseQuotePickerSheet: View {
                     }
                     .transition(QuranTransition.glassReveal)
                 } else if let s = currentSurahObj {
-                    // 3B. Spacious Verse Range Controls + Live Multi-Verse Preview + Primary Action
+                    // 2B. Compact Single-Row Verse Range Capsule + Live Preview + Insert Pill
                     let clampedEnd = min(maxAyah, max(startAyah, endAyah))
                     let previewQuote = QuotedVerse(surah: s, startAyah: startAyah, endAyah: clampedEnd)
 
-                    VStack(alignment: .leading, spacing: 14) {
-                        // Verse Range Panel
-                        VStack(alignment: .leading, spacing: 12) {
-                            HStack(spacing: 10) {
-                                verseEndpointStepper(
-                                    label: isEN ? "From Verse" : "Dari Ayat",
+                    VStack(alignment: .leading, spacing: 10) {
+                        VStack(spacing: 8) {
+                            HStack(spacing: 8) {
+                                compactInlineVerseStepper(
+                                    prefix: isEN ? "From" : "Dari",
                                     value: startAyah,
                                     canDec: startAyah > 1,
                                     canInc: startAyah < maxAyah,
@@ -3868,8 +3973,12 @@ private struct VerseQuotePickerSheet: View {
                                     }
                                 )
 
-                                verseEndpointStepper(
-                                    label: isEN ? "To Verse" : "Sampai Ayat",
+                                Image(systemName: "arrow.right")
+                                    .font(.system(size: 10, weight: .bold))
+                                    .foregroundStyle(t.secondaryInk.opacity(0.6))
+
+                                compactInlineVerseStepper(
+                                    prefix: isEN ? "To" : "Ke",
                                     value: clampedEnd,
                                     canDec: clampedEnd > startAyah,
                                     canInc: clampedEnd < maxAyah,
@@ -3885,92 +3994,66 @@ private struct VerseQuotePickerSheet: View {
                                 )
                             }
 
-                            // Fast Verse Slider for longer Surahs (so jumping to verse 255 takes < 1 second!)
                             if maxAyah > 10 {
-                                VStack(spacing: 4) {
-                                    HStack {
-                                        Text(isEN ? "Quick Jump Verse" : "Geser Cepat Ayat")
-                                            .font(.system(size: 11.5, weight: .medium))
-                                            .foregroundStyle(t.secondaryInk)
-                                        Spacer()
-                                        Text("\(startAyah) / \(maxAyah)")
-                                            .font(.system(size: 11.5, weight: .semibold).monospacedDigit())
-                                            .foregroundStyle(t.accent)
-                                    }
-
-                                    Slider(
-                                        value: Binding(
-                                            get: { Double(startAyah) },
-                                            set: { newVal in
-                                                let target = min(maxAyah, max(1, Int(newVal.rounded())))
-                                                if target != startAyah {
-                                                    let preservedSpan = max(0, clampedEnd - startAyah)
-                                                    startAyah = target
-                                                    endAyah = min(maxAyah, target + preservedSpan)
-                                                }
+                                Slider(
+                                    value: Binding(
+                                        get: { Double(startAyah) },
+                                        set: { newVal in
+                                            let target = min(maxAyah, max(1, Int(newVal.rounded())))
+                                            if target != startAyah {
+                                                let preservedSpan = max(0, clampedEnd - startAyah)
+                                                startAyah = target
+                                                endAyah = min(maxAyah, target + preservedSpan)
                                             }
-                                        ),
-                                        in: 1...Double(maxAyah),
-                                        step: 1
-                                    )
-                                    .tint(t.accent)
-                                }
-                                .padding(.horizontal, 2)
+                                        }
+                                    ),
+                                    in: 1...Double(maxAyah),
+                                    step: 1
+                                )
+                                .tint(t.accent)
                             }
                         }
-                        .padding(14)
-                        .quranEditorialSurface(cornerRadius: 18)
+                        .padding(.horizontal, 11)
+                        .padding(.vertical, 9)
+                        .quranEditorialSurface(cornerRadius: 16)
 
-                        // Generous Live Multi-Verse Preview Card
-                        VStack(alignment: .leading, spacing: 11) {
-                            HStack(spacing: 8) {
+                        // Sleek Compact Live Verse Preview Card
+                        VStack(alignment: .leading, spacing: 8) {
+                            HStack {
                                 Text("QS. \(s.name) · \(previewQuote.referenceBadge)")
-                                    .font(.system(size: 12.5, weight: .semibold).monospacedDigit())
+                                    .font(.system(size: 11.5, weight: .semibold).monospacedDigit())
                                     .foregroundStyle(t.accent)
-
                                 Spacer()
-
-                                Text(
-                                    previewQuote.isRange
-                                        ? (isEN ? "\(previewQuote.verseCount) verses" : "\(previewQuote.verseCount) ayat")
-                                        : (isEN ? "1 verse" : "1 ayat")
-                                )
-                                .font(.system(size: 11, weight: .semibold).monospacedDigit())
-                                .foregroundStyle(t.secondaryInk)
-                                .padding(.horizontal, 9)
-                                .frame(height: 22)
-                                .background(t.insetSurface, in: Capsule())
+                                Text("\(previewQuote.verseCount) \(previewQuote.isRange ? L.verses(lang) : L.verse(lang))")
+                                    .font(.system(size: 10.5, weight: .medium).monospacedDigit())
+                                    .foregroundStyle(t.secondaryInk)
                             }
 
-                            Divider().overlay(t.hairline)
-
                             ScrollView(showsIndicators: false) {
-                                VStack(alignment: .leading, spacing: 10) {
+                                VStack(alignment: .leading, spacing: 7) {
                                     QuranArabicText(
                                         text: previewQuote.arabic,
-                                        font: store.arabicFontChoice.swiftUIFont(size: 21),
+                                        font: store.arabicFontChoice.swiftUIFont(size: 19),
                                         color: t.primaryInk,
-                                        lineSpacing: store.arabicFontChoice.lineSpacingAdjustment(for: 8)
+                                        lineSpacing: store.arabicFontChoice.lineSpacingAdjustment(for: 6),
+                                        lineLimit: 3
                                     )
 
                                     Text(previewQuote.translation(for: lang))
-                                        .font(.system(size: 13))
+                                        .font(.system(size: 12.5))
                                         .foregroundStyle(t.secondaryInk)
-                                        .lineSpacing(3.5)
+                                        .lineSpacing(2.8)
+                                        .lineLimit(3)
                                         .frame(maxWidth: .infinity, alignment: .leading)
                                 }
-                                .padding(.vertical, 2)
                             }
-                            .frame(minHeight: 88, maxHeight: 175)
+                            .frame(maxHeight: 112)
                         }
-                        .padding(16)
-                        .quranEditorialSurface(cornerRadius: 18)
+                        .padding(13)
+                        .quranEditorialSurface(cornerRadius: 16)
 
-                        // Primary Insert Quote CTA
                         QuranPrimaryPill(
-                            title: previewQuote.isRange
-                                ? (isEN ? "Quote \(previewQuote.verseCount) Verses (\(previewQuote.referenceBadge))" : "Kutip \(previewQuote.verseCount) Ayat (\(previewQuote.referenceBadge))")
-                                : "\(L.quoteVerseLabel(lang)) (\(previewQuote.referenceBadge))",
+                            title: "\(L.quoteVerseLabel(lang)) · \(previewQuote.referenceBadge)",
                             glyph: .checkMark
                         ) {
                             QuranHaptics.success()
@@ -3982,9 +4065,9 @@ private struct VerseQuotePickerSheet: View {
                     .transition(QuranTransition.glassReveal)
                 }
             }
-            .padding(.horizontal, 20)
-            .padding(.top, 4)
-            .padding(.bottom, 16)
+            .padding(.horizontal, 18)
+            .padding(.top, 2)
+            .padding(.bottom, 14)
             .animation(QuranLiquidSpring.morph, value: showSurahBrowser)
         }
         .onAppear {
@@ -3996,8 +4079,8 @@ private struct VerseQuotePickerSheet: View {
         }
     }
 
-    private func verseEndpointStepper(
-        label: String,
+    private func compactInlineVerseStepper(
+        prefix: String,
         value: Int,
         canDec: Bool,
         canInc: Bool,
@@ -4005,52 +4088,47 @@ private struct VerseQuotePickerSheet: View {
         onDec: @escaping () -> Void,
         onInc: @escaping () -> Void
     ) -> some View {
-        VStack(alignment: .leading, spacing: 7) {
-            Text(label)
-                .font(.system(size: 11.5, weight: .medium))
+        HStack(spacing: 5) {
+            Text(prefix)
+                .font(.system(size: 11, weight: .medium))
                 .foregroundStyle(t.secondaryInk)
                 .lineLimit(1)
 
-            HStack(spacing: 4) {
-                Button(action: onDec) {
-                    Image(systemName: "minus")
-                        .font(.system(size: 11.5, weight: .bold))
-                        .foregroundStyle(canDec ? t.primaryInk : t.secondaryInk.opacity(0.32))
-                        .frame(width: 28, height: 28)
-                        .background(t.insetSurface, in: Circle())
-                }
-                .buttonStyle(.plain)
-                .disabled(!canDec)
+            Spacer(minLength: 2)
 
-                Spacer(minLength: 2)
-
-                Text("\(value)")
-                    .font(.system(size: 16, weight: .bold).monospacedDigit())
-                    .foregroundStyle(t.primaryInk)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.70)
-                    .fixedSize(horizontal: true, vertical: false)
-                    .contentTransition(.numericText())
-
-                Spacer(minLength: 2)
-
-                Button(action: onInc) {
-                    Image(systemName: "plus")
-                        .font(.system(size: 11.5, weight: .bold))
-                        .foregroundStyle(canInc ? t.primaryInk : t.secondaryInk.opacity(0.32))
-                        .frame(width: 28, height: 28)
-                        .background(t.insetSurface, in: Circle())
-                }
-                .buttonStyle(.plain)
-                .disabled(!canInc)
+            Button(action: onDec) {
+                Image(systemName: "minus")
+                    .font(.system(size: 10.5, weight: .bold))
+                    .foregroundStyle(canDec ? t.primaryInk : t.secondaryInk.opacity(0.30))
+                    .frame(width: 25, height: 25)
+                    .background(t.insetSurface, in: Circle())
             }
+            .buttonStyle(.plain)
+            .disabled(!canDec)
+
+            Text("\(value)")
+                .font(.system(size: 14, weight: .bold).monospacedDigit())
+                .foregroundStyle(t.primaryInk)
+                .frame(minWidth: 24)
+                .contentTransition(.numericText())
+
+            Button(action: onInc) {
+                Image(systemName: "plus")
+                    .font(.system(size: 10.5, weight: .bold))
+                    .foregroundStyle(canInc ? t.primaryInk : t.secondaryInk.opacity(0.30))
+                    .frame(width: 25, height: 25)
+                    .background(t.insetSurface, in: Circle())
+            }
+            .buttonStyle(.plain)
+            .disabled(!canInc)
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 10)
+        .padding(.leading, 9)
+        .padding(.trailing, 6)
+        .frame(height: 36)
         .frame(maxWidth: .infinity)
-        .background(t.elevatedSurface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .background(t.elevatedSurface, in: Capsule(style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
+            Capsule(style: .continuous)
                 .strokeBorder(t.hairline, lineWidth: 0.75)
         )
     }
@@ -5067,6 +5145,7 @@ private struct DailyMoodLiquidGlassBar: View {
     let tokens: QuranThemeTokens
     let lang: AppLanguage
     let isDark: Bool
+    var onMoodPicked: ((DailyJournalMood) -> Void)? = nil
 
     @Namespace private var moodLiquidNamespace
 
@@ -5090,7 +5169,6 @@ private struct DailyMoodLiquidGlassBar: View {
     }
 
     var body: some View {
-        let isEN = (lang == .english)
         let today = Date()
         let activeMood = store.dailyMood(for: today)
 
@@ -5099,7 +5177,7 @@ private struct DailyMoodLiquidGlassBar: View {
                 // Selected state: "Today" (zero dot!) + Selected Mood sit cleanly side-by-side inside GlassEffectContainer
                 moodGlassContainer {
                     HStack(spacing: 8) {
-                        todayAnchorPill(isEN: isEN)
+                        todayAnchorPill()
 
                         let tint = selected.tintColor
                         Button {
@@ -5146,16 +5224,17 @@ private struct DailyMoodLiquidGlassBar: View {
 
                 Spacer(minLength: 0)
             } else {
-                // Unselected state: Static "Today" pill (zero dot!) on the left + STRICTLY CLIPPED horizontal mood strip on the right (NEVER overlaps Today!)
-                todayAnchorPill(isEN: isEN)
+                // Unselected state: Static "Today" pill on the left + Smoothly Edge-Feathered Horizontal Mood Track (Zero Clipped Ends!)
+                todayAnchorPill()
 
-                ScrollView(.horizontal, showsIndicators: false) {
+                QuranScrollablePillTrack(bleedLeading: 0, bleedTrailing: 18, featherWidth: 20) {
                     HStack(spacing: 7) {
                         ForEach(DailyJournalMood.allCases) { mood in
                             let tint = mood.tintColor
 
                             Button {
                                 QuranHaptics.selection()
+                                onMoodPicked?(mood)
                                 withAnimation(kenyalMoodSpring) {
                                     store.toggleDailyMood(mood, for: today)
                                 }
@@ -5168,10 +5247,10 @@ private struct DailyMoodLiquidGlassBar: View {
 
                                     Text(mood.title(for: lang))
                                         .font(.system(size: 12, weight: .medium))
-                                        .foregroundStyle(tokens.primaryInk.opacity(0.88))
+                                        .foregroundStyle(tokens.primaryInk.opacity(0.90))
                                         .lineLimit(1)
                                 }
-                                .padding(.horizontal, 12)
+                                .padding(.horizontal, 12.5)
                                 .frame(height: 36)
                                 .fixedSize(horizontal: true, vertical: false)
                                 .contentShape(Capsule(style: .continuous))
@@ -5181,11 +5260,10 @@ private struct DailyMoodLiquidGlassBar: View {
                             .quranLiquidPress(intensity: 1.25)
                         }
                     }
-                    .padding(.leading, 2)
-                    .padding(.trailing, 6)
+                    .padding(.leading, 3)
+                    .padding(.trailing, 4)
                     .padding(.vertical, 2)
                 }
-                .clipShape(Rectangle())
                 .transition(
                     .asymmetric(
                         insertion: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.92, anchor: .leading)),
@@ -5198,8 +5276,8 @@ private struct DailyMoodLiquidGlassBar: View {
         .animation(kenyalMoodSpring, value: activeMood)
     }
 
-    private func todayAnchorPill(isEN: Bool) -> some View {
-        Text(isEN ? "Today" : "Hari Ini")
+    private func todayAnchorPill() -> some View {
+        Text(L.m(lang, en: "Today", id: "Hari Ini", nl: "Vandaag", fr: "Aujourd'hui", de: "Heute", zh: "今天", ja: "今日"))
             .font(.system(size: 12.5, weight: .semibold))
             .foregroundStyle(tokens.primaryInk)
             .lineLimit(1)
@@ -5207,6 +5285,264 @@ private struct DailyMoodLiquidGlassBar: View {
             .padding(.horizontal, 14)
             .frame(height: 36)
             .quranGlassCapsule(interactive: false)
+    }
+}
+
+// MARK: - 60fps 2-Phase Full-Page Journal Background Mood Celebration ("Hold Tension -> Buoyant Release Burst"!)
+
+private struct MoodCelebrationTrigger: Identifiable, Equatable {
+    let id = UUID()
+    let mood: DailyJournalMood
+    let startTime: TimeInterval
+}
+
+private struct JournalMoodCelebrationBackdrop: View {
+    let trigger: MoodCelebrationTrigger
+    let isDark: Bool
+
+    private let totalDuration: Double = 2.60
+    private let holdPhaseEnd: Double = 0.44
+
+    var body: some View {
+        TimelineView(.animation) { timeline in
+            let elapsed = max(0.0, timeline.date.timeIntervalSinceReferenceDate - trigger.startTime)
+            let clamped = min(totalDuration, elapsed)
+
+            Canvas { ctx, size in
+                guard elapsed < totalDuration, size.width > 20, size.height > 20 else { return }
+                drawCelebration(ctx: &ctx, size: size, elapsed: clamped)
+            }
+        }
+    }
+
+    private func drawHeartBalloon(center: CGPoint, radius: CGFloat, tilt: CGFloat) -> (body: Path, highlight: Path) {
+        var tr = CGAffineTransform.identity
+        tr = tr.translatedBy(x: center.x, y: center.y)
+        tr = tr.rotated(by: tilt)
+        let r = radius
+        var p = Path()
+        p.move(to: CGPoint(x: 0, y: r * 0.92))
+        p.addCurve(
+            to: CGPoint(x: -r * 1.05, y: -r * 0.22),
+            control1: CGPoint(x: -r * 0.58, y: r * 0.54),
+            control2: CGPoint(x: -r * 1.08, y: r * 0.16)
+        )
+        p.addArc(
+            center: CGPoint(x: -r * 0.52, y: -r * 0.30),
+            radius: r * 0.53,
+            startAngle: .degrees(175),
+            endAngle: .degrees(0),
+            clockwise: false
+        )
+        p.addArc(
+            center: CGPoint(x: r * 0.52, y: -r * 0.30),
+            radius: r * 0.53,
+            startAngle: .degrees(180),
+            endAngle: .degrees(5),
+            clockwise: false
+        )
+        p.addCurve(
+            to: CGPoint(x: 0, y: r * 0.92),
+            control1: CGPoint(x: r * 1.08, y: r * 0.16),
+            control2: CGPoint(x: r * 0.58, y: r * 0.54)
+        )
+        // Tiny balloon knot at bottom tip!
+        p.move(to: CGPoint(x: 0, y: r * 0.92))
+        p.addLine(to: CGPoint(x: -r * 0.14, y: r * 1.08))
+        p.addLine(to: CGPoint(x: r * 0.14, y: r * 1.08))
+        p.closeSubpath()
+
+        var sheen = Path()
+        sheen.addArc(
+            center: CGPoint(x: -r * 0.50, y: -r * 0.32),
+            radius: r * 0.32,
+            startAngle: .degrees(195),
+            endAngle: .degrees(260),
+            clockwise: false
+        )
+        return (p.applying(tr), sheen.applying(tr))
+    }
+
+    private func drawBotanicalLeaf(center: CGPoint, radius: CGFloat, tilt: CGFloat) -> Path {
+        var tr = CGAffineTransform.identity
+        tr = tr.translatedBy(x: center.x, y: center.y)
+        tr = tr.rotated(by: tilt)
+        let r = radius
+        var p = Path()
+        p.move(to: CGPoint(x: 0, y: r))
+        p.addQuadCurve(to: CGPoint(x: 0, y: -r), control: CGPoint(x: -r * 0.88, y: 0))
+        p.addQuadCurve(to: CGPoint(x: 0, y: r), control: CGPoint(x: r * 0.88, y: 0))
+        p.closeSubpath()
+        return p.applying(tr)
+    }
+
+    private func drawSkyLanternOrSpark(center: CGPoint, radius: CGFloat, isStar: Bool, tilt: CGFloat) -> Path {
+        var tr = CGAffineTransform.identity
+        tr = tr.translatedBy(x: center.x, y: center.y)
+        tr = tr.rotated(by: tilt)
+        let r = radius
+        var p = Path()
+        if isStar {
+            for i in 0..<8 {
+                let ang = CGFloat(i) * (.pi / 4.0)
+                let rad = (i % 2 == 0) ? r : r * 0.28
+                let pt = CGPoint(x: cos(ang) * rad, y: sin(ang) * rad)
+                if i == 0 { p.move(to: pt) } else { p.addLine(to: pt) }
+            }
+            p.closeSubpath()
+        } else {
+            p.move(to: CGPoint(x: -r * 0.65, y: -r * 0.78))
+            p.addQuadCurve(to: CGPoint(x: r * 0.65, y: -r * 0.78), control: CGPoint(x: 0, y: -r * 1.08))
+            p.addLine(to: CGPoint(x: r * 0.45, y: r * 0.82))
+            p.addLine(to: CGPoint(x: -r * 0.45, y: r * 0.82))
+            p.closeSubpath()
+        }
+        return p.applying(tr)
+    }
+
+    private func drawCrescentMoon(center: CGPoint, radius: CGFloat, tilt: CGFloat) -> Path {
+        var p = Path()
+        let start = tilt - 2.1
+        let end = tilt + 2.1
+        p.addArc(center: center, radius: radius, startAngle: .radians(Double(start)), endAngle: .radians(Double(end)), clockwise: false)
+        let inner = CGPoint(x: center.x + cos(tilt) * radius * 0.36, y: center.y + sin(tilt) * radius * 0.36)
+        p.addArc(center: inner, radius: radius * 0.84, startAngle: .radians(Double(end - 0.16)), endAngle: .radians(Double(start + 0.16)), clockwise: true)
+        p.closeSubpath()
+        return p
+    }
+
+    private func drawCelebration(ctx: inout GraphicsContext, size: CGSize, elapsed: Double) {
+        let w = size.width
+        let h = size.height
+        let mood = trigger.mood
+        let primaryTint = mood.tintColor
+        let secondaryTint: Color = {
+            switch mood {
+            case .grateful: return Color(red: 0.96, green: 0.38, blue: 0.52)
+            case .peaceful: return Color(red: 0.32, green: 0.80, blue: 0.66)
+            case .hopeful: return Color(red: 0.98, green: 0.76, blue: 0.28)
+            case .reflective: return Color(red: 0.68, green: 0.58, blue: 0.96)
+            case .tired: return Color(red: 0.56, green: 0.74, blue: 0.92)
+            case .heavy: return Color(red: 0.78, green: 0.62, blue: 0.76)
+            }
+        }()
+
+        // Phase 1 (0 .. 0.44s): Gathering tension swell at bottom; Phase 2 (0.44 .. 2.60s): Buoyant release burst upward!
+        let isHolding = (elapsed < holdPhaseEnd)
+        let holdProg = min(1.0, elapsed / holdPhaseEnd)
+        let releaseProg = isHolding ? 0.0 : min(1.0, (elapsed - holdPhaseEnd) / (totalDuration - holdPhaseEnd))
+
+        // Bottom atmospheric pressure bloom that swells during hold, then rises & dissipates on release
+        let bloomAlpha: Double = isHolding
+            ? (0.18 * holdProg)
+            : (0.24 * pow(1.0 - releaseProg, 1.7))
+        let bloomY = h * CGFloat(0.96 - releaseProg * 0.48)
+        let bloomR = max(w * 0.85, h * 0.55)
+        ctx.fill(
+            Path(ellipseIn: CGRect(x: w * 0.5 - bloomR, y: bloomY - bloomR, width: bloomR * 2, height: bloomR * 2)),
+            with: .radialGradient(
+                Gradient(colors: [secondaryTint.opacity(bloomAlpha), primaryTint.opacity(bloomAlpha * 0.5), .clear]),
+                center: CGPoint(x: w * 0.5, y: bloomY),
+                startRadius: 8,
+                endRadius: bloomR
+            )
+        )
+
+        let count = 36
+        for i in 0..<count {
+            let fi = Double(i)
+            let u = fmod(fi * 0.754877666 + 0.13, 1.0)
+            let v = fmod(fi * 0.569840291 + 0.29, 1.0)
+            let individualDelay = v * 0.16
+            let localRelease = max(0.0, min(1.0, (releaseProg - individualDelay) / max(0.2, 1.0 - individualDelay)))
+            // Fast explosive pop out of the gate -> smooth buoyant float to the top!
+            let burstCurve = 1.0 - pow(1.0 - localRelease, 2.55)
+
+            // Horizontal spread: gathers slightly toward center during hold, then fans across full width!
+            let gatherX = w * CGFloat(0.22 + u * 0.56)
+            let targetX = w * CGFloat(0.05 + u * 0.90)
+            let trembleX = isHolding ? CGFloat(sin(elapsed * 38.0 + fi * 2.3) * 3.2 * holdProg) : 0
+            let swayX = isHolding ? 0 : CGFloat(sin(localRelease * .pi * (1.8 + v) + fi)) * (14.0 + CGFloat(i % 4) * 5.0)
+            let px = gatherX + (targetX - gatherX) * CGFloat(burstCurve) + trembleX + swayX
+
+            // Vertical trajectory: holds & compresses slightly at bottom (y ≈ 0.88..0.98), then launches all the way past top!
+            let baseBottomY = h * CGFloat(0.89 + (v - 0.5) * 0.11)
+            let holdSquashY = isHolding ? CGFloat(sin(holdProg * .pi * 0.85)) * 12.0 : 12.0
+            let travelDistance = h * CGFloat(0.92 + (i % 5 == 0 ? 0.18 : 0.06))
+            let py = (baseBottomY + holdSquashY) - CGFloat(burstCurve) * travelDistance
+
+            // Elastic scale: swells during hold -> pops 1.25x at burst moment -> tapers gently near top
+            let scale: CGFloat = {
+                if isHolding {
+                    return CGFloat(0.25 + 0.72 * sin(holdProg * .pi * 0.5))
+                }
+                let popBounce = localRelease < 0.18 ? (1.0 + CGFloat(sin(localRelease / 0.18 * .pi)) * 0.28) : 1.0
+                return popBounce * CGFloat(1.0 - localRelease * 0.18)
+            }()
+
+            let fade: Double = {
+                if isHolding { return min(1.0, holdProg * 1.35) }
+                if localRelease > 0.66 {
+                    return max(0.0, 1.0 - (localRelease - 0.66) / 0.34)
+                }
+                return 1.0
+            }()
+            guard fade > 0.01 else { continue }
+
+            let baseRadius: CGFloat = (10.5 + CGFloat(i % 5) * 3.6) * scale
+            let tilt = CGFloat(sin(elapsed * 2.1 + fi)) * 0.24
+            let color = (i % 2 == 0) ? secondaryTint : primaryTint
+            let baseOpacity = (isDark ? 0.42 : 0.34) * fade
+
+            switch mood {
+            case .grateful:
+                let heart = drawHeartBalloon(center: CGPoint(x: px, y: py), radius: baseRadius, tilt: tilt)
+                ctx.fill(heart.body, with: .color(color.opacity(baseOpacity)))
+                ctx.stroke(heart.body, with: .color(color.opacity(min(0.85, baseOpacity * 1.55))), style: StrokeStyle(lineWidth: 1.05))
+                ctx.stroke(heart.highlight, with: .color(Color.white.opacity(baseOpacity * 1.2)), style: StrokeStyle(lineWidth: 1.3, lineCap: .round))
+
+            case .peaceful:
+                if i % 3 == 0 {
+                    // Glowing dandelion orb
+                    let rect = CGRect(x: px - baseRadius * 0.65, y: py - baseRadius * 0.65, width: baseRadius * 1.3, height: baseRadius * 1.3)
+                    ctx.fill(Path(ellipseIn: rect), with: .color(color.opacity(baseOpacity * 0.9)))
+                    ctx.stroke(Path(ellipseIn: rect.insetBy(dx: -2.5, dy: -2.5)), with: .color(color.opacity(baseOpacity * 1.3)), style: StrokeStyle(lineWidth: 0.9, dash: [2, 2.5]))
+                } else {
+                    let leaf = drawBotanicalLeaf(center: CGPoint(x: px, y: py), radius: baseRadius, tilt: tilt + 0.5)
+                    ctx.fill(leaf, with: .color(color.opacity(baseOpacity)))
+                    ctx.stroke(leaf, with: .color(color.opacity(baseOpacity * 1.45)), style: StrokeStyle(lineWidth: 1.0))
+                }
+
+            case .hopeful:
+                let shape = drawSkyLanternOrSpark(center: CGPoint(x: px, y: py), radius: baseRadius * 0.92, isStar: i % 2 == 1, tilt: tilt * 0.6)
+                ctx.fill(shape, with: .color(color.opacity(baseOpacity * 1.1)))
+                ctx.stroke(shape, with: .color(color.opacity(baseOpacity * 1.5)), style: StrokeStyle(lineWidth: 0.95))
+
+            case .reflective:
+                if i % 2 == 0 {
+                    let moon = drawCrescentMoon(center: CGPoint(x: px, y: py), radius: baseRadius * 0.85, tilt: -0.45 + tilt * 0.5)
+                    ctx.fill(moon, with: .color(color.opacity(baseOpacity * 1.1)))
+                } else {
+                    let star = drawSkyLanternOrSpark(center: CGPoint(x: px, y: py), radius: baseRadius * 0.78, isStar: true, tilt: tilt)
+                    ctx.fill(star, with: .color(color.opacity(baseOpacity * 1.15)))
+                }
+
+            case .tired:
+                // Soft pillowy cloud-mist bubbles & feather plumes decompressing upward
+                let rx = baseRadius * 1.15
+                let ry = baseRadius * 0.72
+                let cloud = Path(ellipseIn: CGRect(x: px - rx, y: py - ry, width: rx * 2, height: ry * 2))
+                ctx.fill(cloud, with: .color(color.opacity(baseOpacity * 0.85)))
+                ctx.stroke(cloud, with: .color(Color.white.opacity(baseOpacity * 0.9)), style: StrokeStyle(lineWidth: 0.9))
+
+            case .heavy:
+                // Cleansing rain-release halos expanding into warm clarity rings
+                let r = baseRadius * 0.95
+                let ring = Path(ellipseIn: CGRect(x: px - r, y: py - r, width: r * 2, height: r * 2))
+                ctx.fill(ring, with: .color(color.opacity(baseOpacity * 0.65)))
+                ctx.stroke(ring, with: .color(color.opacity(baseOpacity * 1.45)), style: StrokeStyle(lineWidth: 1.25))
+            }
+        }
     }
 }
 

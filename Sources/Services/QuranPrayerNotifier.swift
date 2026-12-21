@@ -3,9 +3,17 @@ import UserNotifications
 import AVFoundation
 import AudioToolbox
 
-// MARK: - Soft Chime Tones (Adapted from noonios — Zero Adhan!)
+// MARK: - Curated Islamic Sanctuary & Minimalist Acoustic Tones (Zero Harsh Adhan!)
 
 enum PrayerAlertSound: String, CaseIterable, Identifiable, Codable, Sendable {
+    // Islamic & Haramain Acoustic Tones
+    case madinahSanctuary = "noon_madinah_sanctuary"
+    case haramainOud = "noon_haramain_oud"
+    case fajrNay = "noon_fajr_nay"
+    case hilalQanun = "noon_hilal_qanun"
+    case tasbihWood = "noon_tasbih_wood"
+    // Serene Minimalist Chimes
+    case morningBreeze = "noon_morning_breeze"
     case glassDew = "noon_glass_dew"
     case porcelainBell = "noon_porcelain_bell"
     case atelierChime = "noon_atelier_chime"
@@ -13,31 +21,62 @@ enum PrayerAlertSound: String, CaseIterable, Identifiable, Codable, Sendable {
 
     var id: String { rawValue }
 
+    var isIslamicInspired: Bool {
+        switch self {
+        case .madinahSanctuary, .haramainOud, .fajrNay, .hilalQanun, .tasbihWood:
+            return true
+        default:
+            return false
+        }
+    }
+
     func title(for lang: AppLanguage) -> String {
-        switch (self, lang) {
-        case (.glassDew, _): return "Glass Dew"
-        case (.porcelainBell, _): return "Porcelain Bell"
-        case (.atelierChime, _): return "Atelier Chime"
-        case (.systemDefault, .indonesian): return "Bawaan Sistem"
-        case (.systemDefault, .dutch): return "Systeemstandaard"
-        case (.systemDefault, .french): return "Son système"
-        case (.systemDefault, .german): return "Systemstandard"
-        case (.systemDefault, .chinese): return "系统默认"
-        case (.systemDefault, .japanese): return "システム標準"
-        case (.systemDefault, _): return "System Default"
+        switch self {
+        case .madinahSanctuary:
+            return L.m(lang, en: "Madinah Sanctuary", id: "Raudhah Madinah", nl: "Madinah Heiligdom", fr: "Sanctuaire de Médine", de: "Madinah-Heiligtum", zh: "麦地那圣寺雅韵", ja: "マディーナの静寂")
+        case .haramainOud:
+            return L.m(lang, en: "Haramain Oud", id: "Petikan Oud Haramain", nl: "Haramain Oed", fr: "Oud Haramain", de: "Haramain-Oud", zh: "两圣地乌德琴", ja: "ハラマイン・ウード")
+        case .fajrNay:
+            return L.m(lang, en: "Fajr Nay Flute", id: "Seruling Nay Subuh", nl: "Fajr Nay-fluit", fr: "Flûte Nay de l'Aube", de: "Fajr-Nay-Flöte", zh: "晨礼奈伊笛", ja: "ファジュルのナイ笛")
+        case .hilalQanun:
+            return L.m(lang, en: "Hilal Qanun", id: "Petikan Qanun Hilal", nl: "Hilal Qanoen", fr: "Qanûn du Croissant", de: "Hilal-Qanun", zh: "新月卡农琴", ja: "ヒラール・カーヌーン")
+        case .tasbihWood:
+            return L.m(lang, en: "Tasbih Sandalwood", id: "Kayu Tasbih Cendana", nl: "Tasbih Sandelhout", fr: "Tasbih Bois de Santal", de: "Tasbih-Sandelholz", zh: "檀木念珠轻响", ja: "白檀タスビーフ")
+        case .morningBreeze:
+            return L.m(lang, en: "Morning Dawn", id: "Embun Fajar", nl: "Ochtenddauw", fr: "Brise d'Aurore", de: "Morgendämmerung", zh: "破晓晨风", ja: "夜明けの微風")
+        case .glassDew:
+            return "Glass Dew"
+        case .porcelainBell:
+            return "Porcelain Bell"
+        case .atelierChime:
+            return "Atelier Chime"
+        case .systemDefault:
+            return L.m(lang, en: "System Default", id: "Bawaan Sistem", nl: "Systeemstandaard", fr: "Son système", de: "Systemstandard", zh: "系统默认", ja: "システム標準")
         }
     }
 
     func subtitle(for lang: AppLanguage) -> String {
-        switch (self, lang) {
-        case (.glassDew, .indonesian): return "Tetes kaca lembut dua nada"
-        case (.glassDew, _): return "Soft crystalline double droplet"
-        case (.porcelainBell, .indonesian): return "Lonceng porselen lembut"
-        case (.porcelainBell, _): return "Delicate high ceramic chime"
-        case (.atelierChime, .indonesian): return "Nada hangat menenangkan"
-        case (.atelierChime, _): return "Warm subtle studio triad"
-        case (.systemDefault, .indonesian): return "Nada notifikasi standar iOS"
-        case (.systemDefault, _): return "Standard iOS notification tone"
+        switch self {
+        case .madinahSanctuary:
+            return L.m(lang, en: "Warm Maqam Rast sanctuary harmonic chime", id: "Harmoni teduh bernuansa Maqam Rast masjid", nl: "Warme Maqam Rast-harmonie", fr: "Carillon harmonique Maqam Rast", de: "Warmer Maqam-Rast-Klang", zh: "温暖宁静的圣寺拉斯特调式和弦", ja: "穏やかなマカーム・ラストの響き")
+        case .haramainOud:
+            return L.m(lang, en: "Acoustic Arabian Oud phrase in Maqam Hijaz", id: "Petikan hangat akustik Oud khas Maqam Hijaz", nl: "Akoestische Arabische Oed in Maqam Hijaz", fr: "Arpège acoustique d'oud en Maqam Hijaz", de: "Akustische Oud in Maqam Hijaz", zh: "传统希贾兹调式原声乌德琴拨弦", ja: "マカーム・ヒジャーズの温かいウード音")
+        case .fajrNay:
+            return L.m(lang, en: "Peaceful reed-flute breath in Maqam Bayati", id: "Alunan lembut seruling bambu Maqam Bayati", nl: "Rustige rietfluit in Maqam Bayati", fr: "Souffle paisible de flûte Nay", de: "Sanfte Rohrflöte in Maqam Bayati", zh: "柔和悠远的巴亚提调式芦笛", ja: "心安らぐマカーム・バヤーティーの笛")
+        case .hilalQanun:
+            return L.m(lang, en: "Delicate plucked Qanun zither cascade", id: "Alunan jernih petikan dawai Qanun klasik", nl: "Fijne Qanoen-citerklank", fr: "Cascade cristalline de cithare Qanûn", de: "Zarte Qanun-Zitherkaskade", zh: "清澈典雅的传统卡农琴琶音", ja: "澄み切ったカーヌーンの爪弾き")
+        case .tasbihWood:
+            return L.m(lang, en: "Organic sandalwood bead touch & soft resonance", id: "Ketukan kayu cendana organik yang menenangkan", nl: "Organische sandelhouten kraalklank", fr: "Perle de bois de santal apaisante", de: "Sanfter Sandelholz-Klang", zh: "温润自然的檀木珠轻叩声", ja: "温もりある白檀ビーズの響き")
+        case .morningBreeze:
+            return L.m(lang, en: "Airy harmonic dawn shimmer", id: "Kilau nada fajar yang ringan dan sejuk", nl: "Luchtige ochtendglans", fr: "Éclat harmonique de l'aube", de: "Luftiger Morgenklang", zh: "轻盈清透的晨曦泛音", ja: "爽やかな朝靄のハーモニー")
+        case .glassDew:
+            return L.m(lang, en: "Soft crystalline double droplet", id: "Tetes kaca lembut dua nada", nl: "Zachte kristaldruppel", fr: "Double goutte cristalline", de: "Sanfter Kristalltropfen", zh: "清脆双滴琉璃音", ja: "澄んだガラスの雫音")
+        case .porcelainBell:
+            return L.m(lang, en: "Delicate high ceramic chime", id: "Lonceng porselen lembut", nl: "Fijne porseleinen bel", fr: "Clochette en porcelaine", de: "Zarte Porzellanglocke", zh: "温润白瓷风铃", ja: "繊細な磁器のベル")
+        case .atelierChime:
+            return L.m(lang, en: "Warm subtle studio triad", id: "Nada akor hangat menenangkan", nl: "Warme studio-drieklank", fr: "Triade feutrée chaleureuse", de: "Warmer Studio-Dreiklang", zh: "温暖柔和的三和弦", ja: "温かみのある和音チャイム")
+        case .systemDefault:
+            return L.m(lang, en: "Standard iOS notification tone", id: "Nada notifikasi standar iOS", nl: "Standaard iOS-meldingstoon", fr: "Son standard iOS", de: "Standard-iOS-Ton", zh: "iOS 标准提示音", ja: "iOS標準の通知音")
         }
     }
 
@@ -51,7 +90,7 @@ enum PrayerAlertSound: String, CaseIterable, Identifiable, Codable, Sendable {
     }
 }
 
-// MARK: - Offline Local Prayer Notification Scheduler (Next 7 Days, 35 Scheduled Alerts)
+// MARK: - Offline Local Prayer & Companion Notification Scheduler (Separated Tone A for Prayers vs Tone B for Reminders!)
 
 @MainActor
 final class QuranPrayerNotifier: NSObject, ObservableObject, UNUserNotificationCenterDelegate {
@@ -93,6 +132,7 @@ final class QuranPrayerNotifier: NSObject, ObservableObject, UNUserNotificationC
         enabled: Bool,
         presetID: String,
         sound: PrayerAlertSound,
+        reminderSound: PrayerAlertSound? = nil,
         language: AppLanguage,
         includePrayers: Bool = true,
         includeDailyReadingAndAdhkar: Bool = true,
@@ -122,6 +162,9 @@ final class QuranPrayerNotifier: NSObject, ObservableObject, UNUserNotificationC
             return
         }
 
+        let prayerUNSound = sound.notificationSound
+        let companionUNSound = (reminderSound ?? sound).notificationSound
+
         let isEN = (language == .english)
         let now = Date()
         let preset = PrayerCityPreset.resolve(presetID: presetID)
@@ -147,7 +190,7 @@ final class QuranPrayerNotifier: NSObject, ObservableObject, UNUserNotificationC
         var scheduledCount = 0
         let maxTotalAlerts = 52
 
-        // 1. Obligatory Prayer Alerts (5 days × 5 prayers = max 25 alerts)
+        // 1. Obligatory Prayer Alerts (Tone A — 5 days × 5 prayers = max 25 alerts)
         if includePrayers {
             let upcoming = QuranPrayerCalculator.upcomingPrayers(from: now, days: 5, presetID: presetID)
             for (entry, resolvedPreset) in upcoming.prefix(25) {
@@ -162,7 +205,7 @@ final class QuranPrayerNotifier: NSObject, ObservableObject, UNUserNotificationC
                 content.body = isEN
                     ? "It is time for \(prayerName) prayer in \(resolvedPreset.cityName)."
                     : "Sudah masuk waktu sholat \(prayerName) untuk wilayah \(resolvedPreset.cityName)."
-                content.sound = sound.notificationSound
+                content.sound = prayerUNSound
                 content.interruptionLevel = .timeSensitive
                 content.threadIdentifier = "alquran.prayer"
                 content.userInfo = ["kind": "prayer", "prayer": entry.kind.rawValue]
@@ -175,7 +218,7 @@ final class QuranPrayerNotifier: NSObject, ObservableObject, UNUserNotificationC
             }
         }
 
-        // 2. Daily Morning Adhkar (06:15) & Evening Qur'an / Al-Mulk (20:30) for next 5 days
+        // 2. Daily Morning Adhkar (06:15) & Evening Qur'an / Al-Mulk (20:30) — Tone B
         if includeDailyReadingAndAdhkar {
             let startOfToday = gCal.startOfDay(for: now)
             for dayOffset in 0..<5 {
@@ -191,7 +234,7 @@ final class QuranPrayerNotifier: NSObject, ObservableObject, UNUserNotificationC
                     content.body = isEN
                         ? "Begin your morning with remembrance and peace."
                         : "Awali pagi hari dengan dzikir dan ketenangan hati."
-                    content.sound = sound.notificationSound
+                    content.sound = companionUNSound
                     content.threadIdentifier = "alquran.companion"
                     content.userInfo = ["kind": "adhkar"]
                     let id = "\(companionPrefix)adhkar.\(ymd.year ?? 0)\(ymd.month ?? 0)\(ymd.day ?? 0)"
@@ -210,7 +253,7 @@ final class QuranPrayerNotifier: NSObject, ObservableObject, UNUserNotificationC
                     content.body = isEN
                         ? "A quiet moment for Qur'an and Surah Al-Mulk before rest."
                         : "Luangkan waktu sejenak untuk tilawah dan Surah Al-Mulk sebelum tidur."
-                    content.sound = sound.notificationSound
+                    content.sound = companionUNSound
                     content.threadIdentifier = "alquran.companion"
                     content.userInfo = ["kind": "mulk"]
                     let id = "\(companionPrefix)mulk.\(ymd.year ?? 0)\(ymd.month ?? 0)\(ymd.day ?? 0)"
@@ -222,7 +265,7 @@ final class QuranPrayerNotifier: NSObject, ObservableObject, UNUserNotificationC
             }
         }
 
-        // 3. Sunnah Fasting Eve (19:45), Ramadan Suhoor (35m before Imsak) & Jumu'ah Reminders (7 days)
+        // 3. Sunnah Fasting Eve (19:45), Ramadan Suhoor (35m before Imsak) & Jumu'ah Reminders — Tone B
         if includeFastingAndJumuah {
             let startOfToday = gCal.startOfDay(for: now)
             for dayOffset in 0..<7 {
@@ -231,9 +274,8 @@ final class QuranPrayerNotifier: NSObject, ObservableObject, UNUserNotificationC
                       let tomorrow = gCal.date(byAdding: .day, value: 1, to: day) else { continue }
                 let ymd = gCal.dateComponents([.year, .month, .day], from: day)
                 let stamp = "\(ymd.year ?? 0)\(ymd.month ?? 0)\(ymd.day ?? 0)"
-                let weekday = gCal.component(.weekday, from: day) // 5 = Thu, 6 = Fri
+                let weekday = gCal.component(.weekday, from: day)
 
-                // Jumu'ah Mubarak reminders (Thu 18:45 & Fri 08:15)
                 if weekday == 5,
                    let thuEve = gCal.date(bySettingHour: 18, minute: 45, second: 0, of: day),
                    thuEve > now.addingTimeInterval(60),
@@ -244,7 +286,7 @@ final class QuranPrayerNotifier: NSObject, ObservableObject, UNUserNotificationC
                     content.body = isEN
                         ? "Send Salawat and begin reading Surah Al-Kahf tonight."
                         : "Perbanyak shalawat dan sempatkan membaca Surah Al-Kahfi malam ini."
-                    content.sound = sound.notificationSound
+                    content.sound = companionUNSound
                     content.threadIdentifier = "alquran.companion"
                     content.userInfo = ["kind": "kahf"]
                     try? await center.add(
@@ -263,7 +305,7 @@ final class QuranPrayerNotifier: NSObject, ObservableObject, UNUserNotificationC
                     content.body = isEN
                         ? "Illuminate your Friday with Surah Al-Kahf and heartfelt du'a."
                         : "Hidupkan hari Jum'at dengan Surah Al-Kahfi, shalawat, dan doa."
-                    content.sound = sound.notificationSound
+                    content.sound = companionUNSound
                     content.threadIdentifier = "alquran.companion"
                     content.userInfo = ["kind": "kahf"]
                     try? await center.add(
@@ -272,7 +314,6 @@ final class QuranPrayerNotifier: NSObject, ObservableObject, UNUserNotificationC
                     scheduledCount += 1
                 }
 
-                // H-2 & H-1 Approaching Ramadan Reminder to Confirm 1st of Ramadan Start Date!
                 if let twoDaysAhead = gCal.date(byAdding: .day, value: 2, to: day) {
                     let hTwoAhead = hijriCompsNoon(twoDaysAhead)
                     if hTwoAhead.month == 9 && (hTwoAhead.day ?? 0) == 1,
@@ -287,7 +328,7 @@ final class QuranPrayerNotifier: NSObject, ObservableObject, UNUserNotificationC
                         content.body = isEN
                             ? "Confirm when your 1st of Ramadan begins (MABIMS, Hisab, Rukyat, or exact date) so Suhoor & Imsak match your fast."
                             : "Tentukan kapan puasa 1 Ramadhan kamu dimulai (Sidang Isbat/Kemenag, Hisab, atau pilih tanggal) agar Sahur & Imsak akurat."
-                        content.sound = sound.notificationSound
+                        content.sound = companionUNSound
                         content.interruptionLevel = .timeSensitive
                         content.threadIdentifier = "alquran.companion"
                         content.userInfo = ["kind": "hilal_ramadan"]
@@ -302,7 +343,6 @@ final class QuranPrayerNotifier: NSObject, ObservableObject, UNUserNotificationC
                     }
                 }
 
-                // Ramadan Suhoor Alert (35 min before Imsak)
                 let todayH = hijriCompsNoon(day)
                 if todayH.month == 9, scheduledCount < maxTotalAlerts {
                     let noon = gCal.date(byAdding: .hour, value: 12, to: day) ?? day
@@ -315,7 +355,7 @@ final class QuranPrayerNotifier: NSObject, ObservableObject, UNUserNotificationC
                         content.body = isEN
                             ? "Imsak is at \(timeFmt.string(from: snap.imsakTime)) in \(preset.cityName)."
                             : "Waktu Imsak pukul \(timeFmt.string(from: snap.imsakTime)) untuk \(preset.cityName)."
-                        content.sound = sound.notificationSound
+                        content.sound = companionUNSound
                         content.interruptionLevel = .timeSensitive
                         content.threadIdentifier = "alquran.companion"
                         content.userInfo = ["kind": "fasting"]
@@ -326,7 +366,6 @@ final class QuranPrayerNotifier: NSObject, ObservableObject, UNUserNotificationC
                     }
                 }
 
-                // Sunnah Fasting Eve (19:45) if tomorrow is Mon/Thu/Ayyamul Bidh/Arafah/Tasu'a/Ashura
                 let tmrH = hijriCompsNoon(tomorrow)
                 let tmrM = tmrH.month ?? 1
                 let tmrD = tmrH.day ?? 1
@@ -355,7 +394,7 @@ final class QuranPrayerNotifier: NSObject, ObservableObject, UNUserNotificationC
                     content.body = isEN
                         ? "Imsak is at \(timeFmt.string(from: tmrSnap.imsakTime)) in \(preset.cityName)."
                         : "Imsak besok pukul \(timeFmt.string(from: tmrSnap.imsakTime)) untuk \(preset.cityName)."
-                    content.sound = sound.notificationSound
+                    content.sound = companionUNSound
                     content.threadIdentifier = "alquran.companion"
                     content.userInfo = ["kind": "fasting"]
                     try? await center.add(
@@ -428,4 +467,3 @@ final class QuranPrayerNotifier: NSObject, ObservableObject, UNUserNotificationC
         }
     }
 }
-
