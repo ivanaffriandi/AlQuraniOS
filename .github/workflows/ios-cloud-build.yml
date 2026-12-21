@@ -31,7 +31,7 @@ jobs:
         run: |
           TMP_DIAG=$(mktemp -d)
           echo "SHA=${{ github.sha }}" > "$TMP_DIAG/meta.txt"
-          grep -E "error:|fatal error:|actool|appintents|AppShortcuts" -C 4 build/cloud-build.log | tail -n 180 > "$TMP_DIAG/errors.txt" || true
+          grep -E "error:|fatal error:|actool|appintents|AppShortcuts|CRASH DETECTED|Terminating app|EXC_|SIGABRT|SIGTRAP" -C 6 build/cloud-build.log | tail -n 200 > "$TMP_DIAG/errors.txt" || true
           tail -n 140 build/cloud-build.log > "$TMP_DIAG/tail.txt" || true
           cd "$TMP_DIAG"
           git init -q

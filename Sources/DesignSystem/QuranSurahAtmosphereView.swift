@@ -174,7 +174,7 @@ struct QuranSurahAtmosphereBackground: View {
 
         ZStack {
             // 1. Static Full-Bleed Panoramic Nature Illustration (Drawn ONCE on GPU — 0.0% Continuous CPU!)
-            Canvas(opaque: false, colorMode: .linear, rendersAsynchronously: true) { ctx, sz in
+            Canvas { ctx, sz in
                 drawFullCardNatureScene(
                     spec: spec,
                     surahNumber: clampedNum,

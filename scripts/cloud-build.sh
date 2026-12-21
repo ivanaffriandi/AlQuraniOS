@@ -62,9 +62,89 @@ xcodebuild build \
   CODE_SIGNING_REQUIRED=NO \
   CODE_SIGNING_ALLOWED=NO
 
+SIM_APP="$ROOT_DIR/build/DerivedDataSim/Build/Products/Release-iphonesimulator/AlQuran.app"
 (
   cd "$ROOT_DIR/build/DerivedDataSim/Build/Products/Release-iphonesimulator"
   zip -qry "$ROOT_DIR/build/out/AlQuran-Simulator.app.zip" AlQuran.app
 )
 ls -lh "$ROOT_DIR/build/out/AlQuran-Simulator.app.zip"
+
+echo "=== 6. Live iOS Simulator Launch & Runtime Crash Verification ==="
+SIM_UDID=$(xcrun simctl list devices available -j | python3 -c '
+import json, sys
+data = json.load(sys.stdin).get("devices", {})
+for rt in sorted(data.keys(), reverse=True):
+    if "iOS" not in rt:
+        continue
+    for d in data[rt]:
+        if d.get("isAvailable") and "iPhone" in d.get("name", ""):
+            print(d["udid"])
+            sys.exit(0)
+' || true)
+
+if [ -n "$SIM_UDID" ] && [ -d "$SIM_APP" ]; then
+  echo "Booting iPhone Simulator ($SIM_UDID) for runtime launch verification..."
+  rm -f "$HOME/Library/Logs/DiagnosticReports"/AlQuran* 2>/dev/null || true
+  xcrun simctl boot "$SIM_UDID" 2>/dev/null || true
+  xcrun simctl bootstatus "$SIM_UDID" -b
+  xcrun simctl install "$SIM_UDID" "$SIM_APP"
+
+  dump_crash_and_fail() {
+    echo "error: CRASH DETECTED DURING SIMULATOR LAUNCH ($1)!"
+    ls -la "$HOME/Library/Logs/DiagnosticReports"/AlQuran* 2>/dev/null || true
+    for ips in "$HOME/Library/Logs/DiagnosticReports"/AlQuran*; do
+      if [ -f "$ips" ]; then
+        echo "--- Crash Report: $ips ---"
+        head -n 160 "$ips" || true
+      fi
+    done
+    xcrun simctl spawn "$SIM_UDID" log show --last 30s --predicate 'process == "AlQuran"' --style compact 2>/dev/null | tail -n 100 || true
+    xcrun simctl shutdown "$SIM_UDID" 2>/dev/null || true
+    exit 1
+  }
+
+  echo "--- Smoke Test A: Fresh Install Launch (Welcome Screen + Corpus Load) ---"
+  OUT_A=$(xcrun simctl launch "$SIM_UDID" com.ivanaffriandi.alquran)
+  echo "$OUT_A"
+  PID_A=$(echo "$OUT_A" | awk -F': ' '{print $2}' | tr -d '[:space:]')
+  sleep 5
+  if [ -z "$PID_A" ] || ! kill -0 "$PID_A" 2>/dev/null; then
+    dump_crash_and_fail "Fresh Install Welcome Flow"
+  fi
+  if ls "$HOME/Library/Logs/DiagnosticReports"/AlQuran* >/dev/null 2>&1; then
+    dump_crash_and_fail "Fresh Install DiagnosticReport"
+  fi
+  echo "Smoke Test A PASSED (PID $PID_A alive after 5s)."
+
+  xcrun simctl terminate "$SIM_UDID" com.ivanaffriandi.alquran 2>/dev/null || true
+  sleep 1
+
+  echo "--- Smoke Test B: Onboarded Main TabView + Reader + Agenda Navigation ---"
+  xcrun simctl spawn "$SIM_UDID" defaults write com.ivanaffriandi.alquran alquran.hasCompletedOnboarding -bool YES
+  OUT_B=$(xcrun simctl launch "$SIM_UDID" com.ivanaffriandi.alquran)
+  echo "$OUT_B"
+  PID_B=$(echo "$OUT_B" | awk -F': ' '{print $2}' | tr -d '[:space:]')
+  sleep 5
+  if [ -z "$PID_B" ] || ! kill -0 "$PID_B" 2>/dev/null; then
+    dump_crash_and_fail "Onboarded Main TabView Launch"
+  fi
+
+  xcrun simctl openurl "$SIM_UDID" "alquran://ayah/18/1"
+  sleep 3
+  xcrun simctl openurl "$SIM_UDID" "alquran://agenda"
+  sleep 2
+
+  if ! kill -0 "$PID_B" 2>/dev/null; then
+    dump_crash_and_fail "Reader & Agenda Deep-Link Runtime"
+  fi
+  if ls "$HOME/Library/Logs/DiagnosticReports"/AlQuran* >/dev/null 2>&1; then
+    dump_crash_and_fail "Onboarded Runtime DiagnosticReport"
+  fi
+  echo "Smoke Test B PASSED (PID $PID_B alive through Main TabView, Surah Reader & Agenda!)."
+
+  xcrun simctl terminate "$SIM_UDID" com.ivanaffriandi.alquran 2>/dev/null || true
+  xcrun simctl shutdown "$SIM_UDID" 2>/dev/null || true
+else
+  echo "Warning: No available iPhone simulator runtime found on runner; skipping simulator boot check."
+fi
 

@@ -174,28 +174,15 @@ final class QuranCloudSyncService: NSObject, ObservableObject, UIDocumentPickerD
         pullAndMergeFromCloud()
     }
 
-    /// Probes native iCloud (KVS + Ubiquity Container) to see if a previous backup exists for fresh-install recovery.
+    /// Probes native iCloud (KVS + background Ubiquity Container) safely without ever blocking the main thread on Sideloadly or unentitled installs.
     func probeCloudBackupForRecovery() {
         refreshICloudAvailability()
         let kvs = NSUbiquitousKeyValueStore.default
-        _ = kvs.synchronize()
-
-        // 1. Check full backup archive in iCloud Ubiquity Container first
-        if let containerURL = FileManager.default.url(forUbiquityContainerIdentifier: nil) {
-            let fileURL = containerURL
-                .appendingPathComponent("Documents", isDirectory: true)
-                .appendingPathComponent(ubiquityFullBackupFileName)
-            if let raw = try? Data(contentsOf: fileURL),
-               let archive = Self.decodeBackupData(raw) {
-                let summary = Self.summarize(envelope: archive.envelope, notes: archive.journalNotes)
-                if summary.hasMeaningfulContent {
-                    discoveredCloudBackup = summary
-                    return
-                }
-            }
+        if isICloudAccountSignedIn {
+            _ = kvs.synchronize()
         }
 
-        // 2. Check NSUbiquitousKeyValueStore envelope + notes
+        // 1. Fast non-blocking check of NSUbiquitousKeyValueStore envelope + notes
         if let envData = kvs.data(forKey: envelopeKVSKey),
            let remote = try? JSONDecoder().decode(QuranCloudEnvelope.self, from: envData) {
             var remoteNotes: [QuranJournalNote] = []
@@ -206,11 +193,32 @@ final class QuranCloudSyncService: NSObject, ObservableObject, UIDocumentPickerD
             let summary = Self.summarize(envelope: remote, notes: remoteNotes)
             if summary.hasMeaningfulContent {
                 discoveredCloudBackup = summary
-                return
             }
+        } else {
+            discoveredCloudBackup = nil
         }
 
-        discoveredCloudBackup = nil
+        // 2. Check full backup archive in iCloud Ubiquity Container strictly on a background thread (per Apple FileManager requirement)
+        guard isICloudAccountSignedIn else { return }
+        let fileName = ubiquityFullBackupFileName
+        Task.detached(priority: .utility) {
+            guard FileManager.default.ubiquityIdentityToken != nil,
+                  let containerURL = FileManager.default.url(forUbiquityContainerIdentifier: nil) else {
+                return
+            }
+            let fileURL = containerURL
+                .appendingPathComponent("Documents", isDirectory: true)
+                .appendingPathComponent(fileName)
+            guard let raw = try? Data(contentsOf: fileURL),
+                  let archive = Self.decodeBackupData(raw) else {
+                return
+            }
+            let summary = Self.summarize(envelope: archive.envelope, notes: archive.journalNotes)
+            guard summary.hasMeaningfulContent else { return }
+            await MainActor.run {
+                QuranCloudSyncService.shared.discoveredCloudBackup = summary
+            }
+        }
     }
 
     private static func summarize(envelope: QuranCloudEnvelope, notes: [QuranJournalNote]) -> QuranBackupSummary {
@@ -232,10 +240,13 @@ final class QuranCloudSyncService: NSObject, ObservableObject, UIDocumentPickerD
         guard let store = attachedStore else { return false }
         refreshICloudAvailability()
         let kvs = NSUbiquitousKeyValueStore.default
-        _ = kvs.synchronize()
+        if isICloudAccountSignedIn {
+            _ = kvs.synchronize()
+        }
 
-        // Prefer full Ubiquity archive (includes photos & large note libraries)
-        if let containerURL = FileManager.default.url(forUbiquityContainerIdentifier: nil) {
+        // Fall back or primary restore from KVS envelope + notes first if unentitled, or Ubiquity if signed in
+        if isICloudAccountSignedIn,
+           let containerURL = FileManager.default.url(forUbiquityContainerIdentifier: nil) {
             let docs = containerURL.appendingPathComponent("Documents", isDirectory: true)
             let fileURL = docs.appendingPathComponent(ubiquityFullBackupFileName)
             if let raw = try? Data(contentsOf: fileURL),
@@ -252,7 +263,8 @@ final class QuranCloudSyncService: NSObject, ObservableObject, UIDocumentPickerD
             if let notesData = kvs.data(forKey: notesKVSKey),
                let decoded = try? JSONDecoder().decode([QuranJournalNote].self, from: notesData) {
                 remoteNotes = decoded
-            } else if let containerURL = FileManager.default.url(forUbiquityContainerIdentifier: nil) {
+            } else if isICloudAccountSignedIn,
+                      let containerURL = FileManager.default.url(forUbiquityContainerIdentifier: nil) {
                 let notesFile = containerURL.appendingPathComponent("Documents/QuranJournalNotes_v1.json")
                 if let nd = try? Data(contentsOf: notesFile),
                    let decoded = try? JSONDecoder().decode([QuranJournalNote].self, from: nd) {
@@ -684,6 +696,7 @@ final class QuranCloudSyncService: NSObject, ObservableObject, UIDocumentPickerD
               store.iCloudSyncEnabled else { return }
 
         refreshICloudAvailability()
+        guard isICloudAccountSignedIn else { return }
         let kvs = NSUbiquitousKeyValueStore.default
         let envelope = buildEnvelope(from: store)
         let notes = store.journalNotes
@@ -701,15 +714,15 @@ final class QuranCloudSyncService: NSObject, ObservableObject, UIDocumentPickerD
             }
             let backupFileName = ubiquityFullBackupFileName
             Task.detached(priority: .utility) {
-                if let containerURL = FileManager.default.url(forUbiquityContainerIdentifier: nil) {
-                    let docs = containerURL.appendingPathComponent("Documents", isDirectory: true)
-                    try? FileManager.default.createDirectory(at: docs, withIntermediateDirectories: true)
-                    let notesFile = docs.appendingPathComponent("QuranJournalNotes_v1.json")
-                    try? notesData.write(to: notesFile, options: .atomic)
-                    if let encodedFullArchive {
-                        let backupFile = docs.appendingPathComponent(backupFileName)
-                        try? encodedFullArchive.write(to: backupFile, options: .atomic)
-                    }
+                guard FileManager.default.ubiquityIdentityToken != nil,
+                      let containerURL = FileManager.default.url(forUbiquityContainerIdentifier: nil) else { return }
+                let docs = containerURL.appendingPathComponent("Documents", isDirectory: true)
+                try? FileManager.default.createDirectory(at: docs, withIntermediateDirectories: true)
+                let notesFile = docs.appendingPathComponent("QuranJournalNotes_v1.json")
+                try? notesData.write(to: notesFile, options: .atomic)
+                if let encodedFullArchive {
+                    let backupFile = docs.appendingPathComponent(backupFileName)
+                    try? encodedFullArchive.write(to: backupFile, options: .atomic)
                 }
             }
         }
@@ -727,6 +740,7 @@ final class QuranCloudSyncService: NSObject, ObservableObject, UIDocumentPickerD
     func pullAndMergeFromCloud() {
         guard let store = attachedStore, store.iCloudSyncEnabled else { return }
         refreshICloudAvailability()
+        guard isICloudAccountSignedIn else { return }
 
         let kvs = NSUbiquitousKeyValueStore.default
         _ = kvs.synchronize()

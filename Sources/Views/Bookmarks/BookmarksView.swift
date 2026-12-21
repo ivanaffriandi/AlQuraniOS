@@ -5389,7 +5389,7 @@ private struct JournalMoodCelebrationBackdrop: View {
         TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { timeline in
             let elapsed = max(0.0, timeline.date.timeIntervalSinceReferenceDate - trigger.startTime)
 
-            Canvas(opaque: false, colorMode: .linear, rendersAsynchronously: true) { ctx, size in
+            Canvas { ctx, size in
                 guard elapsed < totalDuration, size.width > 20, size.height > 20 else { return }
                 drawAmbientMoodAtmosphere(ctx: &ctx, size: size, elapsed: elapsed)
             }

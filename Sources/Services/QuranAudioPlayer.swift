@@ -100,7 +100,8 @@ final class QuranAudioPlayer: ObservableObject {
     // Persistent Offline Audio Vault in Application Support (Never silently filled during online streaming; never randomly purged by OS!)
     private let offlineVaultRootURL: URL = {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
-            ?? FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!
+            ?? FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first
+            ?? FileManager.default.temporaryDirectory
         let dir = base.appendingPathComponent("OfflineMurattal", isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         return dir
@@ -108,7 +109,8 @@ final class QuranAudioPlayer: ObservableObject {
 
     // Legacy cache folder (cleaned up once so old implicit cache doesn't waste user storage)
     private let legacyImplicitCacheURL: URL = {
-        let base = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first!
+        let base = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
+            ?? FileManager.default.temporaryDirectory
         return base.appendingPathComponent("MurattalCache", isDirectory: true)
     }()
 
@@ -968,10 +970,10 @@ final class QuranAudioPlayer: ObservableObject {
 
         let interval = CMTime(value: 1, timescale: 16)
         timeObserverToken = newPlayer.addPeriodicTimeObserver(forInterval: interval, queue: .main) { [weak self] cmTime in
-            MainActor.assumeIsolated {
+            let secs = CMTimeGetSeconds(cmTime)
+            guard secs.isFinite && secs >= 0 else { return }
+            Task { @MainActor [weak self] in
                 guard let self else { return }
-                let secs = CMTimeGetSeconds(cmTime)
-                guard secs.isFinite && secs >= 0 else { return }
                 let ms = secs * 1000.0
                 self.scrubber.rawTimeMs = ms
                 guard UIApplication.shared.applicationState != .background else { return }

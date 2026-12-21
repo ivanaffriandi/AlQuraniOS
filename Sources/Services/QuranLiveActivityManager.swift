@@ -16,10 +16,6 @@ final class QuranLiveActivityManager: ObservableObject {
 
     private init() {
         refreshSystemAuthorization()
-        prayerActivity = Activity<QuranPrayerActivityAttributes>.activities.first
-        recitationActivity = Activity<QuranRecitationActivityAttributes>.activities.first
-        hasActivePrayerActivity = (prayerActivity != nil)
-        hasActiveRecitationActivity = (recitationActivity != nil)
     }
 
     func refreshSystemAuthorization() {
@@ -42,7 +38,9 @@ final class QuranLiveActivityManager: ObservableObject {
     ) {
         refreshSystemAuthorization()
         guard enabled && isSystemLiveActivitiesAllowed else {
-            endAllPrayerActivities()
+            if prayerActivity != nil || hasActivePrayerActivity {
+                endAllPrayerActivities()
+            }
             return
         }
 

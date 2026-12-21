@@ -2037,27 +2037,6 @@ extension View {
     }
 }
 
-private final class QuranTabBarLayoutHookView: UIView {
-    var onLayoutSignal: (() -> Void)?
-
-    override init(frame: CGRect) {
-        super.init(frame: frame)
-        isUserInteractionEnabled = false
-        backgroundColor = .clear
-        isHidden = false
-        alpha = 0
-        autoresizingMask = [.flexibleWidth, .flexibleHeight]
-    }
-
-    @available(*, unavailable)
-    required init?(coder: NSCoder) { fatalError() }
-
-    override func layoutSubviews() {
-        super.layoutSubviews()
-        onLayoutSignal?()
-    }
-}
-
 // MARK: - Liquid Tab Bar Show/Hide & Native Interactive Edge-Swipe Back Coordinators
 
 @MainActor
@@ -2073,12 +2052,12 @@ final class QuranChromeOrchestrator: ObservableObject {
     @Published private(set) var activeDrawerCount: Int = 0
 
     private weak var tabBarController: UITabBarController?
-    private weak var layoutHookView: QuranTabBarLayoutHookView?
     private var displayLink: CADisplayLink?
     private var displayLinkProxy: DisplayLinkTargetProxy?
     private var settleDeadline: CFTimeInterval = 0
     private var unchangedTicks: Int = 0
     private var lastSampleTime: CFTimeInterval = 0
+    private var lastWakeSignalTime: CFTimeInterval = 0
     private var keyboardShowObserver: NSObjectProtocol?
     private var keyboardHideObserver: NSObjectProtocol?
     private var orientationObserver: NSObjectProtocol?
@@ -2100,7 +2079,7 @@ final class QuranChromeOrchestrator: ObservableObject {
             object: nil,
             queue: .main
         ) { [weak self] _ in
-            MainActor.assumeIsolated {
+            Task { @MainActor [weak self] in
                 guard let self, !self.isKeyboardVisible else { return }
                 withAnimation(QuranLiquidSpring.islandMorph) {
                     self.isKeyboardVisible = true
@@ -2113,7 +2092,7 @@ final class QuranChromeOrchestrator: ObservableObject {
             object: nil,
             queue: .main
         ) { [weak self] _ in
-            MainActor.assumeIsolated {
+            Task { @MainActor [weak self] in
                 guard let self, self.isKeyboardVisible else { return }
                 withAnimation(QuranLiquidSpring.islandMorph) {
                     self.isKeyboardVisible = false
@@ -2126,7 +2105,7 @@ final class QuranChromeOrchestrator: ObservableObject {
             object: nil,
             queue: .main
         ) { [weak self] _ in
-            MainActor.assumeIsolated {
+            Task { @MainActor [weak self] in
                 self?.wakeSampler(for: 0.85)
             }
         }
@@ -2147,32 +2126,31 @@ final class QuranChromeOrchestrator: ObservableObject {
     func attachTabBarController(_ tbc: UITabBarController) {
         if tabBarController !== tbc {
             tabBarController = tbc
-            installLayoutHook(on: tbc.tabBar)
-        } else if layoutHookView?.superview !== tbc.tabBar {
-            installLayoutHook(on: tbc.tabBar)
         }
-        wakeSampler(for: 0.65)
-        sampleTabBarGeometry()
+        // Defer geometry sampling to the next MainActor turn so @Published state is never mutated mid-viewWillAppear!
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            self.wakeSampler(for: 0.65)
+            self.sampleTabBarGeometry()
+        }
     }
 
-    private func installLayoutHook(on tabBar: UITabBar) {
-        layoutHookView?.removeFromSuperview()
-        let hook = QuranTabBarLayoutHookView(frame: tabBar.bounds)
-        hook.onLayoutSignal = { [weak self] in
-            MainActor.assumeIsolated {
-                self?.wakeSampler(for: 0.60)
-            }
-        }
-        tabBar.insertSubview(hook, at: 0)
-        layoutHookView = hook
+    func notifyScrollOrTabActivity() {
+        let now = CACurrentMediaTime()
+        guard now - lastWakeSignalTime >= 0.14 else { return }
+        lastWakeSignalTime = now
+        wakeSampler(for: 0.70)
     }
 
     func refreshNow() {
-        wakeSampler(for: 0.55)
-        sampleTabBarGeometry()
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            self.wakeSampler(for: 0.55)
+            self.sampleTabBarGeometry()
+        }
     }
 
-    /// Wakes the geometry sampler ONLY during active tab bar / scroll / fold transitions, auto-pausing to 0.0% CPU once settled!
+    /// Wakes the passive read-only geometry sampler ONLY during active scroll / tab / orientation transitions, auto-pausing to 0.0% CPU once settled!
     func wakeSampler(for duration: CFTimeInterval = 0.60) {
         let now = CACurrentMediaTime()
         settleDeadline = max(settleDeadline, now + duration)
@@ -2187,7 +2165,9 @@ final class QuranChromeOrchestrator: ObservableObject {
         guard displayLink == nil else { return }
         let proxy = DisplayLinkTargetProxy()
         proxy.onTick = { [weak self] in
-            self?.handleDisplayLinkTick()
+            Task { @MainActor [weak self] in
+                self?.handleDisplayLinkTick()
+            }
         }
         let link = CADisplayLink(target: proxy, selector: #selector(DisplayLinkTargetProxy.handleTick))
         link.preferredFrameRateRange = CAFrameRateRange(minimum: 12, maximum: 30, preferred: 20)
@@ -2199,7 +2179,7 @@ final class QuranChromeOrchestrator: ObservableObject {
 
     private func handleDisplayLinkTick() {
         let now = CACurrentMediaTime()
-        guard now - lastSampleTime >= 0.042 else { return }
+        guard now - lastSampleTime >= 0.045 else { return }
         lastSampleTime = now
         let didChange = sampleTabBarGeometry()
         if didChange {
@@ -2232,7 +2212,7 @@ final class QuranChromeOrchestrator: ObservableObject {
         var leftControlMaxX: CGFloat? = nil
 
         func inspect(_ view: UIView, depth: Int) {
-            guard depth <= 4, !(view is QuranTabBarLayoutHookView), !view.isHidden, view.alpha > 0.14 else { return }
+            guard depth <= 4, !view.isHidden, view.alpha > 0.14 else { return }
             let rectInWin = view.convert(view.bounds, to: win)
             if depth >= 1,
                rectInWin.height >= 34 && rectInWin.height <= 78,
@@ -2472,6 +2452,9 @@ private final class QuranTabBarReselectDelegateProxy: NSObject, UITabBarControll
 
     func tabBarController(_ tabBarController: UITabBarController, didSelect viewController: UIViewController) {
         originalDelegate?.tabBarController?(tabBarController, didSelect: viewController)
+        Task { @MainActor in
+            QuranChromeOrchestrator.shared.notifyScrollOrTabActivity()
+        }
     }
 
     override func responds(to aSelector: Selector!) -> Bool {
@@ -2895,12 +2878,18 @@ private struct QuranStatusBarScrollBlurModifier: ViewModifier {
         let overlayHeight = max(24.0, topInset + clampedExtra)
 
         applyScrollEdgeConfiguration(content)
+            .onScrollPhaseChange { _, phase in
+                if phase != .idle {
+                    QuranChromeOrchestrator.shared.notifyScrollOrTabActivity()
+                }
+            }
             .onScrollGeometryChange(for: Int.self) { geo in
                 let y = max(0.0, geo.contentOffset.y + geo.contentInsets.top)
                 if y <= 1.5 { return 0 }
                 let normalized = min(1.0, (y - 1.5) / 28.0)
                 return Int((normalized * 20.0).rounded())
             } action: { _, step in
+                QuranChromeOrchestrator.shared.notifyScrollOrTabActivity()
                 let next = CGFloat(step) / 20.0
                 if abs(next - scrollBlurProgress) > 0.01 {
                     withAnimation(.easeOut(duration: 0.14)) {
