@@ -5281,7 +5281,7 @@ private struct DailyMoodLiquidGlassBar: View {
                     HStack(spacing: 8) {
                         todayAnchorPill()
 
-                        let tint = selected.tintColor
+                        let tint = selected.resolvedTint(isDark: isDark)
                         Button {
                             QuranHaptics.selection()
                             withAnimation(kenyalMoodSpring) {
@@ -5332,7 +5332,7 @@ private struct DailyMoodLiquidGlassBar: View {
                 QuranScrollablePillTrack(bleedLeading: 0, bleedTrailing: 18, featherWidth: 20) {
                     HStack(spacing: 7) {
                         ForEach(DailyJournalMood.allCases) { mood in
-                            let tint = mood.tintColor
+                            let tint = mood.resolvedTint(isDark: isDark)
 
                             Button {
                                 QuranHaptics.selection()
@@ -5390,7 +5390,7 @@ private struct DailyMoodLiquidGlassBar: View {
     }
 }
 
-// MARK: - Serene Full-Page Ambient Atmospheric Mood Backdrop (Slow 5.2s Silk & Nature Phenomena, Cool 30fps -> 0% Idle CPU!)
+// MARK: - Serene Full-Page Optical Natural Horizon & Atmospheric Mood Phenomena (Slow 5.0s, 30fps -> 0% Idle CPU!)
 
 private struct MoodCelebrationTrigger: Identifiable, Equatable {
     let id = UUID()
@@ -5402,7 +5402,7 @@ private struct JournalMoodCelebrationBackdrop: View {
     let trigger: MoodCelebrationTrigger
     let isDark: Bool
 
-    private let totalDuration: Double = 5.20
+    private let totalDuration: Double = 5.00
 
     var body: some View {
         TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { timeline in
@@ -5415,62 +5415,42 @@ private struct JournalMoodCelebrationBackdrop: View {
         }
     }
 
-    /// Smooth unhurried envelope: 0..1.15s gentle blossom in -> 1.15..3.75s serene linger -> 3.75..5.20s silky dissolve out.
+    /// Smooth unhurried optical envelope: 0..1.10s gentle rise -> 1.10..3.60s quiet linger -> 3.60..5.00s silky fade out.
     private func envelopeAlpha(at t: Double) -> Double {
-        if t < 1.15 {
-            let p = max(0.0, t / 1.15)
+        if t < 1.10 {
+            let p = max(0.0, t / 1.10)
             return p * p * (3.0 - 2.0 * p)
-        } else if t > 3.75 {
-            let p = max(0.0, min(1.0, (t - 3.75) / (totalDuration - 3.75)))
+        } else if t > 3.60 {
+            let p = max(0.0, min(1.0, (t - 3.60) / (totalDuration - 3.60)))
             let inv = 1.0 - p
             return inv * inv * (3.0 - 2.0 * inv)
         }
         return 1.0
     }
 
-    private func drawSoftAuroraRibbon(
+    private func drawBlurredMistVeil(
         ctx: inout GraphicsContext,
         w: CGFloat,
         h: CGFloat,
-        yBase: CGFloat,
-        amp: CGFloat,
-        phase: Double,
-        thickness: CGFloat,
+        centerX: CGFloat,
+        centerY: CGFloat,
+        radiusX: CGFloat,
+        radiusY: CGFloat,
         color: Color,
         alpha: Double
     ) {
-        var p = Path()
-        p.move(to: CGPoint(x: -24, y: yBase + CGFloat(sin(phase)) * amp))
-        p.addCurve(
-            to: CGPoint(x: w + 24, y: yBase - CGFloat(cos(phase * 0.85)) * amp),
-            control1: CGPoint(x: w * 0.34, y: yBase - amp * 1.45 * CGFloat(cos(phase))),
-            control2: CGPoint(x: w * 0.68, y: yBase + amp * 1.45 * CGFloat(sin(phase * 0.9)))
-        )
-        ctx.stroke(
-            p,
-            with: .color(color.opacity(alpha)),
-            style: StrokeStyle(lineWidth: thickness, lineCap: .round)
-        )
-    }
-
-    private func sakuraPetalPath(center: CGPoint, rx: CGFloat, ry: CGFloat, angle: CGFloat) -> Path {
-        var tr = CGAffineTransform.identity
-        tr = tr.translatedBy(x: center.x, y: center.y)
-        tr = tr.rotated(by: angle)
-        var p = Path()
-        p.move(to: CGPoint(x: 0, y: -ry))
-        p.addCurve(
-            to: CGPoint(x: 0, y: ry),
-            control1: CGPoint(x: rx * 1.25, y: -ry * 0.35),
-            control2: CGPoint(x: rx * 0.95, y: ry * 0.75)
-        )
-        p.addCurve(
-            to: CGPoint(x: 0, y: -ry),
-            control1: CGPoint(x: -rx * 0.95, y: ry * 0.75),
-            control2: CGPoint(x: -rx * 1.25, y: -ry * 0.35)
-        )
-        p.closeSubpath()
-        return p.applying(tr)
+        ctx.drawLayer { layer in
+            layer.addFilter(.blur(radius: 22))
+            layer.fill(
+                Path(ellipseIn: CGRect(x: centerX - radiusX, y: centerY - radiusY, width: radiusX * 2, height: radiusY * 2)),
+                with: .radialGradient(
+                    Gradient(colors: [color.opacity(alpha), color.opacity(alpha * 0.25), .clear]),
+                    center: CGPoint(x: centerX, y: centerY),
+                    startRadius: 4,
+                    endRadius: max(radiusX, radiusY)
+                )
+            )
+        }
     }
 
     private func drawAmbientMoodAtmosphere(ctx: inout GraphicsContext, size: CGSize, elapsed: Double) {
@@ -5481,300 +5461,273 @@ private struct JournalMoodCelebrationBackdrop: View {
 
         let norm = min(1.0, elapsed / totalDuration)
         let mood = trigger.mood
-        let baseGain: Double = isDark ? 1.0 : 0.88
+        let gain: Double = isDark ? 1.0 : 0.85
 
         switch mood {
-        case .grateful:
-            // Warm Rose-Gold Dawn Silk Aurora + Soft Luminous Bokeh Orbs + Slow Drifting Blossom Petals
-            let rose = Color(red: 0.95, green: 0.46, blue: 0.58)
-            let warmGold = Color(red: 0.98, green: 0.76, blue: 0.40)
-
-            let topGlowC = CGPoint(x: w * CGFloat(0.28 + norm * 0.20), y: h * 0.32)
-            let topGlowR = max(w, h) * 0.72
-            ctx.fill(
-                Path(ellipseIn: CGRect(x: topGlowC.x - topGlowR, y: topGlowC.y - topGlowR, width: topGlowR * 2, height: topGlowR * 2)),
-                with: .radialGradient(
-                    Gradient(colors: [rose.opacity(0.20 * env * baseGain), warmGold.opacity(0.11 * env * baseGain), .clear]),
-                    center: topGlowC,
-                    startRadius: 10,
-                    endRadius: topGlowR
-                )
-            )
-
-            drawSoftAuroraRibbon(ctx: &ctx, w: w, h: h, yBase: h * 0.34, amp: h * 0.07, phase: elapsed * 0.55, thickness: h * 0.16, color: rose, alpha: 0.11 * env * baseGain)
-            drawSoftAuroraRibbon(ctx: &ctx, w: w, h: h, yBase: h * 0.62, amp: h * 0.08, phase: elapsed * 0.45 + 1.4, thickness: h * 0.18, color: warmGold, alpha: 0.10 * env * baseGain)
-
-            // Slow soft bokeh light orbs & gentle drifting petals
-            for i in 0..<14 {
-                let fi = Double(i)
-                let u = fmod(fi * 0.75487 + 0.17, 1.0)
-                let v = fmod(fi * 0.56984 + 0.23, 1.0)
-                let driftX = w * CGFloat(0.08 + u * 0.84) + CGFloat(sin(elapsed * 0.65 + fi)) * 22.0 + CGFloat(norm) * 26.0
-                let driftY = h * CGFloat(0.86 - v * 0.66 - norm * (0.20 + (i % 3 == 0 ? 0.08 : 0.0)))
-                let col = (i % 2 == 0) ? rose : warmGold
-
-                if i % 3 == 0 {
-                    let r: CGFloat = 24.0 + CGFloat(i % 4) * 11.0
-                    ctx.fill(
-                        Path(ellipseIn: CGRect(x: driftX - r, y: driftY - r, width: r * 2, height: r * 2)),
-                        with: .radialGradient(
-                            Gradient(colors: [col.opacity(0.18 * env * baseGain), .clear]),
-                            center: CGPoint(x: driftX, y: driftY),
-                            startRadius: 1,
-                            endRadius: r
-                        )
-                    )
-                } else {
-                    let tilt = CGFloat(elapsed * 0.55 + fi * 0.9)
-                    let pr: CGFloat = 6.5 + CGFloat(i % 4) * 2.1
-                    let petal = sakuraPetalPath(center: CGPoint(x: driftX, y: driftY), rx: pr * 0.62, ry: pr, angle: tilt)
-                    ctx.fill(petal, with: .color(col.opacity(0.28 * env * baseGain)))
-                }
-            }
-
         case .peaceful:
-            // Tranquil Emerald Sanctuary Pond Ripples + Drifting Morning Garden Mist + Firefly Dew Orbs
-            let sage = Color(red: 0.26, green: 0.78, blue: 0.62)
-            let mistTeal = Color(red: 0.34, green: 0.72, blue: 0.76)
+            // Eucalyptus-celadon morning sky bloom + drifting Gaussian valley mist + 2 distant fBm ridges over calm mirror water
+            let jade = Color(red: 0.30, green: 0.68, blue: 0.56)
+            let mist = Color(red: 0.72, green: 0.88, blue: 0.84)
+            let warmAir = Color(red: 0.94, green: 0.90, blue: 0.78)
 
-            let washR = max(w, h) * 0.76
-            let washC = CGPoint(x: w * 0.5, y: h * 0.48)
             ctx.fill(
-                Path(ellipseIn: CGRect(x: washC.x - washR, y: washC.y - washR, width: washR * 2, height: washR * 2)),
-                with: .radialGradient(
-                    Gradient(colors: [sage.opacity(0.18 * env * baseGain), mistTeal.opacity(0.08 * env * baseGain), .clear]),
-                    center: washC,
-                    startRadius: 12,
-                    endRadius: washR
+                Path(CGRect(x: 0, y: 0, width: w, height: h)),
+                with: .linearGradient(
+                    Gradient(stops: [
+                        .init(color: jade.opacity(0.08 * env * gain), location: 0.0),
+                        .init(color: warmAir.opacity(0.06 * env * gain), location: 0.62),
+                        .init(color: jade.opacity(0.16 * env * gain), location: 1.0)
+                    ]),
+                    startPoint: CGPoint(x: w * 0.5, y: 0),
+                    endPoint: CGPoint(x: w * 0.5, y: h)
                 )
             )
 
-            // Two slow meditative water ripple sources expanding across the canvas
-            let centers = [CGPoint(x: w * 0.36, y: h * 0.38), CGPoint(x: w * 0.68, y: h * 0.64)]
-            for (cIdx, center) in centers.enumerated() {
-                for ring in 0..<4 {
-                    let local = fmod(norm * 0.95 + Double(ring) * 0.24 + Double(cIdx) * 0.13, 1.0)
-                    let radius = max(w, h) * 0.46 * CGFloat(local) + 16.0
-                    let ringFade = sin(local * .pi)
-                    let rect = CGRect(x: center.x - radius, y: center.y - radius, width: radius * 2, height: radius * 2)
-                    ctx.stroke(
-                        Path(ellipseIn: rect),
-                        with: .color(sage.opacity(0.24 * ringFade * env * baseGain)),
-                        style: StrokeStyle(lineWidth: 1.4 - CGFloat(local) * 0.6)
-                    )
-                }
+            // Wide slow-drifting morning valley mist layers
+            drawBlurredMistVeil(ctx: &ctx, w: w, h: h, centerX: w * CGFloat(0.28 + norm * 0.24), centerY: h * 0.56, radiusX: w * 0.60, radiusY: h * 0.16, color: mist, alpha: 0.20 * env * gain)
+            drawBlurredMistVeil(ctx: &ctx, w: w, h: h, centerX: w * CGFloat(0.76 - norm * 0.22), centerY: h * 0.74, radiusX: w * 0.58, radiusY: h * 0.14, color: warmAir, alpha: 0.16 * env * gain)
+
+            let farPts = QuranHorizonOptics.sampleRidgePoints(w: w, h: h, baseYFrac: 0.78, amplitudeFrac: 0.052, seed: 2.6, roughness: 0.56, crease: 0.08)
+            ctx.fill(
+                QuranHorizonOptics.closedTerrainPolygon(from: farPts, w: w, h: h),
+                with: .linearGradient(
+                    Gradient(colors: [jade.opacity(0.18 * env * gain), .clear]),
+                    startPoint: CGPoint(x: w * 0.5, y: h * 0.70),
+                    endPoint: CGPoint(x: w * 0.5, y: h)
+                )
+            )
+            let wy = h * 0.85
+            ctx.fill(
+                Path(CGRect(x: 0, y: wy, width: w, height: h - wy + 4)),
+                with: .linearGradient(
+                    Gradient(colors: [mist.opacity(0.16 * env * gain), jade.opacity(0.22 * env * gain)]),
+                    startPoint: CGPoint(x: w * 0.5, y: wy),
+                    endPoint: CGPoint(x: w * 0.5, y: h)
+                )
+            )
+
+        case .grateful:
+            // Golden-hour champagne-amber & rose-apricot horizon light over rolling fBm hills + ultra-soft out-of-focus bokeh blooms
+            let champagne = Color(red: 0.96, green: 0.78, blue: 0.44)
+            let roseApricot = Color(red: 0.92, green: 0.58, blue: 0.54)
+            let horizonY = h * CGFloat(0.84 - norm * 0.05)
+
+            let glowR = max(w, h) * 0.78
+            ctx.fill(
+                Path(ellipseIn: CGRect(x: w * 0.55 - glowR, y: horizonY - glowR * 0.65, width: glowR * 2, height: glowR * 1.3)),
+                with: .radialGradient(
+                    Gradient(colors: [champagne.opacity(0.24 * env * gain), roseApricot.opacity(0.11 * env * gain), .clear]),
+                    center: CGPoint(x: w * 0.55, y: horizonY),
+                    startRadius: 8,
+                    endRadius: glowR
+                )
+            )
+
+            // Large soft-focus optical lens light blooms (zero cutout petal shapes!)
+            for i in 0..<6 {
+                let fi = Double(i)
+                let bx = w * CGFloat(0.14 + fmod(fi * 0.618 + 0.11, 0.74)) + CGFloat(sin(elapsed * 0.45 + fi)) * 18.0
+                let by = h * CGFloat(0.76 - fmod(fi * 0.381, 0.52) - norm * 0.14)
+                let br: CGFloat = 46.0 + CGFloat(i % 3) * 24.0
+                let col = (i % 2 == 0) ? champagne : roseApricot
+                drawBlurredMistVeil(ctx: &ctx, w: w, h: h, centerX: bx, centerY: by, radiusX: br, radiusY: br, color: col, alpha: 0.18 * env * gain)
             }
 
-            // Lazy floating morning dew motes
-            for i in 0..<12 {
-                let fi = Double(i)
-                let px = w * CGFloat(0.10 + fmod(fi * 0.7548 + 0.11, 0.80)) + CGFloat(sin(elapsed * 0.48 + fi)) * 18.0
-                let py = h * CGFloat(0.16 + fmod(fi * 0.5698 + 0.19, 0.70)) - CGFloat(norm) * 34.0
-                let pulse = 0.5 + 0.5 * sin(elapsed * 1.15 + fi * 1.3)
-                let r: CGFloat = 10.0 + CGFloat(i % 4) * 6.0
-                ctx.fill(
-                    Path(ellipseIn: CGRect(x: px - r, y: py - r, width: r * 2, height: r * 2)),
-                    with: .radialGradient(
-                        Gradient(colors: [sage.opacity(0.26 * pulse * env * baseGain), .clear]),
-                        center: CGPoint(x: px, y: py),
-                        startRadius: 1,
-                        endRadius: r
-                    )
+            let hill1 = QuranHorizonOptics.sampleRidgePoints(w: w, h: h, baseYFrac: 0.80, amplitudeFrac: 0.050, seed: 4.9, roughness: 0.48, crease: 0.05)
+            ctx.fill(
+                QuranHorizonOptics.closedTerrainPolygon(from: hill1, w: w, h: h),
+                with: .linearGradient(
+                    Gradient(colors: [roseApricot.opacity(0.14 * env * gain), champagne.opacity(0.05 * env * gain)]),
+                    startPoint: CGPoint(x: w * 0.5, y: h * 0.74),
+                    endPoint: CGPoint(x: w * 0.5, y: h)
                 )
-            }
+            )
+            ctx.stroke(
+                QuranHorizonOptics.smoothOpenContour(from: hill1),
+                with: .color(champagne.opacity(0.32 * env * gain)),
+                style: StrokeStyle(lineWidth: 0.75, lineCap: .round)
+            )
 
         case .hopeful:
-            // Golden Sunrise Crepuscular Horizon Rays + Warm Ascending Morning Light Orbs
-            let sunGold = Color(red: 0.99, green: 0.76, blue: 0.28)
-            let warmAmber = Color(red: 0.96, green: 0.56, blue: 0.24)
-            let origin = CGPoint(x: w * 0.86, y: h * 0.06)
-            let sunHaloR = max(w, h) * 0.80
+            // Fajr daybreak transition: cool pre-dawn cerulean sky warming smoothly into luminous apricot-gold horizon over 3 receding ridges
+            let dawnBlue = Color(red: 0.30, green: 0.52, blue: 0.78)
+            let dawnGold = Color(red: 0.98, green: 0.78, blue: 0.42)
+            let dawnPeach = Color(red: 0.94, green: 0.62, blue: 0.42)
+            let sunY = h * CGFloat(0.86 - norm * 0.16)
+            let sunX = w * 0.62
 
             ctx.fill(
-                Path(ellipseIn: CGRect(x: origin.x - sunHaloR, y: origin.y - sunHaloR, width: sunHaloR * 2, height: sunHaloR * 2)),
-                with: .radialGradient(
-                    Gradient(colors: [sunGold.opacity(0.28 * env * baseGain), warmAmber.opacity(0.10 * env * baseGain), .clear]),
-                    center: origin,
-                    startRadius: 6,
-                    endRadius: sunHaloR
+                Path(CGRect(x: 0, y: 0, width: w, height: h)),
+                with: .linearGradient(
+                    Gradient(stops: [
+                        .init(color: dawnBlue.opacity((0.14 - norm * 0.05) * env * gain), location: 0.0),
+                        .init(color: dawnPeach.opacity((0.08 + norm * 0.06) * env * gain), location: 0.58),
+                        .init(color: dawnGold.opacity((0.16 + norm * 0.10) * env * gain), location: 1.0)
+                    ]),
+                    startPoint: CGPoint(x: w * 0.5, y: 0),
+                    endPoint: CGPoint(x: w * 0.5, y: h)
                 )
             )
 
-            // Slow fanning diagonal sunbeams
-            for b in 0..<5 {
-                let fb = Double(b)
-                let baseAng = 1.82 + fb * 0.22 + sin(elapsed * 0.35 + fb) * 0.035
-                let spread = 0.055
-                let rayLen = max(w, h) * 1.25
-                var ray = Path()
-                ray.move(to: origin)
-                ray.addLine(to: CGPoint(x: origin.x + CGFloat(cos(baseAng - spread)) * rayLen, y: origin.y + CGFloat(sin(baseAng - spread)) * rayLen))
-                ray.addLine(to: CGPoint(x: origin.x + CGFloat(cos(baseAng + spread)) * rayLen, y: origin.y + CGFloat(sin(baseAng + spread)) * rayLen))
-                ray.closeSubpath()
-                ctx.fill(ray, with: .color(sunGold.opacity((0.085 - fb * 0.01) * env * baseGain)))
-            }
+            let dawnR = max(w, h) * CGFloat(0.55 + norm * 0.24)
+            ctx.fill(
+                Path(ellipseIn: CGRect(x: sunX - dawnR, y: sunY - dawnR * 0.68, width: dawnR * 2, height: dawnR * 1.36)),
+                with: .radialGradient(
+                    Gradient(colors: [dawnGold.opacity(0.28 * env * gain), dawnPeach.opacity(0.10 * env * gain), .clear]),
+                    center: CGPoint(x: sunX, y: sunY),
+                    startRadius: 6,
+                    endRadius: dawnR
+                )
+            )
 
-            // Unhurried ascending warm light bokeh
-            for i in 0..<14 {
-                let fi = Double(i)
-                let px = w * CGFloat(0.08 + fmod(fi * 0.7548 + 0.14, 0.84)) + CGFloat(sin(elapsed * 0.52 + fi)) * 14.0
-                let py = h * CGFloat(0.88 - fmod(fi * 0.5698, 0.68) - norm * 0.24)
-                let r: CGFloat = 12.0 + CGFloat(i % 5) * 7.5
+            let ridges: [(y: CGFloat, amp: CGFloat, s: Double, r: Double, c: Double, a: Double)] = [
+                (0.76, 0.056, 7.1, 0.72, 0.24, 0.12),
+                (0.83, 0.046, 9.4, 0.64, 0.16, 0.16),
+                (0.90, 0.034, 11.8, 0.52, 0.08, 0.22)
+            ]
+            for rd in ridges {
+                let pts = QuranHorizonOptics.sampleRidgePoints(w: w, h: h, baseYFrac: rd.y, amplitudeFrac: rd.amp, seed: rd.s, roughness: rd.r, crease: rd.c)
                 ctx.fill(
-                    Path(ellipseIn: CGRect(x: px - r, y: py - r, width: r * 2, height: r * 2)),
-                    with: .radialGradient(
-                        Gradient(colors: [sunGold.opacity(0.24 * env * baseGain), .clear]),
-                        center: CGPoint(x: px, y: py),
-                        startRadius: 1,
-                        endRadius: r
+                    QuranHorizonOptics.closedTerrainPolygon(from: pts, w: w, h: h),
+                    with: .linearGradient(
+                        Gradient(colors: [dawnBlue.opacity(rd.a * env * gain), dawnBlue.opacity(rd.a * 0.35 * env * gain)]),
+                        startPoint: CGPoint(x: w * 0.5, y: h * (rd.y - 0.06)),
+                        endPoint: CGPoint(x: w * 0.5, y: h)
                     )
+                )
+                ctx.stroke(
+                    QuranHorizonOptics.smoothOpenContour(from: pts),
+                    with: .linearGradient(
+                        Gradient(stops: [
+                            .init(color: dawnGold.opacity(0.06 * env), location: 0.0),
+                            .init(color: dawnGold.opacity(0.42 * env * gain), location: 0.62),
+                            .init(color: dawnGold.opacity(0.10 * env), location: 1.0)
+                        ]),
+                        startPoint: CGPoint(x: 0, y: h * rd.y),
+                        endPoint: CGPoint(x: w, y: h * rd.y)
+                    ),
+                    style: StrokeStyle(lineWidth: 0.75, lineCap: .round)
                 )
             }
 
         case .reflective:
-            // Velvet Indigo Twilight Aurora + Breathing Starlight Constellations + Single Graceful Shooting Star
-            let indigo = Color(red: 0.46, green: 0.42, blue: 0.88)
-            let violet = Color(red: 0.70, green: 0.58, blue: 0.98)
-            let moonGold = Color(red: 0.96, green: 0.86, blue: 0.58)
+            // Velvet indigo-iris twilight over mirror lake horizon + pinpoint astronomical stars + razor-thin Hilal crescent
+            let indigo = Color(red: 0.28, green: 0.28, blue: 0.62)
+            let iris = Color(red: 0.58, green: 0.52, blue: 0.86)
+            let starColor = isDark ? Color(red: 0.96, green: 0.95, blue: 0.90) : Color(red: 0.34, green: 0.32, blue: 0.58)
 
-            let skyR = max(w, h) * 0.82
-            let skyC = CGPoint(x: w * 0.5, y: h * 0.24)
             ctx.fill(
-                Path(ellipseIn: CGRect(x: skyC.x - skyR, y: skyC.y - skyR, width: skyR * 2, height: skyR * 2)),
-                with: .radialGradient(
-                    Gradient(colors: [indigo.opacity(0.24 * env * baseGain), violet.opacity(0.10 * env * baseGain), .clear]),
-                    center: skyC,
-                    startRadius: 10,
-                    endRadius: skyR
+                Path(CGRect(x: 0, y: 0, width: w, height: h)),
+                with: .linearGradient(
+                    Gradient(stops: [
+                        .init(color: indigo.opacity(0.18 * env * gain), location: 0.0),
+                        .init(color: iris.opacity(0.08 * env * gain), location: 0.60),
+                        .init(color: indigo.opacity(0.16 * env * gain), location: 1.0)
+                    ]),
+                    startPoint: CGPoint(x: w * 0.5, y: 0),
+                    endPoint: CGPoint(x: w * 0.5, y: h)
                 )
             )
 
-            drawSoftAuroraRibbon(ctx: &ctx, w: w, h: h, yBase: h * 0.28, amp: h * 0.06, phase: elapsed * 0.42, thickness: h * 0.14, color: violet, alpha: 0.12 * env * baseGain)
+            QuranHorizonOptics.drawPinpointStars(
+                ctx: &ctx,
+                w: w,
+                h: h,
+                seed: 13.4,
+                color: starColor,
+                count: 16,
+                maxYFrac: 0.56,
+                baseAlpha: (isDark ? 0.72 : 0.32) * env,
+                timePhase: elapsed
+            )
 
-            // Slow-twinkling constellation stars across the page
-            for i in 0..<22 {
-                let fi = Double(i)
-                let sx = w * CGFloat(0.08 + fmod(fi * 0.75487 + 0.09, 0.84))
-                let sy = h * CGFloat(0.10 + fmod(fi * 0.56984 + 0.15, 0.74))
-                let tw = 0.35 + 0.65 * (0.5 + 0.5 * sin(elapsed * 1.35 + fi * 1.7))
-                let sr: CGFloat = (i % 4 == 0) ? 2.4 : 1.5
-                let haloR = sr * 4.2
-                ctx.fill(
-                    Path(ellipseIn: CGRect(x: sx - haloR, y: sy - haloR, width: haloR * 2, height: haloR * 2)),
-                    with: .radialGradient(
-                        Gradient(colors: [violet.opacity(0.28 * tw * env * baseGain), .clear]),
-                        center: CGPoint(x: sx, y: sy),
-                        startRadius: 0.5,
-                        endRadius: haloR
-                    )
-                )
-                ctx.fill(
-                    Path(ellipseIn: CGRect(x: sx - sr, y: sy - sr, width: sr * 2, height: sr * 2)),
-                    with: .color(moonGold.opacity(0.68 * tw * env * baseGain))
-                )
-            }
+            QuranHorizonOptics.drawAstronomicalHilal(
+                ctx: &ctx,
+                center: CGPoint(x: w * 0.74, y: h * 0.20),
+                radius: 17,
+                tiltRadians: -0.52,
+                litColor: (isDark ? Color(red: 0.96, green: 0.92, blue: 0.82) : iris).opacity(env),
+                earthshineOpacity: 0.04 * env,
+                haloOpacity: 0.24 * env
+            )
 
-            // Single graceful slow shooting star gliding across upper twilight (1.0s .. 3.4s)
-            if elapsed > 0.9 && elapsed < 3.5 {
-                let sp = (elapsed - 0.9) / 2.6
-                let headX = w * CGFloat(0.82 - sp * 0.58)
-                let headY = h * CGFloat(0.14 + sp * 0.22)
-                let tailX = headX + w * 0.13
-                let tailY = headY - h * 0.05
-                let sFade = sin(sp * .pi)
-                var trail = Path()
-                trail.move(to: CGPoint(x: tailX, y: tailY))
-                trail.addLine(to: CGPoint(x: headX, y: headY))
-                ctx.stroke(
-                    trail,
-                    with: .linearGradient(
-                        Gradient(colors: [.clear, moonGold.opacity(0.55 * sFade * env)]),
-                        startPoint: CGPoint(x: tailX, y: tailY),
-                        endPoint: CGPoint(x: headX, y: headY)
-                    ),
-                    style: StrokeStyle(lineWidth: 1.6, lineCap: .round)
+            let wy = h * 0.82
+            ctx.fill(
+                Path(CGRect(x: 0, y: wy, width: w, height: h - wy + 4)),
+                with: .linearGradient(
+                    Gradient(colors: [iris.opacity(0.14 * env * gain), indigo.opacity(0.22 * env * gain)]),
+                    startPoint: CGPoint(x: w * 0.5, y: wy),
+                    endPoint: CGPoint(x: w * 0.5, y: h)
                 )
-            }
+            )
+            // Soft blurred moonlit reflection column on calm lake
+            drawBlurredMistVeil(ctx: &ctx, w: w, h: h, centerX: w * 0.74, centerY: wy + (h - wy) * 0.38, radiusX: w * 0.14, radiusY: (h - wy) * 0.55, color: isDark ? Color(red: 0.96, green: 0.92, blue: 0.82) : iris, alpha: 0.16 * env * gain)
 
         case .tired:
-            // Feather-Soft Silver-Blue Cloud Veil & Deep-Breathing Sanctuary Rest Halo
-            let mistBlue = Color(red: 0.52, green: 0.72, blue: 0.90)
-            let softSilver = Color(red: 0.76, green: 0.84, blue: 0.94)
+            // Soothing glacier-slate twilight with wide, deeply diffused stratiform cloud-silk layers gliding in a slow meditative breath
+            let slateBlue = Color(red: 0.44, green: 0.60, blue: 0.76)
+            let silverMist = Color(red: 0.78, green: 0.84, blue: 0.92)
+            let breath = 0.5 + 0.5 * sin(elapsed * 1.25 - .pi * 0.5)
 
-            // Slow 4-second deep breathing halo in center of screen
-            let breath = 0.5 + 0.5 * sin(elapsed * 1.4 - .pi * 0.5)
-            let breathR = max(w, h) * CGFloat(0.52 + 0.16 * breath)
-            let center = CGPoint(x: w * 0.5, y: h * 0.46)
+            drawBlurredMistVeil(ctx: &ctx, w: w, h: h, centerX: w * 0.5, centerY: h * 0.44, radiusX: max(w, h) * CGFloat(0.46 + 0.10 * breath), radiusY: max(w, h) * CGFloat(0.40 + 0.08 * breath), color: slateBlue, alpha: (0.14 + 0.05 * breath) * env * gain)
+
+            for idx in 0..<3 {
+                let f = Double(idx)
+                let dir: CGFloat = (idx % 2 == 0) ? 1.0 : -1.0
+                let cx = w * CGFloat(0.30 + f * 0.20) + dir * CGFloat(norm) * 28.0
+                let cy = h * CGFloat(0.28 + f * 0.22)
+                drawBlurredMistVeil(ctx: &ctx, w: w, h: h, centerX: cx, centerY: cy, radiusX: w * 0.56, radiusY: h * 0.11, color: silverMist, alpha: 0.16 * env * gain)
+            }
+
+            let quietRidge = QuranHorizonOptics.sampleRidgePoints(w: w, h: h, baseYFrac: 0.88, amplitudeFrac: 0.032, seed: 16.2, roughness: 0.42, crease: 0.02)
             ctx.fill(
-                Path(ellipseIn: CGRect(x: center.x - breathR, y: center.y - breathR, width: breathR * 2, height: breathR * 2)),
-                with: .radialGradient(
-                    Gradient(colors: [mistBlue.opacity((0.18 + 0.06 * breath) * env * baseGain), softSilver.opacity(0.08 * env * baseGain), .clear]),
-                    center: center,
-                    startRadius: 12,
-                    endRadius: breathR
-                )
+                QuranHorizonOptics.closedTerrainPolygon(from: quietRidge, w: w, h: h),
+                with: .color(slateBlue.opacity(0.14 * env * gain))
             )
 
-            // 4 slow-gliding feather-soft horizontal mist banks
-            for layer in 0..<4 {
-                let fl = Double(layer)
-                let dir: CGFloat = (layer % 2 == 0) ? 1.0 : -1.0
-                let cx = w * CGFloat(0.25 + fl * 0.18) + dir * CGFloat(norm) * 34.0
-                let cy = h * CGFloat(0.24 + fl * 0.18)
-                let rx = w * 0.52
-                let ry = h * 0.11
-                ctx.fill(
-                    Path(ellipseIn: CGRect(x: cx - rx, y: cy - ry, width: rx * 2, height: ry * 2)),
-                    with: .radialGradient(
-                        Gradient(colors: [mistBlue.opacity(0.14 * env * baseGain), .clear]),
-                        center: CGPoint(x: cx, y: cy),
-                        startRadius: 6,
-                        endRadius: rx
+        case .heavy:
+            // Silver-slate nimbus cloud veils & diffused vertical mist haze parting from the horizon to reveal a comforting amber-ivory break
+            let slate = Color(red: 0.48, green: 0.56, blue: 0.68)
+            let mauve = Color(red: 0.68, green: 0.54, blue: 0.62)
+            let reliefAmber = Color(red: 0.96, green: 0.78, blue: 0.50)
+            let breakProgress = min(1.0, max(0.0, (norm - 0.14) / 0.72))
+            let cloudFade = max(0.22, 1.0 - breakProgress * 0.72)
+
+            // Comforting amber-ivory light break growing softly along the horizon
+            drawBlurredMistVeil(ctx: &ctx, w: w, h: h, centerX: w * 0.50, centerY: h * 0.80, radiusX: w * 0.72, radiusY: h * 0.34, color: reliefAmber, alpha: 0.26 * breakProgress * env * gain)
+
+            // Diffused vertical atmospheric mist wash (zero straight stick rain lines!)
+            ctx.drawLayer { layer in
+                layer.addFilter(.blur(radius: 16))
+                let haze = Path(CGRect(x: 0, y: 0, width: w, height: h * 0.76))
+                layer.fill(
+                    haze,
+                    with: .linearGradient(
+                        Gradient(colors: [slate.opacity(0.18 * cloudFade * env * gain), mauve.opacity(0.08 * cloudFade * env * gain), .clear]),
+                        startPoint: CGPoint(x: w * 0.5, y: 0),
+                        endPoint: CGPoint(x: w * 0.5, y: h * 0.76)
                     )
                 )
             }
 
-        case .heavy:
-            // Gentle Cleansing Silver Rain Mist Parting into a Warm Comforting Horizon Break
-            let rainSlate = Color(red: 0.56, green: 0.66, blue: 0.82)
-            let reliefAmber = Color(red: 0.94, green: 0.72, blue: 0.48)
+            // Parting soft upper cloud banks
+            drawBlurredMistVeil(ctx: &ctx, w: w, h: h, centerX: w * CGFloat(0.26 - breakProgress * 0.16), centerY: h * 0.26, radiusX: w * 0.52, radiusY: h * 0.14, color: slate, alpha: 0.18 * cloudFade * env * gain)
+            drawBlurredMistVeil(ctx: &ctx, w: w, h: h, centerX: w * CGFloat(0.76 + breakProgress * 0.16), centerY: h * 0.34, radiusX: w * 0.50, radiusY: h * 0.13, color: mauve, alpha: 0.16 * cloudFade * env * gain)
 
-            // Rain mist softens as warm relief bloom emerges seamlessly in the second half!
-            let rainWeight = max(0.0, 1.0 - norm * 0.85)
-            let reliefWeight = min(1.0, max(0.0, (norm - 0.18) / 0.68))
-
-            let warmC = CGPoint(x: w * 0.5, y: h * 0.34)
-            let warmR = max(w, h) * 0.76
+            let lowHill = QuranHorizonOptics.sampleRidgePoints(w: w, h: h, baseYFrac: 0.84, amplitudeFrac: 0.044, seed: 18.7, roughness: 0.52, crease: 0.10)
             ctx.fill(
-                Path(ellipseIn: CGRect(x: warmC.x - warmR, y: warmC.y - warmR, width: warmR * 2, height: warmR * 2)),
-                with: .radialGradient(
-                    Gradient(colors: [
-                        reliefAmber.opacity(0.22 * reliefWeight * env * baseGain),
-                        rainSlate.opacity(0.14 * env * baseGain),
-                        .clear
-                    ]),
-                    center: warmC,
-                    startRadius: 10,
-                    endRadius: warmR
+                QuranHorizonOptics.closedTerrainPolygon(from: lowHill, w: w, h: h),
+                with: .linearGradient(
+                    Gradient(colors: [slate.opacity(0.18 * env * gain), slate.opacity(0.08 * env * gain)]),
+                    startPoint: CGPoint(x: w * 0.5, y: h * 0.78),
+                    endPoint: CGPoint(x: w * 0.5, y: h)
                 )
             )
-
-            // Slow, peaceful diagonal rain threads
-            for i in 0..<18 {
-                let fi = Double(i)
-                let prog = fmod(norm * 1.15 + fi * 0.137, 1.0)
-                let rx = w * CGFloat(0.06 + fmod(fi * 0.7548, 0.90)) - CGFloat(prog) * 24.0
-                let ry = h * CGFloat(-0.05 + prog * 1.05)
-                let len: CGFloat = 26.0 + CGFloat(i % 3) * 10.0
-                var streak = Path()
-                streak.move(to: CGPoint(x: rx, y: ry))
-                streak.addLine(to: CGPoint(x: rx - 5.5, y: ry + len))
-                ctx.stroke(
-                    streak,
-                    with: .color(rainSlate.opacity(0.24 * rainWeight * env * baseGain)),
-                    style: StrokeStyle(lineWidth: 1.05, lineCap: .round)
-                )
-            }
+            ctx.stroke(
+                QuranHorizonOptics.smoothOpenContour(from: lowHill),
+                with: .color(reliefAmber.opacity(0.38 * breakProgress * env * gain)),
+                style: StrokeStyle(lineWidth: 0.75, lineCap: .round)
+            )
         }
     }
 }

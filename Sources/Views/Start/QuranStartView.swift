@@ -19,6 +19,7 @@ struct QuranStartView: View {
     @State private var fadeOutBismillah: Bool = false
     @State private var showRecoveryPromptSheet: Bool = false
     @State private var didCheckCloudBackupOnStart: Bool = false
+    @State private var breatheStartHorizon: Bool = false
 
     let onContinue: () -> Void
 
@@ -30,103 +31,47 @@ struct QuranStartView: View {
         let t = theme.tokens
         let isDark = isDarkResolved
         let lang = store.language
-        let isRamadanMood = (store.selectedTheme == .ramadan || store.isHijriRamadan())
 
         ZStack {
             QuranLiquidCanvas(readingFocus: false)
                 .animation(.easeInOut(duration: 0.45), value: store.selectedTheme)
                 .animation(.easeInOut(duration: 0.36), value: isDark)
 
-            // Living Organic Liquid Light Field (+ Festive Swaying Fanous & Crescent Starlight when in Ramadan Mood)
-            TimelineView(.animation) { timeline in
-                let time = timeline.date.timeIntervalSinceReferenceDate
-                Canvas { ctx, size in
-                    let w = size.width
-                    let h = size.height
-                    let minDim = min(w, h)
+            // Unified Optical Natural Horizon Backdrop for ALL 11 Themes (0.0% Continuous CPU!)
+            ZStack {
+                QuranThemeHorizonPreview(
+                    edition: store.selectedTheme,
+                    isDark: isDark,
+                    fullScreenBackdrop: true
+                )
+                .id("start-horizon-\(store.selectedTheme.rawValue)-\(isDark)")
+                .transition(.opacity)
 
-                    let p1 = CGPoint(
-                        x: w * (0.50 + 0.16 * CGFloat(sin(time * 0.55))),
-                        y: h * (0.40 + 0.08 * CGFloat(cos(time * 0.42)))
-                    )
-                    let p2 = CGPoint(
-                        x: w * (0.48 + 0.18 * CGFloat(cos(time * 0.47 + 1.3))),
-                        y: h * (0.46 + 0.09 * CGFloat(sin(time * 0.61 + 0.8)))
-                    )
-                    let r1 = minDim * 0.62
-                    let r2 = minDim * 0.52
-
-                    ctx.fill(
-                        Path(ellipseIn: CGRect(x: p1.x - r1, y: p1.y - r1, width: r1 * 2, height: r1 * 2)),
-                        with: .radialGradient(
-                            Gradient(colors: [t.accent.opacity(isDark ? 0.14 : 0.10), Color.clear]),
-                            center: p1,
-                            startRadius: 6,
-                            endRadius: r1
-                        )
-                    )
-
-                    ctx.fill(
-                        Path(ellipseIn: CGRect(x: p2.x - r2, y: p2.y - r2, width: r2 * 2, height: r2 * 2)),
-                        with: .radialGradient(
-                            Gradient(colors: [t.softGold.opacity(isDark ? 0.12 : 0.09), Color.clear]),
-                            center: p2,
-                            startRadius: 6,
-                            endRadius: r2
-                        )
-                    )
-
-                    if isRamadanMood {
-                        // Quiet, natural Suhoor / pre-dawn horizon glow (zero hanging polygon lanterns or floating bubbles!)
-                        let horizonCenter = CGPoint(x: w * 0.50, y: h * 0.88)
-                        let horizonR = max(w, h) * 0.68
-                        ctx.fill(
-                            Path(ellipseIn: CGRect(x: horizonCenter.x - horizonR, y: horizonCenter.y - horizonR * 0.68, width: horizonR * 2, height: horizonR * 1.36)),
-                            with: .radialGradient(
-                                Gradient(colors: [
-                                    t.softGold.opacity(isDark ? 0.16 : 0.11),
-                                    t.accent.opacity(isDark ? 0.06 : 0.04),
+                GeometryReader { geo in
+                    let r = max(geo.size.width * 0.86, geo.size.height * 0.46)
+                    Circle()
+                        .fill(
+                            RadialGradient(
+                                colors: [
+                                    t.softGold.opacity(isDark ? 0.10 : 0.08),
+                                    t.accent.opacity(isDark ? 0.04 : 0.03),
                                     Color.clear
-                                ]),
-                                center: horizonCenter,
+                                ],
+                                center: .center,
                                 startRadius: 8,
-                                endRadius: horizonR
+                                endRadius: r * 0.5
                             )
                         )
-
-                        if isDark {
-                            let skyDepthCenter = CGPoint(x: w * 0.50, y: h * 0.10)
-                            let skyDepthR = max(w, h) * 0.62
-                            ctx.fill(
-                                Path(ellipseIn: CGRect(x: skyDepthCenter.x - skyDepthR, y: skyDepthCenter.y - skyDepthR * 0.5, width: skyDepthR * 2, height: skyDepthR)),
-                                with: .radialGradient(
-                                    Gradient(colors: [
-                                        Color(red: 0.14, green: 0.25, blue: 0.50).opacity(0.18),
-                                        Color.clear
-                                    ]),
-                                    center: skyDepthCenter,
-                                    startRadius: 10,
-                                    endRadius: skyDepthR
-                                )
-                            )
-
-                            QuranHorizonOptics.drawPinpointStars(
-                                ctx: &ctx,
-                                w: w,
-                                h: h,
-                                seed: 9.0,
-                                color: Color(red: 0.96, green: 0.95, blue: 0.90),
-                                count: 12,
-                                maxYFrac: 0.36,
-                                baseAlpha: 0.52,
-                                timePhase: time
-                            )
-                        }
-                    }
+                        .frame(width: r, height: r)
+                        .position(x: geo.size.width * 0.5, y: geo.size.height * 0.86)
+                        .scaleEffect(breatheStartHorizon ? 1.07 : 0.94)
+                        .opacity(breatheStartHorizon ? 0.90 : 0.50)
                 }
             }
             .ignoresSafeArea()
             .allowsHitTesting(false)
+            .animation(.easeInOut(duration: 0.42), value: store.selectedTheme)
+            .animation(.easeInOut(duration: 0.36), value: isDark)
 
             VStack(spacing: 0) {
                 // Symmetrical Minimal Top Bar: [ Circular iCloud Restore Orb ] · Spacer · [ 7-Language Picker Orb ]
@@ -168,7 +113,7 @@ struct QuranStartView: View {
                     .opacity(showCalligraphy ? (isLaunching ? 0 : 1) : 0)
                 }
                 .frame(maxWidth: .infinity)
-                .animation(QuranLiquidSpring.morph, value: isRamadanMood)
+                .animation(QuranLiquidSpring.morph, value: store.selectedTheme)
 
                 Spacer(minLength: 32)
 
@@ -379,46 +324,50 @@ struct QuranStartView: View {
                 .font(.system(size: 11.5, weight: .medium))
                 .animation(QuranLiquidSpring.morph, value: store.selectedTheme)
 
-                HStack(spacing: 12) {
-                    ForEach(QuranAppTheme.startPageQuickThemes) { option in
-                        let selected = store.selectedTheme == option
-                        let preview = option.previewTokens(isDark: isDark)
+                QuranScrollablePillTrack(bleedLeading: 26, bleedTrailing: 26, featherWidth: 22) {
+                    HStack(spacing: 10) {
+                        ForEach(QuranAppTheme.allCases) { option in
+                            let selected = store.selectedTheme == option
+                            let preview = option.previewTokens(isDark: isDark)
 
-                        Button {
-                            guard store.selectedTheme != option else { return }
-                            QuranHaptics.selection()
-                            withAnimation(QuranLiquidSpring.islandMorph) {
-                                store.selectedTheme = option
-                            }
-                        } label: {
-                            ZStack {
-                                if selected {
-                                    Circle()
-                                        .strokeBorder(t.accent, lineWidth: 1.65)
-                                        .frame(width: 33, height: 33)
-                                        .matchedGeometryEffect(id: "activeStartThemeRing", in: themeRingNamespace)
+                            Button {
+                                guard store.selectedTheme != option else { return }
+                                QuranHaptics.selection()
+                                withAnimation(QuranLiquidSpring.islandMorph) {
+                                    store.selectedTheme = option
                                 }
+                            } label: {
+                                ZStack {
+                                    if selected {
+                                        Circle()
+                                            .strokeBorder(t.accent, lineWidth: 1.65)
+                                            .frame(width: 33, height: 33)
+                                            .matchedGeometryEffect(id: "activeStartThemeRing", in: themeRingNamespace)
+                                    }
 
-                                Circle()
-                                    .fill(preview.canvas)
-                                    .frame(width: 24, height: 24)
-                                    .overlay {
-                                        Circle()
-                                            .fill(option == .ramadan ? preview.softGold : preview.accent)
-                                            .frame(width: 7.5, height: 7.5)
-                                    }
-                                    .overlay {
-                                        Circle()
-                                            .strokeBorder(t.strongHairline.opacity(0.72), lineWidth: 0.75)
-                                    }
-                                    .scaleEffect(selected ? 1.04 : 0.96)
+                                    Circle()
+                                        .fill(preview.canvas)
+                                        .frame(width: 24, height: 24)
+                                        .overlay {
+                                            Circle()
+                                                .fill(option == .ramadan || option == .eid ? preview.softGold : preview.accent)
+                                                .frame(width: 7.5, height: 7.5)
+                                        }
+                                        .overlay {
+                                            Circle()
+                                                .strokeBorder(t.strongHairline.opacity(0.72), lineWidth: 0.75)
+                                        }
+                                        .scaleEffect(selected ? 1.04 : 0.96)
+                                }
+                                .frame(width: 35, height: 35)
+                                .contentShape(Circle())
                             }
-                            .frame(width: 35, height: 35)
-                            .contentShape(Circle())
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(option.title(for: lang))
                         }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(option.title(for: lang))
                     }
+                    .padding(.horizontal, 26)
+                    .padding(.vertical, 2)
                 }
             }
 
@@ -463,6 +412,9 @@ struct QuranStartView: View {
     }
 
     private func runEntranceChoreography() {
+        withAnimation(.easeInOut(duration: 8.2).repeatForever(autoreverses: true)) {
+            breatheStartHorizon = true
+        }
         withAnimation(QuranLiquidSpring.startReveal.delay(0.04)) {
             showTopBar = true
         }

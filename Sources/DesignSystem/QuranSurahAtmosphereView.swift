@@ -953,3 +953,314 @@ struct QuranSurahAtmosphereBackground: View {
         }
     }
 }
+
+// MARK: - Unified Static-GPU Optical Horizon Preview for All 11 App Themes (Start Page, Theme Atelier & Settings)
+
+struct QuranThemeHorizonPreview: View {
+    let edition: QuranAppTheme
+    let isDark: Bool
+    var compact: Bool = false
+    var fullScreenBackdrop: Bool = false
+
+    var body: some View {
+        let rt = edition.previewTokens(isDark: isDark)
+
+        Canvas { ctx, size in
+            let w = size.width
+            let h = size.height
+            guard w > 8, h > 8 else { return }
+
+            let skyGradColors: [Color]
+            let horizonGlow: Color
+            let farColor: Color
+            let nearColor: Color
+            let mistColor: Color
+            let sunU: Double
+            let seed: Double
+            let roughness: Double
+            let crease: Double
+            let isPaperSubtle: Bool
+            let isSeaHorizon: Bool
+            let isDesertDune: Bool
+            let showsHilal: Bool
+            let showsStars: Bool
+
+            switch edition {
+            case .ivory:
+                skyGradColors = [rt.canvas, rt.ambientGlow.opacity(isDark ? 0.55 : 0.45), rt.secondaryGlow.opacity(isDark ? 0.35 : 0.30)]
+                horizonGlow = isDark ? Color(red: 0.38, green: 0.56, blue: 0.86) : Color(red: 0.90, green: 0.82, blue: 0.66)
+                farColor = isDark ? Color(red: 0.24, green: 0.32, blue: 0.46) : Color(red: 0.72, green: 0.75, blue: 0.78)
+                nearColor = isDark ? Color(red: 0.14, green: 0.18, blue: 0.28) : Color(red: 0.56, green: 0.60, blue: 0.66)
+                mistColor = isDark ? Color(red: 0.52, green: 0.62, blue: 0.78) : Color.white
+                sunU = 0.74; seed = 1.1; roughness = 0.48; crease = 0.04
+                isPaperSubtle = true; isSeaHorizon = false; isDesertDune = false; showsHilal = false; showsStars = false
+
+            case .linen:
+                skyGradColors = [rt.canvas, rt.ambientGlow.opacity(isDark ? 0.58 : 0.48), rt.secondaryGlow.opacity(isDark ? 0.40 : 0.32)]
+                horizonGlow = isDark ? Color(red: 0.84, green: 0.52, blue: 0.30) : Color(red: 0.92, green: 0.74, blue: 0.56)
+                farColor = isDark ? Color(red: 0.34, green: 0.24, blue: 0.18) : Color(red: 0.76, green: 0.64, blue: 0.54)
+                nearColor = isDark ? Color(red: 0.22, green: 0.15, blue: 0.11) : Color(red: 0.60, green: 0.46, blue: 0.36)
+                mistColor = isDark ? Color(red: 0.66, green: 0.48, blue: 0.36) : Color(red: 0.98, green: 0.94, blue: 0.88)
+                sunU = 0.30; seed = 2.9; roughness = 0.44; crease = 0.05
+                isPaperSubtle = true; isSeaHorizon = false; isDesertDune = false; showsHilal = false; showsStars = false
+
+            case .ink:
+                skyGradColors = [rt.canvas, isDark ? Color(white: 0.12) : Color(white: 0.93), isDark ? Color(white: 0.08) : Color(white: 0.90)]
+                horizonGlow = isDark ? Color(red: 0.78, green: 0.74, blue: 0.66) : Color(red: 0.86, green: 0.84, blue: 0.80)
+                farColor = isDark ? Color(white: 0.26) : Color(white: 0.76)
+                nearColor = isDark ? Color(white: 0.16) : Color(white: 0.62)
+                mistColor = isDark ? Color(white: 0.42) : Color.white
+                sunU = 0.66; seed = 4.3; roughness = 0.42; crease = 0.03
+                isPaperSubtle = true; isSeaHorizon = false; isDesertDune = false; showsHilal = false; showsStars = false
+
+            case .madinah:
+                skyGradColors = isDark
+                    ? [Color(red: 0.06, green: 0.11, blue: 0.09), Color(red: 0.10, green: 0.18, blue: 0.14), Color(red: 0.18, green: 0.24, blue: 0.18)]
+                    : [Color(red: 0.94, green: 0.91, blue: 0.83), Color(red: 0.96, green: 0.92, blue: 0.81), Color(red: 0.95, green: 0.86, blue: 0.67)]
+                horizonGlow = isDark ? Color(red: 0.82, green: 0.64, blue: 0.30) : Color(red: 0.96, green: 0.82, blue: 0.50)
+                farColor = isDark ? Color(red: 0.14, green: 0.30, blue: 0.22) : Color(red: 0.48, green: 0.64, blue: 0.54)
+                nearColor = isDark ? Color(red: 0.08, green: 0.20, blue: 0.14) : Color(red: 0.24, green: 0.46, blue: 0.36)
+                mistColor = isDark ? Color(red: 0.48, green: 0.58, blue: 0.46) : Color(red: 0.98, green: 0.95, blue: 0.86)
+                sunU = 0.72; seed = 5.4; roughness = 0.52; crease = 0.08
+                isPaperSubtle = false; isSeaHorizon = false; isDesertDune = false; showsHilal = false; showsStars = false
+
+            case .mist:
+                skyGradColors = isDark
+                    ? [Color(red: 0.05, green: 0.10, blue: 0.18), Color(red: 0.10, green: 0.18, blue: 0.29), Color(red: 0.18, green: 0.30, blue: 0.42)]
+                    : [Color(red: 0.83, green: 0.90, blue: 0.97), Color(red: 0.90, green: 0.94, blue: 0.98), Color(red: 0.96, green: 0.93, blue: 0.86)]
+                horizonGlow = isDark ? Color(red: 0.50, green: 0.68, blue: 0.88) : Color(red: 0.96, green: 0.94, blue: 0.88)
+                farColor = isDark ? Color(red: 0.14, green: 0.25, blue: 0.38) : Color(red: 0.54, green: 0.68, blue: 0.80)
+                nearColor = isDark ? Color(red: 0.08, green: 0.18, blue: 0.30) : Color(red: 0.26, green: 0.44, blue: 0.60)
+                mistColor = isDark ? Color(red: 0.34, green: 0.50, blue: 0.68) : Color.white
+                sunU = 0.64; seed = 6.2; roughness = 0.46; crease = 0.06
+                isPaperSubtle = false; isSeaHorizon = true; isDesertDune = false; showsHilal = false; showsStars = false
+
+            case .sage:
+                skyGradColors = isDark
+                    ? [Color(red: 0.06, green: 0.12, blue: 0.10), Color(red: 0.10, green: 0.20, blue: 0.16), Color(red: 0.16, green: 0.28, blue: 0.22)]
+                    : [Color(red: 0.84, green: 0.91, blue: 0.87), Color(red: 0.90, green: 0.95, blue: 0.90), Color(red: 0.95, green: 0.93, blue: 0.84)]
+                horizonGlow = isDark ? Color(red: 0.48, green: 0.72, blue: 0.56) : Color(red: 0.95, green: 0.93, blue: 0.78)
+                farColor = isDark ? Color(red: 0.15, green: 0.30, blue: 0.23) : Color(red: 0.50, green: 0.66, blue: 0.56)
+                nearColor = isDark ? Color(red: 0.08, green: 0.19, blue: 0.14) : Color(red: 0.26, green: 0.45, blue: 0.34)
+                mistColor = isDark ? Color(red: 0.44, green: 0.60, blue: 0.50) : Color(red: 0.94, green: 0.97, blue: 0.93)
+                sunU = 0.68; seed = 8.1; roughness = 0.60; crease = 0.10
+                isPaperSubtle = false; isSeaHorizon = false; isDesertDune = false; showsHilal = false; showsStars = false
+
+            case .dusk:
+                skyGradColors = isDark
+                    ? [Color(red: 0.08, green: 0.07, blue: 0.16), Color(red: 0.16, green: 0.13, blue: 0.26), Color(red: 0.32, green: 0.22, blue: 0.32)]
+                    : [Color(red: 0.86, green: 0.84, blue: 0.95), Color(red: 0.93, green: 0.87, blue: 0.93), Color(red: 0.97, green: 0.84, blue: 0.76)]
+                horizonGlow = isDark ? Color(red: 0.78, green: 0.52, blue: 0.48) : Color(red: 0.98, green: 0.78, blue: 0.64)
+                farColor = isDark ? Color(red: 0.22, green: 0.18, blue: 0.34) : Color(red: 0.56, green: 0.50, blue: 0.68)
+                nearColor = isDark ? Color(red: 0.11, green: 0.09, blue: 0.20) : Color(red: 0.34, green: 0.28, blue: 0.46)
+                mistColor = isDark ? Color(red: 0.54, green: 0.42, blue: 0.58) : Color(red: 0.96, green: 0.90, blue: 0.88)
+                sunU = 0.70; seed = 10.6; roughness = 0.80; crease = 0.42
+                isPaperSubtle = false; isSeaHorizon = false; isDesertDune = false; showsHilal = false; showsStars = isDark
+
+            case .dune:
+                skyGradColors = isDark
+                    ? [Color(red: 0.12, green: 0.09, blue: 0.09), Color(red: 0.24, green: 0.16, blue: 0.12), Color(red: 0.42, green: 0.26, blue: 0.16)]
+                    : [Color(red: 0.93, green: 0.89, blue: 0.80), Color(red: 0.97, green: 0.89, blue: 0.74), Color(red: 0.98, green: 0.81, blue: 0.56)]
+                horizonGlow = isDark ? Color(red: 0.88, green: 0.56, blue: 0.28) : Color(red: 0.99, green: 0.80, blue: 0.50)
+                farColor = isDark ? Color(red: 0.42, green: 0.28, blue: 0.17) : Color(red: 0.80, green: 0.64, blue: 0.44)
+                nearColor = isDark ? Color(red: 0.24, green: 0.15, blue: 0.10) : Color(red: 0.58, green: 0.40, blue: 0.24)
+                mistColor = isDark ? Color(red: 0.72, green: 0.50, blue: 0.30) : Color(red: 0.99, green: 0.92, blue: 0.78)
+                sunU = 0.76; seed = 12.2; roughness = 0.26; crease = 0.28
+                isPaperSubtle = false; isSeaHorizon = false; isDesertDune = true; showsHilal = false; showsStars = false
+
+            case .jumuah:
+                skyGradColors = isDark
+                    ? [Color(red: 0.05, green: 0.11, blue: 0.10), Color(red: 0.10, green: 0.20, blue: 0.16), Color(red: 0.20, green: 0.28, blue: 0.20)]
+                    : [Color(red: 0.88, green: 0.93, blue: 0.89), Color(red: 0.95, green: 0.95, blue: 0.88), Color(red: 0.98, green: 0.89, blue: 0.66)]
+                horizonGlow = isDark ? Color(red: 0.88, green: 0.70, blue: 0.34) : Color(red: 0.96, green: 0.84, blue: 0.48)
+                farColor = isDark ? Color(red: 0.14, green: 0.32, blue: 0.24) : Color(red: 0.46, green: 0.66, blue: 0.56)
+                nearColor = isDark ? Color(red: 0.08, green: 0.20, blue: 0.15) : Color(red: 0.22, green: 0.46, blue: 0.36)
+                mistColor = isDark ? Color(red: 0.50, green: 0.64, blue: 0.52) : Color(red: 0.98, green: 0.96, blue: 0.88)
+                sunU = 0.74; seed = 15.1; roughness = 0.56; crease = 0.10
+                isPaperSubtle = false; isSeaHorizon = false; isDesertDune = false; showsHilal = false; showsStars = false
+
+            case .ramadan:
+                skyGradColors = isDark
+                    ? [Color(red: 0.04, green: 0.07, blue: 0.16), Color(red: 0.09, green: 0.14, blue: 0.27), Color(red: 0.20, green: 0.20, blue: 0.28)]
+                    : [Color(red: 0.94, green: 0.90, blue: 0.82), Color(red: 0.97, green: 0.91, blue: 0.78), Color(red: 0.97, green: 0.84, blue: 0.58)]
+                horizonGlow = isDark ? Color(red: 0.90, green: 0.68, blue: 0.32) : Color(red: 0.96, green: 0.80, blue: 0.46)
+                farColor = isDark ? Color(red: 0.14, green: 0.20, blue: 0.34) : Color(red: 0.58, green: 0.54, blue: 0.44)
+                nearColor = isDark ? Color(red: 0.07, green: 0.11, blue: 0.21) : Color(red: 0.36, green: 0.32, blue: 0.26)
+                mistColor = isDark ? Color(red: 0.52, green: 0.54, blue: 0.62) : Color(red: 0.99, green: 0.94, blue: 0.82)
+                sunU = 0.76; seed = 17.8; roughness = 0.54; crease = 0.12
+                isPaperSubtle = false; isSeaHorizon = false; isDesertDune = false; showsHilal = !compact; showsStars = isDark && !compact
+
+            case .eid:
+                skyGradColors = isDark
+                    ? [Color(red: 0.05, green: 0.11, blue: 0.12), Color(red: 0.10, green: 0.21, blue: 0.19), Color(red: 0.20, green: 0.28, blue: 0.22)]
+                    : [Color(red: 0.94, green: 0.93, blue: 0.88), Color(red: 0.96, green: 0.94, blue: 0.85), Color(red: 0.98, green: 0.88, blue: 0.68)]
+                horizonGlow = isDark ? Color(red: 0.92, green: 0.76, blue: 0.42) : Color(red: 0.98, green: 0.86, blue: 0.56)
+                farColor = isDark ? Color(red: 0.16, green: 0.32, blue: 0.29) : Color(red: 0.48, green: 0.66, blue: 0.60)
+                nearColor = isDark ? Color(red: 0.09, green: 0.20, blue: 0.18) : Color(red: 0.24, green: 0.46, blue: 0.40)
+                mistColor = isDark ? Color(red: 0.56, green: 0.66, blue: 0.56) : Color(red: 0.99, green: 0.97, blue: 0.90)
+                sunU = 0.64; seed = 20.3; roughness = 0.52; crease = 0.08
+                isPaperSubtle = false; isSeaHorizon = false; isDesertDune = false; showsHilal = false; showsStars = false
+            }
+
+            let horizonYFrac: CGFloat = fullScreenBackdrop ? 0.85 : (compact ? 0.66 : 0.62)
+
+            // 1. Vertical optical sky gradient
+            ctx.fill(
+                Path(CGRect(x: 0, y: 0, width: w, height: h)),
+                with: .linearGradient(
+                    Gradient(stops: [
+                        .init(color: skyGradColors[0], location: 0.0),
+                        .init(color: skyGradColors[1], location: Double(horizonYFrac * 0.76)),
+                        .init(color: skyGradColors[2], location: 1.0)
+                    ]),
+                    startPoint: CGPoint(x: w * 0.5, y: 0),
+                    endPoint: CGPoint(x: w * 0.5, y: h)
+                )
+            )
+
+            // 2. Soft horizon light bloom
+            let gx = w * CGFloat(sunU)
+            let gy = h * horizonYFrac
+            let gr = max(w, h) * (fullScreenBackdrop ? 0.62 : 0.78)
+            ctx.fill(
+                Path(ellipseIn: CGRect(x: gx - gr, y: gy - gr * 0.72, width: gr * 2, height: gr * 1.44)),
+                with: .radialGradient(
+                    Gradient(colors: [
+                        horizonGlow.opacity(isPaperSubtle ? (isDark ? 0.14 : 0.18) : (isDark ? 0.24 : 0.34)),
+                        .clear
+                    ]),
+                    center: CGPoint(x: gx, y: gy),
+                    startRadius: 2,
+                    endRadius: gr
+                )
+            )
+
+            if showsStars {
+                QuranHorizonOptics.drawPinpointStars(
+                    ctx: &ctx,
+                    w: w,
+                    h: h,
+                    seed: seed,
+                    color: Color(red: 0.96, green: 0.95, blue: 0.91),
+                    count: fullScreenBackdrop ? 14 : 7,
+                    maxYFrac: fullScreenBackdrop ? 0.38 : 0.44,
+                    baseAlpha: fullScreenBackdrop ? 0.58 : 0.72
+                )
+            }
+
+            if showsHilal {
+                let hilalR: CGFloat = fullScreenBackdrop ? 15 : 6.2
+                let hilalPos = fullScreenBackdrop
+                    ? CGPoint(x: w * 0.76, y: h * 0.17)
+                    : CGPoint(x: w * 0.78, y: h * 0.28)
+                QuranHorizonOptics.drawAstronomicalHilal(
+                    ctx: &ctx,
+                    center: hilalPos,
+                    radius: hilalR,
+                    tiltRadians: -0.50,
+                    litColor: isDark ? Color(red: 0.97, green: 0.93, blue: 0.83) : rt.softGold.opacity(0.90),
+                    earthshineOpacity: isDark ? 0.04 : 0.02,
+                    haloOpacity: isDark ? 0.22 : 0.14
+                )
+            }
+
+            if isPaperSubtle {
+                let baseY: CGFloat = fullScreenBackdrop ? 0.87 : 0.76
+                let pts = QuranHorizonOptics.sampleRidgePoints(w: w, h: h, baseYFrac: baseY, amplitudeFrac: fullScreenBackdrop ? 0.036 : 0.065, seed: seed, roughness: roughness, crease: crease, steps: fullScreenBackdrop ? 96 : 48)
+                let poly = QuranHorizonOptics.closedTerrainPolygon(from: pts, w: w, h: h)
+                ctx.fill(
+                    poly,
+                    with: .linearGradient(
+                        Gradient(colors: [farColor.opacity(isDark ? 0.16 : 0.10), nearColor.opacity(isDark ? 0.06 : 0.03)]),
+                        startPoint: CGPoint(x: w * 0.5, y: h * (baseY - 0.05)),
+                        endPoint: CGPoint(x: w * 0.5, y: h)
+                    )
+                )
+                ctx.stroke(
+                    QuranHorizonOptics.smoothOpenContour(from: pts),
+                    with: .color(horizonGlow.opacity(isDark ? 0.16 : 0.18)),
+                    style: StrokeStyle(lineWidth: 0.55, lineCap: .round)
+                )
+            } else if isSeaHorizon {
+                let wy = h * (fullScreenBackdrop ? 0.84 : 0.62)
+                let headlandPts = QuranHorizonOptics.sampleRidgePoints(w: w, h: h, baseYFrac: fullScreenBackdrop ? 0.83 : 0.60, amplitudeFrac: fullScreenBackdrop ? 0.022 : 0.045, seed: seed, roughness: 0.48, crease: 0.05, steps: fullScreenBackdrop ? 88 : 44)
+                ctx.fill(
+                    QuranHorizonOptics.closedTerrainPolygon(from: headlandPts, w: w, h: h),
+                    with: .color(farColor.opacity(isDark ? 0.34 : 0.24))
+                )
+                ctx.fill(
+                    Path(CGRect(x: 0, y: wy, width: w, height: h - wy + 2)),
+                    with: .linearGradient(
+                        Gradient(colors: [horizonGlow.opacity(isDark ? 0.18 : 0.28), nearColor.opacity(isDark ? 0.44 : 0.32)]),
+                        startPoint: CGPoint(x: w * 0.5, y: wy),
+                        endPoint: CGPoint(x: w * 0.5, y: h)
+                    )
+                )
+                let glintCount = fullScreenBackdrop ? 5 : 3
+                for i in 0..<glintCount {
+                    let t = Double(i) / Double(max(1, glintCount - 1))
+                    let sy = wy + (h - wy) * CGFloat(0.16 + t * 0.66)
+                    let hw = w * CGFloat(0.03 + t * 0.06)
+                    ctx.fill(
+                        Path(ellipseIn: CGRect(x: gx - hw, y: sy, width: hw * 2, height: 1.0)),
+                        with: .color(Color.white.opacity((isDark ? 0.16 : 0.30) * (1.0 - t * 0.45)))
+                    )
+                }
+            } else if isDesertDune {
+                let d1Y: CGFloat = fullScreenBackdrop ? 0.85 : 0.62
+                let d2Y: CGFloat = fullScreenBackdrop ? 0.90 : 0.76
+                for (idx, by) in [d1Y, d2Y].enumerated() {
+                    let pts = QuranHorizonOptics.sampleRidgePoints(w: w, h: h, baseYFrac: by, amplitudeFrac: fullScreenBackdrop ? 0.042 : 0.095, seed: seed + Double(idx) * 2.5, roughness: 0.26, crease: 0.28, steps: fullScreenBackdrop ? 96 : 48)
+                    let poly = QuranHorizonOptics.closedTerrainPolygon(from: pts, w: w, h: h)
+                    let alphaScale = fullScreenBackdrop ? 0.32 : 0.70
+                    ctx.fill(
+                        poly,
+                        with: .linearGradient(
+                            Gradient(stops: [
+                                .init(color: nearColor.opacity(alphaScale * (idx == 0 ? 0.55 : 0.85)), location: 0.0),
+                                .init(color: farColor.opacity(alphaScale * (idx == 0 ? 0.70 : 0.90)), location: sunU)
+                            ]),
+                            startPoint: CGPoint(x: 0, y: h * by),
+                            endPoint: CGPoint(x: w, y: h)
+                        )
+                    )
+                    ctx.stroke(
+                        QuranHorizonOptics.smoothOpenContour(from: pts),
+                        with: .color(horizonGlow.opacity(fullScreenBackdrop ? 0.24 : 0.45)),
+                        style: StrokeStyle(lineWidth: 0.65, lineCap: .round)
+                    )
+                }
+            } else {
+                let r1Y: CGFloat = fullScreenBackdrop ? 0.84 : 0.60
+                let r2Y: CGFloat = fullScreenBackdrop ? 0.89 : 0.75
+                let farPts = QuranHorizonOptics.sampleRidgePoints(w: w, h: h, baseYFrac: r1Y, amplitudeFrac: fullScreenBackdrop ? 0.046 : 0.10, seed: seed, roughness: roughness, crease: crease, steps: fullScreenBackdrop ? 96 : 48)
+                let nearPts = QuranHorizonOptics.sampleRidgePoints(w: w, h: h, baseYFrac: r2Y, amplitudeFrac: fullScreenBackdrop ? 0.036 : 0.075, seed: seed + 2.8, roughness: max(0.38, roughness - 0.1), crease: max(0.0, crease - 0.1), steps: fullScreenBackdrop ? 96 : 48)
+                let alphaMult = fullScreenBackdrop ? 0.36 : 0.72
+
+                ctx.fill(
+                    QuranHorizonOptics.closedTerrainPolygon(from: farPts, w: w, h: h),
+                    with: .linearGradient(
+                        Gradient(colors: [farColor.opacity(alphaMult * 0.72), mistColor.opacity(alphaMult * 0.16)]),
+                        startPoint: CGPoint(x: w * 0.5, y: h * (r1Y - 0.06)),
+                        endPoint: CGPoint(x: w * 0.5, y: h)
+                    )
+                )
+                ctx.stroke(
+                    QuranHorizonOptics.smoothOpenContour(from: farPts),
+                    with: .color(horizonGlow.opacity(fullScreenBackdrop ? 0.20 : 0.34)),
+                    style: StrokeStyle(lineWidth: 0.6, lineCap: .round)
+                )
+                ctx.fill(
+                    QuranHorizonOptics.closedTerrainPolygon(from: nearPts, w: w, h: h),
+                    with: .linearGradient(
+                        Gradient(colors: [nearColor.opacity(alphaMult * 0.85), nearColor.opacity(alphaMult * 0.45)]),
+                        startPoint: CGPoint(x: w * 0.5, y: h * (r2Y - 0.04)),
+                        endPoint: CGPoint(x: w * 0.5, y: h)
+                    )
+                )
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}

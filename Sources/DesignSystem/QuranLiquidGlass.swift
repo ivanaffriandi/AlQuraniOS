@@ -177,9 +177,6 @@ struct QuranLiquidCanvas: View {
     private var canvasBody: some View {
         let t = theme.tokens
         let isDark = (appearance.preferredColorScheme ?? systemScheme) == .dark
-        let isRamadanTheme = (theme == .ramadan)
-        let isJumuahTheme = (theme == .jumuah)
-        let isEidTheme = (theme == .eid)
 
         return ZStack {
             t.canvas
@@ -207,14 +204,99 @@ struct QuranLiquidCanvas: View {
             }
             .allowsHitTesting(false)
 
-            // Serene Static GPU-Composited Atmospheric Light Washes for Special Days (0% CPU/GPU Idle & Scroll Overhead!)
-            if (isRamadanTheme || isJumuahTheme || isEidTheme) && !readingFocus {
+            // Serene Static GPU-Composited Optical Sky-to-Horizon Washes for ALL 11 Themes (0% CPU/GPU Overhead!)
+            if !readingFocus {
                 GeometryReader { proxy in
                     let w = proxy.size.width
                     let h = proxy.size.height
+                    let skyReach = max(w, h) * 0.68
 
                     ZStack {
-                        if isJumuahTheme {
+                        switch theme {
+                        case .ivory:
+                            RadialGradient(
+                                colors: [t.ambientGlow.opacity(isDark ? 0.85 : 0.72), Color.clear],
+                                center: UnitPoint(x: 0.76, y: 0.08),
+                                startRadius: 8, endRadius: skyReach
+                            )
+                            RadialGradient(
+                                colors: [t.softGold.opacity(isDark ? 0.08 : 0.065), Color.clear],
+                                center: UnitPoint(x: 0.50, y: 0.94),
+                                startRadius: 10, endRadius: skyReach * 0.85
+                            )
+                        case .madinah:
+                            RadialGradient(
+                                colors: [t.softGold.opacity(isDark ? 0.14 : 0.13), Color.clear],
+                                center: UnitPoint(x: 0.78, y: 0.10),
+                                startRadius: 10, endRadius: skyReach
+                            )
+                            RadialGradient(
+                                colors: [t.accent.opacity(isDark ? 0.15 : 0.10), Color.clear],
+                                center: UnitPoint(x: 0.24, y: 0.90),
+                                startRadius: 10, endRadius: skyReach
+                            )
+                        case .linen:
+                            RadialGradient(
+                                colors: [t.accent.opacity(isDark ? 0.14 : 0.09), Color.clear],
+                                center: UnitPoint(x: 0.22, y: 0.10),
+                                startRadius: 10, endRadius: skyReach
+                            )
+                            RadialGradient(
+                                colors: [t.softGold.opacity(isDark ? 0.11 : 0.085), Color.clear],
+                                center: UnitPoint(x: 0.82, y: 0.88),
+                                startRadius: 10, endRadius: skyReach * 0.9
+                            )
+                        case .ink:
+                            RadialGradient(
+                                colors: [(isDark ? Color.white : Color.black).opacity(isDark ? 0.05 : 0.025), Color.clear],
+                                center: UnitPoint(x: 0.50, y: 0.05),
+                                startRadius: 10, endRadius: skyReach * 0.85
+                            )
+                        case .mist:
+                            RadialGradient(
+                                colors: [t.accent.opacity(isDark ? 0.18 : 0.12), Color.clear],
+                                center: UnitPoint(x: 0.50, y: 0.06),
+                                startRadius: 12, endRadius: skyReach
+                            )
+                            RadialGradient(
+                                colors: [Color(red: 0.42, green: 0.74, blue: 0.90).opacity(isDark ? 0.14 : 0.10), Color.clear],
+                                center: UnitPoint(x: 0.72, y: 0.88),
+                                startRadius: 8, endRadius: skyReach * 0.92
+                            )
+                        case .sage:
+                            RadialGradient(
+                                colors: [t.accent.opacity(isDark ? 0.18 : 0.12), Color.clear],
+                                center: UnitPoint(x: 0.20, y: 0.12),
+                                startRadius: 10, endRadius: skyReach
+                            )
+                            RadialGradient(
+                                colors: [t.softGold.opacity(isDark ? 0.10 : 0.09), Color.clear],
+                                center: UnitPoint(x: 0.82, y: 0.86),
+                                startRadius: 10, endRadius: skyReach * 0.9
+                            )
+                        case .dusk:
+                            RadialGradient(
+                                colors: [t.accent.opacity(isDark ? 0.20 : 0.12), Color.clear],
+                                center: UnitPoint(x: 0.30, y: 0.08),
+                                startRadius: 12, endRadius: skyReach
+                            )
+                            RadialGradient(
+                                colors: [Color(red: 0.92, green: 0.56, blue: 0.48).opacity(isDark ? 0.14 : 0.11), Color.clear],
+                                center: UnitPoint(x: 0.76, y: 0.90),
+                                startRadius: 10, endRadius: skyReach * 0.92
+                            )
+                        case .dune:
+                            RadialGradient(
+                                colors: [t.softGold.opacity(isDark ? 0.20 : 0.16), Color.clear],
+                                center: UnitPoint(x: 0.80, y: 0.14),
+                                startRadius: 10, endRadius: skyReach
+                            )
+                            RadialGradient(
+                                colors: [t.accent.opacity(isDark ? 0.15 : 0.11), Color.clear],
+                                center: UnitPoint(x: 0.22, y: 0.90),
+                                startRadius: 10, endRadius: skyReach * 0.92
+                            )
+                        case .jumuah:
                             RadialGradient(
                                 colors: [
                                     t.softGold.opacity(isDark ? 0.20 : 0.16),
@@ -232,9 +314,9 @@ struct QuranLiquidCanvas: View {
                                 ],
                                 center: UnitPoint(x: 0.16, y: 0.20),
                                 startRadius: 10,
-                                endRadius: max(w, h) * 0.68
+                                endRadius: skyReach
                             )
-                        } else if isRamadanTheme {
+                        case .ramadan:
                             RadialGradient(
                                 colors: [
                                     Color(red: 0.20, green: 0.38, blue: 0.82).opacity(isDark ? 0.22 : 0.10),
@@ -254,7 +336,7 @@ struct QuranLiquidCanvas: View {
                                 startRadius: 8,
                                 endRadius: max(w, h) * 0.64
                             )
-                        } else {
+                        case .eid:
                             RadialGradient(
                                 colors: [
                                     t.softGold.opacity(isDark ? 0.19 : 0.15),

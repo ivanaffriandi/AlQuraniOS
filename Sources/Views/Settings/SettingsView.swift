@@ -228,7 +228,7 @@ struct SettingsView: View {
                             settingsNavRow(
                                 icon: "info.circle",
                                 title: SettingsSubpage.about.title(for: lang),
-                                value: "v4.8.4"
+                                value: "v4.8.5"
                             ) {
                                 settingsPath = [.about]
                             }
@@ -713,16 +713,11 @@ private struct SettingsSubpageHostView: View {
     private func themeMiniSwatch(_ appTheme: QuranAppTheme, isDark: Bool) -> some View {
         let th = appTheme.previewTokens(isDark: isDark)
         return ZStack {
-            th.canvas
+            QuranThemeHorizonPreview(edition: appTheme, isDark: isDark, compact: true)
             Text("ع")
                 .font(store.arabicFontChoice.swiftUIFont(size: 18))
                 .foregroundStyle(th.primaryInk)
-                .offset(y: -1)
-            Circle()
-                .fill(th.accent)
-                .frame(width: 7, height: 7)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
-                .padding(5)
+                .offset(y: -2)
         }
         .frame(width: 40, height: 40)
         .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
@@ -2554,7 +2549,7 @@ private struct SettingsSubpageHostView: View {
                 sectionTitle(L.secAbout(lang))
 
                 VStack(alignment: .leading, spacing: 12) {
-                    infoRow(label: L.versionLabel(lang), value: "4.8.4")
+                    infoRow(label: L.versionLabel(lang), value: "4.8.5")
                     Divider().overlay(t.hairline)
                     infoRow(label: L.createdByLabel(lang), value: L.authorName)
                     Divider().overlay(t.hairline)
@@ -2669,7 +2664,7 @@ private struct SettingsSubpageHostView: View {
             let device = UIDevice.current
             lines.append("")
             lines.append("--- Diagnostics ---")
-            lines.append("App: Al-Qur'an v4.8.4 (Build 44)")
+            lines.append("App: Al-Qur'an v4.8.5 (Build 45)")
             lines.append("System: \(device.systemName) \(device.systemVersion) (\(device.model))")
             lines.append("Language: \(store.language.rawValue)")
             lines.append("Theme: \(store.effectiveTheme.rawValue) (\(store.appearanceMode.rawValue))")
@@ -2808,7 +2803,7 @@ private struct SettingsSubpageHostView: View {
                     isReportFieldFocused = false
                     quranDismissKeyboard()
                     let reportBody = formattedIssueReportBody()
-                    let subject = "[Al-Qur'an v4.8.4] \(reportCategory.englishLabel)"
+                    let subject = "[Al-Qur'an v4.8.5] \(reportCategory.englishLabel)"
                     recordLocalReportEntry()
                     UIPasteboard.general.string = reportBody
 
@@ -2843,7 +2838,7 @@ private struct SettingsSubpageHostView: View {
                     guard canSubmit else { return }
                     isReportFieldFocused = false
                     quranDismissKeyboard()
-                    let subject = "[Al-Qur'an v4.8.4] \(reportCategory.englishLabel)"
+                    let subject = "[Al-Qur'an v4.8.5] \(reportCategory.englishLabel)"
                     let reportBody = formattedIssueReportBody()
                     recordLocalReportEntry()
                     UIPasteboard.general.string = "\(subject)\n\n\(reportBody)"

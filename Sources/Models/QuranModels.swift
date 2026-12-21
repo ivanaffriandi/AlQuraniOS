@@ -939,20 +939,37 @@ enum DailyJournalMood: String, CaseIterable, Identifiable, Codable, Sendable {
         case .peaceful: return "leaf"
         case .grateful: return "heart"
         case .hopeful: return "sun.horizon"
-        case .reflective: return "moon"
+        case .reflective: return "moon.stars"
         case .tired: return "cloud"
-        case .heavy: return "cloud.rain"
+        case .heavy: return "cloud.drizzle"
         }
     }
 
     var tintColor: Color {
         switch self {
-        case .peaceful: return Color(red: 0.20, green: 0.68, blue: 0.52)
-        case .grateful: return Color(red: 0.88, green: 0.62, blue: 0.22)
-        case .hopeful: return Color(red: 0.24, green: 0.56, blue: 0.86)
-        case .reflective: return Color(red: 0.46, green: 0.46, blue: 0.82)
-        case .tired: return Color(red: 0.50, green: 0.57, blue: 0.66)
-        case .heavy: return Color(red: 0.76, green: 0.38, blue: 0.52)
+        case .peaceful: return Color(red: 0.24, green: 0.58, blue: 0.48)
+        case .grateful: return Color(red: 0.82, green: 0.58, blue: 0.30)
+        case .hopeful: return Color(red: 0.32, green: 0.56, blue: 0.78)
+        case .reflective: return Color(red: 0.46, green: 0.45, blue: 0.74)
+        case .tired: return Color(red: 0.48, green: 0.56, blue: 0.65)
+        case .heavy: return Color(red: 0.64, green: 0.46, blue: 0.56)
+        }
+    }
+
+    func resolvedTint(isDark: Bool) -> Color {
+        switch self {
+        case .peaceful:
+            return isDark ? Color(red: 0.44, green: 0.78, blue: 0.64) : Color(red: 0.20, green: 0.54, blue: 0.44)
+        case .grateful:
+            return isDark ? Color(red: 0.94, green: 0.74, blue: 0.46) : Color(red: 0.76, green: 0.50, blue: 0.22)
+        case .hopeful:
+            return isDark ? Color(red: 0.58, green: 0.76, blue: 0.94) : Color(red: 0.24, green: 0.50, blue: 0.74)
+        case .reflective:
+            return isDark ? Color(red: 0.70, green: 0.68, blue: 0.94) : Color(red: 0.40, green: 0.38, blue: 0.68)
+        case .tired:
+            return isDark ? Color(red: 0.68, green: 0.76, blue: 0.84) : Color(red: 0.42, green: 0.50, blue: 0.60)
+        case .heavy:
+            return isDark ? Color(red: 0.82, green: 0.66, blue: 0.74) : Color(red: 0.56, green: 0.38, blue: 0.48)
         }
     }
 }
@@ -2263,13 +2280,13 @@ enum IslamicSpecialOccasion: String, CaseIterable, Identifiable, Codable, Sendab
 
     var systemIcon: String {
         switch self {
-        case .jumuah: return "sun.max.fill"
-        case .ramadan, .laylatulQadr, .nuzululQuran: return "moon.stars.fill"
-        case .eidAlFitr, .eidAlAdha: return "moon.circle.fill"
-        case .dayOfArafah: return "sun.horizon.fill"
-        case .islamicNewYear, .dayOfAshura: return "moon.stars"
-        case .mawlidNabi: return "heart.circle.fill"
-        case .israMiraj: return "star.circle.fill"
+        case .jumuah: return "sun.max"
+        case .ramadan, .laylatulQadr, .nuzululQuran: return "moon.stars"
+        case .eidAlFitr, .eidAlAdha: return "sparkles"
+        case .dayOfArafah: return "sun.horizon"
+        case .islamicNewYear, .dayOfAshura: return "moon"
+        case .mawlidNabi: return "sun.horizon"
+        case .israMiraj: return "moon.stars"
         }
     }
 

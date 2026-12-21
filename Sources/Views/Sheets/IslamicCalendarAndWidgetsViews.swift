@@ -285,15 +285,6 @@ struct SpecialOccasionWelcomeView: View {
         (store.appearanceMode.preferredColorScheme ?? systemScheme) == .dark
     }
 
-    private var isLunarOccasion: Bool {
-        switch occasion {
-        case .ramadan, .laylatulQadr, .nuzululQuran, .eidAlFitr, .islamicNewYear:
-            return true
-        default:
-            return false
-        }
-    }
-
     var body: some View {
         let lang = store.language
         let isDark = isDarkResolved
@@ -305,15 +296,73 @@ struct SpecialOccasionWelcomeView: View {
             // Pure Native Theme Canvas
             QuranLiquidCanvas(readingFocus: false)
 
-            // Quiet Natural Dusk/Dawn Optical Horizon + Astronomical Hilal & Distant Misted Ridge (0.0% CPU!)
+            // Distinct Natural Optical Horizon Landscape for Each of the 11 Islamic Occasions (0.0% Continuous CPU!)
             ZStack {
                 Canvas { ctx, size in
                     let w = size.width
                     let h = size.height
                     guard w > 30, h > 30 else { return }
 
+                    let sunU: Double
+                    let seed: Double
+                    let roughness: Double
+                    let crease: Double
+                    let isWaterScene: Bool
+                    let isDesertScene: Bool
+                    let showsHilal: Bool
+                    let starCount: Int
+                    let farTint: Color
+                    let nearTint: Color
+
+                    switch occasion {
+                    case .jumuah:
+                        sunU = 0.72; seed = 2.1; roughness = 0.56; crease = 0.10
+                        isWaterScene = false; isDesertScene = false; showsHilal = false; starCount = 0
+                        farTint = t.accent; nearTint = t.primaryInk
+                    case .ramadan:
+                        sunU = 0.76; seed = 3.7; roughness = 0.56; crease = 0.14
+                        isWaterScene = false; isDesertScene = false; showsHilal = true; starCount = isDark ? 10 : 6
+                        farTint = t.softGold; nearTint = t.primaryInk
+                    case .laylatulQadr:
+                        sunU = 0.50; seed = 5.9; roughness = 0.62; crease = 0.22
+                        isWaterScene = true; isDesertScene = false; showsHilal = false; starCount = isDark ? 16 : 8
+                        farTint = t.softGold; nearTint = isDark ? Color(red: 0.14, green: 0.22, blue: 0.38) : t.primaryInk
+                    case .nuzululQuran:
+                        sunU = 0.68; seed = 7.3; roughness = 0.80; crease = 0.46
+                        isWaterScene = false; isDesertScene = false; showsHilal = true; starCount = isDark ? 14 : 7
+                        farTint = t.softGold; nearTint = t.primaryInk
+                    case .eidAlFitr:
+                        sunU = 0.64; seed = 9.1; roughness = 0.52; crease = 0.08
+                        isWaterScene = false; isDesertScene = false; showsHilal = false; starCount = 0
+                        farTint = t.accent; nearTint = t.primaryInk
+                    case .dayOfArafah:
+                        sunU = 0.30; seed = 11.4; roughness = 0.28; crease = 0.28
+                        isWaterScene = false; isDesertScene = true; showsHilal = false; starCount = 0
+                        farTint = t.softGold; nearTint = t.accent
+                    case .eidAlAdha:
+                        sunU = 0.70; seed = 13.8; roughness = 0.64; crease = 0.20
+                        isWaterScene = false; isDesertScene = false; showsHilal = false; starCount = 0
+                        farTint = t.softGold; nearTint = t.accent
+                    case .islamicNewYear:
+                        sunU = 0.74; seed = 15.2; roughness = 0.42; crease = 0.18
+                        isWaterScene = false; isDesertScene = true; showsHilal = true; starCount = isDark ? 12 : 6
+                        farTint = t.accent; nearTint = t.primaryInk
+                    case .dayOfAshura:
+                        sunU = 0.62; seed = 17.6; roughness = 0.46; crease = 0.06
+                        isWaterScene = true; isDesertScene = false; showsHilal = false; starCount = 0
+                        farTint = t.accent; nearTint = t.primaryInk
+                    case .mawlidNabi:
+                        sunU = 0.56; seed = 19.3; roughness = 0.50; crease = 0.08
+                        isWaterScene = false; isDesertScene = false; showsHilal = false; starCount = 0
+                        farTint = t.accent; nearTint = t.softGold
+                    case .israMiraj:
+                        sunU = 0.52; seed = 21.7; roughness = 0.68; crease = 0.28
+                        isWaterScene = false; isDesertScene = false; showsHilal = false; starCount = isDark ? 18 : 9
+                        farTint = Color(red: 0.48, green: 0.62, blue: 0.88); nearTint = t.primaryInk
+                    }
+
                     // 1. Soft atmospheric horizon glow rising from lower third
-                    let horizonCenter = CGPoint(x: w * 0.50, y: h * 0.86)
+                    let horizonCenter = CGPoint(x: w * CGFloat(sunU), y: h * 0.86)
                     let horizonR = max(w, h) * 0.68
                     ctx.fill(
                         Path(ellipseIn: CGRect(x: horizonCenter.x - horizonR, y: horizonCenter.y - horizonR * 0.65, width: horizonR * 2, height: horizonR * 1.3)),
@@ -329,18 +378,18 @@ struct SpecialOccasionWelcomeView: View {
                         )
                     )
 
-                    // 2. Subtle high-altitude atmospheric sky depth & delicate lunar sky
-                    if isLunarOccasion {
+                    // 2. Subtle high-altitude sky depth + pinpoint stars + optional razor-thin astronomical Hilal
+                    if starCount > 0 {
                         if isDark {
                             let skyR = max(w, h) * 0.56
                             ctx.fill(
-                                Path(ellipseIn: CGRect(x: w * 0.76 - skyR, y: h * 0.14 - skyR * 0.6, width: skyR * 2, height: skyR * 1.2)),
+                                Path(ellipseIn: CGRect(x: w * CGFloat(sunU) - skyR, y: h * 0.14 - skyR * 0.6, width: skyR * 2, height: skyR * 1.2)),
                                 with: .radialGradient(
                                     Gradient(colors: [
                                         Color(red: 0.14, green: 0.25, blue: 0.48).opacity(0.20),
                                         .clear
                                     ]),
-                                    center: CGPoint(x: w * 0.76, y: h * 0.14),
+                                    center: CGPoint(x: w * CGFloat(sunU), y: h * 0.14),
                                     startRadius: 6,
                                     endRadius: skyR
                                 )
@@ -351,13 +400,15 @@ struct SpecialOccasionWelcomeView: View {
                             ctx: &ctx,
                             w: w,
                             h: h,
-                            seed: 14.0,
+                            seed: seed,
                             color: isDark ? Color(red: 0.96, green: 0.95, blue: 0.91) : t.primaryInk.opacity(0.45),
-                            count: 10,
-                            maxYFrac: 0.36,
-                            baseAlpha: isDark ? 0.64 : 0.22
+                            count: starCount,
+                            maxYFrac: 0.38,
+                            baseAlpha: isDark ? 0.66 : 0.22
                         )
+                    }
 
+                    if showsHilal {
                         QuranHorizonOptics.drawAstronomicalHilal(
                             ctx: &ctx,
                             center: CGPoint(x: w * 0.76, y: h * 0.16),
@@ -369,55 +420,91 @@ struct SpecialOccasionWelcomeView: View {
                         )
                     }
 
-                    // 3. Distant softly-misted geological horizon ridge along bottom 22% (zero clip-art!)
-                    let farPts = QuranHorizonOptics.sampleRidgePoints(
-                        w: w,
-                        h: h,
-                        baseYFrac: 0.84,
-                        amplitudeFrac: 0.048,
-                        seed: 3.7,
-                        roughness: 0.56,
-                        crease: 0.14
-                    )
-                    let farPoly = QuranHorizonOptics.closedTerrainPolygon(from: farPts, w: w, h: h)
-                    ctx.fill(
-                        farPoly,
-                        with: .linearGradient(
-                            Gradient(stops: [
-                                .init(color: (isDark ? t.accent : t.softGold).opacity(isDark ? 0.13 : 0.10), location: 0.0),
-                                .init(color: t.canvas.opacity(0.0), location: 1.0)
-                            ]),
-                            startPoint: CGPoint(x: w * 0.5, y: h * 0.78),
-                            endPoint: CGPoint(x: w * 0.5, y: h)
+                    // 3. Occasion-specific natural horizon silhouette along bottom 22% (zero clip-art!)
+                    if isWaterScene {
+                        let farPts = QuranHorizonOptics.sampleRidgePoints(w: w, h: h, baseYFrac: 0.82, amplitudeFrac: 0.032, seed: seed, roughness: roughness, crease: crease)
+                        ctx.fill(
+                            QuranHorizonOptics.closedTerrainPolygon(from: farPts, w: w, h: h),
+                            with: .linearGradient(
+                                Gradient(colors: [farTint.opacity(isDark ? 0.14 : 0.09), .clear]),
+                                startPoint: CGPoint(x: w * 0.5, y: h * 0.78),
+                                endPoint: CGPoint(x: w * 0.5, y: h * 0.88)
+                            )
                         )
-                    )
-
-                    let nearPts = QuranHorizonOptics.sampleRidgePoints(
-                        w: w,
-                        h: h,
-                        baseYFrac: 0.89,
-                        amplitudeFrac: 0.036,
-                        seed: 7.4,
-                        roughness: 0.48,
-                        crease: 0.06
-                    )
-                    let nearPoly = QuranHorizonOptics.closedTerrainPolygon(from: nearPts, w: w, h: h)
-                    ctx.fill(
-                        nearPoly,
-                        with: .linearGradient(
-                            Gradient(stops: [
-                                .init(color: t.primaryInk.opacity(isDark ? 0.09 : 0.05), location: 0.0),
-                                .init(color: t.primaryInk.opacity(isDark ? 0.04 : 0.02), location: 1.0)
-                            ]),
-                            startPoint: CGPoint(x: w * 0.5, y: h * 0.84),
-                            endPoint: CGPoint(x: w * 0.5, y: h)
+                        let wy = h * 0.84
+                        ctx.fill(
+                            Path(CGRect(x: 0, y: wy, width: w, height: h - wy + 2)),
+                            with: .linearGradient(
+                                Gradient(colors: [t.softGold.opacity(isDark ? 0.12 : 0.10), nearTint.opacity(isDark ? 0.16 : 0.06)]),
+                                startPoint: CGPoint(x: w * 0.5, y: wy),
+                                endPoint: CGPoint(x: w * 0.5, y: h)
+                            )
                         )
-                    )
-                    ctx.stroke(
-                        QuranHorizonOptics.smoothOpenContour(from: farPts),
-                        with: .color(t.softGold.opacity(isDark ? 0.16 : 0.14)),
-                        style: StrokeStyle(lineWidth: 0.65, lineCap: .round)
-                    )
+                        let gx = w * CGFloat(sunU)
+                        for i in 0..<5 {
+                            let u = Double(i) / 4.0
+                            let sy = wy + (h - wy) * CGFloat(0.14 + u * u * 0.72)
+                            let hw = w * CGFloat(0.03 + u * 0.08)
+                            ctx.fill(
+                                Path(ellipseIn: CGRect(x: gx - hw, y: sy, width: hw * 2, height: 1.0)),
+                                with: .color(Color.white.opacity((isDark ? 0.16 : 0.28) * (1.0 - u * 0.5)))
+                            )
+                        }
+                    } else if isDesertScene {
+                        for (idx, by) in [CGFloat(0.84), CGFloat(0.89)].enumerated() {
+                            let pts = QuranHorizonOptics.sampleRidgePoints(w: w, h: h, baseYFrac: by, amplitudeFrac: idx == 0 ? 0.044 : 0.034, seed: seed + Double(idx) * 2.6, roughness: roughness, crease: crease)
+                            ctx.fill(
+                                QuranHorizonOptics.closedTerrainPolygon(from: pts, w: w, h: h),
+                                with: .linearGradient(
+                                    Gradient(stops: [
+                                        .init(color: nearTint.opacity(isDark ? 0.14 : 0.08), location: 0.0),
+                                        .init(color: farTint.opacity(isDark ? 0.16 : 0.11), location: sunU)
+                                    ]),
+                                    startPoint: CGPoint(x: 0, y: h * by),
+                                    endPoint: CGPoint(x: w, y: h)
+                                )
+                            )
+                            ctx.stroke(
+                                QuranHorizonOptics.smoothOpenContour(from: pts),
+                                with: .color(t.softGold.opacity(isDark ? 0.18 : 0.16)),
+                                style: StrokeStyle(lineWidth: 0.65, lineCap: .round)
+                            )
+                        }
+                    } else {
+                        let farPts = QuranHorizonOptics.sampleRidgePoints(
+                            w: w, h: h, baseYFrac: 0.84, amplitudeFrac: 0.050, seed: seed, roughness: roughness, crease: crease
+                        )
+                        ctx.fill(
+                            QuranHorizonOptics.closedTerrainPolygon(from: farPts, w: w, h: h),
+                            with: .linearGradient(
+                                Gradient(stops: [
+                                    .init(color: farTint.opacity(isDark ? 0.14 : 0.10), location: 0.0),
+                                    .init(color: t.canvas.opacity(0.0), location: 1.0)
+                                ]),
+                                startPoint: CGPoint(x: w * 0.5, y: h * 0.78),
+                                endPoint: CGPoint(x: w * 0.5, y: h)
+                            )
+                        )
+                        let nearPts = QuranHorizonOptics.sampleRidgePoints(
+                            w: w, h: h, baseYFrac: 0.89, amplitudeFrac: 0.036, seed: seed + 3.4, roughness: max(0.38, roughness - 0.1), crease: max(0.0, crease - 0.1)
+                        )
+                        ctx.fill(
+                            QuranHorizonOptics.closedTerrainPolygon(from: nearPts, w: w, h: h),
+                            with: .linearGradient(
+                                Gradient(stops: [
+                                    .init(color: nearTint.opacity(isDark ? 0.10 : 0.05), location: 0.0),
+                                    .init(color: nearTint.opacity(isDark ? 0.04 : 0.02), location: 1.0)
+                                ]),
+                                startPoint: CGPoint(x: w * 0.5, y: h * 0.84),
+                                endPoint: CGPoint(x: w * 0.5, y: h)
+                            )
+                        )
+                        ctx.stroke(
+                            QuranHorizonOptics.smoothOpenContour(from: farPts),
+                            with: .color(t.softGold.opacity(isDark ? 0.16 : 0.14)),
+                            style: StrokeStyle(lineWidth: 0.65, lineCap: .round)
+                        )
+                    }
                 }
 
                 // Gentle CoreAnimation horizon breath (0.0% App CPU)

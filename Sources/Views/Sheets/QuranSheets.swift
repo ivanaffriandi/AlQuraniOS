@@ -756,24 +756,21 @@ struct ThemeAtelierSheet: View {
             VStack(spacing: 9) {
                 specialThemeRow(
                     themeOption: .jumuah,
-                    arabicBadge: "جمعة",
-                    icon: "sun.max.fill",
+                    occasion: .jumuah,
                     badgeTint: QuranAppTheme.jumuah.previewTokens(isDark: isDark).accent,
                     isDark: isDark
                 )
 
                 specialThemeRow(
                     themeOption: .ramadan,
-                    arabicBadge: "رمضان",
-                    icon: "moon.stars.fill",
+                    occasion: .ramadan,
                     badgeTint: QuranAppTheme.ramadan.previewTokens(isDark: isDark).softGold,
                     isDark: isDark
                 )
 
                 specialThemeRow(
                     themeOption: .eid,
-                    arabicBadge: "عيد",
-                    icon: "moon.stars",
+                    occasion: .eidAlFitr,
                     badgeTint: QuranAppTheme.eid.previewTokens(isDark: isDark).softGold,
                     isDark: isDark
                 )
@@ -783,8 +780,7 @@ struct ThemeAtelierSheet: View {
 
     private func specialThemeRow(
         themeOption: QuranAppTheme,
-        arabicBadge: String,
-        icon: String,
+        occasion: IslamicSpecialOccasion,
         badgeTint: Color,
         isDark: Bool
     ) -> some View {
@@ -801,21 +797,17 @@ struct ThemeAtelierSheet: View {
         } label: {
             HStack(spacing: 14) {
                 ZStack {
-                    rt.canvas
-                    RadialGradient(
-                        colors: [rt.ambientGlow, Color.clear],
-                        center: .topLeading,
-                        startRadius: 1,
-                        endRadius: 56
+                    QuranThemeHorizonPreview(edition: themeOption, isDark: isDark)
+
+                    QuranOccasionCalligraphyView(
+                        occasion: occasion,
+                        color: rt.primaryInk,
+                        gradientColors: isDark
+                            ? [rt.primaryInk, rt.softGold.opacity(0.92), rt.primaryInk]
+                            : [rt.primaryInk, rt.primaryInk.opacity(0.84)]
                     )
-                    VStack(spacing: 2) {
-                        Image(systemName: icon)
-                            .font(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(badgeTint)
-                        Text(arabicBadge)
-                            .font(.custom("AmiriQuran-Regular", size: 17))
-                            .foregroundStyle(rt.primaryInk)
-                    }
+                    .frame(maxWidth: 54, maxHeight: 24)
+                    .offset(y: -4)
                 }
                 .frame(width: 78, height: 56)
                 .clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
@@ -919,45 +911,44 @@ private struct ThemeSwatchCard: View {
     var body: some View {
         let et = edition.previewTokens(isDark: isDark)
         let at = activeTheme.tokens
+        let isEssential = QuranAppTheme.essentialThemes.contains(edition)
 
         Button(action: action) {
             VStack(alignment: .leading, spacing: 8) {
                 ZStack {
-                    et.canvas
-                    RadialGradient(
-                        colors: [et.ambientGlow, Color.clear],
-                        center: .topLeading,
-                        startRadius: 1,
-                        endRadius: 90
-                    )
-                    RadialGradient(
-                        colors: [et.secondaryGlow, Color.clear],
-                        center: .bottomTrailing,
-                        startRadius: 1,
-                        endRadius: 80
-                    )
+                    QuranThemeHorizonPreview(edition: edition, isDark: isDark)
 
-                    // Mini paper card preview inside swatch
-                    HStack(spacing: 8) {
-                        RoundedRectangle(cornerRadius: 2)
-                            .fill(et.accent)
-                            .frame(width: 2.5, height: 24)
-                        Spacer()
+                    if isEssential {
+                        // Tactile miniature paper specimen card for Essential paper/gallery themes
+                        HStack(spacing: 8) {
+                            RoundedRectangle(cornerRadius: 2)
+                                .fill(et.accent)
+                                .frame(width: 2.5, height: 22)
+                            Spacer()
+                            Text("اقرأ")
+                                .font(.custom("AmiriQuran-Regular", size: 19))
+                                .foregroundStyle(et.primaryInk)
+                            Circle()
+                                .fill(et.softGold)
+                                .frame(width: 4.5, height: 4.5)
+                        }
+                        .padding(.horizontal, 12)
+                        .frame(height: 34)
+                        .background(et.elevatedSurface.opacity(isDark ? 0.90 : 0.92), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 9, style: .continuous)
+                                .strokeBorder(et.hairline, lineWidth: 0.65)
+                        )
+                        .padding(.horizontal, 10)
+                    } else {
+                        // Atmospheric themes showcase the unobstructed natural optical horizon with quiet calligraphic mark
                         Text("اقرأ")
-                            .font(.custom("AmiriQuran-Regular", size: 20))
-                            .foregroundStyle(et.primaryInk)
-                        Circle()
-                            .fill(et.softGold)
-                            .frame(width: 5, height: 5)
+                            .font(.custom("AmiriQuran-Regular", size: 19))
+                            .foregroundStyle(et.primaryInk.opacity(isDark ? 0.88 : 0.78))
+                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                            .padding(.trailing, 11)
+                            .padding(.top, 4)
                     }
-                    .padding(.horizontal, 12)
-                    .frame(height: 36)
-                    .background(et.elevatedSurface, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 9, style: .continuous)
-                            .strokeBorder(et.hairline, lineWidth: 0.65)
-                    )
-                    .padding(.horizontal, 10)
                 }
                 .frame(height: 56)
                 .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
