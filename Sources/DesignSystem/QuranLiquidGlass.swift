@@ -2942,7 +2942,7 @@ final class QuranChromeOrchestrator: ObservableObject {
             return true
         }
 
-        let rawBottom = win.safeAreaInsets.bottom > 0 ? win.safeAreaInsets.bottom : QuranDeviceMetrics.rawBottomInset
+        let rawBottom = win.safeAreaInsets.bottom
         let baseY = winH - (rawBottom > 0 ? (rawBottom + 18.0) : 32.0)
 
         func columnHitsChrome(winX: CGFloat) -> Bool {
@@ -3191,7 +3191,7 @@ enum QuranTabReselectBroadcaster {
         guard winW > 220, winH > 320 else { return true }
 
         let contentRoots: [UIView] = (tbc.viewControllers ?? []).compactMap { $0.isViewLoaded ? $0.view : nil }
-        let rawBottom = win.safeAreaInsets.bottom > 0 ? win.safeAreaInsets.bottom : QuranDeviceMetrics.rawBottomInset
+        let rawBottom = win.safeAreaInsets.bottom
         let baseY = winH - (rawBottom > 0 ? (rawBottom + 18.0) : 32.0)
 
         func hitsChrome(_ winX: CGFloat, _ winY: CGFloat) -> Bool {
