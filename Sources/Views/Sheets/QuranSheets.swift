@@ -701,9 +701,9 @@ struct ThemeAtelierSheet: View {
     @Environment(\.quranDismiss) private var dismiss
     @Namespace private var modeNamespace
 
-    @State private var initialTheme: QuranAppTheme = .parchment
+    @State private var initialTheme: QuranAppTheme = .ivory
     @State private var initialAppearance: AppearanceMode = .system
-    @State private var stagedTheme: QuranAppTheme = .parchment
+    @State private var stagedTheme: QuranAppTheme = .ivory
     @State private var categoryFilter: String = "all"
     @State private var didSeed: Bool = false
     @State private var didCommit: Bool = false

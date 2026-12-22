@@ -3229,7 +3229,7 @@ enum QuranTabReselectBroadcaster {
     /// Measures whether `UITabBar` is currently expanded (showing all tabs) vs minimized (single collapsed bottom-left orb on scroll down).
     /// Uses `window.bounds.width` as the reference frame and defaults strictly to `true` (expanded) if no narrow single-orb evidence exists!
     fileprivate static func isTabBarCurrentlyExpanded(_ tabBar: UITabBar) -> Bool {
-        guard let win = tabBar.window else { return !QuranChromeOrchestrator.shared.isTabBarMinimized }
+        guard let win = tabBar.window else { return true }
         let winW = win.bounds.width
         let winH = win.bounds.height
         guard winW > 220, winH > 320 else { return true }
@@ -3278,10 +3278,10 @@ enum QuranTabReselectBroadcaster {
             }
 
             for sub in view.subviews {
-                inspect(sub, depth: depth + 1, inheritedAlpha: effectiveAlpha)
+                inspect(in: sub, depth: depth + 1, inheritedAlpha: effectiveAlpha)
             }
         }
-        inspect(tabBar, depth: 0, inheritedAlpha: 1.0)
+        inspect(in: tabBar, depth: 0, inheritedAlpha: 1.0)
 
         if !sawAnyEvidence { return true }
         return hasRightSideVisual || maxItemRightX > winW * 0.45
