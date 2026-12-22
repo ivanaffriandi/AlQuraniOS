@@ -7,6 +7,7 @@ on:
     paths:
       - 'scripts/capture-sim-screenshots.sh'
       - '.github/workflows/capture-screenshots.yml'
+      - 'Sources/App/AlQuranApp.swift'
 
 permissions:
   contents: write
@@ -48,3 +49,4 @@ jobs:
             git pull --rebase origin main
             git push origin main
           fi
+

@@ -1,0 +1,727 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Al-Qur'an — iPhone Pro Mockup Studio (4K, Zero AI)</title>
+<style>
+  :root {
+    --bg: #0f1013;
+    --panel: #17181d;
+    --card: #202229;
+    --border: rgba(255,255,255,0.09);
+    --text: #f3f4f6;
+    --muted: #9aa0ad;
+    --accent: #3d7cf4;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", system-ui, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    height: 100vh;
+    display: grid;
+    grid-template-columns: 330px 1fr;
+    overflow: hidden;
+  }
+  aside {
+    background: var(--panel);
+    border-right: 1px solid var(--border);
+    padding: 20px 18px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+  }
+  .brand h1 { font-size: 16px; font-weight: 600; letter-spacing: -0.02em; }
+  .brand p { font-size: 12px; color: var(--muted); margin-top: 3px; }
+  .section { display: flex; flex-direction: column; gap: 8px; }
+  .section-label {
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--muted);
+  }
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
+  .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 7px; }
+  button.pill {
+    appearance: none;
+    border: 1px solid var(--border);
+    background: var(--card);
+    color: var(--text);
+    font-size: 12px;
+    font-weight: 500;
+    padding: 8px 10px;
+    border-radius: 10px;
+    cursor: pointer;
+    transition: all 0.16s ease;
+    text-align: center;
+  }
+  button.pill:hover { border-color: rgba(255,255,255,0.24); }
+  button.pill.active {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #fff;
+    font-weight: 600;
+  }
+  .swatch-btn {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 5px;
+    padding: 8px 4px;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    background: var(--card);
+    color: var(--muted);
+    font-size: 10.5px;
+    cursor: pointer;
+  }
+  .swatch-btn.active { border-color: var(--accent); color: var(--text); }
+  .swatch-dot {
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    border: 1px solid rgba(255,255,255,0.22);
+  }
+  .slot-box {
+    background: var(--card);
+    border: 1px dashed rgba(255,255,255,0.18);
+    border-radius: 12px;
+    padding: 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+  }
+  .slot-box.dragover { border-color: var(--accent); background: rgba(61,124,244,0.14); }
+  .slot-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 12px;
+    font-weight: 500;
+  }
+  .slot-actions { display: flex; gap: 6px; }
+  .slot-actions select, .slot-actions label {
+    font-size: 11.5px;
+    background: #14151a;
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 5px 8px;
+    cursor: pointer;
+  }
+  .slot-actions select { flex: 1; min-width: 0; }
+  .slot-actions input[type="file"] { display: none; }
+  .slider-row {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .slider-row header { display: flex; justify-content: space-between; }
+  input[type="range"] { width: 100%; accent-color: var(--accent); }
+  .toggle-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 12.5px;
+    background: var(--card);
+    padding: 9px 11px;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+  }
+  .export-btn {
+    margin-top: auto;
+    appearance: none;
+    border: none;
+    background: #fff;
+    color: #0b0c0e;
+    font-size: 13.5px;
+    font-weight: 600;
+    padding: 12px 14px;
+    border-radius: 12px;
+    cursor: pointer;
+    transition: transform 0.14s ease, opacity 0.14s ease;
+  }
+  .export-btn:hover { opacity: 0.92; }
+  .export-btn:active { transform: scale(0.985); }
+  main {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 28px;
+    position: relative;
+    background: radial-gradient(circle at 50% 35%, #1c1e26, #0d0e12 72%);
+  }
+  .canvas-wrap {
+    max-width: 100%;
+    max-height: calc(100vh - 80px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 14px;
+    overflow: hidden;
+    box-shadow: 0 24px 80px rgba(0,0,0,0.55);
+    background-image:
+      linear-gradient(45deg, #1b1d24 25%, transparent 25%),
+      linear-gradient(-45deg, #1b1d24 25%, transparent 25%),
+      linear-gradient(45deg, transparent 75%, #1b1d24 75%),
+      linear-gradient(-45deg, transparent 75%, #1b1d24 75%);
+    background-size: 20px 20px;
+    background-position: 0 0, 0 10px, 10px -10px, -10px 0;
+  }
+  canvas {
+    display: block;
+    max-width: calc(100vw - 390px);
+    max-height: calc(100vh - 80px);
+    width: auto;
+    height: auto;
+  }
+  .hint {
+    margin-top: 12px;
+    font-size: 11.5px;
+    color: var(--muted);
+  }
+</style>
+</head>
+<body>
+<aside>
+  <div class="brand">
+    <h1>iPhone Pro Mockup Studio</h1>
+    <p>100% Vector Hardware · Zero AI · 4K PNG</p>
+  </div>
+
+  <div class="section">
+    <div class="section-label">Canvas Size</div>
+    <div class="grid-2" id="ratioGroup">
+      <button class="pill active" data-ratio="4:5">IG Feed 4:5</button>
+      <button class="pill" data-ratio="16:9">Hero 16:9 (4K)</button>
+      <button class="pill" data-ratio="9:16">Story 9:16</button>
+      <button class="pill" data-ratio="1:1">Square 1:1</button>
+    </div>
+  </div>
+
+  <div class="section">
+    <div class="section-label">Layout</div>
+    <div class="grid-2" id="layoutGroup">
+      <button class="pill active" data-layout="solo">1 iPhone</button>
+      <button class="pill" data-layout="pair">2 Side-by-Side</button>
+      <button class="pill" data-layout="overlap">2 Overlap</button>
+      <button class="pill" data-layout="trio">3 Apple Lineup</button>
+    </div>
+  </div>
+
+  <div class="section">
+    <div class="section-label">Titanium Frame</div>
+    <div class="grid-4" id="finishGroup">
+      <button class="swatch-btn active" data-finish="natural">
+        <span class="swatch-dot" style="background:linear-gradient(135deg,#d7d5ce,#94928b)"></span>Natural
+      </button>
+      <button class="swatch-btn" data-finish="black">
+        <span class="swatch-dot" style="background:linear-gradient(135deg,#45464c,#19191d)"></span>Black
+      </button>
+      <button class="swatch-btn" data-finish="white">
+        <span class="swatch-dot" style="background:linear-gradient(135deg,#f4f4f6,#c7c9ce)"></span>White
+      </button>
+      <button class="swatch-btn" data-finish="desert">
+        <span class="swatch-dot" style="background:linear-gradient(135deg,#dfccba,#9f8973)"></span>Desert
+      </button>
+    </div>
+  </div>
+
+  <div class="section">
+    <div class="section-label">Studio Backdrop</div>
+    <div class="grid-4" id="bgGroup">
+      <button class="swatch-btn active" data-bg="white">
+        <span class="swatch-dot" style="background:linear-gradient(180deg,#f7f7f9,#eceef2)"></span>White
+      </button>
+      <button class="swatch-btn" data-bg="alabaster">
+        <span class="swatch-dot" style="background:linear-gradient(180deg,#f7f4ee,#eae4d9)"></span>Cream
+      </button>
+      <button class="swatch-btn" data-bg="sage">
+        <span class="swatch-dot" style="background:linear-gradient(180deg,#eef3ef,#dfe8e1)"></span>Sage
+      </button>
+      <button class="swatch-btn" data-bg="dark">
+        <span class="swatch-dot" style="background:linear-gradient(180deg,#17181c,#0b0c0e)"></span>Dark
+      </button>
+      <button class="swatch-btn" data-bg="madinah">
+        <span class="swatch-dot" style="background:linear-gradient(180deg,#101916,#080d0b)"></span>Emerald
+      </button>
+      <button class="swatch-btn" data-bg="transparent">
+        <span class="swatch-dot" style="background:repeating-conic-gradient(#555 0% 25%,#222 0% 50%) 50%/8px 8px"></span>PNG
+      </button>
+      <label class="swatch-btn" style="grid-column:span 2;flex-direction:row;justify-content:center;gap:8px;">
+        <input type="color" id="customColor" value="#f5f5f7" style="width:20px;height:20px;border:none;background:none;cursor:pointer;" />
+        Custom
+      </label>
+    </div>
+  </div>
+
+  <div class="section" id="slotsContainer">
+    <div class="section-label">Screens (Drag &amp; Drop PNG / JPG)</div>
+  </div>
+
+  <div class="section">
+    <div class="slider-row">
+      <header><span>Phone Scale</span><span id="scaleVal">84%</span></header>
+      <input type="range" id="scaleSlider" min="60" max="92" value="84" />
+    </div>
+    <div class="slider-row">
+      <header><span>Studio Shadow</span><span id="shadowVal">100%</span></header>
+      <input type="range" id="shadowSlider" min="0" max="150" value="100" />
+    </div>
+    <label class="toggle-row">
+      <span>Dynamic Island Hardware</span>
+      <input type="checkbox" id="diToggle" checked />
+    </label>
+  </div>
+
+  <button class="export-btn" id="exportBtn">Download 4K PNG</button>
+</aside>
+
+<main>
+  <div class="canvas-wrap">
+    <canvas id="studioCanvas" width="2160" height="2700"></canvas>
+  </div>
+  <div class="hint" id="metaHint">2160 × 2700 px · Drag any iPhone screenshot directly onto a screen slot on the left</div>
+</main>
+
+<script>
+const PRESET_SCREENS = [
+  { id: "home_light",    label: "Read · Ivory Light",    path: "raw-screens/home_light.png" },
+  { id: "home_madinah",  label: "Read · Madinah Light",  path: "raw-screens/home_madinah.png" },
+  { id: "home_dark",     label: "Read · Dark",           path: "raw-screens/home_dark.png" },
+  { id: "start_light",   label: "Start · Light",         path: "raw-screens/start_light.png" },
+  { id: "start_dark",    label: "Start · Dark",          path: "raw-screens/start_dark.png" },
+  { id: "reader_light",  label: "Surah Ar-Rahman Light", path: "raw-screens/reader_light.png" },
+  { id: "reader_dark",   label: "Surah Al-Mulk Dark",    path: "raw-screens/reader_dark.png" },
+  { id: "agenda_light",  label: "Agenda & Prayer",       path: "raw-screens/agenda_light.png" },
+  { id: "journal_light", label: "Journal & Tadabbur",    path: "raw-screens/journal_light.png" }
+];
+
+const RATIOS = {
+  "4:5":  { w: 2160, h: 2700 },
+  "16:9": { w: 3840, h: 2160 },
+  "9:16": { w: 2160, h: 3840 },
+  "1:1":  { w: 2400, h: 2400 }
+};
+
+const FINISHES = {
+  natural: { band: ["#d6d4cc","#b0aea7","#cac8c0","#94928b","#bfbdb6"], btn: "#a4a29b", edge: "rgba(255,255,255,0.52)", ant: "rgba(115,112,107,0.42)" },
+  black:   { band: ["#47484d","#242428","#38393e","#19191d","#333438"], btn: "#333438", edge: "rgba(255,255,255,0.22)", ant: "rgba(15,15,18,0.8)" },
+  white:   { band: ["#f2f2f5","#d4d6db","#ebebef","#c2c4ca","#e3e5ea"], btn: "#ccced4", edge: "rgba(255,255,255,0.78)", ant: "rgba(150,152,158,0.4)" },
+  desert:  { band: ["#deccb8","#b8a38c","#d1bfa8","#9e8a75","#c7b39c"], btn: "#ad9982", edge: "rgba(255,255,255,0.48)", ant: "rgba(120,104,88,0.42)" }
+};
+
+const BACKDROPS = {
+  white:     { top: "#f7f7f9", bottom: "#eceef2", glow: "rgba(255,255,255,0.75)", dark: false },
+  alabaster: { top: "#f6f4ee", bottom: "#e9e5de", glow: "rgba(255,253,247,0.72)", dark: false },
+  sage:      { top: "#eef3ef", bottom: "#dfe8e1", glow: "rgba(252,255,253,0.62)", dark: false },
+  dark:      { top: "#16171a", bottom: "#0b0c0e", glow: "rgba(62,70,88,0.26)",    dark: true },
+  madinah:   { top: "#101815", bottom: "#080d0b", glow: "rgba(42,88,70,0.25)",    dark: true },
+  transparent: { transparent: true, dark: false }
+};
+
+const state = {
+  ratio: "4:5",
+  layout: "solo",
+  finish: "natural",
+  bg: "white",
+  customColor: "#f5f5f7",
+  scale: 0.84,
+  shadow: 1.0,
+  dynamicIsland: true,
+  slots: [
+    { preset: "home_light",   img: null },
+    { preset: "reader_light", img: null },
+    { preset: "start_light",  img: null }
+  ]
+};
+
+const canvas = document.getElementById("studioCanvas");
+const ctx = canvas.getContext("2d");
+
+function loadImage(src) {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => resolve(null);
+    img.src = src;
+  });
+}
+
+function squirclePath(c, x, y, w, h, r) {
+  const rad = Math.min(r, Math.min(w, h) * 0.5);
+  const k = 0.4477 * rad;
+  const ext = Math.min(rad * 1.24, Math.min(w, h) * 0.48);
+  c.beginPath();
+  c.moveTo(x + w * 0.5, y);
+  c.lineTo(x + w - ext, y);
+  c.bezierCurveTo(x + w - k, y, x + w, y + k, x + w, y + ext);
+  c.lineTo(x + w, y + h - ext);
+  c.bezierCurveTo(x + w, y + h - k, x + w - k, y + h, x + w - ext, y + h);
+  c.lineTo(x + ext, y + h);
+  c.bezierCurveTo(x + k, y + h, x, y + h - k, x, y + h - ext);
+  c.lineTo(x, y + ext);
+  c.bezierCurveTo(x, y + k, x + k, y, x + ext, y);
+  c.closePath();
+}
+
+function drawPhone(img, cx, cy, phoneH, shadowMult) {
+  const aspect = img ? (img.naturalWidth / img.naturalHeight) : (1206 / 2622);
+  const bezelRatio = 0.0305;
+  const screenH = phoneH * (1 - bezelRatio * 2);
+  const screenW = screenH * aspect;
+  const bezel = phoneH * bezelRatio;
+  const band = bezel * 0.34;
+  const phoneW = screenW + bezel * 2;
+  const x = cx - phoneW * 0.5;
+  const y = cy - phoneH * 0.5;
+  const rOuter = phoneW * 0.168;
+  const rGlass = rOuter - band * 0.85;
+  const rScreen = rOuter - bezel * 0.88;
+  const f = FINISHES[state.finish];
+  const isDarkBg = state.bg === "dark" || state.bg === "madinah";
+
+  // 1. Multi-layer studio shadow
+  if (state.shadow > 0) {
+    const baseA = (isDarkBg ? 0.62 : 0.22) * state.shadow * shadowMult;
+    const layers = [
+      { dy: phoneH * 0.055, blur: phoneH * 0.095, a: baseA * 0.90 },
+      { dy: phoneH * 0.022, blur: phoneH * 0.036, a: baseA * 0.65 },
+      { dy: phoneH * 0.006, blur: phoneH * 0.012, a: baseA * 0.45 }
+    ];
+    for (const l of layers) {
+      ctx.save();
+      ctx.shadowOffsetX = 0;
+      ctx.shadowOffsetY = l.dy;
+      ctx.shadowBlur = l.blur;
+      ctx.shadowColor = `rgba(8,10,16,${l.a})`;
+      squirclePath(ctx, x, y, phoneW, phoneH, rOuter);
+      ctx.fillStyle = "#101012";
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  // 2. Hardware side buttons
+  const btnW = Math.max(2.5, phoneW * 0.0095);
+  ctx.save();
+  ctx.fillStyle = f.btn;
+  const btns = [
+    [x - btnW * 0.72, y + phoneH * 0.179, btnW, phoneH * 0.036],
+    [x - btnW * 0.72, y + phoneH * 0.237, btnW, phoneH * 0.068],
+    [x - btnW * 0.72, y + phoneH * 0.322, btnW, phoneH * 0.068],
+    [x + phoneW - btnW * 0.28, y + phoneH * 0.240, btnW, phoneH * 0.105]
+  ];
+  for (const [bx, by, bw, bh] of btns) {
+    ctx.beginPath();
+    ctx.roundRect(bx, by, bw, bh, bw * 0.45);
+    ctx.fill();
+  }
+  ctx.restore();
+
+  // 3. Titanium Outer Frame
+  ctx.save();
+  squirclePath(ctx, x, y, phoneW, phoneH, rOuter);
+  ctx.clip();
+  const grad = ctx.createLinearGradient(x, y, x + phoneW, y + phoneH);
+  grad.addColorStop(0.00, f.band[0]);
+  grad.addColorStop(0.22, f.band[1]);
+  grad.addColorStop(0.50, f.band[2]);
+  grad.addColorStop(0.78, f.band[3]);
+  grad.addColorStop(1.00, f.band[4]);
+  ctx.fillStyle = grad;
+  ctx.fillRect(x, y, phoneW, phoneH);
+
+  ctx.fillStyle = f.ant;
+  const antH = Math.max(2, phoneH * 0.0028);
+  for (const ay of [y + phoneH * 0.095, y + phoneH * 0.905]) {
+    ctx.fillRect(x, ay, band * 1.15, antH);
+    ctx.fillRect(x + phoneW - band * 1.15, ay, band * 1.15, antH);
+  }
+  ctx.restore();
+
+  // Outer specular chamfer
+  ctx.save();
+  squirclePath(ctx, x, y, phoneW, phoneH, rOuter);
+  ctx.strokeStyle = f.edge;
+  ctx.lineWidth = Math.max(1.2, phoneW * 0.0022);
+  ctx.stroke();
+  ctx.restore();
+
+  // 4. Piano Black Glass Bezel
+  ctx.save();
+  squirclePath(ctx, x + band, y + band, phoneW - band * 2, phoneH - band * 2, rGlass);
+  ctx.fillStyle = "#060708";
+  ctx.fill();
+  ctx.restore();
+
+  // 5. Screen Content
+  const sx = x + bezel, sy = y + bezel;
+  ctx.save();
+  squirclePath(ctx, sx, sy, screenW, screenH, rScreen);
+  ctx.clip();
+  if (img) {
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(img, sx, sy, screenW, screenH);
+  } else {
+    ctx.fillStyle = "#181a20";
+    ctx.fillRect(sx, sy, screenW, screenH);
+    ctx.fillStyle = "rgba(255,255,255,0.45)";
+    ctx.font = `600 ${Math.round(screenW * 0.048)}px -apple-system, sans-serif`;
+    ctx.textAlign = "center";
+    ctx.fillText("Drop iPhone Screenshot", sx + screenW * 0.5, sy + screenH * 0.5);
+  }
+  squirclePath(ctx, sx, sy, screenW, screenH, rScreen);
+  ctx.strokeStyle = "rgba(0,0,0,0.16)";
+  ctx.lineWidth = Math.max(1, phoneW * 0.0018);
+  ctx.stroke();
+  ctx.restore();
+
+  // 6. Dynamic Island Hardware Lens
+  if (state.dynamicIsland) {
+    const diW = screenW * 0.295;
+    const diH = screenW * 0.086;
+    const diX = sx + (screenW - diW) * 0.5;
+    const diY = sy + screenH * 0.0132;
+    ctx.save();
+    ctx.beginPath();
+    ctx.roundRect(diX, diY, diW, diH, diH * 0.5);
+    ctx.fillStyle = "#050506";
+    ctx.fill();
+
+    const lensR = diH * 0.26;
+    const lx = diX + diW - diH * 0.56;
+    const ly = diY + diH * 0.5;
+    ctx.beginPath();
+    ctx.arc(lx, ly, lensR, 0, Math.PI * 2);
+    ctx.fillStyle = "#12151f";
+    ctx.fill();
+
+    const lg = ctx.createLinearGradient(lx - lensR, ly - lensR, lx + lensR, ly + lensR);
+    lg.addColorStop(0, "rgba(46,72,122,0.85)");
+    lg.addColorStop(1, "rgba(8,12,24,0.95)");
+    ctx.beginPath();
+    ctx.arc(lx, ly, lensR * 0.56, 0, Math.PI * 2);
+    ctx.fillStyle = lg;
+    ctx.fill();
+    ctx.restore();
+  }
+}
+
+function render() {
+  const { w, h } = RATIOS[state.ratio];
+  if (canvas.width !== w || canvas.height !== h) {
+    canvas.width = w;
+    canvas.height = h;
+  }
+  ctx.clearRect(0, 0, w, h);
+
+  // Backdrop
+  if (state.bg === "custom") {
+    ctx.fillStyle = state.customColor;
+    ctx.fillRect(0, 0, w, h);
+  } else if (state.bg !== "transparent") {
+    const b = BACKDROPS[state.bg];
+    const g = ctx.createLinearGradient(0, 0, 0, h);
+    g.addColorStop(0, b.top);
+    g.addColorStop(1, b.bottom);
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, w, h);
+    const rg = ctx.createRadialGradient(w * 0.5, h * 0.38, 0, w * 0.5, h * 0.38, Math.max(w, h) * 0.68);
+    rg.addColorStop(0, b.glow);
+    rg.addColorStop(1, "rgba(255,255,255,0)");
+    ctx.fillStyle = rg;
+    ctx.fillRect(0, 0, w, h);
+  }
+
+  const s = state.scale;
+  if (state.layout === "solo") {
+    drawPhone(state.slots[0].img, w * 0.5, h * 0.5, h * s, 1.0);
+  } else if (state.layout === "pair") {
+    const dx = state.ratio === "16:9" ? 0.135 : 0.215;
+    const hScale = state.ratio === "16:9" ? s : s * 0.84;
+    drawPhone(state.slots[0].img, w * (0.5 - dx), h * 0.5, h * hScale, 0.96);
+    drawPhone(state.slots[1].img, w * (0.5 + dx), h * 0.5, h * hScale, 0.96);
+  } else if (state.layout === "overlap") {
+    const dx = state.ratio === "16:9" ? 0.105 : 0.135;
+    drawPhone(state.slots[1].img, w * (0.5 + dx), h * 0.535, h * s * 0.88, 0.85);
+    drawPhone(state.slots[0].img, w * (0.5 - dx), h * 0.465, h * s * 0.92, 1.05);
+  } else if (state.layout === "trio") {
+    const dx = state.ratio === "16:9" ? 0.245 : 0.275;
+    const sideH = state.ratio === "16:9" ? h * s * 0.91 : h * s * 0.72;
+    const midH  = state.ratio === "16:9" ? h * s * 1.00 : h * s * 0.80;
+    drawPhone(state.slots[2].img, w * (0.5 - dx), h * 0.52, sideH, 0.82);
+    drawPhone(state.slots[1].img, w * (0.5 + dx), h * 0.52, sideH, 0.82);
+    drawPhone(state.slots[0].img, w * 0.5,        h * 0.49, midH,  1.10);
+  }
+
+  document.getElementById("metaHint").textContent =
+    `${w} × ${h} px · Drag & drop any iPhone screenshot onto a slot, then click Download 4K PNG`;
+}
+
+function activeSlotCount() {
+  if (state.layout === "solo") return 1;
+  if (state.layout === "trio") return 3;
+  return 2;
+}
+
+function buildSlotUI() {
+  const container = document.getElementById("slotsContainer");
+  container.innerHTML = '<div class="section-label">Screens (Drag &amp; Drop PNG / JPG)</div>';
+  const count = activeSlotCount();
+  const names = count === 1 ? ["Center Screen"] : count === 2 ? ["Left / Front Screen", "Right / Back Screen"] : ["Center Screen", "Right Screen", "Left Screen"];
+
+  for (let i = 0; i < count; i++) {
+    const box = document.createElement("div");
+    box.className = "slot-box";
+
+    const head = document.createElement("div");
+    head.className = "slot-head";
+    head.innerHTML = `<span>${names[i]}</span>`;
+
+    const actions = document.createElement("div");
+    actions.className = "slot-actions";
+
+    const sel = document.createElement("select");
+    for (const p of PRESET_SCREENS) {
+      const opt = document.createElement("option");
+      opt.value = p.id;
+      opt.textContent = p.label;
+      if (state.slots[i].preset === p.id) opt.selected = true;
+      sel.appendChild(opt);
+    }
+    sel.addEventListener("change", async () => {
+      state.slots[i].preset = sel.value;
+      const found = PRESET_SCREENS.find(p => p.id === sel.value);
+      if (found) {
+        state.slots[i].img = await loadImage(found.path);
+        render();
+      }
+    });
+
+    const uploadLabel = document.createElement("label");
+    uploadLabel.textContent = "Upload";
+    const fileInput = document.createElement("input");
+    fileInput.type = "file";
+    fileInput.accept = "image/*";
+    fileInput.addEventListener("change", (e) => {
+      const file = e.target.files?.[0];
+      if (file) loadUserFile(i, file);
+    });
+    uploadLabel.appendChild(fileInput);
+
+    box.addEventListener("dragover", (e) => { e.preventDefault(); box.classList.add("dragover"); });
+    box.addEventListener("dragleave", () => box.classList.remove("dragover"));
+    box.addEventListener("drop", (e) => {
+      e.preventDefault();
+      box.classList.remove("dragover");
+      const file = e.dataTransfer.files?.[0];
+      if (file) loadUserFile(i, file);
+    });
+
+    actions.appendChild(sel);
+    actions.appendChild(uploadLabel);
+    box.appendChild(head);
+    box.appendChild(actions);
+    container.appendChild(box);
+  }
+}
+
+function loadUserFile(slotIdx, file) {
+  const reader = new FileReader();
+  reader.onload = async (ev) => {
+    state.slots[slotIdx].img = await loadImage(ev.target.result);
+    render();
+  };
+  reader.readAsDataURL(file);
+}
+
+// Wire controls
+document.querySelectorAll("#ratioGroup button").forEach(btn => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll("#ratioGroup button").forEach(b => b.classList.remove("active"));
+    btn.classList.add("active");
+    state.ratio = btn.dataset.ratio;
+    render();
+  });
+});
+
+document.querySelectorAll("#layoutGroup button").forEach(btn => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll("#layoutGroup button").forEach(b => b.classList.remove("active"));
+    btn.classList.add("active");
+    state.layout = btn.dataset.layout;
+    buildSlotUI();
+    render();
+  });
+});
+
+document.querySelectorAll("#finishGroup button").forEach(btn => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll("#finishGroup button").forEach(b => b.classList.remove("active"));
+    btn.classList.add("active");
+    state.finish = btn.dataset.finish;
+    render();
+  });
+});
+
+document.querySelectorAll("#bgGroup button[data-bg]").forEach(btn => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll("#bgGroup .swatch-btn").forEach(b => b.classList.remove("active"));
+    btn.classList.add("active");
+    state.bg = btn.dataset.bg;
+    render();
+  });
+});
+
+document.getElementById("customColor").addEventListener("input", (e) => {
+  document.querySelectorAll("#bgGroup .swatch-btn").forEach(b => b.classList.remove("active"));
+  state.bg = "custom";
+  state.customColor = e.target.value;
+  render();
+});
+
+document.getElementById("scaleSlider").addEventListener("input", (e) => {
+  state.scale = Number(e.target.value) / 100;
+  document.getElementById("scaleVal").textContent = `${e.target.value}%`;
+  render();
+});
+
+document.getElementById("shadowSlider").addEventListener("input", (e) => {
+  state.shadow = Number(e.target.value) / 100;
+  document.getElementById("shadowVal").textContent = `${e.target.value}%`;
+  render();
+});
+
+document.getElementById("diToggle").addEventListener("change", (e) => {
+  state.dynamicIsland = e.target.checked;
+  render();
+});
+
+document.getElementById("exportBtn").addEventListener("click", () => {
+  const link = document.createElement("a");
+  const safeRatio = state.ratio.replace(":", "x");
+  link.download = `AlQuran-Mockup-${state.layout}-${safeRatio}.png`;
+  link.href = canvas.toDataURL("image/png");
+  link.click();
+});
+
+(async function init() {
+  buildSlotUI();
+  for (let i = 0; i < state.slots.length; i++) {
+    const p = PRESET_SCREENS.find(x => x.id === state.slots[i].preset);
+    if (p) state.slots[i].img = await loadImage(p.path);
+  }
+  render();
+})();
+</script>
+</body>
+</html>
+

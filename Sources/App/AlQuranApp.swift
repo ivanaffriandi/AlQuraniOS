@@ -88,7 +88,7 @@ struct AlQuranApp: App {
         store.activeSpecialOccasionOverlay = nil
         store.showRamadanWelcomeOverlay = false
         store.language = .english
-        store.showTajwidColors = true
+        store.showTajwid = true
         store.showTranslation = true
         store.showTransliteration = false
         store.arabicFontChoice = .amiriQuran
