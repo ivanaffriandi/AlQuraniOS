@@ -1,5 +1,7 @@
 import SwiftUI
 import UIKit
+import PhotosUI
+import MessageUI
 
 enum SettingsSubpage: String, Hashable, Identifiable {
     case appearance
@@ -35,57 +37,81 @@ enum SettingsSubpage: String, Hashable, Identifiable {
     }
 }
 
-private enum IssueReportCategory: String, CaseIterable, Identifiable, Codable {
-    case uiBug
-    case audioSync
-    case quranText
-    case prayerHijri
-    case suggestion
+private struct SavedIssueReportEntry: Codable, Identifiable, Equatable {
+    let id: UUID
+    let locationContext: String
+    let message: String
+    let photoCount: Int
+    let createdAt: Date
 
-    var id: String { rawValue }
-
-    var systemIcon: String {
-        switch self {
-        case .uiBug: return "sparkles.rectangle.stack"
-        case .audioSync: return "waveform.badge.exclamationmark"
-        case .quranText: return "character.book.closed.ar"
-        case .prayerHijri: return "moon.stars"
-        case .suggestion: return "lightbulb"
-        }
+    init(
+        id: UUID = UUID(),
+        locationContext: String,
+        message: String,
+        photoCount: Int = 0,
+        createdAt: Date = Date()
+    ) {
+        self.id = id
+        self.locationContext = locationContext
+        self.message = message
+        self.photoCount = photoCount
+        self.createdAt = createdAt
     }
 
-    var englishLabel: String {
-        switch self {
-        case .uiBug: return "UI & Layout"
-        case .audioSync: return "Audio & Sync"
-        case .quranText: return "Text & Tajwid"
-        case .prayerHijri: return "Prayer & Calendar"
-        case .suggestion: return "Feature Idea"
-        }
-    }
-
-    func title(for lang: AppLanguage) -> String {
-        switch self {
-        case .uiBug:
-            return L.m(lang, en: "UI & Layout", id: "Tampilan & UI", nl: "UI & Lay-out", fr: "Interface & UI", de: "UI & Layout", zh: "界面与布局", ja: "表示・レイアウト")
-        case .audioSync:
-            return L.m(lang, en: "Audio & Sync", id: "Audio & Perkata", nl: "Audio & Sync", fr: "Audio & Synchro", de: "Audio & Sync", zh: "音频与逐词", ja: "音声と同期")
-        case .quranText:
-            return L.m(lang, en: "Text & Tajwid", id: "Teks & Tajwid", nl: "Tekst & Tajwid", fr: "Texte & Tajwid", de: "Text & Tadschwid", zh: "经文与诵读法", ja: "本文とタジュウィード")
-        case .prayerHijri:
-            return L.m(lang, en: "Prayer & Calendar", id: "Sholat & Kalender", nl: "Gebed & Kalender", fr: "Prière & Calendrier", de: "Gebet & Kalender", zh: "礼拜与日历", ja: "礼拝とカレンダー")
-        case .suggestion:
-            return L.m(lang, en: "Feature Idea", id: "Ide & Saran", nl: "Functie-idee", fr: "Idée & Suggestion", de: "Funktionsidee", zh: "功能建议", ja: "機能のご提案")
-        }
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.id = try container.decode(UUID.self, forKey: .id)
+        self.locationContext = try container.decode(String.self, forKey: .locationContext)
+        self.message = try container.decode(String.self, forKey: .message)
+        self.photoCount = (try? container.decode(Int.self, forKey: .photoCount)) ?? 0
+        self.createdAt = try container.decode(Date.self, forKey: .createdAt)
     }
 }
 
-private struct SavedIssueReportEntry: Codable, Identifiable, Equatable {
-    let id: UUID
-    let categoryRaw: String
-    let locationContext: String
-    let message: String
-    let createdAt: Date
+private struct IssueMailPayload: Identifiable {
+    let id = UUID()
+    let recipient: String
+    let subject: String
+    let body: String
+    let attachments: [Data]
+}
+
+private struct IssueMailComposeView: UIViewControllerRepresentable {
+    let payload: IssueMailPayload
+    let onComplete: (MFMailComposeResult) -> Void
+    @Environment(\.dismiss) private var dismiss
+
+    final class Coordinator: NSObject, MFMailComposeViewControllerDelegate {
+        let parent: IssueMailComposeView
+        init(_ parent: IssueMailComposeView) { self.parent = parent }
+
+        func mailComposeController(
+            _ controller: MFMailComposeViewController,
+            didFinishWith result: MFMailComposeResult,
+            error: Error?
+        ) {
+            parent.dismiss()
+            parent.onComplete(result)
+        }
+    }
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(self)
+    }
+
+    func makeUIViewController(context: Context) -> MFMailComposeViewController {
+        let vc = MFMailComposeViewController()
+        vc.mailComposeDelegate = context.coordinator
+        vc.setToRecipients([payload.recipient])
+        vc.setSubject(payload.subject)
+        vc.setMessageBody(payload.body, isHTML: false)
+        for (idx, jpegData) in payload.attachments.enumerated() {
+            vc.addAttachmentData(jpegData, mimeType: "image/jpeg", fileName: "issue-photo-\(idx + 1).jpg")
+        }
+        return vc
+    }
+
+    func updateUIViewController(_ uiViewController: MFMailComposeViewController, context: Context) {}
 }
 
 // MARK: - Root Settings Screen (Isolated View Graph — Zero Cross-HostingController Namespace, Zero Blank Collapse!)
@@ -415,11 +441,14 @@ private struct SettingsSubpageHostView: View {
 
     @State private var showResetConfirm: Bool = false
     @State private var showClearAllAudioConfirm: Bool = false
-    @State private var reportCategory: IssueReportCategory = .uiBug
     @State private var reportContextText: String = ""
     @State private var reportMessageText: String = ""
+    @State private var reportPhotoItems: [PhotosPickerItem] = []
+    @State private var attachedReportImages: [UIImage] = []
+    @State private var isLoadingReportPhotos: Bool = false
     @State private var includeDiagnostics: Bool = true
     @State private var savedReports: [SavedIssueReportEntry] = []
+    @State private var activeMailPayload: IssueMailPayload? = nil
     @State private var activeTonePicker: TonePickerKind? = nil
     @FocusState private var isReportFieldFocused: Bool
 
@@ -546,6 +575,51 @@ private struct SettingsSubpageHostView: View {
         .quranDrawer(item: $activeTonePicker) { kind in
             QuranRingtonePickerSheet(kind: kind)
                 .environmentObject(store)
+        }
+        .sheet(item: $activeMailPayload) { payload in
+            IssueMailComposeView(payload: payload) { result in
+                if result == .sent || result == .saved {
+                    recordLocalReportEntry()
+                    reportMessageText = ""
+                    reportContextText = ""
+                    attachedReportImages = []
+                    store.showSavedFeedback(
+                        L.m(lang, en: "Sent", id: "Terkirim", nl: "Verzonden", fr: "Envoyé", de: "Gesendet", zh: "已发送", ja: "送信済み")
+                    )
+                }
+            }
+        }
+        .onChange(of: reportPhotoItems) { _, items in
+            guard !items.isEmpty else { return }
+            let remaining = max(0, 4 - attachedReportImages.count)
+            guard remaining > 0 else {
+                reportPhotoItems = []
+                return
+            }
+            let batch = Array(items.prefix(remaining))
+            reportPhotoItems = []
+            isLoadingReportPhotos = true
+            Task {
+                var loaded: [UIImage] = []
+                for item in batch {
+                    if let data = try? await item.loadTransferable(type: Data.self),
+                       let rawImage = UIImage(data: data) {
+                        let resized = await Task.detached(priority: .userInitiated) {
+                            Self.downscaleReportImage(rawImage, maxDimension: 1440)
+                        }.value
+                        loaded.append(resized)
+                    }
+                }
+                await MainActor.run {
+                    withAnimation(QuranLiquidSpring.morph) {
+                        attachedReportImages.append(contentsOf: loaded)
+                        isLoadingReportPhotos = false
+                    }
+                    if !loaded.isEmpty {
+                        QuranHaptics.light()
+                    }
+                }
+            }
         }
     }
 
@@ -2761,19 +2835,36 @@ private struct SettingsSubpageHostView: View {
         }
     }
 
+    private static func downscaleReportImage(_ image: UIImage, maxDimension: CGFloat) -> UIImage {
+        let size = image.size
+        let longest = max(size.width, size.height)
+        guard longest > maxDimension, longest > 0 else { return image }
+        let ratio = maxDimension / longest
+        let targetSize = CGSize(width: (size.width * ratio).rounded(), height: (size.height * ratio).rounded())
+        let renderer = UIGraphicsImageRenderer(size: targetSize)
+        return renderer.image { _ in
+            image.draw(in: CGRect(origin: .zero, size: targetSize))
+        }
+    }
+
     private func formattedIssueReportBody() -> String {
         let trimmedMsg = reportMessageText.trimmingCharacters(in: .whitespacesAndNewlines)
         let trimmedCtx = reportContextText.trimmingCharacters(in: .whitespacesAndNewlines)
         var lines: [String] = []
-        lines.append("Category: \(reportCategory.englishLabel)")
         if !trimmedCtx.isEmpty {
             lines.append("Screen / Verse: \(trimmedCtx)")
+            lines.append("")
         }
-        lines.append("")
-        lines.append(trimmedMsg)
+        if !trimmedMsg.isEmpty {
+            lines.append(trimmedMsg)
+        }
+        if !attachedReportImages.isEmpty {
+            if !lines.isEmpty { lines.append("") }
+            lines.append("Attached Photos: \(attachedReportImages.count)")
+        }
         if includeDiagnostics {
             let device = UIDevice.current
-            lines.append("")
+            if !lines.isEmpty { lines.append("") }
             lines.append("--- Diagnostics ---")
             lines.append(QuranAppVersion.diagnosticsLine)
             lines.append("System: \(device.systemName) \(device.systemVersion) (\(device.model))")
@@ -2789,12 +2880,12 @@ private struct SettingsSubpageHostView: View {
 
     private func recordLocalReportEntry() {
         let trimmed = reportMessageText.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return }
+        guard !trimmed.isEmpty || !attachedReportImages.isEmpty else { return }
         let entry = SavedIssueReportEntry(
             id: UUID(),
-            categoryRaw: reportCategory.rawValue,
             locationContext: reportContextText.trimmingCharacters(in: .whitespacesAndNewlines),
             message: trimmed,
+            photoCount: attachedReportImages.count,
             createdAt: Date()
         )
         let updated = [entry] + savedReports.prefix(9)
@@ -2804,51 +2895,21 @@ private struct SettingsSubpageHostView: View {
     private func reportIssueCard(lang: AppLanguage) -> some View {
         let t = theme.tokens
         let trimmedMsg = reportMessageText.trimmingCharacters(in: .whitespacesAndNewlines)
-        let canSubmit = !trimmedMsg.isEmpty
+        let canSubmit = !trimmedMsg.isEmpty || !attachedReportImages.isEmpty
 
         return VStack(alignment: .leading, spacing: 14) {
-            // 1. Minimalist Clean Horizontal Category Pills
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 7) {
-                    ForEach(IssueReportCategory.allCases) { cat in
-                        let selected = (reportCategory == cat)
-                        Button {
-                            QuranHaptics.selection()
-                            withAnimation(QuranLiquidSpring.morph) {
-                                reportCategory = cat
-                            }
-                        } label: {
-                            Text(cat.title(for: lang))
-                                .font(.system(size: 12.5, weight: selected ? .semibold : .medium))
-                                .foregroundStyle(selected ? t.primaryButtonLabel : t.primaryInk)
-                                .padding(.horizontal, 13)
-                                .frame(height: 33)
-                                .background(
-                                    selected ? t.accent : t.elevatedSurface,
-                                    in: Capsule()
-                                )
-                                .overlay(
-                                    Capsule()
-                                        .strokeBorder(selected ? Color.clear : t.hairline, lineWidth: 0.75)
-                                )
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-            }
-
-            // 2. Clean Minimalist Form Card
-            VStack(alignment: .leading, spacing: 11) {
+            // 1. Clean Minimalist Composer Card (Context + Description + Multi-Photo + Diagnostics)
+            VStack(alignment: .leading, spacing: 12) {
                 TextField(
                     L.m(
                         lang,
-                        en: "Screen or verse",
-                        id: "Halaman atau ayat",
-                        nl: "Scherm of vers",
-                        fr: "Écran ou verset",
-                        de: "Bildschirm oder Vers",
-                        zh: "涉及页面或经文节号",
-                        ja: "画面または章・節"
+                        en: "Page or verse (optional)",
+                        id: "Halaman atau ayat (opsional)",
+                        nl: "Pagina of vers (optioneel)",
+                        fr: "Page ou verset (facultatif)",
+                        de: "Seite oder Vers (optional)",
+                        zh: "页面或节号（选填）",
+                        ja: "画面または章・節（任意）"
                     ),
                     text: $reportContextText
                 )
@@ -2863,20 +2924,20 @@ private struct SettingsSubpageHostView: View {
                         Text(
                             L.m(
                                 lang,
-                                en: "Write issue or feedback",
-                                id: "Tulis kendala atau masukan",
-                                nl: "Beschrijf probleem of feedback",
-                                fr: "Décrivez le problème ou votre avis",
-                                de: "Problem oder Feedback beschreiben",
-                                zh: "请描述您遇到的问题或建议",
-                                ja: "不具合やご意見を入力してください"
+                                en: "Describe the issue",
+                                id: "Jelaskan kendala atau masukan",
+                                nl: "Beschrijf het probleem",
+                                fr: "Décrivez le problème",
+                                de: "Problem beschreiben",
+                                zh: "描述遇到的问题或建议",
+                                ja: "不具合やご意見を入力"
                             )
                         )
-                            .font(.system(size: 14))
-                            .foregroundStyle(t.secondaryInk.opacity(0.55))
-                            .padding(.top, 8)
-                            .padding(.leading, 4)
-                            .allowsHitTesting(false)
+                        .font(.system(size: 14))
+                        .foregroundStyle(t.secondaryInk.opacity(0.55))
+                        .padding(.top, 8)
+                        .padding(.leading, 4)
+                        .allowsHitTesting(false)
                     }
 
                     TextEditor(text: $reportMessageText)
@@ -2885,6 +2946,96 @@ private struct SettingsSubpageHostView: View {
                         .scrollContentBackground(.hidden)
                         .focused($isReportFieldFocused)
                         .frame(minHeight: 132)
+                }
+
+                Divider().overlay(t.hairline)
+
+                // Photo Attachments (up to 4 images)
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack(spacing: 10) {
+                        PhotosPicker(
+                            selection: $reportPhotoItems,
+                            maxSelectionCount: max(1, 4 - attachedReportImages.count),
+                            matching: .images
+                        ) {
+                            HStack(spacing: 8) {
+                                Image(systemName: "photo.badge.plus")
+                                    .font(.system(size: 14, weight: .semibold))
+                                    .foregroundStyle(t.accent)
+                                    .frame(width: 28, height: 28)
+                                    .background(t.accent.opacity(0.12), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+
+                                Text(
+                                    L.m(
+                                        lang,
+                                        en: "Attach Photos",
+                                        id: "Lampirkan Foto",
+                                        nl: "Foto’s bijvoegen",
+                                        fr: "Joindre des photos",
+                                        de: "Fotos anhängen",
+                                        zh: "添加截图或照片",
+                                        ja: "写真を添付"
+                                    )
+                                )
+                                .font(.system(size: 13.5, weight: .medium))
+                                .foregroundStyle(attachedReportImages.count >= 4 ? t.secondaryInk : t.primaryInk)
+
+                                Spacer(minLength: 4)
+
+                                if isLoadingReportPhotos {
+                                    ProgressView()
+                                        .controlSize(.small)
+                                } else {
+                                    Text("\(attachedReportImages.count)/4")
+                                        .font(.system(size: 12, weight: .medium).monospacedDigit())
+                                        .foregroundStyle(t.secondaryInk)
+                                }
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(attachedReportImages.count >= 4 || isLoadingReportPhotos)
+                    }
+
+                    if !attachedReportImages.isEmpty {
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 10) {
+                                ForEach(Array(attachedReportImages.enumerated()), id: \.offset) { idx, img in
+                                    ZStack(alignment: .topTrailing) {
+                                        Image(uiImage: img)
+                                            .resizable()
+                                            .scaledToFill()
+                                            .frame(width: 74, height: 74)
+                                            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                            .overlay(
+                                                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                                    .strokeBorder(t.hairline, lineWidth: 0.75)
+                                            )
+
+                                        Button {
+                                            QuranHaptics.light()
+                                            withAnimation(QuranLiquidSpring.morph) {
+                                                if idx < attachedReportImages.count {
+                                                    attachedReportImages.remove(at: idx)
+                                                }
+                                            }
+                                        } label: {
+                                            Image(systemName: "xmark")
+                                                .font(.system(size: 9.5, weight: .bold))
+                                                .foregroundStyle(.white)
+                                                .frame(width: 20, height: 20)
+                                                .background(Color.black.opacity(0.66), in: Circle())
+                                        }
+                                        .buttonStyle(.plain)
+                                        .offset(x: 4, y: -4)
+                                    }
+                                    .padding(.top, 4)
+                                    .padding(.trailing, 4)
+                                }
+                            }
+                        }
+                        .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .top)))
+                    }
                 }
 
                 Divider().overlay(t.hairline)
@@ -2904,39 +3055,55 @@ private struct SettingsSubpageHostView: View {
                     isOn: $includeDiagnostics
                 )
             }
-            .padding(15)
-            .quranEditorialSurface(cornerRadius: 18)
+            .padding(16)
+            .quranEditorialSurface(cornerRadius: 20)
 
-            // 3. Clean Minimalist Actions
-            HStack(spacing: 9) {
+            // 2. Clean Liquid Glass Actions
+            HStack(spacing: 10) {
                 Button {
                     guard canSubmit else { return }
                     isReportFieldFocused = false
                     quranDismissKeyboard()
                     let reportBody = formattedIssueReportBody()
-                    let subject = "\(QuranAppVersion.reportSubjectTag) \(reportCategory.englishLabel)"
-                    recordLocalReportEntry()
+                    let subject = "\(QuranAppVersion.reportSubjectTag) Issue Report"
+                    let jpegDataList = attachedReportImages.compactMap { $0.jpegData(compressionQuality: 0.82) }
                     UIPasteboard.general.string = reportBody
 
-                    let subjEnc = subject.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? ""
-                    let bodyEnc = reportBody.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? ""
-                    if let mailURL = URL(string: "mailto:ivanaffriandi@icloud.com?subject=\(subjEnc)&body=\(bodyEnc)"),
-                       UIApplication.shared.canOpenURL(mailURL) {
+                    if MFMailComposeViewController.canSendMail() {
+                        activeMailPayload = IssueMailPayload(
+                            recipient: "ivanaffriandi@icloud.com",
+                            subject: subject,
+                            body: reportBody,
+                            attachments: jpegDataList
+                        )
+                    } else if jpegDataList.isEmpty,
+                              let subjEnc = subject.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed),
+                              let bodyEnc = reportBody.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed),
+                              let mailURL = URL(string: "mailto:ivanaffriandi@icloud.com?subject=\(subjEnc)&body=\(bodyEnc)"),
+                              UIApplication.shared.canOpenURL(mailURL) {
+                        recordLocalReportEntry()
                         openURL(mailURL)
+                        reportMessageText = ""
+                        reportContextText = ""
+                        store.showSavedFeedback(
+                            L.m(lang, en: "Sent", id: "Siap dikirim", nl: "Verzonden", fr: "Prêt à envoyer", de: "Versandbereit", zh: "已准备发送", ja: "送信準備完了")
+                        )
                     } else {
-                        QuranShareCardRenderer.presentSystemShare(items: ["\(subject)\n\n\(reportBody)"])
+                        var shareItems: [Any] = ["\(subject)\n\n\(reportBody)"]
+                        shareItems.append(contentsOf: attachedReportImages)
+                        recordLocalReportEntry()
+                        QuranShareCardRenderer.presentSystemShare(items: shareItems)
+                        reportMessageText = ""
+                        reportContextText = ""
+                        attachedReportImages = []
+                        QuranHaptics.success()
                     }
-                    reportMessageText = ""
-                    reportContextText = ""
-                    store.showSavedFeedback(
-                        L.m(lang, en: "Sent", id: "Siap dikirim", nl: "Verzonden", fr: "Prêt à envoyer", de: "Versandbereit", zh: "已准备发送", ja: "送信準備完了")
-                    )
                 } label: {
                     Text(L.m(lang, en: "Send", id: "Kirim", nl: "Verstuur", fr: "Envoyer", de: "Senden", zh: "发送", ja: "送信"))
-                        .font(.system(size: 14, weight: .semibold))
+                        .font(.system(size: 14.5, weight: .semibold))
                         .foregroundStyle(canSubmit ? t.primaryButtonLabel : t.secondaryInk.opacity(0.45))
                         .frame(maxWidth: .infinity)
-                        .frame(height: 44)
+                        .frame(height: 46)
                         .background(
                             canSubmit ? t.accent : t.insetSurface,
                             in: Capsule()
@@ -2949,18 +3116,21 @@ private struct SettingsSubpageHostView: View {
                     guard canSubmit else { return }
                     isReportFieldFocused = false
                     quranDismissKeyboard()
-                    let subject = "\(QuranAppVersion.reportSubjectTag) \(reportCategory.englishLabel)"
+                    let subject = "\(QuranAppVersion.reportSubjectTag) Issue Report"
                     let reportBody = formattedIssueReportBody()
+                    var shareItems: [Any] = ["\(subject)\n\n\(reportBody)"]
+                    shareItems.append(contentsOf: attachedReportImages)
                     recordLocalReportEntry()
                     UIPasteboard.general.string = "\(subject)\n\n\(reportBody)"
-                    QuranShareCardRenderer.presentSystemShare(items: ["\(subject)\n\n\(reportBody)"])
+                    QuranShareCardRenderer.presentSystemShare(items: shareItems)
                     reportMessageText = ""
                     reportContextText = ""
+                    attachedReportImages = []
                     QuranHaptics.success()
                 } label: {
                     QuranRoundedIcon(glyph: .shareUp, size: 15, weight: .medium)
                         .foregroundStyle(canSubmit ? t.primaryInk : t.secondaryInk.opacity(0.4))
-                        .frame(width: 44, height: 44)
+                        .frame(width: 46, height: 46)
                         .contentShape(Circle())
                         .quranGlassOrb(interactive: true)
                 }
@@ -2969,33 +3139,48 @@ private struct SettingsSubpageHostView: View {
                 .accessibilityLabel(L.m(lang, en: "Share", id: "Bagikan", nl: "Deel", fr: "Partager", de: "Teilen", zh: "分享", ja: "共有"))
             }
 
-            // 4. Minimal Saved History (Only When Present)
+            // 3. Clean Saved History (Only When Present)
             if !savedReports.isEmpty {
                 VStack(spacing: 0) {
                     ForEach(Array(savedReports.enumerated()), id: \.element.id) { idx, item in
-                        let cat = IssueReportCategory(rawValue: item.categoryRaw) ?? .uiBug
                         HStack(alignment: .top, spacing: 10) {
-                            VStack(alignment: .leading, spacing: 2.5) {
+                            VStack(alignment: .leading, spacing: 3) {
                                 HStack(spacing: 6) {
-                                    Text(cat.title(for: lang))
-                                        .font(.system(size: 11.5, weight: .semibold))
-                                        .foregroundStyle(t.accent)
-                                    if !item.locationContext.isEmpty {
-                                        Text("· \(item.locationContext)")
-                                            .font(.system(size: 11.5))
-                                            .foregroundStyle(t.secondaryInk)
-                                            .lineLimit(1)
+                                    Text(
+                                        item.locationContext.isEmpty
+                                            ? L.m(lang, en: "Report", id: "Laporan", nl: "Melding", fr: "Rapport", de: "Bericht", zh: "反馈", ja: "報告")
+                                            : item.locationContext
+                                    )
+                                    .font(.system(size: 11.5, weight: .semibold))
+                                    .foregroundStyle(t.accent)
+                                    .lineLimit(1)
+
+                                    if item.photoCount > 0 {
+                                        HStack(spacing: 3) {
+                                            Image(systemName: "photo")
+                                                .font(.system(size: 10, weight: .semibold))
+                                            Text("\(item.photoCount)")
+                                                .font(.system(size: 10.5, weight: .semibold).monospacedDigit())
+                                        }
+                                        .foregroundStyle(t.secondaryInk)
+                                        .padding(.horizontal, 6)
+                                        .frame(height: 17)
+                                        .background(t.insetSurface, in: Capsule())
                                     }
+
                                     Spacer()
+
                                     Text(item.createdAt, style: .date)
                                         .font(.system(size: 10.5).monospacedDigit())
                                         .foregroundStyle(t.secondaryInk.opacity(0.7))
                                 }
 
-                                Text(item.message)
-                                    .font(.system(size: 13))
-                                    .foregroundStyle(t.primaryInk)
-                                    .fixedSize(horizontal: false, vertical: true)
+                                if !item.message.isEmpty {
+                                    Text(item.message)
+                                        .font(.system(size: 13))
+                                        .foregroundStyle(t.primaryInk)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                }
                             }
 
                             Button {

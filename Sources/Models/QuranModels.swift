@@ -1933,11 +1933,11 @@ enum ArabicFontChoice: String, CaseIterable, Identifiable, Codable, Sendable {
     func subtitle(for language: AppLanguage) -> String {
         switch self {
         case .amiriQuran:
-            return L.m(language, en: "Classical Cairo & Uthmani Mushaf script", id: "Khat Mushaf Uthmani klasik", nl: "Klassiek Uthmani Mushaf-schrift", fr: "Calligraphie classique du Mushaf Uthmani", de: "Klassische Uthmani-Mushaf-Schrift", zh: "经典开罗与奥斯曼定本书法", ja: "古典カイロ・ウスマーン書体")
+            return L.m(language, en: "Standard Uthmani Mushaf script", id: "Khat Mushaf Utsmani standar", nl: "Standaard Uthmani Mushaf-schrift", fr: "Écriture standard du Mushaf Uthmani", de: "Standard-Uthmani-Mushaf-Schrift", zh: "标准奥斯曼定本阿文字体", ja: "標準的なウスマーン・ムスハフ書体")
         case .scheherazade:
-            return L.m(language, en: "Clear extended Uthmani Naskh for long reading", id: "Naskh Uthmani jelas & nyaman untuk baca lama", nl: "Helder Uthmani Naskh voor langdurig lezen", fr: "Naskh Uthmani clair pour la lecture prolongée", de: "Klare Uthmani-Naskh-Schrift für langes Lesen", zh: "清晰舒展的纳斯赫体，适合长时间阅读", ja: "長時間の読書に適した明瞭なナスフ書体")
+            return L.m(language, en: "Extended Naskh for easier reading", id: "Khat Naskh lebih lebar & jelas", nl: "Ruimer Naskh voor makkelijk lezen", fr: "Naskh espacé pour une lecture nette", de: "Weites Naskh für klares Lesen", zh: "字距更宽的清晰纳斯赫体", ja: "読みやすい広めのナスフ書体")
         case .systemNaskh:
-            return L.m(language, en: "Traditional Apple Damascus Arabic Naskh", id: "Khat Naskh Damascus Arab klasik iOS", nl: "Traditioneel Apple Damascus Arabisch Naskh", fr: "Naskh arabe traditionnel Damascus d’iOS", de: "Traditionelle Apple-Damascus-Naskh-Schrift", zh: "iOS 传统大马士革阿拉伯纳斯赫体", ja: "iOS 伝統のダマスカス・アラビア書体")
+            return L.m(language, en: "Built-in iOS Arabic Naskh font", id: "Font Arab bawaan iOS", nl: "Ingebouwd iOS Arabisch lettertype", fr: "Police arabe intégrée d’iOS", de: "Integrierte arabische iOS-Schrift", zh: "iOS 系统内置阿拉伯语字体", ja: "iOS 標準のアラビア語書体")
         }
     }
 
@@ -2014,17 +2014,17 @@ enum QuranReciter: String, CaseIterable, Identifiable, Codable, Sendable {
     func styleNote(for language: AppLanguage) -> String {
         switch self {
         case .alafasy:
-            return L.m(language, en: "Melodic & warm · 128 kbps", id: "Merdu & populer · 128 kbps", nl: "Melodieus & warm · 128 kbps", fr: "Mélodieux & chaleureux · 128 kbps", de: "Melodisch & warm · 128 kbps", zh: "悠扬柔和 · 128 kbps", ja: "温かく美しい朗誦 · 128 kbps")
+            return L.m(language, en: "Kuwait · 128 kbps", id: "Kuwait · 128 kbps", nl: "Koeweit · 128 kbps", fr: "Koweït · 128 kbps", de: "Kuwait · 128 kbps", zh: "科威特 · 128 kbps", ja: "クウェート · 128 kbps")
         case .husary:
-            return L.m(language, en: "Clear measured tartil · 128 kbps", id: "Tartil jernih · 128 kbps", nl: "Heldere tartil · 128 kbps", fr: "Tartil clair & posé · 128 kbps", de: "Klarer, ruhiger Tartil · 128 kbps", zh: "吐字清晰标准 · 128 kbps", ja: "明瞭で正確なタルティール · 128 kbps")
+            return L.m(language, en: "Tartil · 128 kbps", id: "Tartil · 128 kbps", nl: "Tartil · 128 kbps", fr: "Tartil · 128 kbps", de: "Tartil · 128 kbps", zh: "标准慢诵 · 128 kbps", ja: "タルティール · 128 kbps")
         case .minshawy:
-            return L.m(language, en: "Reflective & serene · 128 kbps", id: "Syahdu & tenang · 128 kbps", nl: "Serene recitatie · 128 kbps", fr: "Serein & profond · 128 kbps", de: "Besinnlich & ruhig · 128 kbps", zh: "深沉宁静 · 128 kbps", ja: "静謐で心に響く朗誦 · 128 kbps")
+            return L.m(language, en: "Murattal · 128 kbps", id: "Murattal · 128 kbps", nl: "Murattal · 128 kbps", fr: "Murattal · 128 kbps", de: "Murattal · 128 kbps", zh: "标准诵读 · 128 kbps", ja: "ムラッタル · 128 kbps")
         case .sudais:
-            return L.m(language, en: "Imam of Masjid al-Haram · 192 kbps", id: "Imam Masjidil Haram · 192 kbps", nl: "Imam van Masjid al-Haram · 192 kbps", fr: "Imam de Masjid al-Haram · 192 kbps", de: "Imam der Masjid al-Haram · 192 kbps", zh: "麦加禁寺伊玛目 · 192 kbps", ja: "マスジド・ハラームのイマーム · 192 kbps")
+            return L.m(language, en: "Masjid al-Haram · 192 kbps", id: "Masjidil Haram · 192 kbps", nl: "Masjid al-Haram · 192 kbps", fr: "Masjid al-Haram · 192 kbps", de: "Masjid al-Haram · 192 kbps", zh: "麦加禁寺 · 192 kbps", ja: "マスジド・ハラーム · 192 kbps")
         case .abdulBasit:
-            return L.m(language, en: "Classic resonance · 64 kbps", id: "Klasik berwibawa · 64 kbps", nl: "Klassieke klank · 64 kbps", fr: "Résonance classique · 64 kbps", de: "Klassische Resonanz · 64 kbps", zh: "经典庄重 · 64 kbps", ja: "格調高い古典朗誦 · 64 kbps")
+            return L.m(language, en: "Egypt · 64 kbps", id: "Mesir · 64 kbps", nl: "Egypte · 64 kbps", fr: "Égypte · 64 kbps", de: "Ägypten · 64 kbps", zh: "埃及 · 64 kbps", ja: "エジプト · 64 kbps")
         case .ghamadi:
-            return L.m(language, en: "Lightweight stream · 40 kbps", id: "Ringan hemat kuota · 40 kbps", nl: "Lichte stream · 40 kbps", fr: "Flux léger · 40 kbps", de: "Datensparend · 40 kbps", zh: "轻量省流 · 40 kbps", ja: "軽量ストリーム · 40 kbps")
+            return L.m(language, en: "Data saver · 40 kbps", id: "Hemat kuota · 40 kbps", nl: "Zuinig verbruik · 40 kbps", fr: "Flux léger · 40 kbps", de: "Datensparend · 40 kbps", zh: "省流版 · 40 kbps", ja: "軽量版 · 40 kbps")
         }
     }
 

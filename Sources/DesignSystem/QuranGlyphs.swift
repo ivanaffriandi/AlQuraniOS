@@ -1309,44 +1309,48 @@ enum QuranRoundedTabIcon {
 
 /// Minimalist Concentric Habit & Activity Rings Icon (Apple Activity-style rounded progress rings + soft check pulse).
 struct QuranHabitOrbitIcon: View {
-    var size: CGFloat = 15.5
-    var strokeWidth: CGFloat = 1.75
+    var size: CGFloat = 15
+    var strokeWidth: CGFloat = 1.8
 
     @State private var isBreathing: Bool = false
 
     var body: some View {
+        let canvasSz = size * 1.24
+
         ZStack {
-            // Outer & Middle Rounded Habit Progress Rings
+            // Outer & Middle Rounded Habit Progress Rings sized to match SF Search Lens optics
             Canvas { ctx, sz in
-                let s = min(sz.width, sz.height) / 24.0
-                let lw = strokeWidth * s
-                let c = CGPoint(x: 12.0 * s, y: 12.0 * s)
+                let c = CGPoint(x: sz.width * 0.5, y: sz.height * 0.5)
+                let lw = strokeWidth * (size / 18.0)
+                let outerR = size * 0.49
+                let innerR = outerR * 0.57
 
                 // Faint full track halo for outer ring
-                let outerRect = CGRect(x: c.x - 9.0 * s, y: c.y - 9.0 * s, width: 18.0 * s, height: 18.0 * s)
+                let outerRect = CGRect(x: c.x - outerR, y: c.y - outerR, width: outerR * 2, height: outerR * 2)
                 ctx.opacity = 0.22
                 ctx.stroke(Path(ellipseIn: outerRect), with: .foreground, style: StrokeStyle(lineWidth: lw * 0.88))
 
                 // Faint full track halo for inner ring
-                let innerRect = CGRect(x: c.x - 5.4 * s, y: c.y - 5.4 * s, width: 10.8 * s, height: 10.8 * s)
+                let innerRect = CGRect(x: c.x - innerR, y: c.y - innerR, width: innerR * 2, height: innerR * 2)
                 ctx.stroke(Path(ellipseIn: innerRect), with: .foreground, style: StrokeStyle(lineWidth: lw * 0.85))
                 ctx.opacity = 1.0
 
                 // Active Outer Habit Ring (Prayer / Tilawah progress arc ~285°)
                 var outerArc = Path()
-                outerArc.addArc(center: c, radius: 9.0 * s, startAngle: .degrees(-90), endAngle: .degrees(196), clockwise: false)
+                outerArc.addArc(center: c, radius: outerR, startAngle: .degrees(-90), endAngle: .degrees(196), clockwise: false)
                 ctx.stroke(outerArc, with: .foreground, style: StrokeStyle(lineWidth: lw, lineCap: .round))
 
                 // Active Inner Habit Ring (Adhkar / Fasting progress arc ~215°)
                 var innerArc = Path()
-                innerArc.addArc(center: c, radius: 5.4 * s, startAngle: .degrees(-90), endAngle: .degrees(125), clockwise: false)
+                innerArc.addArc(center: c, radius: innerR, startAngle: .degrees(-90), endAngle: .degrees(125), clockwise: false)
                 ctx.stroke(innerArc, with: .foreground, style: StrokeStyle(lineWidth: lw * 0.94, lineCap: .round))
             }
+            .frame(width: canvasSz, height: canvasSz)
 
-            // Center breathing completion pearl
+            // Center breathing completion dot
             Circle()
                 .fill(.foreground)
-                .frame(width: size * 0.16, height: size * 0.16)
+                .frame(width: size * 0.17, height: size * 0.17)
                 .scaleEffect(isBreathing ? 1.15 : 0.88)
         }
         .frame(width: size, height: size)

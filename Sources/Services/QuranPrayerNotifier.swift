@@ -130,23 +130,23 @@ enum PrayerAlertSound: String, CaseIterable, Identifiable, Codable, Sendable {
         case .haramainTakbir:
             return L.m(lang, en: "Haramain Takbir Chime", id: "Alunan Takbir Haramain", nl: "Haramain Takbir-klank", fr: "Mélodie Takbir Haramain", de: "Haramain-Takbir-Klang", zh: "两圣地大赞辞旋律", ja: "ハラマイン・タクビール響音")
         case .madinahSanctuary:
-            return L.m(lang, en: "Madinah Sanctuary", id: "Raudhah Madinah", nl: "Madinah Heiligdom", fr: "Sanctuaire de Médine", de: "Madinah-Heiligtum", zh: "麦地那圣寺雅韵", ja: "マディーナの静寂")
+            return L.m(lang, en: "Madinah Chime", id: "Nada Madinah", nl: "Madinah-toon", fr: "Son Médine", de: "Madinah-Ton", zh: "麦地那提示音", ja: "マディーナ音")
         case .haramainOud:
             return L.m(lang, en: "Haramain Oud", id: "Petikan Oud Haramain", nl: "Haramain Oed", fr: "Oud Haramain", de: "Haramain-Oud", zh: "两圣地乌德琴", ja: "ハラマイン・ウード")
         case .fajrNay:
             return L.m(lang, en: "Fajr Nay Flute", id: "Seruling Nay Subuh", nl: "Fajr Nay-fluit", fr: "Flûte Nay de l'Aube", de: "Fajr-Nay-Flöte", zh: "晨礼奈伊笛", ja: "ファジュルのナイ笛")
         case .hilalQanun:
-            return L.m(lang, en: "Hilal Qanun", id: "Petikan Qanun Hilal", nl: "Hilal Qanoen", fr: "Qanûn du Croissant", de: "Hilal-Qanun", zh: "新月卡农琴", ja: "ヒラール・カーヌーン")
+            return L.m(lang, en: "Qanun Note", id: "Petikan Qanun", nl: "Qanoen-toon", fr: "Note Qanûn", de: "Qanun-Ton", zh: "卡农琴音", ja: "カーヌーン音")
         case .tasbihWood:
-            return L.m(lang, en: "Tasbih Sandalwood", id: "Kayu Tasbih Cendana", nl: "Tasbih Sandelhout", fr: "Tasbih Bois de Santal", de: "Tasbih-Sandelholz", zh: "檀木念珠轻响", ja: "白檀タスビーフ")
+            return L.m(lang, en: "Wood Tasbih", id: "Ketukan Kayu", nl: "Houten Tasbih", fr: "Tasbih en bois", de: "Holz-Tasbih", zh: "木质念珠音", ja: "木製タスビーフ")
         case .morningBreeze:
-            return L.m(lang, en: "Morning Dawn", id: "Embun Fajar", nl: "Ochtenddauw", fr: "Brise d'Aurore", de: "Morgendämmerung", zh: "破晓晨风", ja: "夜明けの微風")
+            return L.m(lang, en: "Soft Dawn", id: "Nada Pagi", nl: "Ochtendtoon", fr: "Ton du matin", de: "Morgenton", zh: "晨间轻音", ja: "朝のトーン")
         case .glassDew:
-            return "Glass Dew"
+            return L.m(lang, en: "Glass Chime", id: "Nada Kaca", nl: "Glasklank", fr: "Son cristallin", de: "Glasklang", zh: "清脆提示音", ja: "ガラスチャイム")
         case .porcelainBell:
-            return "Porcelain Bell"
+            return L.m(lang, en: "Soft Bell", id: "Lonceng Lembut", nl: "Zachte bel", fr: "Clochette douce", de: "Sanfte Glocke", zh: "轻柔铃声", ja: "ソフトベル")
         case .atelierChime:
-            return "Atelier Chime"
+            return L.m(lang, en: "Warm Chime", id: "Akor Lembut", nl: "Zacht akkoord", fr: "Accord doux", de: "Sanfter Akkord", zh: "柔和和弦", ja: "ソフトチャイム")
         case .systemDefault:
             return L.m(lang, en: "System Default", id: "Bawaan Sistem", nl: "Systeemstandaard", fr: "Son système", de: "Systemstandard", zh: "系统默认", ja: "システム標準")
         }
@@ -194,55 +194,55 @@ enum PrayerAlertSound: String, CaseIterable, Identifiable, Codable, Sendable {
     func subtitle(for lang: AppLanguage) -> String {
         switch self {
         case .adhanMakkahHaram:
-            return L.m(lang, en: "Sheikh Ali Ahmad Mulla · Classic Makkah call", id: "Syaikh Ali Ahmad Mulla · Adzan khas Masjidil Haram", nl: "Sjeik Ali Ahmad Mulla · Klassieke Mekka-oproep", fr: "Cheikh Ali Ahmad Mulla · Appel classique de La Mecque", de: "Scheich Ali Ahmad Mulla · Klassischer Mekka-Ruf", zh: "谢赫阿里·穆拉 · 麦加禁寺经典宣礼", ja: "シェイク・アリ・アフマド・ムッラの伝統的アザーン")
+            return L.m(lang, en: "Ali Ahmad Mulla · Makkah", id: "Syaikh Ali Ahmad Mulla · Makkah", nl: "Ali Ahmad Mulla · Mekka", fr: "Ali Ahmad Mulla · La Mecque", de: "Ali Ahmad Mulla · Mekka", zh: "阿里·穆拉 · 麦加", ja: "アリ・アフマド・ムッラ · マッカ")
         case .adhanMadinahNabawi:
-            return L.m(lang, en: "Serene call from Al-Masjid an-Nabawi", id: "Gema adzan syahdu dari Masjid Nabawi", nl: "Rustige oproep uit de Moskee van de Profeet", fr: "Appel serein de la Mosquée du Prophète", de: "Ruhiger Ruf aus der Prophetenmoschee", zh: "先知寺祥和庄严的宣礼声", ja: "預言者のモスクの穏やかなアザーン")
+            return L.m(lang, en: "Al-Masjid an-Nabawi", id: "Masjid Nabawi · Madinah", nl: "Moskee van de Profeet", fr: "Mosquée du Prophète", de: "Prophetenmoschee", zh: "先知寺 · 麦地那", ja: "預言者のモスク · マディーナ")
         case .adhanAlAqsaQuds:
-            return L.m(lang, en: "Reverent Levantine call from Al-Aqsa", id: "Adzan khidmat khas Baitul Maqdis", nl: "Eerbiedige oproep uit Al-Aqsa", fr: "Appel recueilli d’Al-Aqsa", de: "Würdevoller Ruf aus Al-Aqsa", zh: "圣城阿克萨庄重悠扬的宣礼", ja: "アル＝アクサーの荘厳なアザーン")
+            return L.m(lang, en: "Al-Aqsa Mosque · Al-Quds", id: "Masjid Al-Aqsa · Al-Quds", nl: "Al-Aqsamoskee", fr: "Mosquée Al-Aqsa", de: "Al-Aqsa-Moschee", zh: "阿克萨清真寺", ja: "アル＝アクサー・モスク")
         case .adhanMisharyAlAfasy:
-            return L.m(lang, en: "Melodious Kuwaiti call in crisp HQ", id: "Suara merdu khas Syaikh Mishary Al-Afasy", nl: "Melodieuze oproep van Mishary Al-Afasy", fr: "Appel mélodieux de Mishary Al-Afasy", de: "Melodischer Ruf von Mishary Al-Afasy", zh: "阿法西清澈动听的科威特风格宣礼", ja: "ミシャーリー・アル＝アファシーの美しいアザーン")
+            return L.m(lang, en: "Mishary Al-Afasy · Kuwait", id: "Syaikh Mishary Al-Afasy", nl: "Mishary Al-Afasy", fr: "Mishary Al-Afasy", de: "Mishary Al-Afasy", zh: "米沙里·阿法西", ja: "ミシャーリー・アル＝アファシー")
         case .adhanFajrHaramain:
-            return L.m(lang, en: "Dawn call featuring As-Salatu Khayrun minan-Nawm", id: "Adzan Subuh Haramain penuh kekhusyukan", nl: "Ochtendoproep uit Haramain", fr: "Appel de l’aube des Deux Sanctuaires", de: "Morgenruf aus den Zwei Heiligen Stätten", zh: "两圣地清晨宣礼，含“礼拜胜于睡眠”", ja: "ハラマインの厳かなファジュル（暁）のアザーン")
+            return L.m(lang, en: "Haramain Fajr call", id: "Adzan Subuh Haramain", nl: "Haramain Fajr-oproep", fr: "Appel du Fajr des Deux Sanctuaires", de: "Haramain-Fadschr-Ruf", zh: "两圣地晨礼宣礼", ja: "ハラマインのファジュル")
         case .adhanEgyptAbdulBasit:
-            return L.m(lang, en: "Timeless Egyptian maqam call", id: "Gaya adzan klasik Mesir yang ikonik", nl: "Tijdloze Egyptische maqam-oproep", fr: "Appel classique égyptien en maqam", de: "Zeitloser ägyptischer Maqam-Ruf", zh: "经典的埃及木卡姆宣礼声", ja: "時代を超えたエジプト・マカームのアザーン")
+            return L.m(lang, en: "Abdul Basit · Egypt", id: "Abdul Basit · Mesir", nl: "Abdul Basit · Egypte", fr: "Abdul Basit · Égypte", de: "Abdul Basit · Ägypten", zh: "阿卜杜勒·巴西特 · 埃及", ja: "アブドゥル・バーシト · エジプト")
         case .adhanNasserAlQatami:
-            return L.m(lang, en: "Deep, heartfelt Riyadh recitation style", id: "Lantunan adzan lembut & menyentuh hati", nl: "Warme, diepe oproep uit Riyad", fr: "Appel profond et sincère de Riyad", de: "Tiefer, herzlicher Ruf aus Riad", zh: "深沉动人的利雅得风格宣礼", ja: "心に響くリヤド風の落ち着いたアザーン")
+            return L.m(lang, en: "Nasser Al-Qatami · Riyadh", id: "Nasser Al-Qatami · Riyadh", nl: "Nasser Al-Qatami · Riyad", fr: "Nasser Al-Qatami · Riyad", de: "Nasser Al-Qatami · Riad", zh: "纳赛尔·卡塔米 · 利雅得", ja: "ナセル・アル＝カタミ · リヤド")
         case .adhanTurkeyIstanbul:
-            return L.m(lang, en: "Traditional Ottoman Saba/Hijaz style", id: "Nuansa klasik Utsmani khas Istanbul", nl: "Traditionele Ottomaanse stijl uit Istanbul", fr: "Style ottoman traditionnel d’Istanbul", de: "Traditioneller osmanischer Stil aus Istanbul", zh: "传统奥斯曼风格的伊斯坦布尔宣礼", ja: "伝統的なオスマン様式のイスタンブール・アザーン")
+            return L.m(lang, en: "Istanbul style · Turkey", id: "Gaya Istanbul · Turki", nl: "Istanbul · Turkije", fr: "Istanbul · Turquie", de: "Istanbul · Türkei", zh: "伊斯坦布尔 · 土耳其", ja: "イスタンブール · トルコ")
         case .adhanOmanMuscat:
-            return L.m(lang, en: "Calm, gentle Arabian Gulf cadence", id: "Irama tenang & teduh khas Teluk Oman", nl: "Kalm en zacht ritme uit Oman", fr: "Cadence calme et douce d’Oman", de: "Ruhige, sanfte Kadenz aus Oman", zh: "舒缓宁静的阿曼湾风格宣礼", ja: "穏やかで優しいオマーンのアザーン")
+            return L.m(lang, en: "Muscat · Oman", id: "Muscat · Oman", nl: "Muscat · Oman", fr: "Mascate · Oman", de: "Maskat · Oman", zh: "马斯喀特 · 阿曼", ja: "マスカット · オマーン")
         case .adhanIndonesiaNusantara:
-            return L.m(lang, en: "Familiar warm Indonesian mosque call", id: "Nuansa adzan akrab masjid Nusantara", nl: "Bekende warme Indonesische oproep", fr: "Appel chaleureux des mosquées d’Indonésie", de: "Vertrauter, warmer Ruf aus Indonesien", zh: "亲切温暖的印尼清真寺宣礼风格", ja: "親しみやすく温かいインドネシアのアザーン")
+            return L.m(lang, en: "Indonesian mosque style", id: "Adzan khas masjid Indonesia", nl: "Indonesische moskeestijl", fr: "Style indonésien", de: "Indonesischer Stil", zh: "印度尼西亚清真寺风格", ja: "インドネシアのモスク様式")
         case .maqamHijazOud:
-            return L.m(lang, en: "Warm plucked Arabian Oud over subtle drone", id: "Petikan hangat Oud Arab khas Maqam Hijaz", nl: "Warme Arabische Oed in Maqam Hijaz", fr: "Oud arabe chaleureux en Maqam Hijaz", de: "Warme arabische Oud in Maqam Hijaz", zh: "希贾兹调式温暖的乌德琴拨弦", ja: "温かなマカーム・ヒジャーズのウード演奏")
+            return L.m(lang, en: "Oud · Maqam Hijaz", id: "Oud · Maqam Hijaz", nl: "Oed · Maqam Hijaz", fr: "Oud · Maqam Hijaz", de: "Oud · Maqam Hijaz", zh: "乌德琴 · 希贾兹调式", ja: "ウード · マカーム・ヒジャーズ")
         case .maqamNahawand:
-            return L.m(lang, en: "Classical Oud & breathy Nay courtyard motif", id: "Perpaduan Oud & Nay bernuansa Damaskus", nl: "Klassieke Oed & Nay-melodie", fr: "Motif Oud & flûte Nay de Damas", de: "Klassisches Oud- & Nay-Motiv", zh: "古典乌德琴与轻柔芦笛交织的庭院旋律", ja: "ウードとナイ笛が織りなす古典的な響き")
+            return L.m(lang, en: "Oud & Nay · Maqam Nahawand", id: "Oud & Nay · Maqam Nahawand", nl: "Oed & Nay · Maqam Nahawand", fr: "Oud & Nay · Maqam Nahawand", de: "Oud & Nay · Maqam Nahawand", zh: "乌德琴与芦笛 · 纳哈万德", ja: "ウード＆ナイ笛 · ナハワンド")
         case .maqamSabaSuhoor:
-            return L.m(lang, en: "Reflective dawn Nay in Maqam Saba", id: "Alunan lembut Nay Subuh & sahur yang syahdu", nl: "Rustige ochtend-Nay in Maqam Saba", fr: "Flûte Nay méditative de l’aube", de: "Besinnliche Morgen-Nay in Maqam Saba", zh: "萨巴调式深邃舒缓的封斋晨笛", ja: "静謐なマカーム・サバーの暁のナイ笛")
+            return L.m(lang, en: "Nay · Maqam Saba", id: "Nay · Maqam Saba", nl: "Nay · Maqam Saba", fr: "Nay · Maqam Saba", de: "Nay · Maqam Saba", zh: "芦笛 · 萨巴调式", ja: "ナイ笛 · マカーム・サバー")
         case .andalusQanun:
-            return L.m(lang, en: "Double-course zither cascade in Maqam Kurd", id: "Alunan dawai Qanun klasik ala Andalusia", nl: "Glinsterende Qanoen-citer in Maqam Kurd", fr: "Cascade de cithare Qanûn andalouse", de: "Schimmernde Qanun-Zitherkaskade", zh: "双弦卡农琴如流水般的安达卢西亚琶音", ja: "優雅なアンダルシア風カーヌーンの響き")
+            return L.m(lang, en: "Qanun · Maqam Kurd", id: "Qanun · Maqam Kurd", nl: "Qanoen · Maqam Kurd", fr: "Qanûn · Maqam Kurd", de: "Qanun · Maqam Kurd", zh: "卡农琴 · 库尔德调式", ja: "カーヌーン · マカーム・クルド")
         case .rawdahNayDaf:
-            return L.m(lang, en: "Gentle reed flute with soft Daf frame pulse", id: "Paduan seruling Nay & tabuhan Daf lembut", nl: "Zachte rietfluit met subtiele Daf", fr: "Flûte Nay douce et pulsation de Daf", de: "Sanfte Rohrflöte mit weichem Daf-Puls", zh: "柔和芦笛搭配轻缓达夫手鼓", ja: "柔らかなナイ笛と控えめなダフの鼓動")
+            return L.m(lang, en: "Nay & soft Daf drum", id: "Seruling Nay & Daf lembut", nl: "Nay & zachte Daf", fr: "Flûte Nay & Daf", de: "Nay & sanfter Daf", zh: "芦笛与轻柔手鼓", ja: "ナイ笛とダフ")
         case .haramainTakbir:
-            return L.m(lang, en: "Acoustic chime phrase echoing the Takbir", id: "Nada akustik terinspirasi irama takbir", nl: "Akoestische klank geïnspireerd op Takbir", fr: "Carillon acoustique inspiré du Takbir", de: "Akustischer Klang im Takbir-Rhythmus", zh: "灵感源自大赞辞韵律的原声雅音", ja: "タクビールの韻律を着想とした響音")
+            return L.m(lang, en: "Takbir melody chime", id: "Nada melodi takbir", nl: "Takbir-melodie", fr: "Mélodie Takbir", de: "Takbir-Melodie", zh: "大赞辞旋律", ja: "タクビールの旋律")
         case .madinahSanctuary:
-            return L.m(lang, en: "Warm Maqam Rast sanctuary harmonic chime", id: "Harmoni teduh bernuansa Maqam Rast masjid", nl: "Warme Maqam Rast-harmonie", fr: "Carillon harmonique Maqam Rast", de: "Warmer Maqam-Rast-Klang", zh: "温暖宁静的圣寺拉斯特调式和弦", ja: "穏やかなマカーム・ラストの響き")
+            return L.m(lang, en: "Chime · Maqam Rast", id: "Nada · Maqam Rast", nl: "Klank · Maqam Rast", fr: "Son · Maqam Rast", de: "Klang · Maqam Rast", zh: "提示音 · 拉斯特调式", ja: "チャイム · マカーム・ラスト")
         case .haramainOud:
-            return L.m(lang, en: "Acoustic Arabian Oud phrase in Maqam Hijaz", id: "Petikan hangat akustik Oud khas Maqam Hijaz", nl: "Akoestische Arabische Oed in Maqam Hijaz", fr: "Arpège acoustique d'oud en Maqam Hijaz", de: "Akustische Oud in Maqam Hijaz", zh: "传统希贾兹调式原声乌德琴拨弦", ja: "マカーム・ヒジャーズの温かいウード音")
+            return L.m(lang, en: "Acoustic Oud · Maqam Hijaz", id: "Oud akustik · Maqam Hijaz", nl: "Akoestische Oed · Maqam Hijaz", fr: "Oud acoustique · Maqam Hijaz", de: "Akustische Oud · Maqam Hijaz", zh: "原声乌德琴 · 希贾兹", ja: "アコースティック・ウード")
         case .fajrNay:
-            return L.m(lang, en: "Peaceful reed-flute breath in Maqam Bayati", id: "Alunan lembut seruling bambu Maqam Bayati", nl: "Rustige rietfluit in Maqam Bayati", fr: "Souffle paisible de flûte Nay", de: "Sanfte Rohrflöte in Maqam Bayati", zh: "柔和悠远的巴亚提调式芦笛", ja: "心安らぐマカーム・バヤーティーの笛")
+            return L.m(lang, en: "Nay flute · Maqam Bayati", id: "Seruling Nay · Maqam Bayati", nl: "Nay-fluit · Maqam Bayati", fr: "Flûte Nay · Maqam Bayati", de: "Nay-Flöte · Maqam Bayati", zh: "芦笛 · 巴亚提调式", ja: "ナイ笛 · マカーム・バヤーティー")
         case .hilalQanun:
-            return L.m(lang, en: "Delicate plucked Qanun zither cascade", id: "Alunan jernih petikan dawai Qanun klasik", nl: "Fijne Qanoen-citerklank", fr: "Cascade cristalline de cithare Qanûn", de: "Zarte Qanun-Zitherkaskade", zh: "清澈典雅的传统卡农琴琶音", ja: "澄み切ったカーヌーンの爪弾き")
+            return L.m(lang, en: "Plucked Qanun note", id: "Petikan dawai Qanun", nl: "Qanoen-klank", fr: "Corde Qanûn", de: "Qanun-Klang", zh: "卡农琴拨弦音", ja: "カーヌーンの撥弦音")
         case .tasbihWood:
-            return L.m(lang, en: "Organic sandalwood bead touch & soft resonance", id: "Ketukan kayu cendana organik yang menenangkan", nl: "Organische sandelhouten kraalklank", fr: "Perle de bois de santal apaisante", de: "Sanfter Sandelholz-Klang", zh: "温润自然的檀木珠轻叩声", ja: "温もりある白檀ビーズの響き")
+            return L.m(lang, en: "Soft wood bead tap", id: "Ketukan tasbih kayu", nl: "Houten kraalklank", fr: "Perle de bois", de: "Holzperlen-Klang", zh: "木质念珠轻敲声", ja: "木のビーズの打音")
         case .morningBreeze:
-            return L.m(lang, en: "Airy harmonic dawn shimmer", id: "Kilau nada fajar yang ringan dan sejuk", nl: "Luchtige ochtendglans", fr: "Éclat harmonique de l'aube", de: "Luftiger Morgenklang", zh: "轻盈清透的晨曦泛音", ja: "爽やかな朝靄のハーモニー")
+            return L.m(lang, en: "Soft two-note chime", id: "Nada dua tingkat lembut", nl: "Zachte tweetonige klank", fr: "Son doux à deux notes", de: "Sanfter Zweiklang", zh: "柔和双音提示", ja: "柔らかな2音チャイム")
         case .glassDew:
-            return L.m(lang, en: "Soft crystalline double droplet", id: "Tetes kaca lembut dua nada", nl: "Zachte kristaldruppel", fr: "Double goutte cristalline", de: "Sanfter Kristalltropfen", zh: "清脆双滴琉璃音", ja: "澄んだガラスの雫音")
+            return L.m(lang, en: "Double glass tap", id: "Ketukan kaca lembut", nl: "Dubbele glastoon", fr: "Double note claire", de: "Doppelter Glaston", zh: "清脆双音", ja: "クリアな2音")
         case .porcelainBell:
-            return L.m(lang, en: "Delicate high ceramic chime", id: "Lonceng porselen lembut", nl: "Fijne porseleinen bel", fr: "Clochette en porcelaine", de: "Zarte Porzellanglocke", zh: "温润白瓷风铃", ja: "繊細な磁器のベル")
+            return L.m(lang, en: "High single bell", id: "Lonceng tunggal tinggi", nl: "Hoge enkele bel", fr: "Clochette aiguë", de: "Hoher Einzelton", zh: "高音单铃", ja: "高めの単音ベル")
         case .atelierChime:
-            return L.m(lang, en: "Warm subtle studio triad", id: "Nada akor hangat menenangkan", nl: "Warme studio-drieklank", fr: "Triade feutrée chaleureuse", de: "Warmer Studio-Dreiklang", zh: "温暖柔和的三和弦", ja: "温かみのある和音チャイム")
+            return L.m(lang, en: "Warm soft chord", id: "Akor lembut hangat", nl: "Zacht akkoord", fr: "Accord doux", de: "Sanfter Akkord", zh: "柔和三和弦", ja: "柔らかな和音")
         case .systemDefault:
             return L.m(lang, en: "Standard iOS notification tone", id: "Nada notifikasi standar iOS", nl: "Standaard iOS-meldingstoon", fr: "Son standard iOS", de: "Standard-iOS-Ton", zh: "iOS 标准提示音", ja: "iOS標準の通知音")
         }

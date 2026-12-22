@@ -687,7 +687,7 @@ enum L {
         m(l, en: "Paper & Ink", id: "Kertas & Tinta", nl: "Papier & inkt", fr: "Papier & encre", de: "Papier & Tinte", zh: "纸张与墨色", ja: "紙とインク")
     }
     static func secAtmospheric(_ l: AppLanguage) -> String {
-        m(l, en: "Serene Tones", id: "Nuansa Teduh", nl: "Serene tinten", fr: "Tons sereins", de: "Ruhige Töne", zh: "静谧色调", ja: "穏やかな色調")
+        m(l, en: "More Colors", id: "Warna Lainnya", nl: "Meer kleuren", fr: "Autres couleurs", de: "Weitere Farben", zh: "更多配色", ja: "その他のテーマ")
     }
     static func sheetDisplay(_ l: AppLanguage) -> String {
         m(l, en: "Display & Type", id: "Tampilan Bacaan", nl: "Weergave & schrift", fr: "Affichage & police", de: "Anzeige & Schrift", zh: "显示与字号", ja: "表示と書体")
@@ -739,7 +739,7 @@ enum L {
         m(l, en: "Share Verse Card", id: "Bagikan Kartu Ayat", nl: "Deel verskaart", fr: "Partager la carte du verset", de: "Verskarte teilen", zh: "分享经文卡片", ja: "聖句カードを共有")
     }
     static func shareCardSub(_ l: AppLanguage) -> String {
-        m(l, en: "Minimalist image matching your theme", id: "Gambar minimalis sesuai tema aktif", nl: "Minimalistische kaart in jouw thema", fr: "Image minimaliste selon votre thème", de: "Minimalistische Karte in deinem Thema", zh: "契合当前主题的极简卡片", ja: "現在のテーマに合わせたミニマル画像")
+        m(l, en: "Save or share as image", id: "Simpan atau bagikan gambar", nl: "Opslaan of delen als afbeelding", fr: "Enregistrer ou partager en image", de: "Als Bild speichern oder teilen", zh: "保存或分享图片", ja: "画像として保存・共有")
     }
     static func copyBothSub(_ l: AppLanguage) -> String {
         m(l, en: "Clean formatted text", id: "Format rapi siap tempel", nl: "Netjes opgemaakte tekst", fr: "Texte formaté", de: "Sauber formatierter Text", zh: "排版整洁的纯文本", ja: "整形済みテキスト")

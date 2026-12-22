@@ -425,7 +425,7 @@ struct QuranHomeView: View {
                         QuranHaptics.selection()
                         store.openHabitSummaryPage()
                     } label: {
-                        QuranHabitOrbitIcon(size: iconSz + 1.0, strokeWidth: 1.72)
+                        QuranHabitOrbitIcon(size: iconSz, strokeWidth: 1.8)
                             .foregroundStyle(t.accent)
                             .frame(width: orbSize, height: orbSize)
                             .contentShape(Circle())
