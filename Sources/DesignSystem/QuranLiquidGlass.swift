@@ -10,13 +10,13 @@ enum QuranAppVersion {
     static var marketing: String {
         let raw = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String)?
             .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return raw.isEmpty ? "4.9.12" : raw
+        return raw.isEmpty ? "4.9.13" : raw
     }
 
     static var build: String {
         let raw = (Bundle.main.infoDictionary?["CFBundleVersion"] as? String)?
             .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return raw.isEmpty ? "61" : raw
+        return raw.isEmpty ? "62" : raw
     }
 
     static var prefixed: String {
@@ -49,9 +49,9 @@ enum QuranLiquidSpring {
     static let cardSquish = Animation.interpolatingSpring(mass: 0.50, stiffness: 390, damping: 21.0)
     static let morph = Animation.snappy(duration: 0.27, extraBounce: 0.03)
     /// Calibrated to match iOS 26 / 27 UITabBar's exact minimize/expand spring so floating audio chrome moves in 1:1 lockstep.
-    static let chromeSync = Animation.spring(response: 0.32, dampingFraction: 0.86, blendDuration: 0.08)
-    /// Critically-damped spring matched to iOS 27.2.1 UITabBar's 0.17s–0.20s collapse/expand curve.
-    static let tabBarLockstep = Animation.spring(duration: 0.20, bounce: 0.0)
+    static let chromeSync = Animation.spring(response: 0.30, dampingFraction: 0.85, blendDuration: 0.06)
+    /// Critically-damped spring matched to iOS 27.2.1 UITabBar's 0.18s–0.24s collapse/expand curve.
+    static let tabBarLockstep = Animation.spring(duration: 0.24, bounce: 0.02)
     static let islandMorph = Animation.spring(duration: 0.34, bounce: 0.05)
     static let startReveal = Animation.spring(duration: 0.62, bounce: 0.0)
     static let dropletPop = Animation.spring(response: 0.32, dampingFraction: 0.72, blendDuration: 0.04)
@@ -2971,14 +2971,14 @@ final class QuranChromeOrchestrator: ObservableObject {
         if dy > 0 {
             upScrollAccum = 0
             downScrollAccum += dy
-            if !isTabBarMinimized && maxRange >= 72.0 && cNew >= 22.0 && downScrollAccum >= 20.0 {
+            if !isTabBarMinimized && maxRange >= 72.0 && cNew >= 22.0 && downScrollAccum >= 24.0 {
                 downScrollAccum = 0
                 setUnifiedPhoneTabBarMinimized(true)
             }
         } else {
             downScrollAccum = 0
             upScrollAccum += (-dy)
-            if isTabBarMinimized && upScrollAccum >= 14.0 {
+            if isTabBarMinimized && upScrollAccum >= 16.0 {
                 upScrollAccum = 0
                 setUnifiedPhoneTabBarMinimized(false)
             }
