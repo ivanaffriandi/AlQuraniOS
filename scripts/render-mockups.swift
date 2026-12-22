@@ -6,7 +6,13 @@ import AppKit
 import ImageIO
 import UniformTypeIdentifiers
 
-// MARK: - 100% Mathematical Non-AI Apple iPhone Pro Titanium Hardware Mockup Renderer
+// MARK: - 100% Mathematical Non-AI Apple Hardware Mockup Renderer (iPhone Pro · iPhone Duo · iPad Pro)
+
+enum DeviceHardware {
+    case iphonePro
+    case iphoneDuo
+    case ipadPro
+}
 
 enum TitaniumFinish {
     case natural
@@ -118,12 +124,13 @@ struct StudioBackdrop {
     )
 }
 
-struct PhonePlacement {
+struct DevicePlacement {
+    let hardware: DeviceHardware
     let screenPath: String
     let finish: TitaniumFinish
-    let centerX: CGFloat   // normalized 0...1
-    let centerY: CGFloat   // normalized 0...1 (top=0, bottom=1)
-    let heightRatio: CGFloat // phone height relative to canvas height
+    let centerX: CGFloat
+    let centerY: CGFloat
+    let heightRatio: CGFloat
     let shadowStrength: CGFloat
 }
 
@@ -131,41 +138,23 @@ func rgba(_ r: CGFloat, _ g: CGFloat, _ b: CGFloat, _ a: CGFloat) -> CGColor {
     CGColor(colorSpace: CGColorSpaceCreateDeviceRGB(), components: [r, g, b, a])!
 }
 
-/// Exact Apple-style continuous rounded rectangle path (squircle feel via smooth cubic curves)
 func continuousRoundedRectPath(_ rect: CGRect, radius: CGFloat) -> CGPath {
     let r = min(radius, min(rect.width, rect.height) * 0.5)
     let path = CGMutablePath()
     let minX = rect.minX, midX = rect.midX, maxX = rect.maxX
-    let minY = rect.minY, midY = rect.midY, maxY = rect.maxY
-    // Apple continuous corners extend ~1.28x tangent length for seamless curvature transition
+    let minY = rect.minY, maxY = rect.maxY
     let k: CGFloat = 0.4477 * r
     let ext: CGFloat = min(r * 1.24, min(rect.width, rect.height) * 0.48)
 
     path.move(to: CGPoint(x: midX, y: minY))
     path.addLine(to: CGPoint(x: maxX - ext, y: minY))
-    path.addCurve(
-        to: CGPoint(x: maxX, y: minY + ext),
-        control1: CGPoint(x: maxX - k, y: minY),
-        control2: CGPoint(x: maxX, y: minY + k)
-    )
+    path.addCurve(to: CGPoint(x: maxX, y: minY + ext), control1: CGPoint(x: maxX - k, y: minY), control2: CGPoint(x: maxX, y: minY + k))
     path.addLine(to: CGPoint(x: maxX, y: maxY - ext))
-    path.addCurve(
-        to: CGPoint(x: maxX - ext, y: maxY),
-        control1: CGPoint(x: maxX, y: maxY - k),
-        control2: CGPoint(x: maxX - k, y: maxY)
-    )
+    path.addCurve(to: CGPoint(x: maxX - ext, y: maxY), control1: CGPoint(x: maxX, y: maxY - k), control2: CGPoint(x: maxX - k, y: maxY))
     path.addLine(to: CGPoint(x: minX + ext, y: maxY))
-    path.addCurve(
-        to: CGPoint(x: minX, y: maxY - ext),
-        control1: CGPoint(x: minX + k, y: maxY),
-        control2: CGPoint(x: minX, y: maxY - k)
-    )
+    path.addCurve(to: CGPoint(x: minX, y: maxY - ext), control1: CGPoint(x: minX + k, y: maxY), control2: CGPoint(x: minX, y: maxY - k))
     path.addLine(to: CGPoint(x: minX, y: minY + ext))
-    path.addCurve(
-        to: CGPoint(x: minX + ext, y: minY),
-        control1: CGPoint(x: minX, y: minY + k),
-        control2: CGPoint(x: minX + k, y: minY)
-    )
+    path.addCurve(to: CGPoint(x: minX + ext, y: minY), control1: CGPoint(x: minX, y: minY + k), control2: CGPoint(x: minX + k, y: minY))
     path.closeSubpath()
     return path
 }
@@ -189,110 +178,128 @@ func drawBackdrop(ctx: CGContext, width: CGFloat, height: CGFloat, backdrop: Stu
         )
     }
 
-    // Subtle overhead studio softbox radial highlight
     let clear = rgba(1, 1, 1, 0)
     if let radial = CGGradient(colorsSpace: cs, colors: [backdrop.radialGlowColor, clear] as CFArray, locations: [0.0, 1.0]) {
         let center = CGPoint(x: width * 0.5, y: height * 0.62)
-        ctx.drawRadialGradient(
-            radial,
-            startCenter: center,
-            startRadius: 0,
-            endCenter: center,
-            endRadius: max(width, height) * 0.68,
-            options: []
-        )
+        ctx.drawRadialGradient(radial, startCenter: center, startRadius: 0, endCenter: center, endRadius: max(width, height) * 0.68, options: [])
     }
 }
 
-func drawIPhone(
+func drawDevice(
     ctx: CGContext,
+    hardware: DeviceHardware,
     screenImage: CGImage,
     finish: TitaniumFinish,
     centerX: CGFloat,
     centerYFromBottom: CGFloat,
-    phoneHeight: CGFloat,
+    deviceHeight: CGFloat,
     shadowStrength: CGFloat,
     isDarkBackdrop: Bool
 ) {
-    // True iPhone 16 Pro / 17 Pro aspect ratio (71.5mm × 149.6mm ≈ 0.478, screen ratio ≈ 0.460)
+    let cs = CGColorSpaceCreateDeviceRGB()
     let screenAspect = CGFloat(screenImage.width) / CGFloat(screenImage.height)
-    let bezelRatio: CGFloat = 0.0305 // ultra-thin Pro bezel + Titanium frame
-    let screenHeight = phoneHeight * (1.0 - bezelRatio * 2.0)
+
+    // Calibrated hardware bezel & corner proportions per Apple device family
+    let bezelRatio: CGFloat
+    let frameBandFraction: CGFloat
+    let cornerRatio: CGFloat
+    switch hardware {
+    case .iphonePro:
+        bezelRatio = 0.0305
+        frameBandFraction = 0.34
+        cornerRatio = 0.168
+    case .iphoneDuo:
+        // Unfolded book-style Apple foldable: ultra-slim Titanium rail + tight symmetrical inner OLED border
+        bezelRatio = 0.0285
+        frameBandFraction = 0.32
+        cornerRatio = 0.072
+    case .ipadPro:
+        // iPad Pro M4/M5: sleek uniform flat-edge aluminum frame + symmetrical black display border
+        bezelRatio = 0.0355
+        frameBandFraction = 0.22
+        cornerRatio = 0.056
+    }
+
+    let screenHeight = deviceHeight * (1.0 - bezelRatio * 2.0)
     let screenWidth = screenHeight * screenAspect
-    let bezelThickness = phoneHeight * bezelRatio
-    let frameBand = bezelThickness * 0.34
-    let phoneWidth = screenWidth + bezelThickness * 2.0
+    let bezelThickness = deviceHeight * bezelRatio
+    let frameBand = bezelThickness * frameBandFraction
+    let deviceWidth = screenWidth + bezelThickness * 2.0
 
     let outerRect = CGRect(
-        x: centerX - phoneWidth * 0.5,
-        y: centerYFromBottom - phoneHeight * 0.5,
-        width: phoneWidth,
-        height: phoneHeight
+        x: centerX - deviceWidth * 0.5,
+        y: centerYFromBottom - deviceHeight * 0.5,
+        width: deviceWidth,
+        height: deviceHeight
     )
     let blackGlassRect = outerRect.insetBy(dx: frameBand, dy: frameBand)
     let screenRect = outerRect.insetBy(dx: bezelThickness, dy: bezelThickness)
 
-    let outerRadius = phoneWidth * 0.168
-    let blackGlassRadius = outerRadius - frameBand * 0.85
-    let screenRadius = outerRadius - bezelThickness * 0.88
+    let outerRadius = deviceWidth * cornerRatio
+    let blackGlassRadius = max(8, outerRadius - frameBand * 0.85)
+    let screenRadius = max(6, outerRadius - bezelThickness * 0.88)
 
     let outerPath = continuousRoundedRectPath(outerRect, radius: outerRadius)
     let blackGlassPath = continuousRoundedRectPath(blackGlassRect, radius: blackGlassRadius)
     let screenPath = continuousRoundedRectPath(screenRect, radius: screenRadius)
 
-    // 1. Multi-layer physical studio drop shadows (wide ambient + mid depth + tight contact)
-    let shadowAlphaBase: CGFloat = (isDarkBackdrop ? 0.65 : 0.24) * shadowStrength
-    let shadowLayers: [(dx: CGFloat, dy: CGFloat, blur: CGFloat, alpha: CGFloat)] = [
-        (0, -phoneHeight * 0.055, phoneHeight * 0.095, shadowAlphaBase * 0.92),
-        (0, -phoneHeight * 0.022, phoneHeight * 0.036, shadowAlphaBase * 0.68),
-        (0, -phoneHeight * 0.006, phoneHeight * 0.012, shadowAlphaBase * 0.48)
+    // 1. Multi-layer physical studio drop shadows
+    let shadowAlphaBase: CGFloat = (isDarkBackdrop ? 0.65 : 0.23) * shadowStrength
+    let shadowLayers: [(dy: CGFloat, blur: CGFloat, alpha: CGFloat)] = [
+        (-deviceHeight * 0.052, deviceHeight * 0.090, shadowAlphaBase * 0.90),
+        (-deviceHeight * 0.020, deviceHeight * 0.034, shadowAlphaBase * 0.65),
+        (-deviceHeight * 0.006, deviceHeight * 0.011, shadowAlphaBase * 0.45)
     ]
 
     for layer in shadowLayers {
         ctx.saveGState()
-        ctx.setShadow(
-            offset: CGSize(width: layer.dx, height: layer.dy),
-            blur: layer.blur,
-            color: rgba(0.03, 0.04, 0.06, layer.alpha)
-        )
+        ctx.setShadow(offset: CGSize(width: 0, height: layer.dy), blur: layer.blur, color: rgba(0.03, 0.04, 0.06, layer.alpha))
         ctx.addPath(outerPath)
         ctx.setFillColor(rgba(0.06, 0.06, 0.07, 1.0))
         ctx.fillPath()
         ctx.restoreGState()
     }
 
-    // 2. Physical side hardware buttons (Action, Volume Up, Volume Down on left; Power on right)
-    let btnW = max(2.5, phoneWidth * 0.0095)
+    // 2. Physical hardware buttons per device
+    let btnW = max(2.5, min(deviceWidth, deviceHeight) * 0.0082)
     let btnR = btnW * 0.45
-    let buttons: [CGRect] = [
-        // Action button (left top)
-        CGRect(x: outerRect.minX - btnW * 0.72, y: outerRect.maxY - phoneHeight * 0.215, width: btnW, height: phoneHeight * 0.036),
-        // Volume Up
-        CGRect(x: outerRect.minX - btnW * 0.72, y: outerRect.maxY - phoneHeight * 0.305, width: btnW, height: phoneHeight * 0.068),
-        // Volume Down
-        CGRect(x: outerRect.minX - btnW * 0.72, y: outerRect.maxY - phoneHeight * 0.390, width: btnW, height: phoneHeight * 0.068),
-        // Power / Side button (right)
-        CGRect(x: outerRect.maxX - btnW * 0.28, y: outerRect.maxY - phoneHeight * 0.345, width: btnW, height: phoneHeight * 0.105)
-    ]
+    var buttons: [CGRect] = []
+    switch hardware {
+    case .iphonePro:
+        buttons = [
+            CGRect(x: outerRect.minX - btnW * 0.72, y: outerRect.maxY - deviceHeight * 0.215, width: btnW, height: deviceHeight * 0.036),
+            CGRect(x: outerRect.minX - btnW * 0.72, y: outerRect.maxY - deviceHeight * 0.305, width: btnW, height: deviceHeight * 0.068),
+            CGRect(x: outerRect.minX - btnW * 0.72, y: outerRect.maxY - deviceHeight * 0.390, width: btnW, height: deviceHeight * 0.068),
+            CGRect(x: outerRect.maxX - btnW * 0.28, y: outerRect.maxY - deviceHeight * 0.345, width: btnW, height: deviceHeight * 0.105)
+        ]
+    case .iphoneDuo:
+        // Unfolded Duo: volume + Touch ID power button along the right edge
+        buttons = [
+            CGRect(x: outerRect.maxX - btnW * 0.28, y: outerRect.maxY - deviceHeight * 0.26, width: btnW, height: deviceHeight * 0.070),
+            CGRect(x: outerRect.maxX - btnW * 0.28, y: outerRect.maxY - deviceHeight * 0.35, width: btnW, height: deviceHeight * 0.070),
+            CGRect(x: outerRect.maxX - btnW * 0.28, y: outerRect.maxY - deviceHeight * 0.49, width: btnW, height: deviceHeight * 0.088)
+        ]
+    case .ipadPro:
+        // iPad Pro Portrait: top-right power button + upper-right volume rockers
+        buttons = [
+            CGRect(x: outerRect.maxX - deviceWidth * 0.16, y: outerRect.maxY - btnW * 0.28, width: deviceWidth * 0.072, height: btnW),
+            CGRect(x: outerRect.maxX - btnW * 0.28, y: outerRect.maxY - deviceHeight * 0.13, width: btnW, height: deviceHeight * 0.042),
+            CGRect(x: outerRect.maxX - btnW * 0.28, y: outerRect.maxY - deviceHeight * 0.185, width: btnW, height: deviceHeight * 0.042)
+        ]
+    }
     ctx.saveGState()
     ctx.setFillColor(finish.buttonColor)
     for b in buttons {
-        let bp = CGPath(roundedRect: b, cornerWidth: btnR, cornerHeight: btnR, transform: nil)
-        ctx.addPath(bp)
+        ctx.addPath(CGPath(roundedRect: b, cornerWidth: btnR, cornerHeight: btnR, transform: nil))
         ctx.fillPath()
     }
     ctx.restoreGState()
 
-    // 3. Machined Brushed Titanium Outer Chassis Band
+    // 3. Machined Brushed Titanium / Aluminum Outer Chassis Band
     ctx.saveGState()
     ctx.addPath(outerPath)
     ctx.clip()
-    let cs = CGColorSpaceCreateDeviceRGB()
-    if let bandGrad = CGGradient(
-        colorsSpace: cs,
-        colors: finish.outerBandColors as CFArray,
-        locations: [0.0, 0.22, 0.50, 0.78, 1.0]
-    ) {
+    if let bandGrad = CGGradient(colorsSpace: cs, colors: finish.outerBandColors as CFArray, locations: [0.0, 0.22, 0.50, 0.78, 1.0]) {
         ctx.drawLinearGradient(
             bandGrad,
             start: CGPoint(x: outerRect.minX, y: outerRect.maxY),
@@ -301,25 +308,35 @@ func drawIPhone(
         )
     }
 
-    // Subtle machined antenna bands on the Titanium rails
+    // Antenna lines & Duo center hinge caps
     ctx.setFillColor(finish.antennaColor)
-    let antH = max(2.0, phoneHeight * 0.0028)
-    let antYs = [outerRect.maxY - phoneHeight * 0.095, outerRect.minY + phoneHeight * 0.095]
+    let antH = max(2.0, deviceHeight * 0.0026)
+    let antYs = [outerRect.maxY - deviceHeight * 0.095, outerRect.minY + deviceHeight * 0.095]
     for ay in antYs {
         ctx.fill(CGRect(x: outerRect.minX, y: ay, width: frameBand * 1.15, height: antH))
         ctx.fill(CGRect(x: outerRect.maxX - frameBand * 1.15, y: ay, width: frameBand * 1.15, height: antH))
     }
+
+    if hardware == .iphoneDuo {
+        // Precision center titanium hinge cap along top & bottom rails
+        let hingeW = deviceWidth * 0.056
+        let hingeTop = CGRect(x: outerRect.midX - hingeW * 0.5, y: outerRect.maxY - frameBand * 1.15, width: hingeW, height: frameBand * 1.15)
+        let hingeBot = CGRect(x: outerRect.midX - hingeW * 0.5, y: outerRect.minY, width: hingeW, height: frameBand * 1.15)
+        ctx.setFillColor(rgba(0.08, 0.08, 0.10, 0.34))
+        ctx.fill(hingeTop)
+        ctx.fill(hingeBot)
+    }
     ctx.restoreGState()
 
-    // Fine metallic chamfer highlight on outer edge
+    // Outer metallic chamfer highlight
     ctx.saveGState()
     ctx.addPath(outerPath)
     ctx.setStrokeColor(finish.edgeSpecular)
-    ctx.setLineWidth(max(1.2, phoneWidth * 0.0022))
+    ctx.setLineWidth(max(1.2, min(deviceWidth, deviceHeight) * 0.0020))
     ctx.strokePath()
     ctx.restoreGState()
 
-    // 4. Deep Piano-Black OLED Glass Bezel
+    // 4. Deep Piano-Black Glass Bezel
     ctx.saveGState()
     ctx.addPath(blackGlassPath)
     ctx.setFillColor(rgba(0.025, 0.026, 0.030, 1.0))
@@ -333,62 +350,96 @@ func drawIPhone(
     ctx.interpolationQuality = .high
     ctx.draw(screenImage, in: screenRect)
 
-    // Ultra-subtle inner OLED edge vignette (hairline depth)
+    // Subtle optical center-fold glass specular sheen for iPhone Duo (unfolded)
+    if hardware == .iphoneDuo {
+        let creaseW = screenWidth * 0.034
+        let creaseRect = CGRect(x: screenRect.midX - creaseW * 0.5, y: screenRect.minY, width: creaseW, height: screenRect.height)
+        if let creaseGrad = CGGradient(
+            colorsSpace: cs,
+            colors: [
+                rgba(0, 0, 0, 0.0),
+                rgba(0, 0, 0, 0.045),
+                rgba(1, 1, 1, 0.055),
+                rgba(0, 0, 0, 0.032),
+                rgba(0, 0, 0, 0.0)
+            ] as CFArray,
+            locations: [0.0, 0.34, 0.50, 0.66, 1.0]
+        ) {
+            ctx.drawLinearGradient(
+                creaseGrad,
+                start: CGPoint(x: creaseRect.minX, y: creaseRect.midY),
+                end: CGPoint(x: creaseRect.maxX, y: creaseRect.midY),
+                options: []
+            )
+        }
+    }
+
+    // Hairline OLED inner bezel shadow
     ctx.addPath(screenPath)
     ctx.setStrokeColor(rgba(0.0, 0.0, 0.0, 0.16))
-    ctx.setLineWidth(max(1.0, phoneWidth * 0.0018))
+    ctx.setLineWidth(max(1.0, min(deviceWidth, deviceHeight) * 0.0018))
     ctx.strokePath()
     ctx.restoreGState()
 
-    // 6. Precision Hardware Dynamic Island Pill + Optical Sapphire Camera Lens
-    let diWidth = screenWidth * 0.295
-    let diHeight = screenWidth * 0.086
-    let diTopOffset = screenHeight * 0.0132
-    let diRect = CGRect(
-        x: screenRect.midX - diWidth * 0.5,
-        y: screenRect.maxY - diTopOffset - diHeight,
-        width: diWidth,
-        height: diHeight
-    )
-    let diPath = CGPath(roundedRect: diRect, cornerWidth: diHeight * 0.5, cornerHeight: diHeight * 0.5, transform: nil)
-    ctx.saveGState()
-    ctx.addPath(diPath)
-    ctx.setFillColor(rgba(0.018, 0.018, 0.022, 1.0))
-    ctx.fillPath()
-
-    // Camera lens housing on right side of Dynamic Island
-    let lensD = diHeight * 0.52
-    let lensCenter = CGPoint(x: diRect.maxX - diHeight * 0.56, y: diRect.midY)
-    let lensOuter = CGRect(x: lensCenter.x - lensD * 0.5, y: lensCenter.y - lensD * 0.5, width: lensD, height: lensD)
-    ctx.setFillColor(rgba(0.07, 0.08, 0.12, 1.0))
-    ctx.fillEllipse(in: lensOuter)
-
-    let lensInnerD = lensD * 0.56
-    let lensInner = CGRect(x: lensCenter.x - lensInnerD * 0.5, y: lensCenter.y - lensInnerD * 0.5, width: lensInnerD, height: lensInnerD)
-    if let lensGrad = CGGradient(
-        colorsSpace: cs,
-        colors: [rgba(0.18, 0.28, 0.48, 0.85), rgba(0.03, 0.05, 0.10, 0.95)] as CFArray,
-        locations: [0.0, 1.0]
-    ) {
+    // 6. Front Camera / Dynamic Island Hardware Detail
+    switch hardware {
+    case .iphonePro:
+        let diWidth = screenWidth * 0.295
+        let diHeight = screenWidth * 0.086
+        let diTopOffset = screenHeight * 0.0132
+        let diRect = CGRect(x: screenRect.midX - diWidth * 0.5, y: screenRect.maxY - diTopOffset - diHeight, width: diWidth, height: diHeight)
         ctx.saveGState()
-        ctx.addEllipse(in: lensInner)
-        ctx.clip()
-        ctx.drawLinearGradient(
-            lensGrad,
-            start: CGPoint(x: lensInner.minX, y: lensInner.maxY),
-            end: CGPoint(x: lensInner.maxX, y: lensInner.minY),
-            options: []
-        )
+        ctx.addPath(CGPath(roundedRect: diRect, cornerWidth: diHeight * 0.5, cornerHeight: diHeight * 0.5, transform: nil))
+        ctx.setFillColor(rgba(0.018, 0.018, 0.022, 1.0))
+        ctx.fillPath()
+
+        let lensD = diHeight * 0.52
+        let lensCenter = CGPoint(x: diRect.maxX - diHeight * 0.56, y: diRect.midY)
+        ctx.setFillColor(rgba(0.07, 0.08, 0.12, 1.0))
+        ctx.fillEllipse(in: CGRect(x: lensCenter.x - lensD * 0.5, y: lensCenter.y - lensD * 0.5, width: lensD, height: lensD))
+
+        let lensInnerD = lensD * 0.56
+        let lensInner = CGRect(x: lensCenter.x - lensInnerD * 0.5, y: lensCenter.y - lensInnerD * 0.5, width: lensInnerD, height: lensInnerD)
+        if let lensGrad = CGGradient(colorsSpace: cs, colors: [rgba(0.18, 0.28, 0.48, 0.85), rgba(0.03, 0.05, 0.10, 0.95)] as CFArray, locations: [0.0, 1.0]) {
+            ctx.saveGState()
+            ctx.addEllipse(in: lensInner)
+            ctx.clip()
+            ctx.drawLinearGradient(lensGrad, start: CGPoint(x: lensInner.minX, y: lensInner.maxY), end: CGPoint(x: lensInner.maxX, y: lensInner.minY), options: [])
+            ctx.restoreGState()
+        }
+        ctx.restoreGState()
+
+    case .iphoneDuo:
+        // Subtle under-bezel / pinhole camera in upper-right bezel
+        let camD = max(6.0, bezelThickness * 0.36)
+        let camX = screenRect.minX + screenWidth * 0.74
+        let camY = blackGlassRect.maxY - (bezelThickness - frameBand) * 0.5
+        ctx.saveGState()
+        ctx.setFillColor(rgba(0.08, 0.10, 0.16, 1.0))
+        ctx.fillEllipse(in: CGRect(x: camX - camD * 0.5, y: camY - camD * 0.5, width: camD, height: camD))
+        ctx.setFillColor(rgba(0.20, 0.34, 0.58, 0.75))
+        ctx.fillEllipse(in: CGRect(x: camX - camD * 0.24, y: camY - camD * 0.24, width: camD * 0.48, height: camD * 0.48))
+        ctx.restoreGState()
+
+    case .ipadPro:
+        // Centered TrueDepth camera lens in the top black bezel
+        let camD = max(7.0, (bezelThickness - frameBand) * 0.40)
+        let camX = outerRect.midX
+        let camY = blackGlassRect.maxY - (bezelThickness - frameBand) * 0.5
+        ctx.saveGState()
+        ctx.setFillColor(rgba(0.08, 0.10, 0.16, 1.0))
+        ctx.fillEllipse(in: CGRect(x: camX - camD * 0.5, y: camY - camD * 0.5, width: camD, height: camD))
+        ctx.setFillColor(rgba(0.18, 0.30, 0.52, 0.82))
+        ctx.fillEllipse(in: CGRect(x: camX - camD * 0.24, y: camY - camD * 0.24, width: camD * 0.48, height: camD * 0.48))
         ctx.restoreGState()
     }
-    ctx.restoreGState()
 }
 
 func renderComposition(
     width: Int,
     height: Int,
     backdrop: StudioBackdrop,
-    phones: [PhonePlacement],
+    devices: [DevicePlacement],
     outputPath: String
 ) {
     let cs = CGColorSpaceCreateDeviceRGB()
@@ -400,28 +451,25 @@ func renderComposition(
         bytesPerRow: 0,
         space: cs,
         bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-    ) else {
-        fputs("ERROR: Failed to create CGContext for \(outputPath)\n", stderr)
-        return
-    }
+    ) else { return }
 
     let w = CGFloat(width)
     let h = CGFloat(height)
     drawBackdrop(ctx: ctx, width: w, height: h, backdrop: backdrop)
 
-    for p in phones {
-        guard let img = loadCGImage(at: p.screenPath) else {
-            fputs("WARN: Missing screenshot at \(p.screenPath), skipping phone\n", stderr)
+    for d in devices {
+        guard let img = loadCGImage(at: d.screenPath) else {
             continue
         }
-        drawIPhone(
+        drawDevice(
             ctx: ctx,
+            hardware: d.hardware,
             screenImage: img,
-            finish: p.finish,
-            centerX: w * p.centerX,
-            centerYFromBottom: h * (1.0 - p.centerY),
-            phoneHeight: h * p.heightRatio,
-            shadowStrength: p.shadowStrength,
+            finish: d.finish,
+            centerX: w * d.centerX,
+            centerYFromBottom: h * (1.0 - d.centerY),
+            deviceHeight: h * d.heightRatio,
+            shadowStrength: d.shadowStrength,
             isDarkBackdrop: backdrop.isDark
         )
     }
@@ -429,154 +477,152 @@ func renderComposition(
     guard let outImage = ctx.makeImage() else { return }
     let outURL = URL(fileURLWithPath: outputPath)
     try? FileManager.default.createDirectory(at: outURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-    guard let dest = CGImageDestinationCreateWithURL(outURL as CFURL, UTType.png.identifier as CFString, 1, nil) else {
-        fputs("ERROR: Failed to create PNG destination at \(outputPath)\n", stderr)
-        return
-    }
+    guard let dest = CGImageDestinationCreateWithURL(outURL as CFURL, UTType.png.identifier as CFString, 1, nil) else { return }
     CGImageDestinationAddImage(dest, outImage, nil)
     if CGImageDestinationFinalize(dest) {
         print("Rendered: \(outputPath) (\(width)x\(height))")
-    } else {
-        fputs("ERROR: Failed to write \(outputPath)\n", stderr)
     }
 }
 
-// MARK: - Main Batch Export (Instagram 4:5 Portrait + X/GitHub 16:9 4K Hero)
+// MARK: - Batch Export (iPhone Pro · iPhone Duo · iPad Pro · Apple Ecosystem Trio)
 
 let cwd = FileManager.default.currentDirectoryPath
 let rawDir = "\(cwd)/mockups/raw-screens"
 let igDir = "\(cwd)/mockups/instagram-4x5"
 let heroDir = "\(cwd)/mockups/hero-16x9"
+let ipadDir = "\(cwd)/mockups/ipad-pro"
+let duoDir = "\(cwd)/mockups/iphone-duo"
+let ecoDir = "\(cwd)/mockups/ecosystem"
 
 func raw(_ name: String) -> String { "\(rawDir)/\(name).png" }
+func has(_ name: String) -> Bool { FileManager.default.fileExists(atPath: raw(name)) }
 
-// 1. Instagram Feed Portrait (4:5 — 2160 × 2700 px) — Pure Clean Apple Showcase
-let soloIGSpecs: [(out: String, screen: String, finish: TitaniumFinish, backdrop: StudioBackdrop)] = [
-    ("01-start-light-4x5.png",        "start_light",   .natural, .galleryWhite),
-    ("02-start-dark-4x5.png",         "start_dark",    .black,   .madinahDark),
-    ("03-home-ivory-4x5.png",         "home_light",    .natural, .galleryWhite),
-    ("04-home-madinah-4x5.png",       "home_madinah",  .desert,  .softSage),
-    ("05-home-dark-4x5.png",          "home_dark",     .black,   .obsidianDark),
-    ("06-reader-ar-rahman-4x5.png",   "reader_light",  .natural, .warmAlabaster),
-    ("07-reader-al-mulk-dark-4x5.png","reader_dark",   .black,   .obsidianDark),
-    ("08-agenda-prayer-4x5.png",      "agenda_light",  .natural, .galleryWhite),
-    ("09-journal-tadabbur-4x5.png",   "journal_light", .desert,  .softSage)
+// A. iPhone Pro Instagram 4:5 (2160 × 2700)
+let soloIGSpecs: [(String, String, TitaniumFinish, StudioBackdrop)] = [
+    ("01-start-light-4x5.png",         "start_light",   .natural, .galleryWhite),
+    ("02-start-dark-4x5.png",          "start_dark",    .black,   .madinahDark),
+    ("03-home-ivory-4x5.png",          "home_light",    .natural, .galleryWhite),
+    ("04-home-madinah-4x5.png",        "home_madinah",  .desert,  .softSage),
+    ("05-home-dark-4x5.png",           "home_dark",     .black,   .obsidianDark),
+    ("06-reader-ar-rahman-4x5.png",    "reader_light",  .natural, .warmAlabaster),
+    ("07-reader-al-mulk-dark-4x5.png", "reader_dark",   .black,   .obsidianDark),
+    ("08-agenda-prayer-4x5.png",       "agenda_light",  .natural, .galleryWhite),
+    ("09-journal-tadabbur-4x5.png",    "journal_light", .desert,  .softSage)
 ]
-
-for spec in soloIGSpecs {
-    guard FileManager.default.fileExists(atPath: raw(spec.screen)) else { continue }
-    renderComposition(
-        width: 2160,
-        height: 2700,
-        backdrop: spec.backdrop,
-        phones: [
-            PhonePlacement(
-                screenPath: raw(spec.screen),
-                finish: spec.finish,
-                centerX: 0.50,
-                centerY: 0.50,
-                heightRatio: 0.84,
-                shadowStrength: 1.0
-            )
-        ],
-        outputPath: "\(igDir)/\(spec.out)"
-    )
+for (out, scr, fin, bg) in soloIGSpecs where has(scr) {
+    renderComposition(width: 2160, height: 2700, backdrop: bg, devices: [
+        DevicePlacement(hardware: .iphonePro, screenPath: raw(scr), finish: fin, centerX: 0.50, centerY: 0.50, heightRatio: 0.84, shadowStrength: 1.0)
+    ], outputPath: "\(igDir)/\(out)")
+}
+if has("home_light") && has("home_dark") {
+    renderComposition(width: 2160, height: 2700, backdrop: .galleryWhite, devices: [
+        DevicePlacement(hardware: .iphonePro, screenPath: raw("home_dark"),  finish: .black,   centerX: 0.635, centerY: 0.535, heightRatio: 0.72, shadowStrength: 0.85),
+        DevicePlacement(hardware: .iphonePro, screenPath: raw("home_light"), finish: .natural, centerX: 0.365, centerY: 0.465, heightRatio: 0.76, shadowStrength: 1.05)
+    ], outputPath: "\(igDir)/10-dual-light-dark-4x5.png")
 }
 
-// 10. Instagram 4:5 Dual Light & Dark Showcase
-if FileManager.default.fileExists(atPath: raw("home_light")),
-   FileManager.default.fileExists(atPath: raw("home_dark")) {
-    renderComposition(
-        width: 2160,
-        height: 2700,
-        backdrop: .galleryWhite,
-        phones: [
-            PhonePlacement(screenPath: raw("home_dark"),  finish: .black,   centerX: 0.635, centerY: 0.535, heightRatio: 0.72, shadowStrength: 0.85),
-            PhonePlacement(screenPath: raw("home_light"), finish: .natural, centerX: 0.365, centerY: 0.465, heightRatio: 0.76, shadowStrength: 1.05)
-        ],
-        outputPath: "\(igDir)/10-dual-light-dark-4x5.png"
-    )
+// B. iPhone Pro 16:9 4K Heroes (3840 × 2160)
+if has("start_light") && has("home_light") && has("reader_light") {
+    renderComposition(width: 3840, height: 2160, backdrop: .galleryWhite, devices: [
+        DevicePlacement(hardware: .iphonePro, screenPath: raw("start_light"),  finish: .natural, centerX: 0.255, centerY: 0.52, heightRatio: 0.77, shadowStrength: 0.82),
+        DevicePlacement(hardware: .iphonePro, screenPath: raw("reader_light"), finish: .natural, centerX: 0.745, centerY: 0.52, heightRatio: 0.77, shadowStrength: 0.82),
+        DevicePlacement(hardware: .iphonePro, screenPath: raw("home_light"),   finish: .natural, centerX: 0.500, centerY: 0.49, heightRatio: 0.85, shadowStrength: 1.10)
+    ], outputPath: "\(heroDir)/01-hero-trio-light-16x9.png")
+}
+if has("start_dark") && has("home_dark") && has("reader_dark") {
+    renderComposition(width: 3840, height: 2160, backdrop: .obsidianDark, devices: [
+        DevicePlacement(hardware: .iphonePro, screenPath: raw("start_dark"),  finish: .black, centerX: 0.255, centerY: 0.52, heightRatio: 0.77, shadowStrength: 0.85),
+        DevicePlacement(hardware: .iphonePro, screenPath: raw("reader_dark"), finish: .black, centerX: 0.745, centerY: 0.52, heightRatio: 0.77, shadowStrength: 0.85),
+        DevicePlacement(hardware: .iphonePro, screenPath: raw("home_dark"),   finish: .black, centerX: 0.500, centerY: 0.49, heightRatio: 0.85, shadowStrength: 1.15)
+    ], outputPath: "\(heroDir)/02-hero-trio-dark-16x9.png")
+}
+if has("agenda_light") && has("reader_light") && has("journal_light") {
+    renderComposition(width: 3840, height: 2160, backdrop: .warmAlabaster, devices: [
+        DevicePlacement(hardware: .iphonePro, screenPath: raw("agenda_light"),  finish: .natural, centerX: 0.255, centerY: 0.52, heightRatio: 0.77, shadowStrength: 0.82),
+        DevicePlacement(hardware: .iphonePro, screenPath: raw("journal_light"), finish: .desert,  centerX: 0.745, centerY: 0.52, heightRatio: 0.77, shadowStrength: 0.82),
+        DevicePlacement(hardware: .iphonePro, screenPath: raw("reader_light"),  finish: .natural, centerX: 0.500, centerY: 0.49, heightRatio: 0.85, shadowStrength: 1.10)
+    ], outputPath: "\(heroDir)/03-hero-ecosystem-16x9.png")
+}
+if has("home_madinah") && has("home_dark") {
+    renderComposition(width: 3840, height: 2160, backdrop: .galleryWhite, devices: [
+        DevicePlacement(hardware: .iphonePro, screenPath: raw("home_madinah"), finish: .natural, centerX: 0.365, centerY: 0.50, heightRatio: 0.83, shadowStrength: 0.98),
+        DevicePlacement(hardware: .iphonePro, screenPath: raw("home_dark"),    finish: .black,   centerX: 0.635, centerY: 0.50, heightRatio: 0.83, shadowStrength: 0.98)
+    ], outputPath: "\(heroDir)/04-hero-dual-light-dark-16x9.png")
+}
+if has("reader_light") {
+    renderComposition(width: 3840, height: 2160, backdrop: .softSage, devices: [
+        DevicePlacement(hardware: .iphonePro, screenPath: raw("reader_light"), finish: .natural, centerX: 0.500, centerY: 0.50, heightRatio: 0.85, shadowStrength: 1.0)
+    ], outputPath: "\(heroDir)/05-hero-solo-reader-16x9.png")
 }
 
-// 2. X / Threads / GitHub Hero Landscape (16:9 — 3840 × 2160 px 4K)
-// Hero 01: 3-iPhone Apple Keynote Lineup (Light)
-if FileManager.default.fileExists(atPath: raw("start_light")),
-   FileManager.default.fileExists(atPath: raw("home_light")),
-   FileManager.default.fileExists(atPath: raw("reader_light")) {
-    renderComposition(
-        width: 3840,
-        height: 2160,
-        backdrop: .galleryWhite,
-        phones: [
-            PhonePlacement(screenPath: raw("start_light"),  finish: .natural, centerX: 0.255, centerY: 0.52, heightRatio: 0.77, shadowStrength: 0.82),
-            PhonePlacement(screenPath: raw("reader_light"), finish: .natural, centerX: 0.745, centerY: 0.52, heightRatio: 0.77, shadowStrength: 0.82),
-            PhonePlacement(screenPath: raw("home_light"),   finish: .natural, centerX: 0.500, centerY: 0.49, heightRatio: 0.85, shadowStrength: 1.10)
-        ],
-        outputPath: "\(heroDir)/01-hero-trio-light-16x9.png"
-    )
+// C. iPad Pro Mockups (4:5 Instagram Portrait + 16:9 4K Hero)
+let ipadSpecs: [(String, String, TitaniumFinish, StudioBackdrop)] = [
+    ("01-ipad-home-light",    "ipad_home_light",    .white,  .galleryWhite),
+    ("02-ipad-home-madinah",  "ipad_home_madinah",  .white,  .softSage),
+    ("03-ipad-home-dark",     "ipad_home_dark",     .black,  .obsidianDark),
+    ("04-ipad-reader-light",  "ipad_reader_light",  .white,  .warmAlabaster),
+    ("05-ipad-reader-dark",   "ipad_reader_dark",   .black,  .obsidianDark),
+    ("06-ipad-journal-light", "ipad_journal_light", .white,  .softSage)
+]
+for (prefix, scr, fin, bg) in ipadSpecs where has(scr) {
+    renderComposition(width: 2160, height: 2700, backdrop: bg, devices: [
+        DevicePlacement(hardware: .ipadPro, screenPath: raw(scr), finish: fin, centerX: 0.50, centerY: 0.50, heightRatio: 0.82, shadowStrength: 1.0)
+    ], outputPath: "\(ipadDir)/\(prefix)-4x5.png")
+
+    renderComposition(width: 3840, height: 2160, backdrop: bg, devices: [
+        DevicePlacement(hardware: .ipadPro, screenPath: raw(scr), finish: fin, centerX: 0.50, centerY: 0.50, heightRatio: 0.85, shadowStrength: 1.0)
+    ], outputPath: "\(ipadDir)/\(prefix)-16x9.png")
 }
 
-// Hero 02: 3-iPhone Apple Keynote Lineup (Dark)
-if FileManager.default.fileExists(atPath: raw("start_dark")),
-   FileManager.default.fileExists(atPath: raw("home_dark")),
-   FileManager.default.fileExists(atPath: raw("reader_dark")) {
-    renderComposition(
-        width: 3840,
-        height: 2160,
-        backdrop: .obsidianDark,
-        phones: [
-            PhonePlacement(screenPath: raw("start_dark"),  finish: .black, centerX: 0.255, centerY: 0.52, heightRatio: 0.77, shadowStrength: 0.85),
-            PhonePlacement(screenPath: raw("reader_dark"), finish: .black, centerX: 0.745, centerY: 0.52, heightRatio: 0.77, shadowStrength: 0.85),
-            PhonePlacement(screenPath: raw("home_dark"),   finish: .black, centerX: 0.500, centerY: 0.49, heightRatio: 0.85, shadowStrength: 1.15)
-        ],
-        outputPath: "\(heroDir)/02-hero-trio-dark-16x9.png"
-    )
+// D. iPhone Duo (Unfolded Foldable) Mockups (4:5 Instagram Portrait + 16:9 4K Hero)
+let duoSpecs: [(String, String, TitaniumFinish, StudioBackdrop)] = [
+    ("01-duo-home-light",   "duo_home_light",   .natural, .galleryWhite),
+    ("02-duo-home-madinah", "duo_home_madinah", .desert,  .softSage),
+    ("03-duo-home-dark",    "duo_home_dark",    .black,   .obsidianDark),
+    ("04-duo-reader-light", "duo_reader_light", .natural, .warmAlabaster),
+    ("05-duo-reader-dark",  "duo_reader_dark",  .black,   .obsidianDark)
+]
+for (prefix, scr, fin, bg) in duoSpecs where has(scr) {
+    renderComposition(width: 2160, height: 2700, backdrop: bg, devices: [
+        DevicePlacement(hardware: .iphoneDuo, screenPath: raw(scr), finish: fin, centerX: 0.50, centerY: 0.50, heightRatio: 0.82, shadowStrength: 1.0)
+    ], outputPath: "\(duoDir)/\(prefix)-4x5.png")
+
+    renderComposition(width: 3840, height: 2160, backdrop: bg, devices: [
+        DevicePlacement(hardware: .iphoneDuo, screenPath: raw(scr), finish: fin, centerX: 0.50, centerY: 0.50, heightRatio: 0.85, shadowStrength: 1.0)
+    ], outputPath: "\(duoDir)/\(prefix)-16x9.png")
 }
 
-// Hero 03: 3-iPhone Daily Muslim Ecosystem (Agenda + Reader + Journal)
-if FileManager.default.fileExists(atPath: raw("agenda_light")),
-   FileManager.default.fileExists(atPath: raw("reader_light")),
-   FileManager.default.fileExists(atPath: raw("journal_light")) {
-    renderComposition(
-        width: 3840,
-        height: 2160,
-        backdrop: .warmAlabaster,
-        phones: [
-            PhonePlacement(screenPath: raw("agenda_light"),  finish: .natural, centerX: 0.255, centerY: 0.52, heightRatio: 0.77, shadowStrength: 0.82),
-            PhonePlacement(screenPath: raw("journal_light"), finish: .desert,  centerX: 0.745, centerY: 0.52, heightRatio: 0.77, shadowStrength: 0.82),
-            PhonePlacement(screenPath: raw("reader_light"),  finish: .natural, centerX: 0.500, centerY: 0.49, heightRatio: 0.85, shadowStrength: 1.10)
-        ],
-        outputPath: "\(heroDir)/03-hero-ecosystem-16x9.png"
-    )
+// E. Apple Multi-Device Ecosystem Family Showcase (iPad Pro + iPhone Duo + iPhone Pro)
+if has("ipad_reader_light") && has("duo_home_madinah") && has("home_light") {
+    // 16:9 4K Family Hero (Light)
+    renderComposition(width: 3840, height: 2160, backdrop: .galleryWhite, devices: [
+        DevicePlacement(hardware: .ipadPro,   screenPath: raw("ipad_reader_light"), finish: .white,   centerX: 0.34, centerY: 0.49, heightRatio: 0.83, shadowStrength: 0.90),
+        DevicePlacement(hardware: .iphoneDuo, screenPath: raw("duo_home_madinah"),  finish: .natural, centerX: 0.62, centerY: 0.55, heightRatio: 0.69, shadowStrength: 1.00),
+        DevicePlacement(hardware: .iphonePro, screenPath: raw("home_light"),        finish: .natural, centerX: 0.78, centerY: 0.59, heightRatio: 0.59, shadowStrength: 1.12)
+    ], outputPath: "\(ecoDir)/01-family-light-16x9.png")
+
+    // 4:5 Instagram Family Portrait (Light)
+    renderComposition(width: 2160, height: 2700, backdrop: .galleryWhite, devices: [
+        DevicePlacement(hardware: .ipadPro,   screenPath: raw("ipad_reader_light"), finish: .white,   centerX: 0.45, centerY: 0.43, heightRatio: 0.66, shadowStrength: 0.90),
+        DevicePlacement(hardware: .iphoneDuo, screenPath: raw("duo_home_madinah"),  finish: .natural, centerX: 0.67, centerY: 0.61, heightRatio: 0.50, shadowStrength: 1.05),
+        DevicePlacement(hardware: .iphonePro, screenPath: raw("home_light"),        finish: .natural, centerX: 0.27, centerY: 0.64, heightRatio: 0.46, shadowStrength: 1.12)
+    ], outputPath: "\(ecoDir)/02-family-light-4x5.png")
 }
 
-// Hero 04: Dual Light & Dark Pair (16:9)
-if FileManager.default.fileExists(atPath: raw("home_madinah")),
-   FileManager.default.fileExists(atPath: raw("home_dark")) {
-    renderComposition(
-        width: 3840,
-        height: 2160,
-        backdrop: .galleryWhite,
-        phones: [
-            PhonePlacement(screenPath: raw("home_madinah"), finish: .natural, centerX: 0.365, centerY: 0.50, heightRatio: 0.83, shadowStrength: 0.98),
-            PhonePlacement(screenPath: raw("home_dark"),    finish: .black,   centerX: 0.635, centerY: 0.50, heightRatio: 0.83, shadowStrength: 0.98)
-        ],
-        outputPath: "\(heroDir)/04-hero-dual-light-dark-16x9.png"
-    )
+if has("ipad_reader_dark") && has("duo_home_dark") && has("home_dark") {
+    // 16:9 4K Family Hero (Dark)
+    renderComposition(width: 3840, height: 2160, backdrop: .obsidianDark, devices: [
+        DevicePlacement(hardware: .ipadPro,   screenPath: raw("ipad_reader_dark"), finish: .black, centerX: 0.34, centerY: 0.49, heightRatio: 0.83, shadowStrength: 0.95),
+        DevicePlacement(hardware: .iphoneDuo, screenPath: raw("duo_home_dark"),    finish: .black, centerX: 0.62, centerY: 0.55, heightRatio: 0.69, shadowStrength: 1.05),
+        DevicePlacement(hardware: .iphonePro, screenPath: raw("home_dark"),        finish: .black, centerX: 0.78, centerY: 0.59, heightRatio: 0.59, shadowStrength: 1.18)
+    ], outputPath: "\(ecoDir)/03-family-dark-16x9.png")
+
+    // 4:5 Instagram Family Portrait (Dark)
+    renderComposition(width: 2160, height: 2700, backdrop: .obsidianDark, devices: [
+        DevicePlacement(hardware: .ipadPro,   screenPath: raw("ipad_reader_dark"), finish: .black, centerX: 0.45, centerY: 0.43, heightRatio: 0.66, shadowStrength: 0.95),
+        DevicePlacement(hardware: .iphoneDuo, screenPath: raw("duo_home_dark"),    finish: .black, centerX: 0.67, centerY: 0.61, heightRatio: 0.50, shadowStrength: 1.08),
+        DevicePlacement(hardware: .iphonePro, screenPath: raw("home_dark"),        finish: .black, centerX: 0.27, centerY: 0.64, heightRatio: 0.46, shadowStrength: 1.18)
+    ], outputPath: "\(ecoDir)/04-family-dark-4x5.png")
 }
 
-// Hero 05: Clean Solo Reader (16:9)
-if FileManager.default.fileExists(atPath: raw("reader_light")) {
-    renderComposition(
-        width: 3840,
-        height: 2160,
-        backdrop: .softSage,
-        phones: [
-            PhonePlacement(screenPath: raw("reader_light"), finish: .natural, centerX: 0.500, centerY: 0.50, heightRatio: 0.85, shadowStrength: 1.0)
-        ],
-        outputPath: "\(heroDir)/05-hero-solo-reader-16x9.png"
-    )
-}
-
-print("=== Precision Apple Titanium Mockup Export Complete ===")
-
+print("=== Precision Apple Hardware Mockup Export Complete ===")

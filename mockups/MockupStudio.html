@@ -196,6 +196,16 @@
   </div>
 
   <div class="section">
+    <div class="section-label">Device Hardware</div>
+    <div class="grid-2" id="deviceGroup">
+      <button class="pill active" data-device="iphonePro">iPhone Pro</button>
+      <button class="pill" data-device="iphoneDuo">iPhone Duo</button>
+      <button class="pill" data-device="ipadPro">iPad Pro</button>
+      <button class="pill" data-device="family">All 3 Family</button>
+    </div>
+  </div>
+
+  <div class="section">
     <div class="section-label">Canvas Size</div>
     <div class="grid-2" id="ratioGroup">
       <button class="pill active" data-ratio="4:5">IG Feed 4:5</button>
@@ -292,15 +302,26 @@
 
 <script>
 const PRESET_SCREENS = [
-  { id: "home_light",    label: "Read · Ivory Light",    path: "raw-screens/home_light.png" },
-  { id: "home_madinah",  label: "Read · Madinah Light",  path: "raw-screens/home_madinah.png" },
-  { id: "home_dark",     label: "Read · Dark",           path: "raw-screens/home_dark.png" },
-  { id: "start_light",   label: "Start · Light",         path: "raw-screens/start_light.png" },
-  { id: "start_dark",    label: "Start · Dark",          path: "raw-screens/start_dark.png" },
-  { id: "reader_light",  label: "Surah Ar-Rahman Light", path: "raw-screens/reader_light.png" },
-  { id: "reader_dark",   label: "Surah Al-Mulk Dark",    path: "raw-screens/reader_dark.png" },
-  { id: "agenda_light",  label: "Agenda & Prayer",       path: "raw-screens/agenda_light.png" },
-  { id: "journal_light", label: "Journal & Tadabbur",    path: "raw-screens/journal_light.png" }
+  { id: "home_light",         label: "iPhone · Read Ivory Light",   path: "raw-screens/home_light.png" },
+  { id: "home_madinah",       label: "iPhone · Read Madinah Light", path: "raw-screens/home_madinah.png" },
+  { id: "home_dark",          label: "iPhone · Read Dark",          path: "raw-screens/home_dark.png" },
+  { id: "start_light",        label: "iPhone · Start Light",        path: "raw-screens/start_light.png" },
+  { id: "start_dark",         label: "iPhone · Start Dark",         path: "raw-screens/start_dark.png" },
+  { id: "reader_light",       label: "iPhone · Ar-Rahman Light",    path: "raw-screens/reader_light.png" },
+  { id: "reader_dark",        label: "iPhone · Al-Mulk Dark",       path: "raw-screens/reader_dark.png" },
+  { id: "agenda_light",       label: "iPhone · Agenda & Prayer",    path: "raw-screens/agenda_light.png" },
+  { id: "journal_light",      label: "iPhone · Journal & Tadabbur", path: "raw-screens/journal_light.png" },
+  { id: "duo_home_light",     label: "Duo · Read Ivory Light",      path: "raw-screens/duo_home_light.png" },
+  { id: "duo_home_madinah",   label: "Duo · Read Madinah Light",    path: "raw-screens/duo_home_madinah.png" },
+  { id: "duo_home_dark",      label: "Duo · Read Dark",             path: "raw-screens/duo_home_dark.png" },
+  { id: "duo_reader_light",   label: "Duo · Ar-Rahman Light",       path: "raw-screens/duo_reader_light.png" },
+  { id: "duo_reader_dark",    label: "Duo · Al-Mulk Dark",          path: "raw-screens/duo_reader_dark.png" },
+  { id: "ipad_home_light",    label: "iPad · Read Ivory Light",     path: "raw-screens/ipad_home_light.png" },
+  { id: "ipad_home_madinah",  label: "iPad · Read Madinah Light",   path: "raw-screens/ipad_home_madinah.png" },
+  { id: "ipad_home_dark",     label: "iPad · Read Dark",            path: "raw-screens/ipad_home_dark.png" },
+  { id: "ipad_reader_light",  label: "iPad · Ar-Rahman Light",      path: "raw-screens/ipad_reader_light.png" },
+  { id: "ipad_reader_dark",   label: "iPad · Al-Mulk Dark",         path: "raw-screens/ipad_reader_dark.png" },
+  { id: "ipad_journal_light", label: "iPad · Journal & Tadabbur",   path: "raw-screens/ipad_journal_light.png" }
 ];
 
 const RATIOS = {
@@ -327,6 +348,7 @@ const BACKDROPS = {
 };
 
 const state = {
+  device: "iphonePro",
   ratio: "4:5",
   layout: "solo",
   finish: "natural",
@@ -371,19 +393,23 @@ function squirclePath(c, x, y, w, h, r) {
   c.closePath();
 }
 
-function drawPhone(img, cx, cy, phoneH, shadowMult) {
-  const aspect = img ? (img.naturalWidth / img.naturalHeight) : (1206 / 2622);
-  const bezelRatio = 0.0305;
+function drawPhone(img, cx, cy, phoneH, shadowMult, hardwareOverride) {
+  const hw = hardwareOverride || (state.device === "family" ? "iphonePro" : state.device);
+  const defaultAspect = hw === "ipadPro" ? 0.75 : (hw === "iphoneDuo" ? 0.656 : (1206 / 2622));
+  const aspect = img ? (img.naturalWidth / img.naturalHeight) : defaultAspect;
+  const bezelRatio = hw === "ipadPro" ? 0.0355 : (hw === "iphoneDuo" ? 0.0285 : 0.0305);
+  const bandFrac = hw === "ipadPro" ? 0.22 : (hw === "iphoneDuo" ? 0.32 : 0.34);
+  const cornerRatio = hw === "ipadPro" ? 0.056 : (hw === "iphoneDuo" ? 0.072 : 0.168);
   const screenH = phoneH * (1 - bezelRatio * 2);
   const screenW = screenH * aspect;
   const bezel = phoneH * bezelRatio;
-  const band = bezel * 0.34;
+  const band = bezel * bandFrac;
   const phoneW = screenW + bezel * 2;
   const x = cx - phoneW * 0.5;
   const y = cy - phoneH * 0.5;
-  const rOuter = phoneW * 0.168;
-  const rGlass = rOuter - band * 0.85;
-  const rScreen = rOuter - bezel * 0.88;
+  const rOuter = phoneW * cornerRatio;
+  const rGlass = Math.max(8, rOuter - band * 0.85);
+  const rScreen = Math.max(6, rOuter - bezel * 0.88);
   const f = FINISHES[state.finish];
   const isDarkBg = state.bg === "dark" || state.bg === "madinah";
 
@@ -409,23 +435,35 @@ function drawPhone(img, cx, cy, phoneH, shadowMult) {
   }
 
   // 2. Hardware side buttons
-  const btnW = Math.max(2.5, phoneW * 0.0095);
+  const btnW = Math.max(2.5, Math.min(phoneW, phoneH) * 0.0082);
   ctx.save();
   ctx.fillStyle = f.btn;
-  const btns = [
-    [x - btnW * 0.72, y + phoneH * 0.179, btnW, phoneH * 0.036],
-    [x - btnW * 0.72, y + phoneH * 0.237, btnW, phoneH * 0.068],
-    [x - btnW * 0.72, y + phoneH * 0.322, btnW, phoneH * 0.068],
-    [x + phoneW - btnW * 0.28, y + phoneH * 0.240, btnW, phoneH * 0.105]
-  ];
+  const btns = hw === "ipadPro"
+    ? [
+        [x + phoneW - phoneW * 0.16, y - btnW * 0.72, phoneW * 0.072, btnW],
+        [x + phoneW - btnW * 0.28, y + phoneH * 0.088, btnW, phoneH * 0.042],
+        [x + phoneW - btnW * 0.28, y + phoneH * 0.143, btnW, phoneH * 0.042]
+      ]
+    : hw === "iphoneDuo"
+    ? [
+        [x + phoneW - btnW * 0.28, y + phoneH * 0.19, btnW, phoneH * 0.070],
+        [x + phoneW - btnW * 0.28, y + phoneH * 0.28, btnW, phoneH * 0.070],
+        [x + phoneW - btnW * 0.28, y + phoneH * 0.40, btnW, phoneH * 0.088]
+      ]
+    : [
+        [x - btnW * 0.72, y + phoneH * 0.179, btnW, phoneH * 0.036],
+        [x - btnW * 0.72, y + phoneH * 0.237, btnW, phoneH * 0.068],
+        [x - btnW * 0.72, y + phoneH * 0.322, btnW, phoneH * 0.068],
+        [x + phoneW - btnW * 0.28, y + phoneH * 0.240, btnW, phoneH * 0.105]
+      ];
   for (const [bx, by, bw, bh] of btns) {
     ctx.beginPath();
-    ctx.roundRect(bx, by, bw, bh, bw * 0.45);
+    ctx.roundRect(bx, by, bw, bh, Math.min(bw, bh) * 0.45);
     ctx.fill();
   }
   ctx.restore();
 
-  // 3. Titanium Outer Frame
+  // 3. Titanium / Aluminum Outer Frame
   ctx.save();
   squirclePath(ctx, x, y, phoneW, phoneH, rOuter);
   ctx.clip();
@@ -444,13 +482,19 @@ function drawPhone(img, cx, cy, phoneH, shadowMult) {
     ctx.fillRect(x, ay, band * 1.15, antH);
     ctx.fillRect(x + phoneW - band * 1.15, ay, band * 1.15, antH);
   }
+  if (hw === "iphoneDuo") {
+    const hingeW = phoneW * 0.056;
+    ctx.fillStyle = "rgba(18,18,22,0.34)";
+    ctx.fillRect(x + (phoneW - hingeW) * 0.5, y, hingeW, band * 1.15);
+    ctx.fillRect(x + (phoneW - hingeW) * 0.5, y + phoneH - band * 1.15, hingeW, band * 1.15);
+  }
   ctx.restore();
 
   // Outer specular chamfer
   ctx.save();
   squirclePath(ctx, x, y, phoneW, phoneH, rOuter);
   ctx.strokeStyle = f.edge;
-  ctx.lineWidth = Math.max(1.2, phoneW * 0.0022);
+  ctx.lineWidth = Math.max(1.2, Math.min(phoneW, phoneH) * 0.0020);
   ctx.stroke();
   ctx.restore();
 
@@ -476,16 +520,27 @@ function drawPhone(img, cx, cy, phoneH, shadowMult) {
     ctx.fillStyle = "rgba(255,255,255,0.45)";
     ctx.font = `600 ${Math.round(screenW * 0.048)}px -apple-system, sans-serif`;
     ctx.textAlign = "center";
-    ctx.fillText("Drop iPhone Screenshot", sx + screenW * 0.5, sy + screenH * 0.5);
+    ctx.fillText("Drop Screenshot", sx + screenW * 0.5, sy + screenH * 0.5);
+  }
+  if (hw === "iphoneDuo") {
+    const cw = screenW * 0.034;
+    const cg = ctx.createLinearGradient(sx + screenW * 0.5 - cw * 0.5, sy, sx + screenW * 0.5 + cw * 0.5, sy);
+    cg.addColorStop(0.0, "rgba(0,0,0,0)");
+    cg.addColorStop(0.34, "rgba(0,0,0,0.045)");
+    cg.addColorStop(0.50, "rgba(255,255,255,0.055)");
+    cg.addColorStop(0.66, "rgba(0,0,0,0.032)");
+    cg.addColorStop(1.0, "rgba(0,0,0,0)");
+    ctx.fillStyle = cg;
+    ctx.fillRect(sx + screenW * 0.5 - cw * 0.5, sy, cw, screenH);
   }
   squirclePath(ctx, sx, sy, screenW, screenH, rScreen);
   ctx.strokeStyle = "rgba(0,0,0,0.16)";
-  ctx.lineWidth = Math.max(1, phoneW * 0.0018);
+  ctx.lineWidth = Math.max(1, Math.min(phoneW, phoneH) * 0.0018);
   ctx.stroke();
   ctx.restore();
 
-  // 6. Dynamic Island Hardware Lens
-  if (state.dynamicIsland) {
+  // 6. Dynamic Island / Front Camera Hardware
+  if (hw === "iphonePro" && state.dynamicIsland) {
     const diW = screenW * 0.295;
     const diH = screenW * 0.086;
     const diX = sx + (screenW - diW) * 0.5;
@@ -510,6 +565,20 @@ function drawPhone(img, cx, cy, phoneH, shadowMult) {
     ctx.beginPath();
     ctx.arc(lx, ly, lensR * 0.56, 0, Math.PI * 2);
     ctx.fillStyle = lg;
+    ctx.fill();
+    ctx.restore();
+  } else if (hw === "ipadPro" || hw === "iphoneDuo") {
+    const camR = Math.max(3.5, (bezel - band) * 0.20);
+    const camX = hw === "ipadPro" ? cx : (sx + screenW * 0.74);
+    const camY = y + band + (bezel - band) * 0.5;
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(camX, camY, camR, 0, Math.PI * 2);
+    ctx.fillStyle = "#141826";
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(camX, camY, camR * 0.5, 0, Math.PI * 2);
+    ctx.fillStyle = "rgba(46,78,136,0.82)";
     ctx.fill();
     ctx.restore();
   }
@@ -542,17 +611,27 @@ function render() {
   }
 
   const s = state.scale;
-  if (state.layout === "solo") {
+  if (state.device === "family") {
+    if (state.ratio === "16:9") {
+      drawPhone(state.slots[0].img, w * 0.34, h * 0.49, h * s * 0.99, 0.90, "ipadPro");
+      drawPhone(state.slots[1].img, w * 0.62, h * 0.55, h * s * 0.82, 1.00, "iphoneDuo");
+      drawPhone(state.slots[2].img, w * 0.78, h * 0.59, h * s * 0.70, 1.12, "iphonePro");
+    } else {
+      drawPhone(state.slots[0].img, w * 0.45, h * 0.43, h * s * 0.78, 0.90, "ipadPro");
+      drawPhone(state.slots[1].img, w * 0.67, h * 0.61, h * s * 0.60, 1.05, "iphoneDuo");
+      drawPhone(state.slots[2].img, w * 0.27, h * 0.64, h * s * 0.55, 1.12, "iphonePro");
+    }
+  } else if (state.layout === "solo") {
     drawPhone(state.slots[0].img, w * 0.5, h * 0.5, h * s, 1.0);
   } else if (state.layout === "pair") {
-    const dx = state.ratio === "16:9" ? 0.135 : 0.215;
-    const hScale = state.ratio === "16:9" ? s : s * 0.84;
+    const dx = state.ratio === "16:9" ? 0.165 : 0.225;
+    const hScale = state.ratio === "16:9" ? s * 0.95 : s * 0.80;
     drawPhone(state.slots[0].img, w * (0.5 - dx), h * 0.5, h * hScale, 0.96);
     drawPhone(state.slots[1].img, w * (0.5 + dx), h * 0.5, h * hScale, 0.96);
   } else if (state.layout === "overlap") {
-    const dx = state.ratio === "16:9" ? 0.105 : 0.135;
-    drawPhone(state.slots[1].img, w * (0.5 + dx), h * 0.535, h * s * 0.88, 0.85);
-    drawPhone(state.slots[0].img, w * (0.5 - dx), h * 0.465, h * s * 0.92, 1.05);
+    const dx = state.ratio === "16:9" ? 0.115 : 0.145;
+    drawPhone(state.slots[1].img, w * (0.5 + dx), h * 0.535, h * s * 0.86, 0.85);
+    drawPhone(state.slots[0].img, w * (0.5 - dx), h * 0.465, h * s * 0.90, 1.05);
   } else if (state.layout === "trio") {
     const dx = state.ratio === "16:9" ? 0.245 : 0.275;
     const sideH = state.ratio === "16:9" ? h * s * 0.91 : h * s * 0.72;
@@ -567,6 +646,7 @@ function render() {
 }
 
 function activeSlotCount() {
+  if (state.device === "family") return 3;
   if (state.layout === "solo") return 1;
   if (state.layout === "trio") return 3;
   return 2;
@@ -576,7 +656,9 @@ function buildSlotUI() {
   const container = document.getElementById("slotsContainer");
   container.innerHTML = '<div class="section-label">Screens (Drag &amp; Drop PNG / JPG)</div>';
   const count = activeSlotCount();
-  const names = count === 1 ? ["Center Screen"] : count === 2 ? ["Left / Front Screen", "Right / Back Screen"] : ["Center Screen", "Right Screen", "Left Screen"];
+  const names = state.device === "family"
+    ? ["iPad Pro Screen", "iPhone Duo Screen", "iPhone Pro Screen"]
+    : (count === 1 ? ["Center Screen"] : count === 2 ? ["Left / Front Screen", "Right / Back Screen"] : ["Center Screen", "Right Screen", "Left Screen"]);
 
   for (let i = 0; i < count; i++) {
     const box = document.createElement("div");
@@ -644,6 +726,29 @@ function loadUserFile(slotIdx, file) {
 }
 
 // Wire controls
+document.querySelectorAll("#deviceGroup button").forEach(btn => {
+  btn.addEventListener("click", async () => {
+    document.querySelectorAll("#deviceGroup button").forEach(b => b.classList.remove("active"));
+    btn.classList.add("active");
+    state.device = btn.dataset.device;
+    const defaults = {
+      iphonePro: ["home_light", "reader_light", "start_light"],
+      iphoneDuo: ["duo_home_madinah", "duo_reader_light", "duo_home_dark"],
+      ipadPro:   ["ipad_reader_light", "ipad_home_light", "ipad_journal_light"],
+      family:    ["ipad_reader_light", "duo_home_madinah", "home_light"]
+    }[state.device];
+    if (defaults) {
+      for (let i = 0; i < 3; i++) {
+        state.slots[i].preset = defaults[i];
+        const found = PRESET_SCREENS.find(p => p.id === defaults[i]);
+        if (found) state.slots[i].img = await loadImage(found.path);
+      }
+    }
+    buildSlotUI();
+    render();
+  });
+});
+
 document.querySelectorAll("#ratioGroup button").forEach(btn => {
   btn.addEventListener("click", () => {
     document.querySelectorAll("#ratioGroup button").forEach(b => b.classList.remove("active"));

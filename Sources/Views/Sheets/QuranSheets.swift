@@ -489,8 +489,9 @@ private struct QuranNativeMorphingTabBar: View, Animatable {
     let isMinimizedTarget: Bool
     let tokens: QuranThemeTokens
     let isDark: Bool
+    let scrubFingerX: CGFloat?
     let onTapTab: (Int) -> Void
-    let onScrubIndex: (Int) -> Void
+    let onScrubUpdate: (CGFloat, Int) -> Void
     let onScrubEnded: () -> Void
     let onTapMinimizedOrb: () -> Void
 
@@ -518,18 +519,25 @@ private struct QuranNativeMorphingTabBar: View, Animatable {
         let slotCount = CGFloat(max(1, specs.count))
         let expSlotW = innerW / slotCount
         let expSelectedCenterX = 4.0 + (CGFloat(selectedIndex) + 0.5) * expSlotW
-        let pillCenterX = expSelectedCenterX + (24.5 - expSelectedCenterX) * (u * 0.42)
+        let isScrubbing = (scrubFingerX != nil && !isMinimizedTarget)
+        let clampedScrubX = scrubFingerX.map {
+            min(4.0 + innerW - expSlotW * 0.5, max(4.0 + expSlotW * 0.5, $0))
+        }
+        let activeBaseCenterX = clampedScrubX ?? expSelectedCenterX
+        let pillCenterX = activeBaseCenterX + (24.5 - activeBaseCenterX) * (u * 0.42)
         let pillOpacity = Double(max(0.0, 1.0 - u * 3.4))
 
         return HStack(spacing: 0) {
             ZStack(alignment: .leading) {
-                // Active selection capsule inside expanded bar (smoothly fades out early during minimize)
-                Capsule(style: .continuous)
-                    .fill(tokens.primaryInk.opacity(isDark ? 0.14 : 0.068))
-                    .frame(width: max(46.0, expSlotW), height: 53.0)
-                    .position(x: pillCenterX, y: liveH * 0.5)
-                    .opacity(pillOpacity)
-                    .allowsHitTesting(false)
+                // Native iOS 26 / 27 Interactive Liquid Glass Sliding Selection Lens
+                activeSelectionGlassLens(
+                    width: max(46.0, expSlotW),
+                    height: 53.0,
+                    isScrubbing: isScrubbing
+                )
+                .position(x: pillCenterX, y: liveH * 0.5)
+                .opacity(pillOpacity)
+                .allowsHitTesting(false)
 
                 // Continuous clipped tab icons + labels — active tab glides to center (24.5, 0) while inactive tabs fade & blur behind shrinking glass!
                 ForEach(specs) { spec in
@@ -563,6 +571,7 @@ private struct QuranNativeMorphingTabBar: View, Animatable {
                             .opacity(titleOpacity)
                     }
                     .foregroundStyle(isSelected ? tokens.accent : tokens.primaryInk.opacity(isDark ? 0.88 : 0.86))
+                    .scaleEffect(isSelected && isScrubbing ? 1.06 : 1.0)
                     .frame(width: expSlotW, height: liveH)
                     .blur(radius: itemBlur)
                     .opacity(itemOpacity)
@@ -572,7 +581,7 @@ private struct QuranNativeMorphingTabBar: View, Animatable {
             }
             .frame(width: liveW, height: liveH, alignment: .leading)
             .overlay(alignment: .leading) {
-                // Interactive expanded slot buttons + horizontal scrub (bounded strictly to liveW × liveH!)
+                // Interactive expanded slot buttons + live finger-tracking Liquid Glass lens scrub
                 if !isMinimizedTarget {
                     HStack(spacing: 0) {
                         ForEach(specs) { spec in
@@ -592,11 +601,11 @@ private struct QuranNativeMorphingTabBar: View, Animatable {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .coordinateSpace(name: "rootLiquidTabTrack")
                     .simultaneousGesture(
-                        DragGesture(minimumDistance: 14, coordinateSpace: .named("rootLiquidTabTrack"))
+                        DragGesture(minimumDistance: 10, coordinateSpace: .named("rootLiquidTabTrack"))
                             .onChanged { value in
-                                guard abs(value.translation.width) > abs(value.translation.height) else { return }
+                                guard abs(value.translation.width) > abs(value.translation.height) * 0.7 else { return }
                                 let idx = min(specs.count - 1, max(0, Int((value.location.x - 4.0) / max(1.0, expSlotW))))
-                                onScrubIndex(idx)
+                                onScrubUpdate(value.location.x, idx)
                             }
                             .onEnded { _ in
                                 onScrubEnded()
@@ -624,6 +633,29 @@ private struct QuranNativeMorphingTabBar: View, Animatable {
         }
         .frame(width: rowWidth, height: 61.0, alignment: .leading)
     }
+
+    @ViewBuilder
+    private func activeSelectionGlassLens(width: CGFloat, height: CGFloat, isScrubbing: Bool) -> some View {
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            Color.clear
+                .frame(width: width, height: height)
+                .glassEffect(.regular.interactive(), in: .capsule)
+                .scaleEffect(x: isScrubbing ? 1.07 : 1.0, y: isScrubbing ? 1.05 : 1.0)
+                .animation(.snappy(duration: 0.24, extraBounce: 0.08), value: isScrubbing)
+        } else {
+            Capsule(style: .continuous)
+                .fill(tokens.primaryInk.opacity(isDark ? 0.14 : 0.068))
+                .frame(width: width, height: height)
+                .scaleEffect(x: isScrubbing ? 1.06 : 1.0, y: isScrubbing ? 1.04 : 1.0)
+        }
+        #else
+        Capsule(style: .continuous)
+            .fill(tokens.primaryInk.opacity(isDark ? 0.14 : 0.068))
+            .frame(width: width, height: height)
+            .scaleEffect(x: isScrubbing ? 1.06 : 1.0, y: isScrubbing ? 1.04 : 1.0)
+        #endif
+    }
 }
 
 private extension Array {
@@ -645,6 +677,7 @@ struct GlobalSmartAudioDockOverlay: View {
 
     @Namespace private var globalAudioDockNS
     @State private var didScrubTabs: Bool = false
+    @State private var scrubFingerX: CGFloat? = nil
 
     private func tabSpecs(for lang: AppLanguage) -> [RootTabSpec] {
         [
@@ -672,7 +705,6 @@ struct GlobalSmartAudioDockOverlay: View {
     var body: some View {
         let t = theme.tokens
         let lang = store.language
-        let isPhone = (UIDevice.current.userInterfaceIdiom == .phone)
         let hasBlockingFullscreen = !repository.isLoaded
             || !store.hasCompletedOnboarding
             || store.activeSpecialOccasionOverlay != nil
@@ -680,8 +712,7 @@ struct GlobalSmartAudioDockOverlay: View {
             || store.showNewNoteEditor
         let isSubpageActive = store.isInsideFullSubscreen || chrome.isTabBarHidden
 
-        let showRootNavbar = isPhone
-            && !hasBlockingFullscreen
+        let showRootNavbar = !hasBlockingFullscreen
             && !isSubpageActive
             && !chrome.isKeyboardVisible
 
@@ -717,24 +748,31 @@ struct GlobalSmartAudioDockOverlay: View {
                                     isMinimizedTarget: isMinimized,
                                     tokens: t,
                                     isDark: isDark,
+                                    scrubFingerX: scrubFingerX,
                                     onTapTab: { tappedIdx in
                                         guard !didScrubTabs, let spec = specs[safe: tappedIdx] else { return }
                                         if store.selectedTab == spec.tab {
                                             QuranTabReselectBroadcaster.notifyExpandedTabReselected(index: spec.index)
                                         } else {
+                                            QuranHaptics.selection()
                                             withAnimation(QuranLiquidSpring.morph) {
                                                 store.selectedTab = spec.tab
                                             }
                                         }
                                     },
-                                    onScrubIndex: { idx in
+                                    onScrubUpdate: { fingerX, idx in
                                         didScrubTabs = true
+                                        scrubFingerX = fingerX
                                         guard let spec = specs[safe: idx], store.selectedTab != spec.tab else { return }
+                                        QuranHaptics.selection()
                                         withAnimation(QuranLiquidSpring.morph) {
                                             store.selectedTab = spec.tab
                                         }
                                     },
                                     onScrubEnded: {
+                                        withAnimation(QuranLiquidSpring.morph) {
+                                            scrubFingerX = nil
+                                        }
                                         DispatchQueue.main.asyncAfter(deadline: .now() + 0.06) {
                                             didScrubTabs = false
                                         }

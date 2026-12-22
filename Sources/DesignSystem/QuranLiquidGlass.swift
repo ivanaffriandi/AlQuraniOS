@@ -10,13 +10,13 @@ enum QuranAppVersion {
     static var marketing: String {
         let raw = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String)?
             .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return raw.isEmpty ? "4.9.14" : raw
+        return raw.isEmpty ? "4.9.15" : raw
     }
 
     static var build: String {
         let raw = (Bundle.main.infoDictionary?["CFBundleVersion"] as? String)?
             .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return raw.isEmpty ? "63" : raw
+        return raw.isEmpty ? "64" : raw
     }
 
     static var prefixed: String {
@@ -198,27 +198,67 @@ struct ActiveGlassPillModifier: ViewModifier {
         content
             .background {
                 if isActive {
-                    Capsule(style: .continuous)
-                        .fill(t.elevatedSurface)
-                        .overlay(
-                            Capsule(style: .continuous)
-                                .strokeBorder(t.strongHairline, lineWidth: 0.85)
-                        )
-                        .shadow(color: Color.black.opacity(0.05), radius: 5, x: 0, y: 2)
+                    activeGlassPillShape(tokens: t)
                         .matchedGeometryEffect(id: id, in: namespace)
                 } else if showInactiveChipFill {
-                    Capsule(style: .continuous)
-                        .fill(t.insetSurface)
-                        .overlay(
-                            Capsule(style: .continuous)
-                                .strokeBorder(t.hairline, lineWidth: 0.65)
-                        )
+                    inactiveChipShape(tokens: t)
                 } else {
                     Capsule(style: .continuous)
                         .fill(Color.primary.opacity(0.001))
                 }
             }
             .contentShape(Capsule(style: .continuous))
+    }
+
+    @ViewBuilder
+    private func activeGlassPillShape(tokens t: QuranThemeTokens) -> some View {
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            Color.clear
+                .glassEffect(.regular.interactive(), in: .capsule)
+        } else {
+            Capsule(style: .continuous)
+                .fill(t.elevatedSurface)
+                .overlay(
+                    Capsule(style: .continuous)
+                        .strokeBorder(t.strongHairline, lineWidth: 0.85)
+                )
+                .shadow(color: Color.black.opacity(0.05), radius: 5, x: 0, y: 2)
+        }
+        #else
+        Capsule(style: .continuous)
+            .fill(t.elevatedSurface)
+            .overlay(
+                Capsule(style: .continuous)
+                    .strokeBorder(t.strongHairline, lineWidth: 0.85)
+            )
+            .shadow(color: Color.black.opacity(0.05), radius: 5, x: 0, y: 2)
+        #endif
+    }
+
+    @ViewBuilder
+    private func inactiveChipShape(tokens t: QuranThemeTokens) -> some View {
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            Color.clear
+                .glassEffect(.regular, in: .capsule)
+                .opacity(0.55)
+        } else {
+            Capsule(style: .continuous)
+                .fill(t.insetSurface)
+                .overlay(
+                    Capsule(style: .continuous)
+                        .strokeBorder(t.hairline, lineWidth: 0.65)
+                )
+        }
+        #else
+        Capsule(style: .continuous)
+            .fill(t.insetSurface)
+            .overlay(
+                Capsule(style: .continuous)
+                    .strokeBorder(t.hairline, lineWidth: 0.65)
+            )
+        #endif
     }
 }
 
@@ -565,6 +605,25 @@ struct QuranSegmentedPillTrack<Content: View>: View {
 
     var body: some View {
         let t = theme.tokens
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            GlassEffectContainer(spacing: 4) {
+                HStack(spacing: 3) {
+                    content()
+                }
+                .padding(3)
+                .frame(maxWidth: .infinity)
+                .glassEffect(.regular, in: .capsule)
+            }
+        } else {
+            legacyTrack(tokens: t)
+        }
+        #else
+        legacyTrack(tokens: t)
+        #endif
+    }
+
+    private func legacyTrack(tokens t: QuranThemeTokens) -> some View {
         HStack(spacing: 4) {
             content()
         }
@@ -1136,24 +1195,13 @@ extension View {
 
     @ViewBuilder
     func quranAdaptiveTabChrome() -> some View {
-        #if compiler(>=6.2)
-        if #available(iOS 26.0, *), UIDevice.current.userInterfaceIdiom != .phone {
-            self.tabBarMinimizeBehavior(.onScrollDown)
-        } else {
-            self
-        }
-        #else
         self
-        #endif
     }
 
     @ViewBuilder
     func quranPhoneHideSystemTabBar() -> some View {
-        if UIDevice.current.userInterfaceIdiom == .phone {
-            self.toolbar(.hidden, for: .tabBar)
-        } else {
-            self
-        }
+        // Unified native iOS 26/27 Liquid Glass bottom tab bar renders cleanly on iPhone, iPhone Duo & iPad
+        self.toolbar(.hidden, for: .tabBar)
     }
 
     func quranEditorialSurface(cornerRadius: CGFloat = 20, expandsHorizontally: Bool = true) -> some View {
@@ -2020,18 +2068,20 @@ private struct QuranObservedAutosizingSheetBody<Header: View, Content: View>: Vi
                 .animation(QuranLiquidSpring.islandMorph, value: bodyHeight)
                 .animation(QuranLiquidSpring.sheetMorph, value: isKeyboardUp)
                 .background {
-                    // Genuine Translucent iOS 26 / 27 Liquid Glass Drawer Surface (Lets Chromatic Lensing Refract Live Content Behind!)
+                    // Genuine Native iOS 26 / 27 Liquid Glass Drawer Surface (Unobstructed Apple Optical Refraction)
                     ZStack {
+                        #if compiler(>=6.2)
+                        if #available(iOS 26.0, *) {
+                            cardShape
+                                .fill(t.elevatedSurface.opacity(isDarkPalette ? 0.14 : 0.16))
+                        } else {
+                            cardShape
+                                .fill(t.elevatedSurface.opacity(isDarkPalette ? 0.42 : 0.52))
+                        }
+                        #else
                         cardShape
-                            .fill(t.elevatedSurface.opacity(isDarkPalette ? 0.36 : 0.44))
-                        LinearGradient(
-                            colors: [
-                                isDarkPalette ? Color.white.opacity(0.09) : Color.white.opacity(0.36),
-                                Color.clear
-                            ],
-                            startPoint: .top,
-                            endPoint: .center
-                        )
+                            .fill(t.elevatedSurface.opacity(isDarkPalette ? 0.42 : 0.52))
+                        #endif
                         // Swallow unhandled taps inside the card so they never leak to the backdrop dismiss button.
                         Color.clear
                             .contentShape(cardShape)
@@ -2042,24 +2092,22 @@ private struct QuranObservedAutosizingSheetBody<Header: View, Content: View>: Vi
                 .clipShape(cardShape)
                 .contentShape(cardShape)
                 .quranGlassCard(cornerRadius: cardRadius)
-                .overlay(
+                .overlay {
+                    #if compiler(>=6.2)
+                    if #available(iOS 26.0, *) {
+                        EmptyView()
+                    } else {
+                        cardShape
+                            .strokeBorder(t.strongHairline.opacity(0.85), lineWidth: 0.9)
+                    }
+                    #else
                     cardShape
-                        .strokeBorder(
-                            LinearGradient(
-                                stops: [
-                                    .init(color: isDarkPalette ? Color.white.opacity(0.42) : Color.white.opacity(0.96), location: 0.0),
-                                    .init(color: isDarkPalette ? Color.white.opacity(0.18) : Color.white.opacity(0.50), location: 0.28),
-                                    .init(color: t.strongHairline.opacity(0.85), location: 1.0)
-                                ],
-                                startPoint: .top,
-                                endPoint: .bottom
-                            ),
-                            lineWidth: 1.0
-                        )
-                )
+                        .strokeBorder(t.strongHairline.opacity(0.85), lineWidth: 0.9)
+                    #endif
+                }
                 .shadow(
-                    color: Color.black.opacity(isDarkPalette ? 0.44 : 0.16),
-                    radius: 28,
+                    color: Color.black.opacity(isDarkPalette ? 0.36 : 0.12),
+                    radius: 26,
                     x: 0,
                     y: 12
                 )
