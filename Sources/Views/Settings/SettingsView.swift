@@ -604,17 +604,16 @@ private struct SettingsSubpageHostView: View {
                                 .lineLimit(1)
                         }
 
-                        Spacer()
+                        Spacer(minLength: 8)
 
-                        Text("\(QuranAppTheme.allCases.count)")
-                            .font(.system(size: 11.5, weight: .semibold).monospacedDigit())
-                            .foregroundStyle(t.secondaryInk)
-                            .padding(.horizontal, 8.5)
-                            .padding(.vertical, 3.5)
-                            .background(t.insetSurface, in: Capsule())
-
-                        QuranRoundedIcon(glyph: .chevronRight, size: 12.5)
-                            .foregroundStyle(t.secondaryInk)
+                        HStack(spacing: 6) {
+                            Text(activeTheme.title(for: lang))
+                                .font(.system(size: 13, weight: .regular))
+                                .foregroundStyle(t.secondaryInk)
+                                .lineLimit(1)
+                            QuranRoundedIcon(glyph: .chevronRight, size: 11.5)
+                                .foregroundStyle(t.secondaryInk.opacity(0.65))
+                        }
                     }
                     .contentShape(Rectangle())
                 }
@@ -703,14 +702,42 @@ private struct SettingsSubpageHostView: View {
                         zh: "体验主麻日与伊斯兰节日的问候画面",
                         ja: "金曜日や祝祭日のウェルカム画面を確認"
                     ),
+                    icon: "sparkles.tv",
                     valueText: L.openLabel(lang)
                 ) {
-                    ForEach(IslamicSpecialOccasion.allCases) { item in
+                    ForEach(Array(IslamicSpecialOccasion.allCases.enumerated()), id: \.element.id) { idx, item in
                         Button {
                             QuranHaptics.selection()
                             store.previewSpecialOccasion(item)
                         } label: {
-                            Label(item.menuTitle(for: lang), systemImage: item.systemIcon)
+                            HStack(spacing: 12) {
+                                Image(systemName: item.systemIcon)
+                                    .font(.system(size: 13, weight: .semibold))
+                                    .foregroundStyle(t.accent)
+                                    .frame(width: 30, height: 30)
+                                    .background(t.accent.opacity(0.12), in: Circle())
+
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(item.menuTitle(for: lang))
+                                        .font(.system(size: 14.5, weight: .medium))
+                                        .foregroundStyle(t.primaryInk)
+                                        .lineLimit(1)
+                                    Text(item.headline(for: lang))
+                                        .font(.system(size: 11.5))
+                                        .foregroundStyle(t.secondaryInk)
+                                        .lineLimit(1)
+                                }
+
+                                Spacer(minLength: 8)
+
+                                QuranRoundedIcon(glyph: .chevronRight, size: 11.5)
+                                    .foregroundStyle(t.secondaryInk.opacity(0.6))
+                            }
+                        }
+                        if idx < IslamicSpecialOccasion.allCases.count - 1 {
+                            Divider()
+                                .overlay(t.hairline)
+                                .padding(.leading, 44)
                         }
                     }
                 }
@@ -742,23 +769,34 @@ private struct SettingsSubpageHostView: View {
         return VStack(alignment: .leading, spacing: 8) {
             sectionTitle(L.secLanguage(lang))
 
-            QuranSettingsMenuRow(
+            QuranSettingsOptionPickerRow(
+                language: lang,
+                icon: "globe",
                 title: L.secLanguage(lang),
                 subtitle: L.languageSubtitle(lang),
-                valueText: store.language.displayName
-            ) {
-                ForEach(AppLanguage.allCases) { option in
-                    Button {
-                        QuranHaptics.selection()
-                        withAnimation(QuranLiquidSpring.morph) { store.language = option }
-                    } label: {
-                        HStack {
-                            Text(option.displayName)
-                            if store.language == option { Image(systemName: "checkmark") }
+                valueText: store.language.displayName,
+                selection: Binding(
+                    get: { store.language },
+                    set: { next in
+                        withAnimation(QuranLiquidSpring.morph) {
+                            store.language = next
                         }
                     }
-                }
-            }
+                ),
+                sections: [
+                    QuranSettingsOptionSection(
+                        id: "languages",
+                        items: AppLanguage.allCases.map { option in
+                            QuranSettingsOptionItem(
+                                value: option,
+                                title: option.displayName,
+                                subtitle: option.officialEditionName,
+                                trailingText: option.shortLabel
+                            )
+                        }
+                    )
+                ]
+            )
             .padding(16)
             .quranEditorialSurface(cornerRadius: 18)
         }
@@ -896,48 +934,67 @@ private struct SettingsSubpageHostView: View {
 
                 Divider().overlay(t.hairline)
 
-                QuranSettingsMenuRow(
+                QuranSettingsOptionPickerRow(
+                    language: lang,
+                    icon: "character.textbox",
                     title: L.arabicFont(lang),
-                    valueText: store.arabicFontChoice.title(for: lang)
-                ) {
-                    ForEach(ArabicFontChoice.allCases) { choice in
-                        Button {
-                            QuranHaptics.selection()
-                            store.arabicFontChoice = choice
-                        } label: {
-                            HStack {
-                                Text(choice.title(for: lang))
-                                if store.arabicFontChoice == choice { Image(systemName: "checkmark") }
+                    valueText: store.arabicFontChoice.title(for: lang),
+                    selection: $store.arabicFontChoice,
+                    sections: [
+                        QuranSettingsOptionSection(
+                            id: "arabic-fonts",
+                            items: ArabicFontChoice.allCases.map { choice in
+                                QuranSettingsOptionItem(
+                                    value: choice,
+                                    title: choice.title(for: lang),
+                                    subtitle: choice.subtitle(for: lang),
+                                    trailingText: "بسم الله"
+                                )
                             }
-                        }
-                    }
-                }
+                        )
+                    ]
+                )
 
                 Divider().overlay(t.hairline)
 
-                QuranSettingsMenuRow(
+                QuranSettingsOptionPickerRow(
+                    language: lang,
+                    icon: "book.pages",
                     title: L.readingMode(lang),
-                    valueText: store.readerDisplayMode.title(for: lang)
-                ) {
-                    ForEach(ReaderDisplayMode.allCases) { m in
-                        Button {
-                            QuranHaptics.selection()
-                            withAnimation(QuranLiquidSpring.morph) {
-                                store.readerDisplayMode = m
-                                if m == .translationOnly {
-                                    store.showTranslation = true
-                                } else {
-                                    store.showArabic = true
-                                }
+                    valueText: store.readerDisplayMode.title(for: lang),
+                    selection: $store.readerDisplayMode,
+                    sections: [
+                        QuranSettingsOptionSection(
+                            id: "reading-modes",
+                            items: ReaderDisplayMode.allCases.map { m in
+                                let sub: String = {
+                                    switch m {
+                                    case .ayahList:
+                                        return L.m(lang, en: "Verse by verse with translation & tools", id: "Per ayat lengkap dengan terjemahan & menu", nl: "Vers voor vers met vertaling", fr: "Verset par verset avec traduction", de: "Vers für Vers mit Übersetzung", zh: "逐节显示经文与译文", ja: "節ごとの表示と翻訳")
+                                    case .mushafPage:
+                                        return L.m(lang, en: "Continuous 604-page Uthmani Mushaf layout", id: "Tata letak Mushaf Utsmani 604 halaman", nl: "Doorlopende 604-pagina Mushaf lay-out", fr: "Mise en page Mushaf 604 pages", de: "Durchgehendes 604-Seiten-Mushaf-Layout", zh: "604页经典奥斯曼经页排版", ja: "604ページのムスハフ形式")
+                                    case .translationOnly:
+                                        return L.m(lang, en: "Focused reading in your chosen language", id: "Bacaan fokus dalam bahasa terjemahan saja", nl: "Gericht lezen in vertaling", fr: "Lecture concentrée en traduction", de: "Fokussiertes Lesen in Übersetzung", zh: "专注阅读译文内容", ja: "翻訳のみを集中して読書")
+                                    }
+                                }()
+                                return QuranSettingsOptionItem(
+                                    value: m,
+                                    title: m.title(for: lang),
+                                    subtitle: sub
+                                )
                             }
-                        } label: {
-                            HStack {
-                                Text(m.title(for: lang))
-                                if store.readerDisplayMode == m { Image(systemName: "checkmark") }
+                        )
+                    ],
+                    onCommit: { m in
+                        withAnimation(QuranLiquidSpring.morph) {
+                            if m == .translationOnly {
+                                store.showTranslation = true
+                            } else {
+                                store.showArabic = true
                             }
                         }
                     }
-                }
+                )
 
                 Divider().overlay(t.hairline)
 
@@ -1003,27 +1060,32 @@ private struct SettingsSubpageHostView: View {
 
                 Divider().overlay(t.hairline)
 
-                QuranSettingsMenuRow(
+                QuranSettingsOptionPickerRow(
+                    language: lang,
+                    icon: "text.book.closed",
                     title: L.defaultTafsirLabel(lang),
-                    valueText: store.selectedTafsirEdition.shortTitle(for: lang)
-                ) {
-                    ForEach(TafsirEdition.allCases) { ed in
-                        Button {
-                            QuranHaptics.selection()
-                            store.selectedTafsirEdition = ed
-                        } label: {
-                            HStack {
-                                Text(ed.fullTitle(for: lang))
-                                Spacer()
-                                if store.selectedTafsirEdition == ed { Image(systemName: "checkmark").foregroundStyle(t.accent) }
+                    valueText: store.selectedTafsirEdition.shortTitle(for: lang),
+                    selection: $store.selectedTafsirEdition,
+                    sections: [
+                        QuranSettingsOptionSection(
+                            id: "tafsir-editions",
+                            items: TafsirEdition.allCases.map { ed in
+                                QuranSettingsOptionItem(
+                                    value: ed,
+                                    title: ed.fullTitle(for: lang),
+                                    subtitle: ed.shortTitle(for: lang),
+                                    trailingText: ed == .autoLanguage ? nil : ed.languageBadge
+                                )
                             }
-                        }
-                    }
-                }
+                        )
+                    ]
+                )
 
                 Divider().overlay(t.hairline)
 
-                QuranSettingsMenuRow(
+                QuranSettingsOptionPickerRow(
+                    language: lang,
+                    icon: "sparkles",
                     title: L.m(
                         lang,
                         en: "Hifz / Muraja'ah Veil",
@@ -1044,21 +1106,29 @@ private struct SettingsSubpageHostView: View {
                         zh: "以粒子遮罩隐藏词句，滑动逐步揭开以检验背诵",
                         ja: "単語をパーティクルで隠し、スワイプで順番に開いて暗記を確認します"
                     ),
-                    valueText: store.hifzBlurMode.title(for: lang)
-                ) {
-                    ForEach(HifzBlurMode.allCases) { hm in
-                        Button {
-                            QuranHaptics.selection()
-                            store.hifzBlurMode = hm
-                        } label: {
-                            HStack {
-                                Text(hm.title(for: lang))
-                                Spacer()
-                                if store.hifzBlurMode == hm { Image(systemName: "checkmark").foregroundStyle(t.accent) }
+                    valueText: store.hifzBlurMode.title(for: lang),
+                    selection: $store.hifzBlurMode,
+                    sections: [
+                        QuranSettingsOptionSection(
+                            id: "hifz-modes",
+                            items: HifzBlurMode.allCases.map { hm in
+                                let sub: String = {
+                                    switch hm {
+                                    case .off:
+                                        return L.m(lang, en: "All Arabic verses shown normally", id: "Seluruh teks Arab tampil normal", nl: "Alle Arabische verzen zichtbaar", fr: "Tous les versets arabes visibles", de: "Alle arabischen Verse sichtbar", zh: "正常显示全部阿拉伯语经文", ja: "すべてのアラビア語を表示")
+                                    case .arabicOnly:
+                                        return L.m(lang, en: "Veil Arabic words and swipe to reveal progressively", id: "Sembunyikan kata Arab dan usap untuk membuka bertahap", nl: "Verberg Arabische woorden en veeg om te onthullen", fr: "Masquez les mots arabes et balayez pour révéler", de: "Verberge arabische Wörter zum schrittweisen Aufdecken", zh: "隐藏阿拉伯语词汇并滑动逐步揭开", ja: "アラビア語を隠しスワイプで順番に確認")
+                                    }
+                                }()
+                                return QuranSettingsOptionItem(
+                                    value: hm,
+                                    title: hm.title(for: lang),
+                                    subtitle: sub
+                                )
                             }
-                        }
-                    }
-                }
+                        )
+                    ]
+                )
 
                 Divider().overlay(t.hairline)
 
@@ -1131,7 +1201,9 @@ private struct SettingsSubpageHostView: View {
                 sectionTitle(L.secAudio(lang))
 
                 VStack(spacing: 14) {
-                    QuranSettingsMenuRow(
+                    QuranSettingsOptionPickerRow(
+                        language: lang,
+                        icon: "person.wave.2.fill",
                         title: L.defaultReciter(lang),
                         subtitle: L.m(
                             lang,
@@ -1143,20 +1215,23 @@ private struct SettingsSubpageHostView: View {
                             zh: "默认在线播放，也可在下方离线下载",
                             ja: "下部でオフライン保存しない限りオンライン再生します"
                         ),
-                        valueText: store.selectedReciter.shortName
-                    ) {
-                        ForEach(QuranReciter.allCases) { q in
-                            Button {
-                                QuranHaptics.selection()
-                                store.selectedReciter = q
-                            } label: {
-                                HStack {
-                                    Text(q.name)
-                                    if store.selectedReciter == q { Image(systemName: "checkmark") }
+                        valueText: store.selectedReciter.shortName,
+                        selection: $store.selectedReciter,
+                        sections: [
+                            QuranSettingsOptionSection(
+                                id: "reciters",
+                                items: QuranReciter.allCases.map { q in
+                                    let done = audio.downloadedSurahCount(for: q)
+                                    return QuranSettingsOptionItem(
+                                        value: q,
+                                        title: q.name,
+                                        subtitle: q.styleNote(for: lang),
+                                        trailingSystemIcon: done >= 114 ? "checkmark.circle.fill" : (done > 0 ? "arrow.down.circle.fill" : "speaker.wave.2")
+                                    )
                                 }
-                            }
-                        }
-                    }
+                            )
+                        ]
+                    )
 
                     Divider().overlay(t.hairline)
 
@@ -1200,7 +1275,9 @@ private struct SettingsSubpageHostView: View {
 
                     Divider().overlay(t.hairline)
 
-                    QuranSettingsMenuRow(
+                    QuranSettingsOptionPickerRow(
+                        language: lang,
+                        icon: "repeat",
                         title: L.m(
                             lang,
                             en: "Repeat Mode",
@@ -1211,20 +1288,34 @@ private struct SettingsSubpageHostView: View {
                             zh: "循环模式",
                             ja: "リピート設定"
                         ),
-                        valueText: audio.repeatMode.title(for: lang)
-                    ) {
-                        ForEach(AudioRepeatMode.allCases) { rm in
-                            Button {
-                                QuranHaptics.selection()
-                                audio.setRepeatMode(rm)
-                            } label: {
-                                HStack {
-                                    Text(rm.title(for: lang))
-                                    if audio.repeatMode == rm { Image(systemName: "checkmark") }
+                        valueText: audio.repeatMode.title(for: lang),
+                        selection: Binding(
+                            get: { audio.repeatMode },
+                            set: { audio.setRepeatMode($0) }
+                        ),
+                        sections: [
+                            QuranSettingsOptionSection(
+                                id: "repeat-modes",
+                                items: AudioRepeatMode.allCases.map { rm in
+                                    let sub: String = {
+                                        switch rm {
+                                        case .off:
+                                            return L.m(lang, en: "Play through sequentially", id: "Putar berurutan tanpa ulang", nl: "Achter elkaar afspelen", fr: "Lecture séquentielle", de: "Fortlaufend abspielen", zh: "顺序播放不循环", ja: "順番に再生します")
+                                        case .ayah:
+                                            return L.m(lang, en: "Loop the current verse continuously", id: "Ulang ayat yang sedang diputar", nl: "Huidig vers herhalen", fr: "Répéter le verset en cours", de: "Aktuellen Vers wiederholen", zh: "单节循环播放", ja: "現在の節を繰り返します")
+                                        case .surah:
+                                            return L.m(lang, en: "Loop the entire Surah from start to end", id: "Ulang satu surah penuh", nl: "Hele soera herhalen", fr: "Répéter toute la sourate", de: "Ganze Sure wiederholen", zh: "整章循环播放", ja: "章全体を繰り返し再生します")
+                                        }
+                                    }()
+                                    return QuranSettingsOptionItem(
+                                        value: rm,
+                                        title: rm.title(for: lang),
+                                        subtitle: sub
+                                    )
                                 }
-                            }
-                        }
-                    }
+                            )
+                        ]
+                    )
 
                     Divider().overlay(t.hairline)
 
@@ -1564,37 +1655,38 @@ private struct SettingsSubpageHostView: View {
             sectionTitle(L.secPrayer(lang))
 
             VStack(spacing: 14) {
-                QuranSettingsMenuRow(
+                QuranSettingsOptionPickerRow(
+                    language: lang,
+                    icon: "mappin.and.ellipse",
                     title: L.prayerCityLabel(lang),
                     subtitle: L.prayerMethodNote(lang, resolved.method.name),
-                    valueText: valueLabel
-                ) {
-                    Button {
-                        QuranHaptics.selection()
-                        store.prayerCityPresetID = PrayerCityPreset.autoID
-                    } label: {
-                        HStack {
-                            Text(L.prayerZoneAuto(lang))
-                            if store.prayerCityPresetID == PrayerCityPreset.autoID {
-                                Image(systemName: "checkmark")
+                    valueText: valueLabel,
+                    selection: $store.prayerCityPresetID,
+                    sections: [
+                        QuranSettingsOptionSection(
+                            id: "auto-zone",
+                            header: L.m(lang, en: "Automatic", id: "Otomatis", nl: "Automatisch", fr: "Automatique", de: "Automatisch", zh: "自动", ja: "自動"),
+                            items: [
+                                QuranSettingsOptionItem(
+                                    value: PrayerCityPreset.autoID,
+                                    title: L.prayerZoneAuto(lang),
+                                    subtitle: resolved.cityName
+                                )
+                            ]
+                        ),
+                        QuranSettingsOptionSection(
+                            id: "preset-cities",
+                            header: L.m(lang, en: "Cities", id: "Kota", nl: "Steden", fr: "Villes", de: "Städte", zh: "城市", ja: "都市"),
+                            items: PrayerCityPreset.allPresets.map { preset in
+                                QuranSettingsOptionItem(
+                                    value: preset.id,
+                                    title: preset.cityName,
+                                    subtitle: preset.method.name
+                                )
                             }
-                        }
-                    }
-                    Divider()
-                    ForEach(PrayerCityPreset.allPresets) { preset in
-                        Button {
-                            QuranHaptics.selection()
-                            store.prayerCityPresetID = preset.id
-                        } label: {
-                            HStack {
-                                Text(preset.cityName)
-                                if store.prayerCityPresetID == preset.id {
-                                    Image(systemName: "checkmark")
-                                }
-                            }
-                        }
-                    }
-                }
+                        )
+                    ]
+                )
 
                 Divider().overlay(t.hairline)
 

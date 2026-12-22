@@ -72,29 +72,35 @@ struct HilalSettingsSheet: View {
                                 }
                             } label: {
                                 HStack(spacing: 12) {
+                                    ZStack {
+                                        if selected {
+                                            Image(systemName: "checkmark")
+                                                .font(.system(size: 13.5, weight: .bold))
+                                                .foregroundStyle(t.accent)
+                                                .transition(.scale(scale: 0.7).combined(with: .opacity))
+                                        }
+                                    }
+                                    .frame(width: 20, height: 20)
+
                                     VStack(alignment: .leading, spacing: 2.5) {
                                         Text(method.shortTitle(for: lang))
                                             .font(.system(size: 14.5, weight: selected ? .semibold : .medium))
-                                            .foregroundStyle(t.primaryInk)
+                                            .foregroundStyle(selected ? t.accent : t.primaryInk)
                                         Text(methodNote(for: method, lang: lang))
                                             .font(.system(size: 11.5))
                                             .foregroundStyle(t.secondaryInk)
                                     }
 
                                     Spacer()
-
-                                    Image(systemName: selected ? "checkmark.circle.fill" : "circle")
-                                        .font(.system(size: 18, weight: .medium))
-                                        .foregroundStyle(selected ? t.accent : t.secondaryInk.opacity(0.38))
                                 }
-                                .padding(.horizontal, 15)
-                                .padding(.vertical, 13)
+                                .padding(.horizontal, 14)
+                                .padding(.vertical, 12.5)
                                 .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
 
                             if idx < HijriCalendarMethod.allCases.count - 1 {
-                                Divider().overlay(t.hairline).padding(.leading, 15)
+                                Divider().overlay(t.hairline).padding(.leading, 44)
                             }
                         }
                     }

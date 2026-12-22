@@ -390,19 +390,7 @@ struct GlobalSmartAudioDockOverlay: View {
 
     private var subscreenBottomOffset: CGFloat {
         let raw = QuranDeviceMetrics.rawBottomInset
-        return raw > 0 ? max(16, raw - 14) : 12
-    }
-
-    private struct DockMotionKey: Equatable {
-        let isVisible: Bool
-        let isMinimizedTrio: Bool
-        let isNavbarHidden: Bool
-        let bottomOffset: CGFloat
-        let leadingInset: CGFloat
-        let trailingInset: CGFloat
-        let barHeight: CGFloat
-        let hasTrack: Bool
-        let activeNotice: String?
+        return raw > 0 ? max(16, round(raw - 12.5)) : 12
     }
 
     var body: some View {
@@ -421,49 +409,45 @@ struct GlobalSmartAudioDockOverlay: View {
         let isVisible = !isSuppressed && hasSomethingToShow
         let isNavbarHidden = store.isInsideFullSubscreen || chrome.isTabBarHidden
         let isMinimizedTrio = (!isNavbarHidden && chrome.isTabBarMinimized && audio.hasActiveTrack)
-        let isMinimizedNoticeOnly = (!isNavbarHidden && chrome.isTabBarMinimized && !audio.hasActiveTrack)
-
-        let leadingInset: CGFloat = isMinimizedTrio ? (chrome.minimizedLeadingMaxX + 8) : 18
-        let trailingInset: CGFloat = isMinimizedTrio ? chrome.minimizedLeadingEdgeInset : 18
-        let bottomOffset: CGFloat = {
-            if isNavbarHidden {
-                return subscreenBottomOffset
-            }
-            if isMinimizedTrio {
-                return chrome.minimizedBottomFromScreenEdge
-            }
-            if isMinimizedNoticeOnly {
-                return chrome.minimizedBottomFromScreenEdge + chrome.minimizedBarHeight + 8
-            }
-            return chrome.expandedClearanceFromBottom
-        }()
-        let barHeight: CGFloat = isMinimizedTrio ? chrome.minimizedBarHeight : 46
-        let motionKey = DockMotionKey(
-            isVisible: isVisible,
-            isMinimizedTrio: isMinimizedTrio,
-            isNavbarHidden: isNavbarHidden,
-            bottomOffset: bottomOffset,
-            leadingInset: leadingInset,
-            trailingInset: trailingInset,
-            barHeight: barHeight,
-            hasTrack: audio.hasActiveTrack,
-            activeNotice: activeNotice
-        )
 
         GeometryReader { proxy in
-            let screenW = max(280, proxy.size.width)
-            let screenH = max(320, proxy.size.height)
-            let expandedMargin: CGFloat = 20
-            let expandedW = min(QuranDeviceMetrics.floatingDockMaxWidth, max(160, screenW - expandedMargin * 2))
-            let expandedLeadX = (screenW - expandedW) * 0.5
-            let expandedTrailX = expandedLeadX + expandedW
-            let minLeadX = chrome.minimizedLeadingMaxX + 8
-            let minTrailX = screenW - chrome.minimizedLeadingEdgeInset
-            let leadX: CGFloat = isMinimizedTrio ? minLeadX : expandedLeadX
-            let trailX: CGFloat = isMinimizedTrio ? minTrailX : expandedTrailX
-            let dockWidth: CGFloat = max(140, trailX - leadX)
-            let centerX: CGFloat = leadX + dockWidth * 0.5
-            let centerY: CGFloat = screenH - bottomOffset - barHeight * 0.5
+            let globalFrame = proxy.frame(in: .global)
+            let winW = max(280, globalFrame.width)
+            let winH = max(320, globalFrame.maxY)
+
+            let barHeight: CGFloat = isNavbarHidden
+                ? 48.0
+                : (audio.hasActiveTrack ? chrome.dockBarHeight : 46.0)
+
+            let dockWidth: CGFloat = {
+                if isNavbarHidden {
+                    return min(QuranDeviceMetrics.floatingDockMaxWidth, max(160, winW - 40))
+                }
+                if audio.hasActiveTrack {
+                    return max(140, chrome.dockTrailXInWindow - chrome.dockLeadXInWindow)
+                }
+                return min(QuranDeviceMetrics.floatingDockMaxWidth, max(160, winW - 40))
+            }()
+
+            let windowCenterX: CGFloat = {
+                if isNavbarHidden || !audio.hasActiveTrack {
+                    return winW * 0.5
+                }
+                return (chrome.dockLeadXInWindow + chrome.dockTrailXInWindow) * 0.5
+            }()
+
+            let windowCenterY: CGFloat = {
+                if isNavbarHidden {
+                    return winH - subscreenBottomOffset - barHeight * 0.5
+                }
+                if audio.hasActiveTrack {
+                    return chrome.dockCenterYInWindow
+                }
+                return chrome.noticeCenterYInWindow
+            }()
+
+            let localCenterX = windowCenterX - globalFrame.minX
+            let localCenterY = windowCenterY - globalFrame.minY
 
             ZStack {
                 Color.clear
@@ -481,7 +465,7 @@ struct GlobalSmartAudioDockOverlay: View {
                         explicitTotalWidth: audio.hasActiveTrack ? dockWidth : nil
                     )
                     .frame(width: dockWidth, height: barHeight)
-                    .position(x: centerX, y: centerY)
+                    .position(x: localCenterX, y: localCenterY)
                     .transition(
                         .asymmetric(
                             insertion: AnyTransition(.blurReplace)
@@ -494,9 +478,10 @@ struct GlobalSmartAudioDockOverlay: View {
                     )
                 }
             }
-            .animation(QuranLiquidSpring.chromeSync, value: motionKey)
+            .animation(QuranLiquidSpring.islandMorph, value: isVisible)
+            .animation(QuranLiquidSpring.chromeSync, value: isNavbarHidden)
         }
-        .ignoresSafeArea(.container, edges: .bottom)
+        .ignoresSafeArea(.all)
     }
 }
 
@@ -706,7 +691,7 @@ struct AudioPillbarContextMenuItems: View {
     }
 }
 
-// MARK: - 2. Theme Atelier Drawer (8 Distinct Themes × Light & Dark Modes!)
+// MARK: - 2. Theme Atelier Drawer (Native iOS Inset-Grouped Preview-First Picker Matching Ringtone UI)
 
 struct ThemeAtelierSheet: View {
     @EnvironmentObject private var store: QuranStore
@@ -716,307 +701,330 @@ struct ThemeAtelierSheet: View {
     @Environment(\.quranDismiss) private var dismiss
     @Namespace private var modeNamespace
 
+    @State private var initialTheme: QuranAppTheme = .parchment
+    @State private var initialAppearance: AppearanceMode = .system
+    @State private var stagedTheme: QuranAppTheme = .parchment
+    @State private var categoryFilter: String = "all"
+    @State private var didSeed: Bool = false
+    @State private var didCommit: Bool = false
+
     private var isDarkResolved: Bool {
         (appearance.preferredColorScheme ?? systemScheme) == .dark
+    }
+
+    private var hasUnsavedSelection: Bool {
+        stagedTheme != initialTheme || store.appearanceMode != initialAppearance
+    }
+
+    private var specialThemes: [QuranAppTheme] {
+        [.jumuah, .ramadan, .eid]
     }
 
     var body: some View {
         let t = theme.tokens
         let lang = store.language
         let isDark = isDarkResolved
+        let useLabel = L.m(lang, en: "Use", id: "Pilih", nl: "Kies", fr: "Choisir", de: "Wählen", zh: "使用", ja: "設定")
 
         QuranAutosizingSheet(prefersFullWhenRich: true) {
             QuranSheetHeader(
                 title: L.sheetThemes(lang),
-                onClose: { dismiss() }
-            )
+                onClose: {
+                    revertIfUncommitted()
+                    dismiss()
+                }
+            ) {
+                Button {
+                    commitSelection()
+                } label: {
+                    Text(useLabel)
+                        .font(.system(size: 13.5, weight: .semibold))
+                        .foregroundStyle(hasUnsavedSelection ? t.primaryButtonLabel : t.accent)
+                        .padding(.horizontal, 14)
+                        .frame(height: 30)
+                        .background(
+                            hasUnsavedSelection ? t.accent : t.accent.opacity(0.14),
+                            in: Capsule(style: .continuous)
+                        )
+                }
+                .buttonStyle(.plain)
+            }
         } content: {
-            VStack(alignment: .leading, spacing: 18) {
-                liveArabicPreviewCard
+            VStack(alignment: .leading, spacing: 14) {
+                Text(
+                    L.m(
+                        lang,
+                        en: "Tap a theme to preview live · Tap Use to apply",
+                        id: "Ketuk tema untuk pratinjau langsung · Ketuk Pilih untuk simpan",
+                        nl: "Tik op een thema voor live voorbeeld · Tik op Kies om op te slaan",
+                        fr: "Touchez un thème pour un aperçu direct · Touchez Choisir pour appliquer",
+                        de: "Design für Live-Vorschau antippen · Wählen zum Speichern",
+                        zh: "轻点主题实时预览 · 轻点“使用”确认应用",
+                        ja: "タップしてライブプレビュー · 「設定」で保存します"
+                    )
+                )
+                .font(.system(size: 12))
+                .foregroundStyle(t.secondaryInk)
+                .padding(.horizontal, 20)
 
-                // Universal Auto / Light / Dark Mode Switcher (Applies to ALL 8 themes!)
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(L.appearanceModeLabel(lang))
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(t.secondaryInk)
-                        .padding(.leading, 2)
-
-                    QuranSegmentedPillTrack {
-                        ForEach(AppearanceMode.allCases) { mode in
-                            let selected = store.appearanceMode == mode
-                            Button {
-                                QuranHaptics.selection()
-                                withAnimation(QuranLiquidSpring.morph) {
-                                    store.appearanceMode = mode
-                                }
-                            } label: {
-                                HStack(spacing: 6) {
-                                    Image(systemName: mode == .light ? "sun.max" : (mode == .dark ? "moon" : "circle.lefthalf.filled"))
-                                        .font(.system(size: 12, weight: .medium))
-                                    Text(mode.title(for: lang))
-                                        .font(.system(size: 13, weight: selected ? .semibold : .medium))
-                                }
-                                .foregroundStyle(selected ? t.primaryInk : t.secondaryInk)
-                                .frame(maxWidth: .infinity)
-                                .frame(height: 34)
-                                .modifier(ActiveGlassPillModifier(isActive: selected, id: "themeModeSeg", namespace: modeNamespace))
+                // Appearance Mode Segmented Switcher
+                QuranSegmentedPillTrack {
+                    ForEach(AppearanceMode.allCases) { mode in
+                        let selected = store.appearanceMode == mode
+                        Button {
+                            QuranHaptics.selection()
+                            withAnimation(QuranLiquidSpring.morph) {
+                                store.appearanceMode = mode
                             }
-                            .buttonStyle(.plain)
+                        } label: {
+                            HStack(spacing: 5.5) {
+                                Image(systemName: mode == .light ? "sun.max" : (mode == .dark ? "moon" : "circle.lefthalf.filled"))
+                                    .font(.system(size: 11.5, weight: .medium))
+                                Text(mode.title(for: lang))
+                                    .font(.system(size: 12.5, weight: selected ? .semibold : .medium))
+                            }
+                            .foregroundStyle(selected ? t.primaryInk : t.secondaryInk)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 33)
+                            .modifier(ActiveGlassPillModifier(isActive: selected, id: "themeModeSeg", namespace: modeNamespace))
                         }
+                        .buttonStyle(.plain)
                     }
                 }
+                .padding(.horizontal, 18)
 
-                specialOccasionThemesSection(isDark: isDark)
+                // Horizontal Category Filter Pills
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 7) {
+                        filterPill(
+                            id: "all",
+                            title: L.m(lang, en: "All", id: "Semua", nl: "Alles", fr: "Tout", de: "Alle", zh: "全部", ja: "すべて"),
+                            tokens: t
+                        )
+                        filterPill(
+                            id: "essential",
+                            title: L.secEssential(lang),
+                            tokens: t
+                        )
+                        filterPill(
+                            id: "atmospheric",
+                            title: L.secAtmospheric(lang),
+                            tokens: t
+                        )
+                        filterPill(
+                            id: "special",
+                            title: L.m(lang, en: "Special", id: "Istimewa", nl: "Speciaal", fr: "Spécial", de: "Spezial", zh: "特辑", ja: "特別"),
+                            tokens: t
+                        )
+                    }
+                    .padding(.horizontal, 20)
+                }
 
-                themeSection(L.secEssential(lang), themes: QuranAppTheme.essentialThemes, isDark: isDark)
-                themeSection(L.secAtmospheric(lang), themes: QuranAppTheme.atmosphericThemes, isDark: isDark)
+                // Native iOS Inset-Grouped Theme Sections
+                VStack(alignment: .leading, spacing: 18) {
+                    if categoryFilter == "all" || categoryFilter == "essential" {
+                        groupedThemeSection(
+                            header: L.secEssential(lang),
+                            themes: QuranAppTheme.essentialThemes,
+                            isDark: isDark,
+                            tokens: t,
+                            lang: lang
+                        )
+                    }
+
+                    if categoryFilter == "all" || categoryFilter == "atmospheric" {
+                        groupedThemeSection(
+                            header: L.secAtmospheric(lang),
+                            themes: QuranAppTheme.atmosphericThemes,
+                            isDark: isDark,
+                            tokens: t,
+                            lang: lang
+                        )
+                    }
+
+                    if categoryFilter == "all" || categoryFilter == "special" {
+                        groupedThemeSection(
+                            header: L.m(lang, en: "Special Editions", id: "Edisi Hari Istimewa", nl: "Speciale edities", fr: "Éditions spéciales", de: "Sondereditionen", zh: "节日特辑主题", ja: "特別エディション"),
+                            themes: specialThemes,
+                            isDark: isDark,
+                            tokens: t,
+                            lang: lang
+                        )
+                    }
+                }
+                .padding(.horizontal, 18)
+                .padding(.bottom, 18)
             }
-            .padding(.horizontal, 20)
-            .padding(.top, 6)
-            .padding(.bottom, 16)
+            .padding(.top, 2)
+        }
+        .onAppear {
+            guard !didSeed else { return }
+            didSeed = true
+            initialTheme = store.selectedTheme
+            initialAppearance = store.appearanceMode
+            stagedTheme = store.effectiveTheme
+            didCommit = false
+        }
+        .onDisappear {
+            revertIfUncommitted()
         }
     }
 
-    private func specialOccasionThemesSection(isDark: Bool) -> some View {
-        let lang = store.language
-        let at = theme.tokens
-
-        return VStack(alignment: .leading, spacing: 9) {
-            Text(L.m(lang, en: "Special Editions", id: "Edisi Hari Istimewa", nl: "Speciale edities", fr: "Éditions spéciales", de: "Sondereditionen", zh: "节日特辑主题", ja: "特別エディション"))
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(at.secondaryInk)
-                .padding(.leading, 2)
-
-            VStack(spacing: 9) {
-                specialThemeRow(
-                    themeOption: .jumuah,
-                    occasion: .jumuah,
-                    badgeTint: QuranAppTheme.jumuah.previewTokens(isDark: isDark).accent,
-                    isDark: isDark
-                )
-
-                specialThemeRow(
-                    themeOption: .ramadan,
-                    occasion: .ramadan,
-                    badgeTint: QuranAppTheme.ramadan.previewTokens(isDark: isDark).softGold,
-                    isDark: isDark
-                )
-
-                specialThemeRow(
-                    themeOption: .eid,
-                    occasion: .eidAlFitr,
-                    badgeTint: QuranAppTheme.eid.previewTokens(isDark: isDark).softGold,
-                    isDark: isDark
-                )
+    private func filterPill(id: String, title: String, tokens t: QuranThemeTokens) -> some View {
+        let selected = (categoryFilter == id)
+        return Button {
+            QuranHaptics.selection()
+            withAnimation(QuranLiquidSpring.morph) {
+                categoryFilter = id
             }
+        } label: {
+            Text(title)
+                .font(.system(size: 12.5, weight: selected ? .semibold : .medium))
+                .foregroundStyle(selected ? t.primaryButtonLabel : t.primaryInk)
+                .padding(.horizontal, 13)
+                .frame(height: 32)
+                .background(
+                    selected ? t.accent : t.insetSurface,
+                    in: Capsule(style: .continuous)
+                )
+                .overlay(
+                    Capsule(style: .continuous)
+                        .strokeBorder(selected ? Color.clear : t.hairline, lineWidth: 0.75)
+                )
         }
+        .buttonStyle(.plain)
     }
 
-    private func specialThemeRow(
-        themeOption: QuranAppTheme,
-        occasion: IslamicSpecialOccasion,
-        badgeTint: Color,
-        isDark: Bool
+    private func groupedThemeSection(
+        header: String,
+        themes: [QuranAppTheme],
+        isDark: Bool,
+        tokens t: QuranThemeTokens,
+        lang: AppLanguage
     ) -> some View {
-        let lang = store.language
-        let rt = themeOption.previewTokens(isDark: isDark)
-        let at = theme.tokens
-        let selected = (store.effectiveTheme == themeOption)
+        VStack(alignment: .leading, spacing: 7) {
+            Text(header)
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(t.secondaryInk)
+                .padding(.leading, 6)
+
+            VStack(spacing: 0) {
+                ForEach(Array(themes.enumerated()), id: \.element.id) { idx, option in
+                    themeRow(option: option, isDark: isDark, tokens: t, lang: lang)
+                    if idx < themes.count - 1 {
+                        Divider()
+                            .overlay(t.hairline)
+                            .padding(.leading, 44)
+                    }
+                }
+            }
+            .quranEditorialSurface(cornerRadius: 18)
+        }
+    }
+
+    private func themeRow(
+        option: QuranAppTheme,
+        isDark: Bool,
+        tokens t: QuranThemeTokens,
+        lang: AppLanguage
+    ) -> some View {
+        let isStaged = (stagedTheme == option)
+        let isPreviouslySaved = (initialTheme == option)
+        let et = option.previewTokens(isDark: isDark)
+        let badgeText: String? = {
+            switch option {
+            case .jumuah:
+                return L.m(lang, en: "Friday", id: "Jum'at", nl: "Vrijdag", fr: "Vendredi", de: "Freitag", zh: "主麻", ja: "金曜")
+            case .ramadan, .eid:
+                return L.m(lang, en: "Special", id: "Khusus", nl: "Speciaal", fr: "Spécial", de: "Spezial", zh: "特辑", ja: "特別")
+            default:
+                return nil
+            }
+        }()
 
         return Button {
             QuranHaptics.selection()
-            withAnimation(QuranLiquidSpring.viscous) {
-                store.selectedTheme = themeOption
+            withAnimation(QuranLiquidSpring.morph) {
+                stagedTheme = option
+                store.selectedTheme = option
             }
         } label: {
-            HStack(spacing: 14) {
+            HStack(spacing: 12) {
                 ZStack {
-                    QuranThemeHorizonPreview(edition: themeOption, isDark: isDark)
-
-                    QuranOccasionCalligraphyView(
-                        occasion: occasion,
-                        color: rt.primaryInk,
-                        gradientColors: isDark
-                            ? [rt.primaryInk, rt.softGold.opacity(0.92), rt.primaryInk]
-                            : [rt.primaryInk, rt.primaryInk.opacity(0.84)]
-                    )
-                    .frame(maxWidth: 54, maxHeight: 24)
-                    .offset(y: -4)
-                }
-                .frame(width: 78, height: 56)
-                .clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 13, style: .continuous)
-                        .strokeBorder(rt.strongHairline, lineWidth: 0.75)
-                )
-
-                VStack(alignment: .leading, spacing: 3) {
-                    HStack(spacing: 6) {
-                        Text(themeOption.title(for: lang))
-                            .font(.system(size: 15, weight: .bold))
-                            .foregroundStyle(at.primaryInk)
-                        Text(
-                            themeOption == .jumuah
-                                ? L.m(lang, en: "Friday", id: "Jum'at", nl: "Vrijdag", fr: "Vendredi", de: "Freitag", zh: "主麻", ja: "金曜")
-                                : L.m(lang, en: "Special", id: "Khusus", nl: "Speciaal", fr: "Spécial", de: "Spezial", zh: "特辑", ja: "特別")
-                        )
-                            .font(.system(size: 10, weight: .bold))
-                            .foregroundStyle(badgeTint)
-                            .padding(.horizontal, 7)
-                            .frame(height: 18)
-                            .background(badgeTint.opacity(0.14), in: Capsule())
+                    if isStaged {
+                        Image(systemName: "checkmark")
+                            .font(.system(size: 13.5, weight: .bold))
+                            .foregroundStyle(t.accent)
+                            .transition(.scale(scale: 0.7).combined(with: .opacity))
+                    } else if isPreviouslySaved && hasUnsavedSelection {
+                        Circle()
+                            .fill(t.secondaryInk.opacity(0.4))
+                            .frame(width: 5, height: 5)
                     }
-                    Text(themeOption.subtitle(for: lang, isDark: isDark))
-                        .font(.system(size: 12))
-                        .foregroundStyle(at.secondaryInk)
+                }
+                .frame(width: 20, height: 20)
+
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 6) {
+                        Text(option.title(for: lang))
+                            .font(.system(size: 14.5, weight: isStaged ? .semibold : .medium))
+                            .foregroundStyle(isStaged ? t.accent : t.primaryInk)
+                            .lineLimit(1)
+
+                        if let badgeText {
+                            Text(badgeText)
+                                .font(.system(size: 9.5, weight: .bold))
+                                .foregroundStyle(et.accent)
+                                .padding(.horizontal, 6.5)
+                                .frame(height: 16)
+                                .background(et.accent.opacity(0.14), in: Capsule())
+                        }
+                    }
+
+                    Text(option.subtitle(for: lang, isDark: isDark))
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(t.secondaryInk)
                         .lineLimit(1)
                 }
 
-                Spacer()
+                Spacer(minLength: 8)
 
-                if selected {
-                    QuranRoundedIcon(glyph: .checkMark, size: 13.5, weight: .bold)
-                        .foregroundStyle(at.accent)
-                }
-            }
-            .padding(11)
-            .background(at.elevatedSurface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .strokeBorder(selected ? badgeTint : at.hairline, lineWidth: selected ? 1.65 : 0.8)
-            )
-        }
-        .quranElasticCardPress()
-    }
-
-    private var liveArabicPreviewCard: some View {
-        let t = theme.tokens
-        let lang = store.language
-        return VStack(spacing: 8) {
-            Text(QuranRepository.bismillahArabic)
-                .font(store.arabicFontChoice.swiftUIFont(size: 28))
-                .foregroundStyle(t.primaryInk)
-                .multilineTextAlignment(.center)
-                .environment(\.layoutDirection, .rightToLeft)
-            Text(L.startBismillahTranslated(lang))
-                .font(.system(size: 12.5))
-                .foregroundStyle(t.secondaryInk)
-                .multilineTextAlignment(.center)
-        }
-        .padding(.vertical, 18)
-        .padding(.horizontal, 16)
-        .frame(maxWidth: .infinity)
-        .quranEditorialSurface(cornerRadius: 18)
-    }
-
-    private func themeSection(_ heading: String, themes: [QuranAppTheme], isDark: Bool) -> some View {
-        let t = theme.tokens
-        return VStack(alignment: .leading, spacing: 9) {
-            Text(heading)
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(t.secondaryInk)
-                .padding(.leading, 2)
-
-            QuranUniformGrid(items: themes, columns: 2, columnSpacing: 10, rowSpacing: 10) { edition in
-                ThemeSwatchCard(
-                    edition: edition,
-                    language: store.language,
-                    isDark: isDark,
-                    isSelected: store.selectedTheme == edition
-                ) {
-                    QuranHaptics.selection()
-                    withAnimation(QuranLiquidSpring.viscous) {
-                        store.selectedTheme = edition
-                    }
-                }
-            }
-        }
-    }
-}
-
-private struct ThemeSwatchCard: View {
-    @Environment(\.quranTheme) private var activeTheme
-    let edition: QuranAppTheme
-    let language: AppLanguage
-    let isDark: Bool
-    let isSelected: Bool
-    let action: () -> Void
-
-    var body: some View {
-        let et = edition.previewTokens(isDark: isDark)
-        let at = activeTheme.tokens
-        let isEssential = QuranAppTheme.essentialThemes.contains(edition)
-
-        Button(action: action) {
-            VStack(alignment: .leading, spacing: 8) {
                 ZStack {
-                    QuranThemeHorizonPreview(edition: edition, isDark: isDark)
-
-                    if isEssential {
-                        // Tactile miniature paper specimen card for Essential paper/gallery themes
-                        HStack(spacing: 8) {
-                            RoundedRectangle(cornerRadius: 2)
-                                .fill(et.accent)
-                                .frame(width: 2.5, height: 22)
-                            Spacer()
-                            Text("اقرأ")
-                                .font(.custom("AmiriQuran-Regular", size: 19))
-                                .foregroundStyle(et.primaryInk)
-                            Circle()
-                                .fill(et.softGold)
-                                .frame(width: 4.5, height: 4.5)
-                        }
-                        .padding(.horizontal, 12)
-                        .frame(height: 34)
-                        .background(et.elevatedSurface.opacity(isDark ? 0.90 : 0.92), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 9, style: .continuous)
-                                .strokeBorder(et.hairline, lineWidth: 0.65)
-                        )
-                        .padding(.horizontal, 10)
-                    } else {
-                        // Atmospheric themes showcase the unobstructed natural optical horizon with quiet calligraphic mark
-                        Text("اقرأ")
-                            .font(.custom("AmiriQuran-Regular", size: 19))
-                            .foregroundStyle(et.primaryInk.opacity(isDark ? 0.88 : 0.78))
-                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
-                            .padding(.trailing, 11)
-                            .padding(.top, 4)
-                    }
+                    QuranThemeHorizonPreview(edition: option, isDark: isDark, compact: true)
+                    Text("ع")
+                        .font(store.arabicFontChoice.swiftUIFont(size: 14))
+                        .foregroundStyle(et.primaryInk)
+                        .offset(y: -1)
                 }
-                .frame(height: 56)
-                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .frame(width: 44, height: 30)
+                .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
                 .overlay(
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .strokeBorder(et.hairline, lineWidth: 0.7)
+                    RoundedRectangle(cornerRadius: 9, style: .continuous)
+                        .strokeBorder(isStaged ? t.accent : et.strongHairline, lineWidth: isStaged ? 1.3 : 0.75)
                 )
-
-                HStack(spacing: 4) {
-                    VStack(alignment: .leading, spacing: 1.5) {
-                        Text(edition.title(for: language))
-                            .font(.system(size: 13, weight: isSelected ? .semibold : .medium))
-                            .foregroundStyle(at.primaryInk)
-                            .lineLimit(1)
-                        Text(edition.subtitle(for: language, isDark: isDark))
-                            .font(.system(size: 10.5))
-                            .foregroundStyle(at.secondaryInk)
-                            .lineLimit(1)
-                    }
-                    Spacer()
-                    if isSelected {
-                        QuranRoundedIcon(glyph: .checkMark, size: 12.5, weight: .bold)
-                            .foregroundStyle(at.accent)
-                    }
-                }
             }
-            .padding(9)
-            .background(at.elevatedSurface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .strokeBorder(isSelected ? at.accent : at.hairline, lineWidth: isSelected ? 1.6 : 0.8)
-            )
+            .padding(.horizontal, 14)
+            .padding(.vertical, 11.5)
+            .contentShape(Rectangle())
         }
-        .quranElasticCardPress()
+        .buttonStyle(.plain)
+    }
+
+    private func revertIfUncommitted() {
+        guard didSeed && !didCommit else { return }
+        if store.selectedTheme != initialTheme || store.appearanceMode != initialAppearance {
+            withAnimation(QuranLiquidSpring.morph) {
+                store.selectedTheme = initialTheme
+                store.appearanceMode = initialAppearance
+            }
+        }
+    }
+
+    private func commitSelection() {
+        didCommit = true
+        store.selectedTheme = stagedTheme
+        QuranHaptics.success()
+        dismiss()
     }
 }
 

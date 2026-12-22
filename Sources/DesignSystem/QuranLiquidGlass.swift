@@ -10,13 +10,13 @@ enum QuranAppVersion {
     static var marketing: String {
         let raw = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String)?
             .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return raw.isEmpty ? "4.9.5" : raw
+        return raw.isEmpty ? "4.9.6" : raw
     }
 
     static var build: String {
         let raw = (Bundle.main.infoDictionary?["CFBundleVersion"] as? String)?
             .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return raw.isEmpty ? "54" : raw
+        return raw.isEmpty ? "55" : raw
     }
 
     static var prefixed: String {
@@ -647,50 +647,371 @@ struct QuranToggleRow: View {
     }
 }
 
+// MARK: - Unified Native iOS Inset-Grouped Settings Pickers (Matching Ringtone Drawer)
+
+struct QuranSettingsCategoryChip: Identifiable, Equatable {
+    let id: String
+    let title: String
+}
+
+struct QuranSettingsOptionItem<Value: Equatable & Hashable>: Identifiable {
+    let value: Value
+    let title: String
+    var subtitle: String? = nil
+    var categoryID: String? = nil
+    var trailingSystemIcon: String? = nil
+    var trailingText: String? = nil
+
+    var id: Value { value }
+}
+
+struct QuranSettingsOptionSection<Value: Equatable & Hashable>: Identifiable {
+    let id: String
+    var header: String? = nil
+    let items: [QuranSettingsOptionItem<Value>]
+}
+
+struct QuranSettingsOptionPickerRow<Value: Equatable & Hashable>: View {
+    @Environment(\.quranTheme) private var theme
+    let language: AppLanguage
+    var icon: String? = nil
+    let title: String
+    var subtitle: String? = nil
+    var sheetTitle: String? = nil
+    var helperCaption: String? = nil
+    let valueText: String
+    @Binding var selection: Value
+    var categories: [QuranSettingsCategoryChip] = []
+    let sections: [QuranSettingsOptionSection<Value>]
+    var onPreview: ((Value) -> Void)? = nil
+    var onCancelPreview: ((Value) -> Void)? = nil
+    var onCommit: ((Value) -> Void)? = nil
+
+    @State private var isPresented: Bool = false
+    @State private var stagedValue: Value? = nil
+    @State private var activeCategoryID: String = "all"
+    @State private var didCommit: Bool = false
+
+    private var totalItemCount: Int {
+        sections.reduce(0) { $0 + $1.items.count }
+    }
+
+    private var resolvedStaged: Value {
+        stagedValue ?? selection
+    }
+
+    private var hasUnsavedSelection: Bool {
+        resolvedStaged != selection
+    }
+
+    private var visibleSections: [QuranSettingsOptionSection<Value>] {
+        guard categories.count > 1, activeCategoryID != "all" else {
+            return sections
+        }
+        return sections.compactMap { section in
+            let filtered = section.items.filter { $0.categoryID == activeCategoryID }
+            guard !filtered.isEmpty else { return nil }
+            return QuranSettingsOptionSection(id: section.id, header: section.header, items: filtered)
+        }
+    }
+
+    var body: some View {
+        let t = theme.tokens
+        let useLabel = L.m(language, en: "Use", id: "Pilih", nl: "Kies", fr: "Choisir", de: "Wählen", zh: "使用", ja: "設定")
+        let defaultCaption = L.m(
+            language,
+            en: "Tap an option to select · Tap Use to apply",
+            id: "Ketuk pilihan · Ketuk Pilih untuk simpan",
+            nl: "Tik op een optie · Tik op Kies om op te slaan",
+            fr: "Touchez une option · Touchez Choisir pour appliquer",
+            de: "Option antippen · Wählen zum Speichern",
+            zh: "轻点选项 · 轻点“使用”确认应用",
+            ja: "タップして選択 · 「設定」で保存します"
+        )
+
+        Button {
+            QuranHaptics.selection()
+            stagedValue = selection
+            activeCategoryID = "all"
+            didCommit = false
+            isPresented = true
+        } label: {
+            HStack(spacing: 11) {
+                if let icon {
+                    Image(systemName: icon)
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(t.accent)
+                        .frame(width: 30, height: 30)
+                        .background(t.accent.opacity(0.12), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                }
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title)
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundStyle(t.primaryInk)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if let subtitle, !subtitle.isEmpty {
+                        Text(subtitle)
+                            .font(.system(size: 12))
+                            .foregroundStyle(t.secondaryInk)
+                            .lineLimit(2)
+                    }
+                }
+
+                Spacer(minLength: 8)
+
+                HStack(spacing: 6) {
+                    Text(valueText)
+                        .font(.system(size: 13, weight: .regular))
+                        .foregroundStyle(t.secondaryInk)
+                        .lineLimit(1)
+                    QuranRoundedIcon(glyph: .chevronRight, size: 11.5)
+                        .foregroundStyle(t.secondaryInk.opacity(0.65))
+                }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .quranDrawer(isPresented: $isPresented) {
+            QuranAutosizingSheet(prefersFullWhenRich: totalItemCount > 5) {
+                QuranSheetHeader(
+                    title: sheetTitle ?? title,
+                    onClose: {
+                        if !didCommit {
+                            onCancelPreview?(selection)
+                        }
+                        isPresented = false
+                    }
+                ) {
+                    Button {
+                        let committed = resolvedStaged
+                        didCommit = true
+                        selection = committed
+                        onCommit?(committed)
+                        QuranHaptics.success()
+                        isPresented = false
+                    } label: {
+                        Text(useLabel)
+                            .font(.system(size: 13.5, weight: .semibold))
+                            .foregroundStyle(hasUnsavedSelection ? t.primaryButtonLabel : t.accent)
+                            .padding(.horizontal, 14)
+                            .frame(height: 30)
+                            .background(
+                                hasUnsavedSelection ? t.accent : t.accent.opacity(0.14),
+                                in: Capsule(style: .continuous)
+                            )
+                    }
+                    .buttonStyle(.plain)
+                }
+            } content: {
+                VStack(alignment: .leading, spacing: 14) {
+                    Text(helperCaption ?? defaultCaption)
+                        .font(.system(size: 12))
+                        .foregroundStyle(t.secondaryInk)
+                        .padding(.horizontal, 20)
+
+                    if categories.count > 1 {
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 7) {
+                                categoryPill(
+                                    id: "all",
+                                    label: L.m(language, en: "All", id: "Semua", nl: "Alles", fr: "Tout", de: "Alle", zh: "全部", ja: "すべて"),
+                                    tokens: t
+                                )
+                                ForEach(categories) { chip in
+                                    categoryPill(id: chip.id, label: chip.title, tokens: t)
+                                }
+                            }
+                            .padding(.horizontal, 20)
+                        }
+                    }
+
+                    VStack(alignment: .leading, spacing: 18) {
+                        ForEach(visibleSections) { section in
+                            VStack(alignment: .leading, spacing: 7) {
+                                if let header = section.header, !header.isEmpty {
+                                    Text(header)
+                                        .font(.system(size: 12, weight: .semibold))
+                                        .foregroundStyle(t.secondaryInk)
+                                        .padding(.leading, 6)
+                                }
+
+                                VStack(spacing: 0) {
+                                    ForEach(Array(section.items.enumerated()), id: \.element.id) { idx, item in
+                                        optionRow(item: item, tokens: t)
+                                        if idx < section.items.count - 1 {
+                                            Divider()
+                                                .overlay(t.hairline)
+                                                .padding(.leading, 44)
+                                        }
+                                    }
+                                }
+                                .quranEditorialSurface(cornerRadius: 18)
+                            }
+                        }
+                    }
+                    .padding(.horizontal, 18)
+                    .padding(.bottom, 18)
+                }
+                .padding(.top, 2)
+                .onAppear {
+                    stagedValue = selection
+                    didCommit = false
+                }
+                .onDisappear {
+                    if !didCommit {
+                        onCancelPreview?(selection)
+                    }
+                }
+            }
+        }
+    }
+
+    private func categoryPill(id: String, label: String, tokens t: QuranThemeTokens) -> some View {
+        let selected = (activeCategoryID == id)
+        return Button {
+            QuranHaptics.selection()
+            withAnimation(QuranLiquidSpring.morph) {
+                activeCategoryID = id
+            }
+        } label: {
+            Text(label)
+                .font(.system(size: 12.5, weight: selected ? .semibold : .medium))
+                .foregroundStyle(selected ? t.primaryButtonLabel : t.primaryInk)
+                .padding(.horizontal, 13)
+                .frame(height: 32)
+                .background(
+                    selected ? t.accent : t.insetSurface,
+                    in: Capsule(style: .continuous)
+                )
+                .overlay(
+                    Capsule(style: .continuous)
+                        .strokeBorder(selected ? Color.clear : t.hairline, lineWidth: 0.75)
+                )
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func optionRow(item: QuranSettingsOptionItem<Value>, tokens t: QuranThemeTokens) -> some View {
+        let isStaged = (resolvedStaged == item.value)
+        let isSaved = (selection == item.value)
+
+        return Button {
+            QuranHaptics.selection()
+            withAnimation(QuranLiquidSpring.morph) {
+                stagedValue = item.value
+            }
+            onPreview?(item.value)
+        } label: {
+            HStack(spacing: 12) {
+                ZStack {
+                    if isStaged {
+                        Image(systemName: "checkmark")
+                            .font(.system(size: 13.5, weight: .bold))
+                            .foregroundStyle(t.accent)
+                            .transition(.scale(scale: 0.7).combined(with: .opacity))
+                    } else if isSaved && hasUnsavedSelection {
+                        Circle()
+                            .fill(t.secondaryInk.opacity(0.4))
+                            .frame(width: 5, height: 5)
+                    }
+                }
+                .frame(width: 20, height: 20)
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(item.title)
+                        .font(.system(size: 14.5, weight: isStaged ? .semibold : .medium))
+                        .foregroundStyle(isStaged ? t.accent : t.primaryInk)
+                        .lineLimit(1)
+                    if let sub = item.subtitle, !sub.isEmpty {
+                        Text(sub)
+                            .font(.system(size: 11.5))
+                            .foregroundStyle(t.secondaryInk)
+                            .lineLimit(1)
+                    }
+                }
+
+                Spacer(minLength: 8)
+
+                if let trailingText = item.trailingText, !trailingText.isEmpty {
+                    Text(trailingText)
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(isStaged ? t.accent : t.secondaryInk)
+                        .padding(.horizontal, 9)
+                        .frame(height: 26)
+                        .background(
+                            isStaged ? t.accent.opacity(0.14) : t.insetSurface,
+                            in: Capsule(style: .continuous)
+                        )
+                } else if let trailingIcon = item.trailingSystemIcon, !trailingIcon.isEmpty {
+                    Image(systemName: trailingIcon)
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .foregroundStyle(isStaged ? t.accent : t.secondaryInk.opacity(0.6))
+                        .frame(width: 30, height: 30)
+                        .background(
+                            isStaged ? t.accent.opacity(0.14) : t.insetSurface,
+                            in: Circle()
+                        )
+                }
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 12)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+}
+
 struct QuranSettingsMenuRow<MenuContent: View>: View {
     @Environment(\.quranTheme) private var theme
     let title: String
     var subtitle: String? = nil
+    var icon: String? = nil
     let valueText: String
     @ViewBuilder var menuContent: () -> MenuContent
 
     var body: some View {
         let t = theme.tokens
-        HStack(alignment: .center, spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title)
-                    .font(.system(size: 14, weight: .medium))
-                    .foregroundStyle(t.primaryInk)
-                    .fixedSize(horizontal: false, vertical: true)
-                if let subtitle, !subtitle.isEmpty {
-                    Text(subtitle)
-                        .font(.system(size: 12, weight: .regular))
-                        .foregroundStyle(t.secondaryInk)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-
-            Button {
-                QuranHaptics.selection()
-                isPickerPresented = true
-            } label: {
-                HStack(spacing: 5) {
-                    Text(valueText)
-                        .font(.system(size: 13.5, weight: .medium))
+        Button {
+            QuranHaptics.selection()
+            isPickerPresented = true
+        } label: {
+            HStack(spacing: 11) {
+                if let icon {
+                    Image(systemName: icon)
+                        .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(t.accent)
-                        .lineLimit(1)
-                    Image(systemName: "chevron.up.chevron.down")
-                        .font(.system(size: 10.5, weight: .semibold))
-                        .foregroundStyle(t.accent.opacity(0.85))
+                        .frame(width: 30, height: 30)
+                        .background(t.accent.opacity(0.12), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                 }
-                .padding(.horizontal, 11)
-                .padding(.vertical, 6)
-                .background(t.insetSurface.opacity(0.85), in: Capsule(style: .continuous))
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title)
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundStyle(t.primaryInk)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if let subtitle, !subtitle.isEmpty {
+                        Text(subtitle)
+                            .font(.system(size: 12, weight: .regular))
+                            .foregroundStyle(t.secondaryInk)
+                            .lineLimit(2)
+                    }
+                }
+
+                Spacer(minLength: 8)
+
+                HStack(spacing: 6) {
+                    Text(valueText)
+                        .font(.system(size: 13, weight: .regular))
+                        .foregroundStyle(t.secondaryInk)
+                        .lineLimit(1)
+                    QuranRoundedIcon(glyph: .chevronRight, size: 11.5)
+                        .foregroundStyle(t.secondaryInk.opacity(0.65))
+                }
             }
-            .buttonStyle(.plain)
-            .fixedSize(horizontal: true, vertical: false)
+            .contentShape(Rectangle())
         }
+        .buttonStyle(.plain)
         .quranDrawer(isPresented: $isPickerPresented) {
             QuranAutosizingSheet(prefersFullWhenRich: false) {
                 QuranSheetHeader(
@@ -699,7 +1020,7 @@ struct QuranSettingsMenuRow<MenuContent: View>: View {
                     onClose: { isPickerPresented = false }
                 )
             } content: {
-                VStack(alignment: .leading, spacing: 6) {
+                VStack(alignment: .leading, spacing: 0) {
                     menuContent()
                 }
                 .buttonStyle(QuranDrawerMenuOptionPrimitiveStyle(onPicked: {
@@ -707,9 +1028,10 @@ struct QuranSettingsMenuRow<MenuContent: View>: View {
                         isPickerPresented = false
                     }
                 }))
+                .quranEditorialSurface(cornerRadius: 18)
                 .padding(.horizontal, 18)
                 .padding(.top, 2)
-                .padding(.bottom, 12)
+                .padding(.bottom, 16)
             }
         }
     }
@@ -741,17 +1063,11 @@ private struct QuranDrawerMenuOptionVisualStyle: ButtonStyle {
             .foregroundStyle(t.primaryInk)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 14)
-            .padding(.vertical, 12)
+            .padding(.vertical, 12.5)
             .background(
-                configuration.isPressed ? t.accent.opacity(0.14) : t.insetSurface.opacity(0.72),
-                in: RoundedRectangle(cornerRadius: 13, style: .continuous)
+                configuration.isPressed ? t.accent.opacity(0.10) : Color.clear
             )
-            .overlay(
-                RoundedRectangle(cornerRadius: 13, style: .continuous)
-                    .strokeBorder(t.hairline, lineWidth: 0.75)
-            )
-            .contentShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
-            .scaleEffect(configuration.isPressed ? 0.985 : 1.0)
+            .contentShape(Rectangle())
     }
 }
 
@@ -2206,11 +2522,16 @@ final class QuranChromeOrchestrator: ObservableObject {
 
     @Published private(set) var isTabBarHidden: Bool = (UIDevice.current.userInterfaceIdiom == .pad)
     @Published private(set) var isTabBarMinimized: Bool = false
-    @Published private(set) var minimizedLeadingEdgeInset: CGFloat = 20
-    @Published private(set) var minimizedLeadingMaxX: CGFloat = 74
-    @Published private(set) var minimizedBottomFromScreenEdge: CGFloat = 20
-    @Published private(set) var minimizedBarHeight: CGFloat = 49
-    @Published private(set) var expandedClearanceFromBottom: CGFloat = 81
+    @Published private(set) var tabBarMorphProgress: CGFloat = 0.0
+    @Published private(set) var windowWidth: CGFloat = 390
+    @Published private(set) var windowHeight: CGFloat = 844
+    @Published private(set) var dockLeadXInWindow: CGFloat = 20
+    @Published private(set) var dockTrailXInWindow: CGFloat = 370
+    @Published private(set) var dockCenterYInWindow: CGFloat = 727.5
+    @Published private(set) var dockBarHeight: CGFloat = 48
+    @Published private(set) var noticeCenterYInWindow: CGFloat = 727.5
+    @Published private(set) var expandedClearanceFromBottom: CGFloat = 89
+    @Published private(set) var isLiveDisplayLinkActive: Bool = false
     @Published private(set) var isKeyboardVisible: Bool = false
     @Published private(set) var activeDrawerCount: Int = 0
 
@@ -2218,14 +2539,11 @@ final class QuranChromeOrchestrator: ObservableObject {
     private var displayLink: CADisplayLink?
     private var displayLinkProxy: DisplayLinkTargetProxy?
     private var touchWakeRecognizer: ChromeTouchWakeRecognizer?
-    private var cachedMinimizedMetrics: (leadInset: CGFloat, maxX: CGFloat, bottom: CGFloat, height: CGFloat)?
-    private var scrollDirectionAccum: CGFloat = 0
-    private var scrollPredictionLockUntil: CFTimeInterval = 0
-    private var rearmScrollDownTask: Task<Void, Never>? = nil
+    private var cachedExpandedPlatter: CGRect?
+    private var cachedMinimizedOrbPlatter: CGRect?
+    private var hasSampledGeometryOnce: Bool = false
     private var settleDeadline: CFTimeInterval = 0
     private var unchangedTicks: Int = 0
-    private var lastSampleTime: CFTimeInterval = 0
-    private var lastWakeSignalTime: CFTimeInterval = 0
     private var keyboardShowObserver: NSObjectProtocol?
     private var keyboardHideObserver: NSObjectProtocol?
     private var orientationObserver: NSObjectProtocol?
@@ -2240,11 +2558,9 @@ final class QuranChromeOrchestrator: ObservableObject {
     /// Passive zero-interference window touch monitor that wakes `CADisplayLink` at `t = 0ms` (before the first scroll pixel!), auto-pausing to `0%` CPU after finger-up deceleration.
     private final class ChromeTouchWakeRecognizer: UIGestureRecognizer, UIGestureRecognizerDelegate {
         var onWake: ((CFTimeInterval) -> Void)?
-        var onTouchBegan: (() -> Void)?
 
-        init(onWake: @escaping (CFTimeInterval) -> Void, onTouchBegan: (() -> Void)? = nil) {
+        init(onWake: @escaping (CFTimeInterval) -> Void) {
             self.onWake = onWake
-            self.onTouchBegan = onTouchBegan
             super.init(target: nil, action: nil)
             cancelsTouchesInView = false
             delaysTouchesBegan = false
@@ -2255,7 +2571,6 @@ final class QuranChromeOrchestrator: ObservableObject {
 
         override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
             super.touchesBegan(touches, with: event)
-            onTouchBegan?()
             onWake?(1.8)
         }
 
@@ -2293,11 +2608,22 @@ final class QuranChromeOrchestrator: ObservableObject {
     }
 
     private init() {
+        let screenBounds = UIScreen.main.bounds
+        let winW = max(320, screenBounds.width)
+        let winH = max(480, screenBounds.height)
         let rawBottom = QuranDeviceMetrics.rawBottomInset
-        let navBottom = rawBottom > 0 ? max(16, rawBottom - 14) : 0
-        let navHeight: CGFloat = rawBottom > 0 ? 57 : 49
-        self.minimizedBottomFromScreenEdge = rawBottom > 0 ? max(16, rawBottom - 14) : 12
-        self.expandedClearanceFromBottom = navBottom + navHeight + 8
+        let margin = min(24, max(16, round(winW * 0.051)))
+        let defaultBottom = rawBottom > 0 ? max(16, round(rawBottom - 12.5)) : 12
+        let defaultExpH: CGFloat = rawBottom > 0 ? 61.0 : 54.0
+        let expTopY = winH - defaultBottom - defaultExpH
+        self.windowWidth = winW
+        self.windowHeight = winH
+        self.dockLeadXInWindow = margin
+        self.dockTrailXInWindow = winW - margin
+        self.dockBarHeight = 48.0
+        self.dockCenterYInWindow = expTopY - 10.0 - 24.0
+        self.noticeCenterYInWindow = expTopY - 10.0 - 23.0
+        self.expandedClearanceFromBottom = round(winH - expTopY + 10.0)
 
         keyboardShowObserver = NotificationCenter.default.addObserver(
             forName: UIResponder.keyboardWillShowNotification,
@@ -2331,7 +2657,10 @@ final class QuranChromeOrchestrator: ObservableObject {
             queue: .main
         ) { [weak self] _ in
             Task { @MainActor [weak self] in
-                self?.wakeSampler(for: 0.85)
+                guard let self else { return }
+                self.cachedExpandedPlatter = nil
+                self.cachedMinimizedOrbPlatter = nil
+                self.wakeSampler(for: 1.0)
             }
         }
     }
@@ -2353,10 +2682,9 @@ final class QuranChromeOrchestrator: ObservableObject {
             tabBarController = tbc
         }
         installTouchWakeRecognizerIfNeeded(on: tbc)
-        // Defer geometry sampling to the next MainActor turn so @Published state is never mutated mid-viewWillAppear!
         Task { @MainActor [weak self] in
             guard let self else { return }
-            self.wakeSampler(for: 0.85)
+            self.wakeSampler(for: 0.95)
             self.sampleTabBarGeometry()
         }
     }
@@ -2376,134 +2704,34 @@ final class QuranChromeOrchestrator: ObservableObject {
                     self.wakeSampler(for: duration)
                     _ = self.sampleTabBarGeometry()
                 }
-            },
-            onTouchBegan: { [weak self] in
-                MainActor.assumeIsolated {
-                    guard let self else { return }
-                    if !self.isTabBarMinimized {
-                        self.armScrollDownMinimizeIfExpanded()
-                    }
-                }
             }
         )
         hostView.addGestureRecognizer(recognizer)
         touchWakeRecognizer = recognizer
     }
 
-    private func armScrollDownMinimizeIfExpanded() {
-        guard !isTabBarMinimized else { return }
-        rearmScrollDownTask?.cancel()
-        rearmScrollDownTask = nil
-        #if compiler(>=6.2)
-        if #available(iOS 26.0, *), let tbc = tabBarController {
-            if tbc.tabBarMinimizeBehavior != .onScrollDown {
-                tbc.tabBarMinimizeBehavior = .onScrollDown
-            }
-        }
-        #endif
-    }
-
-    private func commandNativeTabBarExpand() {
-        rearmScrollDownTask?.cancel()
-        #if compiler(>=6.2)
-        if #available(iOS 26.0, *), let tbc = tabBarController {
-            if tbc.tabBarMinimizeBehavior != .never {
-                tbc.tabBarMinimizeBehavior = .never
-            }
-            rearmScrollDownTask = Task { @MainActor [weak self] in
-                try? await Task.sleep(nanoseconds: 420_000_000)
-                guard !Task.isCancelled, let self, !self.isTabBarMinimized else { return }
-                self.armScrollDownMinimizeIfExpanded()
-            }
-        }
-        #endif
-    }
-
     func notifyScrollOrTabActivity() {
-        wakeSampler(for: 1.4)
+        wakeSampler(for: 1.5)
         _ = sampleTabBarGeometry()
     }
 
-    /// Drives `isTabBarMinimized` on **Frame 0 (`0.0ms`)** from the exact same `UIScrollView` offset delta that triggers iOS 26 / 27 `.tabBarMinimizeBehavior(.onScrollDown)`!
+    /// Passive wake-only hook: NEVER predicts minimize/expand from scroll deltas and NEVER mutates `tbc.tabBarMinimizeBehavior`.
+    /// UIKit's native `.tabBarMinimizeBehavior(.onScrollDown)` owns the `UITabBar` morph, and our 120Hz sampler tracks its real `presentation()` rect frame-by-frame!
     func handleRootVerticalScroll(oldY: CGFloat, newY: CGFloat, scrollableRange: CGFloat) {
-        wakeSampler(for: 1.4)
-        guard !isTabBarHidden, UIDevice.current.userInterfaceIdiom != .pad else {
-            _ = sampleTabBarGeometry()
-            return
-        }
-
-        let dy = newY - oldY
-        if abs(dy) < 0.4 { return }
-
-        // Reset accumulator on scroll direction reversal
-        if (dy > 0 && scrollDirectionAccum < 0) || (dy < 0 && scrollDirectionAccum > 0) {
-            scrollDirectionAccum = 0
-        }
-        scrollDirectionAccum += dy
-
-        if dy > 0 && !isTabBarMinimized {
-            armScrollDownMinimizeIfExpanded()
-        }
-
-        let rawBottom = QuranDeviceMetrics.rawBottomInset
-        let fallbackBottom = rawBottom > 0 ? max(16, rawBottom - 14) : 12
-
-        if newY <= 8 {
-            // Reached top of scroll view -> force native UITabBar expansion & lift audio dock together
-            scrollDirectionAccum = 0
-            if isTabBarMinimized {
-                commandNativeTabBarExpand()
-                scrollPredictionLockUntil = CACurrentMediaTime() + 0.44
-                withAnimation(QuranLiquidSpring.chromeSync) {
-                    isTabBarMinimized = false
-                }
-            }
-        } else if scrollDirectionAccum >= 5.0 && newY > 14 && scrollableRange > 32 {
-            // Downward scroll -> collapse audio dock into compact inline Apple Music trio in exact lockstep with UITabBar!
-            scrollDirectionAccum = 0
-            if !isTabBarMinimized {
-                scrollPredictionLockUntil = CACurrentMediaTime() + 0.44
-                let metrics = cachedMinimizedMetrics ?? (leadInset: 20, maxX: 74, bottom: fallbackBottom, height: 49)
-                withAnimation(QuranLiquidSpring.chromeSync) {
-                    isTabBarMinimized = true
-                    minimizedLeadingEdgeInset = metrics.leadInset
-                    minimizedLeadingMaxX = metrics.maxX
-                    minimizedBottomFromScreenEdge = metrics.bottom
-                    minimizedBarHeight = metrics.height
-                }
-            }
-        } else if scrollDirectionAccum <= -16.0 {
-            // Deliberate upward scroll -> force native UITabBar expansion & lift audio pillbar above it in unison!
-            scrollDirectionAccum = 0
-            if isTabBarMinimized {
-                commandNativeTabBarExpand()
-                scrollPredictionLockUntil = CACurrentMediaTime() + 0.44
-                withAnimation(QuranLiquidSpring.chromeSync) {
-                    isTabBarMinimized = false
-                }
-            }
-        }
-
+        if abs(newY - oldY) < 0.25 { return }
+        wakeSampler(for: 1.5)
         _ = sampleTabBarGeometry()
     }
 
-    /// Instant Frame-0 lift whenever the user taps the minimized bottom-left `UITabBar` orb directly to expand it!
     func handleMinimizedTabBarTapped() {
-        scrollDirectionAccum = 0
-        scrollPredictionLockUntil = CACurrentMediaTime() + 0.44
-        wakeSampler(for: 1.1)
-        commandNativeTabBarExpand()
-        if isTabBarMinimized {
-            withAnimation(QuranLiquidSpring.chromeSync) {
-                isTabBarMinimized = false
-            }
-        }
+        wakeSampler(for: 1.2)
+        _ = sampleTabBarGeometry()
     }
 
     func refreshNow() {
         Task { @MainActor [weak self] in
             guard let self else { return }
-            self.wakeSampler(for: 0.60)
+            self.wakeSampler(for: 0.85)
             self.sampleTabBarGeometry()
         }
     }
@@ -2522,17 +2750,17 @@ final class QuranChromeOrchestrator: ObservableObject {
                 isTabBarHidden = hidden
             }
         }
-        wakeSampler(for: 0.75)
+        wakeSampler(for: 0.85)
     }
 
-    /// Wakes the passive read-only geometry sampler ONLY during active scroll / tab / orientation transitions, auto-pausing to 0.0% CPU once settled!
-    func wakeSampler(for duration: CFTimeInterval = 0.65) {
+    func wakeSampler(for duration: CFTimeInterval = 0.85) {
         let now = CACurrentMediaTime()
         settleDeadline = max(settleDeadline, now + duration)
         unchangedTicks = 0
         ensureDisplayLinkCreated()
         if displayLink?.isPaused == true {
             displayLink?.isPaused = false
+            isLiveDisplayLinkActive = true
         }
     }
 
@@ -2554,154 +2782,32 @@ final class QuranChromeOrchestrator: ObservableObject {
 
     private func handleDisplayLinkTick() {
         let now = CACurrentMediaTime()
-        lastSampleTime = now
         let didChange = sampleTabBarGeometry()
         if didChange {
             unchangedTicks = 0
         } else {
             unchangedTicks += 1
         }
-        if now >= settleDeadline && unchangedTicks >= 20 {
+        if now >= settleDeadline && unchangedTicks >= 24 {
             displayLink?.isPaused = true
+            if isLiveDisplayLinkActive {
+                isLiveDisplayLinkActive = false
+            }
         }
     }
 
-    /// Frame-0 Minimize/Expand Detector:
-    /// - When UIKit launches a running `CAAnimation` (`layer.speed > 0.01`), UIKit immediately commits the final destination to the **model layer** at `t = 0.000s`! Reading the model layer triggers `GlobalSmartAudioDockOverlay` on **Frame 0 (`0ms` lag)** in exact lockstep with `UITabBar`.
-    /// - When UIKit scrubs an interactive paused `UIViewPropertyAnimator` (`layer.speed <= 0.01`), tight asymmetric directional hysteresis (`84%` on shrink / `26%` on expand) triggers on the very first perceptible frame (`< 16ms`).
-    private func detectLiveTabBarMinimizedState(_ tabBar: UITabBar, currentlyMinimized: Bool) -> Bool {
-        let barW = tabBar.bounds.width
-        guard barW > 180 else { return currentlyMinimized }
-
-        var modelPlatterWidths: [CGFloat] = []
-        var modelTabCentersX: [CGFloat] = []
-        var presPlatterWidths: [CGFloat] = []
-        var presTabCentersX: [CGFloat] = []
-        var presTabAlphas: [CGFloat] = []
-        var hasRunningLayerAnim = false
-        var hasPausedScrubAnim = false
-
-        func walk(_ view: UIView, depth: Int, modelAlphaIn: CGFloat, presAlphaIn: CGFloat) {
-            guard depth <= 5, !view.isHidden else { return }
-
-            if let keys = view.layer.animationKeys(), !keys.isEmpty {
-                if view.layer.speed > 0.01 {
-                    hasRunningLayerAnim = true
-                } else {
-                    hasPausedScrubAnim = true
-                }
-            }
-
-            let mAlpha = modelAlphaIn * view.alpha
-            let pres = view.layer.presentation()
-            let pLocalAlpha = CGFloat(pres?.opacity ?? Float(view.layer.opacity))
-            let pAlpha = presAlphaIn * pLocalAlpha
-
-            if mAlpha <= 0.05 && pAlpha <= 0.05 { return }
-
-            let mRect: CGRect = {
-                if let sv = view.superview {
-                    return sv.convert(view.frame, to: tabBar)
-                }
-                return view.convert(view.bounds, to: tabBar)
-            }()
-
-            let pRect: CGRect = {
-                if let sv = view.superview {
-                    let pFrame = pres?.frame ?? view.frame
-                    return sv.convert(pFrame, to: tabBar)
-                }
-                let pBounds = pres?.bounds ?? view.bounds
-                return view.convert(pBounds, to: tabBar)
-            }()
-
-            // Exclude full-bleed transparent UITabBar container wrappers (width > barW - 10) so only the real floating glass platter is measured!
-            if depth >= 1 && depth <= 3 {
-                if mAlpha > 0.22 && mRect.height >= 34 && mRect.height <= 74 && mRect.width >= 38 && mRect.width <= barW - 10 {
-                    modelPlatterWidths.append(mRect.width)
-                }
-                if pAlpha > 0.22 && pRect.height >= 34 && pRect.height <= 74 && pRect.width >= 38 && pRect.width <= barW - 10 {
-                    presPlatterWidths.append(pRect.width)
-                }
-            }
-
-            let cls = NSStringFromClass(type(of: view))
-            let isTabItem = (view is UIControl || cls.contains("TabBarButton") || cls.contains("TabButton") || cls.contains("TabItem"))
-            if isTabItem && mRect.width >= 22 && mRect.width <= barW * 0.45 && mRect.height >= 20 {
-                if mAlpha > 0.25 {
-                    modelTabCentersX.append(mRect.midX)
-                }
-                if pAlpha > 0.08 {
-                    presTabAlphas.append(pAlpha)
-                    if pAlpha > 0.22 {
-                        presTabCentersX.append(pRect.midX)
-                    }
-                }
-                return
-            }
-
-            for sub in view.subviews {
-                walk(sub, depth: depth + 1, modelAlphaIn: mAlpha, presAlphaIn: pAlpha)
-            }
-        }
-
-        walk(tabBar, depth: 0, modelAlphaIn: 1.0, presAlphaIn: 1.0)
-
-        let modelIsMinimized: Bool = {
-            if let widest = modelPlatterWidths.max() {
-                if widest < barW * 0.52 { return true }
-                if modelTabCentersX.count >= 2,
-                   let minX = modelTabCentersX.min(),
-                   let maxX = modelTabCentersX.max() {
-                    return (maxX - minX) < barW * 0.35
-                }
-                return modelTabCentersX.count <= 1 && widest < barW * 0.62
-            }
-            if let minX = modelTabCentersX.min(),
-               let maxX = modelTabCentersX.max(),
-               modelTabCentersX.count >= 2 {
-                return (maxX - minX) < barW * 0.36
-            }
-            return modelTabCentersX.count <= 1
-        }()
-
-        // Case 1: Live running UIKit spring animation or settled state -> Model layer ALREADY holds the exact destination on Frame 0 (0.0ms lag)!
-        if hasRunningLayerAnim || !hasPausedScrubAnim {
-            return modelIsMinimized
-        }
-
-        // Case 2: Interactive paused UIViewPropertyAnimator scrub -> Trigger on the very first perceptible delta in presentation()!
-        let widestPres = presPlatterWidths.max()
-        let presSpan: CGFloat = {
-            guard presTabCentersX.count >= 2,
-                  let minX = presTabCentersX.min(),
-                  let maxX = presTabCentersX.max() else { return 0 }
-            return maxX - minX
-        }()
-
-        if !currentlyMinimized {
-            // Currently expanded: trigger minimize immediately as soon as platter begins shrinking (< 84% barW) or non-selected tabs start fading (< 0.91)!
-            if let w = widestPres, w < barW * 0.84 {
-                return true
-            }
-            let fadingTabCount = presTabAlphas.filter { $0 < 0.91 }.count
-            if fadingTabCount >= 1 && (presTabAlphas.count <= 1 || presSpan < barW * 0.64) {
-                return true
-            }
-            if presTabAlphas.filter({ $0 > 0.88 }).count <= 1 {
-                return true
-            }
-            return false
-        } else {
-            // Currently minimized: trigger expand immediately as soon as platter begins growing (> 26% barW) or secondary tabs begin appearing (> 0.12)!
-            if let w = widestPres, w > barW * 0.26 {
-                return false
-            }
-            if presTabAlphas.filter({ $0 > 0.12 }).count >= 2 && presSpan > barW * 0.18 {
-                return false
-            }
+    private static func isLikelyGlassPlatterView(_ view: UIView, presentationCornerRadius: CGFloat) -> Bool {
+        if view is UIVisualEffectView { return true }
+        let cls = NSStringFromClass(type(of: view))
+        if cls.contains("Glass") || cls.contains("Platter") || cls.contains("Background")
+            || cls.contains("Backdrop") || cls.contains("Pocket") || cls.contains("Capsule")
+            || cls.contains("Pill") || cls.contains("Material") || cls.contains("Lens")
+            || cls.contains("Chrome") {
             return true
         }
+        if presentationCornerRadius >= 14 { return true }
+        if let bg = view.backgroundColor, bg.cgColor.alpha > 0.04 { return true }
+        return false
     }
 
     @discardableResult
@@ -2741,159 +2847,319 @@ final class QuranChromeOrchestrator: ObservableObject {
         }
 
         guard let win = tabBar.window else { return mutated }
-        let barW = tabBar.bounds.width
+        let winW = win.bounds.width
         let winH = win.bounds.height
-        guard barW > 180, winH > 220 else { return mutated }
+        guard winW > 220, winH > 320 else { return mutated }
 
-        let now = CACurrentMediaTime()
-        let detectedMinimized = detectLiveTabBarMinimizedState(tabBar, currentlyMinimized: isTabBarMinimized)
-        // While UIKit's UITabBar morph is mid-flight after a Frame-0 scroll/tap trigger, keep our locked target state so mid-animation wrapper frames never bounce it back!
-        let minimized = (now < scrollPredictionLockUntil) ? isTabBarMinimized : detectedMinimized
+        let rootPres = tabBar.layer.presentation()
+        let rootRectInWin = tabBar.convert(tabBar.bounds, to: win)
+        let rootBounds = rootPres?.bounds ?? tabBar.bounds
 
-        var candidatePlatters: [CGRect] = []
-        var floatingInsetPlatters: [CGRect] = []
-        var tabItemRects: [CGRect] = []
-        var leftmostSingleOrbMaxX: CGFloat? = nil
-        var hasAnyLayerAnim = false
+        var visualGlassPlatters: [(rect: CGRect, alpha: CGFloat)] = []
+        var contentItems: [(rect: CGRect, alpha: CGFloat)] = []
 
-        func inspect(_ view: UIView, depth: Int) {
-            guard depth <= 5, !view.isHidden, view.alpha > 0.14 else { return }
-            if let keys = view.layer.animationKeys(), !keys.isEmpty {
-                hasAnyLayerAnim = true
-            }
-            let rectInWin = view.convert(view.bounds, to: win)
-            if depth >= 1,
-               rectInWin.height >= 36 && rectInWin.height <= 72,
-               rectInWin.width >= 36,
-               rectInWin.maxY <= winH + 4,
-               rectInWin.minY >= winH - 124 {
-                candidatePlatters.append(rectInWin)
-                if rectInWin.minX >= 8,
-                   rectInWin.maxX <= barW - 8,
-                   rectInWin.height >= 42 && rectInWin.height <= 65,
-                   rectInWin.maxY <= winH + 2,
-                   rectInWin.minY >= winH - 110 {
-                    floatingInsetPlatters.append(rectInWin)
+        func walkSublayers(
+            of parentLayer: CALayer,
+            parentLiveRectInWin: CGRect,
+            parentLiveBounds: CGRect,
+            parentAlpha: CGFloat,
+            depth: Int
+        ) {
+            guard depth <= 4, let subs = parentLayer.sublayers else { return }
+            let sx = parentLiveBounds.width > 0.5 ? (parentLiveRectInWin.width / parentLiveBounds.width) : 1.0
+            let sy = parentLiveBounds.height > 0.5 ? (parentLiveRectInWin.height / parentLiveBounds.height) : 1.0
+
+            for layer in subs {
+                if layer.isHidden || layer.delegate is UIView { continue }
+                let lp = layer.presentation()
+                let localAlpha = CGFloat(lp?.opacity ?? layer.opacity)
+                let effAlpha = parentAlpha * localAlpha
+                if effAlpha <= 0.08 { continue }
+
+                let lf = lp?.frame ?? layer.frame
+                let lb = lp?.bounds ?? layer.bounds
+                let rectInWin = CGRect(
+                    x: parentLiveRectInWin.minX + (lf.minX - parentLiveBounds.minX) * sx,
+                    y: parentLiveRectInWin.minY + (lf.minY - parentLiveBounds.minY) * sy,
+                    width: lf.width * sx,
+                    height: lf.height * sy
+                )
+
+                let cls = NSStringFromClass(type(of: layer))
+                let cr = lp?.cornerRadius ?? layer.cornerRadius
+                if (cls.contains("Backdrop") || cls.contains("Glass") || cr >= 14),
+                   rectInWin.minX >= 7,
+                   rectInWin.maxX <= winW - 7,
+                   rectInWin.width >= 38,
+                   rectInWin.width <= winW - 14,
+                   rectInWin.height >= 38,
+                   rectInWin.height <= 74,
+                   rectInWin.minY >= winH - 126,
+                   rectInWin.maxY <= winH + 6 {
+                    visualGlassPlatters.append((rect: rectInWin, alpha: effAlpha))
                 }
-            }
-            let cls = NSStringFromClass(type(of: view))
-            let isTabItem = (view is UIControl || cls.contains("TabBarButton") || cls.contains("TabButton") || cls.contains("TabItem"))
-            if isTabItem,
-               rectInWin.width >= 20 && rectInWin.width <= barW * 0.45,
-               rectInWin.height >= 20 && rectInWin.height <= 64,
-               rectInWin.minY >= winH - 115,
-               rectInWin.maxY <= winH + 2 {
-                tabItemRects.append(rectInWin)
-                // Strictly match ONLY the first/leftmost collapsed tab slot (never Tab 1 at x ≈ 108..186pt!)
-                if rectInWin.minX <= 36 && rectInWin.maxX <= 102 {
-                    leftmostSingleOrbMaxX = max(leftmostSingleOrbMaxX ?? 0, rectInWin.maxX)
-                }
-            }
-            for sub in view.subviews {
-                inspect(sub, depth: depth + 1)
+
+                walkSublayers(
+                    of: layer,
+                    parentLiveRectInWin: rectInWin,
+                    parentLiveBounds: lb,
+                    parentAlpha: effAlpha,
+                    depth: depth + 1
+                )
             }
         }
-        inspect(tabBar, depth: 0)
 
-        let rawBottom = QuranDeviceMetrics.rawBottomInset
-        let fallbackBottom = rawBottom > 0 ? max(16, rawBottom - 14) : 12
+        func walkView(
+            _ view: UIView,
+            parentLiveRectInWin: CGRect,
+            parentLiveBounds: CGRect,
+            parentAlpha: CGFloat,
+            depth: Int
+        ) {
+            guard depth <= 8, !view.isHidden else { return }
+            let pres = view.layer.presentation()
+            let localAlpha = CGFloat(pres?.opacity ?? Float(view.layer.opacity))
+            let effAlpha = parentAlpha * localAlpha
+            if effAlpha <= 0.06 { return }
 
-        if minimized {
-            let canMeasureSettledOrb = !hasAnyLayerAnim && now >= scrollPredictionLockUntil
-            let leftPlatter = canMeasureSettledOrb
-                ? candidatePlatters
-                    .filter {
-                        $0.minX >= 6 && $0.minX <= 38
-                        && $0.height >= 40 && $0.height <= 62
-                        && $0.width >= 44 && $0.width <= min(86, $0.height * 1.38)
-                    }
-                    .max(by: { ($0.width * $0.height) < ($1.width * $1.height) })
-                : nil
-
-            let nextLeadInset: CGFloat
-            let nextMaxX: CGFloat
-            let nextBottom: CGFloat
-            let nextHeight: CGFloat
-
-            if let platter = leftPlatter {
-                nextLeadInset = min(28, max(14, round(platter.minX)))
-                nextMaxX = min(88, max(66, round(platter.maxX)))
-                nextBottom = min(34, max(12, round(winH - platter.maxY)))
-                nextHeight = min(54, max(44, round(platter.height)))
-                cachedMinimizedMetrics = (nextLeadInset, nextMaxX, nextBottom, nextHeight)
-            } else if let cached = cachedMinimizedMetrics {
-                nextLeadInset = cached.leadInset
-                nextMaxX = cached.maxX
-                nextBottom = cached.bottom
-                nextHeight = cached.height
+            let liveRectInWin: CGRect
+            let liveBounds: CGRect
+            if depth == 0 {
+                liveRectInWin = parentLiveRectInWin
+                liveBounds = parentLiveBounds
             } else {
-                nextLeadInset = 20
-                nextMaxX = min(86, max(70, round((leftmostSingleOrbMaxX ?? 66) + 8)))
-                nextBottom = fallbackBottom
-                nextHeight = 49
+                let sx = parentLiveBounds.width > 0.5 ? (parentLiveRectInWin.width / parentLiveBounds.width) : 1.0
+                let sy = parentLiveBounds.height > 0.5 ? (parentLiveRectInWin.height / parentLiveBounds.height) : 1.0
+                let pf = pres?.frame ?? view.frame
+                liveBounds = pres?.bounds ?? view.bounds
+                liveRectInWin = CGRect(
+                    x: parentLiveRectInWin.minX + (pf.minX - parentLiveBounds.minX) * sx,
+                    y: parentLiveRectInWin.minY + (pf.minY - parentLiveBounds.minY) * sy,
+                    width: pf.width * sx,
+                    height: pf.height * sy
+                )
             }
 
-            if !isTabBarMinimized {
-                mutated = true
-                withAnimation(QuranLiquidSpring.chromeSync) {
-                    isTabBarMinimized = true
-                    minimizedLeadingEdgeInset = nextLeadInset
-                    minimizedLeadingMaxX = nextMaxX
-                    minimizedBottomFromScreenEdge = nextBottom
-                    minimizedBarHeight = nextHeight
+            if depth >= 1 {
+                let cr = pres?.cornerRadius ?? view.layer.cornerRadius
+                if Self.isLikelyGlassPlatterView(view, presentationCornerRadius: cr),
+                   liveRectInWin.minX >= 7,
+                   liveRectInWin.maxX <= winW - 7,
+                   liveRectInWin.width >= 38,
+                   liveRectInWin.width <= winW - 14,
+                   liveRectInWin.height >= 38,
+                   liveRectInWin.height <= 74,
+                   liveRectInWin.minY >= winH - 126,
+                   liveRectInWin.maxY <= winH + 6 {
+                    visualGlassPlatters.append((rect: liveRectInWin, alpha: effAlpha))
                 }
-            } else if canMeasureSettledOrb && (
-                        abs(nextLeadInset - minimizedLeadingEdgeInset) >= 2.0
-                        || abs(nextMaxX - minimizedLeadingMaxX) >= 2.0
-                        || abs(nextBottom - minimizedBottomFromScreenEdge) >= 2.0
-                        || abs(nextHeight - minimizedBarHeight) >= 2.0
-                      ) {
-                mutated = true
-                withAnimation(QuranLiquidSpring.chromeSync) {
-                    minimizedLeadingEdgeInset = nextLeadInset
-                    minimizedLeadingMaxX = nextMaxX
-                    minimizedBottomFromScreenEdge = nextBottom
-                    minimizedBarHeight = nextHeight
+
+                let cls = NSStringFromClass(type(of: view))
+                let isContent = (view is UILabel || view is UIImageView || view is UIControl
+                    || cls.contains("TabBarButton") || cls.contains("TabButton") || cls.contains("TabItem"))
+                if isContent,
+                   liveRectInWin.width >= 8,
+                   liveRectInWin.width <= winW * 0.45,
+                   liveRectInWin.height >= 8,
+                   liveRectInWin.height <= 64,
+                   liveRectInWin.minX >= 8,
+                   liveRectInWin.maxX <= winW - 8,
+                   liveRectInWin.minY >= winH - 120,
+                   liveRectInWin.maxY <= winH + 4 {
+                    contentItems.append((rect: liveRectInWin, alpha: effAlpha))
                 }
             }
+
+            walkSublayers(
+                of: view.layer,
+                parentLiveRectInWin: liveRectInWin,
+                parentLiveBounds: liveBounds,
+                parentAlpha: effAlpha,
+                depth: 0
+            )
+
+            for sub in view.subviews {
+                walkView(
+                    sub,
+                    parentLiveRectInWin: liveRectInWin,
+                    parentLiveBounds: liveBounds,
+                    parentAlpha: effAlpha,
+                    depth: depth + 1
+                )
+            }
+        }
+
+        walkView(
+            tabBar,
+            parentLiveRectInWin: rootRectInWin,
+            parentLiveBounds: rootBounds,
+            parentAlpha: 1.0,
+            depth: 0
+        )
+
+        // Calibrated iOS 26 / 27 baseline from physical iPhone 13 (390×844pt, rawBottom = 34pt)
+        let rawBottom = win.safeAreaInsets.bottom > 0 ? win.safeAreaInsets.bottom : QuranDeviceMetrics.rawBottomInset
+        let defaultMargin = min(24, max(16, round(winW * 0.051)))
+        let defaultBottom = rawBottom > 0 ? max(16, round(rawBottom - 12.5)) : 12
+        let defaultExpHeight: CGFloat = rawBottom > 0 ? 61.0 : 54.0
+        let defaultExpRect = CGRect(
+            x: defaultMargin,
+            y: winH - defaultBottom - defaultExpHeight,
+            width: winW - defaultMargin * 2,
+            height: defaultExpHeight
+        )
+
+        // Refresh cached expanded platter when a full-width visible glass platter is present
+        if let widestExp = visualGlassPlatters
+            .filter({ $0.alpha >= 0.65 && $0.rect.width >= winW * 0.62 && $0.rect.height >= 42 && $0.rect.height <= 74 })
+            .max(by: { $0.rect.width < $1.rect.width })?.rect {
+            cachedExpandedPlatter = widestExp
+        }
+
+        let expRect = cachedExpandedPlatter ?? defaultExpRect
+        let defaultMinOrbRect = CGRect(
+            x: expRect.minX,
+            y: expRect.maxY - 54.0,
+            width: 54.0,
+            height: 54.0
+        )
+
+        // Refresh cached minimized orb platter ONLY when no platter or tab content extends past 40% of window width
+        let hasRightSidePresence = visualGlassPlatters.contains(where: { $0.alpha > 0.15 && $0.rect.maxX > winW * 0.40 })
+            || contentItems.contains(where: { $0.alpha > 0.15 && $0.rect.maxX > winW * 0.40 })
+        if !hasRightSidePresence {
+            if let settledLeft = visualGlassPlatters
+                .filter({
+                    $0.alpha >= 0.60
+                    && $0.rect.minX >= 7 && $0.rect.minX <= 38
+                    && $0.rect.width >= 40 && $0.rect.width <= 92
+                    && $0.rect.height >= 42 && $0.rect.height <= 64
+                })
+                .max(by: { ($0.rect.width * $0.rect.height) < ($1.rect.width * $1.rect.height) })?.rect {
+                cachedMinimizedOrbPlatter = settledLeft
+            }
+        }
+
+        let minRect = cachedMinimizedOrbPlatter ?? defaultMinOrbRect
+
+        // Compute continuous live right edge of the UITabBar capsule across BOTH glass platters & tab content items.
+        // SAFETY INVARIANT: If neither platters nor content items exist on an early layout pass, default strictly to EXPANDED!
+        var effectiveRightX: CGFloat = minRect.maxX
+        if visualGlassPlatters.isEmpty && contentItems.isEmpty {
+            effectiveRightX = expRect.maxX
         } else {
-            let tabItemsMinY = tabItemRects.map(\.minY).min()
-            let baseWide = floatingInsetPlatters
-                .filter { $0.width >= barW * 0.46 && $0.height >= 44 && $0.height <= 64 }
-            let tightFloatingPlatter: CGRect? = {
-                if let minItemY = tabItemsMinY {
-                    return baseWide
-                        .filter { $0.minY >= minItemY - 11 && $0.minY <= minItemY + 3 }
-                        .min(by: { $0.minY < $1.minY })
+            var platterRightX: CGFloat = minRect.maxX
+            for item in visualGlassPlatters where item.alpha > 0.12 {
+                if item.rect.maxX > minRect.maxX + 24 {
+                    let reachWeight = min(1.0, max(0.0, item.alpha / 0.85))
+                    let weightedX = minRect.maxX + (item.rect.maxX - minRect.maxX) * reachWeight
+                    platterRightX = max(platterRightX, weightedX)
+                } else {
+                    platterRightX = max(platterRightX, item.rect.maxX)
                 }
-                return baseWide.min(by: { $0.minY < $1.minY })
-            }()
+            }
 
-            let visibleTopY: CGFloat
-            if let tight = tightFloatingPlatter {
-                visibleTopY = tight.minY
-            } else if let minItemY = tabItemsMinY {
-                visibleTopY = minItemY - 5
+            var contentRightX: CGFloat = minRect.maxX
+            for item in contentItems where item.alpha > 0.15 {
+                if item.rect.maxX > minRect.maxX + 12 {
+                    let reachWeight = min(1.0, max(0.0, item.alpha / 0.85))
+                    let estRight = min(expRect.maxX, item.rect.maxX + 22)
+                    let weightedX = minRect.maxX + (estRight - minRect.maxX) * reachWeight
+                    contentRightX = max(contentRightX, weightedX)
+                } else {
+                    contentRightX = max(contentRightX, min(minRect.maxX, item.rect.maxX))
+                }
+            }
+
+            effectiveRightX = min(expRect.maxX, max(minRect.maxX, max(platterRightX, contentRightX)))
+        }
+
+        // Continuous morph progress u ∈ [0, 1] (0.0 = Expanded, 1.0 = Minimized Trio)
+        let span = max(1.0, expRect.maxX - minRect.maxX)
+        let u = min(1.0, max(0.0, (expRect.maxX - effectiveRightX) / span))
+
+        // Endpoints
+        let expBarH: CGFloat = 48.0
+        let expLeadX: CGFloat = max(16, min(28, expRect.minX))
+        let expTrailX: CGFloat = min(winW - 16, max(winW - 28, expRect.maxX))
+        let expCenterY: CGFloat = expRect.minY - 10.0 - expBarH * 0.5
+
+        let minBarH: CGFloat = min(56.0, max(48.0, round(minRect.height)))
+        let minLeadX: CGFloat = round(minRect.maxX + 8.0)
+        let minTrailX: CGFloat = round(winW - minRect.minX)
+        let minCenterY: CGFloat = minRect.midY
+
+        // Monotonic interpolation (zero shrink-then-grow oscillation!)
+        let nextBarH = expBarH + (minBarH - expBarH) * u
+        let nextLeadX = expLeadX + (minLeadX - expLeadX) * u
+        let nextTrailX = expTrailX + (minTrailX - expTrailX) * u
+        let rawCenterY = expCenterY + (minCenterY - expCenterY) * u
+
+        // Strict collision-free capsule clearance invariant:
+        // At u=1 (8.0pt horizontal gap), minSafeDY = 0 so centerY == minRect.midY exactly!
+        // For any intermediate u where horizontal gap < 7.5pt, enforce concentric capsule-cap separation >= 7.5pt!
+        let liveNavMinY = expRect.minY + (minRect.minY - expRect.minY) * u
+        let liveNavMaxY = expRect.maxY + (minRect.maxY - expRect.maxY) * u
+        let liveNavMidY = (liveNavMinY + liveNavMaxY) * 0.5
+        let rNav = max(20.0, (liveNavMaxY - liveNavMinY) * 0.5)
+        let rDock = nextBarH * 0.5
+        let horizontalGap = nextLeadX - effectiveRightX
+        let minClearGap: CGFloat = 7.5
+        let minSafeDY: CGFloat
+        if horizontalGap >= minClearGap {
+            minSafeDY = 0.0
+        } else {
+            let requiredCapDist = rNav + rDock + minClearGap
+            let navRightCapX = effectiveRightX - rNav
+            let dockLeftCapX = nextLeadX + rDock
+            let sepX = max(0.0, dockLeftCapX - navRightCapX)
+            if sepX >= requiredCapDist {
+                minSafeDY = 0.0
             } else {
-                let navBottom = rawBottom > 0 ? max(16, rawBottom - 14) : 0
-                let navHeight: CGFloat = rawBottom > 0 ? 57 : 49
-                visibleTopY = winH - (navBottom + navHeight)
+                minSafeDY = sqrt(max(0.0, requiredCapDist * requiredCapDist - sepX * sepX))
             }
+        }
+        let safeMaxCenterY = liveNavMidY - minSafeDY
+        let nextCenterY = min(rawCenterY, safeMaxCenterY)
 
-            let nextClearance = min(102, max(56, round(winH - visibleTopY + 8)))
+        let nextNoticeCenterY = liveNavMinY - 10.0 - 23.0
+        let nextExpandedClearance = min(110.0, max(58.0, round(winH - expRect.minY + 10.0)))
+        let nextIsMinimized = (u >= 0.55)
 
-            if isTabBarMinimized {
-                mutated = true
-                withAnimation(QuranLiquidSpring.chromeSync) {
-                    isTabBarMinimized = false
-                    expandedClearanceFromBottom = nextClearance
-                }
-            } else if abs(nextClearance - expandedClearanceFromBottom) >= 2.0 {
-                mutated = true
-                withAnimation(QuranLiquidSpring.chromeSync) {
-                    expandedClearanceFromBottom = nextClearance
-                }
+        let hasMeaningfulDelta = !hasSampledGeometryOnce
+            || abs(winW - windowWidth) >= 0.5
+            || abs(winH - windowHeight) >= 0.5
+            || abs(nextLeadX - dockLeadXInWindow) >= 0.25
+            || abs(nextTrailX - dockTrailXInWindow) >= 0.25
+            || abs(nextCenterY - dockCenterYInWindow) >= 0.25
+            || abs(nextBarH - dockBarHeight) >= 0.25
+            || abs(u - tabBarMorphProgress) >= 0.005
+            || nextIsMinimized != isTabBarMinimized
+
+        if hasMeaningfulDelta {
+            let isDiscreteJump = hasSampledGeometryOnce
+                && (abs(nextCenterY - dockCenterYInWindow) > 28 || abs(nextLeadX - dockLeadXInWindow) > 42)
+            let applyUpdates = {
+                self.windowWidth = winW
+                self.windowHeight = winH
+                self.dockLeadXInWindow = nextLeadX
+                self.dockTrailXInWindow = nextTrailX
+                self.dockCenterYInWindow = nextCenterY
+                self.dockBarHeight = nextBarH
+                self.noticeCenterYInWindow = nextNoticeCenterY
+                self.tabBarMorphProgress = u
+                self.isTabBarMinimized = nextIsMinimized
+                self.expandedClearanceFromBottom = nextExpandedClearance
+                self.hasSampledGeometryOnce = true
             }
+            if isDiscreteJump {
+                withAnimation(QuranLiquidSpring.chromeSync) {
+                    applyUpdates()
+                }
+            } else {
+                applyUpdates()
+            }
+            return true
         }
         return mutated
     }
@@ -2961,60 +3227,64 @@ enum QuranTabReselectBroadcaster {
     fileprivate static var lastTouchDownUptime: TimeInterval = 0
 
     /// Measures whether `UITabBar` is currently expanded (showing all tabs) vs minimized (single collapsed bottom-left orb on scroll down).
-    /// Reads live CoreAnimation `presentation()` opacity & bounds so minimize/expand transitions are detected on Frame 1 (`< 16ms`)!
+    /// Uses `window.bounds.width` as the reference frame and defaults strictly to `true` (expanded) if no narrow single-orb evidence exists!
     fileprivate static func isTabBarCurrentlyExpanded(_ tabBar: UITabBar) -> Bool {
-        let barW = tabBar.bounds.width
-        guard barW > 180 else { return false }
+        guard let win = tabBar.window else { return !QuranChromeOrchestrator.shared.isTabBarMinimized }
+        let winW = win.bounds.width
+        let winH = win.bounds.height
+        guard winW > 220, winH > 320 else { return true }
 
-        var itemCentersX: [CGFloat] = []
-        var platterWidths: [CGFloat] = []
+        var maxItemRightX: CGFloat = 0
+        var hasRightSideVisual = false
+        var sawAnyEvidence = false
 
-        func collectLiveState(in view: UIView, depth: Int, inheritedAlpha: CGFloat) {
-            guard depth <= 5, !view.isHidden else { return }
+        func inspect(in view: UIView, depth: Int, inheritedAlpha: CGFloat) {
+            guard depth <= 7, !view.isHidden else { return }
             let pres = view.layer.presentation()
             let localAlpha = CGFloat(pres?.opacity ?? Float(view.layer.opacity))
             let effectiveAlpha = inheritedAlpha * localAlpha
-            guard effectiveAlpha > 0.58 else { return }
+            guard effectiveAlpha > 0.25 else { return }
 
-            let liveBounds = pres?.bounds ?? view.bounds
-            let rect: CGRect
-            if let superview = view.superview {
-                let liveFrame = pres?.frame ?? view.frame
-                rect = superview.convert(liveFrame, to: tabBar)
-            } else {
-                rect = view.convert(liveBounds, to: tabBar)
+            let rect = view.convert(view.bounds, to: win)
+            if depth >= 1,
+               rect.minY >= winH - 126,
+               rect.maxY <= winH + 6 {
+                let cr = pres?.cornerRadius ?? view.layer.cornerRadius
+                let cls = NSStringFromClass(type(of: view))
+                let isPlatter = (view is UIVisualEffectView || cr >= 14
+                    || cls.contains("Glass") || cls.contains("Platter") || cls.contains("Backdrop"))
+                    && rect.minX >= 7 && rect.maxX <= winW - 7
+                    && rect.width >= 38 && rect.width <= winW - 14
+                    && rect.height >= 38 && rect.height <= 74
+                if isPlatter {
+                    sawAnyEvidence = true
+                    if rect.maxX > winW * 0.45 {
+                        hasRightSideVisual = true
+                    }
+                }
+
+                let isContent = (view is UILabel || view is UIImageView || view is UIControl
+                    || cls.contains("TabBarButton") || cls.contains("TabButton") || cls.contains("TabItem"))
+                    && rect.width >= 8 && rect.width <= winW * 0.45
+                    && rect.height >= 8 && rect.height <= 64
+                    && rect.minX >= 8 && rect.maxX <= winW - 8
+                if isContent {
+                    sawAnyEvidence = true
+                    maxItemRightX = max(maxItemRightX, rect.maxX)
+                    if rect.maxX > winW * 0.45 {
+                        hasRightSideVisual = true
+                    }
+                }
             }
 
-            if depth >= 1 && depth <= 3 && rect.height >= 28 && rect.height <= 74 && rect.width >= 38 && rect.width <= barW - 10 {
-                platterWidths.append(rect.width)
-            }
-
-            let cls = NSStringFromClass(type(of: view))
-            let isCandidateItem = (view is UIControl || cls.contains("TabBarButton") || cls.contains("TabButton") || cls.contains("TabItem"))
-                && rect.width >= 24 && rect.width <= barW * 0.45 && rect.height >= 20
-            if isCandidateItem {
-                itemCentersX.append(rect.midX)
-                return
-            }
             for sub in view.subviews {
-                collectLiveState(in: sub, depth: depth + 1, inheritedAlpha: effectiveAlpha)
+                inspect(sub, depth: depth + 1, inheritedAlpha: effectiveAlpha)
             }
         }
-        collectLiveState(in: tabBar, depth: 0, inheritedAlpha: 1.0)
+        inspect(tabBar, depth: 0, inheritedAlpha: 1.0)
 
-        // If the main floating platter is actively shrinking below 64% of bar width, immediately treat as minimized!
-        if let widestPlatter = platterWidths.max(), widestPlatter < barW * 0.62 && widestPlatter >= 36 {
-            return false
-        }
-
-        if let minX = itemCentersX.min(), let maxX = itemCentersX.max(), itemCentersX.count >= 2 {
-            return (maxX - minX) >= barW * 0.42
-        }
-
-        if let widest = platterWidths.max() {
-            return widest >= barW * 0.56
-        }
-        return itemCentersX.count >= 2
+        if !sawAnyEvidence { return true }
+        return hasRightSideVisual || maxItemRightX > winW * 0.45
     }
 
     fileprivate static func recordTouchDown(on tabBar: UITabBar) {

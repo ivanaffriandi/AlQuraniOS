@@ -131,10 +131,10 @@ private struct AlQuranRootView: View {
                 TopNonIntrusiveFeedbackOverlay(tokens: t)
             }
         }
-        .overlay(alignment: .bottom) {
+        .overlay {
             if repository.isLoaded && store.hasCompletedOnboarding {
                 GlobalSmartAudioDockOverlay()
-                    .ignoresSafeArea(.container, edges: .bottom)
+                    .ignoresSafeArea(.all)
             }
         }
     }
