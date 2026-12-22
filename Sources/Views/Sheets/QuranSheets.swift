@@ -490,7 +490,8 @@ private final class GlobalSmartAudioDockHostController: UIViewController, QuranL
 
     private let passThroughRoot = GlobalDockPassThroughContainerView()
     private var hostingController: UIHostingController<HostedGlobalSmartAudioDockContent>?
-    private var currentMorphU: CGFloat = 0.0
+    private var currentMorphX: CGFloat = 0.0
+    private var currentMorphY: CGFloat = 0.0
     private var currentSubpageS: CGFloat = (UIDevice.current.userInterfaceIdiom == .pad) ? 1.0 : 0.0
     private var currentIsMinimizedTarget: Bool = false
     private var currentIsNavbarHiddenTarget: Bool = (UIDevice.current.userInterfaceIdiom == .pad)
@@ -528,7 +529,8 @@ private final class GlobalSmartAudioDockHostController: UIViewController, QuranL
         super.viewDidLoad()
         let chrome = QuranChromeOrchestrator.shared
         let liveProg = chrome.currentLiveDockProgress()
-        currentMorphU = liveProg.morph
+        currentMorphX = liveProg.morphX
+        currentMorphY = liveProg.morphY
         currentSubpageS = liveProg.subpage
         currentIsMinimizedTarget = chrome.isTabBarMinimized
         currentIsNavbarHiddenTarget = chrome.isTabBarHidden || (UIDevice.current.userInterfaceIdiom == .pad)
@@ -634,12 +636,14 @@ private final class GlobalSmartAudioDockHostController: UIViewController, QuranL
     }
 
     func applyLiveChromeFrame(
-        morphProgress: CGFloat,
+        morphXProgress: CGFloat,
+        morphYProgress: CGFloat,
         subpageProgress: CGFloat,
         isMinimizedTarget: Bool,
         isNavbarHiddenTarget: Bool
     ) {
-        currentMorphU = morphProgress
+        currentMorphX = morphXProgress
+        currentMorphY = morphYProgress
         currentSubpageS = subpageProgress
         currentIsMinimizedTarget = isMinimizedTarget
         currentIsNavbarHiddenTarget = isNavbarHiddenTarget
@@ -656,17 +660,16 @@ private final class GlobalSmartAudioDockHostController: UIViewController, QuranL
         let winH = max(320.0, winBounds.height)
         guard passThroughRoot.bounds.width > 100 else { return }
 
-        let u = min(1.0, max(0.0, currentMorphU))
+        // Strict Separating-Axis L-Corridor coordinates (springX narrows before springY drops; springY lifts before springX widens -> 0.0px overlap!)
+        let uX = min(1.0, max(0.0, currentMorphX))
+        let uY = min(1.0, max(0.0, currentMorphY))
         let s = min(1.0, max(0.0, currentSubpageS))
-        // Collision-free 2D Apple Music arc driven at 120Hz directly on RunLoop.Mode.common (even mid-deceleration!)
-        let uX = 1.0 - pow(1.0 - u, 1.85)
-        let uY = pow(u, 1.75)
         let sSmooth = s * s * (3.0 - 2.0 * s)
 
         let rootLeadX = chrome.expandedLeadXInWindow + (chrome.minimizedLeadXInWindow - chrome.expandedLeadXInWindow) * uX
         let rootTrailX = chrome.expandedTrailXInWindow + (chrome.minimizedTrailXInWindow - chrome.expandedTrailXInWindow) * uX
         let rootCenterY = chrome.expandedCenterYInWindow + (chrome.minimizedCenterYInWindow - chrome.expandedCenterYInWindow) * uY
-        let rootBarH = chrome.expandedBarHeight + (chrome.minimizedBarHeight - chrome.expandedBarHeight) * u
+        let rootBarH = chrome.expandedBarHeight + (chrome.minimizedBarHeight - chrome.expandedBarHeight) * uY
 
         let subBarH: CGFloat = 48.0
         let subWidth = min(QuranDeviceMetrics.floatingDockMaxWidth, max(160.0, winW - 40.0))
