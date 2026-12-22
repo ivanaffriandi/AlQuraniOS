@@ -52,10 +52,10 @@ private struct GlobalDockGlassCapsuleModifier: ViewModifier {
 }
 
 @ViewBuilder
-private func smartAudioGlassContainer<Content: View>(@ViewBuilder content: () -> Content) -> some View {
+private func smartAudioGlassContainer<Content: View>(spacing: CGFloat = 8, @ViewBuilder content: () -> Content) -> some View {
     #if compiler(>=6.2)
     if #available(iOS 26.0, *) {
-        GlassEffectContainer(spacing: 8) {
+        GlassEffectContainer(spacing: spacing) {
             content()
         }
     } else {
@@ -80,12 +80,14 @@ struct SmartAudioLiquidRow: View {
     var isCompactInline: Bool = false
     var activeNotice: String? = nil
     var isSavedCheck: Bool = false
+    var suppressLiveLyrics: Bool = false
     var explicitTotalWidth: CGFloat? = nil
 
     var body: some View {
         let t = theme.tokens
         let lang = store.language
-        let pillExactWidth: CGFloat? = explicitTotalWidth.map { max(96, $0 - barHeight - 8) }
+        let rowSpacing: CGFloat = isCompactInline ? 10 : 8
+        let pillExactWidth: CGFloat? = explicitTotalWidth.map { max(96, $0 - barHeight - rowSpacing) }
 
         Group {
             if let sNum = audio.currentSurahNumber, let aNum = audio.currentAyahNumber {
@@ -96,13 +98,14 @@ struct SmartAudioLiquidRow: View {
                 let lyricSurahNum = isBismillah ? 1 : sNum
                 let lyricAyahObj = repository.ayah(surah: lyricSurahNum, ayah: isBismillah ? 1 : aNum)
                 let showAudioText = (activeNotice == nil)
+                    && !suppressLiveLyrics
                     && store.audioWordSyncEnabled
                     && store.audioLyricBarMode != .off
                     && audio.isPlaying
                     && (lyricAyahObj != nil)
 
-                smartAudioGlassContainer {
-                    HStack(spacing: 8) {
+                smartAudioGlassContainer(spacing: rowSpacing) {
+                    HStack(spacing: rowSpacing) {
                         // 1. Independent Liquid Glass Pillbar: Toast Notice <-> Live Progressive Audio Text <-> Paused Track Info
                         if let activeNotice {
                             HStack(spacing: 8) {
@@ -148,6 +151,7 @@ struct SmartAudioLiquidRow: View {
                                     )
                                 }
                                 .frame(width: pillExactWidth, height: barHeight)
+                                .frame(maxWidth: pillExactWidth == nil ? .infinity : nil)
                                 .contentShape(Capsule(style: .continuous))
                             }
                             .buttonStyle(.plain)
@@ -232,6 +236,7 @@ struct SmartAudioLiquidRow: View {
                     }
                 }
                 .frame(width: explicitTotalWidth, height: barHeight)
+                .frame(maxWidth: explicitTotalWidth == nil ? .infinity : nil)
                 .animation(QuranLiquidSpring.islandMorph, value: showAudioText)
                 .animation(QuranLiquidSpring.islandMorph, value: activeNotice)
                 .animation(QuranLiquidSpring.islandMorph, value: audio.isPlaying)
@@ -408,7 +413,7 @@ struct GlobalSmartAudioDockOverlay: View {
         let activeNotice = store.savedFeedbackText ?? store.toastMessage
         let hasSomethingToShow = audio.hasActiveTrack || activeNotice != nil
         let isVisible = !isSuppressed && hasSomethingToShow
-        let isNavbarHidden = store.isInsideFullSubscreen || chrome.isTabBarHidden
+        let isNavbarHidden = chrome.isTabBarHidden || (UIDevice.current.userInterfaceIdiom == .pad)
         let isMinimizedTrio = (!isNavbarHidden && chrome.isTabBarMinimized && audio.hasActiveTrack)
 
         GeometryReader { proxy in

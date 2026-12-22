@@ -2827,6 +2827,7 @@ private struct NativeJournalEditorView: View {
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             let shouldTuckAudioInEditor = isAnyKeyboardOpen || showFormatBar || showStationeryPopover || showVersePicker
+            let isInlineMinimizedAudio = audio.hasActiveTrack && !shouldTuckAudioInEditor && isEditorToolbarMinimized && !isRelatedToolbarOptionOpen
             editorGlassContainer {
                 VStack(spacing: 8) {
                     if showStationeryPopover {
@@ -2848,7 +2849,7 @@ private struct NativeJournalEditorView: View {
                             .transition(QuranTransition.glassFloatBottom)
                     }
 
-                    if audio.hasActiveTrack && !shouldTuckAudioInEditor {
+                    if audio.hasActiveTrack && !shouldTuckAudioInEditor && !isInlineMinimizedAudio {
                         JournalEditorSmartAudioBar(namespace: journalAudioDockNS)
                             .padding(.horizontal, 16)
                             .transition(
@@ -2861,11 +2862,12 @@ private struct NativeJournalEditorView: View {
                             )
                     }
 
-                    // Bottom Bar: [ Aa · Checklist · Quote · Photo · Paper+Colour ]  Spacer  [ Compact Audio Orb when typing ]  [ Keyboard Down ]  [ ✓ Save ]
+                    // Bottom Bar: [ Aa · Checklist · Quote · Photo · Paper+Colour ]  Spacer  [ Inline Audio when minimized ]  [ Compact Audio Orb when typing ]  [ Keyboard Down ]  [ ✓ Save ]
                     editorBottomToolbar(
                         accent: accent,
                         tokens: t,
                         lang: lang,
+                        showInlineAudioRow: isInlineMinimizedAudio,
                         showCompactAudioOrb: audio.hasActiveTrack && shouldTuckAudioInEditor
                     )
                     .padding(.horizontal, 16)
@@ -2875,6 +2877,7 @@ private struct NativeJournalEditorView: View {
             .animation(QuranLiquidSpring.morph, value: showFormatBar)
             .animation(QuranLiquidSpring.islandMorph, value: showStationeryPopover)
             .animation(QuranLiquidSpring.islandMorph, value: shouldTuckAudioInEditor)
+            .animation(QuranLiquidSpring.chromeSync, value: isInlineMinimizedAudio)
             .animation(QuranLiquidSpring.islandMorph, value: audio.hasActiveTrack)
             .animation(QuranLiquidSpring.islandMorph, value: isAnyKeyboardOpen)
         }
@@ -3869,6 +3872,7 @@ private struct NativeJournalEditorView: View {
         accent: Color,
         tokens t: QuranThemeTokens,
         lang: AppLanguage,
+        showInlineAudioRow: Bool = false,
         showCompactAudioOrb: Bool = false
     ) -> some View {
         let canSave = draft.isMeaningful
@@ -4012,7 +4016,25 @@ private struct NativeJournalEditorView: View {
                 )
             }
 
-            Spacer(minLength: 4)
+            if showInlineAudioRow {
+                SmartAudioLiquidRow(
+                    namespace: journalAudioDockNS,
+                    pillGlassID: "journal-smart-audio-pill",
+                    orbGlassID: "journal-smart-audio-orb",
+                    barHeight: 42,
+                    isCompactInline: true,
+                    activeNotice: nil,
+                    isSavedCheck: false
+                )
+                .transition(
+                    .asymmetric(
+                        insertion: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.88)),
+                        removal: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.88))
+                    )
+                )
+            } else {
+                Spacer(minLength: 4)
+            }
 
             if showCompactAudioOrb,
                let sNum = audio.currentSurahNumber,
