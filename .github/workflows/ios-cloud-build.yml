@@ -3,6 +3,11 @@ name: Al-Qur'an iOS 26/27 Liquid Glass Cloud Build
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - 'mockups/**'
+      - 'scripts/capture-sim-screenshots.sh'
+      - 'scripts/render-mockups.swift'
+      - '.github/workflows/capture-screenshots.yml'
   pull_request:
     branches: [main]
   workflow_dispatch:

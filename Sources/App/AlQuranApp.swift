@@ -39,6 +39,11 @@ struct AlQuranApp: App {
                         }
                     }
                     await repository.loadIfNeeded()
+                    #if targetEnvironment(simulator)
+                    let isMockupCapture = applyMockupCaptureSceneIfNeeded()
+                    #else
+                    let isMockupCapture = false
+                    #endif
                     audio.attach(
                         repository: repository,
                         reciter: store.selectedReciter,
@@ -47,28 +52,154 @@ struct AlQuranApp: App {
                         useTranslatedNames: store.isTranslationOnlyActive
                     )
                     QuranCloudSyncService.shared.attach(to: store)
-                    QuranSpotlightService.shared.indexCatalogIfNeeded(surahs: repository.surahs)
-                    let lastPos = store.lastRead
-                    QuranSpotlightService.shared.donateActiveSearchActivity(
-                        surah: repository.surah(lastPos?.surahNumber ?? 1),
-                        ayahNumber: lastPos?.ayahNumber ?? 1,
-                        page: lastPos?.page ?? 1,
-                        language: store.language
-                    )
-                    let nameMap = Dictionary(uniqueKeysWithValues: repository.surahs.map { ($0.number, $0.name) })
-                    QuranSpotlightService.shared.scheduleUserContentReindex(
-                        bookmarks: store.bookmarks,
-                        highlights: store.textHighlights,
-                        notes: store.journalNotes,
-                        agendaTasksByDate: store.agendaTasksByDate,
-                        surahNamesByNumber: nameMap
-                    )
-                    store.ingestInteractiveWidgetUpdates()
-                    store.syncPrayerNotifications()
-                    store.syncPrayerLiveActivity()
+                    if !isMockupCapture {
+                        QuranSpotlightService.shared.indexCatalogIfNeeded(surahs: repository.surahs)
+                        let lastPos = store.lastRead
+                        QuranSpotlightService.shared.donateActiveSearchActivity(
+                            surah: repository.surah(lastPos?.surahNumber ?? 1),
+                            ayahNumber: lastPos?.ayahNumber ?? 1,
+                            page: lastPos?.page ?? 1,
+                            language: store.language
+                        )
+                        let nameMap = Dictionary(uniqueKeysWithValues: repository.surahs.map { ($0.number, $0.name) })
+                        QuranSpotlightService.shared.scheduleUserContentReindex(
+                            bookmarks: store.bookmarks,
+                            highlights: store.textHighlights,
+                            notes: store.journalNotes,
+                            agendaTasksByDate: store.agendaTasksByDate,
+                            surahNamesByNumber: nameMap
+                        )
+                        store.ingestInteractiveWidgetUpdates()
+                        store.syncPrayerNotifications()
+                        store.syncPrayerLiveActivity()
+                    }
                 }
         }
     }
+
+    #if targetEnvironment(simulator)
+    @MainActor
+    private func applyMockupCaptureSceneIfNeeded() -> Bool {
+        guard let scene = ProcessInfo.processInfo.environment["QURAN_MOCKUP_SCENE"], !scene.isEmpty else {
+            return false
+        }
+        store.prayerNotificationsEnabled = false
+        store.autoSpecialDayThemeEnabled = false
+        store.activeSpecialOccasionOverlay = nil
+        store.showRamadanWelcomeOverlay = false
+        store.language = .english
+        store.showTajwidColors = true
+        store.showTranslation = true
+        store.showTransliteration = false
+        store.arabicFontChoice = .amiriQuran
+        store.readerDisplayMode = .ayahList
+        store.hifzBlurMode = .off
+
+        // Seed realistic Last Read & Journal showcase content directly from the real bundled Qur'an corpus
+        let arRahmanPos = QuranReadingPosition(surahNumber: 55, ayahNumber: 13, page: 531, juz: 27, updatedAt: Date())
+        let alKahfPos = QuranReadingPosition(surahNumber: 18, ayahNumber: 10, page: 294, juz: 15, updatedAt: Date())
+        let alMulkPos = QuranReadingPosition(surahNumber: 67, ayahNumber: 1, page: 562, juz: 29, updatedAt: Date())
+
+        if store.journalNotes.isEmpty {
+            var seededNotes: [QuranJournalNote] = []
+            if let s55 = repository.surah(55), let a13 = repository.ayah(surah: 55, ayah: 13) {
+                seededNotes.append(
+                    QuranJournalNote(
+                        title: "Gratitude after Fajr",
+                        body: "Paused at this verse this morning. Every quiet blessing we often overlook is already a sign of mercy.",
+                        tint: .sage,
+                        paperStyle: .plain,
+                        atmosphere: .rawdahGarden,
+                        quotedVerses: [QuotedVerse(surah: s55, ayah: a13)],
+                        isPinned: true,
+                        createdAt: Date().addingTimeInterval(-3600),
+                        updatedAt: Date().addingTimeInterval(-3600)
+                    )
+                )
+            }
+            if let s94 = repository.surah(94), let a5 = repository.ayah(surah: 94, ayah: 5) {
+                seededNotes.append(
+                    QuranJournalNote(
+                        title: "Ease with hardship",
+                        body: "Ease does not arrive only after difficulty ends—it is already woven alongside it.",
+                        tint: .amber,
+                        paperStyle: .plain,
+                        atmosphere: .fajrMist,
+                        quotedVerses: [QuotedVerse(surah: s94, ayah: a5)],
+                        isPinned: false,
+                        createdAt: Date().addingTimeInterval(-86400),
+                        updatedAt: Date().addingTimeInterval(-86400)
+                    )
+                )
+            }
+            store.journalNotes = seededNotes
+        }
+        store.dailyMoodByDate[QuranStore.dateKey(for: Date())] = .peaceful
+
+        switch scene {
+        case "start_light":
+            store.selectedTheme = .ivory
+            store.appearanceMode = .light
+            store.hasCompletedOnboarding = false
+        case "start_dark":
+            store.selectedTheme = .madinah
+            store.appearanceMode = .dark
+            store.hasCompletedOnboarding = false
+        case "home_light":
+            store.lastRead = arRahmanPos
+            store.selectedTheme = .ivory
+            store.appearanceMode = .light
+            store.hasCompletedOnboarding = true
+            store.selectedTab = .read
+            store.navigationPath = []
+        case "home_madinah":
+            store.lastRead = alKahfPos
+            store.selectedTheme = .madinah
+            store.appearanceMode = .light
+            store.hasCompletedOnboarding = true
+            store.selectedTab = .read
+            store.navigationPath = []
+        case "home_dark":
+            store.lastRead = alMulkPos
+            store.selectedTheme = .ivory
+            store.appearanceMode = .dark
+            store.hasCompletedOnboarding = true
+            store.selectedTab = .read
+            store.navigationPath = []
+        case "reader_light":
+            store.lastRead = arRahmanPos
+            store.selectedTheme = .madinah
+            store.appearanceMode = .light
+            store.hasCompletedOnboarding = true
+            store.selectedTab = .read
+            store.openSurah(55, ayah: 1, page: 531, mode: .ayahList)
+        case "reader_dark":
+            store.lastRead = alMulkPos
+            store.selectedTheme = .ivory
+            store.appearanceMode = .dark
+            store.hasCompletedOnboarding = true
+            store.selectedTab = .read
+            store.openSurah(67, ayah: 1, page: 562, mode: .ayahList)
+        case "agenda_light":
+            store.lastRead = arRahmanPos
+            store.selectedTheme = .ivory
+            store.appearanceMode = .light
+            store.hasCompletedOnboarding = true
+            store.selectedTab = .search
+            store.agendaNavigationPath = []
+        case "journal_light":
+            store.lastRead = arRahmanPos
+            store.selectedTheme = .madinah
+            store.appearanceMode = .light
+            store.hasCompletedOnboarding = true
+            store.selectedTab = .bookmarks
+        default:
+            break
+        }
+        AppearanceMode.applyWindowInterfaceStyle(store.appearanceMode)
+        return true
+    }
+    #endif
 }
 
 private struct AlQuranRootView: View {

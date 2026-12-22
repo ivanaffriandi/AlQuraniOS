@@ -1,0 +1,50 @@
+name: Capture Real iOS Simulator Screenshots
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'scripts/capture-sim-screenshots.sh'
+      - '.github/workflows/capture-screenshots.yml'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: capture-sim-screenshots
+  cancel-in-progress: true
+
+jobs:
+  capture:
+    name: Capture Real iPhone Pro Screenshots (Xcode 26)
+    runs-on: macos-26
+    timeout-minutes: 25
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Capture Real iOS 26 App Screens
+        timeout-minutes: 20
+        run: |
+          chmod +x scripts/capture-sim-screenshots.sh
+          bash scripts/capture-sim-screenshots.sh
+
+      - name: Upload Raw Screenshots Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: AlQuran-Raw-Simulator-Screenshots
+          path: mockups/raw-screens/*.png
+          retention-days: 14
+
+      - name: Commit Captured Screens to Repository
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add mockups/raw-screens/*.png
+          if ! git diff --cached --quiet; then
+            git commit -m "chore(mockups): capture real iOS 26 simulator screenshots [skip ci]"
+            git pull --rebase origin main
+            git push origin main
+          fi
