@@ -101,57 +101,125 @@ struct SmartAudioLiquidRow: View {
                     && audio.isPlaying
                     && (lyricAyahObj != nil)
 
-                HStack(spacing: 8) {
-                    // 1. Independent Liquid Glass Pillbar: Toast Notice <-> Live Progressive Audio Text <-> Paused Track Info
-                    if let activeNotice {
-                        HStack(spacing: 8) {
-                            if isSavedCheck {
-                                Image(systemName: "checkmark.circle.fill")
-                                    .font(.system(size: 15, weight: .semibold))
-                                    .foregroundStyle(t.accent)
+                smartAudioGlassContainer {
+                    HStack(spacing: 8) {
+                        // 1. Independent Liquid Glass Pillbar: Toast Notice <-> Live Progressive Audio Text <-> Paused Track Info
+                        if let activeNotice {
+                            HStack(spacing: 8) {
+                                if isSavedCheck {
+                                    Image(systemName: "checkmark.circle.fill")
+                                        .font(.system(size: 15, weight: .semibold))
+                                        .foregroundStyle(t.accent)
+                                }
+                                Text(activeNotice)
+                                    .font(.system(size: 12.8, weight: .semibold))
+                                    .foregroundStyle(t.primaryInk)
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.85)
                             }
-                            Text(activeNotice)
-                                .font(.system(size: 12.8, weight: .semibold))
-                                .foregroundStyle(t.primaryInk)
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.85)
-                        }
-                        .padding(.horizontal, 15)
-                        .frame(width: pillExactWidth, height: barHeight)
-                        .frame(maxWidth: pillExactWidth == nil ? .infinity : nil)
-                        .quranGlassCapsule(interactive: true)
-                        .allowsHitTesting(false)
-                        .transition(
-                            .asymmetric(
-                                insertion: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.90)),
-                                removal: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.92))
+                            .padding(.horizontal, 15)
+                            .frame(width: pillExactWidth, height: barHeight)
+                            .frame(maxWidth: pillExactWidth == nil ? .infinity : nil)
+                            .modifier(GlobalDockGlassCapsuleModifier(glassID: pillGlassID, namespace: namespace))
+                            .allowsHitTesting(false)
+                            .transition(
+                                .asymmetric(
+                                    insertion: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.90)),
+                                    removal: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.92))
+                                )
                             )
-                        )
-                    } else if showAudioText, let lyricAyahObj {
-                        Button {
-                            QuranHaptics.selection()
-                            let p = repository.ayah(surah: sNum, ayah: aNum)?.page
-                            store.jumpToActiveAudioVerse(surah: sNum, ayah: aNum, page: p)
-                        } label: {
-                            ReaderActiveWordSyncScope(wordSync: audio.wordSync, isEnabled: true) { liveWordPos in
-                                QuranLiveWordGlossBar(
-                                    surahNumber: lyricSurahNum,
-                                    ayah: lyricAyahObj,
-                                    activeWordPosition: liveWordPos,
-                                    scrubber: audio.scrubber,
-                                    mode: store.audioLyricBarMode,
-                                    language: lang,
-                                    barHeight: barHeight,
-                                    isCompactInline: isCompactInline,
-                                    appliesGlassChrome: false
+                        } else if showAudioText, let lyricAyahObj {
+                            Button {
+                                QuranHaptics.selection()
+                                let p = repository.ayah(surah: sNum, ayah: aNum)?.page
+                                store.jumpToActiveAudioVerse(surah: sNum, ayah: aNum, page: p)
+                            } label: {
+                                ReaderActiveWordSyncScope(wordSync: audio.wordSync, isEnabled: true) { liveWordPos in
+                                    QuranLiveWordGlossBar(
+                                        surahNumber: lyricSurahNum,
+                                        ayah: lyricAyahObj,
+                                        activeWordPosition: liveWordPos,
+                                        scrubber: audio.scrubber,
+                                        mode: store.audioLyricBarMode,
+                                        language: lang,
+                                        barHeight: barHeight,
+                                        isCompactInline: isCompactInline,
+                                        appliesGlassChrome: false
+                                    )
+                                }
+                                .frame(width: pillExactWidth, height: barHeight)
+                                .contentShape(Capsule(style: .continuous))
+                            }
+                            .buttonStyle(.plain)
+                            .modifier(GlobalDockGlassCapsuleModifier(glassID: pillGlassID, namespace: namespace))
+                            .contentShape(.contextMenuPreview, Capsule(style: .continuous))
+                            .contextMenu {
+                                AudioPillbarContextMenuItems(
+                                    surahNumber: sNum,
+                                    ayahNumber: aNum,
+                                    surah: surahObj,
+                                    useTranslatedNames: useTranslated
                                 )
                             }
-                            .frame(width: pillExactWidth, height: barHeight)
-                            .contentShape(Capsule(style: .continuous))
+                            .transition(
+                                .asymmetric(
+                                    insertion: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.94)),
+                                    removal: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.94))
+                                )
+                            )
+                        } else {
+                            pausedOrTrackInfoCapsule(
+                                surahNumber: sNum,
+                                ayahNumber: aNum,
+                                surahName: surahName,
+                                surahObj: surahObj,
+                                isBismillah: isBismillah,
+                                useTranslated: useTranslated,
+                                tokens: t,
+                                lang: lang,
+                                explicitWidth: pillExactWidth
+                            )
+                            .transition(
+                                .asymmetric(
+                                    insertion: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.94)),
+                                    removal: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.94))
+                                )
+                            )
+                        }
+
+                        // 2. Right Circular Native Liquid Glass Play / Pause Button (Coordinated iOS 26 Glass Lens)
+                        Button {
+                            QuranHaptics.light()
+                            audio.togglePlayPause()
+                        } label: {
+                            ZStack {
+                                if audio.isBuffering {
+                                    ProgressView()
+                                        .controlSize(.mini)
+                                        .tint(t.accent)
+                                        .transition(.opacity.combined(with: .scale(scale: 0.78)))
+                                } else {
+                                    QuranRoundedIcon(
+                                        glyph: audio.isPlaying ? .pauseBars : .playTriangle,
+                                        size: isCompactInline ? 14.5 : 15
+                                    )
+                                    .foregroundStyle(t.primaryInk)
+                                    .id(audio.isPlaying)
+                                    .transition(
+                                        .asymmetric(
+                                            insertion: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.72)),
+                                            removal: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.72))
+                                        )
+                                    )
+                                }
+                            }
+                            .animation(QuranLiquidSpring.dropletPop, value: audio.isPlaying)
+                            .frame(width: barHeight, height: barHeight)
+                            .contentShape(Circle())
+                            .modifier(GlobalDockGlassOrbModifier(glassID: orbGlassID, namespace: namespace))
                         }
                         .buttonStyle(.plain)
-                        .quranGlassCapsule(interactive: true)
-                        .contentShape(.contextMenuPreview, Capsule(style: .continuous))
+                        .contentShape(.contextMenuPreview, Circle())
                         .contextMenu {
                             AudioPillbarContextMenuItems(
                                 surahNumber: sNum,
@@ -160,80 +228,13 @@ struct SmartAudioLiquidRow: View {
                                 useTranslatedNames: useTranslated
                             )
                         }
-                        .transition(
-                            .asymmetric(
-                                insertion: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.94)),
-                                removal: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.94))
-                            )
-                        )
-                    } else {
-                        pausedOrTrackInfoCapsule(
-                            surahNumber: sNum,
-                            ayahNumber: aNum,
-                            surahName: surahName,
-                            surahObj: surahObj,
-                            isBismillah: isBismillah,
-                            useTranslated: useTranslated,
-                            tokens: t,
-                            lang: lang,
-                            explicitWidth: pillExactWidth
-                        )
-                        .transition(
-                            .asymmetric(
-                                insertion: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.94)),
-                                removal: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.94))
-                            )
-                        )
+                        .accessibilityLabel(L.playRecitation(lang))
                     }
-
-                    // 2. Right Circular Native Liquid Glass Play / Pause Button (Crisp Independent Lens)
-                    Button {
-                        QuranHaptics.light()
-                        audio.togglePlayPause()
-                    } label: {
-                        ZStack {
-                            if audio.isBuffering {
-                                ProgressView()
-                                    .controlSize(.mini)
-                                    .tint(t.accent)
-                                    .transition(.opacity.combined(with: .scale(scale: 0.78)))
-                            } else {
-                                QuranRoundedIcon(
-                                    glyph: audio.isPlaying ? .pauseBars : .playTriangle,
-                                    size: isCompactInline ? 14.5 : 15
-                                )
-                                .foregroundStyle(t.primaryInk)
-                                .id(audio.isPlaying)
-                                .transition(
-                                    .asymmetric(
-                                        insertion: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.72)),
-                                        removal: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.72))
-                                    )
-                                )
-                            }
-                        }
-                        .animation(QuranLiquidSpring.dropletPop, value: audio.isPlaying)
-                        .frame(width: barHeight, height: barHeight)
-                        .contentShape(Circle())
-                        .quranGlassOrb(interactive: true)
-                    }
-                    .buttonStyle(.plain)
-                    .contentShape(.contextMenuPreview, Circle())
-                    .contextMenu {
-                        AudioPillbarContextMenuItems(
-                            surahNumber: sNum,
-                            ayahNumber: aNum,
-                            surah: surahObj,
-                            useTranslatedNames: useTranslated
-                        )
-                    }
-                    .accessibilityLabel(L.playRecitation(lang))
                 }
                 .frame(width: explicitTotalWidth, height: barHeight)
                 .animation(QuranLiquidSpring.islandMorph, value: showAudioText)
                 .animation(QuranLiquidSpring.islandMorph, value: activeNotice)
                 .animation(QuranLiquidSpring.islandMorph, value: audio.isPlaying)
-                .animation(QuranLiquidSpring.chromeSync, value: isCompactInline)
             } else if let activeNotice {
                 HStack(spacing: 8) {
                     if isSavedCheck {
@@ -363,7 +364,7 @@ struct SmartAudioLiquidRow: View {
         .padding(.trailing, isCompactInline ? 10 : 8)
         .frame(width: explicitWidth, height: barHeight)
         .frame(maxWidth: explicitWidth == nil ? .infinity : nil)
-        .quranGlassCapsule(interactive: true)
+        .modifier(GlobalDockGlassCapsuleModifier(glassID: pillGlassID, namespace: namespace))
         .contentShape(.contextMenuPreview, Capsule(style: .continuous))
         .contextMenu {
             AudioPillbarContextMenuItems(

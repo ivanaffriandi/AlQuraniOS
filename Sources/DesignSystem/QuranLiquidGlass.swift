@@ -10,13 +10,13 @@ enum QuranAppVersion {
     static var marketing: String {
         let raw = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String)?
             .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return raw.isEmpty ? "4.9.6" : raw
+        return raw.isEmpty ? "4.9.7" : raw
     }
 
     static var build: String {
         let raw = (Bundle.main.infoDictionary?["CFBundleVersion"] as? String)?
             .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return raw.isEmpty ? "55" : raw
+        return raw.isEmpty ? "56" : raw
     }
 
     static var prefixed: String {
@@ -2541,6 +2541,7 @@ final class QuranChromeOrchestrator: ObservableObject {
     private var touchWakeRecognizer: ChromeTouchWakeRecognizer?
     private var cachedExpandedPlatter: CGRect?
     private var cachedMinimizedOrbPlatter: CGRect?
+    private var hasEverSeenWidePlatter: Bool = false
     private var hasSampledGeometryOnce: Bool = false
     private var settleDeadline: CFTimeInterval = 0
     private var unchangedTicks: Int = 0
@@ -2660,6 +2661,7 @@ final class QuranChromeOrchestrator: ObservableObject {
                 guard let self else { return }
                 self.cachedExpandedPlatter = nil
                 self.cachedMinimizedOrbPlatter = nil
+                self.hasEverSeenWidePlatter = false
                 self.wakeSampler(for: 1.0)
             }
         }
@@ -2796,18 +2798,119 @@ final class QuranChromeOrchestrator: ObservableObject {
         }
     }
 
-    private static func isLikelyGlassPlatterView(_ view: UIView, presentationCornerRadius: CGFloat) -> Bool {
-        if view is UIVisualEffectView { return true }
+    private struct PlatterSample {
+        let modelRect: CGRect
+        let presRect: CGRect
+        let modelAlpha: CGFloat
+        let presAlpha: CGFloat
+        let spring: CASpringAnimation?
+    }
+
+    private enum BarMorphDirection {
+        case minimizing
+        case expanding
+    }
+
+    private struct BarWideMorphSample {
+        let direction: BarMorphDirection
+        let modelRect: CGRect
+        let presRect: CGRect
+        let modelAlpha: CGFloat
+        let presAlpha: CGFloat
+        let spring: CASpringAnimation?
+    }
+
+    private struct ContentItemSample {
+        let modelRect: CGRect
+        let presRect: CGRect
+        let modelAlpha: CGFloat
+        let presAlpha: CGFloat
+    }
+
+    private static func makeMatchedSpringAnimation(from caSpring: CASpringAnimation?) -> Animation {
+        if let s = caSpring, s.mass > 0, s.stiffness > 0, s.damping > 0 {
+            return .interpolatingSpring(
+                mass: Double(min(4.0, max(0.1, s.mass))),
+                stiffness: Double(min(1200.0, max(40.0, s.stiffness))),
+                damping: Double(min(160.0, max(4.0, s.damping))),
+                initialVelocity: Double(min(12.0, max(-12.0, s.initialVelocity)))
+            )
+        }
+        return .spring(response: 0.33, dampingFraction: 0.86)
+    }
+
+    private static func extractSpringAnimation(from anim: CAAnimation?) -> CASpringAnimation? {
+        if let s = anim as? CASpringAnimation {
+            return s
+        }
+        if let group = anim as? CAAnimationGroup, let subs = group.animations {
+            for sub in subs {
+                if let found = extractSpringAnimation(from: sub) {
+                    return found
+                }
+            }
+        }
+        return nil
+    }
+
+    private static func extractGeometrySpring(from layer: CALayer) -> (runningSpring: CASpringAnimation?, hasPausedScrub: Bool) {
+        guard let keys = layer.animationKeys(), !keys.isEmpty else {
+            return (nil, false)
+        }
+        if layer.speed <= 0.01 {
+            return (nil, true)
+        }
+        var fallbackSpring: CASpringAnimation? = nil
+        for key in keys {
+            let lower = key.lowercased()
+            let isRelevant = lower.contains("bound") || lower.contains("position")
+                || lower.contains("transform") || lower.contains("frame")
+                || lower.contains("opacity") || lower.contains("corner")
+                || lower.contains("size") || lower.contains("spring")
+                || lower.contains("morph") || lower.contains("path")
+            if let spring = extractSpringAnimation(from: layer.animation(forKey: key)) {
+                if isRelevant {
+                    return (spring, false)
+                }
+                if fallbackSpring == nil {
+                    fallbackSpring = spring
+                }
+            }
+        }
+        return (fallbackSpring, false)
+    }
+
+    private static func isExcludedContentClass(_ cls: String) -> Bool {
+        cls.contains("Button") || cls.contains("Label") || cls.contains("Image") || cls.contains("Item")
+    }
+
+    private static func isStrictGlassPlatterView(
+        _ view: UIView,
+        presCornerRadius: CGFloat,
+        modelCornerRadius: CGFloat
+    ) -> Bool {
+        if view is UIControl || view is UILabel || view is UIImageView {
+            return false
+        }
         let cls = NSStringFromClass(type(of: view))
-        if cls.contains("Glass") || cls.contains("Platter") || cls.contains("Background")
-            || cls.contains("Backdrop") || cls.contains("Pocket") || cls.contains("Capsule")
-            || cls.contains("Pill") || cls.contains("Material") || cls.contains("Lens")
-            || cls.contains("Chrome") {
+        if isExcludedContentClass(cls) {
+            return false
+        }
+        if view is UIVisualEffectView { return true }
+        if presCornerRadius >= 12 || modelCornerRadius >= 12 { return true }
+        if let bg = view.backgroundColor, bg.cgColor.alpha > 0.04 { return true }
+        if cls.contains("Liquid") || cls.contains("Glass") || cls.contains("Backdrop")
+            || cls.contains("Lens") || cls.contains("Portal") || cls.contains("SDF")
+            || cls.contains("Platter") || cls.contains("Pocket") || cls.contains("Capsule")
+            || cls.contains("Pill") {
             return true
         }
-        if presentationCornerRadius >= 14 { return true }
-        if let bg = view.backgroundColor, bg.cgColor.alpha > 0.04 { return true }
         return false
+    }
+
+    private static func clipRect(_ rect: CGRect, to bounds: CGRect) -> CGRect {
+        let hit = rect.intersection(bounds)
+        return (hit.isNull || hit.isEmpty) ? .zero : hit
     }
 
     @discardableResult
@@ -2851,151 +2954,357 @@ final class QuranChromeOrchestrator: ObservableObject {
         let winH = win.bounds.height
         guard winW > 220, winH > 320 else { return mutated }
 
-        let rootPres = tabBar.layer.presentation()
-        let rootRectInWin = tabBar.convert(tabBar.bounds, to: win)
-        let rootBounds = rootPres?.bounds ?? tabBar.bounds
+        let fullWindowRect = CGRect(x: 0, y: 0, width: winW, height: winH)
+        var leafPlatters: [PlatterSample] = []
+        var barWideMorphs: [BarWideMorphSample] = []
+        var clippedContentItems: [ContentItemSample] = []
+        var hasPausedScrubAnimator = false
+        var bestRunningSpring: CASpringAnimation? = nil
 
-        var visualGlassPlatters: [(rect: CGRect, alpha: CGFloat)] = []
-        var contentItems: [(rect: CGRect, alpha: CGFloat)] = []
+        func recordMorphIfWide(
+            modelRect: CGRect,
+            presRect: CGRect,
+            modelAlpha: CGFloat,
+            presAlpha: CGFloat,
+            spring: CASpringAnimation?
+        ) {
+            let unionMinX = min(modelRect.isEmpty ? winW : modelRect.minX, presRect.isEmpty ? winW : presRect.minX)
+            let unionMinY = min(modelRect.isEmpty ? winH : modelRect.minY, presRect.isEmpty ? winH : presRect.minY)
+            let unionMaxY = max(modelRect.maxY, presRect.maxY)
+            let maxH = max(modelRect.height, presRect.height)
+            guard unionMinY >= winH - 132,
+                  unionMaxY <= winH + 8,
+                  maxH >= 36 && maxH <= 86,
+                  unionMinX >= 6 && unionMinX <= 46 else { return }
 
+            // Geometric shrink morph: UIKit committed minimized orb to model while presentation is still wide
+            if presRect.maxX >= winW * 0.46
+                && modelRect.maxX <= winW * 0.44
+                && presRect.maxX > modelRect.maxX + 10
+                && presAlpha > 0.12
+                && modelAlpha > 0.12 {
+                barWideMorphs.append(BarWideMorphSample(
+                    direction: .minimizing,
+                    modelRect: modelRect,
+                    presRect: presRect,
+                    modelAlpha: modelAlpha,
+                    presAlpha: presAlpha,
+                    spring: spring
+                ))
+                return
+            }
+
+            // Geometric expand morph: UIKit committed expanded bar to model while presentation is still narrow
+            if modelRect.maxX >= winW * 0.60
+                && modelRect.maxX > presRect.maxX + 10
+                && modelAlpha > 0.12 {
+                barWideMorphs.append(BarWideMorphSample(
+                    direction: .expanding,
+                    modelRect: modelRect,
+                    presRect: presRect,
+                    modelAlpha: modelAlpha,
+                    presAlpha: presAlpha,
+                    spring: spring
+                ))
+                return
+            }
+
+            // Opacity wide morph: cross-fading full-width glass platter
+            if max(presRect.maxX, modelRect.maxX) >= winW * 0.60 && abs(presAlpha - modelAlpha) > 0.04 {
+                if modelAlpha < 0.15 {
+                    barWideMorphs.append(BarWideMorphSample(
+                        direction: .minimizing,
+                        modelRect: modelRect,
+                        presRect: presRect,
+                        modelAlpha: modelAlpha,
+                        presAlpha: presAlpha,
+                        spring: spring
+                    ))
+                } else if modelAlpha > 0.70 {
+                    barWideMorphs.append(BarWideMorphSample(
+                        direction: .expanding,
+                        modelRect: modelRect,
+                        presRect: presRect,
+                        modelAlpha: modelAlpha,
+                        presAlpha: presAlpha,
+                        spring: spring
+                    ))
+                }
+            }
+        }
+
+        func isBottomPlatterCandidate(_ rect: CGRect) -> Bool {
+            rect.minY >= winH - 130
+                && rect.maxY <= winH + 8
+                && rect.height >= 38 && rect.height <= 76
+                && rect.minX >= 6 && rect.minX <= 44
+                && rect.maxX <= winW - 6
+                && rect.width >= 38 && rect.width <= winW - 12
+        }
+
+        func mapChildRect(
+            frame: CGRect,
+            parentRectInWin: CGRect,
+            parentBounds: CGRect
+        ) -> CGRect {
+            let sx = parentBounds.width > 0.5 ? (parentRectInWin.width / parentBounds.width) : 1.0
+            let sy = parentBounds.height > 0.5 ? (parentRectInWin.height / parentBounds.height) : 1.0
+            return CGRect(
+                x: parentRectInWin.minX + (frame.minX - parentBounds.minX) * sx,
+                y: parentRectInWin.minY + (frame.minY - parentBounds.minY) * sy,
+                width: frame.width * sx,
+                height: frame.height * sy
+            )
+        }
+
+        @discardableResult
         func walkSublayers(
             of parentLayer: CALayer,
-            parentLiveRectInWin: CGRect,
-            parentLiveBounds: CGRect,
-            parentAlpha: CGFloat,
+            parentModelRectInWin: CGRect,
+            parentModelBounds: CGRect,
+            parentModelAlpha: CGFloat,
+            parentModelClip: CGRect,
+            parentPresRectInWin: CGRect,
+            parentPresBounds: CGRect,
+            parentPresAlpha: CGFloat,
+            parentPresClip: CGRect,
             depth: Int
-        ) {
-            guard depth <= 4, let subs = parentLayer.sublayers else { return }
-            let sx = parentLiveBounds.width > 0.5 ? (parentLiveRectInWin.width / parentLiveBounds.width) : 1.0
-            let sy = parentLiveBounds.height > 0.5 ? (parentLiveRectInWin.height / parentLiveBounds.height) : 1.0
+        ) -> CGFloat {
+            guard depth <= 4, let subs = parentLayer.sublayers else { return 0 }
+            var maxDescendantPlatterW: CGFloat = 0
 
             for layer in subs {
                 if layer.isHidden || layer.delegate is UIView { continue }
+                let (layerSpring, layerPaused) = Self.extractGeometrySpring(from: layer)
+                if layerPaused { hasPausedScrubAnimator = true }
+                if let layerSpring, bestRunningSpring == nil { bestRunningSpring = layerSpring }
+
                 let lp = layer.presentation()
-                let localAlpha = CGFloat(lp?.opacity ?? layer.opacity)
-                let effAlpha = parentAlpha * localAlpha
-                if effAlpha <= 0.08 { continue }
+                let mAlpha = parentModelAlpha * CGFloat(layer.opacity)
+                let pAlpha = parentPresAlpha * CGFloat(lp?.opacity ?? layer.opacity)
+                if mAlpha <= 0.05 && pAlpha <= 0.05 { continue }
 
-                let lf = lp?.frame ?? layer.frame
-                let lb = lp?.bounds ?? layer.bounds
-                let rectInWin = CGRect(
-                    x: parentLiveRectInWin.minX + (lf.minX - parentLiveBounds.minX) * sx,
-                    y: parentLiveRectInWin.minY + (lf.minY - parentLiveBounds.minY) * sy,
-                    width: lf.width * sx,
-                    height: lf.height * sy
-                )
+                let mFrame = layer.frame
+                let mBounds = layer.bounds
+                let pFrame = lp?.frame ?? mFrame
+                let pBounds = lp?.bounds ?? mBounds
 
-                let cls = NSStringFromClass(type(of: layer))
-                let cr = lp?.cornerRadius ?? layer.cornerRadius
-                if (cls.contains("Backdrop") || cls.contains("Glass") || cr >= 14),
-                   rectInWin.minX >= 7,
-                   rectInWin.maxX <= winW - 7,
-                   rectInWin.width >= 38,
-                   rectInWin.width <= winW - 14,
-                   rectInWin.height >= 38,
-                   rectInWin.height <= 74,
-                   rectInWin.minY >= winH - 126,
-                   rectInWin.maxY <= winH + 6 {
-                    visualGlassPlatters.append((rect: rectInWin, alpha: effAlpha))
+                let rawModelRect = mapChildRect(frame: mFrame, parentRectInWin: parentModelRectInWin, parentBounds: parentModelBounds)
+                let rawPresRect = mapChildRect(frame: pFrame, parentRectInWin: parentPresRectInWin, parentBounds: parentPresBounds)
+                let mClipped = Self.clipRect(rawModelRect, to: parentModelClip)
+                let pClipped = Self.clipRect(rawPresRect, to: parentPresClip)
+
+                var nextMClip = layer.masksToBounds ? mClipped : parentModelClip
+                var nextPClip = layer.masksToBounds ? pClipped : parentPresClip
+                if let mask = layer.mask {
+                    let (mSp, mPaused) = Self.extractGeometrySpring(from: mask)
+                    if mPaused { hasPausedScrubAnimator = true }
+                    if let mSp, bestRunningSpring == nil { bestRunningSpring = mSp }
+                    let mp = mask.presentation()
+                    let maskMRect = mapChildRect(frame: mask.frame, parentRectInWin: rawModelRect, parentBounds: mBounds)
+                    let maskPRect = mapChildRect(frame: mp?.frame ?? mask.frame, parentRectInWin: rawPresRect, parentBounds: pBounds)
+                    nextMClip = Self.clipRect(nextMClip, to: maskMRect)
+                    nextPClip = Self.clipRect(nextPClip, to: maskPRect)
+                    recordMorphIfWide(modelRect: maskMRect, presRect: maskPRect, modelAlpha: mAlpha, presAlpha: pAlpha, spring: mSp ?? layerSpring)
                 }
 
-                walkSublayers(
+                let childMaxW = walkSublayers(
                     of: layer,
-                    parentLiveRectInWin: rectInWin,
-                    parentLiveBounds: lb,
-                    parentAlpha: effAlpha,
+                    parentModelRectInWin: rawModelRect,
+                    parentModelBounds: mBounds,
+                    parentModelAlpha: mAlpha,
+                    parentModelClip: nextMClip,
+                    parentPresRectInWin: rawPresRect,
+                    parentPresBounds: pBounds,
+                    parentPresAlpha: pAlpha,
+                    parentPresClip: nextPClip,
                     depth: depth + 1
                 )
+
+                recordMorphIfWide(modelRect: mClipped, presRect: pClipped, modelAlpha: mAlpha, presAlpha: pAlpha, spring: layerSpring)
+
+                let cls = NSStringFromClass(type(of: layer))
+                let cr = max(layer.cornerRadius, lp?.cornerRadius ?? layer.cornerRadius)
+                let isGlassSublayer = (cls.contains("Backdrop") || cls.contains("Glass") || cls.contains("Liquid") || cls.contains("Lens") || cr >= 12)
+                if isGlassSublayer,
+                   (isBottomPlatterCandidate(mClipped) || isBottomPlatterCandidate(pClipped)) {
+                    let myMaxW = max(mClipped.width, pClipped.width)
+                    if childMaxW < myMaxW - 24 {
+                        leafPlatters.append(PlatterSample(
+                            modelRect: mClipped,
+                            presRect: pClipped,
+                            modelAlpha: mAlpha,
+                            presAlpha: pAlpha,
+                            spring: layerSpring
+                        ))
+                        maxDescendantPlatterW = max(maxDescendantPlatterW, myMaxW)
+                    } else {
+                        maxDescendantPlatterW = max(maxDescendantPlatterW, childMaxW)
+                    }
+                } else {
+                    maxDescendantPlatterW = max(maxDescendantPlatterW, childMaxW)
+                }
             }
+            return maxDescendantPlatterW
         }
 
+        @discardableResult
         func walkView(
             _ view: UIView,
-            parentLiveRectInWin: CGRect,
-            parentLiveBounds: CGRect,
-            parentAlpha: CGFloat,
+            parentModelRectInWin: CGRect,
+            parentModelBounds: CGRect,
+            parentModelAlpha: CGFloat,
+            parentModelClip: CGRect,
+            parentPresRectInWin: CGRect,
+            parentPresBounds: CGRect,
+            parentPresAlpha: CGFloat,
+            parentPresClip: CGRect,
             depth: Int
-        ) {
-            guard depth <= 8, !view.isHidden else { return }
-            let pres = view.layer.presentation()
-            let localAlpha = CGFloat(pres?.opacity ?? Float(view.layer.opacity))
-            let effAlpha = parentAlpha * localAlpha
-            if effAlpha <= 0.06 { return }
+        ) -> CGFloat {
+            guard depth <= 8, !view.isHidden else { return 0 }
+            let (viewSpring, viewPaused) = Self.extractGeometrySpring(from: view.layer)
+            if viewPaused { hasPausedScrubAnimator = true }
+            if let viewSpring, bestRunningSpring == nil { bestRunningSpring = viewSpring }
 
-            let liveRectInWin: CGRect
-            let liveBounds: CGRect
+            let pres = view.layer.presentation()
+            let mAlpha = parentModelAlpha * view.alpha
+            let pAlpha = parentPresAlpha * CGFloat(pres?.opacity ?? Float(view.layer.opacity))
+            if mAlpha <= 0.05 && pAlpha <= 0.05 { return 0 }
+
+            let rawModelRect: CGRect
+            let modelBounds: CGRect
+            let rawPresRect: CGRect
+            let presBounds: CGRect
             if depth == 0 {
-                liveRectInWin = parentLiveRectInWin
-                liveBounds = parentLiveBounds
+                rawModelRect = parentModelRectInWin
+                modelBounds = parentModelBounds
+                rawPresRect = parentPresRectInWin
+                presBounds = parentPresBounds
             } else {
-                let sx = parentLiveBounds.width > 0.5 ? (parentLiveRectInWin.width / parentLiveBounds.width) : 1.0
-                let sy = parentLiveBounds.height > 0.5 ? (parentLiveRectInWin.height / parentLiveBounds.height) : 1.0
-                let pf = pres?.frame ?? view.frame
-                liveBounds = pres?.bounds ?? view.bounds
-                liveRectInWin = CGRect(
-                    x: parentLiveRectInWin.minX + (pf.minX - parentLiveBounds.minX) * sx,
-                    y: parentLiveRectInWin.minY + (pf.minY - parentLiveBounds.minY) * sy,
-                    width: pf.width * sx,
-                    height: pf.height * sy
+                modelBounds = view.bounds
+                presBounds = pres?.bounds ?? view.bounds
+                rawModelRect = mapChildRect(frame: view.frame, parentRectInWin: parentModelRectInWin, parentBounds: parentModelBounds)
+                rawPresRect = mapChildRect(frame: pres?.frame ?? view.frame, parentRectInWin: parentPresRectInWin, parentBounds: parentPresBounds)
+            }
+
+            let mClipped = Self.clipRect(rawModelRect, to: parentModelClip)
+            let pClipped = Self.clipRect(rawPresRect, to: parentPresClip)
+
+            let clips = view.clipsToBounds || view.layer.masksToBounds
+            var nextMClip = clips ? mClipped : parentModelClip
+            var nextPClip = clips ? pClipped : parentPresClip
+            if let mask = view.layer.mask {
+                let (mSp, mPaused) = Self.extractGeometrySpring(from: mask)
+                if mPaused { hasPausedScrubAnimator = true }
+                if let mSp, bestRunningSpring == nil { bestRunningSpring = mSp }
+                let mp = mask.presentation()
+                let maskMRect = mapChildRect(frame: mask.frame, parentRectInWin: rawModelRect, parentBounds: modelBounds)
+                let maskPRect = mapChildRect(frame: mp?.frame ?? mask.frame, parentRectInWin: rawPresRect, parentBounds: presBounds)
+                nextMClip = Self.clipRect(nextMClip, to: maskMRect)
+                nextPClip = Self.clipRect(nextPClip, to: maskPRect)
+                recordMorphIfWide(modelRect: maskMRect, presRect: maskPRect, modelAlpha: mAlpha, presAlpha: pAlpha, spring: mSp ?? viewSpring)
+            }
+
+            // Recurse into children FIRST for strict child-over-wrapper deduplication!
+            var maxDescendantPlatterW = walkSublayers(
+                of: view.layer,
+                parentModelRectInWin: rawModelRect,
+                parentModelBounds: modelBounds,
+                parentModelAlpha: mAlpha,
+                parentModelClip: nextMClip,
+                parentPresRectInWin: rawPresRect,
+                parentPresBounds: presBounds,
+                parentPresAlpha: pAlpha,
+                parentPresClip: nextPClip,
+                depth: 0
+            )
+            for sub in view.subviews {
+                let subW = walkView(
+                    sub,
+                    parentModelRectInWin: rawModelRect,
+                    parentModelBounds: modelBounds,
+                    parentModelAlpha: mAlpha,
+                    parentModelClip: nextMClip,
+                    parentPresRectInWin: rawPresRect,
+                    parentPresBounds: presBounds,
+                    parentPresAlpha: pAlpha,
+                    parentPresClip: nextPClip,
+                    depth: depth + 1
                 )
+                maxDescendantPlatterW = max(maxDescendantPlatterW, subW)
             }
 
             if depth >= 1 {
-                let cr = pres?.cornerRadius ?? view.layer.cornerRadius
-                if Self.isLikelyGlassPlatterView(view, presentationCornerRadius: cr),
-                   liveRectInWin.minX >= 7,
-                   liveRectInWin.maxX <= winW - 7,
-                   liveRectInWin.width >= 38,
-                   liveRectInWin.width <= winW - 14,
-                   liveRectInWin.height >= 38,
-                   liveRectInWin.height <= 74,
-                   liveRectInWin.minY >= winH - 126,
-                   liveRectInWin.maxY <= winH + 6 {
-                    visualGlassPlatters.append((rect: liveRectInWin, alpha: effAlpha))
-                }
-
                 let cls = NSStringFromClass(type(of: view))
                 let isContent = (view is UILabel || view is UIImageView || view is UIControl
                     || cls.contains("TabBarButton") || cls.contains("TabButton") || cls.contains("TabItem"))
-                if isContent,
-                   liveRectInWin.width >= 8,
-                   liveRectInWin.width <= winW * 0.45,
-                   liveRectInWin.height >= 8,
-                   liveRectInWin.height <= 64,
-                   liveRectInWin.minX >= 8,
-                   liveRectInWin.maxX <= winW - 8,
-                   liveRectInWin.minY >= winH - 120,
-                   liveRectInWin.maxY <= winH + 4 {
-                    contentItems.append((rect: liveRectInWin, alpha: effAlpha))
+                if !isContent && !Self.isExcludedContentClass(cls) {
+                    recordMorphIfWide(modelRect: mClipped, presRect: pClipped, modelAlpha: mAlpha, presAlpha: pAlpha, spring: viewSpring)
+
+                    let presCR = pres?.cornerRadius ?? view.layer.cornerRadius
+                    if Self.isStrictGlassPlatterView(view, presCornerRadius: presCR, modelCornerRadius: view.layer.cornerRadius),
+                       (isBottomPlatterCandidate(mClipped) || isBottomPlatterCandidate(pClipped)) {
+                        let myMaxW = max(mClipped.width, pClipped.width)
+                        if maxDescendantPlatterW < myMaxW - 24 {
+                            leafPlatters.append(PlatterSample(
+                                modelRect: mClipped,
+                                presRect: pClipped,
+                                modelAlpha: mAlpha,
+                                presAlpha: pAlpha,
+                                spring: viewSpring
+                            ))
+                            maxDescendantPlatterW = max(maxDescendantPlatterW, myMaxW)
+                        }
+                    }
+                } else if isContent,
+                          (mClipped.width >= 8 && mClipped.width <= winW * 0.45 && mClipped.height >= 8 && mClipped.height <= 64
+                           && mClipped.minX >= 8 && mClipped.maxX <= winW - 8
+                           && mClipped.minY >= winH - 120 && mClipped.maxY <= winH + 4) {
+                    clippedContentItems.append(ContentItemSample(
+                        modelRect: mClipped,
+                        presRect: pClipped,
+                        modelAlpha: mAlpha,
+                        presAlpha: pAlpha
+                    ))
                 }
             }
 
-            walkSublayers(
-                of: view.layer,
-                parentLiveRectInWin: liveRectInWin,
-                parentLiveBounds: liveBounds,
-                parentAlpha: effAlpha,
-                depth: 0
-            )
+            return maxDescendantPlatterW
+        }
 
-            for sub in view.subviews {
-                walkView(
-                    sub,
-                    parentLiveRectInWin: liveRectInWin,
-                    parentLiveBounds: liveBounds,
-                    parentAlpha: effAlpha,
-                    depth: depth + 1
-                )
+        // Inspect both tbc.tabBar AND any compact bottom chrome siblings hosted directly inside tbc.view (skips UITransitionView/content!)
+        var chromeRoots: [UIView] = [tabBar]
+        if let host = tbc.view {
+            for sib in host.subviews where sib !== tabBar && !sib.isHidden && sib.alpha > 0.05 {
+                let r = sib.convert(sib.bounds, to: win)
+                if r.height <= 145 && r.minY >= winH - 150 {
+                    chromeRoots.append(sib)
+                }
             }
         }
 
-        walkView(
-            tabBar,
-            parentLiveRectInWin: rootRectInWin,
-            parentLiveBounds: rootBounds,
-            parentAlpha: 1.0,
-            depth: 0
-        )
+        for root in chromeRoots {
+            let rootModelRect = root.convert(root.bounds, to: win)
+            let rootPres = root.layer.presentation()
+            let rootPresRect: CGRect = {
+                if let sv = root.superview, let pFrame = rootPres?.frame {
+                    return sv.convert(pFrame, to: win)
+                }
+                return rootModelRect
+            }()
+            walkView(
+                root,
+                parentModelRectInWin: rootModelRect,
+                parentModelBounds: root.bounds,
+                parentModelAlpha: 1.0,
+                parentModelClip: fullWindowRect,
+                parentPresRectInWin: rootPresRect,
+                parentPresBounds: rootPres?.bounds ?? root.bounds,
+                parentPresAlpha: 1.0,
+                parentPresClip: fullWindowRect,
+                depth: 0
+            )
+        }
 
         // Calibrated iOS 26 / 27 baseline from physical iPhone 13 (390×844pt, rawBottom = 34pt)
         let rawBottom = win.safeAreaInsets.bottom > 0 ? win.safeAreaInsets.bottom : QuranDeviceMetrics.rawBottomInset
@@ -3009,11 +3318,22 @@ final class QuranChromeOrchestrator: ObservableObject {
             height: defaultExpHeight
         )
 
-        // Refresh cached expanded platter when a full-width visible glass platter is present
-        if let widestExp = visualGlassPlatters
-            .filter({ $0.alpha >= 0.65 && $0.rect.width >= winW * 0.62 && $0.rect.height >= 42 && $0.rect.height <= 74 })
-            .max(by: { $0.rect.width < $1.rect.width })?.rect {
+        // Update cachedExpandedPlatter immediately from model or settled presentation
+        if let wideExpandMorph = barWideMorphs.first(where: {
+            $0.direction == .expanding && $0.modelRect.width >= winW * 0.62 && $0.modelRect.height >= 42 && $0.modelRect.height <= 74
+        }) {
+            cachedExpandedPlatter = wideExpandMorph.modelRect
+            hasEverSeenWidePlatter = true
+        } else if let widestExp = leafPlatters
+            .filter({ $0.modelAlpha >= 0.60 && $0.modelRect.width >= winW * 0.62 && $0.modelRect.height >= 42 && $0.modelRect.height <= 74 })
+            .max(by: { $0.modelRect.width < $1.modelRect.width })?.modelRect {
             cachedExpandedPlatter = widestExp
+            hasEverSeenWidePlatter = true
+        } else if let widestPresExp = leafPlatters
+            .filter({ $0.presAlpha >= 0.65 && $0.presRect.width >= winW * 0.62 && $0.presRect.height >= 42 && $0.presRect.height <= 74 })
+            .max(by: { $0.presRect.width < $1.presRect.width })?.presRect {
+            cachedExpandedPlatter = widestPresExp
+            hasEverSeenWidePlatter = true
         }
 
         let expRect = cachedExpandedPlatter ?? defaultExpRect
@@ -3024,61 +3344,33 @@ final class QuranChromeOrchestrator: ObservableObject {
             height: 54.0
         )
 
-        // Refresh cached minimized orb platter ONLY when no platter or tab content extends past 40% of window width
-        let hasRightSidePresence = visualGlassPlatters.contains(where: { $0.alpha > 0.15 && $0.rect.maxX > winW * 0.40 })
-            || contentItems.contains(where: { $0.alpha > 0.15 && $0.rect.maxX > winW * 0.40 })
-        if !hasRightSidePresence {
-            if let settledLeft = visualGlassPlatters
-                .filter({
-                    $0.alpha >= 0.60
-                    && $0.rect.minX >= 7 && $0.rect.minX <= 38
-                    && $0.rect.width >= 40 && $0.rect.width <= 92
-                    && $0.rect.height >= 42 && $0.rect.height <= 64
-                })
-                .max(by: { ($0.rect.width * $0.rect.height) < ($1.rect.width * $1.rect.height) })?.rect {
-                cachedMinimizedOrbPlatter = settledLeft
+        // Update cachedMinimizedOrbPlatter immediately on Frame 0 from shrinking morph destination OR settled orb!
+        if let minMorphOrb = barWideMorphs.first(where: {
+            $0.direction == .minimizing
+                && $0.modelRect.minX >= 7 && $0.modelRect.minX <= 40
+                && $0.modelRect.width >= 40 && $0.modelRect.width <= 92
+                && $0.modelRect.height >= 42 && $0.modelRect.height <= 64
+        }) {
+            cachedMinimizedOrbPlatter = minMorphOrb.modelRect
+        } else {
+            let hasRightPlatterModel = leafPlatters.contains(where: { $0.modelAlpha > 0.15 && $0.modelRect.maxX > winW * 0.42 })
+            if !hasRightPlatterModel {
+                if let settledLeft = leafPlatters
+                    .filter({
+                        $0.modelAlpha >= 0.60
+                        && $0.modelRect.minX >= 7 && $0.modelRect.minX <= 40
+                        && $0.modelRect.width >= 40 && $0.modelRect.width <= 92
+                        && $0.modelRect.height >= 42 && $0.modelRect.height <= 64
+                    })
+                    .max(by: { ($0.modelRect.width * $0.modelRect.height) < ($1.modelRect.width * $1.modelRect.height) })?.modelRect {
+                    cachedMinimizedOrbPlatter = settledLeft
+                }
             }
         }
 
         let minRect = cachedMinimizedOrbPlatter ?? defaultMinOrbRect
 
-        // Compute continuous live right edge of the UITabBar capsule across BOTH glass platters & tab content items.
-        // SAFETY INVARIANT: If neither platters nor content items exist on an early layout pass, default strictly to EXPANDED!
-        var effectiveRightX: CGFloat = minRect.maxX
-        if visualGlassPlatters.isEmpty && contentItems.isEmpty {
-            effectiveRightX = expRect.maxX
-        } else {
-            var platterRightX: CGFloat = minRect.maxX
-            for item in visualGlassPlatters where item.alpha > 0.12 {
-                if item.rect.maxX > minRect.maxX + 24 {
-                    let reachWeight = min(1.0, max(0.0, item.alpha / 0.85))
-                    let weightedX = minRect.maxX + (item.rect.maxX - minRect.maxX) * reachWeight
-                    platterRightX = max(platterRightX, weightedX)
-                } else {
-                    platterRightX = max(platterRightX, item.rect.maxX)
-                }
-            }
-
-            var contentRightX: CGFloat = minRect.maxX
-            for item in contentItems where item.alpha > 0.15 {
-                if item.rect.maxX > minRect.maxX + 12 {
-                    let reachWeight = min(1.0, max(0.0, item.alpha / 0.85))
-                    let estRight = min(expRect.maxX, item.rect.maxX + 22)
-                    let weightedX = minRect.maxX + (estRight - minRect.maxX) * reachWeight
-                    contentRightX = max(contentRightX, weightedX)
-                } else {
-                    contentRightX = max(contentRightX, min(minRect.maxX, item.rect.maxX))
-                }
-            }
-
-            effectiveRightX = min(expRect.maxX, max(minRect.maxX, max(platterRightX, contentRightX)))
-        }
-
-        // Continuous morph progress u ∈ [0, 1] (0.0 = Expanded, 1.0 = Minimized Trio)
-        let span = max(1.0, expRect.maxX - minRect.maxX)
-        let u = min(1.0, max(0.0, (expRect.maxX - effectiveRightX) / span))
-
-        // Endpoints
+        // Canonical Expanded & Minimized Endpoints (100% symmetric & vertically centered on orb midY!)
         let expBarH: CGFloat = 48.0
         let expLeadX: CGFloat = max(16, min(28, expRect.minX))
         let expTrailX: CGFloat = min(winW - 16, max(winW - 28, expRect.maxX))
@@ -3089,56 +3381,112 @@ final class QuranChromeOrchestrator: ObservableObject {
         let minTrailX: CGFloat = round(winW - minRect.minX)
         let minCenterY: CGFloat = minRect.midY
 
-        // Monotonic interpolation (zero shrink-then-grow oscillation!)
-        let nextBarH = expBarH + (minBarH - expBarH) * u
-        let nextLeadX = expLeadX + (minLeadX - expLeadX) * u
-        let nextTrailX = expTrailX + (minTrailX - expTrailX) * u
-        let rawCenterY = expCenterY + (minCenterY - expCenterY) * u
-
-        // Strict collision-free capsule clearance invariant:
-        // At u=1 (8.0pt horizontal gap), minSafeDY = 0 so centerY == minRect.midY exactly!
-        // For any intermediate u where horizontal gap < 7.5pt, enforce concentric capsule-cap separation >= 7.5pt!
-        let liveNavMinY = expRect.minY + (minRect.minY - expRect.minY) * u
-        let liveNavMaxY = expRect.maxY + (minRect.maxY - expRect.maxY) * u
-        let liveNavMidY = (liveNavMinY + liveNavMaxY) * 0.5
-        let rNav = max(20.0, (liveNavMaxY - liveNavMinY) * 0.5)
-        let rDock = nextBarH * 0.5
-        let horizontalGap = nextLeadX - effectiveRightX
-        let minClearGap: CGFloat = 7.5
-        let minSafeDY: CGFloat
-        if horizontalGap >= minClearGap {
-            minSafeDY = 0.0
-        } else {
-            let requiredCapDist = rNav + rDock + minClearGap
-            let navRightCapX = effectiveRightX - rNav
-            let dockLeftCapX = nextLeadX + rDock
-            let sepX = max(0.0, dockLeftCapX - navRightCapX)
-            if sepX >= requiredCapDist {
-                minSafeDY = 0.0
-            } else {
-                minSafeDY = sqrt(max(0.0, requiredCapDist * requiredCapDist - sepX * sepX))
-            }
-        }
-        let safeMaxCenterY = liveNavMidY - minSafeDY
-        let nextCenterY = min(rawCenterY, safeMaxCenterY)
-
-        let nextNoticeCenterY = liveNavMinY - 10.0 - 23.0
         let nextExpandedClearance = min(110.0, max(58.0, round(winH - expRect.minY + 10.0)))
-        let nextIsMinimized = (u >= 0.55)
+
+        // Mode A — Interactive Paused Gesture Scrub (layer.speed <= 0.01 with no running spring)
+        if hasPausedScrubAnimator && bestRunningSpring == nil {
+            var presRightX: CGFloat = minRect.maxX
+            if let activeMorph = barWideMorphs.first {
+                let weighted = minRect.maxX + (activeMorph.presRect.maxX - minRect.maxX) * min(1.0, max(0.0, activeMorph.presAlpha))
+                presRightX = max(presRightX, weighted)
+            } else if !leafPlatters.isEmpty {
+                for p in leafPlatters where p.presAlpha > 0.08 {
+                    let weighted = minRect.maxX + (p.presRect.maxX - minRect.maxX) * min(1.0, max(0.0, p.presAlpha))
+                    presRightX = max(presRightX, weighted)
+                }
+            } else {
+                presRightX = expRect.maxX
+            }
+            presRightX = min(expRect.maxX, max(minRect.maxX, presRightX))
+            let span = max(1.0, expRect.maxX - minRect.maxX)
+            let u = min(1.0, max(0.0, (expRect.maxX - presRightX) / span))
+
+            let nextBarH = expBarH + (minBarH - expBarH) * u
+            let nextLeadX = expLeadX + (minLeadX - expLeadX) * u
+            let nextTrailX = expTrailX + (minTrailX - expTrailX) * u
+            let nextCenterY = expCenterY + (minCenterY - expCenterY) * u
+            let liveNavMinY = expRect.minY + (minRect.minY - expRect.minY) * u
+            let nextNoticeCenterY = liveNavMinY - 10.0 - 23.0
+            let nextIsMinimized = (u >= 0.50)
+
+            let changed = !hasSampledGeometryOnce
+                || abs(winW - windowWidth) >= 0.5
+                || abs(winH - windowHeight) >= 0.5
+                || abs(nextLeadX - dockLeadXInWindow) >= 0.25
+                || abs(nextTrailX - dockTrailXInWindow) >= 0.25
+                || abs(nextCenterY - dockCenterYInWindow) >= 0.25
+                || abs(nextBarH - dockBarHeight) >= 0.25
+                || nextIsMinimized != isTabBarMinimized
+
+            if changed {
+                windowWidth = winW
+                windowHeight = winH
+                dockLeadXInWindow = nextLeadX
+                dockTrailXInWindow = nextTrailX
+                dockCenterYInWindow = nextCenterY
+                dockBarHeight = nextBarH
+                noticeCenterYInWindow = nextNoticeCenterY
+                tabBarMorphProgress = u
+                isTabBarMinimized = nextIsMinimized
+                expandedClearanceFromBottom = nextExpandedClearance
+                hasSampledGeometryOnce = true
+                return true
+            }
+            return mutated
+        }
+
+        // Mode B — Frame-0 Model-Layer Lockstep + Live UIKit CASpringAnimation
+        let targetMinimized: Bool
+        let matchedCASpring: CASpringAnimation?
+
+        if let minMorph = barWideMorphs.first(where: { $0.direction == .minimizing }) {
+            targetMinimized = true
+            matchedCASpring = minMorph.spring ?? bestRunningSpring
+        } else if let expMorph = barWideMorphs.first(where: { $0.direction == .expanding }) {
+            targetMinimized = false
+            matchedCASpring = expMorph.spring ?? bestRunningSpring
+        } else if !leafPlatters.isEmpty {
+            let visibleModelPlatters = leafPlatters.filter { $0.modelAlpha > 0.20 }
+            if let maxModelRight = visibleModelPlatters.map(\.modelRect.maxX).max() {
+                if maxModelRight >= winW * 0.55 {
+                    targetMinimized = false
+                } else if maxModelRight <= winW * 0.44
+                    && (hasEverSeenWidePlatter || !clippedContentItems.contains(where: { $0.modelAlpha > 0.25 && $0.modelRect.maxX > winW * 0.44 })) {
+                    targetMinimized = true
+                } else {
+                    targetMinimized = false
+                }
+                matchedCASpring = visibleModelPlatters.compactMap(\.spring).first ?? bestRunningSpring
+            } else {
+                targetMinimized = false
+                matchedCASpring = bestRunningSpring
+            }
+        } else if !clippedContentItems.isEmpty
+                    && clippedContentItems.allSatisfy({ $0.modelRect.maxX <= winW * 0.40 }) {
+            targetMinimized = true
+            matchedCASpring = bestRunningSpring
+        } else {
+            targetMinimized = false
+            matchedCASpring = bestRunningSpring
+        }
+
+        let targetU: CGFloat = targetMinimized ? 1.0 : 0.0
+        let nextBarH: CGFloat = targetMinimized ? minBarH : expBarH
+        let nextLeadX: CGFloat = targetMinimized ? minLeadX : expLeadX
+        let nextTrailX: CGFloat = targetMinimized ? minTrailX : expTrailX
+        let nextCenterY: CGFloat = targetMinimized ? minCenterY : expCenterY
+        let nextNoticeCenterY: CGFloat = (targetMinimized ? minRect.minY : expRect.minY) - 10.0 - 23.0
 
         let hasMeaningfulDelta = !hasSampledGeometryOnce
+            || targetMinimized != isTabBarMinimized
             || abs(winW - windowWidth) >= 0.5
             || abs(winH - windowHeight) >= 0.5
-            || abs(nextLeadX - dockLeadXInWindow) >= 0.25
-            || abs(nextTrailX - dockTrailXInWindow) >= 0.25
-            || abs(nextCenterY - dockCenterYInWindow) >= 0.25
-            || abs(nextBarH - dockBarHeight) >= 0.25
-            || abs(u - tabBarMorphProgress) >= 0.005
-            || nextIsMinimized != isTabBarMinimized
+            || abs(nextLeadX - dockLeadXInWindow) >= 0.5
+            || abs(nextTrailX - dockTrailXInWindow) >= 0.5
+            || abs(nextCenterY - dockCenterYInWindow) >= 0.5
+            || abs(nextBarH - dockBarHeight) >= 0.5
 
         if hasMeaningfulDelta {
-            let isDiscreteJump = hasSampledGeometryOnce
-                && (abs(nextCenterY - dockCenterYInWindow) > 28 || abs(nextLeadX - dockLeadXInWindow) > 42)
             let applyUpdates = {
                 self.windowWidth = winW
                 self.windowHeight = winH
@@ -3147,13 +3495,14 @@ final class QuranChromeOrchestrator: ObservableObject {
                 self.dockCenterYInWindow = nextCenterY
                 self.dockBarHeight = nextBarH
                 self.noticeCenterYInWindow = nextNoticeCenterY
-                self.tabBarMorphProgress = u
-                self.isTabBarMinimized = nextIsMinimized
+                self.tabBarMorphProgress = targetU
+                self.isTabBarMinimized = targetMinimized
                 self.expandedClearanceFromBottom = nextExpandedClearance
                 self.hasSampledGeometryOnce = true
             }
-            if isDiscreteJump {
-                withAnimation(QuranLiquidSpring.chromeSync) {
+            if hasSampledGeometryOnce {
+                let springAnim = Self.makeMatchedSpringAnimation(from: matchedCASpring)
+                withAnimation(springAnim) {
                     applyUpdates()
                 }
             } else {
