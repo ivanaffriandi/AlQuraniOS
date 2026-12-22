@@ -12,25 +12,32 @@ echo "=== 2. Generating AlQuran.xcodeproj ==="
 command -v xcodegen >/dev/null 2>&1 || HOMEBREW_NO_AUTO_UPDATE=1 brew install xcodegen
 xcodegen generate
 
-echo "=== 3. Finding Latest iPhone Pro Simulator ==="
-SIM_LINE=$(xcrun simctl list devices available | grep -E "iPhone (17|16|15) Pro \(" | head -n 1 || true)
-if [ -z "$SIM_LINE" ]; then
-  SIM_LINE=$(xcrun simctl list devices available | grep -E "iPhone" | head -n 1)
-fi
-UDID=$(echo "$SIM_LINE" | sed -E 's/.*\(([0-9A-Fa-f-]+)\).*/\1/')
-echo "Using Simulator: $SIM_LINE (UDID=$UDID)"
-
-xcrun simctl boot "$UDID" 2>/dev/null || true
-xcrun simctl bootstatus "$UDID" -b
-
-echo "=== 4. Building AlQuran for iOS Simulator ==="
 ROOT_DIR="$(pwd)"
+OUT_DIR="$ROOT_DIR/mockups/raw-screens"
+mkdir -p "$OUT_DIR"
+
+echo "=== 3. Finding iPad Pro & iPad mini (Duo Wide-Canvas) Simulators ==="
+IPAD_LINE=$(xcrun simctl list devices available | grep -E "iPad Pro 13-inch|iPad Pro 11-inch|iPad Air 13-inch|iPad \(" | head -n 1 || true)
+if [ -z "$IPAD_LINE" ]; then
+  IPAD_LINE=$(xcrun simctl list devices available | grep -E "iPad" | head -n 1)
+fi
+IPAD_UDID=$(echo "$IPAD_LINE" | sed -E 's/.*\(([0-9A-Fa-f-]+)\).*/\1/')
+echo "Using iPad Simulator: $IPAD_LINE (UDID=$IPAD_UDID)"
+
+DUO_LINE=$(xcrun simctl list devices available | grep -E "iPad mini" | head -n 1 || true)
+if [ -z "$DUO_LINE" ]; then
+  DUO_LINE=$(xcrun simctl list devices available | grep -E "iPad Pro 11-inch|iPad Air 11-inch|iPad" | head -n 1)
+fi
+DUO_UDID=$(echo "$DUO_LINE" | sed -E 's/.*\(([0-9A-Fa-f-]+)\).*/\1/')
+echo "Using Duo Wide-Canvas Simulator: $DUO_LINE (UDID=$DUO_UDID)"
+
+echo "=== 4. Building AlQuran Universal (iPhone + iPad + Duo) for iOS Simulator ==="
 xcodebuild build \
   -project AlQuran.xcodeproj \
   -scheme AlQuran \
   -configuration Release \
   -sdk iphonesimulator \
-  -destination "id=$UDID" \
+  -destination "id=$IPAD_UDID" \
   -derivedDataPath "$ROOT_DIR/build/DerivedDataSim" \
   CODE_SIGN_IDENTITY="" \
   CODE_SIGNING_REQUIRED=NO \
@@ -42,44 +49,55 @@ if [ ! -d "$APP_BUNDLE" ]; then
   exit 1
 fi
 
-echo "=== 5. Installing App & Applying Clean Apple 9:41 Status Bar ==="
-xcrun simctl install "$UDID" "$APP_BUNDLE"
-xcrun simctl status_bar "$UDID" override \
-  --time "9:41" \
-  --dataNetwork wifi \
-  --wifiMode active \
-  --wifiBars 3 \
-  --cellularMode active \
-  --cellularBars 4 \
-  --batteryState charged \
-  --batteryLevel 100
+capture_on_device() {
+  local udid="$1"
+  local prefix="$2"
+  shift 2
+  xcrun simctl boot "$udid" 2>/dev/null || true
+  xcrun simctl bootstatus "$udid" -b
+  xcrun simctl install "$udid" "$APP_BUNDLE"
+  xcrun simctl status_bar "$udid" override \
+    --time "9:41" \
+    --dataNetwork wifi \
+    --wifiMode active \
+    --wifiBars 3 \
+    --cellularMode active \
+    --cellularBars 4 \
+    --batteryState charged \
+    --batteryLevel 100
 
-OUT_DIR="$ROOT_DIR/mockups/raw-screens"
-mkdir -p "$OUT_DIR"
+  for pair in "$@"; do
+    local scene="${pair%%:*}"
+    local appearance="${pair##*:}"
+    echo "--- Capturing ${prefix}_${scene} ($appearance) ---"
+    xcrun simctl terminate "$udid" com.ivanaffriandi.alquran 2>/dev/null || true
+    xcrun simctl ui "$udid" appearance "$appearance"
+    sleep 0.6
+    SIMCTL_CHILD_QURAN_MOCKUP_SCENE="$scene" xcrun simctl launch "$udid" com.ivanaffriandi.alquran >/dev/null
+    sleep 4.2
+    xcrun simctl io "$udid" screenshot --type=png "$OUT_DIR/${prefix}_${scene}.png"
+    xcrun simctl terminate "$udid" com.ivanaffriandi.alquran 2>/dev/null || true
+    ls -lh "$OUT_DIR/${prefix}_${scene}.png"
+  done
 
-capture_scene() {
-  local scene="$1"
-  local appearance="$2"
-  echo "--- Capturing $scene ($appearance) ---"
-  xcrun simctl terminate "$UDID" com.ivanaffriandi.alquran 2>/dev/null || true
-  xcrun simctl ui "$UDID" appearance "$appearance"
-  sleep 0.6
-  SIMCTL_CHILD_QURAN_MOCKUP_SCENE="$scene" xcrun simctl launch "$UDID" com.ivanaffriandi.alquran >/dev/null
-  sleep 4.2
-  xcrun simctl io "$UDID" screenshot --type=png "$OUT_DIR/${scene}.png"
-  xcrun simctl terminate "$UDID" com.ivanaffriandi.alquran 2>/dev/null || true
-  ls -lh "$OUT_DIR/${scene}.png"
+  xcrun simctl shutdown "$udid" 2>/dev/null || true
 }
 
-capture_scene "start_light"  "light"
-capture_scene "start_dark"   "dark"
-capture_scene "home_light"   "light"
-capture_scene "home_madinah" "light"
-capture_scene "home_dark"    "dark"
-capture_scene "reader_light" "light"
-capture_scene "reader_dark"  "dark"
-capture_scene "agenda_light" "light"
-capture_scene "journal_light" "light"
+# Capture real iPad Pro screens
+capture_on_device "$IPAD_UDID" "ipad" \
+  "home_light:light" \
+  "home_madinah:light" \
+  "home_dark:dark" \
+  "reader_light:light" \
+  "reader_dark:dark" \
+  "journal_light:light"
 
-xcrun simctl shutdown "$UDID" 2>/dev/null || true
-echo "=== All 9 real iOS Simulator screenshots captured cleanly! ==="
+# Capture real Duo wide-canvas (compact foldable aspect) screens
+capture_on_device "$DUO_UDID" "duo" \
+  "home_light:light" \
+  "home_madinah:light" \
+  "home_dark:dark" \
+  "reader_light:light" \
+  "reader_dark:dark"
+
+echo "=== All real iPad Pro & Duo Wide-Canvas screenshots captured cleanly! ==="
