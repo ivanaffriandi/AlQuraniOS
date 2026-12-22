@@ -873,7 +873,7 @@ struct QuranHomeView: View {
                         .foregroundStyle(t.accent)
                         .padding(.horizontal, 12)
                         .frame(height: 32)
-                        .quranGlassCapsule(interactive: false)
+                        .quranGlassCapsule(interactive: true)
                     }
 
                     if !store.isTranslationOnlyActive {
@@ -928,7 +928,7 @@ struct QuranHomeView: View {
                     .foregroundStyle(t.accent)
                     .padding(.horizontal, 12)
                     .frame(height: 32)
-                    .quranGlassCapsule(interactive: false)
+                    .quranGlassCapsule(interactive: true)
                 }
                 .padding(14)
                 .background(
@@ -968,7 +968,7 @@ struct QuranHomeView: View {
                     .foregroundStyle(t.accent)
                     .padding(.horizontal, 12)
                     .frame(height: 32)
-                    .quranGlassCapsule(interactive: false)
+                    .quranGlassCapsule(interactive: true)
                 }
                 .padding(14)
                 .background(

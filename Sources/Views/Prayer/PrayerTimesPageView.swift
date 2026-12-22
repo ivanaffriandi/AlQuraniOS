@@ -656,20 +656,20 @@ struct PrayerTimesPageView: View {
                     if inRamadan {
                         switch item {
                         case .main:
-                            return L.m(lang, en: "30-Day Log", id: "30 Hari", nl: "30 Dagen", fr: "30 Jours", de: "30 Tage", zh: "30天记录", ja: "30日記録")
+                            return L.m(lang, en: "Days", id: "Hari", nl: "Dagen", fr: "Jours", de: "Tage", zh: "日程", ja: "日数")
                         case .secondary:
-                            return L.m(lang, en: "30 Juz", id: "30 Juz", nl: "30 Juz", fr: "30 Juz", de: "30 Juz", zh: "30卷", ja: "30ジュズ")
+                            return L.m(lang, en: "Juz", id: "Juz", nl: "Juz", fr: "Juz", de: "Juz", zh: "卷次", ja: "ジュズ")
                         case .duas:
-                            return L.m(lang, en: "Du'as", id: "Doa", nl: "Du'a's", fr: "Douas", de: "Bittgebete", zh: "祈祷词", ja: "ドゥアー")
+                            return L.m(lang, en: "Du'as", id: "Doa", nl: "Du'a's", fr: "Douas", de: "Du'as", zh: "祈祷", ja: "祈り")
                         }
                     } else {
                         switch item {
                         case .main:
-                            return L.m(lang, en: "Sunnah & Week", id: "Sunnah & Minggu", nl: "Sunnah & Week", fr: "Sunnah & Semaine", de: "Sunnah & Woche", zh: "圣行与本周", ja: "スンナと今週")
+                            return L.m(lang, en: "Sunnah", id: "Sunnah", nl: "Sunnah", fr: "Sunnah", de: "Sunnah", zh: "圣行", ja: "スンナ")
                         case .secondary:
-                            return L.m(lang, en: "Qadha & History", id: "Qadha & Riwayat", nl: "Qadha & Historie", fr: "Qadha & Historique", de: "Qadha & Verlauf", zh: "补斋与记录", ja: "カダーと履歴")
+                            return L.m(lang, en: "Qadha", id: "Qadha", nl: "Qadha", fr: "Qadha", de: "Qadha", zh: "补斋", ja: "カダー")
                         case .duas:
-                            return L.m(lang, en: "Iftar Du'a", id: "Doa Buka", nl: "Iftar Du'a", fr: "Doua d'Iftar", de: "Iftar-Du'a", zh: "开斋祈祷", ja: "イフタールの祈り")
+                            return L.m(lang, en: "Du'a", id: "Doa", nl: "Du'a", fr: "Doua", de: "Du'a", zh: "祈祷", ja: "祈り")
                         }
                     }
                 }()

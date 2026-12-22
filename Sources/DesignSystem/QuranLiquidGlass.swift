@@ -10,13 +10,13 @@ enum QuranAppVersion {
     static var marketing: String {
         let raw = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String)?
             .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return raw.isEmpty ? "4.9.15" : raw
+        return raw.isEmpty ? "4.9.16" : raw
     }
 
     static var build: String {
         let raw = (Bundle.main.infoDictionary?["CFBundleVersion"] as? String)?
             .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return raw.isEmpty ? "64" : raw
+        return raw.isEmpty ? "65" : raw
     }
 
     static var prefixed: String {
@@ -198,67 +198,27 @@ struct ActiveGlassPillModifier: ViewModifier {
         content
             .background {
                 if isActive {
-                    activeGlassPillShape(tokens: t)
+                    Capsule(style: .continuous)
+                        .fill(t.elevatedSurface)
+                        .overlay(
+                            Capsule(style: .continuous)
+                                .strokeBorder(t.strongHairline, lineWidth: 0.85)
+                        )
+                        .shadow(color: Color.black.opacity(0.05), radius: 5, x: 0, y: 2)
                         .matchedGeometryEffect(id: id, in: namespace)
                 } else if showInactiveChipFill {
-                    inactiveChipShape(tokens: t)
+                    Capsule(style: .continuous)
+                        .fill(t.insetSurface)
+                        .overlay(
+                            Capsule(style: .continuous)
+                                .strokeBorder(t.hairline, lineWidth: 0.65)
+                        )
                 } else {
                     Capsule(style: .continuous)
                         .fill(Color.primary.opacity(0.001))
                 }
             }
             .contentShape(Capsule(style: .continuous))
-    }
-
-    @ViewBuilder
-    private func activeGlassPillShape(tokens t: QuranThemeTokens) -> some View {
-        #if compiler(>=6.2)
-        if #available(iOS 26.0, *) {
-            Color.clear
-                .glassEffect(.regular.interactive(), in: .capsule)
-        } else {
-            Capsule(style: .continuous)
-                .fill(t.elevatedSurface)
-                .overlay(
-                    Capsule(style: .continuous)
-                        .strokeBorder(t.strongHairline, lineWidth: 0.85)
-                )
-                .shadow(color: Color.black.opacity(0.05), radius: 5, x: 0, y: 2)
-        }
-        #else
-        Capsule(style: .continuous)
-            .fill(t.elevatedSurface)
-            .overlay(
-                Capsule(style: .continuous)
-                    .strokeBorder(t.strongHairline, lineWidth: 0.85)
-            )
-            .shadow(color: Color.black.opacity(0.05), radius: 5, x: 0, y: 2)
-        #endif
-    }
-
-    @ViewBuilder
-    private func inactiveChipShape(tokens t: QuranThemeTokens) -> some View {
-        #if compiler(>=6.2)
-        if #available(iOS 26.0, *) {
-            Color.clear
-                .glassEffect(.regular, in: .capsule)
-                .opacity(0.55)
-        } else {
-            Capsule(style: .continuous)
-                .fill(t.insetSurface)
-                .overlay(
-                    Capsule(style: .continuous)
-                        .strokeBorder(t.hairline, lineWidth: 0.65)
-                )
-        }
-        #else
-        Capsule(style: .continuous)
-            .fill(t.insetSurface)
-            .overlay(
-                Capsule(style: .continuous)
-                    .strokeBorder(t.hairline, lineWidth: 0.65)
-            )
-        #endif
     }
 }
 
@@ -605,25 +565,6 @@ struct QuranSegmentedPillTrack<Content: View>: View {
 
     var body: some View {
         let t = theme.tokens
-        #if compiler(>=6.2)
-        if #available(iOS 26.0, *) {
-            GlassEffectContainer(spacing: 4) {
-                HStack(spacing: 3) {
-                    content()
-                }
-                .padding(3)
-                .frame(maxWidth: .infinity)
-                .glassEffect(.regular, in: .capsule)
-            }
-        } else {
-            legacyTrack(tokens: t)
-        }
-        #else
-        legacyTrack(tokens: t)
-        #endif
-    }
-
-    private func legacyTrack(tokens t: QuranThemeTokens) -> some View {
         HStack(spacing: 4) {
             content()
         }
@@ -1195,13 +1136,15 @@ extension View {
 
     @ViewBuilder
     func quranAdaptiveTabChrome() -> some View {
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            self.tabBarMinimizeBehavior(.onScrollDown)
+        } else {
+            self
+        }
+        #else
         self
-    }
-
-    @ViewBuilder
-    func quranPhoneHideSystemTabBar() -> some View {
-        // Unified native iOS 26/27 Liquid Glass bottom tab bar renders cleanly on iPhone, iPhone Duo & iPad
-        self.toolbar(.hidden, for: .tabBar)
+        #endif
     }
 
     func quranEditorialSurface(cornerRadius: CGFloat = 20, expandsHorizontally: Bool = true) -> some View {
@@ -1306,7 +1249,7 @@ struct QuranHeaderPillGroup<Content: View>: View {
         }
         .padding(.horizontal, 4)
         .frame(height: height)
-        .quranGlassCapsule(interactive: false)
+        .quranGlassCapsule(interactive: true)
     }
 }
 
@@ -2812,28 +2755,11 @@ final class QuranChromeOrchestrator: ObservableObject {
         if tabBarController !== tbc {
             tabBarController = tbc
         }
-        if UIDevice.current.userInterfaceIdiom == .phone {
-            enforceSystemTabBarHiddenOnPhone(tbc)
-            return
-        }
         installTouchWakeRecognizerIfNeeded(on: tbc)
         Task { @MainActor [weak self] in
             guard let self else { return }
             self.wakeSampler(for: 0.95)
             self.sampleTabBarGeometry()
-        }
-    }
-
-    fileprivate func enforceSystemTabBarHiddenOnPhone(_ tbc: UITabBarController? = nil) {
-        guard UIDevice.current.userInterfaceIdiom == .phone,
-              let targetTBC = tbc ?? tabBarController else { return }
-        if #available(iOS 18.0, *) {
-            if !targetTBC.isTabBarHidden {
-                targetTBC.setTabBarHidden(true, animated: false)
-            }
-        }
-        if !targetTBC.tabBar.isHidden {
-            targetTBC.tabBar.isHidden = true
         }
     }
 
@@ -2851,10 +2777,7 @@ final class QuranChromeOrchestrator: ObservableObject {
         downScrollAccum = 0
         upScrollAccum = 0
         scrollPredictionGraceUntil = CACurrentMediaTime() + 0.28
-        if UIDevice.current.userInterfaceIdiom == .phone {
-            enforceSystemTabBarHiddenOnPhone()
-            setUnifiedPhoneTabBarMinimized(false)
-        }
+        wakeSampler(for: 0.85)
     }
 
     func attachLiveDockHost(_ host: any QuranLiveAudioDockHost) {
@@ -2986,14 +2909,16 @@ final class QuranChromeOrchestrator: ObservableObject {
     }
 
     func notifyScrollOrTabActivity() {
-        if UIDevice.current.userInterfaceIdiom == .phone { return }
         wakeSampler(for: 1.5)
         _ = sampleTabBarGeometry()
     }
 
-    /// Unified iPhone Root Liquid Glass Tab Bar + Smart Audio Trio scroll coordinator:
-    /// Clamped strictly to `[0, scrollableRange]` so top & bottom rubber-band bounce NEVER false-triggers!
+    /// On iOS 26+, the real native `TabView` handles scroll-driven minimize/expand directly.
     func handleRootVerticalScroll(oldY: CGFloat, newY: CGFloat, scrollableRange: CGFloat) {
+        if #available(iOS 26.0, *) {
+            wakeSampler(for: 0.65)
+            return
+        }
         guard !isTabBarHidden,
               activeDrawerCount == 0,
               !isKeyboardVisible,
@@ -3038,27 +2963,15 @@ final class QuranChromeOrchestrator: ObservableObject {
         upScrollAccum = 0
         confirmedCollapsedByHitTest = false
         scrollPredictionGraceUntil = CACurrentMediaTime() + 0.30
-        if UIDevice.current.userInterfaceIdiom == .phone {
-            setUnifiedPhoneTabBarMinimized(false)
-        } else {
-            applyForcedMinimizedState(false)
-        }
+        applyForcedMinimizedState(false)
     }
 
     func handleRootSafeAreaOrLayoutChanged() {
-        if UIDevice.current.userInterfaceIdiom == .phone {
-            enforceSystemTabBarHiddenOnPhone()
-            return
-        }
         wakeSampler(for: 1.25)
         _ = sampleTabBarGeometry()
     }
 
     func refreshNow() {
-        if UIDevice.current.userInterfaceIdiom == .phone {
-            enforceSystemTabBarHiddenOnPhone()
-            return
-        }
         Task { @MainActor [weak self] in
             guard let self else { return }
             self.wakeSampler(for: 0.85)
@@ -3067,26 +2980,6 @@ final class QuranChromeOrchestrator: ObservableObject {
     }
 
     func setTabBarHidden(_ hidden: Bool, animated: Bool) {
-        if UIDevice.current.userInterfaceIdiom == .phone {
-            enforceSystemTabBarHiddenOnPhone()
-            if isTabBarHidden != hidden {
-                if !hidden {
-                    downScrollAccum = 0
-                    upScrollAccum = 0
-                    scrollPredictionGraceUntil = CACurrentMediaTime() + 0.28
-                }
-                if animated {
-                    var tx = Transaction(animation: QuranLiquidSpring.chromeSync)
-                    tx.disablesAnimations = false
-                    withTransaction(tx) {
-                        isTabBarHidden = hidden
-                    }
-                } else {
-                    isTabBarHidden = hidden
-                }
-            }
-            return
-        }
         if UIDevice.current.userInterfaceIdiom == .pad && !hidden {
             refreshNow()
             return
@@ -3402,10 +3295,6 @@ final class QuranChromeOrchestrator: ObservableObject {
 
     @discardableResult
     private func sampleTabBarGeometry() -> Bool {
-        if UIDevice.current.userInterfaceIdiom == .phone {
-            enforceSystemTabBarHiddenOnPhone()
-            return false
-        }
         guard let tbc = tabBarController else { return false }
         let tabBar = tbc.tabBar
         var controllerHidden = false

@@ -509,10 +509,21 @@ private struct AlQuranRootView: View {
         )
     }
 
+    @ViewBuilder
     private func mainTabShell(lang: AppLanguage, accent: Color) -> some View {
-        TabView(selection: tabSelectionBinding) {
+        let activeNotice = store.savedFeedbackText ?? store.toastMessage
+        let shouldShowRootAccessory = repository.isLoaded
+            && store.hasCompletedOnboarding
+            && !store.isInsideFullSubscreen
+            && !store.isInsideSurahReader
+            && !store.isEditingJournalNote
+            && store.activeSpecialOccasionOverlay == nil
+            && !store.showRamadanWelcomeOverlay
+            && !store.showNewNoteEditor
+            && (audio.hasActiveTrack || activeNotice != nil)
+
+        let baseTabView = TabView(selection: tabSelectionBinding) {
             QuranHomeView()
-                .quranPhoneHideSystemTabBar()
                 .tabItem {
                     Label {
                         Text(L.tabRead(lang))
@@ -524,7 +535,6 @@ private struct AlQuranRootView: View {
                 .tag(QuranTab.read)
 
             QuranAgendaView()
-                .quranPhoneHideSystemTabBar()
                 .tabItem {
                     Label {
                         Text(L.tabAgenda(lang))
@@ -536,7 +546,6 @@ private struct AlQuranRootView: View {
                 .tag(QuranTab.search)
 
             BookmarksView()
-                .quranPhoneHideSystemTabBar()
                 .tabItem {
                     Label {
                         Text(L.tabSaved(lang))
@@ -548,7 +557,6 @@ private struct AlQuranRootView: View {
                 .tag(QuranTab.bookmarks)
 
             SettingsView()
-                .quranPhoneHideSystemTabBar()
                 .tabItem {
                     Label {
                         Text(L.tabSettings(lang))
@@ -561,6 +569,22 @@ private struct AlQuranRootView: View {
         }
         .tint(accent)
         .quranAdaptiveTabChrome()
+
+        #if compiler(>=6.2)
+        if #available(iOS 26.1, *) {
+            baseTabView
+                .tabViewBottomAccessory(isEnabled: shouldShowRootAccessory) {
+                    QuranNativeTabBottomAccessoryView()
+                        .environmentObject(repository)
+                        .environmentObject(store)
+                        .environmentObject(audio)
+                }
+        } else {
+            baseTabView
+        }
+        #else
+        baseTabView
+        #endif
     }
 
     private func handleDeepLink(_ url: URL) {
