@@ -639,14 +639,14 @@ struct GlobalSmartAudioDockOverlay: View {
         let isSubpageActive = store.isInsideFullSubscreen || chrome.isTabBarHidden
 
         let activeNotice = store.savedFeedbackText ?? store.toastMessage
-        let shouldHandleHere = !usesNativeBottomAccessoryForRoot || isSubpageActive
+        let shouldHandleHere = !usesNativeBottomAccessoryForRoot || store.isInsideFullSubscreen
         let showAudioOrNotice = shouldHandleHere
             && !hasBlockingFullscreen
             && !store.isInsideSurahReader
             && !store.isEditingJournalNote
             && !chrome.isKeyboardVisible
             && chrome.activeDrawerCount == 0
-            && (audio.hasActiveTrack || activeNotice != nil)
+            && (audio.hasActiveTrack || (!usesNativeBottomAccessoryForRoot && activeNotice != nil))
 
         let bottomClearance: CGFloat = isSubpageActive
             ? rootExpandedBottomPadding

@@ -511,16 +511,14 @@ private struct AlQuranRootView: View {
 
     @ViewBuilder
     private func mainTabShell(lang: AppLanguage, accent: Color) -> some View {
-        let activeNotice = store.savedFeedbackText ?? store.toastMessage
         let shouldShowRootAccessory = repository.isLoaded
             && store.hasCompletedOnboarding
-            && !store.isInsideFullSubscreen
             && !store.isInsideSurahReader
             && !store.isEditingJournalNote
             && store.activeSpecialOccasionOverlay == nil
             && !store.showRamadanWelcomeOverlay
             && !store.showNewNoteEditor
-            && (audio.hasActiveTrack || activeNotice != nil)
+            && audio.hasActiveTrack
 
         let baseTabView = TabView(selection: tabSelectionBinding) {
             QuranHomeView()
@@ -843,34 +841,32 @@ private struct TopNonIntrusiveFeedbackOverlay: View {
     }
 
     var body: some View {
-        if hasActiveDrawerOrBottomEditor {
-            Group {
-                if let savedMsg = store.savedFeedbackText {
-                    QuranSavedConfirmationBadge(message: savedMsg)
-                        .allowsHitTesting(false)
-                        .transition(
-                            .asymmetric(
-                                insertion: AnyTransition(.blurReplace)
-                                    .combined(with: .scale(scale: 0.84, anchor: .top))
-                                    .combined(with: .move(edge: .top)),
-                                removal: AnyTransition(.blurReplace)
-                                    .combined(with: .scale(scale: 0.90, anchor: .top))
-                            )
+        Group {
+            if let savedMsg = store.savedFeedbackText {
+                QuranSavedConfirmationBadge(message: savedMsg)
+                    .allowsHitTesting(false)
+                    .transition(
+                        .asymmetric(
+                            insertion: AnyTransition(.blurReplace)
+                                .combined(with: .scale(scale: 0.88, anchor: .top))
+                                .combined(with: .move(edge: .top)),
+                            removal: AnyTransition(.blurReplace)
+                                .combined(with: .scale(scale: 0.92, anchor: .top))
                         )
-                } else if let toast = store.toastMessage {
-                    Text(toast)
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(tokens.primaryInk)
-                        .padding(.horizontal, 18)
-                        .padding(.vertical, 10)
-                        .quranGlassCapsule()
-                        .allowsHitTesting(false)
-                        .transition(QuranTransition.glassFloatTop)
-                }
+                    )
+            } else if let toast = store.toastMessage {
+                Text(toast)
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(tokens.primaryInk)
+                    .padding(.horizontal, 18)
+                    .padding(.vertical, 10)
+                    .quranGlassCapsule()
+                    .allowsHitTesting(false)
+                    .transition(QuranTransition.glassFloatTop)
             }
-            .padding(.top, 10)
-            .animation(QuranLiquidSpring.islandMorph, value: store.savedFeedbackText)
-            .animation(QuranLiquidSpring.islandMorph, value: store.toastMessage)
         }
+        .padding(.top, 10)
+        .animation(QuranLiquidSpring.islandMorph, value: store.savedFeedbackText)
+        .animation(QuranLiquidSpring.islandMorph, value: store.toastMessage)
     }
 }

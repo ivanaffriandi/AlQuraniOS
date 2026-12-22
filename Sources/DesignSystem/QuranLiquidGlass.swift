@@ -10,13 +10,13 @@ enum QuranAppVersion {
     static var marketing: String {
         let raw = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String)?
             .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return raw.isEmpty ? "4.9.16" : raw
+        return raw.isEmpty ? "4.9.17" : raw
     }
 
     static var build: String {
         let raw = (Bundle.main.infoDictionary?["CFBundleVersion"] as? String)?
             .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return raw.isEmpty ? "65" : raw
+        return raw.isEmpty ? "66" : raw
     }
 
     static var prefixed: String {
@@ -2980,10 +2980,6 @@ final class QuranChromeOrchestrator: ObservableObject {
     }
 
     func setTabBarHidden(_ hidden: Bool, animated: Bool) {
-        if UIDevice.current.userInterfaceIdiom == .pad && !hidden {
-            refreshNow()
-            return
-        }
         if isTabBarHidden != hidden {
             if animated {
                 var tx = Transaction(animation: QuranLiquidSpring.chromeSync)
@@ -3012,7 +3008,6 @@ final class QuranChromeOrchestrator: ObservableObject {
     }
 
     func wakeSampler(for duration: CFTimeInterval = 0.85) {
-        guard UIDevice.current.userInterfaceIdiom != .phone else { return }
         let now = CACurrentMediaTime()
         settleDeadline = max(settleDeadline, now + duration)
         unchangedTicks = 0
@@ -3584,18 +3579,6 @@ enum QuranTabBarAnimator {
 
     @MainActor
     private static func applyHidden(_ hidden: Bool, on tbc: UITabBarController, animated: Bool) {
-        if UIDevice.current.userInterfaceIdiom == .phone {
-            if #available(iOS 18.0, *) {
-                if !tbc.isTabBarHidden {
-                    tbc.setTabBarHidden(true, animated: false)
-                }
-            }
-            if !tbc.tabBar.isHidden {
-                tbc.tabBar.isHidden = true
-            }
-            QuranChromeOrchestrator.shared.setTabBarHidden(hidden, animated: animated)
-            return
-        }
         if #available(iOS 18.0, *) {
             guard tbc.isTabBarHidden != hidden else {
                 QuranChromeOrchestrator.shared.setTabBarHidden(hidden, animated: animated)
@@ -3868,21 +3851,13 @@ private struct QuranRootTabBarVisibilityCoordinator: UIViewControllerRepresentab
         override func viewWillAppear(_ animated: Bool) {
             super.viewWillAppear(animated)
             installTabReselectObserverIfNeeded()
-            if let tc = transitionCoordinator, tc.isInteractive {
-                tc.notifyWhenInteractionChanges { [weak self] ctx in
-                    guard let self, !ctx.isCancelled else { return }
-                    QuranTabBarAnimator.setHidden(false, from: self, animated: true)
-                }
-            } else if (navigationController?.viewControllers.count ?? 1) <= 1 {
-                QuranTabBarAnimator.setHidden(false, from: self, animated: animated)
-            }
         }
 
         override func viewDidAppear(_ animated: Bool) {
             super.viewDidAppear(animated)
             installTabReselectObserverIfNeeded()
             if (navigationController?.viewControllers.count ?? 1) <= 1 {
-                QuranTabBarAnimator.setHidden(false, from: self, animated: animated)
+                QuranTabBarAnimator.setHidden(false, from: self, animated: false)
             }
         }
 
@@ -3941,17 +3916,11 @@ private struct QuranPushedSubscreenCoordinator: UIViewControllerRepresentable {
         override func viewWillAppear(_ animated: Bool) {
             super.viewWillAppear(animated)
             attachIfNeeded()
-            if (navigationController?.viewControllers.count ?? 0) > 1 {
-                QuranTabBarAnimator.setHidden(true, from: self, animated: animated)
-            }
         }
 
         override func viewDidAppear(_ animated: Bool) {
             super.viewDidAppear(animated)
             attachIfNeeded()
-            if (navigationController?.viewControllers.count ?? 0) > 1 {
-                QuranTabBarAnimator.setHidden(true, from: self, animated: animated)
-            }
         }
 
         func attachIfNeeded() {
