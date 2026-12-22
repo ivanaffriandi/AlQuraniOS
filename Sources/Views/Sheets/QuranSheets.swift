@@ -425,49 +425,254 @@ struct SmartAudioLiquidRow: View {
 /// - Root Tabs (Minimized Navbar): Glides inline beside the minimized left navbar into an Apple Music Trio (`[ Left Navbar ] · [ Center Audio Text Pillbar ] · [ Right Play/Pause Orb ]`).
 /// - Pushed Subpages (`Prayer Times`, `Fasting`, `Adhkar`, `Highlights`, `Surah Context`, `Settings` subpages): Rests cleanly at bottom baseline.
 /// - Auto-yields whenever Surah Reader, Journal Note Editor, any modal drawer, or keyboard is active!
-private struct GlobalDockAnimatedStage<Content: View>: View, Animatable {
-    var morphProgress: CGFloat
-    var subpageProgress: CGFloat
-    let expLeadX: CGFloat
-    let expTrailX: CGFloat
-    let expCenterY: CGFloat
-    let expBarH: CGFloat
-    let minLeadX: CGFloat
-    let minTrailX: CGFloat
-    let minCenterY: CGFloat
-    let minBarH: CGFloat
-    let subLeadX: CGFloat
-    let subTrailX: CGFloat
-    let subCenterY: CGFloat
-    let subBarH: CGFloat
-    let noticeRootCenterY: CGFloat
-    let winW: CGFloat
-    let globalMinX: CGFloat
-    let globalMinY: CGFloat
-    let hasActiveTrack: Bool
-    @ViewBuilder let content: (_ liveWidth: CGFloat, _ liveBarH: CGFloat, _ isCompact: Bool) -> Content
+private struct HostedGlobalSmartAudioDockContent: View {
+    let repository: QuranRepository
+    let store: QuranStore
+    let audio: QuranAudioPlayer
+    let theme: QuranAppTheme
+    let appearance: AppearanceMode
+    let barHeight: CGFloat
+    let explicitTotalWidth: CGFloat?
+    let isCompactInline: Bool
+    let activeNotice: String?
+    let isSavedCheck: Bool
 
-    var animatableData: AnimatablePair<CGFloat, CGFloat> {
-        get { AnimatablePair(morphProgress, subpageProgress) }
-        set {
-            morphProgress = newValue.first
-            subpageProgress = newValue.second
+    @Namespace private var globalAudioDockNS
+
+    var body: some View {
+        SmartAudioLiquidRow(
+            namespace: globalAudioDockNS,
+            pillGlassID: "global-smart-audio-pill",
+            orbGlassID: "global-smart-audio-orb",
+            barHeight: barHeight,
+            isCompactInline: isCompactInline,
+            activeNotice: activeNotice,
+            isSavedCheck: isSavedCheck,
+            explicitTotalWidth: explicitTotalWidth,
+            usesMatchedGlassID: false
+        )
+        .frame(width: explicitTotalWidth, height: barHeight)
+        .frame(maxWidth: explicitTotalWidth == nil ? .infinity : nil)
+        .environmentObject(repository)
+        .environmentObject(store)
+        .environmentObject(audio)
+        .environment(\.quranTheme, theme)
+        .environment(\.quranAppearance, appearance)
+    }
+}
+
+private final class GlobalDockPassThroughContainerView: UIView {
+    weak var hostedDockView: UIView?
+    var isDockInteractive: Bool = false
+
+    override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
+        guard isDockInteractive,
+              let hv = hostedDockView,
+              !hv.isHidden,
+              hv.alpha > 0.05 else {
+            return false
+        }
+        return hv.frame.insetBy(dx: -4, dy: -4).contains(point)
+    }
+}
+
+@MainActor
+private final class GlobalSmartAudioDockHostController: UIViewController, QuranLiveAudioDockHost {
+    var repository: QuranRepository
+    var store: QuranStore
+    var audio: QuranAudioPlayer
+    var theme: QuranAppTheme
+    var appearance: AppearanceMode
+    var isDockVisible: Bool = false
+    var hasActiveTrack: Bool = false
+    var activeNotice: String? = nil
+    var isSavedCheck: Bool = false
+
+    private let passThroughRoot = GlobalDockPassThroughContainerView()
+    private var hostingController: UIHostingController<HostedGlobalSmartAudioDockContent>?
+    private var currentMorphU: CGFloat = 0.0
+    private var currentSubpageS: CGFloat = (UIDevice.current.userInterfaceIdiom == .pad) ? 1.0 : 0.0
+    private var currentIsMinimizedTarget: Bool = false
+    private var currentIsNavbarHiddenTarget: Bool = (UIDevice.current.userInterfaceIdiom == .pad)
+    private var appliedVisibilityState: Bool? = nil
+    private var visibilityAnimationToken: Int = 0
+
+    init(
+        repository: QuranRepository,
+        store: QuranStore,
+        audio: QuranAudioPlayer,
+        theme: QuranAppTheme,
+        appearance: AppearanceMode
+    ) {
+        self.repository = repository
+        self.store = store
+        self.audio = audio
+        self.theme = theme
+        self.appearance = appearance
+        super.init(nibName: nil, bundle: nil)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    override func loadView() {
+        passThroughRoot.backgroundColor = .clear
+        passThroughRoot.isOpaque = false
+        passThroughRoot.clipsToBounds = false
+        self.view = passThroughRoot
+    }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        let chrome = QuranChromeOrchestrator.shared
+        let liveProg = chrome.currentLiveDockProgress()
+        currentMorphU = liveProg.morph
+        currentSubpageS = liveProg.subpage
+        currentIsMinimizedTarget = chrome.isTabBarMinimized
+        currentIsNavbarHiddenTarget = chrome.isTabBarHidden || (UIDevice.current.userInterfaceIdiom == .pad)
+
+        let initialRoot = makeHostedContent(liveWidth: 350, liveBarH: 48, isCompact: currentIsMinimizedTarget && !currentIsNavbarHiddenTarget)
+        let hc = UIHostingController(rootView: initialRoot)
+        hc.safeAreaRegions = []
+        hc.sizingOptions = []
+        hc.view.backgroundColor = .clear
+        hc.view.isOpaque = false
+        hc.view.clipsToBounds = false
+        hc.view.autoresizingMask = []
+        hc.view.isHidden = true
+        hc.view.alpha = 0.0
+
+        addChild(hc)
+        passThroughRoot.addSubview(hc.view)
+        hc.didMove(toParent: self)
+        passThroughRoot.hostedDockView = hc.view
+        hostingController = hc
+
+        chrome.attachLiveDockHost(self)
+        if isDockVisible {
+            hc.view.isHidden = false
+            hc.view.alpha = 1.0
+            hc.view.transform = .identity
+            appliedVisibilityState = true
+            syncGeometryAndContent(forceLayout: true)
+        } else {
+            appliedVisibilityState = false
         }
     }
 
-    var body: some View {
-        let u = min(1.0, max(0.0, morphProgress))
-        let s = min(1.0, max(0.0, subpageProgress))
-        // Collision-free 2D Apple Music arc: fast horizontal tuck + delayed vertical drop on minimize,
-        // immediate vertical lift before horizontal widening on expand!
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        QuranChromeOrchestrator.shared.attachLiveDockHost(self)
+        syncGeometryAndContent(forceLayout: true)
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        syncGeometryAndContent(forceLayout: false)
+    }
+
+    private var subscreenBottomOffset: CGFloat {
+        let raw = QuranDeviceMetrics.rawBottomInset
+        return raw > 0 ? max(16, round(raw - 12.5)) : 12
+    }
+
+    private func makeHostedContent(liveWidth: CGFloat, liveBarH: CGFloat, isCompact: Bool) -> HostedGlobalSmartAudioDockContent {
+        HostedGlobalSmartAudioDockContent(
+            repository: repository,
+            store: store,
+            audio: audio,
+            theme: theme,
+            appearance: appearance,
+            barHeight: liveBarH,
+            explicitTotalWidth: hasActiveTrack ? liveWidth : nil,
+            isCompactInline: isCompact,
+            activeNotice: activeNotice,
+            isSavedCheck: isSavedCheck
+        )
+    }
+
+    func updateExternalInputs(
+        repository: QuranRepository,
+        store: QuranStore,
+        audio: QuranAudioPlayer,
+        theme: QuranAppTheme,
+        appearance: AppearanceMode,
+        isVisible: Bool,
+        hasActiveTrack: Bool,
+        activeNotice: String?,
+        isSavedCheck: Bool
+    ) {
+        let contentChanged = (self.hasActiveTrack != hasActiveTrack)
+            || (self.activeNotice != activeNotice)
+            || (self.isSavedCheck != isSavedCheck)
+            || (self.theme != theme)
+            || (self.appearance != appearance)
+        let visibilityChanged = (self.isDockVisible != isVisible) || (appliedVisibilityState == nil)
+
+        self.repository = repository
+        self.store = store
+        self.audio = audio
+        self.theme = theme
+        self.appearance = appearance
+        self.isDockVisible = isVisible
+        self.hasActiveTrack = hasActiveTrack
+        self.activeNotice = activeNotice
+        self.isSavedCheck = isSavedCheck
+
+        passThroughRoot.isDockInteractive = isVisible && hasActiveTrack
+        guard hostingController != nil else { return }
+
+        if contentChanged || isVisible {
+            syncGeometryAndContent(forceLayout: contentChanged)
+        }
+        if visibilityChanged {
+            applyVisibilityTransition(visible: isVisible, animated: appliedVisibilityState != nil)
+            appliedVisibilityState = isVisible
+        }
+    }
+
+    func applyLiveChromeFrame(
+        morphProgress: CGFloat,
+        subpageProgress: CGFloat,
+        isMinimizedTarget: Bool,
+        isNavbarHiddenTarget: Bool
+    ) {
+        currentMorphU = morphProgress
+        currentSubpageS = subpageProgress
+        currentIsMinimizedTarget = isMinimizedTarget
+        currentIsNavbarHiddenTarget = isNavbarHiddenTarget
+        guard isDockVisible || (hostingController?.view.isHidden == false) else { return }
+        syncGeometryAndContent(forceLayout: true)
+    }
+
+    private func syncGeometryAndContent(forceLayout: Bool) {
+        guard let hc = hostingController else { return }
+        let chrome = QuranChromeOrchestrator.shared
+        let win = passThroughRoot.window
+        let winBounds = win?.bounds ?? passThroughRoot.bounds
+        let winW = max(280.0, winBounds.width)
+        let winH = max(320.0, winBounds.height)
+        guard passThroughRoot.bounds.width > 100 else { return }
+
+        let u = min(1.0, max(0.0, currentMorphU))
+        let s = min(1.0, max(0.0, currentSubpageS))
+        // Collision-free 2D Apple Music arc driven at 120Hz directly on RunLoop.Mode.common (even mid-deceleration!)
         let uX = 1.0 - pow(1.0 - u, 1.85)
-        let uY = pow(u, 2.35)
+        let uY = pow(u, 1.75)
         let sSmooth = s * s * (3.0 - 2.0 * s)
 
-        let rootLeadX = expLeadX + (minLeadX - expLeadX) * uX
-        let rootTrailX = expTrailX + (minTrailX - expTrailX) * uX
-        let rootCenterY = expCenterY + (minCenterY - expCenterY) * uY
-        let rootBarH = expBarH + (minBarH - expBarH) * u
+        let rootLeadX = chrome.expandedLeadXInWindow + (chrome.minimizedLeadXInWindow - chrome.expandedLeadXInWindow) * uX
+        let rootTrailX = chrome.expandedTrailXInWindow + (chrome.minimizedTrailXInWindow - chrome.expandedTrailXInWindow) * uX
+        let rootCenterY = chrome.expandedCenterYInWindow + (chrome.minimizedCenterYInWindow - chrome.expandedCenterYInWindow) * uY
+        let rootBarH = chrome.expandedBarHeight + (chrome.minimizedBarHeight - chrome.expandedBarHeight) * u
+
+        let subBarH: CGFloat = 48.0
+        let subWidth = min(QuranDeviceMetrics.floatingDockMaxWidth, max(160.0, winW - 40.0))
+        let subLeadX = (winW - subWidth) * 0.5
+        let subTrailX = subLeadX + subWidth
+        let subCenterY = winH - subscreenBottomOffset - subBarH * 0.5
 
         let liveLeadX = rootLeadX + (subLeadX - rootLeadX) * sSmooth
         let liveTrailX = rootTrailX + (subTrailX - rootTrailX) * sSmooth
@@ -476,21 +681,141 @@ private struct GlobalDockAnimatedStage<Content: View>: View, Animatable {
             : 46.0
         let liveWidth: CGFloat = hasActiveTrack
             ? max(140.0, liveTrailX - liveLeadX)
-            : min(QuranDeviceMetrics.floatingDockMaxWidth, max(160.0, winW - 40.0))
-        let liveWindowCenterX: CGFloat = hasActiveTrack
+            : subWidth
+        let winCenterX: CGFloat = hasActiveTrack
             ? ((liveLeadX + liveTrailX) * 0.5)
             : (winW * 0.5)
-        let liveWindowCenterY: CGFloat = hasActiveTrack
+        let winCenterY: CGFloat = hasActiveTrack
             ? (rootCenterY + (subCenterY - rootCenterY) * sSmooth)
-            : (noticeRootCenterY + ((subCenterY + 1.0) - noticeRootCenterY) * sSmooth)
-        let isCompact = (s < 0.5) && (u >= 0.35) && hasActiveTrack
+            : (chrome.noticeCenterYInWindow + ((subCenterY + 1.0) - chrome.noticeCenterYInWindow) * sSmooth)
 
-        content(liveWidth, liveBarH, isCompact)
-            .frame(width: liveWidth, height: liveBarH)
-            .position(
-                x: liveWindowCenterX - globalMinX,
-                y: liveWindowCenterY - globalMinY
-            )
+        let localCenter: CGPoint = {
+            if let win {
+                return passThroughRoot.convert(CGPoint(x: winCenterX, y: winCenterY), from: win)
+            }
+            return CGPoint(x: winCenterX, y: winCenterY)
+        }()
+
+        let isCompact = !currentIsNavbarHiddenTarget && currentIsMinimizedTarget && hasActiveTrack
+        hc.rootView = makeHostedContent(liveWidth: liveWidth, liveBarH: liveBarH, isCompact: isCompact)
+
+        let targetBounds = CGRect(x: 0, y: 0, width: liveWidth, height: liveBarH)
+        let sizeChanged = abs(hc.view.bounds.width - targetBounds.width) > 0.05
+            || abs(hc.view.bounds.height - targetBounds.height) > 0.05
+        let posChanged = abs(hc.view.center.x - localCenter.x) > 0.05
+            || abs(hc.view.center.y - localCenter.y) > 0.05
+
+        if sizeChanged {
+            hc.view.bounds = targetBounds
+        }
+        if posChanged {
+            hc.view.center = localCenter
+        }
+        if forceLayout || sizeChanged {
+            hc.view.setNeedsLayout()
+            hc.view.layoutIfNeeded()
+        }
+    }
+
+    private func applyVisibilityTransition(visible: Bool, animated: Bool) {
+        guard let hv = hostingController?.view else { return }
+        visibilityAnimationToken += 1
+        let token = visibilityAnimationToken
+
+        if visible {
+            syncGeometryAndContent(forceLayout: true)
+            if hv.isHidden {
+                hv.isHidden = false
+                if animated {
+                    hv.alpha = 0.0
+                    hv.transform = CGAffineTransform(translationX: 0, y: 12).scaledBy(x: 0.93, y: 0.93)
+                }
+            }
+            if animated {
+                UIView.animate(
+                    springDuration: 0.28,
+                    bounce: 0.04,
+                    initialSpringVelocity: 0,
+                    delay: 0,
+                    options: [.beginFromCurrentState, .allowUserInteraction]
+                ) {
+                    hv.alpha = 1.0
+                    hv.transform = .identity
+                }
+            } else {
+                hv.alpha = 1.0
+                hv.transform = .identity
+            }
+        } else {
+            if animated && !hv.isHidden {
+                UIView.animate(
+                    springDuration: 0.20,
+                    bounce: 0.0,
+                    initialSpringVelocity: 0,
+                    delay: 0,
+                    options: [.beginFromCurrentState, .allowUserInteraction]
+                ) {
+                    hv.alpha = 0.0
+                    hv.transform = CGAffineTransform(translationX: 0, y: 10).scaledBy(x: 0.95, y: 0.95)
+                } completion: { [weak self] _ in
+                    guard let self, self.visibilityAnimationToken == token, !self.isDockVisible else { return }
+                    hv.isHidden = true
+                    hv.transform = .identity
+                }
+            } else {
+                hv.alpha = 0.0
+                hv.isHidden = true
+                hv.transform = .identity
+            }
+        }
+    }
+}
+
+private struct GlobalSmartAudioDockHostRepresentable: UIViewControllerRepresentable {
+    let repository: QuranRepository
+    let store: QuranStore
+    let audio: QuranAudioPlayer
+    let theme: QuranAppTheme
+    let appearance: AppearanceMode
+    let isVisible: Bool
+    let hasActiveTrack: Bool
+    let activeNotice: String?
+    let isSavedCheck: Bool
+
+    func makeUIViewController(context: Context) -> GlobalSmartAudioDockHostController {
+        let vc = GlobalSmartAudioDockHostController(
+            repository: repository,
+            store: store,
+            audio: audio,
+            theme: theme,
+            appearance: appearance
+        )
+        vc.updateExternalInputs(
+            repository: repository,
+            store: store,
+            audio: audio,
+            theme: theme,
+            appearance: appearance,
+            isVisible: isVisible,
+            hasActiveTrack: hasActiveTrack,
+            activeNotice: activeNotice,
+            isSavedCheck: isSavedCheck
+        )
+        return vc
+    }
+
+    func updateUIViewController(_ uiViewController: GlobalSmartAudioDockHostController, context: Context) {
+        uiViewController.updateExternalInputs(
+            repository: repository,
+            store: store,
+            audio: audio,
+            theme: theme,
+            appearance: appearance,
+            isVisible: isVisible,
+            hasActiveTrack: hasActiveTrack,
+            activeNotice: activeNotice,
+            isSavedCheck: isSavedCheck
+        )
     }
 }
 
@@ -498,13 +823,9 @@ struct GlobalSmartAudioDockOverlay: View {
     @EnvironmentObject private var repository: QuranRepository
     @EnvironmentObject private var store: QuranStore
     @EnvironmentObject private var audio: QuranAudioPlayer
+    @Environment(\.quranTheme) private var theme
+    @Environment(\.quranAppearance) private var appearance
     @ObservedObject private var chrome = QuranChromeOrchestrator.shared
-    @Namespace private var globalAudioDockNS
-
-    private var subscreenBottomOffset: CGFloat {
-        let raw = QuranDeviceMetrics.rawBottomInset
-        return raw > 0 ? max(16, round(raw - 12.5)) : 12
-    }
 
     var body: some View {
         let isSuppressed = !repository.isLoaded
@@ -520,79 +841,18 @@ struct GlobalSmartAudioDockOverlay: View {
         let activeNotice = store.savedFeedbackText ?? store.toastMessage
         let hasSomethingToShow = audio.hasActiveTrack || activeNotice != nil
         let isVisible = !isSuppressed && hasSomethingToShow
-        let isNavbarHidden = chrome.isTabBarHidden || (UIDevice.current.userInterfaceIdiom == .pad)
-        let targetMorphProgress: CGFloat = chrome.isTabBarMinimized ? 1.0 : 0.0
-        let targetSubpageProgress: CGFloat = isNavbarHidden ? 1.0 : 0.0
 
-        GeometryReader { proxy in
-            let globalFrame = proxy.frame(in: .global)
-            let winW = max(280, globalFrame.width)
-            let winH = max(320, globalFrame.maxY)
-            let subBarH: CGFloat = 48.0
-            let subWidth = min(QuranDeviceMetrics.floatingDockMaxWidth, max(160, winW - 40))
-            let subLeadX = (winW - subWidth) * 0.5
-            let subTrailX = subLeadX + subWidth
-            let subCenterY = winH - subscreenBottomOffset - subBarH * 0.5
-
-            ZStack {
-                Color.clear
-                    .allowsHitTesting(false)
-
-                if isVisible {
-                    GlobalDockAnimatedStage(
-                        morphProgress: targetMorphProgress,
-                        subpageProgress: targetSubpageProgress,
-                        expLeadX: chrome.expandedLeadXInWindow,
-                        expTrailX: chrome.expandedTrailXInWindow,
-                        expCenterY: chrome.expandedCenterYInWindow,
-                        expBarH: chrome.expandedBarHeight,
-                        minLeadX: chrome.minimizedLeadXInWindow,
-                        minTrailX: chrome.minimizedTrailXInWindow,
-                        minCenterY: chrome.minimizedCenterYInWindow,
-                        minBarH: chrome.minimizedBarHeight,
-                        subLeadX: subLeadX,
-                        subTrailX: subTrailX,
-                        subCenterY: subCenterY,
-                        subBarH: subBarH,
-                        noticeRootCenterY: chrome.noticeCenterYInWindow,
-                        winW: winW,
-                        globalMinX: globalFrame.minX,
-                        globalMinY: globalFrame.minY,
-                        hasActiveTrack: audio.hasActiveTrack
-                    ) { liveWidth, liveBarH, isCompact in
-                        SmartAudioLiquidRow(
-                            namespace: globalAudioDockNS,
-                            pillGlassID: "global-smart-audio-pill",
-                            orbGlassID: "global-smart-audio-orb",
-                            barHeight: liveBarH,
-                            isCompactInline: isCompact,
-                            activeNotice: activeNotice,
-                            isSavedCheck: store.savedFeedbackText != nil,
-                            explicitTotalWidth: audio.hasActiveTrack ? liveWidth : nil,
-                            usesMatchedGlassID: false
-                        )
-                    }
-                    .transaction { tx in
-                        if tx.animation != nil {
-                            tx.disablesAnimations = false
-                        }
-                    }
-                    .animation(QuranLiquidSpring.tabBarLockstep, value: targetMorphProgress)
-                    .animation(QuranLiquidSpring.chromeSync, value: targetSubpageProgress)
-                    .transition(
-                        .asymmetric(
-                            insertion: AnyTransition(.blurReplace)
-                                .combined(with: .scale(scale: 0.90, anchor: .bottom))
-                                .combined(with: .offset(y: 14)),
-                            removal: AnyTransition(.blurReplace)
-                                .combined(with: .scale(scale: 0.92, anchor: .bottom))
-                                .combined(with: .offset(y: 10))
-                        )
-                    )
-                }
-            }
-            .animation(QuranLiquidSpring.islandMorph, value: isVisible)
-        }
+        GlobalSmartAudioDockHostRepresentable(
+            repository: repository,
+            store: store,
+            audio: audio,
+            theme: theme,
+            appearance: appearance,
+            isVisible: isVisible,
+            hasActiveTrack: audio.hasActiveTrack,
+            activeNotice: activeNotice,
+            isSavedCheck: store.savedFeedbackText != nil
+        )
         .ignoresSafeArea(.all)
     }
 }
