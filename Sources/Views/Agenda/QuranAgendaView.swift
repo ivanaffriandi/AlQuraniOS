@@ -171,7 +171,7 @@ struct QuranAgendaView: View {
                         }
                     }
                 }
-                .quranStatusBarScrollBlur()
+                .quranStatusBarScrollBlur(syncsRootTabBar: true)
                 }
 
                 headerBar(tokens: t, lang: lang)

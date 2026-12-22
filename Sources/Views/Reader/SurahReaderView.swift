@@ -4122,6 +4122,7 @@ private struct ReaderDockGlassOrbModifier: ViewModifier {
             content
                 .glassEffect(.regular.interactive(), in: .circle)
                 .glassEffectID(glassID, in: namespace)
+                .glassEffectTransition(.matchedGeometry)
         } else {
             content
                 .quranGlassOrb(interactive: true)
@@ -4145,6 +4146,7 @@ private struct ReaderDockGlassCapsuleModifier: ViewModifier {
             content
                 .glassEffect(.regular.interactive(), in: .capsule)
                 .glassEffectID(glassID, in: namespace)
+                .glassEffectTransition(.matchedGeometry)
         } else {
             content
                 .quranGlassCapsule(interactive: true)

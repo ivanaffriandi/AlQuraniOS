@@ -250,7 +250,7 @@ struct BookmarksView: View {
                             scheduleTimelineAutoHide()
                         }
                     }
-                    .quranStatusBarScrollBlur()
+                    .quranStatusBarScrollBlur(syncsRootTabBar: true)
                     }
                     .transition(
                         .asymmetric(
@@ -694,7 +694,7 @@ struct BookmarksView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .scrollDismissesKeyboard(.interactively)
-        .quranStatusBarScrollBlur()
+        .quranStatusBarScrollBlur(syncsRootTabBar: true)
     }
 
     // MARK: Journal Notes List (Pinned Full-Title + Chronological Vertical Timeline)

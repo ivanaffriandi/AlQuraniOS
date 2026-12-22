@@ -261,7 +261,7 @@ struct SettingsView: View {
                         }
                     }
                 }
-                .quranStatusBarScrollBlur()
+                .quranStatusBarScrollBlur(syncsRootTabBar: true)
                 }
 
                 // Floating Top-Corner Native iOS 26 / 27 Liquid Glass Title Bar

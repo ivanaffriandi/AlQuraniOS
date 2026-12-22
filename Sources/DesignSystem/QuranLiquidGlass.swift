@@ -10,13 +10,13 @@ enum QuranAppVersion {
     static var marketing: String {
         let raw = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String)?
             .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return raw.isEmpty ? "4.9.11" : raw
+        return raw.isEmpty ? "4.9.12" : raw
     }
 
     static var build: String {
         let raw = (Bundle.main.infoDictionary?["CFBundleVersion"] as? String)?
             .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return raw.isEmpty ? "60" : raw
+        return raw.isEmpty ? "61" : raw
     }
 
     static var prefixed: String {
@@ -1137,7 +1137,7 @@ extension View {
     @ViewBuilder
     func quranAdaptiveTabChrome() -> some View {
         #if compiler(>=6.2)
-        if #available(iOS 26.0, *) {
+        if #available(iOS 26.0, *), UIDevice.current.userInterfaceIdiom != .phone {
             self.tabBarMinimizeBehavior(.onScrollDown)
         } else {
             self
@@ -1145,6 +1145,15 @@ extension View {
         #else
         self
         #endif
+    }
+
+    @ViewBuilder
+    func quranPhoneHideSystemTabBar() -> some View {
+        if UIDevice.current.userInterfaceIdiom == .phone {
+            self.toolbar(.hidden, for: .tabBar)
+        } else {
+            self
+        }
     }
 
     func quranEditorialSurface(cornerRadius: CGFloat = 20, expandsHorizontally: Bool = true) -> some View {
@@ -2489,8 +2498,8 @@ extension View {
         return modifier(QuranItemDrawerModifier(item: mapped) { _ in content() })
     }
 
-    func quranStatusBarScrollBlur(extraHeight: CGFloat = 2) -> some View {
-        modifier(QuranStatusBarScrollBlurModifier(extraHeight: extraHeight))
+    func quranStatusBarScrollBlur(extraHeight: CGFloat = 2, syncsRootTabBar: Bool = false) -> some View {
+        modifier(QuranStatusBarScrollBlurModifier(extraHeight: extraHeight, syncsRootTabBar: syncsRootTabBar))
     }
 
     /// Dynamically expands bottom scroll clearance whenever the global Smart Liquid Glass Audio Dock or feedback notice is active so no card, button, or control is ever covered.
@@ -2755,11 +2764,48 @@ final class QuranChromeOrchestrator: ObservableObject {
         if tabBarController !== tbc {
             tabBarController = tbc
         }
+        if UIDevice.current.userInterfaceIdiom == .phone {
+            enforceSystemTabBarHiddenOnPhone(tbc)
+            return
+        }
         installTouchWakeRecognizerIfNeeded(on: tbc)
         Task { @MainActor [weak self] in
             guard let self else { return }
             self.wakeSampler(for: 0.95)
             self.sampleTabBarGeometry()
+        }
+    }
+
+    fileprivate func enforceSystemTabBarHiddenOnPhone(_ tbc: UITabBarController? = nil) {
+        guard UIDevice.current.userInterfaceIdiom == .phone,
+              let targetTBC = tbc ?? tabBarController else { return }
+        if #available(iOS 18.0, *) {
+            if !targetTBC.isTabBarHidden {
+                targetTBC.setTabBarHidden(true, animated: false)
+            }
+        }
+        if !targetTBC.tabBar.isHidden {
+            targetTBC.tabBar.isHidden = true
+        }
+    }
+
+    private func setUnifiedPhoneTabBarMinimized(_ targetMinimized: Bool) {
+        guard isTabBarMinimized != targetMinimized else { return }
+        var tx = Transaction(animation: QuranLiquidSpring.chromeSync)
+        tx.disablesAnimations = false
+        withTransaction(tx) {
+            self.isTabBarMinimized = targetMinimized
+            self.tabBarMorphProgress = targetMinimized ? 1.0 : 0.0
+        }
+    }
+
+    func handleTabSwitched() {
+        downScrollAccum = 0
+        upScrollAccum = 0
+        scrollPredictionGraceUntil = CACurrentMediaTime() + 0.28
+        if UIDevice.current.userInterfaceIdiom == .phone {
+            enforceSystemTabBarHiddenOnPhone()
+            setUnifiedPhoneTabBarMinimized(false)
         }
     }
 
@@ -2892,43 +2938,49 @@ final class QuranChromeOrchestrator: ObservableObject {
     }
 
     func notifyScrollOrTabActivity() {
+        if UIDevice.current.userInterfaceIdiom == .phone { return }
         wakeSampler(for: 1.5)
         _ = sampleTabBarGeometry()
     }
 
-    /// Direct Frame-0 (`t = 0.000s`) scroll-locked coordinator with pure native `.tabBarMinimizeBehavior(.onScrollDown)`:
-    /// Never mutates `tabBarMinimizeBehavior` (so UIKit never misses a downward pan) and never crosses UITabBar's bounding box!
+    /// Unified iPhone Root Liquid Glass Tab Bar + Smart Audio Trio scroll coordinator:
+    /// Clamped strictly to `[0, scrollableRange]` so top & bottom rubber-band bounce NEVER false-triggers!
     func handleRootVerticalScroll(oldY: CGFloat, newY: CGFloat, scrollableRange: CGFloat) {
-        let dy = newY - oldY
-        if abs(dy) < 0.20 { return }
-        wakeSampler(for: 1.6)
-        guard !isTabBarHidden, UIDevice.current.userInterfaceIdiom != .pad else { return }
+        guard !isTabBarHidden,
+              activeDrawerCount == 0,
+              !isKeyboardVisible,
+              UIDevice.current.userInterfaceIdiom == .phone else { return }
+        guard CACurrentMediaTime() >= scrollPredictionGraceUntil else { return }
 
-        if let tbc = tabBarController,
-           let sv = Self.findPrimaryVerticalScrollView(in: tbc.selectedViewController?.view) {
-            processActiveRootScrollView(sv)
+        let maxRange = max(0.0, scrollableRange)
+        let cOld = min(max(0.0, oldY), maxRange)
+        let cNew = min(max(0.0, newY), maxRange)
+        let dy = cNew - cOld
+
+        if cNew <= 14.0 {
+            downScrollAccum = 0
+            upScrollAccum = 0
+            if isTabBarMinimized {
+                setUnifiedPhoneTabBarMinimized(false)
+            }
             return
         }
 
+        guard abs(dy) >= 0.20 else { return }
+
         if dy > 0 {
             upScrollAccum = 0
-            if newY > 0 && newY <= scrollableRange + 4 {
-                downScrollAccum += dy
-            }
-            if !isTabBarMinimized && scrollableRange >= 120 && newY >= 64 && downScrollAccum >= 66 {
+            downScrollAccum += dy
+            if !isTabBarMinimized && maxRange >= 72.0 && cNew >= 22.0 && downScrollAccum >= 20.0 {
                 downScrollAccum = 0
-                scrollPredictionGraceUntil = CACurrentMediaTime() + 0.36
-                applyForcedMinimizedState(true)
+                setUnifiedPhoneTabBarMinimized(true)
             }
         } else {
             downScrollAccum = 0
-            if newY < scrollableRange - 8 {
-                upScrollAccum += (-dy)
-            }
-            if isTabBarMinimized && (newY <= 24 || upScrollAccum >= 10) {
+            upScrollAccum += (-dy)
+            if isTabBarMinimized && upScrollAccum >= 14.0 {
                 upScrollAccum = 0
-                scrollPredictionGraceUntil = CACurrentMediaTime() + 0.42
-                applyForcedMinimizedState(false)
+                setUnifiedPhoneTabBarMinimized(false)
             }
         }
     }
@@ -2937,16 +2989,28 @@ final class QuranChromeOrchestrator: ObservableObject {
         downScrollAccum = 0
         upScrollAccum = 0
         confirmedCollapsedByHitTest = false
-        scrollPredictionGraceUntil = CACurrentMediaTime() + 0.45
-        applyForcedMinimizedState(false)
+        scrollPredictionGraceUntil = CACurrentMediaTime() + 0.30
+        if UIDevice.current.userInterfaceIdiom == .phone {
+            setUnifiedPhoneTabBarMinimized(false)
+        } else {
+            applyForcedMinimizedState(false)
+        }
     }
 
     func handleRootSafeAreaOrLayoutChanged() {
+        if UIDevice.current.userInterfaceIdiom == .phone {
+            enforceSystemTabBarHiddenOnPhone()
+            return
+        }
         wakeSampler(for: 1.25)
         _ = sampleTabBarGeometry()
     }
 
     func refreshNow() {
+        if UIDevice.current.userInterfaceIdiom == .phone {
+            enforceSystemTabBarHiddenOnPhone()
+            return
+        }
         Task { @MainActor [weak self] in
             guard let self else { return }
             self.wakeSampler(for: 0.85)
@@ -2955,6 +3019,26 @@ final class QuranChromeOrchestrator: ObservableObject {
     }
 
     func setTabBarHidden(_ hidden: Bool, animated: Bool) {
+        if UIDevice.current.userInterfaceIdiom == .phone {
+            enforceSystemTabBarHiddenOnPhone()
+            if isTabBarHidden != hidden {
+                if !hidden {
+                    downScrollAccum = 0
+                    upScrollAccum = 0
+                    scrollPredictionGraceUntil = CACurrentMediaTime() + 0.28
+                }
+                if animated {
+                    var tx = Transaction(animation: QuranLiquidSpring.chromeSync)
+                    tx.disablesAnimations = false
+                    withTransaction(tx) {
+                        isTabBarHidden = hidden
+                    }
+                } else {
+                    isTabBarHidden = hidden
+                }
+            }
+            return
+        }
         if UIDevice.current.userInterfaceIdiom == .pad && !hidden {
             refreshNow()
             return
@@ -2987,6 +3071,7 @@ final class QuranChromeOrchestrator: ObservableObject {
     }
 
     func wakeSampler(for duration: CFTimeInterval = 0.85) {
+        guard UIDevice.current.userInterfaceIdiom != .phone else { return }
         let now = CACurrentMediaTime()
         settleDeadline = max(settleDeadline, now + duration)
         unchangedTicks = 0
@@ -3269,6 +3354,10 @@ final class QuranChromeOrchestrator: ObservableObject {
 
     @discardableResult
     private func sampleTabBarGeometry() -> Bool {
+        if UIDevice.current.userInterfaceIdiom == .phone {
+            enforceSystemTabBarHiddenOnPhone()
+            return false
+        }
         guard let tbc = tabBarController else { return false }
         let tabBar = tbc.tabBar
         var controllerHidden = false
@@ -3558,6 +3647,18 @@ enum QuranTabBarAnimator {
 
     @MainActor
     private static func applyHidden(_ hidden: Bool, on tbc: UITabBarController, animated: Bool) {
+        if UIDevice.current.userInterfaceIdiom == .phone {
+            if #available(iOS 18.0, *) {
+                if !tbc.isTabBarHidden {
+                    tbc.setTabBarHidden(true, animated: false)
+                }
+            }
+            if !tbc.tabBar.isHidden {
+                tbc.tabBar.isHidden = true
+            }
+            QuranChromeOrchestrator.shared.setTabBarHidden(hidden, animated: animated)
+            return
+        }
         if #available(iOS 18.0, *) {
             guard tbc.isTabBarHidden != hidden else {
                 QuranChromeOrchestrator.shared.setTabBarHidden(hidden, animated: animated)
@@ -3655,6 +3756,18 @@ enum QuranTabReselectBroadcaster {
         for w in windows {
             visit(w)
         }
+    }
+
+    static func notifyExpandedTabReselected(index: Int) {
+        let now = ProcessInfo.processInfo.systemUptime
+        guard now - lastBroadcastUptime > 0.18 else { return }
+        lastBroadcastUptime = now
+        haltDeceleratingVerticalScrollViews()
+        NotificationCenter.default.post(
+            name: .quranActiveTabReselected,
+            object: nil,
+            userInfo: ["index": index]
+        )
     }
 
     static func notifyReselected(index: Int) {
@@ -4143,6 +4256,7 @@ private struct QuranSmartBottomClearanceModifier: ViewModifier {
 
 private struct QuranStatusBarScrollBlurModifier: ViewModifier {
     var extraHeight: CGFloat = 2
+    var syncsRootTabBar: Bool = false
     @State private var scrollBlurProgress: CGFloat = 0.0
 
     @ViewBuilder
@@ -4186,11 +4300,13 @@ private struct QuranStatusBarScrollBlurModifier: ViewModifier {
                     scrollableRange: Int(range.rounded())
                 )
             } action: { oldMetrics, metrics in
-                QuranChromeOrchestrator.shared.handleRootVerticalScroll(
-                    oldY: CGFloat(oldMetrics.pixelY),
-                    newY: CGFloat(metrics.pixelY),
-                    scrollableRange: CGFloat(metrics.scrollableRange)
-                )
+                if syncsRootTabBar {
+                    QuranChromeOrchestrator.shared.handleRootVerticalScroll(
+                        oldY: CGFloat(oldMetrics.pixelY),
+                        newY: CGFloat(metrics.pixelY),
+                        scrollableRange: CGFloat(metrics.scrollableRange)
+                    )
+                }
                 if metrics.blurStep != oldMetrics.blurStep {
                     let next = CGFloat(metrics.blurStep) / 20.0
                     if abs(next - scrollBlurProgress) > 0.01 {

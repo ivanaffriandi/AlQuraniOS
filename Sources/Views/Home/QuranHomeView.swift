@@ -229,7 +229,7 @@ struct QuranHomeView: View {
                                 }
                             }
                         }
-                        .quranStatusBarScrollBlur()
+                        .quranStatusBarScrollBlur(syncsRootTabBar: true)
                     }
                     .transition(
                         .asymmetric(
@@ -818,7 +818,7 @@ struct QuranHomeView: View {
             .quranAdaptiveCanvasColumn()
         }
         .scrollDismissesKeyboard(.interactively)
-        .quranStatusBarScrollBlur()
+        .quranStatusBarScrollBlur(syncsRootTabBar: true)
     }
 
     @ViewBuilder

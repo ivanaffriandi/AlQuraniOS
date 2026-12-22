@@ -156,6 +156,7 @@ private struct AlQuranRootView: View {
             .onChange(of: store.selectedTab) { _, _ in
                 quranDismissKeyboard()
                 QuranHaptics.selection()
+                QuranChromeOrchestrator.shared.handleTabSwitched()
                 if !store.isInsideFullSubscreen {
                     QuranTabBarAnimator.forceRevealActiveTabBar(animated: true)
                 }
@@ -380,6 +381,7 @@ private struct AlQuranRootView: View {
     private func mainTabShell(lang: AppLanguage, accent: Color) -> some View {
         TabView(selection: tabSelectionBinding) {
             QuranHomeView()
+                .quranPhoneHideSystemTabBar()
                 .tabItem {
                     Label {
                         Text(L.tabRead(lang))
@@ -391,6 +393,7 @@ private struct AlQuranRootView: View {
                 .tag(QuranTab.read)
 
             QuranAgendaView()
+                .quranPhoneHideSystemTabBar()
                 .tabItem {
                     Label {
                         Text(L.tabAgenda(lang))
@@ -402,6 +405,7 @@ private struct AlQuranRootView: View {
                 .tag(QuranTab.search)
 
             BookmarksView()
+                .quranPhoneHideSystemTabBar()
                 .tabItem {
                     Label {
                         Text(L.tabSaved(lang))
@@ -413,6 +417,7 @@ private struct AlQuranRootView: View {
                 .tag(QuranTab.bookmarks)
 
             SettingsView()
+                .quranPhoneHideSystemTabBar()
                 .tabItem {
                     Label {
                         Text(L.tabSettings(lang))
