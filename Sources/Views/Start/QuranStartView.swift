@@ -21,6 +21,7 @@ struct QuranStartView: View {
     @State private var isThemeSliderExpanded: Bool = false
     @State private var isDraggingThemeSlider: Bool = false
     @State private var themeSliderDragX: CGFloat = 0
+    @State private var themeSliderIdleTask: Task<Void, Never>? = nil
 
     let onContinue: () -> Void
 
@@ -180,6 +181,30 @@ struct QuranStartView: View {
             AppearanceMode.applyWindowInterfaceStyle(.system)
             runEntranceChoreography()
         }
+        .onChange(of: isThemeSliderExpanded) { _, expanded in
+            if !expanded {
+                cancelThemeSliderIdleTimer()
+            }
+        }
+        .onDisappear {
+            cancelThemeSliderIdleTimer()
+        }
+    }
+
+    private func cancelThemeSliderIdleTimer() {
+        themeSliderIdleTask?.cancel()
+        themeSliderIdleTask = nil
+    }
+
+    private func scheduleThemeSliderAutoCollapse(after seconds: Double = 2.6) {
+        cancelThemeSliderIdleTimer()
+        themeSliderIdleTask = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
+            guard !Task.isCancelled, isThemeSliderExpanded, !isDraggingThemeSlider, !isLaunching else { return }
+            withAnimation(QuranLiquidSpring.islandMorph) {
+                isThemeSliderExpanded = false
+            }
+        }
     }
 
     private func topUtilityBar(tokens t: QuranThemeTokens, isDark: Bool, lang: AppLanguage) -> some View {
@@ -249,6 +274,7 @@ struct QuranStartView: View {
                         .gesture(
                             DragGesture(minimumDistance: 0)
                                 .onChanged { value in
+                                    cancelThemeSliderIdleTimer()
                                     let touchX = value.location.x - inset - knobSize * 0.5
                                     let clamped = min(maxTravel, max(0, touchX))
                                     if !isDraggingThemeSlider {
@@ -274,12 +300,14 @@ struct QuranStartView: View {
 
                                     if travelDist < 3.5 && startOnKnob {
                                         // Tapping the circular knob itself folds the slider pillbar smoothly back into the circular orb!
+                                        cancelThemeSliderIdleTimer()
                                         QuranHaptics.light()
                                         withAnimation(QuranLiquidSpring.islandMorph) {
                                             isThemeSliderExpanded = false
                                         }
                                     } else {
                                         QuranHaptics.soft()
+                                        scheduleThemeSliderAutoCollapse(after: 2.5)
                                     }
                                 }
                         )
@@ -301,6 +329,7 @@ struct QuranStartView: View {
                         withAnimation(QuranLiquidSpring.islandMorph) {
                             isThemeSliderExpanded = true
                         }
+                        scheduleThemeSliderAutoCollapse(after: 2.8)
                     } label: {
                         ZStack {
                             Circle()

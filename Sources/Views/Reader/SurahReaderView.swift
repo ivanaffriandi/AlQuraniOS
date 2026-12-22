@@ -3958,12 +3958,13 @@ struct QuranLiveWordGlossBar: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
 
-                if !isCompactInline {
-                    Text("\(idx + 1)/\(totalCount)")
-                        .font(.system(size: 10.5, weight: .semibold).monospacedDigit())
-                        .foregroundStyle(t.secondaryInk)
-                        .fixedSize()
-                }
+                Text("\(idx + 1)/\(totalCount)")
+                    .font(.system(size: 10.5, weight: .semibold).monospacedDigit())
+                    .foregroundStyle(t.secondaryInk)
+                    .fixedSize()
+                    .opacity(isCompactInline ? 0 : 1)
+                    .frame(width: isCompactInline ? 0 : nil)
+                    .clipped()
             }
             .padding(.horizontal, isCompactInline ? 12 : 15)
             .frame(maxWidth: .infinity)

@@ -10,13 +10,13 @@ enum QuranAppVersion {
     static var marketing: String {
         let raw = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String)?
             .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return raw.isEmpty ? "4.9.4" : raw
+        return raw.isEmpty ? "4.9.5" : raw
     }
 
     static var build: String {
         let raw = (Bundle.main.infoDictionary?["CFBundleVersion"] as? String)?
             .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return raw.isEmpty ? "53" : raw
+        return raw.isEmpty ? "54" : raw
     }
 
     static var prefixed: String {
@@ -2207,9 +2207,9 @@ final class QuranChromeOrchestrator: ObservableObject {
     @Published private(set) var isTabBarHidden: Bool = (UIDevice.current.userInterfaceIdiom == .pad)
     @Published private(set) var isTabBarMinimized: Bool = false
     @Published private(set) var minimizedLeadingEdgeInset: CGFloat = 20
-    @Published private(set) var minimizedLeadingMaxX: CGFloat = 88
+    @Published private(set) var minimizedLeadingMaxX: CGFloat = 74
     @Published private(set) var minimizedBottomFromScreenEdge: CGFloat = 20
-    @Published private(set) var minimizedBarHeight: CGFloat = 48
+    @Published private(set) var minimizedBarHeight: CGFloat = 49
     @Published private(set) var expandedClearanceFromBottom: CGFloat = 81
     @Published private(set) var isKeyboardVisible: Bool = false
     @Published private(set) var activeDrawerCount: Int = 0
@@ -2221,6 +2221,7 @@ final class QuranChromeOrchestrator: ObservableObject {
     private var cachedMinimizedMetrics: (leadInset: CGFloat, maxX: CGFloat, bottom: CGFloat, height: CGFloat)?
     private var scrollDirectionAccum: CGFloat = 0
     private var scrollPredictionLockUntil: CFTimeInterval = 0
+    private var rearmScrollDownTask: Task<Void, Never>? = nil
     private var settleDeadline: CFTimeInterval = 0
     private var unchangedTicks: Int = 0
     private var lastSampleTime: CFTimeInterval = 0
@@ -2239,9 +2240,11 @@ final class QuranChromeOrchestrator: ObservableObject {
     /// Passive zero-interference window touch monitor that wakes `CADisplayLink` at `t = 0ms` (before the first scroll pixel!), auto-pausing to `0%` CPU after finger-up deceleration.
     private final class ChromeTouchWakeRecognizer: UIGestureRecognizer, UIGestureRecognizerDelegate {
         var onWake: ((CFTimeInterval) -> Void)?
+        var onTouchBegan: (() -> Void)?
 
-        init(onWake: @escaping (CFTimeInterval) -> Void) {
+        init(onWake: @escaping (CFTimeInterval) -> Void, onTouchBegan: (() -> Void)? = nil) {
             self.onWake = onWake
+            self.onTouchBegan = onTouchBegan
             super.init(target: nil, action: nil)
             cancelsTouchesInView = false
             delaysTouchesBegan = false
@@ -2252,6 +2255,7 @@ final class QuranChromeOrchestrator: ObservableObject {
 
         override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
             super.touchesBegan(touches, with: event)
+            onTouchBegan?()
             onWake?(1.8)
         }
 
@@ -2365,15 +2369,54 @@ final class QuranChromeOrchestrator: ObservableObject {
         if let old = touchWakeRecognizer, let oldView = old.view {
             oldView.removeGestureRecognizer(old)
         }
-        let recognizer = ChromeTouchWakeRecognizer { [weak self] duration in
-            MainActor.assumeIsolated {
-                guard let self else { return }
-                self.wakeSampler(for: duration)
-                _ = self.sampleTabBarGeometry()
+        let recognizer = ChromeTouchWakeRecognizer(
+            onWake: { [weak self] duration in
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    self.wakeSampler(for: duration)
+                    _ = self.sampleTabBarGeometry()
+                }
+            },
+            onTouchBegan: { [weak self] in
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    if !self.isTabBarMinimized {
+                        self.armScrollDownMinimizeIfExpanded()
+                    }
+                }
             }
-        }
+        )
         hostView.addGestureRecognizer(recognizer)
         touchWakeRecognizer = recognizer
+    }
+
+    private func armScrollDownMinimizeIfExpanded() {
+        guard !isTabBarMinimized else { return }
+        rearmScrollDownTask?.cancel()
+        rearmScrollDownTask = nil
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *), let tbc = tabBarController {
+            if tbc.tabBarMinimizeBehavior != .onScrollDown {
+                tbc.tabBarMinimizeBehavior = .onScrollDown
+            }
+        }
+        #endif
+    }
+
+    private func commandNativeTabBarExpand() {
+        rearmScrollDownTask?.cancel()
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *), let tbc = tabBarController {
+            if tbc.tabBarMinimizeBehavior != .never {
+                tbc.tabBarMinimizeBehavior = .never
+            }
+            rearmScrollDownTask = Task { @MainActor [weak self] in
+                try? await Task.sleep(nanoseconds: 420_000_000)
+                guard !Task.isCancelled, let self, !self.isTabBarMinimized else { return }
+                self.armScrollDownMinimizeIfExpanded()
+            }
+        }
+        #endif
     }
 
     func notifyScrollOrTabActivity() {
@@ -2398,24 +2441,29 @@ final class QuranChromeOrchestrator: ObservableObject {
         }
         scrollDirectionAccum += dy
 
+        if dy > 0 && !isTabBarMinimized {
+            armScrollDownMinimizeIfExpanded()
+        }
+
         let rawBottom = QuranDeviceMetrics.rawBottomInset
         let fallbackBottom = rawBottom > 0 ? max(16, rawBottom - 14) : 12
 
-        if newY <= 6 {
-            // Reached top of scroll view -> iOS 26 immediately expands UITabBar
+        if newY <= 8 {
+            // Reached top of scroll view -> force native UITabBar expansion & lift audio dock together
             scrollDirectionAccum = 0
             if isTabBarMinimized {
-                scrollPredictionLockUntil = CACurrentMediaTime() + 0.42
+                commandNativeTabBarExpand()
+                scrollPredictionLockUntil = CACurrentMediaTime() + 0.44
                 withAnimation(QuranLiquidSpring.chromeSync) {
                     isTabBarMinimized = false
                 }
             }
-        } else if scrollDirectionAccum >= 3.0 && newY > 10 && scrollableRange > 24 {
-            // Downward scroll -> iOS 26 immediately starts collapsing UITabBar into bottom-left orb! Drop audio dock in exact unison!
+        } else if scrollDirectionAccum >= 5.0 && newY > 14 && scrollableRange > 32 {
+            // Downward scroll -> collapse audio dock into compact inline Apple Music trio in exact lockstep with UITabBar!
             scrollDirectionAccum = 0
             if !isTabBarMinimized {
                 scrollPredictionLockUntil = CACurrentMediaTime() + 0.44
-                let metrics = cachedMinimizedMetrics ?? (leadInset: 20, maxX: 84, bottom: fallbackBottom, height: 49)
+                let metrics = cachedMinimizedMetrics ?? (leadInset: 20, maxX: 74, bottom: fallbackBottom, height: 49)
                 withAnimation(QuranLiquidSpring.chromeSync) {
                     isTabBarMinimized = true
                     minimizedLeadingEdgeInset = metrics.leadInset
@@ -2424,10 +2472,11 @@ final class QuranChromeOrchestrator: ObservableObject {
                     minimizedBarHeight = metrics.height
                 }
             }
-        } else if scrollDirectionAccum <= -3.5 {
-            // Upward scroll -> iOS 26 immediately starts expanding UITabBar! Lift audio dock in exact unison!
+        } else if scrollDirectionAccum <= -16.0 {
+            // Deliberate upward scroll -> force native UITabBar expansion & lift audio pillbar above it in unison!
             scrollDirectionAccum = 0
             if isTabBarMinimized {
+                commandNativeTabBarExpand()
                 scrollPredictionLockUntil = CACurrentMediaTime() + 0.44
                 withAnimation(QuranLiquidSpring.chromeSync) {
                     isTabBarMinimized = false
@@ -2443,6 +2492,7 @@ final class QuranChromeOrchestrator: ObservableObject {
         scrollDirectionAccum = 0
         scrollPredictionLockUntil = CACurrentMediaTime() + 0.44
         wakeSampler(for: 1.1)
+        commandNativeTabBarExpand()
         if isTabBarMinimized {
             withAnimation(QuranLiquidSpring.chromeSync) {
                 isTabBarMinimized = false
@@ -2704,9 +2754,13 @@ final class QuranChromeOrchestrator: ObservableObject {
         var floatingInsetPlatters: [CGRect] = []
         var tabItemRects: [CGRect] = []
         var leftmostSingleOrbMaxX: CGFloat? = nil
+        var hasAnyLayerAnim = false
 
         func inspect(_ view: UIView, depth: Int) {
             guard depth <= 5, !view.isHidden, view.alpha > 0.14 else { return }
+            if let keys = view.layer.animationKeys(), !keys.isEmpty {
+                hasAnyLayerAnim = true
+            }
             let rectInWin = view.convert(view.bounds, to: win)
             if depth >= 1,
                rectInWin.height >= 36 && rectInWin.height <= 72,
@@ -2745,10 +2799,16 @@ final class QuranChromeOrchestrator: ObservableObject {
         let fallbackBottom = rawBottom > 0 ? max(16, rawBottom - 14) : 12
 
         if minimized {
-            // Strictly match a true single-orb minimized left capsule (width 42..98pt at minX 6..38pt — never a multi-tab platter!)
-            let leftPlatter = candidatePlatters
-                .filter { $0.minX >= 6 && $0.minX <= 38 && $0.width >= 42 && $0.width <= 98 && $0.height >= 40 && $0.height <= 62 }
-                .max(by: { ($0.width * $0.height) < ($1.width * $1.height) })
+            let canMeasureSettledOrb = !hasAnyLayerAnim && now >= scrollPredictionLockUntil
+            let leftPlatter = canMeasureSettledOrb
+                ? candidatePlatters
+                    .filter {
+                        $0.minX >= 6 && $0.minX <= 38
+                        && $0.height >= 40 && $0.height <= 62
+                        && $0.width >= 44 && $0.width <= min(86, $0.height * 1.38)
+                    }
+                    .max(by: { ($0.width * $0.height) < ($1.width * $1.height) })
+                : nil
 
             let nextLeadInset: CGFloat
             let nextMaxX: CGFloat
@@ -2757,7 +2817,7 @@ final class QuranChromeOrchestrator: ObservableObject {
 
             if let platter = leftPlatter {
                 nextLeadInset = min(28, max(14, round(platter.minX)))
-                nextMaxX = min(104, max(66, round(platter.maxX)))
+                nextMaxX = min(88, max(66, round(platter.maxX)))
                 nextBottom = min(34, max(12, round(winH - platter.maxY)))
                 nextHeight = min(54, max(44, round(platter.height)))
                 cachedMinimizedMetrics = (nextLeadInset, nextMaxX, nextBottom, nextHeight)
@@ -2768,7 +2828,7 @@ final class QuranChromeOrchestrator: ObservableObject {
                 nextHeight = cached.height
             } else {
                 nextLeadInset = 20
-                nextMaxX = min(96, max(72, round((leftmostSingleOrbMaxX ?? 74) + 8)))
+                nextMaxX = min(86, max(70, round((leftmostSingleOrbMaxX ?? 66) + 8)))
                 nextBottom = fallbackBottom
                 nextHeight = 49
             }
@@ -2782,10 +2842,12 @@ final class QuranChromeOrchestrator: ObservableObject {
                     minimizedBottomFromScreenEdge = nextBottom
                     minimizedBarHeight = nextHeight
                 }
-            } else if abs(nextLeadInset - minimizedLeadingEdgeInset) >= 2.0
+            } else if canMeasureSettledOrb && (
+                        abs(nextLeadInset - minimizedLeadingEdgeInset) >= 2.0
                         || abs(nextMaxX - minimizedLeadingMaxX) >= 2.0
                         || abs(nextBottom - minimizedBottomFromScreenEdge) >= 2.0
-                        || abs(nextHeight - minimizedBarHeight) >= 2.0 {
+                        || abs(nextHeight - minimizedBarHeight) >= 2.0
+                      ) {
                 mutated = true
                 withAnimation(QuranLiquidSpring.chromeSync) {
                     minimizedLeadingEdgeInset = nextLeadInset

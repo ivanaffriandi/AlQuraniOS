@@ -420,6 +420,7 @@ private struct SettingsSubpageHostView: View {
     @State private var reportMessageText: String = ""
     @State private var includeDiagnostics: Bool = true
     @State private var savedReports: [SavedIssueReportEntry] = []
+    @State private var activeTonePicker: TonePickerKind? = nil
     @FocusState private var isReportFieldFocused: Bool
 
     private var isDarkResolved: Bool {
@@ -541,6 +542,10 @@ private struct SettingsSubpageHostView: View {
                 }
             }
             Button(L.cancelLabel(lang), role: .cancel) {}
+        }
+        .quranDrawer(item: $activeTonePicker) { kind in
+            QuranRingtonePickerSheet(kind: kind)
+                .environmentObject(store)
         }
     }
 
@@ -1747,69 +1752,54 @@ private struct SettingsSubpageHostView: View {
 
                     Divider().overlay(t.hairline)
 
-                    HStack(alignment: .center, spacing: 8) {
-                        QuranSettingsMenuRow(
-                            title: L.m(
-                                lang,
-                                en: "Prayer Time Tone",
-                                id: "Nada Waktu Sholat",
-                                nl: "Gebedstijd-toon",
-                                fr: "Son des heures de prière",
-                                de: "Gebetszeit-Ton",
-                                zh: "礼拜时间提示音",
-                                ja: "礼拝時刻の通知音"
-                            ),
-                            subtitle: store.prayerAlertSound.title(for: lang),
-                            valueText: store.prayerAlertSound.shortTitle(for: lang)
-                        ) {
-                            ForEach(PrayerAlertSound.SoundCategory.allCases) { category in
-                                Text(category.title(for: lang))
-                                    .font(.system(size: 11.5, weight: .semibold))
-                                    .foregroundStyle(t.secondaryInk)
-                                    .padding(.horizontal, 6)
-                                    .padding(.top, category == .adhan ? 2 : 10)
-                                    .padding(.bottom, 2)
+                    Button {
+                        QuranHaptics.selection()
+                        notifier.stopPreview()
+                        activeTonePicker = .prayerTime
+                    } label: {
+                        HStack(spacing: 11) {
+                            Image(systemName: "bell.and.waves.left.and.right.fill")
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundStyle(t.accent)
+                                .frame(width: 30, height: 30)
+                                .background(t.accent.opacity(0.12), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
 
-                                ForEach(PrayerAlertSound.tones(in: category)) { tone in
-                                    Button {
-                                        QuranHaptics.selection()
-                                        store.prayerAlertSound = tone
-                                        notifier.previewSound(tone)
-                                    } label: {
-                                        HStack(spacing: 8) {
-                                            VStack(alignment: .leading, spacing: 2) {
-                                                Text(tone.title(for: lang))
-                                                    .font(.system(size: 14.5, weight: .medium))
-                                                Text(tone.subtitle(for: lang))
-                                                    .font(.system(size: 11.5))
-                                                    .foregroundStyle(t.secondaryInk)
-                                            }
-                                            Spacer()
-                                            if store.prayerAlertSound == tone {
-                                                Image(systemName: "checkmark")
-                                                    .foregroundStyle(t.accent)
-                                            }
-                                        }
-                                    }
-                                }
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(
+                                    L.m(
+                                        lang,
+                                        en: "Prayer Time Tone",
+                                        id: "Nada Waktu Sholat",
+                                        nl: "Gebedstijd-toon",
+                                        fr: "Son des heures de prière",
+                                        de: "Gebetszeit-Ton",
+                                        zh: "礼拜时间提示音",
+                                        ja: "礼拝時刻の通知音"
+                                    )
+                                )
+                                .font(.system(size: 14, weight: .medium))
+                                .foregroundStyle(t.primaryInk)
+
+                                Text(store.prayerAlertSound.title(for: lang))
+                                    .font(.system(size: 12))
+                                    .foregroundStyle(t.secondaryInk)
+                                    .lineLimit(1)
+                            }
+
+                            Spacer(minLength: 8)
+
+                            HStack(spacing: 6) {
+                                Text(store.prayerAlertSound.shortTitle(for: lang))
+                                    .font(.system(size: 13, weight: .regular))
+                                    .foregroundStyle(t.secondaryInk)
+                                    .lineLimit(1)
+                                QuranRoundedIcon(glyph: .chevronRight, size: 11.5)
+                                    .foregroundStyle(t.secondaryInk.opacity(0.65))
                             }
                         }
-
-                        let isPreviewingPrayer = (notifier.previewingTone == store.prayerAlertSound)
-                        Button {
-                            QuranHaptics.light()
-                            notifier.togglePreview(store.prayerAlertSound)
-                        } label: {
-                            Image(systemName: isPreviewingPrayer ? "stop.fill" : "play.fill")
-                                .font(.system(size: 11, weight: .semibold))
-                                .foregroundStyle(isPreviewingPrayer ? t.accent : t.primaryInk)
-                                .frame(width: 30, height: 30)
-                                .contentShape(Circle())
-                                .quranGlassOrb(interactive: true)
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(isPreviewingPrayer ? "Stop preview" : "Preview tone")
+                        .contentShape(Rectangle())
                     }
+                    .buttonStyle(.plain)
 
                     Divider().overlay(t.hairline)
 
@@ -1823,103 +1813,71 @@ private struct SettingsSubpageHostView: View {
                         zh: "跟随礼拜音",
                         ja: "礼拝音と同じ"
                     )
-                    let activeReminderTone = store.reminderAlertSoundRaw.isEmpty
-                        ? store.prayerAlertSound
-                        : store.resolvedReminderAlertSound
                     let reminderDisplayValue = store.reminderAlertSoundRaw.isEmpty
                         ? sameAsPrayerTitle
                         : store.resolvedReminderAlertSound.shortTitle(for: lang)
-                    let reminderCategories: [PrayerAlertSound.SoundCategory] = [.islamicMaqam, .minimalist, .adhan]
 
-                    HStack(alignment: .center, spacing: 8) {
-                        QuranSettingsMenuRow(
-                            title: L.m(
-                                lang,
-                                en: "Other Reminders Tone",
-                                id: "Nada Pengingat Lainnya",
-                                nl: "Overige herinneringstoon",
-                                fr: "Son des autres rappels",
-                                de: "Ton für sonstige Erinnerungen",
-                                zh: "其他功修提醒音",
-                                ja: "その他のリマインダー音"
-                            ),
-                            subtitle: store.reminderAlertSoundRaw.isEmpty
-                                ? L.m(
-                                    lang,
-                                    en: "Adhkar, Qur'an & Fasting use your Prayer tone",
-                                    id: "Dzikir, Tilawah & Puasa mengikuti nada sholat",
-                                    nl: "Adhkar, Koran & Vasten volgen gebedstoon",
-                                    fr: "Adhkar, Coran et Jeûne suivent le son de prière",
-                                    de: "Adhkar, Koran & Fasten nutzen Gebetston",
-                                    zh: "赞念、诵读与斋戒跟随礼拜提示音",
-                                    ja: "ズィクル・読誦・断食は礼拝音に従います"
-                                )
-                                : store.resolvedReminderAlertSound.title(for: lang),
-                            valueText: reminderDisplayValue
-                        ) {
-                            Button {
-                                QuranHaptics.selection()
-                                store.reminderAlertSoundRaw = ""
-                                notifier.previewSound(store.prayerAlertSound)
-                            } label: {
-                                HStack {
-                                    Text(sameAsPrayerTitle)
-                                    Spacer()
-                                    if store.reminderAlertSoundRaw.isEmpty {
-                                        Image(systemName: "checkmark")
-                                            .foregroundStyle(t.accent)
-                                    }
-                                }
-                            }
-
-                            ForEach(reminderCategories) { category in
-                                Text(category.title(for: lang))
-                                    .font(.system(size: 11.5, weight: .semibold))
-                                    .foregroundStyle(t.secondaryInk)
-                                    .padding(.horizontal, 6)
-                                    .padding(.top, 10)
-                                    .padding(.bottom, 2)
-
-                                ForEach(PrayerAlertSound.tones(in: category)) { tone in
-                                    Button {
-                                        QuranHaptics.selection()
-                                        store.reminderAlertSoundRaw = tone.rawValue
-                                        notifier.previewSound(tone)
-                                    } label: {
-                                        HStack(spacing: 8) {
-                                            VStack(alignment: .leading, spacing: 2) {
-                                                Text(tone.title(for: lang))
-                                                    .font(.system(size: 14.5, weight: .medium))
-                                                Text(tone.subtitle(for: lang))
-                                                    .font(.system(size: 11.5))
-                                                    .foregroundStyle(t.secondaryInk)
-                                            }
-                                            Spacer()
-                                            if store.reminderAlertSoundRaw == tone.rawValue {
-                                                Image(systemName: "checkmark")
-                                                    .foregroundStyle(t.accent)
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-
-                        let isPreviewingReminder = (notifier.previewingTone == activeReminderTone)
-                        Button {
-                            QuranHaptics.light()
-                            notifier.togglePreview(activeReminderTone)
-                        } label: {
-                            Image(systemName: isPreviewingReminder ? "stop.fill" : "play.fill")
-                                .font(.system(size: 11, weight: .semibold))
-                                .foregroundStyle(isPreviewingReminder ? t.accent : t.primaryInk)
+                    Button {
+                        QuranHaptics.selection()
+                        notifier.stopPreview()
+                        activeTonePicker = .otherReminders
+                    } label: {
+                        HStack(spacing: 11) {
+                            Image(systemName: "bell.badge.fill")
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundStyle(t.accent)
                                 .frame(width: 30, height: 30)
-                                .contentShape(Circle())
-                                .quranGlassOrb(interactive: true)
+                                .background(t.accent.opacity(0.12), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(
+                                    L.m(
+                                        lang,
+                                        en: "Other Reminders Tone",
+                                        id: "Nada Pengingat Lainnya",
+                                        nl: "Overige herinneringstoon",
+                                        fr: "Son des autres rappels",
+                                        de: "Ton für sonstige Erinnerungen",
+                                        zh: "其他功修提醒音",
+                                        ja: "その他のリマインダー音"
+                                    )
+                                )
+                                .font(.system(size: 14, weight: .medium))
+                                .foregroundStyle(t.primaryInk)
+
+                                Text(
+                                    store.reminderAlertSoundRaw.isEmpty
+                                        ? L.m(
+                                            lang,
+                                            en: "Adhkar, Qur'an & Fasting use your Prayer tone",
+                                            id: "Dzikir, Tilawah & Puasa mengikuti nada sholat",
+                                            nl: "Adhkar, Koran & Vasten volgen gebedstoon",
+                                            fr: "Adhkar, Coran et Jeûne suivent le son de prière",
+                                            de: "Adhkar, Koran & Fasten nutzen Gebetston",
+                                            zh: "赞念、诵读与斋戒跟随礼拜提示音",
+                                            ja: "ズィクル・読誦・断食は礼拝音に従います"
+                                        )
+                                        : store.resolvedReminderAlertSound.title(for: lang)
+                                )
+                                .font(.system(size: 12))
+                                .foregroundStyle(t.secondaryInk)
+                                .lineLimit(1)
+                            }
+
+                            Spacer(minLength: 8)
+
+                            HStack(spacing: 6) {
+                                Text(reminderDisplayValue)
+                                    .font(.system(size: 13, weight: .regular))
+                                    .foregroundStyle(t.secondaryInk)
+                                    .lineLimit(1)
+                                QuranRoundedIcon(glyph: .chevronRight, size: 11.5)
+                                    .foregroundStyle(t.secondaryInk.opacity(0.65))
+                            }
                         }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(isPreviewingReminder ? "Stop preview" : "Preview tone")
+                        .contentShape(Rectangle())
                     }
+                    .buttonStyle(.plain)
                 }
             }
             .padding(16)
@@ -2973,5 +2931,355 @@ private struct SettingsSubpageHostView: View {
                 .quranEditorialSurface(cornerRadius: 16)
             }
         }
+    }
+}
+
+// MARK: - Native iOS "Sounds & Haptics" Audition-First Ringtone Picker
+
+private enum TonePickerKind: String, Identifiable {
+    case prayerTime
+    case otherReminders
+    var id: String { rawValue }
+}
+
+private struct QuranRingtonePickerSheet: View {
+    @EnvironmentObject private var store: QuranStore
+    @ObservedObject private var notifier = QuranPrayerNotifier.shared
+    @Environment(\.quranTheme) private var theme
+    @Environment(\.quranDismiss) private var dismiss
+
+    let kind: TonePickerKind
+
+    @State private var stagedValue: String = ""
+    @State private var didSeed: Bool = false
+    @State private var categoryFilter: String = "all"
+
+    private var savedValue: String {
+        switch kind {
+        case .prayerTime: return store.prayerAlertSound.rawValue
+        case .otherReminders: return store.reminderAlertSoundRaw
+        }
+    }
+
+    private var hasUnsavedSelection: Bool {
+        stagedValue != savedValue
+    }
+
+    private var orderedCategories: [PrayerAlertSound.SoundCategory] {
+        kind == .prayerTime
+            ? PrayerAlertSound.SoundCategory.allCases
+            : [.islamicMaqam, .minimalist, .adhan]
+    }
+
+    private var visibleCategories: [PrayerAlertSound.SoundCategory] {
+        if categoryFilter == "all" { return orderedCategories }
+        return orderedCategories.filter { $0.rawValue == categoryFilter }
+    }
+
+    var body: some View {
+        let t = theme.tokens
+        let lang = store.language
+        let sheetTitle: String = kind == .prayerTime
+            ? L.m(
+                lang,
+                en: "Prayer Time Tone",
+                id: "Nada Waktu Sholat",
+                nl: "Gebedstijd-toon",
+                fr: "Son des heures de prière",
+                de: "Gebetszeit-Ton",
+                zh: "礼拜时间提示音",
+                ja: "礼拝時刻の通知音"
+            )
+            : L.m(
+                lang,
+                en: "Other Reminders Tone",
+                id: "Nada Pengingat Lainnya",
+                nl: "Overige herinneringstoon",
+                fr: "Son des autres rappels",
+                de: "Ton für sonstige Erinnerungen",
+                zh: "其他功修提醒音",
+                ja: "その他のリマインダー音"
+            )
+        let useLabel = L.m(lang, en: "Use", id: "Pilih", nl: "Kies", fr: "Choisir", de: "Wählen", zh: "使用", ja: "設定")
+
+        QuranAutosizingSheet(prefersFullWhenRich: true) {
+            QuranSheetHeader(
+                title: sheetTitle,
+                onClose: {
+                    notifier.stopPreview()
+                    dismiss()
+                }
+            ) {
+                Button {
+                    commitSelection()
+                } label: {
+                    Text(useLabel)
+                        .font(.system(size: 13.5, weight: .semibold))
+                        .foregroundStyle(hasUnsavedSelection ? t.primaryButtonLabel : t.accent)
+                        .padding(.horizontal, 14)
+                        .frame(height: 30)
+                        .background(
+                            hasUnsavedSelection ? t.accent : t.accent.opacity(0.14),
+                            in: Capsule(style: .continuous)
+                        )
+                }
+                .buttonStyle(.plain)
+            }
+        } content: {
+            VStack(alignment: .leading, spacing: 14) {
+                // Audition-first helper caption
+                Text(
+                    L.m(
+                        lang,
+                        en: "Tap a tone to preview · Tap Use to apply",
+                        id: "Ketuk nada untuk dengar dulu · Ketuk Pilih untuk simpan",
+                        nl: "Tik op een toon om te luisteren · Tik op Kies om op te slaan",
+                        fr: "Touchez un son pour l’écouter · Touchez Choisir pour appliquer",
+                        de: "Tippe zum Probehören · Tippe Wählen zum Speichern",
+                        zh: "轻点试听 · 轻点“使用”确认应用",
+                        ja: "タップして試聴 · 「設定」で保存します"
+                    )
+                )
+                .font(.system(size: 12))
+                .foregroundStyle(t.secondaryInk)
+                .padding(.horizontal, 20)
+
+                // Horizontal Category Filter Pills
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 7) {
+                        filterPill(
+                            id: "all",
+                            title: L.m(lang, en: "All", id: "Semua", nl: "Alles", fr: "Tout", de: "Alle", zh: "全部", ja: "すべて"),
+                            tokens: t
+                        )
+                        filterPill(
+                            id: PrayerAlertSound.SoundCategory.adhan.rawValue,
+                            title: L.m(lang, en: "Adhan", id: "Adzan", nl: "Adhan", fr: "Adhan", de: "Adhan", zh: "宣礼", ja: "アザーン"),
+                            tokens: t
+                        )
+                        filterPill(
+                            id: PrayerAlertSound.SoundCategory.islamicMaqam.rawValue,
+                            title: "Maqam",
+                            tokens: t
+                        )
+                        filterPill(
+                            id: PrayerAlertSound.SoundCategory.minimalist.rawValue,
+                            title: L.m(lang, en: "Minimalist", id: "Minimalis", nl: "Minimalistisch", fr: "Minimaliste", de: "Minimalistisch", zh: "简约", ja: "ミニマル"),
+                            tokens: t
+                        )
+                    }
+                    .padding(.horizontal, 20)
+                }
+
+                // Native iOS Inset Grouped Sound Sections
+                VStack(alignment: .leading, spacing: 18) {
+                    if kind == .otherReminders && categoryFilter == "all" {
+                        VStack(spacing: 0) {
+                            sameAsPrayerRow(tokens: t, lang: lang)
+                        }
+                        .quranEditorialSurface(cornerRadius: 18)
+                    }
+
+                    ForEach(visibleCategories) { category in
+                        let tones = PrayerAlertSound.tones(in: category)
+                        VStack(alignment: .leading, spacing: 7) {
+                            Text(category.title(for: lang))
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(t.secondaryInk)
+                                .padding(.leading, 6)
+
+                            VStack(spacing: 0) {
+                                ForEach(Array(tones.enumerated()), id: \.element.id) { idx, tone in
+                                    toneOptionRow(tone: tone, tokens: t, lang: lang)
+                                    if idx < tones.count - 1 {
+                                        Divider()
+                                            .overlay(t.hairline)
+                                            .padding(.leading, 44)
+                                    }
+                                }
+                            }
+                            .quranEditorialSurface(cornerRadius: 18)
+                        }
+                    }
+                }
+                .padding(.horizontal, 18)
+                .padding(.bottom, 18)
+            }
+            .padding(.top, 2)
+        }
+        .onAppear {
+            guard !didSeed else { return }
+            didSeed = true
+            stagedValue = savedValue
+        }
+        .onDisappear {
+            notifier.stopPreview()
+        }
+    }
+
+    private func filterPill(id: String, title: String, tokens t: QuranThemeTokens) -> some View {
+        let selected = (categoryFilter == id)
+        return Button {
+            QuranHaptics.selection()
+            withAnimation(QuranLiquidSpring.morph) {
+                categoryFilter = id
+            }
+        } label: {
+            Text(title)
+                .font(.system(size: 12.5, weight: selected ? .semibold : .medium))
+                .foregroundStyle(selected ? t.primaryButtonLabel : t.primaryInk)
+                .padding(.horizontal, 13)
+                .frame(height: 32)
+                .background(
+                    selected ? t.accent : t.insetSurface,
+                    in: Capsule(style: .continuous)
+                )
+                .overlay(
+                    Capsule(style: .continuous)
+                        .strokeBorder(selected ? Color.clear : t.hairline, lineWidth: 0.75)
+                )
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func sameAsPrayerRow(tokens t: QuranThemeTokens, lang: AppLanguage) -> some View {
+        let isStaged = stagedValue.isEmpty
+        let isPreviouslySaved = savedValue.isEmpty
+        let resolvedTone = store.prayerAlertSound
+        let isAuditioning = isStaged && (notifier.previewingTone == resolvedTone)
+
+        return Button {
+            auditionRow(rowValue: "", previewTone: resolvedTone)
+        } label: {
+            HStack(spacing: 12) {
+                leadingCheckSlot(isStaged: isStaged, isPreviouslySaved: isPreviouslySaved, tokens: t)
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(
+                        L.m(
+                            lang,
+                            en: "Same as Prayer",
+                            id: "Ikuti Nada Sholat",
+                            nl: "Zelfde als gebed",
+                            fr: "Comme prière",
+                            de: "Wie Gebetston",
+                            zh: "跟随礼拜音",
+                            ja: "礼拝音と同じ"
+                        )
+                    )
+                    .font(.system(size: 14.5, weight: isStaged ? .semibold : .medium))
+                    .foregroundStyle(isStaged ? t.accent : t.primaryInk)
+                    .lineLimit(1)
+
+                    Text(resolvedTone.title(for: lang))
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(t.secondaryInk)
+                        .lineLimit(1)
+                }
+
+                Spacer(minLength: 8)
+
+                trailingAudioBadge(isStaged: isStaged, isAuditioning: isAuditioning, tokens: t)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 12)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func toneOptionRow(tone: PrayerAlertSound, tokens t: QuranThemeTokens, lang: AppLanguage) -> some View {
+        let rowValue = tone.rawValue
+        let isStaged = (stagedValue == rowValue)
+        let isPreviouslySaved = (savedValue == rowValue)
+        let isAuditioning = isStaged && (notifier.previewingTone == tone)
+
+        return Button {
+            auditionRow(rowValue: rowValue, previewTone: tone)
+        } label: {
+            HStack(spacing: 12) {
+                leadingCheckSlot(isStaged: isStaged, isPreviouslySaved: isPreviouslySaved, tokens: t)
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(tone.title(for: lang))
+                        .font(.system(size: 14.5, weight: isStaged ? .semibold : .medium))
+                        .foregroundStyle(isStaged ? t.accent : t.primaryInk)
+                        .lineLimit(1)
+
+                    Text(tone.subtitle(for: lang))
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(t.secondaryInk)
+                        .lineLimit(1)
+                }
+
+                Spacer(minLength: 8)
+
+                trailingAudioBadge(isStaged: isStaged, isAuditioning: isAuditioning, tokens: t)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 12)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func leadingCheckSlot(isStaged: Bool, isPreviouslySaved: Bool, tokens t: QuranThemeTokens) -> some View {
+        ZStack {
+            if isStaged {
+                Image(systemName: "checkmark")
+                    .font(.system(size: 13.5, weight: .bold))
+                    .foregroundStyle(t.accent)
+                    .transition(.scale(scale: 0.7).combined(with: .opacity))
+            } else if isPreviouslySaved && hasUnsavedSelection {
+                Circle()
+                    .fill(t.secondaryInk.opacity(0.4))
+                    .frame(width: 5, height: 5)
+            }
+        }
+        .frame(width: 20, height: 20)
+    }
+
+    private func trailingAudioBadge(isStaged: Bool, isAuditioning: Bool, tokens t: QuranThemeTokens) -> some View {
+        ZStack {
+            if isAuditioning {
+                AnimatedRecitationEqualizer(isPlaying: true, tint: t.accent)
+                    .scaleEffect(0.82)
+            } else {
+                Image(systemName: "speaker.wave.2")
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .foregroundStyle(isStaged ? t.accent : t.secondaryInk.opacity(0.55))
+            }
+        }
+        .frame(width: 30, height: 30)
+        .background(
+            isAuditioning ? t.accent.opacity(0.14) : t.insetSurface,
+            in: Circle()
+        )
+    }
+
+    private func auditionRow(rowValue: String, previewTone: PrayerAlertSound) {
+        QuranHaptics.selection()
+        if stagedValue == rowValue && notifier.previewingTone == previewTone {
+            notifier.stopPreview()
+        } else {
+            withAnimation(QuranLiquidSpring.morph) {
+                stagedValue = rowValue
+            }
+            notifier.previewSound(previewTone)
+        }
+    }
+
+    private func commitSelection() {
+        switch kind {
+        case .prayerTime:
+            if let picked = PrayerAlertSound(rawValue: stagedValue) {
+                store.prayerAlertSound = picked
+            }
+        case .otherReminders:
+            store.reminderAlertSoundRaw = stagedValue
+        }
+        notifier.stopPreview()
+        QuranHaptics.success()
+        dismiss()
     }
 }
