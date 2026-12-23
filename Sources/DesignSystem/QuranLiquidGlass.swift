@@ -10,13 +10,13 @@ enum QuranAppVersion {
     static var marketing: String {
         let raw = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String)?
             .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return raw.isEmpty ? "4.9.21" : raw
+        return raw.isEmpty ? "4.9.22" : raw
     }
 
     static var build: String {
         let raw = (Bundle.main.infoDictionary?["CFBundleVersion"] as? String)?
             .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return raw.isEmpty ? "70" : raw
+        return raw.isEmpty ? "71" : raw
     }
 
     static var prefixed: String {
@@ -2183,9 +2183,27 @@ private protocol QuranAnyClosingDrawerController: AnyObject {
     func beginAnimatedClose(completion: (() -> Void)?)
 }
 
+private final class DrawerOpenLifetimeToken {
+    private var onDeinit: (@MainActor () -> Void)?
+    init(onDeinit: @escaping @MainActor () -> Void) {
+        self.onDeinit = onDeinit
+    }
+    func cancel() {
+        onDeinit = nil
+    }
+    deinit {
+        if let cb = onDeinit {
+            Task { @MainActor in
+                cb()
+            }
+        }
+    }
+}
+
 @MainActor
 private final class QuranDrawerHostingController<Root: View>: UIHostingController<Root>, QuranAnyClosingDrawerController {
     var isClosingDrawer: Bool = false
+    fileprivate var openLifetimeToken: DrawerOpenLifetimeToken?
     private var didResetBinding: Bool = false
     var statusBarStyleOverride: UIStatusBarStyle = .default {
         didSet {
@@ -2415,10 +2433,15 @@ private struct QuranDrawerItemPresenter<Item: Identifiable, DrawerContent: View>
 
         ctrl.requestClose = { [weak host] in host?.beginAnimatedClose(completion: nil) }
         var didNotifyDrawerClosed = false
-        let notifyDrawerClosedOnce = {
+        let notifyDrawerClosedOnce: @MainActor () -> Void = { [weak host] in
             guard !didNotifyDrawerClosed else { return }
             didNotifyDrawerClosed = true
+            host?.openLifetimeToken?.cancel()
+            host?.openLifetimeToken = nil
             QuranChromeOrchestrator.shared.drawerWillClose()
+        }
+        host.openLifetimeToken = DrawerOpenLifetimeToken {
+            notifyDrawerClosedOnce()
         }
         host.onBeginCloseAnimation = { [weak ctrl] in
             notifyDrawerClosedOnce()
@@ -2514,20 +2537,26 @@ extension View {
             .frame(maxWidth: maxWidth)
             .frame(maxWidth: .infinity)
     }
+
+    /// Deterministic top scroll clearance on pushed subpages with a hidden navigation bar and floating Liquid Glass header.
+    @MainActor
+    func quranSubpageScrollTopClearance(headerHeight: CGFloat = 40, gap: CGFloat = 16) -> some View {
+        self
+            .ignoresSafeArea(.container, edges: .top)
+            .contentMargins(.top, QuranDeviceMetrics.topSafeInset + 6 + headerHeight + gap, for: .scrollContent)
+    }
+
+    /// Anchors a pushed subpage's floating Liquid Glass header deterministically below the hardware status bar safe area.
+    @MainActor
+    func quranSubpageFloatingHeaderAnchor(horizontalPadding: CGFloat = 18) -> some View {
+        self
+            .padding(.horizontal, horizontalPadding)
+            .padding(.top, QuranDeviceMetrics.topSafeInset + 6)
+            .ignoresSafeArea(.container, edges: .top)
+    }
 }
 
-// MARK: - Liquid Tab Bar Show/Hide & Native Interactive Edge-Swipe Back Coordinators
-
-@MainActor
-protocol QuranLiveAudioDockHost: AnyObject {
-    func applyLiveChromeFrame(
-        morphXProgress: CGFloat,
-        morphYProgress: CGFloat,
-        subpageProgress: CGFloat,
-        isMinimizedTarget: Bool,
-        isNavbarHiddenTarget: Bool
-    )
-}
+// MARK: - Authoritative Native iOS 26 / 27 UITabBar Geometry Lockstep Coordinator
 
 @MainActor
 final class QuranChromeOrchestrator: ObservableObject {
@@ -2535,6 +2564,7 @@ final class QuranChromeOrchestrator: ObservableObject {
 
     @Published private(set) var isTabBarHidden: Bool = (UIDevice.current.userInterfaceIdiom == .pad)
     @Published private(set) var isTabBarMinimized: Bool = false
+    @Published private(set) var matchedTabBarSpring: Animation = QuranLiquidSpring.tabBarLockstep
     @Published private(set) var tabBarMorphProgress: CGFloat = 0.0
     @Published private(set) var windowWidth: CGFloat = 390
     @Published private(set) var windowHeight: CGFloat = 844
@@ -2557,33 +2587,13 @@ final class QuranChromeOrchestrator: ObservableObject {
     @Published private(set) var activeDrawerCount: Int = 0
 
     private weak var tabBarController: UITabBarController?
-    private weak var liveDockHost: (any QuranLiveAudioDockHost)?
-    private weak var cachedRootScrollView: UIScrollView?
-    private weak var cachedSelectedVC: UIViewController?
-    private var lastScrollViewLookupTime: CFTimeInterval = 0
-    private var lastGeometryHitSampleTime: CFTimeInterval = 0
     private var calibratedExpandedWindowSize: CGSize = .zero
     private var calibratedMinimizedWindowSize: CGSize = .zero
-    private var expandRearmTask: Task<Void, Never>? = nil
     private var displayLink: CADisplayLink?
     private var displayLinkProxy: DisplayLinkTargetProxy?
     private var touchWakeRecognizer: ChromeTouchWakeRecognizer?
     private var cachedExpandedPlatter: CGRect?
     private var cachedMinimizedOrbPlatter: CGRect?
-    private var trackedScrollViewID: ObjectIdentifier?
-    private var lastTrackedRelY: CGFloat = 0
-    private var downScrollAccum: CGFloat = 0
-    private var upScrollAccum: CGFloat = 0
-    private var lastUserDragWasUpward: Bool = false
-    private var confirmedCollapsedByHitTest: Bool = false
-    private var scrollPredictionGraceUntil: CFTimeInterval = 0
-    private var springMorphX: CGFloat = 0.0
-    private var springMorphXVel: CGFloat = 0.0
-    private var springMorphY: CGFloat = 0.0
-    private var springMorphYVel: CGFloat = 0.0
-    private var springSubpageS: CGFloat = (UIDevice.current.userInterfaceIdiom == .pad) ? 1.0 : 0.0
-    private var springSubpageVel: CGFloat = 0.0
-    private var lastDisplayLinkTimestamp: CFTimeInterval = 0
     private var hasSampledGeometryOnce: Bool = false
     private var settleDeadline: CFTimeInterval = 0
     private var unchangedTicks: Int = 0
@@ -2599,14 +2609,12 @@ final class QuranChromeOrchestrator: ObservableObject {
         }
     }
 
-    /// Passive zero-interference window touch monitor that wakes `CADisplayLink` at `t = 0ms` (before the first scroll pixel!), auto-pausing to `0%` CPU after finger-up deceleration.
+    /// Passive zero-interference window touch monitor that keeps the 60Hz sampler awake during touch/scroll and pauses to 0% CPU when idle.
     private final class ChromeTouchWakeRecognizer: UIGestureRecognizer, UIGestureRecognizerDelegate {
         var onWake: ((CFTimeInterval) -> Void)?
-        var onTouchBegan: (() -> Void)?
 
-        init(onWake: @escaping (CFTimeInterval) -> Void, onTouchBegan: (() -> Void)? = nil) {
+        init(onWake: @escaping (CFTimeInterval) -> Void) {
             self.onWake = onWake
-            self.onTouchBegan = onTouchBegan
             super.init(target: nil, action: nil)
             cancelsTouchesInView = false
             delaysTouchesBegan = false
@@ -2617,24 +2625,23 @@ final class QuranChromeOrchestrator: ObservableObject {
 
         override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
             super.touchesBegan(touches, with: event)
-            onTouchBegan?()
-            onWake?(1.8)
+            onWake?(1.6)
         }
 
         override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) {
             super.touchesMoved(touches, with: event)
-            onWake?(1.8)
+            onWake?(1.6)
         }
 
         override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) {
             super.touchesEnded(touches, with: event)
-            onWake?(2.4)
+            onWake?(2.2)
             state = .failed
         }
 
         override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) {
             super.touchesCancelled(touches, with: event)
-            onWake?(1.6)
+            onWake?(1.4)
             state = .failed
         }
 
@@ -2718,10 +2725,8 @@ final class QuranChromeOrchestrator: ObservableObject {
                 guard let self else { return }
                 self.cachedExpandedPlatter = nil
                 self.cachedMinimizedOrbPlatter = nil
-                self.trackedScrollViewID = nil
-                self.downScrollAccum = 0
-                self.upScrollAccum = 0
-                self.confirmedCollapsedByHitTest = false
+                self.calibratedExpandedWindowSize = .zero
+                self.calibratedMinimizedWindowSize = .zero
                 self.wakeSampler(for: 1.0)
             }
         }
@@ -2733,13 +2738,10 @@ final class QuranChromeOrchestrator: ObservableObject {
         ) { [weak self] _ in
             Task { @MainActor [weak self] in
                 guard let self else { return }
-                self.downScrollAccum = 0
-                self.upScrollAccum = 0
-                self.confirmedCollapsedByHitTest = false
-                self.scrollPredictionGraceUntil = CACurrentMediaTime() + 0.50
-                self.commandNativeTabBarExpand()
-                self.wakeSampler(for: 1.4)
-                _ = self.sampleTabBarGeometry(force: true)
+                self.wakeSampler(for: 0.95)
+                DispatchQueue.main.async { [weak self] in
+                    _ = self?.sampleTabBarGeometry(force: true)
+                }
             }
         }
     }
@@ -2759,99 +2761,17 @@ final class QuranChromeOrchestrator: ObservableObject {
     func attachTabBarController(_ tbc: UITabBarController) {
         if tabBarController !== tbc {
             tabBarController = tbc
-            cachedRootScrollView = nil
-            cachedSelectedVC = nil
         }
         installTouchWakeRecognizerIfNeeded(on: tbc)
         Task { @MainActor [weak self] in
             guard let self else { return }
             self.wakeSampler(for: 0.95)
-            self.sampleTabBarGeometry(force: true)
-        }
-    }
-
-    /// Commands the genuine native iOS 26/27 `UITabBar` to expand IMMEDIATELY mid-list on scroll-up at `t = 0.000s`
-    /// in 1:1 lockstep with the rising audio dock (instead of waiting until reaching `contentOffset.y == 0`!).
-    func commandNativeTabBarExpand() {
-        expandRearmTask?.cancel()
-        downScrollAccum = 0
-        upScrollAccum = 0
-        confirmedCollapsedByHitTest = false
-        scrollPredictionGraceUntil = CACurrentMediaTime() + 0.44
-
-        #if compiler(>=6.2)
-        if #available(iOS 26.0, *), let tbc = tabBarController {
-            if tbc.tabBarMinimizeBehavior != .never {
-                tbc.tabBarMinimizeBehavior = .never
-            }
-            expandRearmTask = Task { @MainActor [weak self] in
-                try? await Task.sleep(nanoseconds: 450_000_000)
-                guard !Task.isCancelled, let self, !self.isTabBarMinimized else { return }
-                self.armNativeTabBarScrollMinimizeIfNeeded()
-            }
-        }
-        #endif
-
-        if isTabBarMinimized {
-            applyForcedMinimizedState(false)
-        } else {
-            wakeSampler(for: 0.75)
-        }
-    }
-
-    /// Re-arms native iOS 26/27 `.onScrollDown` minimization as soon as expand settles or the user initiates a downward scroll.
-    private func armNativeTabBarScrollMinimizeIfNeeded() {
-        expandRearmTask?.cancel()
-        expandRearmTask = nil
-        #if compiler(>=6.2)
-        if #available(iOS 26.0, *), let tbc = tabBarController {
-            if tbc.tabBarMinimizeBehavior != .onScrollDown {
-                tbc.tabBarMinimizeBehavior = .onScrollDown
-            }
-        }
-        #endif
-    }
-
-    private func setUnifiedPhoneTabBarMinimized(_ targetMinimized: Bool) {
-        guard isTabBarMinimized != targetMinimized else { return }
-        var tx = Transaction(animation: QuranLiquidSpring.chromeSync)
-        tx.disablesAnimations = false
-        withTransaction(tx) {
-            self.isTabBarMinimized = targetMinimized
-            self.tabBarMorphProgress = targetMinimized ? 1.0 : 0.0
+            _ = self.sampleTabBarGeometry(force: true)
         }
     }
 
     func handleTabSwitched() {
-        downScrollAccum = 0
-        upScrollAccum = 0
-        cachedRootScrollView = nil
-        cachedSelectedVC = nil
-        scrollPredictionGraceUntil = CACurrentMediaTime() + 0.28
         wakeSampler(for: 0.85)
-    }
-
-    func attachLiveDockHost(_ host: any QuranLiveAudioDockHost) {
-        liveDockHost = host
-        let targetU: CGFloat = isTabBarMinimized ? 1.0 : 0.0
-        let targetS: CGFloat = (isTabBarHidden || UIDevice.current.userInterfaceIdiom == .pad) ? 1.0 : 0.0
-        springMorphX = targetU
-        springMorphXVel = 0
-        springMorphY = targetU
-        springMorphYVel = 0
-        springSubpageS = targetS
-        springSubpageVel = 0
-        host.applyLiveChromeFrame(
-            morphXProgress: springMorphX,
-            morphYProgress: springMorphY,
-            subpageProgress: springSubpageS,
-            isMinimizedTarget: isTabBarMinimized,
-            isNavbarHiddenTarget: targetS >= 0.5
-        )
-    }
-
-    func currentLiveDockProgress() -> (morphX: CGFloat, morphY: CGFloat, subpage: CGFloat) {
-        (springMorphX, springMorphY, springSubpageS)
     }
 
     private func installTouchWakeRecognizerIfNeeded(on tbc: UITabBarController) {
@@ -2868,162 +2788,35 @@ final class QuranChromeOrchestrator: ObservableObject {
                     guard let self, !self.isTabBarHidden else { return }
                     self.wakeSampler(for: duration)
                 }
-            },
-            onTouchBegan: { [weak self] in
-                MainActor.assumeIsolated {
-                    guard let self, !self.isTabBarHidden else { return }
-                    _ = self.sampleTabBarGeometry(force: false)
-                }
             }
         )
         hostView.addGestureRecognizer(recognizer)
         touchWakeRecognizer = recognizer
     }
 
-    private func stepSeparatingAxisSprings(dt: CGFloat) {
-        let targetS: CGFloat = (isTabBarHidden || UIDevice.current.userInterfaceIdiom == .pad) ? 1.0 : 0.0
-        if isTabBarMinimized {
-            // Minimize L-corridor: tuck horizontal width past [ 📖 ] FIRST (X >= 0.78), while keeping Y strictly above UITabBar!
-            let xStep = Self.stepCriticallyDamped(value: springMorphX, velocity: springMorphXVel, target: 1.0, omega: 36.0, dt: dt)
-            springMorphX = xStep.value
-            springMorphXVel = xStep.velocity
-
-            let yTarget: CGFloat = (springMorphX >= 0.78) ? 1.0 : 0.0
-            let yOmega: CGFloat = (yTarget > 0.5) ? 38.0 : 46.0
-            let yStep = Self.stepCriticallyDamped(value: springMorphY, velocity: springMorphYVel, target: yTarget, omega: yOmega, dt: dt)
-            springMorphY = yStep.value
-            springMorphYVel = yStep.velocity
-        } else {
-            // Expand L-corridor: lift Y completely above UITabBar FIRST (Y <= 0.20 in ~48ms), while holding X right of [ 📖 ]!
-            let yStep = Self.stepCriticallyDamped(value: springMorphY, velocity: springMorphYVel, target: 0.0, omega: 46.0, dt: dt)
-            springMorphY = yStep.value
-            springMorphYVel = yStep.velocity
-
-            let xTarget: CGFloat = (springMorphY <= 0.20) ? 0.0 : 1.0
-            let xOmega: CGFloat = (xTarget < 0.5) ? 34.0 : 38.0
-            let xStep = Self.stepCriticallyDamped(value: springMorphX, velocity: springMorphXVel, target: xTarget, omega: xOmega, dt: dt)
-            springMorphX = xStep.value
-            springMorphXVel = xStep.velocity
+    func keepAliveDuringRootScroll() {
+        guard !isTabBarHidden else { return }
+        let now = CACurrentMediaTime()
+        settleDeadline = max(settleDeadline, now + 0.65)
+        unchangedTicks = 0
+        if displayLink == nil {
+            ensureDisplayLinkCreated()
         }
-
-        let sStep = Self.stepCriticallyDamped(value: springSubpageS, velocity: springSubpageVel, target: targetS, omega: 20.0, dt: dt)
-        springSubpageS = sStep.value
-        springSubpageVel = sStep.velocity
-    }
-
-    private var isAnySpringInMotion: Bool {
-        let finalU: CGFloat = isTabBarMinimized ? 1.0 : 0.0
-        let finalS: CGFloat = (isTabBarHidden || UIDevice.current.userInterfaceIdiom == .pad) ? 1.0 : 0.0
-        return abs(springMorphX - finalU) > 0.0004
-            || abs(springMorphXVel) > 0.004
-            || abs(springMorphY - finalU) > 0.0004
-            || abs(springMorphYVel) > 0.004
-            || abs(springSubpageS - finalS) > 0.0004
-            || abs(springSubpageVel) > 0.004
-    }
-
-    private func applyForcedMinimizedState(_ targetMinimized: Bool) {
-        if !targetMinimized {
-            confirmedCollapsedByHitTest = false
+        if displayLink?.isPaused == true {
+            displayLink?.isPaused = false
+            isLiveDisplayLinkActive = true
         }
-        let nextBarH = targetMinimized ? minimizedBarHeight : expandedBarHeight
-        let nextLeadX = targetMinimized ? minimizedLeadXInWindow : expandedLeadXInWindow
-        let nextTrailX = targetMinimized ? minimizedTrailXInWindow : expandedTrailXInWindow
-        let nextCenterY = targetMinimized ? minimizedCenterYInWindow : expandedCenterYInWindow
-        let targetU: CGFloat = targetMinimized ? 1.0 : 0.0
-
-        if isTabBarMinimized != targetMinimized
-            || abs(dockCenterYInWindow - nextCenterY) >= 0.5
-            || abs(dockLeadXInWindow - nextLeadX) >= 0.5 {
-            var tx = Transaction(animation: QuranLiquidSpring.tabBarLockstep)
-            tx.disablesAnimations = false
-            withTransaction(tx) {
-                self.isTabBarMinimized = targetMinimized
-                self.tabBarMorphProgress = targetU
-                self.dockBarHeight = nextBarH
-                self.dockLeadXInWindow = nextLeadX
-                self.dockTrailXInWindow = nextTrailX
-                self.dockCenterYInWindow = nextCenterY
-            }
-        }
-        wakeSampler(for: 0.95)
-        pushImmediateSpringKickIfNeeded()
-    }
-
-    private func pushImmediateSpringKickIfNeeded() {
-        guard isAnySpringInMotion else { return }
-        let targetS: CGFloat = (isTabBarHidden || UIDevice.current.userInterfaceIdiom == .pad) ? 1.0 : 0.0
-        stepSeparatingAxisSprings(dt: 1.0 / 120.0)
-        lastDisplayLinkTimestamp = CACurrentMediaTime()
-        liveDockHost?.applyLiveChromeFrame(
-            morphXProgress: springMorphX,
-            morphYProgress: springMorphY,
-            subpageProgress: springSubpageS,
-            isMinimizedTarget: isTabBarMinimized,
-            isNavbarHiddenTarget: targetS >= 0.5
-        )
     }
 
     func notifyScrollOrTabActivity() {
-        guard !isTabBarHidden else { return }
-        wakeSampler(for: 1.2)
-    }
-
-    /// Synchronizes root SwiftUI `ScrollView` geometry with native `UITabBar` & `GlobalSmartAudioDockOverlay`:
-    /// - Immediately expands native `UITabBar` AND lifts the audio dock together on ANY mid-list upward scroll!
-    /// - Re-arms native `.onScrollDown` and tucks the audio dock inline on downward scroll!
-    func handleRootVerticalScroll(oldY: CGFloat, newY: CGFloat, scrollableRange: CGFloat) {
-        guard !isTabBarHidden,
-              activeDrawerCount == 0,
-              !isKeyboardVisible,
-              UIDevice.current.userInterfaceIdiom == .phone else { return }
-
-        wakeSampler(for: 0.75)
-
-        let maxRange = max(0.0, scrollableRange)
-        let cOld = min(max(0.0, oldY), maxRange)
-        let cNew = min(max(0.0, newY), maxRange)
-        let dy = cNew - cOld
-
-        if cNew <= 12.0 {
-            downScrollAccum = 0
-            upScrollAccum = 0
-            if isTabBarMinimized {
-                commandNativeTabBarExpand()
-            }
-            return
-        }
-
-        guard abs(dy) >= 0.40 else { return }
-
-        if dy > 0 {
-            upScrollAccum = 0
-            // Re-arm native `.onScrollDown` on the first genuine downward scroll pixel!
-            if cNew > 4.0 && cNew < maxRange - 2.0 {
-                armNativeTabBarScrollMinimizeIfNeeded()
-                downScrollAccum += dy
-            }
-            guard CACurrentMediaTime() >= scrollPredictionGraceUntil else { return }
-            let collapseThreshold: CGFloat = cNew < 88.0 ? 54.0 : 28.0
-            if !isTabBarMinimized && maxRange >= 96.0 && cNew >= 44.0 && downScrollAccum >= collapseThreshold {
-                downScrollAccum = 0
-                scrollPredictionGraceUntil = CACurrentMediaTime() + 0.34
-                applyForcedMinimizedState(true)
-            }
-        } else {
-            downScrollAccum = 0
-            // Ignore bottom rubber-band bounce; expand BOTH native UITabBar & audio dock immediately on upward scroll!
-            if cNew < maxRange - 6.0 {
-                upScrollAccum += (-dy)
-            }
-            if isTabBarMinimized && upScrollAccum >= 9.0 {
-                commandNativeTabBarExpand()
-            }
-        }
+        keepAliveDuringRootScroll()
     }
 
     func handleMinimizedTabBarTapped() {
-        commandNativeTabBarExpand()
+        wakeSampler(for: 0.95)
+        DispatchQueue.main.async { [weak self] in
+            _ = self?.sampleTabBarGeometry(force: true)
+        }
     }
 
     func handleRootSafeAreaOrLayoutChanged() {
@@ -3037,7 +2830,7 @@ final class QuranChromeOrchestrator: ObservableObject {
         Task { @MainActor [weak self] in
             guard let self else { return }
             self.wakeSampler(for: 0.85)
-            self.sampleTabBarGeometry(force: true)
+            _ = self.sampleTabBarGeometry(force: true)
         }
     }
 
@@ -3051,22 +2844,9 @@ final class QuranChromeOrchestrator: ObservableObject {
                 }
             } else {
                 isTabBarHidden = hidden
-                springSubpageS = hidden ? 1.0 : 0.0
-                springSubpageVel = 0
-            }
-            if !animated {
-                liveDockHost?.applyLiveChromeFrame(
-                    morphXProgress: springMorphX,
-                    morphYProgress: springMorphY,
-                    subpageProgress: springSubpageS,
-                    isMinimizedTarget: isTabBarMinimized,
-                    isNavbarHiddenTarget: hidden
-                )
-            } else {
-                pushImmediateSpringKickIfNeeded()
             }
         }
-        wakeSampler(for: 0.95)
+        wakeSampler(for: 0.75)
     }
 
     func wakeSampler(for duration: CFTimeInterval = 0.85) {
@@ -3075,7 +2855,6 @@ final class QuranChromeOrchestrator: ObservableObject {
         unchangedTicks = 0
         ensureDisplayLinkCreated()
         if displayLink?.isPaused == true {
-            lastDisplayLinkTimestamp = now
             displayLink?.isPaused = false
             isLiveDisplayLinkActive = true
         }
@@ -3090,175 +2869,16 @@ final class QuranChromeOrchestrator: ObservableObject {
             }
         }
         let link = CADisplayLink(target: proxy, selector: #selector(DisplayLinkTargetProxy.handleTick))
-        link.preferredFrameRateRange = CAFrameRateRange(minimum: 60, maximum: 120, preferred: 120)
+        link.preferredFrameRateRange = CAFrameRateRange(minimum: 60, maximum: 60, preferred: 60)
         link.isPaused = true
         link.add(to: .main, forMode: .common)
         displayLinkProxy = proxy
         displayLink = link
     }
 
-    private static func findPrimaryVerticalScrollView(in root: UIView?) -> UIScrollView? {
-        guard let root, root.window != nil else { return nil }
-        var activeCandidate: UIScrollView? = nil
-        var largestCandidate: UIScrollView? = nil
-        var largestArea: CGFloat = 0
-
-        func visit(_ view: UIView) {
-            guard !view.isHidden, view.alpha > 0.01 else { return }
-            if let sv = view as? UIScrollView,
-               sv.bounds.height > 200,
-               sv.bounds.width > 180 {
-                let totalH = sv.contentSize.height + sv.adjustedContentInset.top + sv.adjustedContentInset.bottom
-                let totalW = sv.contentSize.width + sv.adjustedContentInset.left + sv.adjustedContentInset.right
-                let isHorizontalOnly = (totalW > sv.bounds.width + 20) && (totalH <= sv.bounds.height + 8)
-                if !isHorizontalOnly && (sv.alwaysBounceVertical || totalH > sv.bounds.height + 8) {
-                    if sv.isTracking || sv.isDragging || sv.isDecelerating {
-                        activeCandidate = sv
-                    }
-                    let area = sv.bounds.width * sv.bounds.height
-                    if area >= largestArea {
-                        largestArea = area
-                        largestCandidate = sv
-                    }
-                }
-            }
-            for sub in view.subviews {
-                visit(sub)
-            }
-        }
-        visit(root)
-        return activeCandidate ?? largestCandidate
-    }
-
-    private func resolvedPrimaryVerticalScrollView(in tbc: UITabBarController, now: CFTimeInterval) -> UIScrollView? {
-        let currentVC = tbc.selectedViewController
-        if cachedSelectedVC !== currentVC {
-            cachedSelectedVC = currentVC
-            cachedRootScrollView = nil
-        }
-        if let cached = cachedRootScrollView,
-           cached.window != nil,
-           !cached.isHidden,
-           cached.bounds.height > 180 {
-            return cached
-        }
-        guard now - lastScrollViewLookupTime >= 0.25 else {
-            return cachedRootScrollView
-        }
-        lastScrollViewLookupTime = now
-        let found = Self.findPrimaryVerticalScrollView(in: currentVC?.view)
-        cachedRootScrollView = found
-        return found
-    }
-
-    private func processActiveRootScrollView(_ sv: UIScrollView) {
-        guard !isTabBarHidden, UIDevice.current.userInterfaceIdiom != .pad else { return }
-        let topY = -sv.adjustedContentInset.top
-        let relY = sv.contentOffset.y - topY
-        let maxRelY = max(0.0, sv.contentSize.height + sv.adjustedContentInset.top + sv.adjustedContentInset.bottom - sv.bounds.height)
-        let svID = ObjectIdentifier(sv)
-
-        if trackedScrollViewID != svID {
-            trackedScrollViewID = svID
-            lastTrackedRelY = relY
-            downScrollAccum = 0
-            upScrollAccum = 0
-            lastUserDragWasUpward = false
-            return
-        }
-
-        let dy = relY - lastTrackedRelY
-        lastTrackedRelY = relY
-        let isUserGesture = sv.isTracking || sv.isDragging
-        let panVelY = sv.panGestureRecognizer.velocity(in: sv).y
-
-        if relY <= 14.0 && isTabBarMinimized && (isUserGesture || sv.isDecelerating) {
-            commandNativeTabBarExpand()
-            return
-        }
-
-        guard abs(dy) >= 0.20 else { return }
-
-        if dy > 0 {
-            upScrollAccum = 0
-            if isUserGesture {
-                lastUserDragWasUpward = false
-            }
-            if relY > 2.0 && relY <= maxRelY + 4.0 {
-                armNativeTabBarScrollMinimizeIfNeeded()
-                downScrollAccum += dy
-            }
-            let collapseThreshold: CGFloat = relY < 88.0 ? 54.0 : 28.0
-            if !isTabBarMinimized
-                && CACurrentMediaTime() >= scrollPredictionGraceUntil
-                && maxRelY >= 96.0
-                && relY >= 44.0
-                && downScrollAccum >= collapseThreshold {
-                downScrollAccum = 0
-                scrollPredictionGraceUntil = CACurrentMediaTime() + 0.34
-                applyForcedMinimizedState(true)
-            }
-        } else {
-            downScrollAccum = 0
-            if isUserGesture {
-                lastUserDragWasUpward = true
-            }
-            // Strictly ignore bottom rubber-band bounce-back; expand BOTH native UITabBar & rising audio dock immediately!
-            if (isUserGesture || lastUserDragWasUpward || sv.isDecelerating) && relY < maxRelY - 6.0 {
-                upScrollAccum += (-dy)
-            }
-            if isTabBarMinimized
-                && (relY <= 20.0 || upScrollAccum >= 8.5 || (upScrollAccum >= 4.0 && panVelY >= 190.0)) {
-                commandNativeTabBarExpand()
-            }
-        }
-    }
-
-    private static func stepCriticallyDamped(
-        value x0: CGFloat,
-        velocity v0: CGFloat,
-        target xt: CGFloat,
-        omega w: CGFloat,
-        dt: CGFloat
-    ) -> (value: CGFloat, velocity: CGFloat) {
-        let d = x0 - xt
-        if abs(d) < 0.0004 && abs(v0) < 0.004 {
-            return (xt, 0)
-        }
-        let expTerm = exp(-w * dt)
-        let c = v0 + w * d
-        let x1 = xt + (d + c * dt) * expTerm
-        let v1 = (v0 - w * c * dt) * expTerm
-        if abs(x1 - xt) < 0.0004 && abs(v1) < 0.004 {
-            return (xt, 0)
-        }
-        return (x1, v1)
-    }
-
-    private static func hasActiveVerticalScroll(in root: UIView?) -> Bool {
-        guard let root, root.window != nil else { return false }
-        func visit(_ view: UIView) -> Bool {
-            guard !view.isHidden, view.alpha > 0.01 else { return false }
-            if let sv = view as? UIScrollView,
-               sv.bounds.height > 180,
-               (sv.isTracking || sv.isDragging || sv.isDecelerating) {
-                return true
-            }
-            for sub in view.subviews {
-                if visit(sub) { return true }
-            }
-            return false
-        }
-        return visit(root)
-    }
-
     private func handleDisplayLinkTick() {
-        let now = CACurrentMediaTime()
-        let rawDt = lastDisplayLinkTimestamp > 0 ? (now - lastDisplayLinkTimestamp) : (1.0 / 120.0)
-        lastDisplayLinkTimestamp = now
-        let dt = CGFloat(min(1.0 / 30.0, max(1.0 / 240.0, rawDt)))
-
-        if isTabBarHidden && !isAnySpringInMotion {
+        if isTabBarHidden {
+            _ = sampleTabBarGeometry(force: true)
             displayLink?.isPaused = true
             if isLiveDisplayLinkActive {
                 isLiveDisplayLinkActive = false
@@ -3266,43 +2886,13 @@ final class QuranChromeOrchestrator: ObservableObject {
             return
         }
 
-        var scrollActiveNow = false
-        if let tbc = tabBarController,
-           let sv = resolvedPrimaryVerticalScrollView(in: tbc, now: now) {
-            processActiveRootScrollView(sv)
-            if sv.isTracking || sv.isDragging || sv.isDecelerating {
-                scrollActiveNow = true
-                settleDeadline = max(settleDeadline, now + 0.45)
-                unchangedTicks = 0
-            }
-        }
-
-        // Throttle UIKit hitTest verification to ~16Hz (every 60ms) instead of 120Hz -> >96% CPU reduction during scrolling!
-        let shouldSampleGeometry = !hasSampledGeometryOnce || (now - lastGeometryHitSampleTime >= 0.060)
-        let didChange = shouldSampleGeometry ? sampleTabBarGeometry(force: false, scrollActiveHint: scrollActiveNow) : false
-
-        let targetS: CGFloat = (isTabBarHidden || UIDevice.current.userInterfaceIdiom == .pad) ? 1.0 : 0.0
-        let wasSpringActive = isAnySpringInMotion
-
-        if wasSpringActive || didChange {
-            stepSeparatingAxisSprings(dt: dt)
-            liveDockHost?.applyLiveChromeFrame(
-                morphXProgress: springMorphX,
-                morphYProgress: springMorphY,
-                subpageProgress: springSubpageS,
-                isMinimizedTarget: isTabBarMinimized,
-                isNavbarHiddenTarget: targetS >= 0.5
-            )
-        }
-
-        let isSpringStillMoving = isAnySpringInMotion
-
-        if didChange || isSpringStillMoving || scrollActiveNow {
+        let didChange = sampleTabBarGeometry(force: false)
+        if didChange {
             unchangedTicks = 0
         } else {
             unchangedTicks += 1
         }
-        if !isSpringStillMoving && !scrollActiveNow && now >= settleDeadline && unchangedTicks >= 18 {
+        if CACurrentMediaTime() >= settleDeadline && unchangedTicks >= 16 {
             displayLink?.isPaused = true
             if isLiveDisplayLinkActive {
                 isLiveDisplayLinkActive = false
@@ -3380,13 +2970,8 @@ final class QuranChromeOrchestrator: ObservableObject {
     }
 
     @discardableResult
-    private func sampleTabBarGeometry(force: Bool = false, scrollActiveHint: Bool? = nil) -> Bool {
-        let now = CACurrentMediaTime()
-        if !force && hasSampledGeometryOnce && (now - lastGeometryHitSampleTime < 0.045) {
-            return false
-        }
-        lastGeometryHitSampleTime = now
-
+    private func sampleTabBarGeometry(force: Bool = false) -> Bool {
+        _ = force
         guard let tbc = tabBarController else { return false }
         let tabBar = tbc.tabBar
         var controllerHidden = false
@@ -3427,7 +3012,7 @@ final class QuranChromeOrchestrator: ObservableObject {
         let winSize = CGSize(width: round(winW), height: round(winH))
         guard winW > 220, winH > 320 else { return mutated }
 
-        // Lightweight 3-point Public UIKit Hit-Test Probe (Zero private APIs, 10x fewer hitTest calls!):
+        // 100% Authoritative Frame-0 Public UIKit Hit-Test Detection (zero scroll guessing!):
         let contentRoots: [UIView] = (tbc.viewControllers ?? []).compactMap { $0.isViewLoaded ? $0.view : nil }
 
         func hitsTabBarChrome(winX: CGFloat, winY: CGFloat) -> Bool {
@@ -3445,49 +3030,26 @@ final class QuranChromeOrchestrator: ObservableObject {
         let rawBottom = win.safeAreaInsets.bottom
         let baseY = winH - (rawBottom > 0 ? (rawBottom + 18.0) : 32.0)
 
-        let leftHitX: CGFloat? = hitsTabBarChrome(winX: 50, winY: baseY)
-            ? 50
-            : (hitsTabBarChrome(winX: 40, winY: baseY) ? 40 : nil)
-        let rightMidHit = hitsTabBarChrome(winX: winW * 0.56, winY: baseY)
-        let rightFarHit = hitsTabBarChrome(winX: winW * 0.80, winY: baseY)
-        let rightHitCount = (rightMidHit ? 1 : 0) + (rightFarHit ? 1 : 0)
-
-        let scrollInFlight: Bool = {
-            if let hint = scrollActiveHint { return hint }
-            if let sv = cachedRootScrollView, sv.window != nil {
-                return sv.isTracking || sv.isDragging || sv.isDecelerating
-            }
-            return false
-        }()
-        let inPredictionGrace = now < scrollPredictionGraceUntil
-
-        if isTabBarMinimized && leftHitX != nil && rightHitCount == 0 {
-            confirmedCollapsedByHitTest = true
-        } else if !isTabBarMinimized {
-            confirmedCollapsedByHitTest = false
+        func columnHitsChrome(winX: CGFloat) -> Bool {
+            hitsTabBarChrome(winX: winX, winY: baseY)
+                || hitsTabBarChrome(winX: winX, winY: baseY - 9.0)
+                || hitsTabBarChrome(winX: winX, winY: baseY + 9.0)
         }
 
+        let leftProbeXs: [CGFloat] = [46, 54, 38]
+        let leftHitX = leftProbeXs.first(where: { columnHitsChrome(winX: $0) })
+        let rightProbeXs: [CGFloat] = [max(112, winW * 0.30), winW * 0.56, winW * 0.82]
+        let rightHitCount = rightProbeXs.filter { columnHitsChrome(winX: $0) }.count
+
         let targetMinimized: Bool
-        if confirmedCollapsedByHitTest && rightHitCount >= 1 {
-            confirmedCollapsedByHitTest = false
+        if rightHitCount >= 1 {
+            // Tab bar is expanded or has started expanding past 0.30 * winW -> Audio Dock MUST sit above UITabBar!
             targetMinimized = false
-        } else if scrollInFlight || inPredictionGrace {
-            if !inPredictionGrace && leftHitX != nil && rightHitCount == 0 {
-                confirmedCollapsedByHitTest = true
-                targetMinimized = true
-            } else {
-                targetMinimized = isTabBarMinimized
-            }
+        } else if leftHitX != nil && rightHitCount == 0 {
+            // Tab bar is confirmed minimized to the left [ 📖 ] orb -> Audio Dock tucks inline!
+            targetMinimized = true
         } else {
-            if rightHitCount >= 1 {
-                confirmedCollapsedByHitTest = false
-                targetMinimized = false
-            } else if leftHitX != nil && rightHitCount == 0 {
-                confirmedCollapsedByHitTest = true
-                targetMinimized = true
-            } else {
-                targetMinimized = isTabBarMinimized
-            }
+            targetMinimized = isTabBarMinimized
         }
 
         // Run 2pt edge calibration AT MOST ONCE per window size (zero per-frame edge-scan loops during scrolling!)
@@ -3588,8 +3150,9 @@ final class QuranChromeOrchestrator: ObservableObject {
         let nextNoticeCenterY: CGFloat = (targetMinimized ? minRect.minY : expRect.minY) - 10.0 - 23.0
         let nextExpandedClearance = min(110.0, max(58.0, round(winH - expRect.minY + 10.0)))
 
+        let minimizedStateChanged = (targetMinimized != isTabBarMinimized)
         let hasMeaningfulDelta = !hasSampledGeometryOnce
-            || targetMinimized != isTabBarMinimized
+            || minimizedStateChanged
             || abs(winW - windowWidth) >= 0.5
             || abs(winH - windowHeight) >= 0.5
             || abs(expLeadX - expandedLeadXInWindow) >= 0.5
@@ -3606,6 +3169,16 @@ final class QuranChromeOrchestrator: ObservableObject {
             || abs(nextBarH - dockBarHeight) >= 0.5
 
         if hasMeaningfulDelta {
+            let resolvedAnim: Animation = {
+                if minimizedStateChanged {
+                    let caSpring = Self.findActiveTabBarSpring(in: tbcView)
+                    let matched = Self.makeMatchedSpringAnimation(from: caSpring)
+                    self.matchedTabBarSpring = matched
+                    return matched
+                }
+                return self.matchedTabBarSpring
+            }()
+
             let applyUpdates = {
                 self.windowWidth = winW
                 self.windowHeight = winH
@@ -3628,7 +3201,7 @@ final class QuranChromeOrchestrator: ObservableObject {
                 self.hasSampledGeometryOnce = true
             }
             if hasSampledGeometryOnce {
-                var tx = Transaction(animation: QuranLiquidSpring.tabBarLockstep)
+                var tx = Transaction(animation: resolvedAnim)
                 tx.disablesAnimations = false
                 withTransaction(tx) {
                     applyUpdates()
@@ -3947,13 +3520,22 @@ private struct QuranRootTabBarVisibilityCoordinator: UIViewControllerRepresentab
         override func viewWillAppear(_ animated: Bool) {
             super.viewWillAppear(animated)
             installTabReselectObserverIfNeeded()
+            if (navigationController?.viewControllers.count ?? 1) <= 1 {
+                QuranTabBarAnimator.setHidden(false, from: self, animated: animated)
+                transitionCoordinator?.notifyWhenInteractionChanges { [weak self] ctx in
+                    guard let self else { return }
+                    if ctx.isCancelled {
+                        QuranTabBarAnimator.setHidden(true, from: self, animated: true)
+                    }
+                }
+            }
         }
 
         override func viewDidAppear(_ animated: Bool) {
             super.viewDidAppear(animated)
             installTabReselectObserverIfNeeded()
             if (navigationController?.viewControllers.count ?? 1) <= 1 {
-                QuranTabBarAnimator.setHidden(false, from: self, animated: false)
+                QuranTabBarAnimator.setHidden(false, from: self, animated: animated)
             }
         }
 
@@ -4286,9 +3868,9 @@ private struct QuranStatusBarScrollBlurModifier: ViewModifier {
             .onScrollPhaseChange { _, phase in
                 guard syncsRootTabBar else { return }
                 if phase != .idle {
-                    QuranChromeOrchestrator.shared.notifyScrollOrTabActivity()
+                    QuranChromeOrchestrator.shared.keepAliveDuringRootScroll()
                 } else {
-                    QuranChromeOrchestrator.shared.wakeSampler(for: 0.60)
+                    QuranChromeOrchestrator.shared.wakeSampler(for: 0.65)
                 }
             }
             .onScrollGeometryChange(for: StatusBarScrollMetrics.self) { geo in
@@ -4308,11 +3890,7 @@ private struct QuranStatusBarScrollBlurModifier: ViewModifier {
                 )
             } action: { oldMetrics, metrics in
                 if syncsRootTabBar {
-                    QuranChromeOrchestrator.shared.handleRootVerticalScroll(
-                        oldY: CGFloat(oldMetrics.pixelY),
-                        newY: CGFloat(metrics.pixelY),
-                        scrollableRange: CGFloat(metrics.scrollableRange)
-                    )
+                    QuranChromeOrchestrator.shared.keepAliveDuringRootScroll()
                 }
                 if metrics.blurStep != oldMetrics.blurStep {
                     let next = CGFloat(metrics.blurStep) / 16.0

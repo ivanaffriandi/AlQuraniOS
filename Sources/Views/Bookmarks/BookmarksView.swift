@@ -268,6 +268,7 @@ struct BookmarksView: View {
             }
             .quranRootTabBarVisibility()
             .toolbar(.hidden, for: .navigationBar)
+            .toolbar(.visible, for: .tabBar)
             .navigationDestination(for: JournalNavRoute.self) { destination in
                 switch destination {
                 case .editor(let route):
@@ -4878,11 +4879,11 @@ private struct HighlightsSubpageView: View {
                     }
                 }
                 .padding(.horizontal, 18)
-                .padding(.top, 70)
                 .quranSmartBottomClearance(hasNavbar: false)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             .ignoresSafeArea(.container, edges: .bottom)
+            .quranSubpageScrollTopClearance()
             .quranStatusBarScrollBlur()
 
             // Floating Native iOS 26 / 27 Liquid Glass Header (Back Orb + Title Pill)
@@ -4915,8 +4916,7 @@ private struct HighlightsSubpageView: View {
                     Spacer()
                 }
             }
-            .padding(.horizontal, 18)
-            .padding(.top, 6)
+            .quranSubpageFloatingHeaderAnchor()
             .zIndex(20)
         }
         .ignoresSafeArea(edges: .bottom)

@@ -51,11 +51,11 @@ struct AdhkarDuaPageView: View {
                     )
                 }
                 .padding(.horizontal, 18)
-                .padding(.top, 70)
                 .quranSmartBottomClearance(hasNavbar: false)
                 .quranAdaptiveCanvasColumn()
             }
             .ignoresSafeArea(edges: .bottom)
+            .quranSubpageScrollTopClearance()
             .quranStatusBarScrollBlur()
 
             // Floating Native iOS 26 / 27 Liquid Glass Header Bar
@@ -111,8 +111,7 @@ struct AdhkarDuaPageView: View {
                     .quranLiquidPress(intensity: 1.18)
                 }
             }
-            .padding(.horizontal, 18)
-            .padding(.top, 6)
+            .quranSubpageFloatingHeaderAnchor()
             .zIndex(20)
         }
         .ignoresSafeArea(edges: .bottom)

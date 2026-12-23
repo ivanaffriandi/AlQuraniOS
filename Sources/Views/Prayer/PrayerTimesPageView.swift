@@ -145,18 +145,17 @@ struct PrayerTimesPageView: View {
                         }
                     }
                     .padding(.horizontal, 18)
-                    .padding(.top, 70)
                     .quranSmartBottomClearance(hasNavbar: false)
                     .quranAdaptiveCanvasColumn()
                 }
                 .ignoresSafeArea(edges: .bottom)
+                .quranSubpageScrollTopClearance()
                 .quranStatusBarScrollBlur()
             }
 
             // Floating Top Native iOS 26 / 27 Liquid Glass Header
             topHeaderBar(tokens: t, lang: lang)
-                .padding(.horizontal, 18)
-                .padding(.top, 6)
+                .quranSubpageFloatingHeaderAnchor()
                 .quranAdaptiveCanvasColumn()
                 .zIndex(20)
         }

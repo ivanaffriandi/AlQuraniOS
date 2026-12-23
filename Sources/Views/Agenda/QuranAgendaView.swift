@@ -182,6 +182,7 @@ struct QuranAgendaView: View {
             }
             .quranRootTabBarVisibility()
             .toolbar(.hidden, for: .navigationBar)
+            .toolbar(.visible, for: .tabBar)
             .navigationDestination(for: HomeRoute.self) { route in
                 QuranSharedHomeRouteDestination(route: route)
             }

@@ -312,6 +312,7 @@ struct SettingsView: View {
             }
             .quranRootTabBarVisibility()
             .toolbar(.hidden, for: .navigationBar)
+            .toolbar(.visible, for: .tabBar)
             .navigationDestination(for: SettingsSubpage.self) { subpage in
                 SettingsSubpageHostView(
                     subpage: subpage,
@@ -487,12 +488,12 @@ private struct SettingsSubpageHostView: View {
                     }
                 }
                 .padding(.horizontal, 18)
-                .padding(.top, 70)
                 .quranSmartBottomClearance(hasNavbar: false)
                 .quranAdaptiveCanvasColumn()
             }
             .scrollDismissesKeyboard(.interactively)
             .ignoresSafeArea(edges: .bottom)
+            .quranSubpageScrollTopClearance()
             .quranStatusBarScrollBlur()
             .onDisappear {
                 QuranPrayerNotifier.shared.stopPreview()
@@ -526,8 +527,7 @@ private struct SettingsSubpageHostView: View {
                     Spacer()
                 }
             }
-            .padding(.horizontal, 18)
-            .padding(.top, 6)
+            .quranSubpageFloatingHeaderAnchor()
             .quranAdaptiveCanvasColumn()
             .zIndex(20)
         }

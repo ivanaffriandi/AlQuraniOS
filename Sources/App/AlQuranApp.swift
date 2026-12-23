@@ -362,6 +362,7 @@ private struct AlQuranRootView: View {
                         )
                     }
                 } else {
+                    store.flushPendingPersistence()
                     let sObj = repository.surah(store.lastRead?.surahNumber ?? 1)
                     store.syncWidgetSharedDefaults(surahName: sObj?.name, surahArabic: sObj?.arabicName)
                     QuranCloudSyncService.shared.pushNow()

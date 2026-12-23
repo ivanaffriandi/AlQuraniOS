@@ -302,15 +302,9 @@ struct SmartAudioLiquidRow: View {
     ) -> some View {
         let dlProg = audio.surahActiveDownloadProgress(surahNumber)
         let isOffline = audio.isSurahDownloaded(surahNumber)
-        let titleText: String = {
-            if isBismillah {
-                return "\(surahName) · \(L.bismillahShortLabel(lang))"
-            }
-            if isCompactInline {
-                return "\(surahName) · \(ayahNumber)"
-            }
-            return "\(surahName) · \(L.verse(lang)) \(ayahNumber)"
-        }()
+        let titleText: String = isBismillah
+            ? "\(surahName) · \(L.bismillahShortLabel(lang))"
+            : "\(surahName) · \(L.verse(lang)) \(ayahNumber)"
 
         return applyRowCapsuleGlass(
             HStack(spacing: isCompactInline ? 7 : 9) {
@@ -336,30 +330,29 @@ struct SmartAudioLiquidRow: View {
 
                         VStack(alignment: .leading, spacing: 1) {
                             Text(titleText)
-                                .font(.system(size: isCompactInline ? 12.2 : 12.8, weight: .semibold).monospacedDigit())
+                                .font(.system(size: 12.6, weight: .semibold).monospacedDigit())
                                 .foregroundStyle(t.primaryInk)
                                 .lineLimit(1)
-                                .minimumScaleFactor(0.84)
-                                .contentTransition(.interpolate)
+                                .minimumScaleFactor(0.82)
 
-                            if !isCompactInline {
-                                HStack(spacing: 4) {
-                                    Text(audio.reciter.shortName)
-                                        .font(.system(size: 10.5))
-                                        .foregroundStyle(t.secondaryInk)
-                                        .lineLimit(1)
-                                    if let dlProg {
-                                        Text("· \(Int(dlProg * 100))%")
-                                            .font(.system(size: 10, weight: .semibold).monospacedDigit())
-                                            .foregroundStyle(t.accent)
-                                    } else if isOffline {
-                                        Image(systemName: "arrow.down.circle.fill")
-                                            .font(.system(size: 9.5))
-                                            .foregroundStyle(t.accent.opacity(0.85))
-                                    }
+                            HStack(spacing: 4) {
+                                Text(audio.reciter.shortName)
+                                    .font(.system(size: 10.5))
+                                    .foregroundStyle(t.secondaryInk)
+                                    .lineLimit(1)
+                                if let dlProg {
+                                    Text("· \(Int(dlProg * 100))%")
+                                        .font(.system(size: 10, weight: .semibold).monospacedDigit())
+                                        .foregroundStyle(t.accent)
+                                } else if isOffline {
+                                    Image(systemName: "arrow.down.circle.fill")
+                                        .font(.system(size: 9.5))
+                                        .foregroundStyle(t.accent.opacity(0.85))
                                 }
-                                .transition(.opacity.combined(with: .scale(scale: 0.90, anchor: .leading)))
                             }
+                            .frame(height: isCompactInline ? 0 : 13, alignment: .top)
+                            .opacity(isCompactInline ? 0 : 1)
+                            .clipped()
                         }
                         Spacer(minLength: 2)
                     }
@@ -367,40 +360,43 @@ struct SmartAudioLiquidRow: View {
                 }
                 .buttonStyle(.plain)
 
-                if !isCompactInline {
-                    HStack(spacing: 2) {
+                HStack(spacing: 2) {
+                    Button {
+                        QuranHaptics.light()
+                        audio.nextAyah()
+                    } label: {
+                        QuranRoundedIcon(glyph: .skipNext, size: 13.5, strokeWidth: 1.75)
+                            .foregroundStyle(t.primaryInk)
+                            .frame(width: 28, height: 30)
+                    }
+                    .quranLiquidPress(intensity: 1.05)
+
+                    // Hide Close (×) button while actively playing; reveal smoothly when paused!
+                    if !audio.isPlaying {
                         Button {
                             QuranHaptics.light()
-                            audio.nextAyah()
+                            audio.stop()
                         } label: {
-                            QuranRoundedIcon(glyph: .skipNext, size: 13.5, strokeWidth: 1.75)
-                                .foregroundStyle(t.primaryInk)
+                            QuranRoundedIcon(glyph: .closeCross, size: 11, weight: .semibold)
+                                .foregroundStyle(t.secondaryInk)
                                 .frame(width: 28, height: 30)
                         }
                         .quranLiquidPress(intensity: 1.05)
-
-                        // Hide Close (×) button while actively playing; reveal smoothly when paused!
-                        if !audio.isPlaying {
-                            Button {
-                                QuranHaptics.light()
-                                audio.stop()
-                            } label: {
-                                QuranRoundedIcon(glyph: .closeCross, size: 11, weight: .semibold)
-                                    .foregroundStyle(t.secondaryInk)
-                                    .frame(width: 28, height: 30)
-                            }
-                            .quranLiquidPress(intensity: 1.05)
-                            .transition(.opacity.combined(with: .scale(scale: 0.78)))
-                        }
+                        .transition(.opacity.combined(with: .scale(scale: 0.78)))
                     }
-                    .animation(QuranLiquidSpring.morph, value: audio.isPlaying)
-                    .transition(.opacity.combined(with: .scale(scale: 0.88, anchor: .trailing)))
                 }
+                .frame(width: isCompactInline ? 0 : nil, alignment: .trailing)
+                .opacity(isCompactInline ? 0 : 1)
+                .scaleEffect(isCompactInline ? 0.75 : 1.0, anchor: .trailing)
+                .clipped()
+                .allowsHitTesting(!isCompactInline)
+                .animation(QuranLiquidSpring.morph, value: audio.isPlaying)
             }
             .padding(.leading, isCompactInline ? 9 : 10)
             .padding(.trailing, isCompactInline ? 10 : 8)
             .frame(width: explicitWidth, height: barHeight)
             .frame(maxWidth: explicitWidth == nil ? .infinity : nil)
+            .clipShape(Capsule(style: .continuous))
             .animation(QuranLiquidSpring.tabBarLockstep, value: isCompactInline)
         )
         .contentShape(.contextMenuPreview, Capsule(style: .continuous))
@@ -430,7 +426,6 @@ struct GlobalSmartAudioDockOverlay: View {
     @Namespace private var globalAudioDockNS
     @State private var horizontalInlineMinimized: Bool = false
     @State private var verticalInlineMinimized: Bool = false
-    @State private var axisSequenceTask: Task<Void, Never>? = nil
 
     private var rootExpandedBottomPadding: CGFloat {
         let raw = QuranDeviceMetrics.rawBottomInset
@@ -545,31 +540,26 @@ struct GlobalSmartAudioDockOverlay: View {
             horizontalInlineMinimized = targetInlineMinimized
             verticalInlineMinimized = targetInlineMinimized
         }
+        .onChange(of: isSubpageActive) { _, _ in
+            horizontalInlineMinimized = targetInlineMinimized
+            verticalInlineMinimized = targetInlineMinimized
+        }
         .onChange(of: targetInlineMinimized) { _, nextInline in
-            axisSequenceTask?.cancel()
             if nextInline {
-                // Scroll-down minimize L-corridor: tuck horizontal width past [ 📖 ] FIRST, then glide down inline beside the orb!
-                withAnimation(.spring(duration: 0.20, bounce: 0.0)) {
+                // Minimize L-corridor: tuck horizontal width past [ 📖 ] FIRST, then drop inline with UITabBar's matched spring!
+                withAnimation(.spring(duration: 0.19, bounce: 0.0)) {
                     horizontalInlineMinimized = true
                 }
-                axisSequenceTask = Task { @MainActor in
-                    try? await Task.sleep(nanoseconds: 24_000_000)
-                    guard !Task.isCancelled else { return }
-                    withAnimation(.spring(duration: 0.26, bounce: 0.015)) {
-                        verticalInlineMinimized = true
-                    }
+                withAnimation(chrome.matchedTabBarSpring.delay(0.018)) {
+                    verticalInlineMinimized = true
                 }
             } else {
-                // Scroll-up expand L-corridor: lift Y above the expanding UITabBar FIRST at t = 0.000s, then widen X across full width!
-                withAnimation(.spring(duration: 0.22, bounce: 0.015)) {
+                // Expand L-corridor: lift Y above expanding UITabBar FIRST at t = 0.000s, then widen X across full width!
+                withAnimation(.spring(duration: 0.20, bounce: 0.01)) {
                     verticalInlineMinimized = false
                 }
-                axisSequenceTask = Task { @MainActor in
-                    try? await Task.sleep(nanoseconds: 32_000_000)
-                    guard !Task.isCancelled else { return }
-                    withAnimation(.spring(duration: 0.26, bounce: 0.02)) {
-                        horizontalInlineMinimized = false
-                    }
+                withAnimation(chrome.matchedTabBarSpring.delay(0.032)) {
+                    horizontalInlineMinimized = false
                 }
             }
         }

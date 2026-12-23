@@ -3938,6 +3938,7 @@ struct QuranLiveWordGlossBar: View {
             .padding(.horizontal, isCompactInline ? 12 : 15)
             .frame(maxWidth: .infinity)
             .frame(height: barHeight)
+            .clipShape(Capsule(style: .continuous))
         )
         .id("lyric-mode-ayah-\(globalNum)")
         .transition(.blurReplace)
@@ -4044,6 +4045,7 @@ struct QuranLiveWordGlossBar: View {
             .padding(.horizontal, isCompactInline ? 12 : 15)
             .frame(maxWidth: .infinity)
             .frame(height: barHeight)
+            .clipShape(Capsule(style: .continuous))
         )
         .animation(QuranLiquidSpring.morph, value: current.position)
     }

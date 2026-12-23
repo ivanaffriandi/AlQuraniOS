@@ -2070,21 +2070,41 @@ final class QuranStore: ObservableObject {
     }
 
     private var persistenceDebounceTasks: [String: Task<Void, Never>] = [:]
+    private var pendingPersistenceFlushes: [String: () -> Void] = [:]
+
+    func flushPendingPersistence() {
+        for task in persistenceDebounceTasks.values {
+            task.cancel()
+        }
+        persistenceDebounceTasks.removeAll()
+        let flushes = Array(pendingPersistenceFlushes.values)
+        pendingPersistenceFlushes.removeAll()
+        for flush in flushes {
+            flush()
+        }
+    }
 
     private func persistCodable<T: Encodable>(_ value: T?, key: String) {
         QuranCloudSyncService.shared.scheduleDebouncedPush()
         persistenceDebounceTasks[key]?.cancel()
         guard let value else {
+            pendingPersistenceFlushes.removeValue(forKey: key)
             persistenceDebounceTasks.removeValue(forKey: key)
             UserDefaults.standard.removeObject(forKey: key)
             return
         }
-        guard let encoded = try? JSONEncoder().encode(value) else { return }
-        persistenceDebounceTasks[key] = Task { @MainActor in
+        pendingPersistenceFlushes[key] = {
+            if let encoded = try? JSONEncoder().encode(value) {
+                UserDefaults.standard.set(encoded, forKey: key)
+            }
+        }
+        persistenceDebounceTasks[key] = Task { @MainActor [weak self] in
             try? await Task.sleep(nanoseconds: 280_000_000)
-            guard !Task.isCancelled else { return }
-            UserDefaults.standard.set(encoded, forKey: key)
+            guard !Task.isCancelled, let self else { return }
             self.persistenceDebounceTasks.removeValue(forKey: key)
+            if let flush = self.pendingPersistenceFlushes.removeValue(forKey: key) {
+                flush()
+            }
         }
     }
 

@@ -255,6 +255,7 @@ struct QuranHomeView: View {
             }
             .quranRootTabBarVisibility()
             .toolbar(.hidden, for: .navigationBar)
+            .toolbar(.visible, for: .tabBar)
             .navigationDestination(for: HomeRoute.self) { route in
                 QuranSharedHomeRouteDestination(route: route)
             }
@@ -4055,12 +4056,12 @@ struct HabitJourneySummaryPageView: View {
                 .quranEditorialSurface(cornerRadius: 20)
             }
             .padding(.horizontal, 18)
-            .padding(.top, 70)
             .quranSmartBottomClearance(hasNavbar: false)
             .quranAdaptiveCanvasColumn()
             .animation(QuranLiquidSpring.morph, value: selectedPeriod)
             }
             .ignoresSafeArea(edges: .bottom)
+            .quranSubpageScrollTopClearance()
             .quranStatusBarScrollBlur()
 
             // Floating Native iOS 26 / 27 Liquid Glass Page Header
@@ -4100,8 +4101,7 @@ struct HabitJourneySummaryPageView: View {
 
                 Spacer(minLength: 4)
             }
-            .padding(.horizontal, 18)
-            .padding(.top, 6)
+            .quranSubpageFloatingHeaderAnchor()
             .quranAdaptiveCanvasColumn()
             .zIndex(15)
         }

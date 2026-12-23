@@ -1039,11 +1039,11 @@ struct SurahContextPageView: View {
                         .padding(.top, 2)
                     }
                     .padding(.horizontal, 18)
-                    .padding(.top, 70)
                     .quranSmartBottomClearance(hasNavbar: false)
                     .quranAdaptiveCanvasColumn()
                 }
                 .ignoresSafeArea(edges: .bottom)
+                .quranSubpageScrollTopClearance()
                 .quranStatusBarScrollBlur()
             }
 
@@ -1075,8 +1075,7 @@ struct SurahContextPageView: View {
                     Spacer()
                 }
             }
-            .padding(.horizontal, 18)
-            .padding(.top, 6)
+            .quranSubpageFloatingHeaderAnchor()
             .zIndex(20)
         }
         .ignoresSafeArea(edges: .bottom)
