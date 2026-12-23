@@ -112,7 +112,7 @@ enum L {
         m(l, en: "Prayer Times", id: "Waktu Sholat", nl: "Gebedstijden", fr: "Heures de prière", de: "Gebetszeiten", zh: "礼拜时间", ja: "礼拝時間")
     }
     static func fastingPageTitle(_ l: AppLanguage) -> String {
-        m(l, en: "Fasting & Qadha", id: "Puasa & Qadha", nl: "Vasten & Qadha", fr: "Jeûne & Qadha", de: "Fasten & Qadha", zh: "斋戒与补斋", ja: "断食とカダー")
+        m(l, en: "Fasting", id: "Puasa", nl: "Vasten", fr: "Jeûne", de: "Fasten", zh: "斋戒", ja: "断食")
     }
     static func nextPrayerLabel(_ l: AppLanguage) -> String {
         m(l, en: "Next Prayer", id: "Sholat Berikutnya", nl: "Volgend gebed", fr: "Prochaine prière", de: "Nächstes Gebet", zh: "下一礼拜", ja: "次の礼拝")

@@ -640,69 +640,18 @@ struct QuranSymmetricalPinIcon: View {
     var slashed: Bool = false
     var strokeWidth: CGFloat = 1.75
 
-    var body: some View {
-        Canvas { ctx, sz in
-            let s = min(sz.width, sz.height) / 24.0
-            let lw = strokeWidth * s
-
-            // Precision 0°-tilt bilaterally symmetrical rounded pushpin proportioned to match 24×24 Apple monoline toolbar icons
-            var head = Path()
-            // Top rounded cap bar (x: 7.4 ... 16.6, y: 3.0 ... 5.6)
-            head.move(to: CGPoint(x: 8.5 * s, y: 3.0 * s))
-            head.addLine(to: CGPoint(x: 15.5 * s, y: 3.0 * s))
-            head.addQuadCurve(to: CGPoint(x: 16.8 * s, y: 4.3 * s), control: CGPoint(x: 16.8 * s, y: 3.0 * s))
-            head.addQuadCurve(to: CGPoint(x: 15.3 * s, y: 5.7 * s), control: CGPoint(x: 16.8 * s, y: 5.6 * s))
-            // Right smooth concave neck flaring into clean symmetrical lower bell skirt
-            head.addCurve(
-                to: CGPoint(x: 17.9 * s, y: 12.8 * s),
-                control1: CGPoint(x: 14.8 * s, y: 8.2 * s),
-                control2: CGPoint(x: 17.4 * s, y: 10.6 * s)
-            )
-            head.addQuadCurve(to: CGPoint(x: 16.4 * s, y: 14.4 * s), control: CGPoint(x: 18.2 * s, y: 14.4 * s))
-            head.addLine(to: CGPoint(x: 7.6 * s, y: 14.4 * s))
-            head.addQuadCurve(to: CGPoint(x: 6.1 * s, y: 12.8 * s), control: CGPoint(x: 5.8 * s, y: 14.4 * s))
-            // Exact left mirror curve back up to top cap
-            head.addCurve(
-                to: CGPoint(x: 8.7 * s, y: 5.7 * s),
-                control1: CGPoint(x: 6.6 * s, y: 10.6 * s),
-                control2: CGPoint(x: 9.2 * s, y: 8.2 * s)
-            )
-            head.addQuadCurve(to: CGPoint(x: 7.2 * s, y: 4.3 * s), control: CGPoint(x: 7.2 * s, y: 5.6 * s))
-            head.addQuadCurve(to: CGPoint(x: 8.5 * s, y: 3.0 * s), control: CGPoint(x: 7.2 * s, y: 3.0 * s))
-            head.closeSubpath()
-
-            if filled {
-                ctx.fill(head, with: .foreground)
-            } else {
-                ctx.stroke(
-                    head,
-                    with: .foreground,
-                    style: StrokeStyle(lineWidth: lw, lineCap: .round, lineJoin: .round)
-                )
-            }
-
-            // Centered vertical needle stem (x = 12.0, y: 14.4 ... 21.0)
-            var stem = Path()
-            stem.move(to: CGPoint(x: 12.0 * s, y: 14.4 * s))
-            stem.addLine(to: CGPoint(x: 12.0 * s, y: 21.0 * s))
-            ctx.stroke(
-                stem,
-                with: .foreground,
-                style: StrokeStyle(lineWidth: lw, lineCap: .round)
-            )
-
-            if slashed {
-                var slash = Path()
-                slash.move(to: CGPoint(x: 4.2 * s, y: 4.2 * s))
-                slash.addLine(to: CGPoint(x: 19.8 * s, y: 19.8 * s))
-                ctx.stroke(
-                    slash,
-                    with: .foreground,
-                    style: StrokeStyle(lineWidth: lw, lineCap: .round)
-                )
-            }
+    private var symbolName: String {
+        if slashed {
+            return filled ? "pin.slash.fill" : "pin.slash"
         }
-        .frame(width: size, height: size)
+        return filled ? "pin.fill" : "pin"
+    }
+
+    var body: some View {
+        Image(systemName: symbolName)
+            .font(.system(size: size * 0.86, weight: filled ? .semibold : (strokeWidth >= 1.9 ? .semibold : .medium)))
+            .rotationEffect(.degrees(slashed ? 0 : 45))
+            .frame(width: size, height: size)
     }
 }
 

@@ -292,13 +292,58 @@ struct QuranAgendaView: View {
         return "\(hDay) \(hMonthShort)"
     }
 
+    @ViewBuilder
+    private func adaptiveDateCapsuleRow(
+        gregorianPrimary: String,
+        gregorianYear: String?,
+        hijriLabel: String,
+        hijriTint: Color,
+        tokens t: QuranThemeTokens
+    ) -> some View {
+        HStack(alignment: .center, spacing: isAgendaSlimPill ? 5 : 5.5) {
+            HStack(alignment: .firstTextBaseline, spacing: 3.5) {
+                Text(gregorianPrimary)
+                    .font(.system(size: isAgendaSlimPill ? 13 : 14.2, weight: .semibold).monospacedDigit())
+                    .tracking(-0.20)
+                    .foregroundStyle(t.primaryInk)
+
+                if let gregorianYear {
+                    Text(gregorianYear)
+                        .font(.system(size: isAgendaSlimPill ? 12.5 : 13.6, weight: .regular).monospacedDigit())
+                        .tracking(-0.15)
+                        .foregroundStyle(t.secondaryInk)
+                }
+            }
+
+            Circle()
+                .fill(t.secondaryInk.opacity(0.34))
+                .frame(width: 3, height: 3)
+
+            Text(hijriLabel)
+                .font(.system(size: isAgendaSlimPill ? 11.5 : 12, weight: .semibold).monospacedDigit())
+                .foregroundStyle(hijriTint)
+        }
+        .lineLimit(1)
+        .fixedSize(horizontal: true, vertical: false)
+    }
+
     private func headerBar(tokens t: QuranThemeTokens, lang: AppLanguage) -> some View {
-        let todayStart = Calendar.current.startOfDay(for: Date())
+        let cal = Calendar.current
+        let todayStart = cal.startOfDay(for: Date())
         let showTodayReset = (selectedDate != todayStart || (isMonthExpanded && displayedMonthOffset != 0))
-        let parts = monthAndYearParts(for: headerReferenceDate, lang: lang)
+        let refDate = headerReferenceDate
+        let parts = monthAndYearParts(for: refDate, lang: lang)
+        let shortMonth = Self.formatter(format: "MMM", lang: lang).string(from: refDate)
+        let shortYear = "’" + Self.formatter(format: "yy", lang: lang).string(from: refDate)
+        let gDay = cal.component(.day, from: selectedDate)
         let hijriTint = visibleSpanTouchesRamadan ? t.softGold : t.accent
         let orbSize: CGFloat = isAgendaSlimPill ? 36 : 40
-        let hijriMinimalBadge = compactHijriSlimText(lang: lang)
+        let hComps = store.hijriComponents(for: isMonthExpanded ? baseMonthDate : selectedDate)
+        let hDay = hComps.day ?? 1
+        let hMonthShort = QuranStore.canonicalHijriMonthName(hComps.month ?? 1, short: true, language: lang)
+        let hYear = hComps.year ?? 1448
+        let hijriPrimary = isMonthExpanded ? "\(hMonthShort) \(hYear)" : "\(hDay) \(hMonthShort)"
+        let hijriShortOnly = hMonthShort
 
         return agendaTopGlassContainer {
             HStack(alignment: .center, spacing: 8) {
@@ -307,51 +352,74 @@ struct QuranAgendaView: View {
                     isTaskInputFocused = false
                     toggleCalendarExpansion()
                 } label: {
-                    HStack(spacing: isAgendaSlimPill ? 5 : 6) {
-                        if isAgendaSlimPill {
-                            Text(compactGregorianSlimText(lang: lang))
-                                .font(.system(size: 13, weight: .semibold).monospacedDigit())
-                                .tracking(-0.15)
-                                .foregroundStyle(t.primaryInk)
-                                .lineLimit(1)
-                                .matchedGeometryEffect(id: "agendaPrimaryDate", in: agendaIslandMorphNS)
-                        } else {
-                            HStack(alignment: .firstTextBaseline, spacing: 4) {
-                                Text(parts.month)
-                                    .font(.system(size: 14.5, weight: .semibold))
-                                    .tracking(-0.22)
-                                    .foregroundStyle(t.primaryInk)
-                                Text(parts.year)
-                                    .font(.system(size: 14, weight: .regular).monospacedDigit())
-                                    .tracking(-0.15)
-                                    .foregroundStyle(t.secondaryInk)
+                    HStack(alignment: .center, spacing: 4.5) {
+                        ViewThatFits(in: .horizontal) {
+                            if isAgendaSlimPill {
+                                adaptiveDateCapsuleRow(
+                                    gregorianPrimary: isMonthExpanded ? shortMonth : "\(gDay) \(shortMonth)",
+                                    gregorianYear: parts.year,
+                                    hijriLabel: hijriPrimary,
+                                    hijriTint: hijriTint,
+                                    tokens: t
+                                )
+                                adaptiveDateCapsuleRow(
+                                    gregorianPrimary: isMonthExpanded ? shortMonth : "\(gDay) \(shortMonth)",
+                                    gregorianYear: isMonthExpanded ? parts.year : nil,
+                                    hijriLabel: isMonthExpanded ? hijriShortOnly : "\(hDay) \(hMonthShort)",
+                                    hijriTint: hijriTint,
+                                    tokens: t
+                                )
+                                adaptiveDateCapsuleRow(
+                                    gregorianPrimary: isMonthExpanded ? "\(shortMonth) \(shortYear)" : "\(gDay) \(shortMonth)",
+                                    gregorianYear: nil,
+                                    hijriLabel: hijriShortOnly,
+                                    hijriTint: hijriTint,
+                                    tokens: t
+                                )
+                            } else {
+                                adaptiveDateCapsuleRow(
+                                    gregorianPrimary: parts.month,
+                                    gregorianYear: parts.year,
+                                    hijriLabel: hijriPrimary,
+                                    hijriTint: hijriTint,
+                                    tokens: t
+                                )
+                                adaptiveDateCapsuleRow(
+                                    gregorianPrimary: shortMonth,
+                                    gregorianYear: parts.year,
+                                    hijriLabel: hijriPrimary,
+                                    hijriTint: hijriTint,
+                                    tokens: t
+                                )
+                                adaptiveDateCapsuleRow(
+                                    gregorianPrimary: shortMonth,
+                                    gregorianYear: parts.year,
+                                    hijriLabel: isMonthExpanded ? hijriShortOnly : "\(hDay) \(hMonthShort)",
+                                    hijriTint: hijriTint,
+                                    tokens: t
+                                )
+                                adaptiveDateCapsuleRow(
+                                    gregorianPrimary: shortMonth,
+                                    gregorianYear: shortYear,
+                                    hijriLabel: hijriShortOnly,
+                                    hijriTint: hijriTint,
+                                    tokens: t
+                                )
                             }
-                            .lineLimit(1)
-                            .matchedGeometryEffect(id: "agendaPrimaryDate", in: agendaIslandMorphNS)
                         }
-
-                        Circle()
-                            .fill(t.secondaryInk.opacity(0.32))
-                            .frame(width: 3, height: 3)
-
-                        Text(hijriMinimalBadge)
-                            .font(.system(size: isAgendaSlimPill ? 11.5 : 12, weight: .semibold).monospacedDigit())
-                            .foregroundStyle(hijriTint)
-                            .lineLimit(1)
-                            .matchedGeometryEffect(id: "agendaHijriDate", in: agendaIslandMorphNS)
 
                         Image(systemName: "chevron.down")
                             .font(.system(size: 9, weight: .bold))
                             .foregroundStyle(t.secondaryInk.opacity(0.75))
                             .rotationEffect(.degrees(isMonthExpanded ? 180 : 0))
-                            .padding(.leading, 1)
                     }
-                    .padding(.horizontal, isAgendaSlimPill ? 13 : 15)
+                    .padding(.horizontal, isAgendaSlimPill ? 12 : 14)
                     .frame(height: isAgendaSlimPill ? 36 : 40)
                     .contentShape(Capsule(style: .continuous))
                     .modifier(AgendaDateCapsuleGlassModifier(glassNamespace: agendaPillNamespace))
                 }
                 .buttonStyle(.plain)
+                .layoutPriority(1)
 
                 Spacer(minLength: 4)
 
@@ -1033,8 +1101,8 @@ struct QuranAgendaView: View {
                                 HStack(spacing: 3.5) {
                                     Text(
                                         isFastingContext
-                                            ? L.m(lang, en: "Fasting & Qadha", id: "Puasa & Qadha", nl: "Vasten & Qadha", fr: "Jeûne & Qadha", de: "Fasten & Qadha", zh: "斋戒与补斋", ja: "断食とカダー")
-                                            : L.m(lang, en: "Prayer Times", id: "Waktu Sholat", nl: "Gebedstijden", fr: "Heures de prière", de: "Gebetszeiten", zh: "礼拜时间", ja: "礼拝時間")
+                                            ? L.fastingPageTitle(lang)
+                                            : L.prayerTimesTitle(lang)
                                     )
                                     .font(.system(size: 11, weight: .medium))
                                     Image(systemName: "chevron.right")

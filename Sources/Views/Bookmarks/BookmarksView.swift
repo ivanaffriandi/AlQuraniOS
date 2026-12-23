@@ -222,15 +222,18 @@ struct BookmarksView: View {
                         }
                     }
                     .onScrollGeometryChange(for: JournalScrollMetrics.self) { geo in
-                        let y = max(0, geo.contentOffset.y + geo.contentInsets.top)
+                        let rawY = max(0, geo.contentOffset.y + geo.contentInsets.top)
+                        let quantizedY = rawY <= 3 ? 0 : (rawY / 8.0).rounded() * 8.0
                         let maxScroll = max(1, geo.contentSize.height - geo.containerSize.height)
-                        let progress = geo.contentSize.height > geo.containerSize.height + 6
-                            ? min(1, max(0, y / maxScroll))
-                            : min(1, y / 160.0)
+                        let rawProgress = geo.contentSize.height > geo.containerSize.height + 6
+                            ? min(1, max(0, quantizedY / maxScroll))
+                            : min(1, quantizedY / 160.0)
+                        let quantizedProgress = (rawProgress * 200.0).rounded() / 200.0
+                        let quantizedViewportH = (max(320, geo.containerSize.height) / 4.0).rounded() * 4.0
                         return JournalScrollMetrics(
-                            offsetY: y,
-                            progress: progress,
-                            viewportHeight: max(320, geo.containerSize.height)
+                            offsetY: quantizedY,
+                            progress: quantizedProgress,
+                            viewportHeight: quantizedViewportH
                         )
                     } action: { oldMetrics, metrics in
                         if abs(metrics.offsetY - journalScrollOffsetY) >= 8 || (metrics.offsetY <= 3 && journalScrollOffsetY > 3) {
@@ -240,14 +243,13 @@ struct BookmarksView: View {
                         if abs(metrics.viewportHeight - journalViewportHeight) >= 4 {
                             journalViewportHeight = metrics.viewportHeight
                         }
-                        if !filteredJournalNotes.isEmpty && abs(metrics.offsetY - oldMetrics.offsetY) > 1.2 && metrics.offsetY > 4 {
-                            scrollHideTask?.cancel()
+                        if !filteredJournalNotes.isEmpty && abs(metrics.offsetY - oldMetrics.offsetY) >= 8 && metrics.offsetY > 4 {
                             if !isScrollingJournal {
+                                scrollHideTask?.cancel()
                                 withAnimation(QuranLiquidSpring.chromeSync) {
                                     isScrollingJournal = true
                                 }
                             }
-                            scheduleTimelineAutoHide()
                         }
                     }
                     .quranStatusBarScrollBlur(syncsRootTabBar: true)

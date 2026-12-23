@@ -236,7 +236,7 @@ private struct AlQuranRootView: View {
                     )
                 )
             } else {
-                mainTabShell(lang: lang, accent: t.accent)
+                mainTabShell(lang: lang, accent: t.accent, primaryInk: t.primaryInk)
                     .transition(.opacity.combined(with: .scale(scale: 0.985)))
                     .onAppear {
                         store.checkSpecialOccasionOnOpen()
@@ -273,9 +273,28 @@ private struct AlQuranRootView: View {
         let step1 = content
             .onAppear {
                 AppearanceMode.applyWindowInterfaceStyle(store.hasCompletedOnboarding ? store.appearanceMode : .system)
+                let tok = store.effectiveTheme.tokens
+                QuranChromeOrchestrator.shared.updateTabBarTintPalette(
+                    expanded: UIColor(tok.accent),
+                    minimized: UIColor(tok.primaryInk)
+                )
             }
             .onChange(of: store.hasCompletedOnboarding) { _, completed in
                 AppearanceMode.applyWindowInterfaceStyle(completed ? store.appearanceMode : .system)
+            }
+            .onChange(of: store.effectiveTheme) { _, nextTheme in
+                let tok = nextTheme.tokens
+                QuranChromeOrchestrator.shared.updateTabBarTintPalette(
+                    expanded: UIColor(tok.accent),
+                    minimized: UIColor(tok.primaryInk)
+                )
+            }
+            .onChange(of: store.appearanceMode) { _, _ in
+                let tok = store.effectiveTheme.tokens
+                QuranChromeOrchestrator.shared.updateTabBarTintPalette(
+                    expanded: UIColor(tok.accent),
+                    minimized: UIColor(tok.primaryInk)
+                )
             }
             .onChange(of: store.hijriDayOffset) { _, _ in
                 store.checkRamadanArrivalOnOpen()
@@ -512,7 +531,7 @@ private struct AlQuranRootView: View {
     }
 
     @ViewBuilder
-    private func mainTabShell(lang: AppLanguage, accent: Color) -> some View {
+    private func mainTabShell(lang: AppLanguage, accent: Color, primaryInk: Color) -> some View {
         let shouldShowRootAccessory = repository.isLoaded
             && store.hasCompletedOnboarding
             && !store.isInsideFullSubscreen
@@ -525,6 +544,7 @@ private struct AlQuranRootView: View {
 
         let baseTabView = TabView(selection: tabSelectionBinding) {
             QuranHomeView()
+                .tint(accent)
                 .tabItem {
                     Label {
                         Text(L.tabRead(lang))
@@ -536,6 +556,7 @@ private struct AlQuranRootView: View {
                 .tag(QuranTab.read)
 
             QuranAgendaView()
+                .tint(accent)
                 .tabItem {
                     Label {
                         Text(L.tabAgenda(lang))
@@ -547,6 +568,7 @@ private struct AlQuranRootView: View {
                 .tag(QuranTab.search)
 
             BookmarksView()
+                .tint(accent)
                 .tabItem {
                     Label {
                         Text(L.tabSaved(lang))
@@ -558,6 +580,7 @@ private struct AlQuranRootView: View {
                 .tag(QuranTab.bookmarks)
 
             SettingsView()
+                .tint(accent)
                 .tabItem {
                     Label {
                         Text(L.tabSettings(lang))
@@ -568,7 +591,7 @@ private struct AlQuranRootView: View {
                 }
                 .tag(QuranTab.settings)
         }
-        .tint(accent)
+        .quranMinimizedAwareTabTint(expanded: accent, minimized: primaryInk)
         .quranAdaptiveTabChrome()
 
         #if compiler(>=6.2)
@@ -576,6 +599,7 @@ private struct AlQuranRootView: View {
             baseTabView
                 .tabViewBottomAccessory(isEnabled: shouldShowRootAccessory) {
                     QuranNativeTabBottomAccessoryView()
+                        .tint(accent)
                         .environmentObject(repository)
                         .environmentObject(store)
                         .environmentObject(audio)

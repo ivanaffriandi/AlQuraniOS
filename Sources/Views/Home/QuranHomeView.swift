@@ -1659,7 +1659,7 @@ struct QuranHomeView: View {
                 QuranSurahAtmosphereBackground(
                     surahNumber: surah?.number ?? 1,
                     isDark: isDark,
-                    isPaused: isHomeScrolling || lastScrollBand > 24 || store.selectedTab != .read || !store.navigationPath.isEmpty || isSearchExpanded,
+                    isPaused: isHomeScrolling || lastScrollBand > 24 || store.selectedTab != .read || !store.navigationPath.isEmpty || isSearchExpanded || store.isInsideSurahReader || QuranChromeOrchestrator.shared.activeDrawerCount > 0,
                     tokens: t
                 )
                 .id("hero-surah-atmo-\(surah?.number ?? 1)")

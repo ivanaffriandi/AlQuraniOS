@@ -3969,13 +3969,11 @@ struct QuranLiveWordGlossBar: View {
                     idleColor: t.primaryInk.opacity(0.32)
                 )
             } else {
-                QuranProgressiveArabicWord(
-                    text: item.arabic,
-                    font: wordFont,
-                    fillFraction: item.position < resolvedPos ? 1.0 : 0.0,
-                    activeColor: t.accent,
-                    idleColor: t.primaryInk.opacity(0.32)
-                )
+                Text(item.arabic)
+                    .font(wordFont)
+                    .foregroundStyle(item.position < resolvedPos ? t.accent : t.primaryInk.opacity(0.32))
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
             }
         }
         .scaleEffect(isCurrent ? 1.03 : 1.0)
@@ -4014,7 +4012,7 @@ struct QuranLiveWordGlossBar: View {
                 .environment(\.layoutDirection, .rightToLeft)
                 .layoutPriority(1)
                 .id("wbw-ar-\(ayah.globalNumber)-\(current.position)")
-                .transition(.blurReplace)
+                .transition(.opacity)
 
                 if !current.translation.isEmpty {
                     Text(current.translation)
@@ -4024,7 +4022,7 @@ struct QuranLiveWordGlossBar: View {
                         .minimumScaleFactor(0.82)
                         .multilineTextAlignment(.center)
                         .id("wbw-tr-\(ayah.globalNumber)-\(current.position)")
-                        .transition(.blurReplace)
+                        .transition(.opacity)
                 } else if !current.transliteration.isEmpty {
                     Text(current.transliteration)
                         .font(.system(size: isCompactInline ? 12 : 12.5, weight: .medium))
@@ -4241,6 +4239,9 @@ private struct ReaderDockScrollCondenseModifier: ViewModifier {
 
     func body(content: Content) -> some View {
         content
+            .onScrollPhaseChange { _, phase in
+                QuranChromeOrchestrator.shared.setSubpageScrollActive(phase != .idle)
+            }
             .onScrollGeometryChange(for: Int.self) { geo in
                 let y = max(0, geo.contentOffset.y + geo.contentInsets.top)
                 let maxOffset = max(1, geo.contentSize.height - geo.containerSize.height)

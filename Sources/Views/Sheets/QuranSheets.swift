@@ -706,6 +706,15 @@ struct QuranNativeTabBottomAccessoryView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .onAppear {
+            QuranChromeOrchestrator.shared.setAccessoryState(mounted: true, inline: isInline)
+        }
+        .onChange(of: isInline) { _, nextInline in
+            QuranChromeOrchestrator.shared.setAccessoryState(mounted: true, inline: nextInline)
+        }
+        .onDisappear {
+            QuranChromeOrchestrator.shared.setAccessoryState(mounted: false, inline: false)
+        }
     }
 }
 #endif

@@ -499,8 +499,8 @@ struct QuranSurahAtmosphereBackground: View {
         let sunU = 0.62 + fmod(seed * 0.073, 0.20)
 
         ZStack {
-            // Unified 30fps Living Parallax Landscape Canvas (Pure Metal Vector Gradients — Zero CoreImage Blur Allocations!)
-            TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: isPaused)) { timeline in
+            // Calm 15fps Living Parallax Landscape Canvas (Pauses automatically during scrolling, drawers & subpages -> 0% GPU contention!)
+            TimelineView(.animation(minimumInterval: 1.0 / 15.0, paused: isPaused)) { timeline in
                 let phase = timeline.date.timeIntervalSinceReferenceDate
                 let liveSunU = sunU + 0.075 * sin(phase * 0.44 + seed)
 

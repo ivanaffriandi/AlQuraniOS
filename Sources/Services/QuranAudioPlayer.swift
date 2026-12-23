@@ -968,7 +968,8 @@ final class QuranAudioPlayer: ObservableObject {
             }
         }
 
-        let interval = CMTime(value: 1, timescale: 60)
+        var didResolveItemDuration = false
+        let interval = CMTime(value: 1, timescale: 24)
         timeObserverToken = newPlayer.addPeriodicTimeObserver(forInterval: interval, queue: .main) { [weak self] cmTime in
             let secs = CMTimeGetSeconds(cmTime)
             guard secs.isFinite && secs >= 0 else { return }
@@ -977,27 +978,32 @@ final class QuranAudioPlayer: ObservableObject {
                 let ms = secs * 1000.0
                 self.scrubber.rawTimeMs = ms
                 guard UIApplication.shared.applicationState != .background else { return }
-                if abs(ms - self.scrubber.currentTimeMs) >= 160 {
+                if abs(ms - self.scrubber.currentTimeMs) >= 220 {
                     self.scrubber.currentTimeMs = ms
                 }
-                if self.scrubber.durationMs < 250, let itemDur = self.player?.currentItem?.duration {
-                    let durSecs = CMTimeGetSeconds(itemDur)
-                    if durSecs.isFinite && durSecs > 0.2 && abs(durSecs * 1000.0 - self.scrubber.durationMs) > 60 {
+                if !didResolveItemDuration && self.scrubber.durationMs < 250,
+                   let item = self.player?.currentItem,
+                   item.status == .readyToPlay {
+                    let durSecs = CMTimeGetSeconds(item.duration)
+                    if durSecs.isFinite && durSecs > 0.2 {
+                        didResolveItemDuration = true
                         let durMs = durSecs * 1000.0
-                        self.scrubber.durationMs = durMs
-                        if self.activeTimeline?.source == .phonologicalInstant,
-                           let sNum = self.currentSurahNumber,
-                           let aNum = self.currentAyahNumber {
-                            let effS = self.isPlayingBismillahPrelude ? 1 : sNum
-                            let effA = self.isPlayingBismillahPrelude ? 1 : aNum
-                            if let aObj = self.repository?.ayah(surah: effS, ayah: effA) {
-                                self.activeTimeline = QuranWordSyncEngine.shared.instantTimeline(
-                                    reciter: self.reciter,
-                                    surah: effS,
-                                    ayah: effA,
-                                    arabicText: aObj.arabic,
-                                    durationMs: durMs
-                                )
+                        if abs(durMs - self.scrubber.durationMs) > 60 {
+                            self.scrubber.durationMs = durMs
+                            if self.activeTimeline?.source == .phonologicalInstant,
+                               let sNum = self.currentSurahNumber,
+                               let aNum = self.currentAyahNumber {
+                                let effS = self.isPlayingBismillahPrelude ? 1 : sNum
+                                let effA = self.isPlayingBismillahPrelude ? 1 : aNum
+                                if let aObj = self.repository?.ayah(surah: effS, ayah: effA) {
+                                    self.activeTimeline = QuranWordSyncEngine.shared.instantTimeline(
+                                        reciter: self.reciter,
+                                        surah: effS,
+                                        ayah: effA,
+                                        arabicText: aObj.arabic,
+                                        durationMs: durMs
+                                    )
+                                }
                             }
                         }
                     }
@@ -1014,10 +1020,19 @@ final class QuranAudioPlayer: ObservableObject {
     private func updateActiveWordForCurrentTime(_ timeMs: Double) {
         guard let timeline = activeTimeline else { return }
         guard let (nextPos, nextFill) = QuranWordSyncEngine.wordProgress(at: timeMs, in: timeline) else { return }
-        if activeWordPosition != nextPos {
+        let wordChanged = (activeWordPosition != nextPos)
+        if wordChanged {
             activeWordPosition = nextPos
         }
-        if scrubber.activeWordPosition != nextPos || abs(scrubber.activeWordFill - nextFill) >= 0.032 {
+        // While finger is flicking a ScrollView or dragging/viewing a Drawer, only update on word boundaries so 120Hz scrolling gets 100% main-thread priority!
+        if QuranChromeOrchestrator.shared.isUserInteractingWithScrollOrDrawer {
+            if scrubber.activeWordPosition != nextPos {
+                scrubber.activeWordPosition = nextPos
+                scrubber.activeWordFill = 1.0
+            }
+            return
+        }
+        if scrubber.activeWordPosition != nextPos || abs(scrubber.activeWordFill - nextFill) >= 0.055 {
             scrubber.activeWordPosition = nextPos
             scrubber.activeWordFill = nextFill
         }
