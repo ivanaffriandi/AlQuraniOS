@@ -1245,6 +1245,67 @@ final class SelectablePassageTextView: UITextView {
         updateHifzDisplayLinkLifecycle()
     }
 
+    private func enclosingParentScrollView() -> UIScrollView? {
+        var cursor = superview
+        while let v = cursor {
+            if let sv = v as? UIScrollView {
+                return sv
+            }
+            cursor = v.superview
+        }
+        return nil
+    }
+
+    private func lockParentScrollOffsetIfIdle(around action: () -> Void) {
+        let parentSV = enclosingParentScrollView()
+        let isIdle: Bool = {
+            guard let sv = parentSV else { return false }
+            return !sv.isTracking && !sv.isDragging && !sv.isDecelerating
+        }()
+        let savedOffset = parentSV?.contentOffset
+        action()
+        guard isIdle, let sv = parentSV, let saved = savedOffset else { return }
+        if abs(sv.contentOffset.y - saved.y) > 0.5 || abs(sv.contentOffset.x - saved.x) > 0.5 {
+            sv.setContentOffset(saved, animated: false)
+        }
+        CFRunLoopPerformBlock(CFRunLoopGetMain(), CFRunLoopMode.commonModes.rawValue) { [weak sv] in
+            MainActor.assumeIsolated {
+                guard let sv, !sv.isTracking && !sv.isDragging && !sv.isDecelerating else { return }
+                if abs(sv.contentOffset.y - saved.y) > 0.5 || abs(sv.contentOffset.x - saved.x) > 0.5 {
+                    sv.setContentOffset(saved, animated: false)
+                }
+            }
+        }
+        DispatchQueue.main.async { [weak sv] in
+            guard let sv, !sv.isTracking && !sv.isDragging && !sv.isDecelerating else { return }
+            if abs(sv.contentOffset.y - saved.y) > 0.5 || abs(sv.contentOffset.x - saved.x) > 0.5 {
+                sv.setContentOffset(saved, animated: false)
+            }
+        }
+    }
+
+    // Prevent UIKit UITextInteraction / first-responder focus from EVER yanking the parent SwiftUI ScrollView!
+    override func scrollRangeToVisible(_ range: NSRange) {}
+
+    override func scrollRectToVisible(_ rect: CGRect, animated: Bool) {}
+
+    override func becomeFirstResponder() -> Bool {
+        var result = false
+        lockParentScrollOffsetIfIdle {
+            result = super.becomeFirstResponder()
+        }
+        return result
+    }
+
+    override var selectedTextRange: UITextRange? {
+        get { super.selectedTextRange }
+        set {
+            lockParentScrollOffsetIfIdle {
+                super.selectedTextRange = newValue
+            }
+        }
+    }
+
     private final class HifzDisplayLinkProxy: NSObject {
         weak var target: SelectablePassageTextView?
         init(_ target: SelectablePassageTextView) {
@@ -2152,6 +2213,11 @@ struct QuranSelectableTextView: UIViewRepresentable {
                     controller.clearSelection()
                 }
                 return
+            }
+
+            // Never leave an invisible 0-length caret first-responder active on a plain tap (prevents UIKit scroll-to-responder jumps!)
+            if tv.isFirstResponder && tv.selectedRange.length == 0 {
+                tv.resignFirstResponder()
             }
 
             guard let attrText = tv.attributedText, attrText.length > 0 else {
