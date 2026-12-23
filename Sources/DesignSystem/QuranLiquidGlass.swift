@@ -10,13 +10,13 @@ enum QuranAppVersion {
     static var marketing: String {
         let raw = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String)?
             .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return raw.isEmpty ? "4.9.33" : raw
+        return raw.isEmpty ? "4.9.34" : raw
     }
 
     static var build: String {
         let raw = (Bundle.main.infoDictionary?["CFBundleVersion"] as? String)?
             .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return raw.isEmpty ? "82" : raw
+        return raw.isEmpty ? "83" : raw
     }
 
     static var prefixed: String {
@@ -725,16 +725,6 @@ struct QuranSettingsOptionPickerRow<Value: Equatable & Hashable>: View {
     var body: some View {
         let t = theme.tokens
         let useLabel = L.m(language, en: "Use", id: "Pilih", nl: "Kies", fr: "Choisir", de: "Wählen", zh: "使用", ja: "設定")
-        let defaultPreviewCaption = L.m(
-            language,
-            en: "Tap to listen · Tap Use to apply",
-            id: "Ketuk untuk dengar · Ketuk Pilih untuk simpan",
-            nl: "Tik om te luisteren · Tik op Kies om op te slaan",
-            fr: "Touchez pour écouter · Touchez Choisir pour appliquer",
-            de: "Tippe zum Probehören · Wählen zum Speichern",
-            zh: "轻点试听 · 轻点“使用”确认",
-            ja: "タップして試聴 · 「設定」で保存"
-        )
 
         Button {
             QuranHaptics.selection()
@@ -821,12 +811,7 @@ struct QuranSettingsOptionPickerRow<Value: Equatable & Hashable>: View {
                 }
             } content: {
                 VStack(alignment: .leading, spacing: 14) {
-                    if requiresExplicitConfirm {
-                        Text(helperCaption ?? defaultPreviewCaption)
-                            .font(.system(size: 12))
-                            .foregroundStyle(t.secondaryInk)
-                            .padding(.horizontal, 20)
-                    } else if let helperCaption, !helperCaption.isEmpty {
+                    if let helperCaption, !helperCaption.isEmpty {
                         Text(helperCaption)
                             .font(.system(size: 12))
                             .foregroundStyle(t.secondaryInk)
@@ -847,6 +832,7 @@ struct QuranSettingsOptionPickerRow<Value: Equatable & Hashable>: View {
                             }
                             .padding(.horizontal, 20)
                         }
+                        .scrollClipDisabled()
                     }
 
                     VStack(alignment: .leading, spacing: 16) {
@@ -2632,8 +2618,6 @@ final class QuranChromeOrchestrator: ObservableObject {
     private var minimizedTabTint: UIColor?
     private var hasMountedAccessory: Bool = false
     private var isAccessoryInline: Bool = false
-    private var samplerTimer: Timer?
-    private var wakeUntilUptime: TimeInterval = 0
     private var keyboardShowObserver: NSObjectProtocol?
     private var keyboardHideObserver: NSObjectProtocol?
 
@@ -2677,28 +2661,15 @@ final class QuranChromeOrchestrator: ObservableObject {
     }
 
     func setAccessoryState(mounted: Bool, inline: Bool) {
-        let changed = (hasMountedAccessory != mounted) || (isAccessoryInline != inline)
         hasMountedAccessory = mounted
         isAccessoryInline = inline
-        if mounted {
-            stopSamplerTimer()
-            setMinimizedState(inline)
-        } else if changed {
-            wakeSampler(for: 0.45)
-        }
+        // Only switch minimized tab bar icon tint to match adjacent button when an inline accessory actually sits beside it.
+        // When no accessory sits beside the minimized navbar, keep its normal expanded accent tint unchanged.
+        setMinimizedState(mounted && inline)
     }
 
     func setRootScrollActive(_ active: Bool) {
         isRootScrollActive = active
-        guard !hasMountedAccessory, !isTabBarHidden else {
-            if !active { stopSamplerTimer() }
-            return
-        }
-        if active {
-            ensureSamplerTimerRunning()
-        } else {
-            wakeSampler(for: 0.65)
-        }
     }
 
     func setSubpageScrollActive(_ active: Bool) {
@@ -2724,7 +2695,6 @@ final class QuranChromeOrchestrator: ObservableObject {
             }
         }
         if hidden {
-            stopSamplerTimer()
             isRootScrollActive = false
         } else {
             isSubpageScrollActive = false
@@ -2736,32 +2706,16 @@ final class QuranChromeOrchestrator: ObservableObject {
     }
 
     func refreshNow() {
-        if hasMountedAccessory {
-            setMinimizedState(isAccessoryInline)
-        } else {
-            sampleMinimizedStateOnce()
-        }
+        setMinimizedState(hasMountedAccessory && isAccessoryInline)
     }
 
-    func notifyScrollOrTabActivity() {
-        if !hasMountedAccessory {
-            wakeSampler(for: 0.55)
-        }
-    }
+    func notifyScrollOrTabActivity() {}
 
-    func wakeSampler(for duration: TimeInterval) {
-        guard UIDevice.current.userInterfaceIdiom == .phone, !isTabBarHidden, !hasMountedAccessory else { return }
-        let target = ProcessInfo.processInfo.systemUptime + max(0.15, duration)
-        if target > wakeUntilUptime {
-            wakeUntilUptime = target
-        }
-        sampleMinimizedStateOnce()
-        ensureSamplerTimerRunning()
-    }
+    func wakeSampler(for duration: TimeInterval) {}
 
     func handleRootSafeAreaOrLayoutChanged() {
-        if !hasMountedAccessory && !isTabBarHidden {
-            sampleMinimizedStateOnce()
+        if hasMountedAccessory {
+            setMinimizedState(isAccessoryInline)
         }
     }
 
@@ -2773,7 +2727,6 @@ final class QuranChromeOrchestrator: ObservableObject {
         }
         if !hasMountedAccessory {
             setMinimizedState(false)
-            wakeSampler(for: 0.45)
         }
     }
 
@@ -2794,72 +2747,6 @@ final class QuranChromeOrchestrator: ObservableObject {
             withAnimation(QuranLiquidSpring.islandMorph) {
                 isSubpageDockCompact = false
             }
-        }
-    }
-
-    private func ensureSamplerTimerRunning() {
-        guard samplerTimer == nil else { return }
-        let timer = Timer(timeInterval: 1.0 / 15.0, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated {
-                self?.handleSamplerTick()
-            }
-        }
-        RunLoop.main.add(timer, forMode: .common)
-        samplerTimer = timer
-    }
-
-    private func stopSamplerTimer() {
-        samplerTimer?.invalidate()
-        samplerTimer = nil
-    }
-
-    private func handleSamplerTick() {
-        if isTabBarHidden || hasMountedAccessory {
-            stopSamplerTimer()
-            return
-        }
-        sampleMinimizedStateOnce()
-        if !isRootScrollActive && ProcessInfo.processInfo.systemUptime >= wakeUntilUptime {
-            stopSamplerTimer()
-        }
-    }
-
-    private func sampleMinimizedStateOnce() {
-        guard UIDevice.current.userInterfaceIdiom == .phone,
-              !isTabBarHidden,
-              !hasMountedAccessory,
-              let tbc = tabBarController,
-              let tbcView = tbc.view,
-              let win = tbcView.window else { return }
-        let winW = win.bounds.width
-        let winH = win.bounds.height
-        guard winW > 220, winH > 320 else { return }
-
-        let contentRoots: [UIView] = (tbc.viewControllers ?? []).compactMap { $0.isViewLoaded ? $0.view : nil }
-        let rawBottom = win.safeAreaInsets.bottom
-        let baseY = winH - (rawBottom > 0 ? (rawBottom + 18.0) : 32.0)
-
-        func hitsTabChrome(_ winX: CGFloat) -> Bool {
-            let pt = tbcView.convert(CGPoint(x: winX, y: baseY), from: win)
-            guard let hit = tbcView.hitTest(pt, with: nil), hit !== tbcView, hit !== tbc.tabBar else { return false }
-            if hit.bounds.width >= winW - 10 || hit.bounds.height > 120 { return false }
-            if contentRoots.contains(where: { hit === $0 || hit.isDescendant(of: $0) || $0.isDescendant(of: hit) }) { return false }
-            var cur: UIView? = hit
-            while let v = cur, v !== tbcView {
-                if NSStringFromClass(type(of: v)).contains("Accessory") { return false }
-                cur = v.superview
-            }
-            return true
-        }
-
-        let rightHit = hitsTabChrome(winW * 0.56) || hitsTabChrome(winW * 0.80)
-        if rightHit {
-            setMinimizedState(false)
-            return
-        }
-        let leftHit = hitsTabChrome(50.0) || hitsTabChrome(64.0)
-        if leftHit {
-            setMinimizedState(true)
         }
     }
 

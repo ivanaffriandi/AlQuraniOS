@@ -930,10 +930,6 @@ struct TasbihWheelDrawerSheet: View {
                                 .padding(.horizontal, 10)
                                 .frame(height: 22)
                                 .background(liveTint.opacity(isDark ? 0.18 : 0.11), in: Capsule())
-
-                                Text(L.m(lang, en: "Tap to Count", id: "Ketuk Dzikir", nl: "Tik om te tellen", fr: "Toucher", de: "Tippen", zh: "轻点计数", ja: "タップ"))
-                                    .font(.system(size: 10.5, weight: .medium))
-                                    .foregroundStyle(t.secondaryInk.opacity(0.72))
                             }
                         }
                         .scaleEffect(domePulse ? 0.955 : 1.0)

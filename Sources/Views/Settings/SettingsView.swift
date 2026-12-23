@@ -667,39 +667,56 @@ private struct SettingsSubpageHostView: View {
                     QuranHaptics.selection()
                     store.showThemeSheet = true
                 } label: {
-                    HStack(spacing: 12) {
-                        themeMiniSwatch(activeTheme, isDark: isDark)
+                    VStack(alignment: .leading, spacing: 12) {
+                        themeLiveShowcaseCard(activeTheme, isDark: isDark, lang: lang)
 
-                        VStack(alignment: .leading, spacing: 2) {
-                            HStack(spacing: 6) {
-                                Text(activeTheme.title(for: lang))
-                                    .font(.system(size: 14, weight: .semibold))
-                                    .foregroundStyle(t.primaryInk)
+                        HStack(spacing: 10) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                HStack(spacing: 6) {
+                                    Text(activeTheme.title(for: lang))
+                                        .font(.system(size: 14.5, weight: .semibold))
+                                        .foregroundStyle(t.primaryInk)
 
-                                if isAutoOccasionActive {
-                                    Text(L.today(lang))
-                                        .font(.system(size: 10, weight: .bold))
-                                        .foregroundStyle(t.accent)
-                                        .padding(.horizontal, 6.5)
-                                        .frame(height: 17)
-                                        .background(t.accent.opacity(0.13), in: Capsule())
+                                    if isAutoOccasionActive {
+                                        Text(L.today(lang))
+                                            .font(.system(size: 10, weight: .bold))
+                                            .foregroundStyle(t.accent)
+                                            .padding(.horizontal, 6.5)
+                                            .frame(height: 17)
+                                            .background(t.accent.opacity(0.13), in: Capsule())
+                                    }
                                 }
+
+                                Text(activeTheme.subtitle(for: lang, isDark: isDark))
+                                    .font(.system(size: 12))
+                                    .foregroundStyle(t.secondaryInk)
+                                    .lineLimit(1)
                             }
-                            Text(activeTheme.subtitle(for: lang, isDark: isDark))
-                                .font(.system(size: 12))
-                                .foregroundStyle(t.secondaryInk)
-                                .lineLimit(1)
-                        }
 
-                        Spacer(minLength: 8)
+                            Spacer(minLength: 8)
 
-                        HStack(spacing: 6) {
-                            Text(activeTheme.title(for: lang))
-                                .font(.system(size: 13, weight: .regular))
-                                .foregroundStyle(t.secondaryInk)
-                                .lineLimit(1)
-                            QuranRoundedIcon(glyph: .chevronRight, size: 11.5)
-                                .foregroundStyle(t.secondaryInk.opacity(0.65))
+                            HStack(spacing: 5) {
+                                Text(
+                                    L.m(
+                                        lang,
+                                        en: "Themes",
+                                        id: "Tema",
+                                        nl: "Thema's",
+                                        fr: "Thèmes",
+                                        de: "Designs",
+                                        zh: "主题",
+                                        ja: "テーマ"
+                                    )
+                                )
+                                .font(.system(size: 12.5, weight: .semibold))
+                                .foregroundStyle(t.accent)
+
+                                QuranRoundedIcon(glyph: .chevronRight, size: 10.5)
+                                    .foregroundStyle(t.accent)
+                            }
+                            .padding(.horizontal, 11)
+                            .frame(height: 29)
+                            .background(t.accent.opacity(0.12), in: Capsule(style: .continuous))
                         }
                     }
                     .contentShape(Rectangle())
@@ -825,20 +842,91 @@ private struct SettingsSubpageHostView: View {
         }
     }
 
-    private func themeMiniSwatch(_ appTheme: QuranAppTheme, isDark: Bool) -> some View {
+    private func themeLiveShowcaseCard(_ appTheme: QuranAppTheme, isDark: Bool, lang: AppLanguage) -> some View {
         let th = appTheme.previewTokens(isDark: isDark)
+        let previewVerse: AttributedString = {
+            var prefix = AttributedString("بِسْمِ ٱللَّهِ ")
+            prefix.foregroundColor = th.primaryInk
+            var highlight = AttributedString("ٱلرَّحْمَٰنِ")
+            highlight.foregroundColor = th.accent
+            var suffix = AttributedString(" ٱلرَّحِيمِ")
+            suffix.foregroundColor = th.primaryInk.opacity(0.55)
+            return prefix + highlight + suffix
+        }()
+
         return ZStack {
-            QuranThemeHorizonPreview(edition: appTheme, isDark: isDark, compact: true)
-            Text("ع")
-                .font(store.arabicFontChoice.swiftUIFont(size: 18))
-                .foregroundStyle(th.primaryInk)
-                .offset(y: -2)
+            QuranThemeHorizonPreview(edition: appTheme, isDark: isDark, compact: false)
+
+            VStack(alignment: .leading, spacing: 7) {
+                HStack(spacing: 6) {
+                    Text("Al-Fātiḥah · 1:1")
+                        .font(.system(size: 10, weight: .semibold).monospacedDigit())
+                        .foregroundStyle(th.accent)
+                        .padding(.horizontal, 8)
+                        .frame(height: 19)
+                        .background(th.accent.opacity(isDark ? 0.22 : 0.14), in: Capsule())
+
+                    Spacer(minLength: 6)
+
+                    HStack(spacing: 4.5) {
+                        Circle()
+                            .fill(th.canvas)
+                            .frame(width: 10, height: 10)
+                            .overlay(Circle().strokeBorder(th.strongHairline, lineWidth: 0.7))
+                        Circle()
+                            .fill(th.accent)
+                            .frame(width: 10, height: 10)
+                        Circle()
+                            .fill(th.softGold)
+                            .frame(width: 10, height: 10)
+                    }
+                    .padding(.horizontal, 6.5)
+                    .frame(height: 19)
+                    .background(th.insetSurface.opacity(0.88), in: Capsule())
+                }
+
+                Text(previewVerse)
+                    .font(store.arabicFontChoice.swiftUIFont(size: 19))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+                    .environment(\.layoutDirection, .rightToLeft)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+
+                Text(
+                    L.m(
+                        lang,
+                        en: "In the name of Allah, the Entirely Merciful, the Especially Merciful.",
+                        id: "Dengan nama Allah Yang Maha Pengasih, Maha Penyayang.",
+                        nl: "In de naam van Allah, de Erbarmer, de Meest Barmhartige.",
+                        fr: "Au nom d’Allah, le Tout Miséricordieux, le Très Miséricordieux.",
+                        de: "Im Namen Allahs, des Allerbarmers, des Barmherzigen.",
+                        zh: "奉至仁至慈的真主之名",
+                        ja: "慈悲あまねく慈愛深きアッラーの御名において。"
+                    )
+                )
+                .font(.system(size: 11, weight: .regular))
+                .foregroundStyle(th.secondaryInk)
+                .lineLimit(1)
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 10)
+            .background(
+                th.elevatedSurface.opacity(isDark ? 0.90 : 0.92),
+                in: RoundedRectangle(cornerRadius: 12.5, style: .continuous)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 12.5, style: .continuous)
+                    .strokeBorder(th.hairline, lineWidth: 0.75)
+            )
+            .shadow(color: Color.black.opacity(isDark ? 0.30 : 0.08), radius: 10, x: 0, y: 4)
+            .padding(11)
         }
-        .frame(width: 40, height: 40)
-        .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
+        .frame(maxWidth: .infinity)
+        .frame(height: 118)
+        .clipShape(RoundedRectangle(cornerRadius: 15, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 11, style: .continuous)
-                .strokeBorder(theme.tokens.strongHairline, lineWidth: 0.75)
+            RoundedRectangle(cornerRadius: 15, style: .continuous)
+                .strokeBorder(th.strongHairline, lineWidth: 0.85)
         )
     }
 
@@ -3051,7 +3139,9 @@ private struct SettingsSubpageHostView: View {
                                     .padding(.trailing, 4)
                                 }
                             }
+                            .padding(.horizontal, 16)
                         }
+                        .padding(.horizontal, -16)
                         .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .top)))
                     }
                 }
@@ -3322,23 +3412,6 @@ private struct QuranRingtonePickerSheet: View {
             }
         } content: {
             VStack(alignment: .leading, spacing: 14) {
-                // Audition-first helper caption
-                Text(
-                    L.m(
-                        lang,
-                        en: "Tap a tone to preview · Tap Use to apply",
-                        id: "Ketuk nada untuk dengar dulu · Ketuk Pilih untuk simpan",
-                        nl: "Tik op een toon om te luisteren · Tik op Kies om op te slaan",
-                        fr: "Touchez un son pour l’écouter · Touchez Choisir pour appliquer",
-                        de: "Tippe zum Probehören · Tippe Wählen zum Speichern",
-                        zh: "轻点试听 · 轻点“使用”确认应用",
-                        ja: "タップして試聴 · 「設定」で保存します"
-                    )
-                )
-                .font(.system(size: 12))
-                .foregroundStyle(t.secondaryInk)
-                .padding(.horizontal, 20)
-
                 // Horizontal Category Filter Pills
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 7) {
@@ -3365,8 +3438,9 @@ private struct QuranRingtonePickerSheet: View {
                     }
                     .padding(.horizontal, 20)
                 }
+                .scrollClipDisabled()
 
-                // Native iOS Inset Grouped Sound Sections
+                // Native iOS Inset Grouped Sound Sections (Alphabetically Sorted A -> Z)
                 VStack(alignment: .leading, spacing: 18) {
                     if kind == .otherReminders && categoryFilter == "all" {
                         VStack(spacing: 0) {
@@ -3376,7 +3450,9 @@ private struct QuranRingtonePickerSheet: View {
                     }
 
                     ForEach(visibleCategories) { category in
-                        let tones = PrayerAlertSound.tones(in: category)
+                        let tones = PrayerAlertSound.tones(in: category).sorted {
+                            $0.title(for: lang).localizedCaseInsensitiveCompare($1.title(for: lang)) == .orderedAscending
+                        }
                         VStack(alignment: .leading, spacing: 7) {
                             Text(category.title(for: lang))
                                 .font(.system(size: 12, weight: .semibold))

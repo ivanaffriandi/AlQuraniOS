@@ -493,16 +493,17 @@ struct QuranWordByWordAyahView: View {
                 }()
                 let baseWordAlpha: Double = {
                     guard isAyahReciting else { return 1.0 }
-                    return isSpokenWord ? 1.0 : 0.28
+                    return isSpokenWord ? 1.0 : 0.18
                 }()
+                let vividWordAccent: Color = (theme == .ink) ? t.softGold : t.accent
                 let coloredWord = QuranTajwidEngine.attributedSingleWord(
                     surahNumber: surahNumber,
                     ayahNumber: ayah.number,
                     wordText: item.arabic,
                     font: arabicFont,
-                    baseColor: (isAyahReciting && isSpokenWord) ? t.accent : t.primaryInk,
+                    baseColor: (isAyahReciting && isSpokenWord) ? vividWordAccent : t.primaryInk,
                     isDark: isDark,
-                    showTajwid: showTajwid && !(isAyahReciting && isSpokenWord)
+                    showTajwid: showTajwid && !isAyahReciting
                 )
 
                 VStack(spacing: 3.5) {
@@ -519,7 +520,7 @@ struct QuranWordByWordAyahView: View {
                                 ) {
                                     Text(item.arabic)
                                         .font(arabicFont)
-                                        .foregroundStyle(t.accent)
+                                        .foregroundStyle(vividWordAccent)
                                         .multilineTextAlignment(.center)
                                         .environment(\.layoutDirection, .rightToLeft)
                                 }

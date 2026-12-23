@@ -20,38 +20,79 @@ final class QuranAudioScrubberState: ObservableObject {
     fileprivate(set) var rawTimeMs: Double = 0
     fileprivate(set) var rawTimeAnchorUptime: TimeInterval = 0
     fileprivate(set) var liveRate: Double = 0
+    fileprivate(set) var activeWordStartMs: Double = 0
+    fileprivate(set) var activeWordEndMs: Double = 0
 
     var progress: Double {
         guard durationMs > 1 else { return 0 }
         return min(1.0, max(0.0, currentTimeMs / durationMs))
     }
 
-    func interpolatedLiveProgress(
+    func interpolatedLiveTimeMs(at uptime: TimeInterval = ProcessInfo.processInfo.systemUptime) -> Double {
+        let dt = liveRate > 0.01 ? min(0.55, max(0.0, uptime - rawTimeAnchorUptime)) : 0.0
+        let est = rawTimeMs + dt * 1000.0 * liveRate
+        if durationMs > 50 {
+            return min(durationMs, max(0.0, est))
+        }
+        return max(0.0, est)
+    }
+
+    func interpolatedActiveWordFill(at uptime: TimeInterval = ProcessInfo.processInfo.systemUptime) -> Double {
+        let span = activeWordEndMs - activeWordStartMs
+        if span > 25.0 && liveRate > 0.01 {
+            let liveMs = interpolatedLiveTimeMs(at: uptime)
+            return min(1.0, max(0.0, (liveMs - activeWordStartMs) / span))
+        }
+        return min(1.0, max(0.0, activeWordFill))
+    }
+
+    /// Smooth C1 ease-in / cruise / ease-out envelope so flowing text starts and lands gently without robotic stiffness.
+    private static func gentleCruiseCurve(_ u: Double) -> Double {
+        let x = min(1.0, max(0.0, u))
+        let e = 0.11 // soft 11% acceleration & deceleration cushions, 78% steady effortless glide
+        let v = 1.0 / (1.0 - e)
+        if x < e {
+            return 0.5 * v * (x * x) / e
+        } else if x > 1.0 - e {
+            let d = 1.0 - x
+            return 1.0 - 0.5 * v * (d * d) / e
+        } else {
+            return v * (x - 0.5 * e)
+        }
+    }
+
+    func smoothFlowProgress(
+        isTranslation: Bool,
         totalWordCount: Int = 0,
         at uptime: TimeInterval = ProcessInfo.processInfo.systemUptime
     ) -> Double {
-        let timeProg: Double = {
-            guard durationMs > 140 else { return 0 }
-            let dt = liveRate > 0.01 ? min(0.14, max(0.0, uptime - rawTimeAnchorUptime)) : 0.0
-            let estMs = rawTimeMs + dt * 1000.0 * liveRate
-            let leadIn = min(140.0, durationMs * 0.05)
-            let tailHold = min(220.0, durationMs * 0.07)
-            let span = max(200.0, durationMs - leadIn - tailHold)
-            return min(1.0, max(0.0, (estMs - leadIn) / span))
-        }()
+        guard durationMs > 140 else { return 0 }
+        let estMs = interpolatedLiveTimeMs(at: uptime)
+        let leadIn = min(180.0, durationMs * 0.055)
+        let tailHold = min(260.0, durationMs * 0.075)
+        let span = max(220.0, durationMs - leadIn - tailHold)
+        let rawTimeProg = min(1.0, max(0.0, (estMs - leadIn) / span))
+
+        if isTranslation {
+            return Self.gentleCruiseCurve(rawTimeProg)
+        }
 
         if totalWordCount > 1, let pos = activeWordPosition {
             let clampedPos = min(totalWordCount, max(1, pos))
-            let wordProg = min(1.0, max(0.0, (Double(clampedPos - 1) + min(1.0, max(0.0, activeWordFill))) / Double(totalWordCount)))
-            return min(1.0, max(0.0, 0.55 * timeProg + 0.45 * wordProg))
+            let subFill = interpolatedActiveWordFill(at: uptime)
+            let wordProg = min(1.0, max(0.0, (Double(clampedPos - 1) + subFill) / Double(totalWordCount)))
+            let blended = min(1.0, max(0.0, 0.80 * rawTimeProg + 0.20 * wordProg))
+            return Self.gentleCruiseCurve(blended)
         }
-        return timeProg
+        return Self.gentleCruiseCurve(rawTimeProg)
     }
 
     func reset() {
         rawTimeMs = 0
         rawTimeAnchorUptime = ProcessInfo.processInfo.systemUptime
         liveRate = 0
+        activeWordStartMs = 0
+        activeWordEndMs = 0
         currentTimeMs = 0
         durationMs = 0
         activeWordPosition = nil
@@ -455,6 +496,7 @@ final class QuranAudioPlayer: ObservableObject {
     func pause() {
         playSetupTask?.cancel()
         player?.pause()
+        scrubber.liveRate = 0
         isPlaying = false
         isBuffering = false
         updateNowPlayingInfo()
@@ -473,6 +515,8 @@ final class QuranAudioPlayer: ObservableObject {
             return
         }
         player.playImmediately(atRate: playbackRate)
+        scrubber.rawTimeAnchorUptime = ProcessInfo.processInfo.systemUptime
+        scrubber.liveRate = Double(playbackRate)
         isPlaying = true
         updateNowPlayingInfo()
     }
@@ -554,6 +598,8 @@ final class QuranAudioPlayer: ObservableObject {
         playbackRate = rate
         if isPlaying {
             player?.rate = rate
+            scrubber.rawTimeAnchorUptime = ProcessInfo.processInfo.systemUptime
+            scrubber.liveRate = Double(rate)
         }
         updateNowPlayingInfo()
     }
@@ -1098,6 +1144,10 @@ final class QuranAudioPlayer: ObservableObject {
     private func updateActiveWordForCurrentTime(_ timeMs: Double) {
         guard let timeline = activeTimeline else { return }
         guard let (nextPos, nextFill) = QuranWordSyncEngine.wordProgress(at: timeMs, in: timeline) else { return }
+        if let seg = timeline.segments.first(where: { $0.position == nextPos }) {
+            scrubber.activeWordStartMs = seg.startMs
+            scrubber.activeWordEndMs = seg.endMs
+        }
         let wordChanged = (activeWordPosition != nextPos)
         if wordChanged {
             activeWordPosition = nextPos
@@ -1110,7 +1160,7 @@ final class QuranAudioPlayer: ObservableObject {
             }
             return
         }
-        if scrubber.activeWordPosition != nextPos || abs(scrubber.activeWordFill - nextFill) >= 0.055 {
+        if scrubber.activeWordPosition != nextPos || abs(scrubber.activeWordFill - nextFill) >= 0.025 {
             scrubber.activeWordPosition = nextPos
             scrubber.activeWordFill = nextFill
         }

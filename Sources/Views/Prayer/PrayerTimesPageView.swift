@@ -1011,16 +1011,16 @@ struct PrayerTimesPageView: View {
                             Text(
                                 L.m(
                                     lang,
-                                    en: "Gold dot = Sunnah fast · Tap day to log",
-                                    id: "Titik emas = Sunnah · Ketuk tanggal untuk catat",
-                                    nl: "Gouden stip = Sunnah · Tik dag om te loggen",
-                                    fr: "Point doré = Sunnah · Touchez un jour pour noter",
-                                    de: "Goldpunkt = Sunnah · Tag antippen zum Erfassen",
-                                    zh: "金点 = 圣行斋 · 轻点日期记录",
-                                    ja: "金点 = スンナ断食 · 日付をタップして記録"
+                                    en: "Sunnah",
+                                    id: "Sunnah",
+                                    nl: "Sunnah",
+                                    fr: "Sunnah",
+                                    de: "Sunnah",
+                                    zh: "圣行斋",
+                                    ja: "スンナ"
                                 )
                             )
-                            .font(.system(size: 11))
+                            .font(.system(size: 11, weight: .medium))
                             .foregroundStyle(t.secondaryInk)
                             .lineLimit(1)
                         }
@@ -1148,42 +1148,23 @@ struct PrayerTimesPageView: View {
             .padding(16)
             .quranEditorialSurface(cornerRadius: 20)
 
-            // Interactive Upcoming Sunnah Schedule (Tap any upcoming date to preview its exact Imsak, Fajr & Iftar times!)
+            // Upcoming Sunnah Fasts Schedule
             if !upcoming.isEmpty {
                 VStack(alignment: .leading, spacing: 8) {
-                    HStack {
-                        Text(
-                            L.m(
-                                lang,
-                                en: "Upcoming Sunnah Fasts",
-                                id: "Jadwal Sunnah Terdekat",
-                                nl: "Aankomende Sunnah-dagen",
-                                fr: "Prochains jeûnes Sunnah",
-                                de: "Kommende Sunnah-Tage",
-                                zh: "近期圣行斋",
-                                ja: "今後のスンナ断食日"
-                            )
+                    Text(
+                        L.m(
+                            lang,
+                            en: "Upcoming Sunnah Fasts",
+                            id: "Jadwal Sunnah Terdekat",
+                            nl: "Aankomende Sunnah-dagen",
+                            fr: "Prochains jeûnes Sunnah",
+                            de: "Kommende Sunnah-Tage",
+                            zh: "近期圣行斋",
+                            ja: "今後のスンナ断食日"
                         )
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(t.secondaryInk)
-
-                        Spacer()
-
-                        Text(
-                            L.m(
-                                lang,
-                                en: "Tap to preview times",
-                                id: "Ketuk lihat jadwal",
-                                nl: "Tik voor tijden",
-                                fr: "Toucher pour horaires",
-                                de: "Tippen für Zeiten",
-                                zh: "轻点查看时刻",
-                                ja: "タップで時刻表示"
-                            )
-                        )
-                        .font(.system(size: 11))
-                        .foregroundStyle(t.secondaryInk.opacity(0.75))
-                    }
+                    )
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(t.secondaryInk)
                     .padding(.horizontal, 4)
 
                     VStack(spacing: 0) {
@@ -1319,13 +1300,13 @@ struct PrayerTimesPageView: View {
                             target == 0
                                 ? L.m(
                                     lang,
-                                    en: "Tap a quick preset below if you have missed Ramadan fasts to make up",
-                                    id: "Pilih jumlah hari qadha di bawah bila ada hutang puasa Ramadhan",
-                                    nl: "Kies hieronder het aantal in te halen vastendagen",
-                                    fr: "Choisissez ci-dessous le nombre de jours de Qadha à rattraper",
-                                    de: "Wähle unten die Anzahl nachzuholender Fastentage",
-                                    zh: "如有需补斋天数，请在下方快速选择",
-                                    ja: "補填する断食日数がある場合は下から選択してください"
+                                    en: "Missed Ramadan fasts",
+                                    id: "Hutang puasa Ramadhan",
+                                    nl: "Gemiste Ramadan-dagen",
+                                    fr: "Jours de Ramadan manqués",
+                                    de: "Nachzuholende Ramadan-Tage",
+                                    zh: "斋月补斋天数",
+                                    ja: "ラマダン未完了日"
                                 )
                                 : (remaining == 0
                                     ? L.m(
@@ -1623,20 +1604,25 @@ struct PrayerTimesPageView: View {
                     .font(.system(size: 12.5, weight: .semibold).monospacedDigit())
                     .foregroundStyle(t.primaryInk)
                 Spacer()
-                Text(
-                    L.m(
-                        lang,
-                        en: "Hold: Tarawih (\(store.ramadanTarawihDays.count))",
-                        id: "Tahan: Tarawih (\(store.ramadanTarawihDays.count))",
-                        nl: "Ingedrukt: Tarawih (\(store.ramadanTarawihDays.count))",
-                        fr: "Maintenir : Tarawih (\(store.ramadanTarawihDays.count))",
-                        de: "Halten: Tarawih (\(store.ramadanTarawihDays.count))",
-                        zh: "长按：泰拉威 (\(store.ramadanTarawihDays.count))",
-                        ja: "長押し: タラーウィーフ (\(store.ramadanTarawihDays.count))"
+                HStack(spacing: 5) {
+                    Circle()
+                        .fill(t.softGold)
+                        .frame(width: 5, height: 5)
+                    Text(
+                        L.m(
+                            lang,
+                            en: "Tarawih (\(store.ramadanTarawihDays.count))",
+                            id: "Tarawih (\(store.ramadanTarawihDays.count))",
+                            nl: "Tarawih (\(store.ramadanTarawihDays.count))",
+                            fr: "Tarawih (\(store.ramadanTarawihDays.count))",
+                            de: "Tarawih (\(store.ramadanTarawihDays.count))",
+                            zh: "泰拉威 (\(store.ramadanTarawihDays.count))",
+                            ja: "タラーウィーフ (\(store.ramadanTarawihDays.count))"
+                        )
                     )
-                )
-                    .font(.system(size: 11.5).monospacedDigit())
+                    .font(.system(size: 11.5, weight: .medium).monospacedDigit())
                     .foregroundStyle(t.secondaryInk)
+                }
             }
 
             LazyVGrid(columns: cols, spacing: 7) {
@@ -1711,20 +1697,6 @@ struct PrayerTimesPageView: View {
                     .font(.system(size: 12.5, weight: .semibold).monospacedDigit())
                     .foregroundStyle(t.primaryInk)
                 Spacer()
-                Text(
-                    L.m(
-                        lang,
-                        en: "Tap mark · Hold open",
-                        id: "Ketuk tandai · Tahan buka",
-                        nl: "Tik markeer · Houd vast open",
-                        fr: "Toucher marquer · Maintenir ouvrir",
-                        de: "Tippen markieren · Halten öffnen",
-                        zh: "轻点标记 · 长按打开",
-                        ja: "タップで記録 · 長押しで開く"
-                    )
-                )
-                    .font(.system(size: 11.5))
-                    .foregroundStyle(t.secondaryInk)
             }
 
             LazyVGrid(columns: cols, spacing: 7) {

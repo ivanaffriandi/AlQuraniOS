@@ -701,7 +701,6 @@ struct QuranNativeTabBottomAccessoryView: View {
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .animation(QuranLiquidSpring.islandMorph, value: isInline)
                 .animation(QuranLiquidSpring.islandMorph, value: showAudioText)
                 .animation(QuranLiquidSpring.islandMorph, value: audio.isPlaying)
             }
@@ -1064,21 +1063,9 @@ struct ThemeAtelierSheet: View {
             }
         } content: {
             VStack(alignment: .leading, spacing: 14) {
-                Text(
-                    L.m(
-                        lang,
-                        en: "Tap a theme to preview live · Tap Use to apply",
-                        id: "Ketuk tema untuk pratinjau langsung · Ketuk Pilih untuk simpan",
-                        nl: "Tik op een thema voor live voorbeeld · Tik op Kies om op te slaan",
-                        fr: "Touchez un thème pour un aperçu direct · Touchez Choisir pour appliquer",
-                        de: "Design für Live-Vorschau antippen · Wählen zum Speichern",
-                        zh: "轻点主题实时预览 · 轻点“使用”确认应用",
-                        ja: "タップしてライブプレビュー · 「設定」で保存します"
-                    )
-                )
-                .font(.system(size: 12))
-                .foregroundStyle(t.secondaryInk)
-                .padding(.horizontal, 20)
+                // Crystal-Clear Live Theme Preview Stage
+                liveThemePreviewStage(edition: stagedTheme, isDark: isDark, lang: lang)
+                    .padding(.horizontal, 18)
 
                 // Appearance Mode Segmented Switcher
                 QuranSegmentedPillTrack {
@@ -1132,6 +1119,7 @@ struct ThemeAtelierSheet: View {
                     }
                     .padding(.horizontal, 20)
                 }
+                .scrollClipDisabled()
 
                 // Native iOS Inset-Grouped Theme Sections
                 VStack(alignment: .leading, spacing: 18) {
@@ -1302,25 +1290,154 @@ struct ThemeAtelierSheet: View {
 
                 Spacer(minLength: 8)
 
-                ZStack {
-                    QuranThemeHorizonPreview(edition: option, isDark: isDark, compact: true)
-                    Text("ع")
-                        .font(store.arabicFontChoice.swiftUIFont(size: 14))
-                        .foregroundStyle(et.primaryInk)
-                        .offset(y: -1)
-                }
-                .frame(width: 44, height: 30)
-                .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 9, style: .continuous)
-                        .strokeBorder(isStaged ? t.accent : et.strongHairline, lineWidth: isStaged ? 1.3 : 0.75)
-                )
+                themeRowSwatch(option: option, tokens: et, activeAccent: t.accent, isStaged: isStaged, isDark: isDark)
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 11.5)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+    }
+
+    private func liveThemePreviewStage(edition: QuranAppTheme, isDark: Bool, lang: AppLanguage) -> some View {
+        let et = edition.previewTokens(isDark: isDark)
+        let previewAyah: AttributedString = {
+            var part1 = AttributedString("إِنَّآ أَعْطَيْنَٰكَ ")
+            part1.foregroundColor = et.primaryInk
+            var part2 = AttributedString("ٱلْكَوْثَرَ")
+            part2.foregroundColor = et.accent
+            return part1 + part2
+        }()
+
+        return ZStack {
+            QuranThemeHorizonPreview(edition: edition, isDark: isDark, compact: false)
+
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 6) {
+                    Text(edition.title(for: lang))
+                        .font(.system(size: 10.5, weight: .bold))
+                        .foregroundStyle(et.accent)
+                        .padding(.horizontal, 8.5)
+                        .frame(height: 20)
+                        .background(et.accent.opacity(isDark ? 0.22 : 0.14), in: Capsule())
+
+                    Text("Al-Kawthar · 108:1")
+                        .font(.system(size: 10.5, weight: .medium).monospacedDigit())
+                        .foregroundStyle(et.secondaryInk)
+                        .lineLimit(1)
+
+                    Spacer(minLength: 4)
+
+                    HStack(spacing: 4.5) {
+                        Circle()
+                            .fill(et.canvas)
+                            .frame(width: 10, height: 10)
+                            .overlay(Circle().strokeBorder(et.strongHairline, lineWidth: 0.7))
+                        Circle()
+                            .fill(et.elevatedSurface)
+                            .frame(width: 10, height: 10)
+                            .overlay(Circle().strokeBorder(et.strongHairline, lineWidth: 0.7))
+                        Circle()
+                            .fill(et.accent)
+                            .frame(width: 10, height: 10)
+                        Circle()
+                            .fill(et.softGold)
+                            .frame(width: 10, height: 10)
+                    }
+                    .padding(.horizontal, 6.5)
+                    .frame(height: 20)
+                    .background(et.insetSurface.opacity(0.88), in: Capsule())
+                }
+
+                Text(previewAyah)
+                    .font(store.arabicFontChoice.swiftUIFont(size: 20.5))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+                    .environment(\.layoutDirection, .rightToLeft)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+
+                Text(
+                    L.m(
+                        lang,
+                        en: "Indeed, We have granted you Al-Kawthar.",
+                        id: "Sungguh, Kami telah memberimu nikmat yang banyak.",
+                        nl: "Waarlijk, Wij hebben jou Al-Kawthar geschonken.",
+                        fr: "Nous t’avons certes accordé l’Abondance.",
+                        de: "Gewiss, Wir haben dir die Fülle gegeben.",
+                        zh: "我确已赐你多福。",
+                        ja: "本当にわれは、あなたにカウサルを授けた。"
+                    )
+                )
+                .font(.system(size: 11.5))
+                .foregroundStyle(et.secondaryInk)
+                .lineLimit(1)
+            }
+            .padding(.horizontal, 13)
+            .padding(.vertical, 11)
+            .background(
+                et.elevatedSurface.opacity(isDark ? 0.90 : 0.93),
+                in: RoundedRectangle(cornerRadius: 13.5, style: .continuous)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 13.5, style: .continuous)
+                    .strokeBorder(et.hairline, lineWidth: 0.75)
+            )
+            .shadow(color: Color.black.opacity(isDark ? 0.32 : 0.09), radius: 11, x: 0, y: 4)
+            .padding(12)
+        }
+        .frame(maxWidth: .infinity)
+        .frame(height: 130)
+        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .strokeBorder(et.strongHairline, lineWidth: 0.9)
+        )
+    }
+
+    private func themeRowSwatch(
+        option: QuranAppTheme,
+        tokens et: QuranThemeTokens,
+        activeAccent: Color,
+        isStaged: Bool,
+        isDark: Bool
+    ) -> some View {
+        ZStack(alignment: .bottomLeading) {
+            QuranThemeHorizonPreview(edition: option, isDark: isDark, compact: true)
+
+            HStack(spacing: 5) {
+                HStack(spacing: 3) {
+                    Circle()
+                        .fill(et.accent)
+                        .frame(width: 6.5, height: 6.5)
+                    Circle()
+                        .fill(et.softGold)
+                        .frame(width: 6.5, height: 6.5)
+                }
+
+                Spacer(minLength: 2)
+
+                Text("آية")
+                    .font(store.arabicFontChoice.swiftUIFont(size: 11.5))
+                    .foregroundStyle(et.primaryInk)
+            }
+            .padding(.horizontal, 6)
+            .frame(height: 22)
+            .background(
+                et.elevatedSurface.opacity(isDark ? 0.90 : 0.93),
+                in: RoundedRectangle(cornerRadius: 6.5, style: .continuous)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 6.5, style: .continuous)
+                    .strokeBorder(et.hairline, lineWidth: 0.6)
+            )
+            .padding(4.5)
+        }
+        .frame(width: 62, height: 42)
+        .clipShape(RoundedRectangle(cornerRadius: 10.5, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 10.5, style: .continuous)
+                .strokeBorder(isStaged ? activeAccent : et.strongHairline, lineWidth: isStaged ? 1.5 : 0.8)
+        )
     }
 
     private func revertIfUncommitted() {

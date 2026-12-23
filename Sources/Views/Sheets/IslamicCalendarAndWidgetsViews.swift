@@ -160,7 +160,9 @@ struct HilalSettingsSheet: View {
                                     .buttonStyle(.plain)
                                 }
                             }
+                            .padding(.vertical, 2)
                         }
+                        .scrollClipDisabled()
 
                         Button {
                             store.confirmRamadanStart(hijriYear: targetYear)

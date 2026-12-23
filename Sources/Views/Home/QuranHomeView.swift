@@ -604,6 +604,7 @@ struct QuranHomeView: View {
                                     }
                                 }
                             }
+                            .scrollClipDisabled()
                         }
                     }
                 } else {
@@ -1267,18 +1268,7 @@ struct QuranHomeView: View {
                         .font(.system(size: 13, weight: .bold))
                         .foregroundStyle(t.primaryInk)
                         .lineLimit(1)
-                    Text(
-                        L.m(
-                            lang,
-                            en: "Currently \(dateText) · Tap to choose your start date",
-                            id: "Saat ini \(dateText) · Ketuk untuk atur tanggal 1 Ramadhan",
-                            nl: "Nu \(dateText) · Tik om je startdatum te kiezen",
-                            fr: "Actuellement \(dateText) · Touchez pour choisir la date",
-                            de: "Aktuell \(dateText) · Tippen zum Wählen des Startdatums",
-                            zh: "当前设为 \(dateText) · 轻点更改斋月首日",
-                            ja: "現在 \(dateText) · タップして開始日を選択"
-                        )
-                    )
+                    Text(dateText)
                         .font(.system(size: 11.5, weight: .medium))
                         .foregroundStyle(t.secondaryInk)
                         .lineLimit(1)
@@ -4122,7 +4112,7 @@ struct HabitJourneySummaryPageView: View {
                         .buttonStyle(.plain)
                     }
 
-                    // 6. Clean Saved & Interactive Daily Mood Row
+                    // 6. Clean Saved & Interactive Daily Mood Row (Full-Bleed Edge-to-Edge Horizontal Scroll — Never Clipped!)
                     VStack(alignment: .leading, spacing: 11) {
                         Button {
                             QuranHaptics.selection()
@@ -4156,6 +4146,7 @@ struct HabitJourneySummaryPageView: View {
                                         .foregroundStyle(t.secondaryInk.opacity(0.6))
                                 }
                             }
+                            .padding(.horizontal, 16)
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
@@ -4185,10 +4176,13 @@ struct HabitJourneySummaryPageView: View {
                                     .buttonStyle(.plain)
                                 }
                             }
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 2)
                         }
                     }
-                    .padding(16)
+                    .padding(.vertical, 16)
                     .quranEditorialSurface(cornerRadius: 20)
+                    .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
                 }
                 .padding(.horizontal, 18)
                 .quranSmartBottomClearance(hasNavbar: false)
