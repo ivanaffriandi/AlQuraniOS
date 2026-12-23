@@ -10,13 +10,13 @@ enum QuranAppVersion {
     static var marketing: String {
         let raw = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String)?
             .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return raw.isEmpty ? "4.9.28" : raw
+        return raw.isEmpty ? "4.9.29" : raw
     }
 
     static var build: String {
         let raw = (Bundle.main.infoDictionary?["CFBundleVersion"] as? String)?
             .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return raw.isEmpty ? "77" : raw
+        return raw.isEmpty ? "78" : raw
     }
 
     static var prefixed: String {
@@ -4132,26 +4132,18 @@ final class QuranChromeOrchestrator: ObservableObject {
             targetMinimized = true
         } else if detectedMorphDirection == -1 {
             targetMinimized = false
-        } else if calibratedHasMultiSlotLabels {
-            // 4-tab expanded navbar ALWAYS shows 4 distinct horizontal title labels; minimized `[ 📖 ]` orb shows ZERO labels!
-            // Evaluating labels BEFORE generic rightSideModelItemMidXs prevents transparent UIControl hit-boxes from delaying Frame-0 minimize by 250ms!
-            if !modelHasMultiLabels || (!isTabBarMinimized && presLabelSlots.count <= 1) {
-                targetMinimized = true
-            } else {
-                targetMinimized = false
-            }
-        } else if calibratedHasMultiSlotIcons {
-            if !modelHasMultiIcons || (!isTabBarMinimized && presIconSlots.count <= 1) {
-                targetMinimized = true
-            } else {
-                targetMinimized = false
-            }
+        } else if rightHitCount >= 2 {
+            targetMinimized = false
         } else if widestBarModelRightX >= 42 && widestBarModelRightX <= 116 && !modelHasRightTabItems {
             targetMinimized = true
         } else if widestBarModelRightX >= winW * 0.62 && (!calibratedHasRightSideTabItems || modelHasRightTabItems) {
             targetMinimized = false
         } else if calibratedHasRightSideTabItems {
             targetMinimized = !modelHasRightTabItems
+        } else if calibratedHasMultiSlotLabels {
+            targetMinimized = !modelHasMultiLabels
+        } else if calibratedHasMultiSlotIcons {
+            targetMinimized = !modelHasMultiIcons
         } else if !isTabBarMinimized {
             if leftHitX != nil && rightHitCount == 0 {
                 targetMinimized = true

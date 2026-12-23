@@ -265,7 +265,6 @@ private struct AlQuranRootView: View {
         .overlay {
             if repository.isLoaded && store.hasCompletedOnboarding {
                 GlobalSmartAudioDockOverlay()
-                    .ignoresSafeArea(.all)
             }
         }
     }
@@ -514,7 +513,17 @@ private struct AlQuranRootView: View {
 
     @ViewBuilder
     private func mainTabShell(lang: AppLanguage, accent: Color) -> some View {
-        TabView(selection: tabSelectionBinding) {
+        let shouldShowRootAccessory = repository.isLoaded
+            && store.hasCompletedOnboarding
+            && !store.isInsideFullSubscreen
+            && !store.isInsideSurahReader
+            && !store.isEditingJournalNote
+            && !store.showNewNoteEditor
+            && store.activeSpecialOccasionOverlay == nil
+            && !store.showRamadanWelcomeOverlay
+            && audio.hasActiveTrack
+
+        let baseTabView = TabView(selection: tabSelectionBinding) {
             QuranHomeView()
                 .tabItem {
                     Label {
@@ -561,6 +570,22 @@ private struct AlQuranRootView: View {
         }
         .tint(accent)
         .quranAdaptiveTabChrome()
+
+        #if compiler(>=6.2)
+        if #available(iOS 26.1, *), UIDevice.current.userInterfaceIdiom == .phone {
+            baseTabView
+                .tabViewBottomAccessory(isEnabled: shouldShowRootAccessory) {
+                    QuranNativeTabBottomAccessoryView()
+                        .environmentObject(repository)
+                        .environmentObject(store)
+                        .environmentObject(audio)
+                }
+        } else {
+            baseTabView
+        }
+        #else
+        baseTabView
+        #endif
     }
 
     private func handleDeepLink(_ url: URL) {

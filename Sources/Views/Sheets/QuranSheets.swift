@@ -56,7 +56,7 @@ struct QuranMatchedGlassCapsuleModifier: ViewModifier {
 private typealias GlobalDockGlassCapsuleModifier = QuranMatchedGlassCapsuleModifier
 
 @ViewBuilder
-private func smartAudioGlassContainer<Content: View>(spacing: CGFloat = 8, @ViewBuilder content: () -> Content) -> some View {
+private func smartAudioGlassContainer<Content: View>(spacing: CGFloat = 6, @ViewBuilder content: () -> Content) -> some View {
     #if compiler(>=6.2)
     if #available(iOS 26.0, *) {
         GlassEffectContainer(spacing: spacing) {
@@ -186,7 +186,7 @@ struct SmartAudioLiquidRow: View {
     @ViewBuilder
     private func wrapRowGlassContainer<Content: View>(spacing: CGFloat, @ViewBuilder content: () -> Content) -> some View {
         if usesMatchedGlassID && wrapsInOwnGlassContainer {
-            smartAudioGlassContainer(spacing: spacing) {
+            smartAudioGlassContainer(spacing: max(4, spacing - 2)) {
                 content()
             }
         } else {
@@ -457,18 +457,352 @@ struct SmartAudioLiquidRow: View {
     }
 }
 
-// MARK: - 1B. Unified Native iOS 26 / 27 Liquid Glass Smart Audio Dock (Root 4-Tab Navbar Lockstep + Subpages)
+// MARK: - 1B. Genuine Native iOS 26 / 27 `tabViewBottomAccessory` With Separated Circular Play/Pause Orb
 
-/// Unified Native iOS 26 / 27 Liquid Glass Smart Audio Bar (`[ Centered Per-Word Audio Pillbar ] · [ ● Circular Play/Pause Orb ]`):
-/// - On **Root 4-Tab Screens (Expanded Navbar)**: floats `10pt` above the native 4-tab `UITabBar` with separated circular Play/Pause orb.
-/// - On **Root 4-Tab Screens (Minimized `[ 📖 ]` Navbar)**: glides in Frame-0 (`t = 0.000ms`) RenderServer spring lockstep right beside `[ 📖 ]`
-///   to form `[ 📖 Left Navbar ] · [ Centered Audio Pillbar ] · [ ● Play/Pause Orb ]` without ever touching `tabBarMinimizeBehavior`.
-/// - On **Pushed Subpages / Screens With Nothing Underneath**: rests snugly `14pt` above the physical bottom bezel / Home Indicator (zero empty floating gap!).
+#if compiler(>=6.2)
+/// Safely strips UIKit's default single-capsule outer accessory platter inside `UITabAccessory`
+/// (without ever touching `UITabBar` or shared tab containers) so `QuranNativeTabBottomAccessoryView`
+/// renders two crisp, independent Liquid Glass shapes: `[ Main Audio Pillbar ]` + `[ ● Circular Play/Pause Orb ]`,
+/// while preserving 100% of Apple's native `UITabBarController` positioning, scroll-minimize scrubbing, and zero-collision physics.
+@available(iOS 26.1, *)
+private struct TabAccessorySystemPlatterNeutralizer: UIViewRepresentable {
+    let isInlinePlacement: Bool
+
+    func makeUIView(context: Context) -> AccessoryPlatterNeutralizerProbeView {
+        let view = AccessoryPlatterNeutralizerProbeView()
+        view.pulseNeutralizer(duration: 0.9)
+        return view
+    }
+
+    func updateUIView(_ uiView: AccessoryPlatterNeutralizerProbeView, context: Context) {
+        uiView.pulseNeutralizer(duration: 0.75)
+    }
+}
+
+@available(iOS 26.1, *)
+private final class AccessoryPlatterNeutralizerProbeView: UIView {
+    private var displayLink: CADisplayLink?
+    private var activeUntil: CFTimeInterval = 0
+    private var traitRegistration: UITraitChangeRegistration?
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        isUserInteractionEnabled = false
+        backgroundColor = .clear
+        isOpaque = false
+        traitRegistration = registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in
+            self.pulseNeutralizer(duration: 0.6)
+        }
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    deinit {
+        displayLink?.invalidate()
+    }
+
+    override func didMoveToSuperview() {
+        super.didMoveToSuperview()
+        pulseNeutralizer(duration: 0.9)
+    }
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        if window != nil {
+            pulseNeutralizer(duration: 1.0)
+        } else {
+            displayLink?.isPaused = true
+        }
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        neutralizeExclusiveAccessoryAncestors()
+    }
+
+    func pulseNeutralizer(duration: CFTimeInterval) {
+        neutralizeExclusiveAccessoryAncestors()
+        let now = CACurrentMediaTime()
+        activeUntil = max(activeUntil, now + duration)
+        if displayLink == nil {
+            let link = CADisplayLink(target: self, selector: #selector(handleTick))
+            link.preferredFrameRateRange = CAFrameRateRange(minimum: 30, maximum: 120, preferred: 60)
+            link.add(to: .main, forMode: .common)
+            displayLink = link
+        }
+        if displayLink?.isPaused == true {
+            displayLink?.isPaused = false
+        }
+    }
+
+    @objc private func handleTick() {
+        guard window != nil else {
+            displayLink?.isPaused = true
+            return
+        }
+        neutralizeExclusiveAccessoryAncestors()
+        if CACurrentMediaTime() >= activeUntil {
+            displayLink?.isPaused = true
+        }
+    }
+
+    private func findEnclosingTabBarController() -> UITabBarController? {
+        var responder: UIResponder? = self
+        while let next = responder?.next {
+            if let tbc = next as? UITabBarController {
+                return tbc
+            }
+            responder = next
+        }
+        return nil
+    }
+
+    private static func isLayerAncestor(_ candidateAncestor: CALayer, of target: CALayer) -> Bool {
+        var cur: CALayer? = target
+        while let layer = cur {
+            if layer === candidateAncestor { return true }
+            cur = layer.superlayer
+        }
+        return false
+    }
+
+    private static func subtreeContainsTabItemOrLabel(_ root: UIView, tabBar: UITabBar?) -> Bool {
+        if let tabBar, (root === tabBar || tabBar.isDescendant(of: root)) {
+            return true
+        }
+        if root is UITabBar || root is UIControl {
+            return true
+        }
+        if let lbl = root as? UILabel,
+           let txt = lbl.text,
+           !txt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return true
+        }
+        for sub in root.subviews {
+            if subtreeContainsTabItemOrLabel(sub, tabBar: tabBar) {
+                return true
+            }
+        }
+        return false
+    }
+
+    private func findHostingRootView() -> UIView {
+        var best: UIView = self
+        var cur = self.superview
+        var steps = 0
+        while let v = cur, steps < 5 {
+            let cls = NSStringFromClass(type(of: v))
+            if cls.contains("Hosting") {
+                best = v
+            }
+            cur = v.superview
+            steps += 1
+        }
+        return best === self ? (self.superview ?? self) : best
+    }
+
+    private func neutralizeExclusiveAccessoryAncestors() {
+        guard let win = self.window else { return }
+        let tbc = findEnclosingTabBarController()
+        let tabBar = tbc?.tabBar
+        let hostRoot = findHostingRootView()
+        let refSize = hostRoot.bounds.size
+        guard refSize.width > 44, refSize.height > 20 else { return }
+
+        var cur: UIView? = self.superview
+        var topExclusiveAncestor: UIView = hostRoot
+        var depth = 0
+
+        while let anc = cur, depth < 9 {
+            // Stop immediately if we reach window, UITabBarController.view, UITabBar, or any shared parent container!
+            if anc === win || anc === tbc?.view || anc === tabBar {
+                break
+            }
+            if let tabBar, tabBar.isDescendant(of: anc) {
+                break
+            }
+            // Shared container when expanded is much taller (accessory + tab bar); shared row when inline is wider ([ 📖 ] + accessory).
+            if anc.bounds.width > refSize.width + 36.0 || anc.bounds.height > refSize.height + 26.0 {
+                break
+            }
+            let hasSiblingTabItem = anc.subviews.contains { sub in
+                guard sub !== self && !self.isDescendant(of: sub) else { return false }
+                return Self.subtreeContainsTabItemOrLabel(sub, tabBar: tabBar)
+            }
+            if hasSiblingTabItem {
+                break
+            }
+
+            topExclusiveAncestor = anc
+
+            // `anc` is 100% exclusive to the bottom accessory slot — neutralize its outer single-capsule glass platter!
+            Self.clearGlassChromeOnExclusiveWrapper(anc, keepingDescendant: self)
+
+            cur = anc.superview
+            depth += 1
+        }
+
+        // Case B: Also neutralize any detached co-located accessory background platter sibling inside `sharedParent`
+        // whose frame matches `topExclusiveAncestor.frame` (strictly excluding UITabBar [64pt lower] and `[ 📖 ]` orb [173pt left + UIControl])!
+        if let sharedParent = topExclusiveAncestor.superview,
+           sharedParent !== win {
+            let accFrame = topExclusiveAncestor.frame
+            if accFrame.width > 80, accFrame.height >= 24, accFrame.height <= 82 {
+                for peer in sharedParent.subviews where peer !== topExclusiveAncestor && !self.isDescendant(of: peer) {
+                    let pf = peer.frame
+                    guard pf.height >= 24, pf.height <= 82,
+                          abs(pf.midX - accFrame.midX) <= 14.0,
+                          abs(pf.midY - accFrame.midY) <= 14.0,
+                          abs(pf.width - accFrame.width) <= 32.0,
+                          abs(pf.height - accFrame.height) <= 24.0 else {
+                        continue
+                    }
+                    guard !Self.subtreeContainsTabItemOrLabel(peer, tabBar: tabBar) else {
+                        continue
+                    }
+                    if !peer.isHidden { peer.isHidden = true }
+                    if peer.alpha > 0.001 { peer.alpha = 0 }
+                }
+
+                if let sublayers = sharedParent.layer.sublayers {
+                    for sublayer in sublayers where !(sublayer.delegate is UIView) && !Self.isLayerAncestor(sublayer, of: self.layer) {
+                        let lf = sublayer.frame
+                        guard lf.height >= 24, lf.height <= 82,
+                              abs(lf.midX - accFrame.midX) <= 14.0,
+                              abs(lf.midY - accFrame.midY) <= 14.0,
+                              abs(lf.width - accFrame.width) <= 32.0,
+                              abs(lf.height - accFrame.height) <= 24.0 else {
+                            continue
+                        }
+                        if !sublayer.isHidden { sublayer.isHidden = true }
+                        if sublayer.opacity > 0.001 { sublayer.opacity = 0 }
+                    }
+                }
+            }
+        }
+    }
+
+    private static func clearGlassChromeOnExclusiveWrapper(_ anc: UIView, keepingDescendant target: UIView) {
+        if anc.backgroundColor != nil && anc.backgroundColor != .clear {
+            anc.backgroundColor = .clear
+        }
+        if anc.isOpaque {
+            anc.isOpaque = false
+        }
+        if anc.clipsToBounds {
+            anc.clipsToBounds = false
+        }
+        if anc.layer.masksToBounds {
+            anc.layer.masksToBounds = false
+        }
+        if anc.layer.backgroundColor != nil {
+            anc.layer.backgroundColor = nil
+        }
+        if anc.layer.borderWidth != 0 {
+            anc.layer.borderWidth = 0
+        }
+        if anc.layer.shadowOpacity != 0 {
+            anc.layer.shadowOpacity = 0
+        }
+        if anc.layer.mask != nil {
+            anc.layer.mask = nil
+        }
+
+        if let vev = anc as? UIVisualEffectView {
+            if vev.effect != nil {
+                vev.effect = nil
+            }
+            vev.contentView.backgroundColor = .clear
+            vev.contentView.isOpaque = false
+            if vev.contentView.clipsToBounds {
+                vev.contentView.clipsToBounds = false
+            }
+            if vev.contentView.layer.masksToBounds {
+                vev.contentView.layer.masksToBounds = false
+            }
+        }
+
+        for sibling in anc.subviews where sibling !== target && !target.isDescendant(of: sibling) {
+            if !sibling.isHidden {
+                sibling.isHidden = true
+            }
+            if sibling.alpha > 0.001 {
+                sibling.alpha = 0
+            }
+        }
+
+        if let sublayers = anc.layer.sublayers {
+            for sublayer in sublayers where !(sublayer.delegate is UIView) && !isLayerAncestor(sublayer, of: target.layer) {
+                if !sublayer.isHidden {
+                    sublayer.isHidden = true
+                }
+                if sublayer.opacity > 0.001 {
+                    sublayer.opacity = 0
+                }
+            }
+        }
+    }
+}
+
+@available(iOS 26.1, *)
+struct QuranNativeTabBottomAccessoryView: View {
+    @Environment(\.tabViewBottomAccessoryPlacement) private var placement
+    @Namespace private var rootAccessoryGlassNS
+
+    var body: some View {
+        let isInline = (placement == .inline)
+
+        GeometryReader { proxy in
+            let totalW = max(148.0, proxy.size.width)
+            let barH = max(44.0, min(50.0, proxy.size.height))
+
+            SmartAudioLiquidRow(
+                namespace: rootAccessoryGlassNS,
+                pillGlassID: "root-accessory-smart-audio-pill",
+                orbGlassID: "root-accessory-smart-audio-orb",
+                barHeight: barH,
+                isCompactInline: isInline,
+                activeNotice: nil,
+                isSavedCheck: false,
+                explicitTotalWidth: totalW,
+                usesMatchedGlassID: true,
+                wrapsInOwnGlassContainer: true
+            )
+            .frame(width: totalW, height: proxy.size.height, alignment: .center)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(
+            TabAccessorySystemPlatterNeutralizer(isInlinePlacement: isInline)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        )
+    }
+}
+#endif
+
+// MARK: - 1C. Snug Native Liquid Glass Smart Audio Bar for Pushed Subpages & iPad (When No Navbar Is Underneath)
+
+/// Active ONLY on pushed non-Reader, non-JournalEditor subpages (plus iPad / < iOS 26.1 fallback):
+/// - Strictly separated `[ Centered Per-Word Audio Pillbar (46pt) ]` + `[ ● Circular Play/Pause Orb (46×46) ]`
+/// - Uses `maxHeight: .infinity` + `.ignoresSafeArea(.container, edges: .bottom)` so it rests snugly `14pt` above the physical bottom bezel
+///   with ZERO empty floating gap underneath and ZERO overlap with the root 4-tab navbar!
 struct GlobalSmartAudioDockOverlay: View {
     @EnvironmentObject private var store: QuranStore
     @EnvironmentObject private var audio: QuranAudioPlayer
     @ObservedObject private var chrome = QuranChromeOrchestrator.shared
-    @Namespace private var globalAudioDockNS
+    @Namespace private var subpageAudioDockNS
+
+    private var usesNativePhoneBottomAccessory: Bool {
+        #if compiler(>=6.2)
+        if #available(iOS 26.1, *), UIDevice.current.userInterfaceIdiom == .phone {
+            return true
+        }
+        return false
+        #else
+        return false
+        #endif
+    }
 
     private var snugSubpageBottomOffset: CGFloat {
         let raw = QuranDeviceMetrics.rawBottomInset
@@ -480,116 +814,48 @@ struct GlobalSmartAudioDockOverlay: View {
             || store.activeSpecialOccasionOverlay != nil
             || store.showRamadanWelcomeOverlay
             || store.showNewNoteEditor
-        let shouldShowGlobalDock = !hasBlockingFullscreen
+        // Strictly active ONLY when there is NO root iPhone `.tabViewBottomAccessory` underneath (pushed subpages & iPad)!
+        let shouldShowSubpageDock = (!usesNativePhoneBottomAccessory || store.isInsideFullSubscreen)
+            && !hasBlockingFullscreen
             && !store.isInsideSurahReader
             && !store.isEditingJournalNote
             && !chrome.isKeyboardVisible
             && chrome.activeDrawerCount == 0
             && audio.hasActiveTrack
 
-        let isSubpageMode = store.isInsideFullSubscreen
-            || chrome.isTabBarHidden
-            || UIDevice.current.userInterfaceIdiom == .pad
-        let isMinimizedInline = !isSubpageMode && chrome.isTabBarMinimized
+        VStack(spacing: 0) {
+            Spacer(minLength: 0)
 
-        let targetBarHeight: CGFloat = {
-            if isSubpageMode { return 46 }
-            if isMinimizedInline { return min(50, max(46, chrome.minimizedBarHeight)) }
-            return 46
-        }()
-
-        let desiredDistanceFromPhysicalBottom: CGFloat = {
-            if isSubpageMode {
-                return snugSubpageBottomOffset
-            }
-            if isMinimizedInline {
-                return max(14, chrome.windowHeight - chrome.minimizedCenterYInWindow - targetBarHeight * 0.5)
-            }
-            return max(74, chrome.expandedClearanceFromBottom)
-        }()
-
-        let leadingPad: CGFloat = {
-            if isSubpageMode { return 18 }
-            if isMinimizedInline { return max(78, chrome.minimizedLeadXInWindow) }
-            return max(16, chrome.expandedLeadXInWindow)
-        }()
-
-        let trailingPad: CGFloat = {
-            if isSubpageMode { return 18 }
-            if isMinimizedInline { return max(18, chrome.windowWidth - chrome.minimizedTrailXInWindow) }
-            return max(16, chrome.windowWidth - chrome.expandedTrailXInWindow)
-        }()
-
-        let horizontalSpring: Animation = isMinimizedInline
-            ? .spring(response: 0.27, dampingFraction: 0.92)
-            : chrome.matchedTabBarSpring
-
-        let verticalSpring: Animation = {
-            if isSubpageMode {
-                return QuranLiquidSpring.chromeSync
-            }
-            return isMinimizedInline
-                ? chrome.matchedTabBarSpring
-                : .spring(response: 0.23, dampingFraction: 0.92)
-        }()
-
-        GeometryReader { geo in
-            let screenH = max(chrome.windowHeight, UIScreen.main.bounds.height)
-            let globalMaxY = geo.frame(in: .global).maxY
-            let residualBottomInset = (globalMaxY > 120 && screenH >= globalMaxY) ? (screenH - globalMaxY) : 0
-            let effectiveBottomPad = max(0, desiredDistanceFromPhysicalBottom - residualBottomInset)
-            let subShiftY = max(0, residualBottomInset - desiredDistanceFromPhysicalBottom)
-
-            VStack(spacing: 0) {
-                Spacer(minLength: 0)
-
-                if shouldShowGlobalDock {
-                    HStack(spacing: 0) {
-                        if UIDevice.current.userInterfaceIdiom == .pad {
-                            Spacer(minLength: 0)
-                        }
-
-                        smartAudioGlassContainer(spacing: 8) {
-                            SmartAudioLiquidRow(
-                                namespace: globalAudioDockNS,
-                                pillGlassID: "global-smart-audio-pill",
-                                orbGlassID: "global-smart-audio-orb",
-                                barHeight: targetBarHeight,
-                                isCompactInline: isMinimizedInline || (isSubpageMode && chrome.isSubpageDockCompact),
-                                activeNotice: nil,
-                                isSavedCheck: false,
-                                usesMatchedGlassID: true,
-                                wrapsInOwnGlassContainer: false
-                            )
-                        }
-                        .frame(maxWidth: UIDevice.current.userInterfaceIdiom == .pad ? QuranDeviceMetrics.floatingDockMaxWidth : .infinity)
-
-                        if UIDevice.current.userInterfaceIdiom == .pad {
-                            Spacer(minLength: 0)
-                        }
-                    }
-                    .padding(.leading, leadingPad)
-                    .padding(.trailing, trailingPad)
-                    .animation(horizontalSpring, value: isMinimizedInline)
-                    .animation(QuranLiquidSpring.chromeSync, value: isSubpageMode)
-                    .padding(.bottom, effectiveBottomPad)
-                    .offset(y: subShiftY)
-                    .animation(verticalSpring, value: isMinimizedInline)
-                    .animation(QuranLiquidSpring.chromeSync, value: isSubpageMode)
-                    .transition(
-                        .asymmetric(
-                            insertion: AnyTransition(.blurReplace)
-                                .combined(with: .scale(scale: 0.94, anchor: .bottom)),
-                            removal: AnyTransition(.blurReplace)
-                                .combined(with: .scale(scale: 0.95, anchor: .bottom))
-                        )
+            if shouldShowSubpageDock {
+                smartAudioGlassContainer(spacing: 6) {
+                    SmartAudioLiquidRow(
+                        namespace: subpageAudioDockNS,
+                        pillGlassID: "subpage-smart-audio-pill",
+                        orbGlassID: "subpage-smart-audio-orb",
+                        barHeight: 46,
+                        isCompactInline: chrome.isSubpageDockCompact,
+                        activeNotice: nil,
+                        isSavedCheck: false,
+                        usesMatchedGlassID: true,
+                        wrapsInOwnGlassContainer: false
                     )
                 }
+                .frame(maxWidth: QuranDeviceMetrics.floatingDockMaxWidth)
+                .padding(.horizontal, 18)
+                .padding(.bottom, snugSubpageBottomOffset)
+                .transition(
+                    .asymmetric(
+                        insertion: AnyTransition(.blurReplace)
+                            .combined(with: .scale(scale: 0.94, anchor: .bottom)),
+                        removal: AnyTransition(.blurReplace)
+                            .combined(with: .scale(scale: 0.95, anchor: .bottom))
+                    )
+                )
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-            .animation(QuranLiquidSpring.islandMorph, value: shouldShowGlobalDock)
         }
-        .ignoresSafeArea(.all)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+        .animation(QuranLiquidSpring.islandMorph, value: shouldShowSubpageDock)
+        .ignoresSafeArea(.container, edges: .bottom)
     }
 }
 
