@@ -10,13 +10,13 @@ enum QuranAppVersion {
     static var marketing: String {
         let raw = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String)?
             .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return raw.isEmpty ? "4.9.27" : raw
+        return raw.isEmpty ? "4.9.28" : raw
     }
 
     static var build: String {
         let raw = (Bundle.main.infoDictionary?["CFBundleVersion"] as? String)?
             .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return raw.isEmpty ? "76" : raw
+        return raw.isEmpty ? "77" : raw
     }
 
     static var prefixed: String {
@@ -3818,17 +3818,25 @@ final class QuranChromeOrchestrator: ObservableObject {
             }
 
             if let textLayer = layer as? CATextLayer, textLayer.string != nil {
-                if cumMAlpha >= 0.42 && inBottomBand(mClipped)
-                    && mClipped.width >= 5 && mClipped.width <= winW * 0.45
-                    && mClipped.height >= 5 && mClipped.height <= 38 {
+                let textMIn = inBottomBand(mClipped) && mClipped.width >= 5 && mClipped.width <= winW * 0.45 && mClipped.height >= 5 && mClipped.height <= 38
+                let textPIn = inBottomBand(pClipped) && pClipped.width >= 5 && pClipped.width <= winW * 0.45 && pClipped.height >= 5 && pClipped.height <= 38
+                if textMIn && cumMAlpha >= 0.42 {
                     modelLabelMidXs.append(mClipped.midX)
                     if mClipped.minX >= 104 { rightSideModelItemMidXs.append(mClipped.midX) }
                 }
-                if cumPAlpha >= 0.35 && inBottomBand(pClipped)
-                    && pClipped.width >= 5 && pClipped.width <= winW * 0.45
-                    && pClipped.height >= 5 && pClipped.height <= 38 {
+                if textPIn && cumPAlpha >= 0.35 {
                     presLabelMidXs.append(pClipped.midX)
                     if pClipped.minX >= 104 { rightSidePresItemMaxX = max(rightSidePresItemMaxX, pClipped.maxX) }
+                }
+                // Frame-0 (t = 0.000ms) tab title opacity divergence: minimized orb never shows tab text labels!
+                if (textMIn || textPIn) && detectedMorphDirection == 0 {
+                    if cumMAlpha < 0.25 && cumPAlpha >= 0.34 && (cumPAlpha - cumMAlpha) >= 0.12 {
+                        detectedMorphDirection = 1
+                        if let layerSpring, bestRunningSpring == nil { bestRunningSpring = layerSpring }
+                    } else if cumMAlpha >= 0.46 && cumPAlpha < 0.36 && (cumMAlpha - cumPAlpha) >= 0.12 {
+                        detectedMorphDirection = -1
+                        if let layerSpring, bestRunningSpring == nil { bestRunningSpring = layerSpring }
+                    }
                 }
             } else {
                 inspectChromeElementGeometry(
@@ -3933,31 +3941,49 @@ final class QuranChromeOrchestrator: ObservableObject {
                 if let label = view as? UILabel,
                    let txt = label.text,
                    !txt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                    if cumMAlpha >= 0.42 && inBottomBand(mClipped)
-                        && mClipped.width >= 5 && mClipped.width <= winW * 0.45
-                        && mClipped.height >= 5 && mClipped.height <= 38 {
+                    let lblMIn = inBottomBand(mClipped) && mClipped.width >= 5 && mClipped.width <= winW * 0.45 && mClipped.height >= 5 && mClipped.height <= 38
+                    let lblPIn = inBottomBand(pClipped) && pClipped.width >= 5 && pClipped.width <= winW * 0.45 && pClipped.height >= 5 && pClipped.height <= 38
+                    if lblMIn && cumMAlpha >= 0.42 {
                         modelLabelMidXs.append(mClipped.midX)
                         if mClipped.minX >= 104 { rightSideModelItemMidXs.append(mClipped.midX) }
                     }
-                    if cumPAlpha >= 0.35 && inBottomBand(pClipped)
-                        && pClipped.width >= 5 && pClipped.width <= winW * 0.45
-                        && pClipped.height >= 5 && pClipped.height <= 38 {
+                    if lblPIn && cumPAlpha >= 0.35 {
                         presLabelMidXs.append(pClipped.midX)
                         if pClipped.minX >= 104 { rightSidePresItemMaxX = max(rightSidePresItemMaxX, pClipped.maxX) }
                     }
+                    // Frame-0 (t = 0.000ms) UILabel opacity divergence: UITabBar fades all 4 tab labels immediately on minimize/expand!
+                    if (lblMIn || lblPIn) && detectedMorphDirection == 0 {
+                        if cumMAlpha < 0.25 && cumPAlpha >= 0.34 && (cumPAlpha - cumMAlpha) >= 0.12 {
+                            detectedMorphDirection = 1
+                            if let viewSpring, bestRunningSpring == nil { bestRunningSpring = viewSpring }
+                        } else if cumMAlpha >= 0.46 && cumPAlpha < 0.36 && (cumMAlpha - cumPAlpha) >= 0.12 {
+                            detectedMorphDirection = -1
+                            if let viewSpring, bestRunningSpring == nil { bestRunningSpring = viewSpring }
+                        }
+                    }
                 } else if let iv = view as? UIImageView,
                           (iv.image != nil || layer.contents != nil) {
-                    if cumMAlpha >= 0.42 && inBottomBand(mClipped)
-                        && mClipped.width >= 8 && mClipped.width <= 48
-                        && mClipped.height >= 8 && mClipped.height <= 48 {
+                    let ivMIn = inBottomBand(mClipped) && mClipped.width >= 8 && mClipped.width <= 48 && mClipped.height >= 8 && mClipped.height <= 48
+                    let ivPIn = inBottomBand(pClipped) && pClipped.width >= 8 && pClipped.width <= 48 && pClipped.height >= 8 && pClipped.height <= 48
+                    if ivMIn && cumMAlpha >= 0.42 {
                         modelIconMidXs.append(mClipped.midX)
                         if mClipped.minX >= 104 { rightSideModelItemMidXs.append(mClipped.midX) }
                     }
-                    if cumPAlpha >= 0.35 && inBottomBand(pClipped)
-                        && pClipped.width >= 8 && pClipped.width <= 48
-                        && pClipped.height >= 8 && pClipped.height <= 48 {
+                    if ivPIn && cumPAlpha >= 0.35 {
                         presIconMidXs.append(pClipped.midX)
                         if pClipped.minX >= 104 { rightSidePresItemMaxX = max(rightSidePresItemMaxX, pClipped.maxX) }
+                    }
+                    // Frame-0 (t = 0.000ms) right-side tab icon fade or leftward/rightward slide divergence!
+                    if (ivMIn || ivPIn) && max(ivMIn ? mClipped.minX : 0, ivPIn ? pClipped.minX : 0) >= 104 && detectedMorphDirection == 0 {
+                        if (cumMAlpha < 0.25 && cumPAlpha >= 0.34 && (cumPAlpha - cumMAlpha) >= 0.12)
+                            || (ivMIn && ivPIn && cumPAlpha >= 0.25 && (pClipped.midX - mClipped.midX) >= 14.0) {
+                            detectedMorphDirection = 1
+                            if let viewSpring, bestRunningSpring == nil { bestRunningSpring = viewSpring }
+                        } else if (cumMAlpha >= 0.46 && cumPAlpha < 0.36 && (cumMAlpha - cumPAlpha) >= 0.12)
+                            || (ivMIn && ivPIn && cumMAlpha >= 0.35 && (mClipped.midX - pClipped.midX) >= 14.0) {
+                            detectedMorphDirection = -1
+                            if let viewSpring, bestRunningSpring == nil { bestRunningSpring = viewSpring }
+                        }
                     }
                 } else {
                     inspectChromeElementGeometry(
@@ -4106,28 +4132,26 @@ final class QuranChromeOrchestrator: ObservableObject {
             targetMinimized = true
         } else if detectedMorphDirection == -1 {
             targetMinimized = false
+        } else if calibratedHasMultiSlotLabels {
+            // 4-tab expanded navbar ALWAYS shows 4 distinct horizontal title labels; minimized `[ 📖 ]` orb shows ZERO labels!
+            // Evaluating labels BEFORE generic rightSideModelItemMidXs prevents transparent UIControl hit-boxes from delaying Frame-0 minimize by 250ms!
+            if !modelHasMultiLabels || (!isTabBarMinimized && presLabelSlots.count <= 1) {
+                targetMinimized = true
+            } else {
+                targetMinimized = false
+            }
+        } else if calibratedHasMultiSlotIcons {
+            if !modelHasMultiIcons || (!isTabBarMinimized && presIconSlots.count <= 1) {
+                targetMinimized = true
+            } else {
+                targetMinimized = false
+            }
         } else if widestBarModelRightX >= 42 && widestBarModelRightX <= 116 && !modelHasRightTabItems {
             targetMinimized = true
         } else if widestBarModelRightX >= winW * 0.62 && (!calibratedHasRightSideTabItems || modelHasRightTabItems) {
             targetMinimized = false
         } else if calibratedHasRightSideTabItems {
             targetMinimized = !modelHasRightTabItems
-        } else if calibratedHasMultiSlotLabels {
-            if !modelHasMultiLabels || (!isTabBarMinimized && presLabelSlots.count <= 1) {
-                targetMinimized = true
-            } else if modelHasMultiLabels {
-                targetMinimized = false
-            } else {
-                targetMinimized = isTabBarMinimized
-            }
-        } else if calibratedHasMultiSlotIcons {
-            if !modelHasMultiIcons || (!isTabBarMinimized && presIconSlots.count <= 1) {
-                targetMinimized = true
-            } else if modelHasMultiIcons {
-                targetMinimized = false
-            } else {
-                targetMinimized = isTabBarMinimized
-            }
         } else if !isTabBarMinimized {
             if leftHitX != nil && rightHitCount == 0 {
                 targetMinimized = true
@@ -5030,7 +5054,7 @@ private struct QuranSmartBottomClearanceModifier: ViewModifier {
             if effectiveNavbar {
                 return (dockActive ? 148 : 96) + extra
             }
-            return (dockActive ? max(86, QuranDeviceMetrics.rawBottomInset + 56) : max(46, QuranDeviceMetrics.rawBottomInset + 18)) + extra
+            return (dockActive ? max(78, QuranDeviceMetrics.rawBottomInset + 48) : max(42, QuranDeviceMetrics.rawBottomInset + 14)) + extra
         }()
 
         content

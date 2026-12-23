@@ -494,7 +494,7 @@ struct SurahReaderView: View {
             .ignoresSafeArea(.container, edges: .top)
             .zIndex(15)
 
-            // Bottom Floating Bar: Left-Aligned Page·Juz Pillbar <-> Orb + Inline Audio Pillbar + Right Play/Pause/Slide-to-Stop Orb
+            // Bottom Floating Bar: Left-Aligned Page·Juz Pillbar <-> Orb + Inline Audio Pillbar + Right Circular Play/Pause Orb
             VStack(spacing: 8) {
                 Spacer()
 
@@ -828,10 +828,10 @@ struct SurahReaderView: View {
             }
     }
 
-    // Matches the exact vertical resting position of the native iOS 26 / 27 floating TabView bar (~21pt on 34pt safe-area iPhones).
+    // Snug native resting position right above the physical bottom bezel / Home Indicator (~14pt on 34pt safe-area iPhones).
     private var bottomBarOffsetFromEdge: CGFloat {
         let raw = QuranDeviceMetrics.rawBottomInset
-        return raw > 0 ? max(16, raw - 14) : 12
+        return raw > 0 ? max(13, raw - 20) : 10
     }
 
     private func handleInReaderJump(_ jump: InReaderJumpRequest) {

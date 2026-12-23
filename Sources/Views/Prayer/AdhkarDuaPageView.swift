@@ -102,7 +102,7 @@ struct AdhkarDuaPageView: View {
                                     .contentTransition(.numericText())
                             }
                         }
-                        .foregroundStyle(t.accent)
+                        .foregroundStyle(t.primaryInk)
                         .padding(.horizontal, 14)
                         .frame(height: 40)
                         .contentShape(Capsule())

@@ -1702,7 +1702,7 @@ struct PrayerTimesPageView: View {
                         } else {
                             Image(systemName: store.prayerCityPresetID == PrayerCityPreset.gpsID ? "location.fill" : "location")
                                 .font(.system(size: 14.5, weight: .semibold))
-                                .foregroundStyle(store.prayerCityPresetID == PrayerCityPreset.gpsID ? t.accent : t.primaryInk)
+                                .foregroundStyle(t.primaryInk)
                         }
                     }
                     .frame(width: 40, height: 40)

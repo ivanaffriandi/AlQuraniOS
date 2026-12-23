@@ -576,7 +576,7 @@ struct BookmarksView: View {
                         notesNavPath.append(.editor(NoteEditorRoute(note: QuranJournalNote(paperStyle: store.defaultJournalPaperStyle))))
                     } label: {
                         QuranFeatherQuillIcon(size: 16.5, strokeWidth: 1.75)
-                            .foregroundStyle(t.accent)
+                            .foregroundStyle(t.primaryInk)
                             .frame(width: 40, height: 40)
                             .contentShape(Circle())
                             .quranGlassOrb(interactive: true)
@@ -2829,62 +2829,74 @@ private struct NativeJournalEditorView: View {
                 .padding(.horizontal, 16)
                 .padding(.top, 6)
                 .zIndex(15)
-        }
-        .safeAreaInset(edge: .bottom, spacing: 0) {
+
             let shouldTuckAudioInEditor = isAnyKeyboardOpen || showFormatBar || showStationeryPopover || showVersePicker
             let isInlineMinimizedAudio = audio.hasActiveTrack && !shouldTuckAudioInEditor && isEditorToolbarMinimized && !isRelatedToolbarOptionOpen
-            editorGlassContainer {
-                VStack(spacing: 8) {
-                    if showStationeryPopover {
-                        unifiedStationeryBubbleCard(accent: accent, tokens: t, lang: lang)
-                            .padding(.horizontal, 16)
-                            .transition(
-                                .asymmetric(
-                                    insertion: AnyTransition(.blurReplace)
-                                        .combined(with: .scale(scale: 0.88, anchor: .bottom)),
-                                    removal: AnyTransition(.blurReplace)
-                                        .combined(with: .scale(scale: 0.90, anchor: .bottom))
+            let snugEditorBottomPad: CGFloat = {
+                if isAnyKeyboardOpen { return 8 }
+                let raw = QuranDeviceMetrics.rawBottomInset
+                return raw > 0 ? max(13, raw - 20) : 10
+            }()
+
+            VStack(spacing: 0) {
+                Spacer(minLength: 0)
+
+                editorGlassContainer {
+                    VStack(spacing: 8) {
+                        if showStationeryPopover {
+                            unifiedStationeryBubbleCard(accent: accent, tokens: t, lang: lang)
+                                .padding(.horizontal, 16)
+                                .transition(
+                                    .asymmetric(
+                                        insertion: AnyTransition(.blurReplace)
+                                            .combined(with: .scale(scale: 0.88, anchor: .bottom)),
+                                        removal: AnyTransition(.blurReplace)
+                                            .combined(with: .scale(scale: 0.90, anchor: .bottom))
+                                    )
                                 )
-                            )
-                    }
+                        }
 
-                    if showFormatBar {
-                        richFormattingStrip(accent: accent, tokens: t)
-                            .padding(.horizontal, 16)
-                            .transition(QuranTransition.glassFloatBottom)
-                    }
+                        if showFormatBar {
+                            richFormattingStrip(accent: accent, tokens: t)
+                                .padding(.horizontal, 16)
+                                .transition(QuranTransition.glassFloatBottom)
+                        }
 
-                    if audio.hasActiveTrack && !shouldTuckAudioInEditor && !isInlineMinimizedAudio {
-                        JournalEditorSmartAudioBar(namespace: journalAudioDockNS)
-                            .padding(.horizontal, 16)
-                            .transition(
-                                .asymmetric(
-                                    insertion: AnyTransition(.blurReplace)
-                                        .combined(with: .scale(scale: 0.90, anchor: .bottom)),
-                                    removal: AnyTransition(.blurReplace)
-                                        .combined(with: .scale(scale: 0.92, anchor: .bottom))
+                        if audio.hasActiveTrack && !shouldTuckAudioInEditor && !isInlineMinimizedAudio {
+                            JournalEditorSmartAudioBar(namespace: journalAudioDockNS)
+                                .padding(.horizontal, 16)
+                                .transition(
+                                    .asymmetric(
+                                        insertion: AnyTransition(.blurReplace)
+                                            .combined(with: .scale(scale: 0.90, anchor: .bottom)),
+                                        removal: AnyTransition(.blurReplace)
+                                            .combined(with: .scale(scale: 0.92, anchor: .bottom))
+                                    )
                                 )
-                            )
-                    }
+                        }
 
-                    // Bottom Bar: [ Aa · Checklist · Quote · Photo · Paper+Colour ]  Spacer  [ Inline Audio when minimized ]  [ Compact Audio Orb when typing ]  [ Keyboard Down ]  [ ✓ Save ]
-                    editorBottomToolbar(
-                        accent: accent,
-                        tokens: t,
-                        lang: lang,
-                        showInlineAudioRow: isInlineMinimizedAudio,
-                        showCompactAudioOrb: audio.hasActiveTrack && shouldTuckAudioInEditor
-                    )
-                    .padding(.horizontal, 16)
-                    .padding(.bottom, isAnyKeyboardOpen ? 8 : 2)
+                        // Bottom Bar: [ Aa · Checklist · Quote · Photo · Paper+Colour ]  Spacer  [ Inline Audio when minimized ]  [ Compact Audio Orb when typing ]  [ Keyboard Down ]  [ ✓ Save ]
+                        editorBottomToolbar(
+                            accent: accent,
+                            tokens: t,
+                            lang: lang,
+                            showInlineAudioRow: isInlineMinimizedAudio,
+                            showCompactAudioOrb: audio.hasActiveTrack && shouldTuckAudioInEditor
+                        )
+                        .padding(.horizontal, 16)
+                        .padding(.bottom, snugEditorBottomPad)
+                    }
                 }
+                .animation(QuranLiquidSpring.morph, value: showFormatBar)
+                .animation(QuranLiquidSpring.islandMorph, value: showStationeryPopover)
+                .animation(QuranLiquidSpring.islandMorph, value: shouldTuckAudioInEditor)
+                .animation(QuranLiquidSpring.chromeSync, value: isInlineMinimizedAudio)
+                .animation(QuranLiquidSpring.islandMorph, value: audio.hasActiveTrack)
+                .animation(QuranLiquidSpring.islandMorph, value: isAnyKeyboardOpen)
             }
-            .animation(QuranLiquidSpring.morph, value: showFormatBar)
-            .animation(QuranLiquidSpring.islandMorph, value: showStationeryPopover)
-            .animation(QuranLiquidSpring.islandMorph, value: shouldTuckAudioInEditor)
-            .animation(QuranLiquidSpring.chromeSync, value: isInlineMinimizedAudio)
-            .animation(QuranLiquidSpring.islandMorph, value: audio.hasActiveTrack)
-            .animation(QuranLiquidSpring.islandMorph, value: isAnyKeyboardOpen)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+            .ignoresSafeArea(.container, edges: .bottom)
+            .zIndex(16)
         }
         .onAppear {
             store.isEditingJournalNote = true
@@ -3526,7 +3538,7 @@ private struct NativeJournalEditorView: View {
                             ZStack(alignment: .topTrailing) {
                                 Image(systemName: "ellipsis")
                                     .font(.system(size: 15.5, weight: .semibold))
-                                    .foregroundStyle(draft.isPinned ? accent : t.primaryInk)
+                                    .foregroundStyle(t.primaryInk)
                                     .frame(width: 40, height: 40)
 
                                 if draft.isPinned {
@@ -4904,7 +4916,7 @@ private struct HighlightsSubpageView: View {
 
                     HStack(spacing: 7) {
                         QuranRoundedBookmarkIcon(size: 14.5, filled: false, strokeWidth: 1.75)
-                            .foregroundStyle(t.accent)
+                            .foregroundStyle(t.primaryInk)
                         Text(L.filterAll(lang))
                             .font(.system(size: 15, weight: .semibold))
                             .foregroundStyle(t.primaryInk)

@@ -70,14 +70,11 @@ private func smartAudioGlassContainer<Content: View>(spacing: CGFloat = 8, @View
     #endif
 }
 
-/// Interactive Native Liquid Glass Play / Pause Orb with Hold + Slide-Left-to-Stop Slider:
+/// Clean Native Liquid Glass Circular Play / Pause Orb (Zero Slide-to-Stop Track):
 /// - Quick tap: plays or pauses recitation (`onTap`).
-/// - Hold (or drag left) when `canSlideToStop` is true: expands a tactile right-anchored Liquid Glass Slide-to-Stop track;
-///   sliding left stops recitation (`onStop`) and smoothly resets the button back to the Play state.
+/// - Long-press context menu when `canSlideToStop` is true: offers Play/Pause and destructive Stop Recitation (`onStop`).
 struct QuranHoldSlideToStopPlayOrb: View {
     @Environment(\.quranTheme) private var theme
-    @Environment(\.quranAppearance) private var appearance
-    @Environment(\.colorScheme) private var systemScheme
 
     let namespace: Namespace.ID
     var orbGlassID: String = "global-smart-audio-orb"
@@ -92,22 +89,6 @@ struct QuranHoldSlideToStopPlayOrb: View {
     let onTap: () -> Void
     let onStop: () -> Void
 
-    @State private var isPressing: Bool = false
-    @State private var isSlideArmed: Bool = false
-    @State private var dragLeft: CGFloat = 0
-    @State private var lastHapticNotch: Int = 0
-    @State private var didCompleteStop: Bool = false
-    @State private var holdArmTask: Task<Void, Never>? = nil
-
-    private var sliderTrackWidth: CGFloat { 228 }
-    private let trackInset: CGFloat = 3.5
-    private var thumbSize: CGFloat { max(34, orbSize - trackInset * 2) }
-    private var maxSlideTravel: CGFloat { max(60, sliderTrackWidth - thumbSize - trackInset * 2) }
-
-    private var isDarkResolved: Bool {
-        (appearance.preferredColorScheme ?? systemScheme) == .dark
-    }
-
     @ViewBuilder
     private func applyOrbGlass<V: View>(_ view: V) -> some View {
         if usesMatchedGlassID {
@@ -117,59 +98,9 @@ struct QuranHoldSlideToStopPlayOrb: View {
         }
     }
 
-    private func cancelHoldTimer() {
-        holdArmTask?.cancel()
-        holdArmTask = nil
-    }
-
-    private func armSlideToStopIfNeeded() {
-        guard canSlideToStop, !isSlideArmed, !didCompleteStop else { return }
-        QuranHaptics.prepareSlider()
-        QuranHaptics.themeSliderDetent()
-        lastHapticNotch = 0
-        withAnimation(QuranLiquidSpring.islandMorph) {
-            isSlideArmed = true
-        }
-    }
-
-    private func triggerStopCompletion() {
-        guard !didCompleteStop else { return }
-        didCompleteStop = true
-        cancelHoldTimer()
-        QuranHaptics.slideUnlockSuccess()
-        withAnimation(QuranLiquidSpring.islandMorph) {
-            dragLeft = maxSlideTravel
-        }
-        onStop()
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
-            withAnimation(QuranLiquidSpring.islandMorph) {
-                isSlideArmed = false
-                isPressing = false
-                dragLeft = 0
-                lastHapticNotch = 0
-                didCompleteStop = false
-            }
-        }
-    }
-
     var body: some View {
         let t = theme.tokens
-        let isDark = isDarkResolved
-        let stopCoral = Color(red: 0.90, green: 0.28, blue: 0.26)
-        let progress = min(1.0, max(0.0, dragLeft / maxSlideTravel))
-        let slideStopLabel = L.m(
-            language,
-            en: "Slide to Stop",
-            id: "Geser untuk Stop",
-            nl: "Schuif om te stoppen",
-            fr: "Glisser pour arrêter",
-            de: "Zum Stoppen schieben",
-            zh: "左滑停止",
-            ja: "左へスライドで停止"
-        )
-
-        ZStack {
-            // Base Circular Play / Pause Liquid Glass Orb
+        let orbButton = Button(action: onTap) {
             applyOrbGlass(
                 ZStack {
                     if isBuffering {
@@ -196,196 +127,40 @@ struct QuranHoldSlideToStopPlayOrb: View {
                 .frame(width: orbSize, height: orbSize)
                 .contentShape(Circle())
             )
-            .opacity(isSlideArmed ? 0.0 : 1.0)
-            .scaleEffect(isPressing && !isSlideArmed ? 0.92 : 1.0)
-            .animation(QuranLiquidSpring.jellyPress, value: isPressing)
         }
+        .quranLiquidPress(intensity: 1.12)
         .frame(width: orbSize, height: orbSize)
-        .overlay(alignment: .trailing) {
-            if isSlideArmed && canSlideToStop {
-                ZStack(alignment: .trailing) {
-                    // Right-Anchored Satin-Frosted Slide-to-Stop Capsule Track ( avoids nested GlassEffectContainer SDF collision & text bleed-through!)
-                    Capsule(style: .continuous)
-                        .fill(t.elevatedSurface.opacity(isDark ? 0.97 : 0.98))
-                        .overlay(
-                            Capsule(style: .continuous)
-                                .fill(stopCoral.opacity(isDark ? (0.10 + progress * 0.16) : (0.06 + progress * 0.12)))
-                        )
-                        .overlay(
-                            Capsule(style: .continuous)
-                                .strokeBorder(
-                                    LinearGradient(
-                                        colors: [
-                                            stopCoral.opacity(0.32 + progress * 0.36),
-                                            isDark ? Color.white.opacity(0.16) : Color.black.opacity(0.08)
-                                        ],
-                                        startPoint: .leading,
-                                        endPoint: .trailing
-                                    ),
-                                    lineWidth: 0.95
-                                )
-                        )
-                        .shadow(color: Color.black.opacity(isDark ? 0.34 : 0.14), radius: 14, x: 0, y: 4)
-
-                    // Right-to-Left Coral Progress Trail Following Thumb
-                    if dragLeft > 2 {
-                        Capsule(style: .continuous)
-                            .fill(stopCoral.opacity(isDark ? 0.22 : 0.14))
-                            .frame(width: min(sliderTrackWidth, thumbSize + trackInset * 2 + dragLeft), height: orbSize)
-                    }
-
-                    // Left Target Stop Icon + Prompt Label
-                    HStack(spacing: 6) {
-                        ZStack {
-                            Circle()
-                                .fill(stopCoral.opacity(0.16 + progress * 0.22))
-                                .frame(width: 26, height: 26)
-                            Image(systemName: "stop.fill")
-                                .font(.system(size: 10.5, weight: .bold))
-                                .foregroundStyle(stopCoral)
-                        }
-
-                        HStack(spacing: 3) {
-                            Image(systemName: "chevron.left")
-                                .font(.system(size: 9.5, weight: .bold))
-                            Text(slideStopLabel)
-                                .font(.system(size: 12, weight: .semibold))
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.82)
-                        }
-                        .foregroundStyle(t.primaryInk.opacity(0.88))
-                        .opacity(max(0, 1.0 - progress * 1.65))
-
-                        Spacer(minLength: thumbSize + 8)
-                    }
-                    .padding(.leading, 10)
-                    .allowsHitTesting(false)
-
-                    // Tactile Draggable Circular Knob (Starts on Right, Slides Left to Stop!)
-                    ZStack {
-                        Circle()
-                            .fill(progress >= 0.55 ? stopCoral : (isDark ? Color.white.opacity(0.95) : Color.white))
-                            .shadow(color: Color.black.opacity(0.20), radius: 6, x: 0, y: 2)
-                            .overlay(
-                                Circle()
-                                    .strokeBorder(Color.white.opacity(0.34), lineWidth: 0.75)
-                            )
-
-                        if progress >= 0.20 {
-                            Image(systemName: "stop.fill")
-                                .font(.system(size: 13, weight: .bold))
-                                .foregroundStyle(progress >= 0.55 ? Color.white : stopCoral)
-                                .transition(.scale.combined(with: .opacity))
-                        } else {
-                            QuranRoundedIcon(
-                                glyph: isPlaying ? .pauseBars : .playTriangle,
-                                size: iconSize - 1
-                            )
-                            .foregroundStyle(isDark ? Color(white: 0.10) : t.primaryInk)
-                            .transition(.scale.combined(with: .opacity))
-                        }
-                    }
-                    .frame(width: thumbSize, height: thumbSize)
-                    .offset(x: -(trackInset + dragLeft))
-                    .animation(.easeOut(duration: 0.12), value: progress >= 0.55)
-                    .allowsHitTesting(false)
-                }
-                .frame(width: sliderTrackWidth, height: orbSize)
-                .transition(
-                    .asymmetric(
-                        insertion: .opacity.combined(with: .scale(scale: 0.86, anchor: .trailing)),
-                        removal: .opacity.combined(with: .scale(scale: 0.90, anchor: .trailing))
-                    )
-                )
-            }
-        }
-        .contentShape(Circle())
-        .highPriorityGesture(
-            DragGesture(minimumDistance: 0, coordinateSpace: .local)
-                .onChanged { value in
-                    guard !didCompleteStop else { return }
-                    if !isPressing {
-                        isPressing = true
-                        if canSlideToStop && !isSlideArmed {
-                            cancelHoldTimer()
-                            holdArmTask = Task { @MainActor in
-                                try? await Task.sleep(nanoseconds: 165_000_000)
-                                guard !Task.isCancelled, isPressing, !isSlideArmed else { return }
-                                armSlideToStopIfNeeded()
-                            }
-                        }
-                    }
-
-                    let dx = value.translation.width
-                    let dy = value.translation.height
-
-                    if !isSlideArmed {
-                        if abs(dy) > 18 && abs(dy) > abs(dx) * 1.25 {
-                            cancelHoldTimer()
-                        } else if canSlideToStop && dx <= -8 && abs(dx) > abs(dy) * 1.12 {
-                            cancelHoldTimer()
-                            armSlideToStopIfNeeded()
-                        }
-                    }
-
-                    if isSlideArmed && canSlideToStop {
-                        let nextLeft = min(maxSlideTravel, max(0, -dx))
-                        dragLeft = nextLeft
-                        let pct = nextLeft / maxSlideTravel
-                        let notch = min(10, max(0, Int((pct * 10.0).rounded())))
-                        if notch != lastHapticNotch {
-                            lastHapticNotch = notch
-                            if notch > 0 {
-                                QuranHaptics.slideTrackTick(progress: pct)
-                            }
-                        }
-                        if pct >= 0.86 {
-                            triggerStopCompletion()
-                        }
-                    }
-                }
-                .onEnded { value in
-                    cancelHoldTimer()
-                    let wasArmed = isSlideArmed
-                    isPressing = false
-                    guard !didCompleteStop else { return }
-
-                    if wasArmed && canSlideToStop {
-                        let pct = dragLeft / maxSlideTravel
-                        let projectedLeft = -value.predictedEndTranslation.width
-                        if pct >= 0.62 || (pct >= 0.34 && projectedLeft >= maxSlideTravel * 0.88) {
-                            triggerStopCompletion()
-                        } else {
-                            QuranHaptics.soft()
-                            lastHapticNotch = 0
-                            withAnimation(QuranLiquidSpring.islandMorph) {
-                                dragLeft = 0
-                                isSlideArmed = false
-                            }
-                        }
-                    } else {
-                        let dist = hypot(value.translation.width, value.translation.height)
-                        if dist <= 20 {
-                            onTap()
-                        }
-                    }
-                }
-        )
-        .onChange(of: isSlideArmed) { _, armed in
-            onSlideArmedChange?(armed)
-        }
-        .onChange(of: canSlideToStop) { _, active in
-            if !active {
-                cancelHoldTimer()
-                isSlideArmed = false
-                isPressing = false
-                dragLeft = 0
-                didCompleteStop = false
-                onSlideArmedChange?(false)
-            }
-        }
-        .zIndex(isSlideArmed ? 50 : 1)
         .accessibilityLabel(L.playRecitation(language))
+
+        if canSlideToStop {
+            orbButton
+                .contentShape(.contextMenuPreview, Circle())
+                .contextMenu {
+                    Button {
+                        QuranHaptics.light()
+                        onTap()
+                    } label: {
+                        Label(
+                            isPlaying
+                                ? L.m(language, en: "Pause", id: "Jeda", nl: "Pauzeer", fr: "Pause", de: "Pause", zh: "暂停", ja: "一時停止")
+                                : L.m(language, en: "Play", id: "Putar", nl: "Speel af", fr: "Lire", de: "Abspielen", zh: "播放", ja: "再生"),
+                            systemImage: isPlaying ? "pause.fill" : "play.fill"
+                        )
+                    }
+
+                    Button(role: .destructive) {
+                        QuranHaptics.light()
+                        onStop()
+                    } label: {
+                        Label(
+                            L.m(language, en: "Stop Recitation", id: "Hentikan Audio", nl: "Stop recitatie", fr: "Arrêter la récitation", de: "Rezitation stoppen", zh: "停止诵读", ja: "朗誦を停止"),
+                            systemImage: "stop.circle"
+                        )
+                    }
+                }
+        } else {
+            orbButton
+        }
     }
 }
 
@@ -407,8 +182,6 @@ struct SmartAudioLiquidRow: View {
     var explicitTotalWidth: CGFloat? = nil
     var usesMatchedGlassID: Bool = true
     var wrapsInOwnGlassContainer: Bool = true
-
-    @State private var isSlideStopArmed: Bool = false
 
     @ViewBuilder
     private func wrapRowGlassContainer<Content: View>(spacing: CGFloat, @ViewBuilder content: () -> Content) -> some View {
@@ -531,12 +304,8 @@ struct SmartAudioLiquidRow: View {
                                 useTranslatedNames: useTranslated
                             )
                         }
-                        .opacity(isSlideStopArmed ? 0.14 : 1.0)
-                        .scaleEffect(isSlideStopArmed ? 0.97 : 1.0)
-                        .allowsHitTesting(!isSlideStopArmed)
-                        .animation(QuranLiquidSpring.islandMorph, value: isSlideStopArmed)
 
-                        // 2. Strictly Separated Circular Native Liquid Glass Play / Pause + Hold-Slide-Left-to-Stop Orb (100% Sejajar!)
+                        // 2. Strictly Separated Circular Native Liquid Glass Play / Pause Orb (100% Sejajar!)
                         QuranHoldSlideToStopPlayOrb(
                             namespace: namespace,
                             orbGlassID: orbGlassID,
@@ -547,9 +316,6 @@ struct SmartAudioLiquidRow: View {
                             canSlideToStop: audio.hasActiveTrack,
                             language: lang,
                             usesMatchedGlassID: usesMatchedGlassID,
-                            onSlideArmedChange: { armed in
-                                isSlideStopArmed = armed
-                            },
                             onTap: {
                                 QuranHaptics.light()
                                 audio.togglePlayPause()
@@ -691,463 +457,22 @@ struct SmartAudioLiquidRow: View {
     }
 }
 
-// MARK: - 1B. Genuine Native iOS 26 / 27 Apple Music `tabViewBottomAccessory` Content (Root 4-Tab Shell Only)
+// MARK: - 1B. Unified Native iOS 26 / 27 Liquid Glass Smart Audio Dock (Root 4-Tab Navbar Lockstep + Subpages)
 
-#if compiler(>=6.2)
-@available(iOS 26.1, *)
-struct QuranNativeTabBottomAccessoryView: View {
-    @EnvironmentObject private var repository: QuranRepository
-    @EnvironmentObject private var store: QuranStore
-    @EnvironmentObject private var audio: QuranAudioPlayer
-    @Environment(\.quranTheme) private var theme
-    @Environment(\.quranAppearance) private var appearance
-    @Environment(\.colorScheme) private var systemScheme
-    @Environment(\.tabViewBottomAccessoryPlacement) private var placement
-
-    @State private var isPressingPlay: Bool = false
-    @State private var isSlideArmed: Bool = false
-    @State private var dragLeft: CGFloat = 0
-    @State private var lastHapticNotch: Int = 0
-    @State private var didCompleteStop: Bool = false
-    @State private var holdArmTask: Task<Void, Never>? = nil
-
-    private var isDarkResolved: Bool {
-        (appearance.preferredColorScheme ?? systemScheme) == .dark
-    }
-
-    private func cancelHoldTimer() {
-        holdArmTask?.cancel()
-        holdArmTask = nil
-    }
-
-    private func armSlideToStopIfNeeded() {
-        guard audio.hasActiveTrack, !isSlideArmed, !didCompleteStop else { return }
-        QuranHaptics.prepareSlider()
-        QuranHaptics.themeSliderDetent()
-        lastHapticNotch = 0
-        withAnimation(QuranLiquidSpring.islandMorph) {
-            isSlideArmed = true
-        }
-    }
-
-    private func triggerStopCompletion(maxTravel: CGFloat) {
-        guard !didCompleteStop else { return }
-        didCompleteStop = true
-        cancelHoldTimer()
-        QuranHaptics.slideUnlockSuccess()
-        withAnimation(QuranLiquidSpring.islandMorph) {
-            dragLeft = maxTravel
-        }
-        audio.stop()
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
-            withAnimation(QuranLiquidSpring.islandMorph) {
-                isSlideArmed = false
-                isPressingPlay = false
-                dragLeft = 0
-                lastHapticNotch = 0
-                didCompleteStop = false
-            }
-        }
-    }
-
-    var body: some View {
-        let t = theme.tokens
-        let lang = store.language
-        let isDark = isDarkResolved
-        let isInline = (placement == .inline)
-        let stopCoral = Color(red: 0.90, green: 0.28, blue: 0.26)
-
-        GeometryReader { proxy in
-            let capW = max(160.0, proxy.size.width)
-            let capH = max(38.0, proxy.size.height)
-            let triggerSize: CGFloat = isInline ? 34.0 : 37.0
-            let trailingPad: CGFloat = isInline ? 6.0 : 8.0
-            let thumbSize: CGFloat = max(32.0, min(40.0, capH - 8.0))
-            let trackInset: CGFloat = 4.5
-            let maxSlideTravel = max(72.0, capW - thumbSize - trackInset * 2.0)
-            let slideProgress = min(1.0, max(0.0, dragLeft / maxSlideTravel))
-
-            if let sNum = audio.currentSurahNumber, let aNum = audio.currentAyahNumber {
-                let surahObj = repository.surah(sNum)
-                let useTranslated = store.isTranslationOnlyActive
-                let surahName = surahObj?.displayTitle(for: lang, translationOnly: useTranslated) ?? "Surah \(sNum)"
-                let isBismillah = audio.isPlayingBismillahPrelude
-                let lyricSurahNum = isBismillah ? 1 : sNum
-                let lyricAyahObj = repository.ayah(surah: lyricSurahNum, ayah: isBismillah ? 1 : aNum)
-                let showAudioText = store.audioWordSyncEnabled
-                    && store.audioLyricBarMode != .off
-                    && audio.isPlaying
-                    && (lyricAyahObj != nil)
-
-                ZStack {
-                    // 1. Primary Interior Content (Optically Centered Per-Word Audio Text OR Paused/Track Info)
-                    Group {
-                        if showAudioText, let lyricAyahObj {
-                            Button {
-                                QuranHaptics.selection()
-                                let p = repository.ayah(surah: sNum, ayah: aNum)?.page
-                                store.jumpToActiveAudioVerse(surah: sNum, ayah: aNum, page: p)
-                            } label: {
-                                ReaderActiveWordSyncScope(wordSync: audio.wordSync, isEnabled: true) { liveWordPos in
-                                    QuranLiveWordGlossBar(
-                                        surahNumber: lyricSurahNum,
-                                        ayah: lyricAyahObj,
-                                        activeWordPosition: liveWordPos,
-                                        scrubber: audio.scrubber,
-                                        mode: store.audioLyricBarMode,
-                                        language: lang,
-                                        barHeight: capH,
-                                        isCompactInline: isInline,
-                                        appliesGlassChrome: false
-                                    )
-                                }
-                                // Symmetric horizontal inset so centered per-word Arabic + meaning sits at true optical dead-center!
-                                .padding(.horizontal, triggerSize + trailingPad + 4.0)
-                                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
-                                .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-                            .contextMenu {
-                                AudioPillbarContextMenuItems(
-                                    surahNumber: sNum,
-                                    ayahNumber: aNum,
-                                    surah: surahObj,
-                                    useTranslatedNames: useTranslated
-                                )
-                            }
-                            .transition(.opacity.combined(with: .scale(scale: 0.96)))
-                        } else {
-                            let dlProg = audio.surahActiveDownloadProgress(sNum)
-                            let isOffline = audio.isSurahDownloaded(sNum)
-                            let titleText: String = isBismillah
-                                ? "\(surahName) · \(L.bismillahShortLabel(lang))"
-                                : (isInline ? "\(surahName) · \(aNum)" : "\(surahName) · \(L.verse(lang)) \(aNum)")
-
-                            HStack(spacing: isInline ? 6 : 9) {
-                                Button {
-                                    QuranHaptics.selection()
-                                    let p = repository.ayah(surah: sNum, ayah: aNum)?.page
-                                    store.jumpToActiveAudioVerse(surah: sNum, ayah: aNum, page: p)
-                                } label: {
-                                    HStack(spacing: isInline ? 7 : 8) {
-                                        ZStack {
-                                            Circle()
-                                                .fill(t.accent.opacity(0.16))
-                                                .frame(width: isInline ? 26 : 30, height: isInline ? 26 : 30)
-                                            if audio.isBuffering {
-                                                ProgressView()
-                                                    .controlSize(.mini)
-                                                    .tint(t.accent)
-                                            } else {
-                                                AnimatedRecitationEqualizer(isPlaying: audio.isPlaying, tint: t.accent)
-                                                    .scaleEffect(isInline ? 0.72 : 0.84)
-                                            }
-                                        }
-
-                                        VStack(alignment: .leading, spacing: 1) {
-                                            Text(titleText)
-                                                .font(.system(size: isInline ? 12.2 : 12.8, weight: .semibold).monospacedDigit())
-                                                .foregroundStyle(t.primaryInk)
-                                                .lineLimit(1)
-                                                .minimumScaleFactor(0.82)
-
-                                            if !isInline {
-                                                HStack(spacing: 4) {
-                                                    Text(audio.reciter.shortName)
-                                                        .font(.system(size: 10.6))
-                                                        .foregroundStyle(t.secondaryInk)
-                                                        .lineLimit(1)
-                                                    if let dlProg {
-                                                        Text("· \(Int(dlProg * 100))%")
-                                                            .font(.system(size: 10, weight: .semibold).monospacedDigit())
-                                                            .foregroundStyle(t.accent)
-                                                    } else if isOffline {
-                                                        Image(systemName: "arrow.down.circle.fill")
-                                                            .font(.system(size: 9.5))
-                                                            .foregroundStyle(t.accent.opacity(0.85))
-                                                    }
-                                                }
-                                            }
-                                        }
-
-                                        Spacer(minLength: 2)
-                                    }
-                                    .contentShape(Rectangle())
-                                }
-                                .buttonStyle(.plain)
-                                .contextMenu {
-                                    AudioPillbarContextMenuItems(
-                                        surahNumber: sNum,
-                                        ayahNumber: aNum,
-                                        surah: surahObj,
-                                        useTranslatedNames: useTranslated
-                                    )
-                                }
-
-                                HStack(spacing: 2) {
-                                    if !isInline {
-                                        Button {
-                                            QuranHaptics.light()
-                                            audio.nextAyah()
-                                        } label: {
-                                            QuranRoundedIcon(glyph: .skipNext, size: 13.5, strokeWidth: 1.75)
-                                                .foregroundStyle(t.primaryInk)
-                                                .frame(width: 28, height: 30)
-                                        }
-                                        .quranLiquidPress(intensity: 1.05)
-                                    }
-
-                                    if !audio.isPlaying {
-                                        Button {
-                                            QuranHaptics.light()
-                                            audio.stop()
-                                        } label: {
-                                            QuranRoundedIcon(glyph: .closeCross, size: 11, weight: .semibold)
-                                                .foregroundStyle(t.secondaryInk)
-                                                .frame(width: isInline ? 26 : 28, height: 30)
-                                        }
-                                        .quranLiquidPress(intensity: 1.05)
-                                        .transition(.opacity.combined(with: .scale(scale: 0.78)))
-                                    }
-                                }
-                                // Reserve trailing space for the permanent Play/Pause trigger
-                                .padding(.trailing, triggerSize + trailingPad + 2.0)
-                            }
-                            .padding(.leading, isInline ? 8 : 11)
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
-                            .transition(.opacity.combined(with: .scale(scale: 0.96)))
-                        }
-                    }
-                    .opacity(isSlideArmed ? 0.0 : 1.0)
-                    .allowsHitTesting(!isSlideArmed)
-
-                    // 2. Slide-to-Stop Interior Track (Appears smoothly inside the native Liquid Glass capsule when held/slid left!)
-                    if isSlideArmed {
-                        let slideStopLabel = L.m(
-                            lang,
-                            en: "Slide to Stop",
-                            id: "Geser untuk Stop",
-                            nl: "Schuif om te stoppen",
-                            fr: "Glisser pour arrêter",
-                            de: "Zum Stoppen schieben",
-                            zh: "左滑停止",
-                            ja: "左へスライドで停止"
-                        )
-
-                        ZStack(alignment: .trailing) {
-                            Capsule(style: .continuous)
-                                .fill(stopCoral.opacity(isDark ? (0.14 + slideProgress * 0.18) : (0.09 + slideProgress * 0.14)))
-
-                            if dragLeft > 2 {
-                                Capsule(style: .continuous)
-                                    .fill(stopCoral.opacity(isDark ? 0.24 : 0.16))
-                                    .frame(width: min(capW, thumbSize + trackInset * 2 + dragLeft), height: max(32, capH - 4))
-                                    .padding(.trailing, 2)
-                            }
-
-                            HStack(spacing: 6) {
-                                ZStack {
-                                    Circle()
-                                        .fill(stopCoral.opacity(0.18 + slideProgress * 0.24))
-                                        .frame(width: 26, height: 26)
-                                    Image(systemName: "stop.fill")
-                                        .font(.system(size: 10.5, weight: .bold))
-                                        .foregroundStyle(stopCoral)
-                                }
-
-                                HStack(spacing: 3) {
-                                    Image(systemName: "chevron.left")
-                                        .font(.system(size: 9.5, weight: .bold))
-                                    Text(slideStopLabel)
-                                        .font(.system(size: 12, weight: .semibold))
-                                        .lineLimit(1)
-                                        .minimumScaleFactor(0.82)
-                                }
-                                .foregroundStyle(t.primaryInk.opacity(0.90))
-                                .opacity(max(0, 1.0 - slideProgress * 1.65))
-
-                                Spacer(minLength: thumbSize + 8)
-                            }
-                            .padding(.leading, 10)
-
-                            ZStack {
-                                Circle()
-                                    .fill(slideProgress >= 0.55 ? stopCoral : (isDark ? Color.white.opacity(0.95) : Color.white))
-                                    .shadow(color: Color.black.opacity(0.18), radius: 5, x: 0, y: 2)
-
-                                if slideProgress >= 0.20 {
-                                    Image(systemName: "stop.fill")
-                                        .font(.system(size: 12.5, weight: .bold))
-                                        .foregroundStyle(slideProgress >= 0.55 ? Color.white : stopCoral)
-                                } else {
-                                    QuranRoundedIcon(
-                                        glyph: audio.isPlaying ? .pauseBars : .playTriangle,
-                                        size: 13.5
-                                    )
-                                    .foregroundStyle(isDark ? Color(white: 0.10) : t.primaryInk)
-                                }
-                            }
-                            .frame(width: thumbSize, height: thumbSize)
-                            .offset(x: -(trackInset + dragLeft))
-                        }
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .clipShape(Capsule(style: .continuous))
-                        .allowsHitTesting(false)
-                        .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .trailing)))
-                    }
-
-                    // 3. Permanent Trailing Play / Pause + Hold-Slide-Left-to-Stop Gesture Anchor (never unmounted mid-drag!)
-                    HStack(spacing: 0) {
-                        Spacer(minLength: 0)
-
-                        ZStack {
-                            Circle()
-                                .fill(t.primaryInk.opacity(isDark ? 0.11 : 0.065))
-
-                            if audio.isBuffering {
-                                ProgressView()
-                                    .controlSize(.mini)
-                                    .tint(t.accent)
-                            } else {
-                                QuranRoundedIcon(
-                                    glyph: audio.isPlaying ? .pauseBars : .playTriangle,
-                                    size: isInline ? 13.8 : 14.8
-                                )
-                                .foregroundStyle(t.primaryInk)
-                                .id(audio.isPlaying)
-                                .transition(
-                                    .asymmetric(
-                                        insertion: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.74)),
-                                        removal: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.74))
-                                    )
-                                )
-                            }
-                        }
-                        .frame(width: triggerSize, height: triggerSize)
-                        .scaleEffect(isPressingPlay && !isSlideArmed ? 0.90 : 1.0)
-                        .opacity(isSlideArmed ? 0.001 : 1.0)
-                        .contentShape(Circle())
-                        .padding(.trailing, trailingPad)
-                        .highPriorityGesture(
-                            DragGesture(minimumDistance: 0, coordinateSpace: .local)
-                                .onChanged { value in
-                                    guard !didCompleteStop else { return }
-                                    if !isPressingPlay {
-                                        isPressingPlay = true
-                                        if audio.hasActiveTrack && !isSlideArmed {
-                                            cancelHoldTimer()
-                                            holdArmTask = Task { @MainActor in
-                                                try? await Task.sleep(nanoseconds: 165_000_000)
-                                                guard !Task.isCancelled, isPressingPlay, !isSlideArmed else { return }
-                                                armSlideToStopIfNeeded()
-                                            }
-                                        }
-                                    }
-
-                                    let dx = value.translation.width
-                                    let dy = value.translation.height
-
-                                    if !isSlideArmed {
-                                        if abs(dy) > 18 && abs(dy) > abs(dx) * 1.25 {
-                                            cancelHoldTimer()
-                                        } else if audio.hasActiveTrack && dx <= -8 && abs(dx) > abs(dy) * 1.12 {
-                                            cancelHoldTimer()
-                                            armSlideToStopIfNeeded()
-                                        }
-                                    }
-
-                                    if isSlideArmed {
-                                        let nextLeft = min(maxSlideTravel, max(0, -dx))
-                                        dragLeft = nextLeft
-                                        let pct = nextLeft / maxSlideTravel
-                                        let notch = min(10, max(0, Int((pct * 10.0).rounded())))
-                                        if notch != lastHapticNotch {
-                                            lastHapticNotch = notch
-                                            if notch > 0 {
-                                                QuranHaptics.slideTrackTick(progress: pct)
-                                            }
-                                        }
-                                        if pct >= 0.86 {
-                                            triggerStopCompletion(maxTravel: maxSlideTravel)
-                                        }
-                                    }
-                                }
-                                .onEnded { value in
-                                    cancelHoldTimer()
-                                    let wasArmed = isSlideArmed
-                                    isPressingPlay = false
-                                    guard !didCompleteStop else { return }
-
-                                    if wasArmed {
-                                        let pct = dragLeft / maxSlideTravel
-                                        let projectedLeft = -value.predictedEndTranslation.width
-                                        if pct >= 0.60 || (pct >= 0.34 && projectedLeft >= maxSlideTravel * 0.86) {
-                                            triggerStopCompletion(maxTravel: maxSlideTravel)
-                                        } else {
-                                            QuranHaptics.soft()
-                                            lastHapticNotch = 0
-                                            withAnimation(QuranLiquidSpring.islandMorph) {
-                                                dragLeft = 0
-                                                isSlideArmed = false
-                                            }
-                                        }
-                                    } else {
-                                        let dist = hypot(value.translation.width, value.translation.height)
-                                        if dist <= 20 {
-                                            QuranHaptics.light()
-                                            audio.togglePlayPause()
-                                        }
-                                    }
-                                }
-                        )
-                        .accessibilityLabel(L.playRecitation(lang))
-                    }
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .animation(QuranLiquidSpring.islandMorph, value: isInline)
-                .animation(QuranLiquidSpring.islandMorph, value: showAudioText)
-                .animation(QuranLiquidSpring.islandMorph, value: audio.isPlaying)
-                .animation(QuranLiquidSpring.jellyPress, value: isPressingPlay)
-            }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .onChange(of: audio.hasActiveTrack) { _, active in
-            if !active {
-                cancelHoldTimer()
-                isSlideArmed = false
-                isPressingPlay = false
-                dragLeft = 0
-                didCompleteStop = false
-            }
-        }
-    }
-}
-#endif
-
-/// Pure Native iOS 26 / 27 Liquid Glass Smart Audio Bar for Pushed Subpages & iPad
-/// (`Prayer Times`, `Fasting & Qadha`, `Adhkar & Du'a`, `Highlights`, `Surah Context`, `Habit Summary`, `Settings` subpages):
-/// - Strictly separated `[ Centered Per-Word Audio Pillbar (46pt) ]` + `[ Circular Play/Pause Slide-to-Stop Orb (46×46) ]`
-/// - Exact same `18pt` horizontal alignment & bottom baseline as subpage Liquid Glass chrome, with native `.blurReplace` + `.matchedGeometry` transforms!
+/// Unified Native iOS 26 / 27 Liquid Glass Smart Audio Bar (`[ Centered Per-Word Audio Pillbar ] · [ ● Circular Play/Pause Orb ]`):
+/// - On **Root 4-Tab Screens (Expanded Navbar)**: floats `10pt` above the native 4-tab `UITabBar` with separated circular Play/Pause orb.
+/// - On **Root 4-Tab Screens (Minimized `[ 📖 ]` Navbar)**: glides in Frame-0 (`t = 0.000ms`) RenderServer spring lockstep right beside `[ 📖 ]`
+///   to form `[ 📖 Left Navbar ] · [ Centered Audio Pillbar ] · [ ● Play/Pause Orb ]` without ever touching `tabBarMinimizeBehavior`.
+/// - On **Pushed Subpages / Screens With Nothing Underneath**: rests snugly `14pt` above the physical bottom bezel / Home Indicator (zero empty floating gap!).
 struct GlobalSmartAudioDockOverlay: View {
     @EnvironmentObject private var store: QuranStore
     @EnvironmentObject private var audio: QuranAudioPlayer
     @ObservedObject private var chrome = QuranChromeOrchestrator.shared
-    @Namespace private var subpageAudioDockNS
+    @Namespace private var globalAudioDockNS
 
-    private var usesNativePhoneBottomAccessory: Bool {
-        #if compiler(>=6.2)
-        if #available(iOS 26.1, *), UIDevice.current.userInterfaceIdiom == .phone {
-            return true
-        }
-        return false
-        #else
-        return false
-        #endif
-    }
-
-    private var bottomBaselineOffset: CGFloat {
+    private var snugSubpageBottomOffset: CGFloat {
         let raw = QuranDeviceMetrics.rawBottomInset
-        return raw > 0 ? max(16, raw - 14) : 12
+        return raw > 0 ? max(13, raw - 20) : 10
     }
 
     var body: some View {
@@ -1155,46 +480,116 @@ struct GlobalSmartAudioDockOverlay: View {
             || store.activeSpecialOccasionOverlay != nil
             || store.showRamadanWelcomeOverlay
             || store.showNewNoteEditor
-        // Strictly active ONLY on pushed non-Reader, non-JournalEditor subpages (plus iPad / < iOS 26.1 fallback) — ZERO duplicate bars!
-        let shouldShowSubpageDock = (!usesNativePhoneBottomAccessory || store.isInsideFullSubscreen)
-            && !hasBlockingFullscreen
+        let shouldShowGlobalDock = !hasBlockingFullscreen
             && !store.isInsideSurahReader
             && !store.isEditingJournalNote
             && !chrome.isKeyboardVisible
             && chrome.activeDrawerCount == 0
             && audio.hasActiveTrack
 
-        ZStack(alignment: .bottom) {
-            if shouldShowSubpageDock {
-                smartAudioGlassContainer(spacing: 8) {
-                    SmartAudioLiquidRow(
-                        namespace: subpageAudioDockNS,
-                        pillGlassID: "subpage-smart-audio-pill",
-                        orbGlassID: "subpage-smart-audio-orb",
-                        barHeight: 46,
-                        isCompactInline: chrome.isSubpageDockCompact,
-                        activeNotice: nil,
-                        isSavedCheck: false,
-                        usesMatchedGlassID: true,
-                        wrapsInOwnGlassContainer: false
+        let isSubpageMode = store.isInsideFullSubscreen
+            || chrome.isTabBarHidden
+            || UIDevice.current.userInterfaceIdiom == .pad
+        let isMinimizedInline = !isSubpageMode && chrome.isTabBarMinimized
+
+        let targetBarHeight: CGFloat = {
+            if isSubpageMode { return 46 }
+            if isMinimizedInline { return min(50, max(46, chrome.minimizedBarHeight)) }
+            return 46
+        }()
+
+        let desiredDistanceFromPhysicalBottom: CGFloat = {
+            if isSubpageMode {
+                return snugSubpageBottomOffset
+            }
+            if isMinimizedInline {
+                return max(14, chrome.windowHeight - chrome.minimizedCenterYInWindow - targetBarHeight * 0.5)
+            }
+            return max(74, chrome.expandedClearanceFromBottom)
+        }()
+
+        let leadingPad: CGFloat = {
+            if isSubpageMode { return 18 }
+            if isMinimizedInline { return max(78, chrome.minimizedLeadXInWindow) }
+            return max(16, chrome.expandedLeadXInWindow)
+        }()
+
+        let trailingPad: CGFloat = {
+            if isSubpageMode { return 18 }
+            if isMinimizedInline { return max(18, chrome.windowWidth - chrome.minimizedTrailXInWindow) }
+            return max(16, chrome.windowWidth - chrome.expandedTrailXInWindow)
+        }()
+
+        let horizontalSpring: Animation = isMinimizedInline
+            ? .spring(response: 0.27, dampingFraction: 0.92)
+            : chrome.matchedTabBarSpring
+
+        let verticalSpring: Animation = {
+            if isSubpageMode {
+                return QuranLiquidSpring.chromeSync
+            }
+            return isMinimizedInline
+                ? chrome.matchedTabBarSpring
+                : .spring(response: 0.23, dampingFraction: 0.92)
+        }()
+
+        GeometryReader { geo in
+            let screenH = max(chrome.windowHeight, UIScreen.main.bounds.height)
+            let globalMaxY = geo.frame(in: .global).maxY
+            let residualBottomInset = (globalMaxY > 120 && screenH >= globalMaxY) ? (screenH - globalMaxY) : 0
+            let effectiveBottomPad = max(0, desiredDistanceFromPhysicalBottom - residualBottomInset)
+            let subShiftY = max(0, residualBottomInset - desiredDistanceFromPhysicalBottom)
+
+            VStack(spacing: 0) {
+                Spacer(minLength: 0)
+
+                if shouldShowGlobalDock {
+                    HStack(spacing: 0) {
+                        if UIDevice.current.userInterfaceIdiom == .pad {
+                            Spacer(minLength: 0)
+                        }
+
+                        smartAudioGlassContainer(spacing: 8) {
+                            SmartAudioLiquidRow(
+                                namespace: globalAudioDockNS,
+                                pillGlassID: "global-smart-audio-pill",
+                                orbGlassID: "global-smart-audio-orb",
+                                barHeight: targetBarHeight,
+                                isCompactInline: isMinimizedInline || (isSubpageMode && chrome.isSubpageDockCompact),
+                                activeNotice: nil,
+                                isSavedCheck: false,
+                                usesMatchedGlassID: true,
+                                wrapsInOwnGlassContainer: false
+                            )
+                        }
+                        .frame(maxWidth: UIDevice.current.userInterfaceIdiom == .pad ? QuranDeviceMetrics.floatingDockMaxWidth : .infinity)
+
+                        if UIDevice.current.userInterfaceIdiom == .pad {
+                            Spacer(minLength: 0)
+                        }
+                    }
+                    .padding(.leading, leadingPad)
+                    .padding(.trailing, trailingPad)
+                    .animation(horizontalSpring, value: isMinimizedInline)
+                    .animation(QuranLiquidSpring.chromeSync, value: isSubpageMode)
+                    .padding(.bottom, effectiveBottomPad)
+                    .offset(y: subShiftY)
+                    .animation(verticalSpring, value: isMinimizedInline)
+                    .animation(QuranLiquidSpring.chromeSync, value: isSubpageMode)
+                    .transition(
+                        .asymmetric(
+                            insertion: AnyTransition(.blurReplace)
+                                .combined(with: .scale(scale: 0.94, anchor: .bottom)),
+                            removal: AnyTransition(.blurReplace)
+                                .combined(with: .scale(scale: 0.95, anchor: .bottom))
+                        )
                     )
                 }
-                .frame(maxWidth: QuranDeviceMetrics.floatingDockMaxWidth)
-                .padding(.horizontal, 18)
-                .padding(.bottom, bottomBaselineOffset)
-                .transition(
-                    .asymmetric(
-                        insertion: AnyTransition(.blurReplace)
-                            .combined(with: .scale(scale: 0.94, anchor: .bottom)),
-                        removal: AnyTransition(.blurReplace)
-                            .combined(with: .scale(scale: 0.95, anchor: .bottom))
-                    )
-                )
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+            .animation(QuranLiquidSpring.islandMorph, value: shouldShowGlobalDock)
         }
-        .frame(maxWidth: .infinity, alignment: .bottom)
-        .animation(QuranLiquidSpring.islandMorph, value: shouldShowSubpageDock)
-        .ignoresSafeArea(.container, edges: .bottom)
+        .ignoresSafeArea(.all)
     }
 }
 
