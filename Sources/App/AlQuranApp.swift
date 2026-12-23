@@ -319,6 +319,13 @@ private struct AlQuranRootView: View {
                 store.syncPrayerNotifications()
                 store.syncPrayerLiveActivity()
             }
+            .onChange(of: store.isInsideSurahReader) { _, _ in
+                store.syncPrayerLiveActivity()
+            }
+            .onChange(of: audio.isPlaying) { _, playing in
+                store.isAudioCurrentlyPlaying = playing
+                store.syncPrayerLiveActivity()
+            }
             .onChange(of: store.prayerAlertSound) { _, _ in
                 store.syncPrayerNotifications()
             }

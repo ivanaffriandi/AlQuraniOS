@@ -161,12 +161,7 @@ struct SmartAudioLiquidRow: View {
                                 .frame(maxWidth: pillExactWidth == nil ? .infinity : nil)
                             )
                             .allowsHitTesting(false)
-                            .transition(
-                                .asymmetric(
-                                    insertion: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.90)),
-                                    removal: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.92))
-                                )
-                            )
+                            .transition(.opacity.combined(with: .scale(scale: 0.94)))
                         } else if showAudioText, let lyricAyahObj {
                             applyRowCapsuleGlass(
                                 Button {
@@ -202,12 +197,7 @@ struct SmartAudioLiquidRow: View {
                                     useTranslatedNames: useTranslated
                                 )
                             }
-                            .transition(
-                                .asymmetric(
-                                    insertion: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.94)),
-                                    removal: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.94))
-                                )
-                            )
+                            .transition(.opacity.combined(with: .scale(scale: 0.95)))
                         } else {
                             pausedOrTrackInfoCapsule(
                                 surahNumber: sNum,
@@ -220,12 +210,7 @@ struct SmartAudioLiquidRow: View {
                                 lang: lang,
                                 explicitWidth: pillExactWidth
                             )
-                            .transition(
-                                .asymmetric(
-                                    insertion: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.94)),
-                                    removal: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.94))
-                                )
-                            )
+                            .transition(.opacity.combined(with: .scale(scale: 0.95)))
                         }
 
                         // 2. Right Circular Native Liquid Glass Play / Pause Button (Coordinated iOS 26 Glass Lens)
@@ -388,23 +373,29 @@ struct SmartAudioLiquidRow: View {
                             QuranHaptics.light()
                             audio.nextAyah()
                         } label: {
-                            QuranRoundedIcon(glyph: .skipNext, size: 13, weight: .medium)
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 13.5, weight: .semibold))
                                 .foregroundStyle(t.primaryInk)
                                 .frame(width: 28, height: 30)
                         }
                         .quranLiquidPress(intensity: 1.05)
 
-                        Button {
-                            QuranHaptics.light()
-                            audio.stop()
-                        } label: {
-                            QuranRoundedIcon(glyph: .closeCross, size: 11, weight: .semibold)
-                                .foregroundStyle(t.secondaryInk)
-                                .frame(width: 28, height: 30)
+                        // Hide Close (×) button while actively playing; reveal smoothly when paused!
+                        if !audio.isPlaying {
+                            Button {
+                                QuranHaptics.light()
+                                audio.stop()
+                            } label: {
+                                QuranRoundedIcon(glyph: .closeCross, size: 11, weight: .semibold)
+                                    .foregroundStyle(t.secondaryInk)
+                                    .frame(width: 28, height: 30)
+                            }
+                            .quranLiquidPress(intensity: 1.05)
+                            .transition(.opacity.combined(with: .scale(scale: 0.78)))
                         }
-                        .quranLiquidPress(intensity: 1.05)
                     }
-                    .transition(.opacity.combined(with: .scale(scale: 0.86, anchor: .trailing)))
+                    .animation(QuranLiquidSpring.morph, value: audio.isPlaying)
+                    .transition(.opacity.combined(with: .scale(scale: 0.88, anchor: .trailing)))
                 }
             }
             .padding(.leading, isCompactInline ? 9 : 10)
@@ -463,11 +454,37 @@ struct GlobalSmartAudioDockOverlay: View {
             && chrome.activeDrawerCount == 0
             && (audio.hasActiveTrack || activeNotice != nil)
 
-        let leadingPad: CGFloat = isInlineMinimized ? 84.0 : 20.0
-        let trailingPad: CGFloat = isInlineMinimized ? 22.0 : 20.0
-        let bottomClearance: CGFloat = isSubpageActive
-            ? rootExpandedBottomPadding
-            : (isInlineMinimized ? rootExpandedBottomPadding : (rootExpandedBottomPadding + 68.0))
+        let rawBottom = QuranDeviceMetrics.rawBottomInset
+        let fallbackBottom = rawBottom > 0 ? max(16, round(rawBottom - 12.5)) : 12
+        let hasLiveMetrics = chrome.windowHeight > 400 && chrome.windowWidth > 260
+
+        let inlineBarH: CGFloat = hasLiveMetrics
+            ? max(46, min(54, round(chrome.minimizedBarHeight)))
+            : 49
+        let liveBarH: CGFloat = isInlineMinimized ? inlineBarH : 48
+
+        let leadingPad: CGFloat = isInlineMinimized
+            ? (hasLiveMetrics ? max(78, chrome.minimizedLeadXInWindow) : 84.0)
+            : 20.0
+        let trailingPad: CGFloat = isInlineMinimized
+            ? (hasLiveMetrics ? max(18, chrome.windowWidth - chrome.minimizedTrailXInWindow) : 22.0)
+            : 20.0
+        // Lock directly onto the exact live UITabBar orb vertical centerline so both rows are pixel-aligned!
+        let bottomClearance: CGFloat = {
+            if isSubpageActive {
+                return fallbackBottom
+            }
+            if isInlineMinimized {
+                if hasLiveMetrics {
+                    return max(12, chrome.windowHeight - chrome.minimizedCenterYInWindow - inlineBarH * 0.5)
+                }
+                return fallbackBottom
+            }
+            if hasLiveMetrics {
+                return max(74, chrome.windowHeight - chrome.expandedCenterYInWindow - 24.0)
+            }
+            return fallbackBottom + 68.0
+        }()
 
         VStack(spacing: 0) {
             Spacer(minLength: 0)
@@ -481,7 +498,7 @@ struct GlobalSmartAudioDockOverlay: View {
                                 namespace: globalAudioDockNS,
                                 pillGlassID: "global-smart-audio-pill",
                                 orbGlassID: "global-smart-audio-orb",
-                                barHeight: isInlineMinimized ? 49 : 48,
+                                barHeight: liveBarH,
                                 isCompactInline: isInlineMinimized,
                                 activeNotice: activeNotice,
                                 isSavedCheck: store.savedFeedbackText != nil,

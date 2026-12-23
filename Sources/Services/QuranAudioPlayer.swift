@@ -1177,24 +1177,11 @@ final class QuranAudioPlayer: ObservableObject {
         }
         MPNowPlayingInfoCenter.default().nowPlayingInfo = info
 
-        let aObj = isPlayingBismillahPrelude
-            ? repository?.ayah(surah: 1, ayah: 1)
-            : repository?.ayah(surah: sNum, ayah: aNum)
-        let targetMetaAyah = repository?.ayah(surah: sNum, ayah: aNum)
-        let transSnippet = aObj?.translation(for: activeLanguage) ?? ""
-        QuranLiveActivityManager.shared.updateRecitationLiveActivity(
-            surahNumber: sNum,
-            surahName: titleSurah,
-            surahArabic: arabicForDisplay,
-            ayahNumber: aNum,
-            totalAyahs: sObj?.ayahCount ?? 1,
-            pageNumber: targetMetaAyah?.page ?? sObj?.startPage ?? 1,
-            juzNumber: targetMetaAyah?.juz ?? sObj?.startJuz ?? 1,
-            reciterShortName: reciter.shortName,
-            isPlaying: isPlaying,
-            ayahArabicSnippet: useTranslatedSurahNames ? "" : (aObj?.arabic ?? ""),
-            ayahTranslationSnippet: transSnippet
-        )
+        // Dismiss Lock Screen Live Activity widgets while playing audio
+        QuranLiveActivityManager.shared.endRecitationLiveActivity()
+        if isPlaying {
+            QuranLiveActivityManager.shared.endAllPrayerActivities()
+        }
     }
 }
 

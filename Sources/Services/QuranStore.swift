@@ -323,6 +323,7 @@ final class QuranStore: ObservableObject {
     @Published var showTajwidGuideSheet: Bool = false
     @Published var focusedTajwidRule: TajwidRule? = nil
     @Published var isInsideSurahReader: Bool = false
+    @Published var isAudioCurrentlyPlaying: Bool = false
     @Published var showSourcesSheet: Bool = false
     @Published var showQiblaSheet: Bool = false
     @Published var initialAdhkarCategory: AdhkarCategory? = nil
@@ -1421,6 +1422,12 @@ final class QuranStore: ObservableObject {
     }
 
     func syncPrayerLiveActivity() {
+        // Hide Lock Screen Live Activity widgets whenever reading Qur'an or playing audio
+        if isInsideSurahReader || isAudioCurrentlyPlaying {
+            QuranLiveActivityManager.shared.endAllPrayerActivities()
+            QuranLiveActivityManager.shared.endRecitationLiveActivity()
+            return
+        }
         let now = Date()
         let worship = worshipEntry(for: now)
         QuranLiveActivityManager.shared.syncPrayerLiveActivity(
