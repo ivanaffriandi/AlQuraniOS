@@ -457,18 +457,280 @@ struct SmartAudioLiquidRow: View {
     }
 }
 
-// MARK: - 1B. Unified Native iOS 26 / 27 Liquid Glass Smart Audio Bar (Root 4-Tab Navbar Sync + Subpages)
+// MARK: - 1B. Genuine Native iOS 26 / 27 Apple Music `tabViewBottomAccessory` (Root 4-Tab Navbar Only — Zero Lag, Integrated Play/Pause)
 
-/// Unified Native iOS 26 / 27 Liquid Glass Smart Audio Bar:
-/// Renders two strictly separated shapes: `[ Centered Per-Word Audio Pillbar ]` + `[ ● Circular Play/Pause Orb ]`.
-/// - On **Root 4-Tab Screens (Expanded Navbar)**: floats `11.5pt` cleanly above the 4-tab `UITabBar` with aligned `20pt` side margins.
-/// - On **Root 4-Tab Screens (Minimized `[ 📖 ]` Navbar)**: glides smoothly into `[ 📖 Left Navbar ] · [ Centered Audio Pillbar ] · [ ● Play/Pause Orb ]`.
-/// - On **Subpages / Screens Without Navbar**: rests `22pt` above the physical bottom bezel (`9pt` clean breathing room above the Home Indicator!).
+#if compiler(>=6.2)
+@available(iOS 26.1, *)
+struct QuranNativeTabBottomAccessoryView: View {
+    @EnvironmentObject private var repository: QuranRepository
+    @EnvironmentObject private var store: QuranStore
+    @EnvironmentObject private var audio: QuranAudioPlayer
+    @Environment(\.quranTheme) private var theme
+    @Environment(\.quranAppearance) private var appearance
+    @Environment(\.colorScheme) private var systemScheme
+    @Environment(\.tabViewBottomAccessoryPlacement) private var placement
+
+    private var isDarkResolved: Bool {
+        (appearance.preferredColorScheme ?? systemScheme) == .dark
+    }
+
+    var body: some View {
+        let t = theme.tokens
+        let lang = store.language
+        let isDark = isDarkResolved
+        let isInline = (placement == .inline)
+
+        GeometryReader { proxy in
+            let capH = max(38.0, proxy.size.height)
+            let triggerSize: CGFloat = isInline ? 34.0 : 36.0
+            let trailingPad: CGFloat = isInline ? 6.0 : 8.0
+
+            if let sNum = audio.currentSurahNumber, let aNum = audio.currentAyahNumber {
+                let surahObj = repository.surah(sNum)
+                let useTranslated = store.isTranslationOnlyActive
+                let surahName = surahObj?.displayTitle(for: lang, translationOnly: useTranslated) ?? "Surah \(sNum)"
+                let isBismillah = audio.isPlayingBismillahPrelude
+                let lyricSurahNum = isBismillah ? 1 : sNum
+                let lyricAyahObj = repository.ayah(surah: lyricSurahNum, ayah: isBismillah ? 1 : aNum)
+                let showAudioText = store.audioWordSyncEnabled
+                    && store.audioLyricBarMode != .off
+                    && audio.isPlaying
+                    && (lyricAyahObj != nil)
+
+                ZStack {
+                    // 1. Primary Interior Content (Optically Centered Per-Word Audio Text OR Paused/Track Info)
+                    Group {
+                        if showAudioText, let lyricAyahObj {
+                            Button {
+                                QuranHaptics.selection()
+                                let p = repository.ayah(surah: sNum, ayah: aNum)?.page
+                                store.jumpToActiveAudioVerse(surah: sNum, ayah: aNum, page: p)
+                            } label: {
+                                ReaderActiveWordSyncScope(wordSync: audio.wordSync, isEnabled: true) { liveWordPos in
+                                    QuranLiveWordGlossBar(
+                                        surahNumber: lyricSurahNum,
+                                        ayah: lyricAyahObj,
+                                        activeWordPosition: liveWordPos,
+                                        scrubber: audio.scrubber,
+                                        mode: store.audioLyricBarMode,
+                                        language: lang,
+                                        barHeight: capH,
+                                        isCompactInline: isInline,
+                                        appliesGlassChrome: false
+                                    )
+                                }
+                                // Symmetric horizontal inset so centered per-word Arabic + meaning sits at true optical dead-center!
+                                .padding(.horizontal, triggerSize + trailingPad + 4.0)
+                                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .contextMenu {
+                                AudioPillbarContextMenuItems(
+                                    surahNumber: sNum,
+                                    ayahNumber: aNum,
+                                    surah: surahObj,
+                                    useTranslatedNames: useTranslated
+                                )
+                            }
+                            .transition(.opacity.combined(with: .scale(scale: 0.96)))
+                        } else {
+                            let dlProg = audio.surahActiveDownloadProgress(sNum)
+                            let isOffline = audio.isSurahDownloaded(sNum)
+                            let titleText: String = isBismillah
+                                ? "\(surahName) · \(L.bismillahShortLabel(lang))"
+                                : (isInline ? "\(surahName) · \(aNum)" : "\(surahName) · \(L.verse(lang)) \(aNum)")
+
+                            HStack(spacing: isInline ? 6 : 9) {
+                                Button {
+                                    QuranHaptics.selection()
+                                    let p = repository.ayah(surah: sNum, ayah: aNum)?.page
+                                    store.jumpToActiveAudioVerse(surah: sNum, ayah: aNum, page: p)
+                                } label: {
+                                    HStack(spacing: isInline ? 7 : 8) {
+                                        ZStack {
+                                            Circle()
+                                                .fill(t.accent.opacity(0.16))
+                                                .frame(width: isInline ? 26 : 30, height: isInline ? 26 : 30)
+                                            if audio.isBuffering {
+                                                ProgressView()
+                                                    .controlSize(.mini)
+                                                    .tint(t.accent)
+                                            } else {
+                                                AnimatedRecitationEqualizer(isPlaying: audio.isPlaying, tint: t.accent)
+                                                    .scaleEffect(isInline ? 0.72 : 0.84)
+                                            }
+                                        }
+
+                                        VStack(alignment: .leading, spacing: 1) {
+                                            Text(titleText)
+                                                .font(.system(size: isInline ? 12.2 : 12.8, weight: .semibold).monospacedDigit())
+                                                .foregroundStyle(t.primaryInk)
+                                                .lineLimit(1)
+                                                .minimumScaleFactor(0.82)
+
+                                            if !isInline {
+                                                HStack(spacing: 4) {
+                                                    Text(audio.reciter.shortName)
+                                                        .font(.system(size: 10.6))
+                                                        .foregroundStyle(t.secondaryInk)
+                                                        .lineLimit(1)
+                                                    if let dlProg {
+                                                        Text("· \(Int(dlProg * 100))%")
+                                                            .font(.system(size: 10, weight: .semibold).monospacedDigit())
+                                                            .foregroundStyle(t.accent)
+                                                    } else if isOffline {
+                                                        Image(systemName: "arrow.down.circle.fill")
+                                                            .font(.system(size: 9.5))
+                                                            .foregroundStyle(t.accent.opacity(0.85))
+                                                    }
+                                                }
+                                            }
+                                        }
+
+                                        Spacer(minLength: 2)
+                                    }
+                                    .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                                .contextMenu {
+                                    AudioPillbarContextMenuItems(
+                                        surahNumber: sNum,
+                                        ayahNumber: aNum,
+                                        surah: surahObj,
+                                        useTranslatedNames: useTranslated
+                                    )
+                                }
+
+                                HStack(spacing: 2) {
+                                    if !isInline {
+                                        Button {
+                                            QuranHaptics.light()
+                                            audio.nextAyah()
+                                        } label: {
+                                            QuranRoundedIcon(glyph: .skipNext, size: 13.5, strokeWidth: 1.75)
+                                                .foregroundStyle(t.primaryInk)
+                                                .frame(width: 28, height: 30)
+                                        }
+                                        .quranLiquidPress(intensity: 1.05)
+                                    }
+
+                                    if !audio.isPlaying {
+                                        Button {
+                                            QuranHaptics.light()
+                                            audio.stop()
+                                        } label: {
+                                            QuranRoundedIcon(glyph: .closeCross, size: 11, weight: .semibold)
+                                                .foregroundStyle(t.secondaryInk)
+                                                .frame(width: isInline ? 26 : 28, height: 30)
+                                        }
+                                        .quranLiquidPress(intensity: 1.05)
+                                        .transition(.opacity.combined(with: .scale(scale: 0.78)))
+                                    }
+                                }
+                                // Reserve trailing space for the integrated Play/Pause circle button
+                                .padding(.trailing, triggerSize + trailingPad + 2.0)
+                            }
+                            .padding(.leading, isInline ? 8 : 11)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .transition(.opacity.combined(with: .scale(scale: 0.96)))
+                        }
+                    }
+
+                    // 2. Clean Integrated Trailing Circular Play / Pause Button (Zero Slide-to-Stop!)
+                    HStack(spacing: 0) {
+                        Spacer(minLength: 0)
+
+                        Button {
+                            QuranHaptics.light()
+                            audio.togglePlayPause()
+                        } label: {
+                            ZStack {
+                                Circle()
+                                    .fill(t.primaryInk.opacity(isDark ? 0.11 : 0.065))
+
+                                if audio.isBuffering {
+                                    ProgressView()
+                                        .controlSize(.mini)
+                                        .tint(t.accent)
+                                } else {
+                                    QuranRoundedIcon(
+                                        glyph: audio.isPlaying ? .pauseBars : .playTriangle,
+                                        size: isInline ? 13.8 : 14.8
+                                    )
+                                    .foregroundStyle(t.primaryInk)
+                                    .id(audio.isPlaying)
+                                    .transition(
+                                        .asymmetric(
+                                            insertion: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.74)),
+                                            removal: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.74))
+                                        )
+                                    )
+                                }
+                            }
+                            .frame(width: triggerSize, height: triggerSize)
+                            .contentShape(Circle())
+                        }
+                        .quranLiquidPress(intensity: 1.12)
+                        .contextMenu {
+                            Button {
+                                QuranHaptics.light()
+                                audio.togglePlayPause()
+                            } label: {
+                                Label(
+                                    audio.isPlaying
+                                        ? L.m(lang, en: "Pause", id: "Jeda", nl: "Pauzeer", fr: "Pause", de: "Pause", zh: "暂停", ja: "一時停止")
+                                        : L.m(lang, en: "Play", id: "Putar", nl: "Speel af", fr: "Lire", de: "Abspielen", zh: "播放", ja: "再生"),
+                                    systemImage: audio.isPlaying ? "pause.fill" : "play.fill"
+                                )
+                            }
+
+                            Button(role: .destructive) {
+                                QuranHaptics.light()
+                                audio.stop()
+                            } label: {
+                                Label(
+                                    L.m(lang, en: "Stop Recitation", id: "Hentikan Audio", nl: "Stop recitatie", fr: "Arrêter la récitation", de: "Rezitation stoppen", zh: "停止诵读", ja: "朗誦を停止"),
+                                    systemImage: "stop.circle"
+                                )
+                            }
+                        }
+                        .padding(.trailing, trailingPad)
+                        .accessibilityLabel(L.playRecitation(lang))
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .animation(QuranLiquidSpring.islandMorph, value: isInline)
+                .animation(QuranLiquidSpring.islandMorph, value: showAudioText)
+                .animation(QuranLiquidSpring.islandMorph, value: audio.isPlaying)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+#endif
+
+// MARK: - 1C. Native Liquid Glass Smart Audio Bar for Pushed Subpages & iPad (Separated Circular Play/Pause Orb, 22pt Home Indicator Clearance)
+
+/// Active ONLY on pushed non-Reader, non-JournalEditor subpages (plus iPad / < iOS 26.1 fallback):
+/// - Strictly separated `[ Centered Per-Word Audio Pillbar (46pt) ]` + `[ ● Circular Play/Pause Orb (46×46) ]`
+/// - Rests `22pt` above the physical bottom bezel (`9pt` clean breathing room above the iPhone Home Indicator!).
 struct GlobalSmartAudioDockOverlay: View {
     @EnvironmentObject private var store: QuranStore
     @EnvironmentObject private var audio: QuranAudioPlayer
     @ObservedObject private var chrome = QuranChromeOrchestrator.shared
-    @Namespace private var globalAudioDockNS
+    @Namespace private var subpageAudioDockNS
+
+    private var usesNativePhoneBottomAccessory: Bool {
+        #if compiler(>=6.2)
+        if #available(iOS 26.1, *), UIDevice.current.userInterfaceIdiom == .phone {
+            return true
+        }
+        return false
+        #else
+        return false
+        #endif
+    }
 
     private var subpageBottomOffset: CGFloat {
         let raw = QuranDeviceMetrics.rawBottomInset
@@ -480,96 +742,35 @@ struct GlobalSmartAudioDockOverlay: View {
             || store.activeSpecialOccasionOverlay != nil
             || store.showRamadanWelcomeOverlay
             || store.showNewNoteEditor
-        let shouldShowDock = !hasBlockingFullscreen
+        // Strictly active ONLY on pushed non-Reader, non-JournalEditor subpages (plus iPad / < iOS 26.1 fallback) — ZERO duplicate bars!
+        let shouldShowSubpageDock = (!usesNativePhoneBottomAccessory || store.isInsideFullSubscreen)
+            && !hasBlockingFullscreen
             && !store.isInsideSurahReader
             && !store.isEditingJournalNote
             && !chrome.isKeyboardVisible
             && chrome.activeDrawerCount == 0
             && audio.hasActiveTrack
 
-        let isSubpageMode = store.isInsideFullSubscreen
-            || chrome.isTabBarHidden
-            || UIDevice.current.userInterfaceIdiom == .pad
-        let isMinimizedInline = !isSubpageMode && chrome.isTabBarMinimized
-
-        let targetBarHeight: CGFloat = {
-            if isSubpageMode { return 46 }
-            if isMinimizedInline { return min(50, max(46, chrome.minimizedBarHeight)) }
-            return 46
-        }()
-
-        // Direct physical-bottom clearance (mapped 1:1 via `maxHeight: .infinity` + `.ignoresSafeArea(.container, edges: .bottom)`):
-        let bottomPad: CGFloat = {
-            if isSubpageMode {
-                return subpageBottomOffset
-            }
-            if isMinimizedInline {
-                return max(22, chrome.windowHeight - chrome.minimizedCenterYInWindow - targetBarHeight * 0.5)
-            }
-            let minExpandedFloor: CGFloat = QuranDeviceMetrics.rawBottomInset > 0 ? 93 : 74
-            return max(minExpandedFloor, chrome.expandedClearanceFromBottom)
-        }()
-
-        let leadingPad: CGFloat = {
-            if isSubpageMode { return 18 }
-            if isMinimizedInline { return max(82, chrome.minimizedLeadXInWindow) }
-            return max(18, chrome.expandedLeadXInWindow)
-        }()
-
-        let trailingPad: CGFloat = {
-            if isSubpageMode { return 18 }
-            if isMinimizedInline { return max(20, chrome.windowWidth - chrome.minimizedTrailXInWindow) }
-            return max(18, chrome.windowWidth - chrome.expandedTrailXInWindow)
-        }()
-
-        let horizontalSpring: Animation = isMinimizedInline
-            ? .spring(response: 0.28, dampingFraction: 0.92)
-            : chrome.matchedTabBarSpring
-
-        let verticalSpring: Animation = {
-            if isSubpageMode {
-                return QuranLiquidSpring.chromeSync
-            }
-            return isMinimizedInline
-                ? chrome.matchedTabBarSpring
-                : .spring(response: 0.23, dampingFraction: 0.92)
-        }()
-
         VStack(spacing: 0) {
             Spacer(minLength: 0)
 
-            if shouldShowDock {
-                HStack(spacing: 0) {
-                    if UIDevice.current.userInterfaceIdiom == .pad {
-                        Spacer(minLength: 0)
-                    }
-
-                    smartAudioGlassContainer(spacing: 6) {
-                        SmartAudioLiquidRow(
-                            namespace: globalAudioDockNS,
-                            pillGlassID: "global-smart-audio-pill",
-                            orbGlassID: "global-smart-audio-orb",
-                            barHeight: targetBarHeight,
-                            isCompactInline: isMinimizedInline || (isSubpageMode && chrome.isSubpageDockCompact),
-                            activeNotice: nil,
-                            isSavedCheck: false,
-                            usesMatchedGlassID: true,
-                            wrapsInOwnGlassContainer: false
-                        )
-                    }
-                    .frame(maxWidth: UIDevice.current.userInterfaceIdiom == .pad ? QuranDeviceMetrics.floatingDockMaxWidth : .infinity)
-
-                    if UIDevice.current.userInterfaceIdiom == .pad {
-                        Spacer(minLength: 0)
-                    }
+            if shouldShowSubpageDock {
+                smartAudioGlassContainer(spacing: 6) {
+                    SmartAudioLiquidRow(
+                        namespace: subpageAudioDockNS,
+                        pillGlassID: "subpage-smart-audio-pill",
+                        orbGlassID: "subpage-smart-audio-orb",
+                        barHeight: 46,
+                        isCompactInline: chrome.isSubpageDockCompact,
+                        activeNotice: nil,
+                        isSavedCheck: false,
+                        usesMatchedGlassID: true,
+                        wrapsInOwnGlassContainer: false
+                    )
                 }
-                .padding(.leading, leadingPad)
-                .padding(.trailing, trailingPad)
-                .animation(horizontalSpring, value: isMinimizedInline)
-                .animation(QuranLiquidSpring.chromeSync, value: isSubpageMode)
-                .padding(.bottom, bottomPad)
-                .animation(verticalSpring, value: isMinimizedInline)
-                .animation(QuranLiquidSpring.chromeSync, value: isSubpageMode)
+                .frame(maxWidth: QuranDeviceMetrics.floatingDockMaxWidth)
+                .padding(.horizontal, 18)
+                .padding(.bottom, subpageBottomOffset)
                 .transition(
                     .asymmetric(
                         insertion: AnyTransition(.blurReplace)
@@ -581,7 +782,7 @@ struct GlobalSmartAudioDockOverlay: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-        .animation(QuranLiquidSpring.islandMorph, value: shouldShowDock)
+        .animation(QuranLiquidSpring.islandMorph, value: shouldShowSubpageDock)
         .ignoresSafeArea(.container, edges: .bottom)
     }
 }
