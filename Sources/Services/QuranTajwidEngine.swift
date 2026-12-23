@@ -958,8 +958,7 @@ enum QuranTajwidEngine {
     }
 
     /// Computes exact Character range of the 1-indexed spoken word inside `ayah.arabic` matching `splitUthmaniWords`.
-    static func wordCharacterRange(in arabic: String, wordPosition: Int) -> Range<Int>? {
-        guard wordPosition >= 1 else { return nil }
+    static func allWordCharacterRanges(in arabic: String) -> [Range<Int>] {
         let chars = Array(arabic)
         var rawRanges: [Range<Int>] = []
         var i = 0
@@ -970,10 +969,11 @@ enum QuranTajwidEngine {
             while i < chars.count && !chars[i].isWhitespace { i += 1 }
             rawRanges.append(start..<i)
         }
-        guard !rawRanges.isEmpty else { return nil }
+        guard !rawRanges.isEmpty else { return [] }
 
         // Merge standalone pause/ornamental mark tokens identically to QuranWordByWordService.splitUthmaniWords
         var mergedRanges: [Range<Int>] = []
+        mergedRanges.reserveCapacity(rawRanges.count)
         for r in rawRanges {
             let slice = String(chars[r])
             let isStandaloneMark = slice.unicodeScalars.allSatisfy { sc in
@@ -986,6 +986,12 @@ enum QuranTajwidEngine {
                 mergedRanges.append(r)
             }
         }
+        return mergedRanges
+    }
+
+    static func wordCharacterRange(in arabic: String, wordPosition: Int) -> Range<Int>? {
+        guard wordPosition >= 1 else { return nil }
+        let mergedRanges = allWordCharacterRanges(in: arabic)
         let targetIdx = wordPosition - 1
         guard targetIdx >= 0 && targetIdx < mergedRanges.count else { return nil }
         return mergedRanges[targetIdx]

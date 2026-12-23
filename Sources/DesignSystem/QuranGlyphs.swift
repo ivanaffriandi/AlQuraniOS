@@ -120,6 +120,10 @@ struct QuranRoundedIcon: View {
             QuranSoftPlayPauseIcon(size: size, isPause: false, strokeWidth: strokeWidth)
         case .pauseBars:
             QuranSoftPlayPauseIcon(size: size, isPause: true, strokeWidth: strokeWidth)
+        case .skipNext:
+            QuranSoftSkipTrackIcon(size: size, isPrevious: false, strokeWidth: strokeWidth)
+        case .skipPrev:
+            QuranSoftSkipTrackIcon(size: size, isPrevious: true, strokeWidth: strokeWidth)
         case .hifzVeil:
             QuranHifzVeilIcon(size: size, isActive: false, strokeWidth: strokeWidth)
         case .hifzVeilActive:
@@ -425,6 +429,69 @@ struct QuranSoftPlayPauseIcon: View {
                     style: StrokeStyle(lineWidth: lw, lineCap: .round, lineJoin: .round)
                 )
             }
+        }
+        .frame(width: size, height: size)
+    }
+}
+
+/// Bespoke G1-tangent-continuous soft-rounded monoline Skip Next / Previous icon matching `QuranSoftPlayPauseIcon`.
+struct QuranSoftSkipTrackIcon: View {
+    var size: CGFloat = 14
+    var isPrevious: Bool = false
+    var strokeWidth: CGFloat = 1.75
+
+    var body: some View {
+        Canvas { ctx, sz in
+            let s = min(sz.width, sz.height) / 24.0
+            let lw = strokeWidth * s
+
+            func mapX(_ rawX: CGFloat) -> CGFloat {
+                isPrevious ? (24.0 * s - rawX) : rawX
+            }
+
+            func point(from a: CGPoint, toward b: CGPoint, distance d: CGFloat) -> CGPoint {
+                let dx = b.x - a.x
+                let dy = b.y - a.y
+                let len = max(0.0001, hypot(dx, dy))
+                return CGPoint(x: a.x + (dx / len) * d, y: a.y + (dy / len) * d)
+            }
+
+            let v0 = CGPoint(x: mapX(5.2 * s), y: 5.75 * s)
+            let v1 = CGPoint(x: mapX(14.95 * s), y: 12.0 * s)
+            let v2 = CGPoint(x: mapX(5.2 * s), y: 18.25 * s)
+            let r = 2.15 * s
+
+            let v0FromV2 = point(from: v0, toward: v2, distance: r)
+            let v0ToV1   = point(from: v0, toward: v1, distance: r)
+            let v1FromV0 = point(from: v1, toward: v0, distance: r)
+            let v1ToV2   = point(from: v1, toward: v2, distance: r)
+            let v2FromV1 = point(from: v2, toward: v1, distance: r)
+            let v2ToV0   = point(from: v2, toward: v0, distance: r)
+
+            var tri = Path()
+            tri.move(to: v0FromV2)
+            tri.addQuadCurve(to: v0ToV1, control: v0)
+            tri.addLine(to: v1FromV0)
+            tri.addQuadCurve(to: v1ToV2, control: v1)
+            tri.addLine(to: v2FromV1)
+            tri.addQuadCurve(to: v2ToV0, control: v2)
+            tri.closeSubpath()
+
+            ctx.stroke(
+                tri,
+                with: .foreground,
+                style: StrokeStyle(lineWidth: lw, lineCap: .round, lineJoin: .round)
+            )
+
+            var endBar = Path()
+            let barX = mapX(18.4 * s)
+            endBar.move(to: CGPoint(x: barX, y: 6.45 * s))
+            endBar.addLine(to: CGPoint(x: barX, y: 17.55 * s))
+            ctx.stroke(
+                endBar,
+                with: .foreground,
+                style: StrokeStyle(lineWidth: lw * 1.06, lineCap: .round)
+            )
         }
         .frame(width: size, height: size)
     }

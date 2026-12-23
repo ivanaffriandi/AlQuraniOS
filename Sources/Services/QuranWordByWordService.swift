@@ -46,6 +46,8 @@ final class QuranWordByWordService: ObservableObject {
 
     // Key: "en-1" or "id-2" -> [ayahNumber: [QuranWordItem]]
     private var memoryCache: [String: [Int: [QuranWordItem]]] = [:]
+    private var fallbackMemoryCache: [String: [Int: [QuranWordItem]]] = [:]
+    private var checkedDiskMisses: Set<String> = []
 
     private let storageDirectory: URL = {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
@@ -67,23 +69,33 @@ final class QuranWordByWordService: ObservableObject {
            !exact.isEmpty {
             return exact
         }
-        if memoryCache[key] == nil, let diskMap = loadDisk(key: key) {
-            memoryCache[key] = diskMap
-            if let exact = diskMap[ayah.number], !exact.isEmpty {
-                return exact
+        if memoryCache[key] == nil && !checkedDiskMisses.contains(key) {
+            if let diskMap = loadDisk(key: key), !diskMap.isEmpty {
+                memoryCache[key] = diskMap
+                if let exact = diskMap[ayah.number], !exact.isEmpty {
+                    return exact
+                }
+            } else {
+                checkedDiskMisses.insert(key)
             }
         }
-        return Self.offlineFallbackWords(surah: surah, ayah: ayah, language: language)
+        if let cachedFallback = fallbackMemoryCache[key]?[ayah.number], !cachedFallback.isEmpty {
+            return cachedFallback
+        }
+        let builtFallback = Self.offlineFallbackWords(surah: surah, ayah: ayah, language: language)
+        fallbackMemoryCache[key, default: [:]][ayah.number] = builtFallback
+        return builtFallback
     }
 
     func ensureChapterLoaded(surah: Int, language: AppLanguage) async {
         let key = chapterKey(surah: surah, language: language)
         if let mem = memoryCache[key], !mem.isEmpty { return }
-        if let disk = loadDisk(key: key), !disk.isEmpty {
+        if !checkedDiskMisses.contains(key), let disk = loadDisk(key: key), !disk.isEmpty {
             memoryCache[key] = disk
             revision &+= 1
             return
         }
+        checkedDiskMisses.insert(key)
         guard !loadingChapters.contains(key) else { return }
         loadingChapters.insert(key)
         defer { loadingChapters.remove(key) }

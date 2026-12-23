@@ -136,6 +136,21 @@ struct ComposedAyahSegment: Equatable {
     let markerNSRange: NSRange
 }
 
+/// Precomputed per-word UTF-16 spans for the reciting verse so `SelectablePassageTextView` paints
+/// word-by-word trail + progressive ink directly in UIKit `draw(_:)` with ZERO `attributedText` relayout!
+struct ActiveAudioAyahWordSpans: Equatable {
+    let ayahTextNSRange: NSRange
+    let wordNSRanges: [NSRange]
+
+    func wordRange(forPosition position: Int?) -> NSRange? {
+        guard let position, position >= 1 else { return nil }
+        let idx = position - 1
+        guard idx < wordNSRanges.count else { return wordNSRanges.last }
+        let r = wordNSRanges[idx]
+        return r.length > 0 ? r : nil
+    }
+}
+
 private struct TajwidHitPayload: Equatable {
     let ayahNumber: Int
     let rule: TajwidRule
@@ -254,6 +269,7 @@ enum QuranAttributedPassageBuilder {
         let attributed: NSAttributedString
         let segments: [ComposedAyahSegment]
         let activeWordRange: NSRange?
+        let liveWordSpans: ActiveAudioAyahWordSpans?
     }
 
     private static let cacheLock = NSLock()
@@ -368,13 +384,14 @@ enum QuranAttributedPassageBuilder {
         isAudioActive: Bool,
         hasOtherActiveAyahInPassage: Bool,
         activeWordPosition: Int?,
+        liveWordSyncEnabled: Bool = false,
         isDark: Bool,
         showTajwid: Bool,
         paragraphStyle: NSParagraphStyle,
         highlights: [QuranTextHighlight],
         activeDraft: ActiveHighlightDraft?,
         hifzVeil: PassageHifzVeilConfig? = nil
-    ) -> (segment: ComposedAyahSegment, activeWordRange: NSRange?) {
+    ) -> (segment: ComposedAyahSegment, activeWordRange: NSRange?, liveWordSpans: ActiveAudioAyahWordSpans?) {
         let textStart = out.length
         let rawText = ayah.arabic
         let rawLen = rawText.utf16.count
@@ -404,13 +421,46 @@ enum QuranAttributedPassageBuilder {
             }
         }
 
-        // Distinct, easy-to-find progressive word-by-word ink (zero rectangular background blocks!):
-        // 1) Surrounding non-active verses in multi-verse passages gently calm so the reciting verse stands out immediately.
-        // 2) Already-spoken words (0..<uStart) light up in vivid `audioAccentColor` trail ink.
-        // 3) Active + upcoming words (uStart..<rawLen) soften to low-contrast outline so `draw(_:)` sweeps vivid accent ink cleanly across the active word glyphs!
+        // Zero-relayout progressive word-by-word ink:
+        // When `liveWordSyncEnabled` is true, precompute all word UTF-16 ranges ONCE for the verse and soften the base outline once;
+        // UIKit `SelectablePassageTextView.draw(_:)` then sweeps trail + active word ink at 120Hz with 0 TextKit glyph shaping!
         var activeWordGlobalRange: NSRange? = nil
-        if let pos = activeWordPosition,
-           let wRange = QuranTajwidEngine.wordCharacterRange(in: rawText, wordPosition: pos) {
+        var precomputedSpans: ActiveAudioAyahWordSpans? = nil
+        if isAudioActive && liveWordSyncEnabled && rawLen > 0 {
+            let charWordRanges = QuranTajwidEngine.allWordCharacterRanges(in: rawText)
+            if !charWordRanges.isEmpty {
+                // Single O(N) prefix-sum table from Character index -> UTF-16 offset
+                var prefixUTF16 = [Int](repeating: 0, count: chars.count + 1)
+                var running = 0
+                for (ci, ch) in chars.enumerated() {
+                    prefixUTF16[ci] = running
+                    running += String(ch).utf16.count
+                }
+                prefixUTF16[chars.count] = running
+
+                var wordNS: [NSRange] = []
+                wordNS.reserveCapacity(charWordRanges.count)
+                for wr in charWordRanges {
+                    let lo = max(0, min(chars.count, wr.lowerBound))
+                    let hi = max(lo, min(chars.count, wr.upperBound))
+                    let uLo = prefixUTF16[lo]
+                    let uHi = prefixUTF16[hi]
+                    wordNS.append(NSRange(location: textStart + uLo, length: max(0, uHi - uLo)))
+                }
+                softenForegroundAlpha(
+                    in: ayahAttr,
+                    range: NSRange(location: 0, length: rawLen),
+                    alphaFactor: isDark ? 0.28 : 0.26
+                )
+                precomputedSpans = ActiveAudioAyahWordSpans(
+                    ayahTextNSRange: NSRange(location: textStart, length: rawLen),
+                    wordNSRanges: wordNS
+                )
+            } else {
+                ayahAttr.addAttribute(.foregroundColor, value: audioAccentColor, range: NSRange(location: 0, length: rawLen))
+            }
+        } else if let pos = activeWordPosition,
+                  let wRange = QuranTajwidEngine.wordCharacterRange(in: rawText, wordPosition: pos) {
             let uStart = charIndexToUTF16Offset(chars, charIndex: wRange.lowerBound)
             let uEnd = charIndexToUTF16Offset(chars, charIndex: wRange.upperBound)
             let len = uEnd - uStart
@@ -495,7 +545,7 @@ enum QuranAttributedPassageBuilder {
             }
         }
 
-        return (segment, activeWordGlobalRange)
+        return (segment, activeWordGlobalRange, precomputedSpans)
     }
 
     private static func appendTranslationAyah(
@@ -512,13 +562,14 @@ enum QuranAttributedPassageBuilder {
         isAudioActive: Bool,
         hasOtherActiveAyahInPassage: Bool,
         activeWordPosition: Int?,
+        liveWordSyncEnabled: Bool = false,
         isDark: Bool,
         paragraphStyle: NSParagraphStyle,
         highlights: [QuranTextHighlight],
         activeDraft: ActiveHighlightDraft?,
         wbwWords: [QuranWordItem]?,
         hifzVeil: PassageHifzVeilConfig? = nil
-    ) -> (segment: ComposedAyahSegment, activeWordRange: NSRange?) {
+    ) -> (segment: ComposedAyahSegment, activeWordRange: NSRange?, liveWordSpans: ActiveAudioAyahWordSpans?) {
         let textStart = out.length
         let rawText = ayah.translation(for: language)
         let rawLen = rawText.utf16.count
@@ -531,16 +582,48 @@ enum QuranAttributedPassageBuilder {
         let ayahAttr = NSMutableAttributedString(string: rawText, attributes: baseAttrs)
 
         var activeWordGlobalRange: NSRange? = nil
-        if isAudioActive,
-           let activeWordPosition,
+        var precomputedSpans: ActiveAudioAyahWordSpans? = nil
+        if isAudioActive && liveWordSyncEnabled && rawLen > 0,
            let words = wbwWords,
-           !words.isEmpty,
-           let localSpan = QuranWordSyncEngine.translationActiveUTF16Range(
-               fullTranslation: rawText,
-               words: words,
-               activeWordPosition: activeWordPosition
-           ),
-           NSMaxRange(localSpan) <= rawLen {
+           !words.isEmpty {
+            var wordNS: [NSRange] = []
+            wordNS.reserveCapacity(words.count)
+            var hasAnyValid = false
+            for idx in 1...words.count {
+                if let localSpan = QuranWordSyncEngine.translationActiveUTF16Range(
+                    fullTranslation: rawText,
+                    words: words,
+                    activeWordPosition: idx
+                ), NSMaxRange(localSpan) <= rawLen, localSpan.length > 0 {
+                    wordNS.append(NSRange(location: textStart + localSpan.location, length: localSpan.length))
+                    hasAnyValid = true
+                } else {
+                    wordNS.append(wordNS.last ?? NSRange(location: textStart, length: 0))
+                }
+            }
+            if hasAnyValid {
+                softenForegroundAlpha(
+                    in: ayahAttr,
+                    range: NSRange(location: 0, length: rawLen),
+                    alphaFactor: isDark ? 0.30 : 0.28
+                )
+                precomputedSpans = ActiveAudioAyahWordSpans(
+                    ayahTextNSRange: NSRange(location: textStart, length: rawLen),
+                    wordNSRanges: wordNS
+                )
+            } else {
+                ayahAttr.addAttribute(.foregroundColor, value: audioAccentColor, range: NSRange(location: 0, length: rawLen))
+            }
+        } else if isAudioActive,
+                  let activeWordPosition,
+                  let words = wbwWords,
+                  !words.isEmpty,
+                  let localSpan = QuranWordSyncEngine.translationActiveUTF16Range(
+                      fullTranslation: rawText,
+                      words: words,
+                      activeWordPosition: activeWordPosition
+                  ),
+                  NSMaxRange(localSpan) <= rawLen {
             let tailStart = localSpan.location
             if tailStart > 0 {
                 ayahAttr.addAttribute(
@@ -634,7 +717,7 @@ enum QuranAttributedPassageBuilder {
             }
         }
 
-        return (segment, activeWordGlobalRange)
+        return (segment, activeWordGlobalRange, precomputedSpans)
     }
 
     static func buildArabicPassage(
@@ -647,6 +730,7 @@ enum QuranAttributedPassageBuilder {
         bookmarkColor: UIColor,
         activeAyahNumber: Int?,
         activeWordPosition: Int?,
+        liveWordSyncEnabled: Bool = false,
         lineSpacing: CGFloat,
         isDark: Bool,
         showTajwid: Bool,
@@ -654,7 +738,13 @@ enum QuranAttributedPassageBuilder {
         highlights: [QuranTextHighlight],
         activeDraft: ActiveHighlightDraft?,
         hifzVeil: PassageHifzVeilConfig? = nil
-    ) -> (attributed: NSAttributedString, segments: [ComposedAyahSegment], activeWordRange: NSRange?, fingerprint: Int) {
+    ) -> (
+        attributed: NSAttributedString,
+        segments: [ComposedAyahSegment],
+        activeWordRange: NSRange?,
+        liveWordSpans: ActiveAudioAyahWordSpans?,
+        fingerprint: Int
+    ) {
         var hasher = Hasher()
         hasher.combine("ar")
         hasher.combine(surahNumber)
@@ -667,7 +757,10 @@ enum QuranAttributedPassageBuilder {
         hasher.combine(isDark)
         hasher.combine(showTajwid)
         hasher.combine(activeAyahNumber)
-        hasher.combine(activeWordPosition)
+        hasher.combine(liveWordSyncEnabled)
+        if !liveWordSyncEnabled {
+            hasher.combine(activeWordPosition)
+        }
         for bm in bookmarkedAyahNumbers.sorted() { hasher.combine(bm) }
         hasher.combine(baseColor.description)
         for h in highlights {
@@ -694,13 +787,14 @@ enum QuranAttributedPassageBuilder {
         }
         let fp = hasher.finalize()
         if let hit = lookupCache(fp) {
-            return (hit.attributed, hit.segments, hit.activeWordRange, fp)
+            return (hit.attributed, hit.segments, hit.activeWordRange, hit.liveWordSpans, fp)
         }
 
         let pStyle = buildParagraphStyle(isRTL: true, lineSpacing: lineSpacing)
         let out = NSMutableAttributedString()
         var segments: [ComposedAyahSegment] = []
         var activeWordRange: NSRange? = nil
+        var liveWordSpans: ActiveAudioAyahWordSpans? = nil
 
         let hasActiveInGroup = (activeAyahNumber != nil && ayahs.contains(where: { $0.number == activeAyahNumber }))
         for (idx, ayah) in ayahs.enumerated() {
@@ -718,6 +812,7 @@ enum QuranAttributedPassageBuilder {
                 isAudioActive: isAudioActive,
                 hasOtherActiveAyahInPassage: hasActiveInGroup && !isAudioActive && ayahs.count > 1,
                 activeWordPosition: isAudioActive ? activeWordPosition : nil,
+                liveWordSyncEnabled: isAudioActive && liveWordSyncEnabled,
                 isDark: isDark,
                 showTajwid: showTajwid,
                 paragraphStyle: pStyle,
@@ -729,6 +824,9 @@ enum QuranAttributedPassageBuilder {
             if let wr = result.activeWordRange {
                 activeWordRange = wr
             }
+            if let ls = result.liveWordSpans {
+                liveWordSpans = ls
+            }
             if idx < ayahs.count - 1 {
                 out.append(NSAttributedString(string: "  ", attributes: [
                     .font: font,
@@ -738,8 +836,8 @@ enum QuranAttributedPassageBuilder {
             }
         }
 
-        storeCache(fp, entry: CachedPassageEntry(attributed: out, segments: segments, activeWordRange: activeWordRange))
-        return (out, segments, activeWordRange, fp)
+        storeCache(fp, entry: CachedPassageEntry(attributed: out, segments: segments, activeWordRange: activeWordRange, liveWordSpans: liveWordSpans))
+        return (out, segments, activeWordRange, liveWordSpans, fp)
     }
 
     static func buildTranslationPassage(
@@ -753,6 +851,7 @@ enum QuranAttributedPassageBuilder {
         bookmarkColor: UIColor,
         activeAyahNumber: Int?,
         activeWordPosition: Int?,
+        liveWordSyncEnabled: Bool = false,
         wbwWordsByAyah: [Int: [QuranWordItem]],
         lineSpacing: CGFloat,
         isDark: Bool,
@@ -760,7 +859,13 @@ enum QuranAttributedPassageBuilder {
         highlights: [QuranTextHighlight],
         activeDraft: ActiveHighlightDraft?,
         hifzVeil: PassageHifzVeilConfig? = nil
-    ) -> (attributed: NSAttributedString, segments: [ComposedAyahSegment], activeWordRange: NSRange?, fingerprint: Int) {
+    ) -> (
+        attributed: NSAttributedString,
+        segments: [ComposedAyahSegment],
+        activeWordRange: NSRange?,
+        liveWordSpans: ActiveAudioAyahWordSpans?,
+        fingerprint: Int
+    ) {
         var hasher = Hasher()
         hasher.combine("tr")
         hasher.combine(surahNumber)
@@ -773,7 +878,10 @@ enum QuranAttributedPassageBuilder {
         hasher.combine(includeInlineMarkers)
         hasher.combine(isDark)
         hasher.combine(activeAyahNumber)
-        hasher.combine(activeWordPosition)
+        hasher.combine(liveWordSyncEnabled)
+        if !liveWordSyncEnabled {
+            hasher.combine(activeWordPosition)
+        }
         for bm in bookmarkedAyahNumbers.sorted() { hasher.combine(bm) }
         hasher.combine(baseColor.description)
         for h in highlights {
@@ -801,7 +909,7 @@ enum QuranAttributedPassageBuilder {
         }
         let fp = hasher.finalize()
         if let hit = lookupCache(fp) {
-            return (hit.attributed, hit.segments, hit.activeWordRange, fp)
+            return (hit.attributed, hit.segments, hit.activeWordRange, hit.liveWordSpans, fp)
         }
 
         let pStyle = buildParagraphStyle(isRTL: false, lineSpacing: lineSpacing)
@@ -810,6 +918,7 @@ enum QuranAttributedPassageBuilder {
         let out = NSMutableAttributedString()
         var segments: [ComposedAyahSegment] = []
         var activeWordRange: NSRange? = nil
+        var liveWordSpans: ActiveAudioAyahWordSpans? = nil
 
         let hasActiveInGroup = (activeAyahNumber != nil && ayahs.contains(where: { $0.number == activeAyahNumber }))
         for (idx, ayah) in ayahs.enumerated() {
@@ -829,6 +938,7 @@ enum QuranAttributedPassageBuilder {
                 isAudioActive: isAudioActive,
                 hasOtherActiveAyahInPassage: hasActiveInGroup && !isAudioActive && ayahs.count > 1,
                 activeWordPosition: isAudioActive ? activeWordPosition : nil,
+                liveWordSyncEnabled: isAudioActive && liveWordSyncEnabled,
                 isDark: isDark,
                 paragraphStyle: pStyle,
                 highlights: highlights,
@@ -840,7 +950,10 @@ enum QuranAttributedPassageBuilder {
             if let wr = result.activeWordRange {
                 activeWordRange = wr
             }
-    if idx < ayahs.count - 1 {
+            if let ls = result.liveWordSpans {
+                liveWordSpans = ls
+            }
+            if idx < ayahs.count - 1 {
                 out.append(NSAttributedString(string: "  ", attributes: [
                     .font: font,
                     .paragraphStyle: pStyle
@@ -848,8 +961,8 @@ enum QuranAttributedPassageBuilder {
             }
         }
 
-        storeCache(fp, entry: CachedPassageEntry(attributed: out, segments: segments, activeWordRange: activeWordRange))
-        return (out, segments, activeWordRange, fp)
+        storeCache(fp, entry: CachedPassageEntry(attributed: out, segments: segments, activeWordRange: activeWordRange, liveWordSpans: liveWordSpans))
+        return (out, segments, activeWordRange, liveWordSpans, fp)
     }
 }
 
@@ -1051,6 +1164,7 @@ final class SelectablePassageTextView: UITextView {
     private let tk1TextContainer: NSTextContainer
     private let tk1TextStorage: NSTextStorage
 
+    private var liveAudioWordSpans: ActiveAudioAyahWordSpans? = nil
     private var progressiveWordCharRange: NSRange? = nil
     private var progressiveWordFill: CGFloat = 0
     private var progressiveFillColor: UIColor = .systemBlue
@@ -1088,6 +1202,7 @@ final class SelectablePassageTextView: UITextView {
     private var hifzPhaseTime: CFTimeInterval = CACurrentMediaTime()
     private weak var observedScrubber: QuranAudioScrubberState?
     private var fillCancellable: AnyCancellable?
+    private var wordPosCancellable: AnyCancellable?
 
     init() {
         self.tk1TextStorage = NSTextStorage()
@@ -1249,18 +1364,25 @@ final class SelectablePassageTextView: UITextView {
     @MainActor
     func bindAudioProgressiveFill(
         scrubber: QuranAudioScrubberState?,
+        liveWordSpans: ActiveAudioAyahWordSpans? = nil,
         wordRange: NSRange?,
         fillColor: UIColor,
         isRTL: Bool
     ) {
         progressiveFillColor = fillColor
         isPassageRTL = isRTL
+        self.liveAudioWordSpans = liveWordSpans
 
-        guard let scrubber, let wordRange, wordRange.length > 0 else {
-            let hadPrevious = (progressiveWordCharRange != nil)
+        let resolvedWordRange = liveWordSpans?.wordRange(forPosition: scrubber?.activeWordPosition) ?? wordRange
+
+        guard let scrubber, (liveWordSpans != nil || (resolvedWordRange != nil && resolvedWordRange!.length > 0)) else {
+            let hadPrevious = (progressiveWordCharRange != nil || self.liveAudioWordSpans != nil)
             fillCancellable?.cancel()
             fillCancellable = nil
+            wordPosCancellable?.cancel()
+            wordPosCancellable = nil
             observedScrubber = nil
+            self.liveAudioWordSpans = nil
             progressiveWordCharRange = nil
             progressiveWordFill = 0
             if hadPrevious {
@@ -1269,16 +1391,24 @@ final class SelectablePassageTextView: UITextView {
             return
         }
 
-        let rangeChanged = (progressiveWordCharRange != wordRange)
-        progressiveWordCharRange = wordRange
+        let rangeChanged = (progressiveWordCharRange != resolvedWordRange)
+        progressiveWordCharRange = resolvedWordRange
         progressiveWordFill = CGFloat(scrubber.activeWordFill)
         if rangeChanged {
             setNeedsDisplay()
         }
 
-        if observedScrubber !== scrubber || fillCancellable == nil {
+        if observedScrubber !== scrubber || fillCancellable == nil || wordPosCancellable == nil {
             observedScrubber = scrubber
             fillCancellable?.cancel()
+            wordPosCancellable?.cancel()
+
+            wordPosCancellable = scrubber.$activeWordPosition
+                .receive(on: RunLoop.main)
+                .sink { [weak self] nextPos in
+                    self?.applyLiveWordPosition(nextPos)
+                }
+
             fillCancellable = scrubber.$activeWordFill
                 .receive(on: RunLoop.main)
                 .sink { [weak self] nextFill in
@@ -1287,23 +1417,42 @@ final class SelectablePassageTextView: UITextView {
         }
     }
 
+    private func dirtyBoundingRect(for charRange: NSRange) -> CGRect? {
+        guard charRange.length > 0, NSMaxRange(charRange) <= tk1TextStorage.length else { return nil }
+        let gRange = tk1LayoutManager.glyphRange(forCharacterRange: charRange, actualCharacterRange: nil)
+        guard gRange.length > 0 else { return nil }
+        let dirty = tk1LayoutManager.boundingRect(forGlyphRange: gRange, in: tk1TextContainer)
+            .offsetBy(dx: textContainerInset.left, dy: textContainerInset.top)
+            .insetBy(dx: -6, dy: -10)
+        return (dirty.width > 1 && dirty.height > 1) ? dirty : nil
+    }
+
+    private func applyLiveWordPosition(_ nextPos: Int?) {
+        guard window != nil, let spans = liveAudioWordSpans else { return }
+        let nextRange = spans.wordRange(forPosition: nextPos)
+        guard nextRange != progressiveWordCharRange else { return }
+        let oldRect = progressiveWordCharRange.flatMap { dirtyBoundingRect(for: $0) }
+        progressiveWordCharRange = nextRange
+        progressiveWordFill = CGFloat(observedScrubber?.activeWordFill ?? 0)
+        let newRect = nextRange.flatMap { dirtyBoundingRect(for: $0) }
+        if let oldRect, let newRect {
+            setNeedsDisplay(oldRect.union(newRect))
+        } else if let r = newRect ?? oldRect {
+            setNeedsDisplay(r)
+        } else {
+            setNeedsDisplay()
+        }
+    }
+
     private func applyLiveFill(_ nextFill: CGFloat) {
         guard window != nil else { return }
         let clamped = min(1.0, max(0.0, nextFill))
-        guard abs(clamped - progressiveWordFill) >= 0.028 else { return }
+        guard abs(clamped - progressiveWordFill) >= 0.042 else { return }
         progressiveWordFill = clamped
 
         if let charRange = progressiveWordCharRange,
-           charRange.length > 0,
-           NSMaxRange(charRange) <= tk1TextStorage.length {
-            let gRange = tk1LayoutManager.glyphRange(forCharacterRange: charRange, actualCharacterRange: nil)
-            let dirty = tk1LayoutManager.boundingRect(forGlyphRange: gRange, in: tk1TextContainer)
-                .offsetBy(dx: textContainerInset.left, dy: textContainerInset.top)
-                .insetBy(dx: -4, dy: -8)
-            if dirty.width > 1 && dirty.height > 1 {
-                setNeedsDisplay(dirty)
-                return
-            }
+           let dirty = dirtyBoundingRect(for: charRange) {
+            setNeedsDisplay(dirty)
         }
     }
 
@@ -1329,16 +1478,48 @@ final class SelectablePassageTextView: UITextView {
             drawHifzCleanCapsulesAndPops(in: rect, ctx: ctx)
         }
 
+        guard let ctx = UIGraphicsGetCurrentContext() else { return }
+        let origin = CGPoint(x: textContainerInset.left, y: textContainerInset.top)
+        let storageLen = tk1TextStorage.length
+
+        // 1. Zero-relayout already-spoken trail words in the active verse (`ayahStart ..< activeWord.location`)
+        if let spans = liveAudioWordSpans,
+           let charRange = progressiveWordCharRange,
+           charRange.location > spans.ayahTextNSRange.location {
+            let trailRange = NSRange(
+                location: spans.ayahTextNSRange.location,
+                length: min(storageLen - spans.ayahTextNSRange.location, charRange.location - spans.ayahTextNSRange.location)
+            )
+            if trailRange.length > 0 && NSMaxRange(trailRange) <= storageLen {
+                let trailGlyphs = tk1LayoutManager.glyphRange(forCharacterRange: trailRange, actualCharacterRange: nil)
+                if trailGlyphs.length > 0 {
+                    let trailBounds = tk1LayoutManager.boundingRect(forGlyphRange: trailGlyphs, in: tk1TextContainer)
+                        .offsetBy(dx: origin.x, dy: origin.y)
+                        .insetBy(dx: -4, dy: -10)
+                    let intersect = trailBounds.intersection(rect)
+                    if !intersect.isNull && intersect.width > 0.5 && intersect.height > 0.5 {
+                        ctx.saveGState()
+                        ctx.clip(to: intersect)
+                        ctx.beginTransparencyLayer(in: intersect, auxiliaryInfo: nil)
+                        tk1LayoutManager.drawGlyphs(forGlyphRange: trailGlyphs, at: origin)
+                        ctx.setBlendMode(.sourceIn)
+                        progressiveFillColor.setFill()
+                        ctx.fill(intersect)
+                        ctx.endTransparencyLayer()
+                        ctx.restoreGState()
+                    }
+                }
+            }
+        }
+
+        // 2. Progressive tempo-filled active word sweep
         guard let charRange = progressiveWordCharRange,
               charRange.length > 0,
               progressiveWordFill > 0.004,
-              NSMaxRange(charRange) <= tk1TextStorage.length,
-              let ctx = UIGraphicsGetCurrentContext() else { return }
+              NSMaxRange(charRange) <= storageLen else { return }
 
         let glyphRange = tk1LayoutManager.glyphRange(forCharacterRange: charRange, actualCharacterRange: nil)
         guard glyphRange.length > 0 else { return }
-
-        let origin = CGPoint(x: textContainerInset.left, y: textContainerInset.top)
         var lineRects: [CGRect] = []
         tk1LayoutManager.enumerateEnclosingRects(
             forGlyphRange: glyphRange,
@@ -1645,6 +1826,7 @@ struct QuranSelectableTextView: UIViewRepresentable {
     let attributedText: NSAttributedString
     let segments: [ComposedAyahSegment]
     var activeAudioWordRange: NSRange? = nil
+    var liveAudioWordSpans: ActiveAudioAyahWordSpans? = nil
     var audioScrubber: QuranAudioScrubberState? = nil
     let fingerprint: Int
     let selectionTint: Color
@@ -1675,6 +1857,7 @@ struct QuranSelectableTextView: UIViewRepresentable {
         context.coordinator.isUpdatingProgrammatically = false
         tv.bindAudioProgressiveFill(
             scrubber: audioScrubber,
+            liveWordSpans: liveAudioWordSpans,
             wordRange: activeAudioWordRange,
             fillColor: UIColor(selectionTint),
             isRTL: layer.isArabic
@@ -1736,6 +1919,7 @@ struct QuranSelectableTextView: UIViewRepresentable {
 
         uiView.bindAudioProgressiveFill(
             scrubber: audioScrubber,
+            liveWordSpans: liveAudioWordSpans,
             wordRange: activeAudioWordRange,
             fillColor: UIColor(selectionTint),
             isRTL: layer.isArabic

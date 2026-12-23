@@ -968,19 +968,19 @@ final class QuranAudioPlayer: ObservableObject {
             }
         }
 
-        let interval = CMTime(value: 1, timescale: 16)
+        let interval = CMTime(value: 1, timescale: 15)
         timeObserverToken = newPlayer.addPeriodicTimeObserver(forInterval: interval, queue: .main) { [weak self] cmTime in
             let secs = CMTimeGetSeconds(cmTime)
             guard secs.isFinite && secs >= 0 else { return }
-            Task { @MainActor [weak self] in
+            MainActor.assumeIsolated {
                 guard let self else { return }
                 let ms = secs * 1000.0
                 self.scrubber.rawTimeMs = ms
                 guard UIApplication.shared.applicationState != .background else { return }
-                if abs(ms - self.scrubber.currentTimeMs) >= 140 {
+                if abs(ms - self.scrubber.currentTimeMs) >= 160 {
                     self.scrubber.currentTimeMs = ms
                 }
-                if let itemDur = self.player?.currentItem?.duration {
+                if self.scrubber.durationMs < 250, let itemDur = self.player?.currentItem?.duration {
                     let durSecs = CMTimeGetSeconds(itemDur)
                     if durSecs.isFinite && durSecs > 0.2 && abs(durSecs * 1000.0 - self.scrubber.durationMs) > 60 {
                         let durMs = durSecs * 1000.0

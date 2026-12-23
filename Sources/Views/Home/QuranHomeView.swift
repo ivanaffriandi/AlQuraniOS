@@ -40,6 +40,7 @@ struct QuranHomeView: View {
     @State private var surahFilter: SurahFilter = .all
     @State private var currentTimeZone: TimeZone = .current
     @State private var isPrayerSlimPill: Bool = false
+    @State private var isHomeScrolling: Bool = false
     @State private var lastScrollBand: Int = 0
     @State private var dailyTafsirTarget: TafsirSheetTarget? = nil
     @State private var isEditingWidgets: Bool = false
@@ -201,6 +202,12 @@ struct QuranHomeView: View {
                                 isPrayerSlimPill = false
                                 showEmptyCanvasAddWidgetPrompt = false
                                 homeScrollProxy.scrollTo("read-root-top", anchor: .top)
+                            }
+                        }
+                        .onScrollPhaseChange { _, phase in
+                            let moving = (phase != .idle)
+                            if isHomeScrolling != moving {
+                                isHomeScrolling = moving
                             }
                         }
                         .onScrollGeometryChange(for: Int.self) { geo in
@@ -1649,7 +1656,7 @@ struct QuranHomeView: View {
                 QuranSurahAtmosphereBackground(
                     surahNumber: surah?.number ?? 1,
                     isDark: isDark,
-                    isPaused: lastScrollBand > 28 || store.selectedTab != .read || !store.navigationPath.isEmpty || isSearchExpanded,
+                    isPaused: isHomeScrolling || lastScrollBand > 24 || store.selectedTab != .read || !store.navigationPath.isEmpty || isSearchExpanded,
                     tokens: t
                 )
                 .id("hero-surah-atmo-\(surah?.number ?? 1)")

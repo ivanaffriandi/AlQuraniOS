@@ -373,8 +373,7 @@ struct SmartAudioLiquidRow: View {
                             QuranHaptics.light()
                             audio.nextAyah()
                         } label: {
-                            Image(systemName: "chevron.right")
-                                .font(.system(size: 13.5, weight: .semibold))
+                            QuranRoundedIcon(glyph: .skipNext, size: 13.5, strokeWidth: 1.75)
                                 .foregroundStyle(t.primaryInk)
                                 .frame(width: 28, height: 30)
                         }
@@ -429,6 +428,9 @@ struct GlobalSmartAudioDockOverlay: View {
     @ObservedObject private var chrome = QuranChromeOrchestrator.shared
 
     @Namespace private var globalAudioDockNS
+    @State private var horizontalInlineMinimized: Bool = false
+    @State private var verticalInlineMinimized: Bool = false
+    @State private var axisSequenceTask: Task<Void, Never>? = nil
 
     private var rootExpandedBottomPadding: CGFloat {
         let raw = QuranDeviceMetrics.rawBottomInset
@@ -444,7 +446,7 @@ struct GlobalSmartAudioDockOverlay: View {
             || store.showNewNoteEditor
         let isSubpageActive = store.isInsideFullSubscreen || chrome.isTabBarHidden
         let isPhone = (UIDevice.current.userInterfaceIdiom == .phone)
-        let isInlineMinimized = isPhone && !isSubpageActive && chrome.isTabBarMinimized
+        let targetInlineMinimized = isPhone && !isSubpageActive && chrome.isTabBarMinimized
 
         let activeNotice = store.savedFeedbackText ?? store.toastMessage
         let showAudioOrNotice = !hasBlockingFullscreen
@@ -461,20 +463,22 @@ struct GlobalSmartAudioDockOverlay: View {
         let inlineBarH: CGFloat = hasLiveMetrics
             ? max(46, min(54, round(chrome.minimizedBarHeight)))
             : 49
-        let liveBarH: CGFloat = isInlineMinimized ? inlineBarH : 48
+        let liveBarH: CGFloat = verticalInlineMinimized ? inlineBarH : 48
 
-        let leadingPad: CGFloat = isInlineMinimized
+        let leadingPad: CGFloat = (!isSubpageActive && horizontalInlineMinimized)
             ? (hasLiveMetrics ? max(78, chrome.minimizedLeadXInWindow) : 84.0)
             : 20.0
-        let trailingPad: CGFloat = isInlineMinimized
+        let trailingPad: CGFloat = (!isSubpageActive && horizontalInlineMinimized)
             ? (hasLiveMetrics ? max(18, chrome.windowWidth - chrome.minimizedTrailXInWindow) : 22.0)
             : 20.0
-        // Lock directly onto the exact live UITabBar orb vertical centerline so both rows are pixel-aligned!
+        // Separating-axis vertical clearance:
+        // - On scroll-up expand: lifts immediately at t = 0.000s so it never collides with the expanding 4-tab bar!
+        // - On scroll-down minimize: tucks X right of [ 📖 ] first, then settles onto the exact live UITabBar orb centerline!
         let bottomClearance: CGFloat = {
             if isSubpageActive {
                 return fallbackBottom
             }
-            if isInlineMinimized {
+            if verticalInlineMinimized {
                 if hasLiveMetrics {
                     return max(12, chrome.windowHeight - chrome.minimizedCenterYInWindow - inlineBarH * 0.5)
                 }
@@ -499,7 +503,7 @@ struct GlobalSmartAudioDockOverlay: View {
                                 pillGlassID: "global-smart-audio-pill",
                                 orbGlassID: "global-smart-audio-orb",
                                 barHeight: liveBarH,
-                                isCompactInline: isInlineMinimized,
+                                isCompactInline: horizontalInlineMinimized && !isSubpageActive,
                                 activeNotice: activeNotice,
                                 isSavedCheck: store.savedFeedbackText != nil,
                                 usesMatchedGlassID: false,
@@ -524,7 +528,7 @@ struct GlobalSmartAudioDockOverlay: View {
                             .allowsHitTesting(false)
                         }
                     }
-                    .frame(maxWidth: isInlineMinimized ? .infinity : QuranDeviceMetrics.floatingDockMaxWidth)
+                    .frame(maxWidth: (horizontalInlineMinimized && !isSubpageActive) ? .infinity : QuranDeviceMetrics.floatingDockMaxWidth)
                     .padding(.leading, leadingPad)
                     .padding(.trailing, trailingPad)
                     .padding(.bottom, bottomClearance)
@@ -537,10 +541,41 @@ struct GlobalSmartAudioDockOverlay: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+        .onAppear {
+            horizontalInlineMinimized = targetInlineMinimized
+            verticalInlineMinimized = targetInlineMinimized
+        }
+        .onChange(of: targetInlineMinimized) { _, nextInline in
+            axisSequenceTask?.cancel()
+            if nextInline {
+                // Scroll-down minimize L-corridor: tuck horizontal width past [ 📖 ] FIRST, then glide down inline beside the orb!
+                withAnimation(.spring(duration: 0.20, bounce: 0.0)) {
+                    horizontalInlineMinimized = true
+                }
+                axisSequenceTask = Task { @MainActor in
+                    try? await Task.sleep(nanoseconds: 24_000_000)
+                    guard !Task.isCancelled else { return }
+                    withAnimation(.spring(duration: 0.26, bounce: 0.015)) {
+                        verticalInlineMinimized = true
+                    }
+                }
+            } else {
+                // Scroll-up expand L-corridor: lift Y above the expanding UITabBar FIRST at t = 0.000s, then widen X across full width!
+                withAnimation(.spring(duration: 0.22, bounce: 0.015)) {
+                    verticalInlineMinimized = false
+                }
+                axisSequenceTask = Task { @MainActor in
+                    try? await Task.sleep(nanoseconds: 32_000_000)
+                    guard !Task.isCancelled else { return }
+                    withAnimation(.spring(duration: 0.26, bounce: 0.02)) {
+                        horizontalInlineMinimized = false
+                    }
+                }
+            }
+        }
         .animation(QuranLiquidSpring.islandMorph, value: showAudioOrNotice)
         .animation(QuranLiquidSpring.islandMorph, value: activeNotice)
         .animation(QuranLiquidSpring.chromeSync, value: isSubpageActive)
-        .animation(QuranLiquidSpring.chromeSync, value: isInlineMinimized)
         .ignoresSafeArea(.all)
     }
 }
