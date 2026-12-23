@@ -1063,7 +1063,7 @@ struct QuranAgendaView: View {
 
     // MARK: - 2. Calm, Focused Selected-Day Agenda (With Progress, Fast Check-In & Contextual 1-Tap Chips!)
 
-    private func contextualReminderSuggestions(for date: Date, ctx: IslamicDayContext?, lang: AppLanguage) -> [String] {
+    private func contextualReminderSuggestions(for date: Date, ctx: QuranStore.IslamicDayContext?, lang: AppLanguage) -> [String] {
         let cal = Calendar.current
         let isFriday = cal.component(.weekday, from: date) == 6
         var chips: [String] = []
@@ -1652,20 +1652,34 @@ struct QuranAgendaView: View {
         }
     }
 
+    private struct AgendaSearchTaskHit: Identifiable {
+        let dateKey: String
+        let date: Date
+        let item: AgendaTaskItem
+        var id: UUID { item.id }
+    }
+
+    private func collectAllAgendaSearchHits() -> [AgendaSearchTaskHit] {
+        var collected: [AgendaSearchTaskHit] = []
+        for (key, list) in store.agendaTasksByDate where !list.isEmpty {
+            guard let parsedDate = Self.isoDateParser.date(from: key) else { continue }
+            for task in list {
+                collected.append(AgendaSearchTaskHit(dateKey: key, date: parsedDate, item: task))
+            }
+        }
+        collected.sort { a, b in
+            if a.date != b.date { return a.date > b.date }
+            if a.item.isPriority != b.item.isPriority { return a.item.isPriority }
+            return a.item.title < b.item.title
+        }
+        return collected
+    }
+
     private func agendaSearchWorkspace(tokens t: QuranThemeTokens, lang: AppLanguage) -> some View {
         let q = agendaSearchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
-        let allTasks: [(dateKey: String, date: Date, item: AgendaTaskItem)] = store.agendaTasksByDate
-            .compactMap { key, list -> [(String, Date, AgendaTaskItem)]? in
-                guard !list.isEmpty, let d = Self.isoDateParser.date(from: key) else { return nil }
-                return list.map { (key, d, $0) }
-            }
-            .flatMap { $0 }
-            .sorted { a, b in
-                if a.date != b.date { return a.date >= b.date }
-                return a.item.isPriority && !b.item.isPriority
-            }
+        let allTasks = collectAllAgendaSearchHits()
 
-        let matchingTasks = q.isEmpty
+        let matchingTasks: [AgendaSearchTaskHit] = q.isEmpty
             ? Array(allTasks.prefix(8))
             : allTasks.filter { entry in
                 entry.item.title.localizedCaseInsensitiveContains(q)
@@ -1700,7 +1714,7 @@ struct QuranAgendaView: View {
                     .padding(.horizontal, 2)
 
                     VStack(spacing: 8) {
-                        ForEach(matchingTasks, id: \.item.id) { entry in
+                        ForEach(matchingTasks) { entry in
                             HStack(spacing: 12) {
                                 Button {
                                     QuranHaptics.selection()
