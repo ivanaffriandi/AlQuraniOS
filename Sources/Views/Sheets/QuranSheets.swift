@@ -88,6 +88,7 @@ struct QuranHoldSlideToStopPlayOrb: View {
     let canSlideToStop: Bool
     let language: AppLanguage
     var usesMatchedGlassID: Bool = true
+    var onSlideArmedChange: ((Bool) -> Void)? = nil
     let onTap: () -> Void
     let onStop: () -> Void
 
@@ -370,6 +371,9 @@ struct QuranHoldSlideToStopPlayOrb: View {
                     }
                 }
         )
+        .onChange(of: isSlideArmed) { _, armed in
+            onSlideArmedChange?(armed)
+        }
         .onChange(of: canSlideToStop) { _, active in
             if !active {
                 cancelHoldTimer()
@@ -377,6 +381,7 @@ struct QuranHoldSlideToStopPlayOrb: View {
                 isPressing = false
                 dragLeft = 0
                 didCompleteStop = false
+                onSlideArmedChange?(false)
             }
         }
         .zIndex(isSlideArmed ? 50 : 1)
@@ -402,6 +407,8 @@ struct SmartAudioLiquidRow: View {
     var explicitTotalWidth: CGFloat? = nil
     var usesMatchedGlassID: Bool = true
     var wrapsInOwnGlassContainer: Bool = true
+
+    @State private var isSlideStopArmed: Bool = false
 
     @ViewBuilder
     private func wrapRowGlassContainer<Content: View>(spacing: CGFloat, @ViewBuilder content: () -> Content) -> some View {
@@ -456,76 +463,82 @@ struct SmartAudioLiquidRow: View {
                 wrapRowGlassContainer(spacing: rowSpacing) {
                     HStack(spacing: rowSpacing) {
                         // 1. Independent Liquid Glass Pillbar: Toast Notice <-> Live Progressive Audio Text <-> Paused Track Info
-                        if let activeNotice {
-                            applyRowCapsuleGlass(
-                                HStack(spacing: 8) {
-                                    if isSavedCheck {
-                                        Image(systemName: "checkmark.circle.fill")
-                                            .font(.system(size: 15, weight: .semibold))
-                                            .foregroundStyle(t.accent)
+                        Group {
+                            if let activeNotice {
+                                applyRowCapsuleGlass(
+                                    HStack(spacing: 8) {
+                                        if isSavedCheck {
+                                            Image(systemName: "checkmark.circle.fill")
+                                                .font(.system(size: 15, weight: .semibold))
+                                                .foregroundStyle(t.accent)
+                                        }
+                                        Text(activeNotice)
+                                            .font(.system(size: 12.8, weight: .semibold))
+                                            .foregroundStyle(t.primaryInk)
+                                            .lineLimit(1)
+                                            .minimumScaleFactor(0.85)
                                     }
-                                    Text(activeNotice)
-                                        .font(.system(size: 12.8, weight: .semibold))
-                                        .foregroundStyle(t.primaryInk)
-                                        .lineLimit(1)
-                                        .minimumScaleFactor(0.85)
-                                }
-                                .padding(.horizontal, 15)
-                                .frame(width: pillExactWidth, height: barHeight)
-                                .frame(maxWidth: pillExactWidth == nil ? .infinity : nil)
-                            )
-                            .allowsHitTesting(false)
-                            .transition(.opacity.combined(with: .scale(scale: 0.94)))
-                        } else if showAudioText, let lyricAyahObj {
-                            applyRowCapsuleGlass(
-                                Button {
-                                    QuranHaptics.selection()
-                                    let p = repository.ayah(surah: sNum, ayah: aNum)?.page
-                                    store.jumpToActiveAudioVerse(surah: sNum, ayah: aNum, page: p)
-                                } label: {
-                                    ReaderActiveWordSyncScope(wordSync: audio.wordSync, isEnabled: true) { liveWordPos in
-                                        QuranLiveWordGlossBar(
-                                            surahNumber: lyricSurahNum,
-                                            ayah: lyricAyahObj,
-                                            activeWordPosition: liveWordPos,
-                                            scrubber: audio.scrubber,
-                                            mode: store.audioLyricBarMode,
-                                            language: lang,
-                                            barHeight: barHeight,
-                                            isCompactInline: isCompactInline,
-                                            appliesGlassChrome: false
-                                        )
-                                    }
+                                    .padding(.horizontal, 15)
                                     .frame(width: pillExactWidth, height: barHeight)
                                     .frame(maxWidth: pillExactWidth == nil ? .infinity : nil)
-                                    .contentShape(Capsule(style: .continuous))
+                                )
+                                .allowsHitTesting(false)
+                                .transition(.opacity.combined(with: .scale(scale: 0.94)))
+                            } else if showAudioText, let lyricAyahObj {
+                                applyRowCapsuleGlass(
+                                    Button {
+                                        QuranHaptics.selection()
+                                        let p = repository.ayah(surah: sNum, ayah: aNum)?.page
+                                        store.jumpToActiveAudioVerse(surah: sNum, ayah: aNum, page: p)
+                                    } label: {
+                                        ReaderActiveWordSyncScope(wordSync: audio.wordSync, isEnabled: true) { liveWordPos in
+                                            QuranLiveWordGlossBar(
+                                                surahNumber: lyricSurahNum,
+                                                ayah: lyricAyahObj,
+                                                activeWordPosition: liveWordPos,
+                                                scrubber: audio.scrubber,
+                                                mode: store.audioLyricBarMode,
+                                                language: lang,
+                                                barHeight: barHeight,
+                                                isCompactInline: isCompactInline,
+                                                appliesGlassChrome: false
+                                            )
+                                        }
+                                        .frame(width: pillExactWidth, height: barHeight)
+                                        .frame(maxWidth: pillExactWidth == nil ? .infinity : nil)
+                                        .contentShape(Capsule(style: .continuous))
+                                    }
+                                    .buttonStyle(.plain)
+                                )
+                                .contentShape(.contextMenuPreview, Capsule(style: .continuous))
+                                .contextMenu {
+                                    AudioPillbarContextMenuItems(
+                                        surahNumber: sNum,
+                                        ayahNumber: aNum,
+                                        surah: surahObj,
+                                        useTranslatedNames: useTranslated
+                                    )
                                 }
-                                .buttonStyle(.plain)
-                            )
-                            .contentShape(.contextMenuPreview, Capsule(style: .continuous))
-                            .contextMenu {
-                                AudioPillbarContextMenuItems(
+                                .transition(.opacity.combined(with: .scale(scale: 0.95)))
+                            } else {
+                                pausedOrTrackInfoCapsule(
                                     surahNumber: sNum,
                                     ayahNumber: aNum,
-                                    surah: surahObj,
-                                    useTranslatedNames: useTranslated
+                                    surahName: surahName,
+                                    surahObj: surahObj,
+                                    isBismillah: isBismillah,
+                                    useTranslated: useTranslated,
+                                    tokens: t,
+                                    lang: lang,
+                                    explicitWidth: pillExactWidth
                                 )
+                                .transition(.opacity.combined(with: .scale(scale: 0.95)))
                             }
-                            .transition(.opacity.combined(with: .scale(scale: 0.95)))
-                        } else {
-                            pausedOrTrackInfoCapsule(
-                                surahNumber: sNum,
-                                ayahNumber: aNum,
-                                surahName: surahName,
-                                surahObj: surahObj,
-                                isBismillah: isBismillah,
-                                useTranslated: useTranslated,
-                                tokens: t,
-                                lang: lang,
-                                explicitWidth: pillExactWidth
-                            )
-                            .transition(.opacity.combined(with: .scale(scale: 0.95)))
                         }
+                        .opacity(isSlideStopArmed ? 0.14 : 1.0)
+                        .scaleEffect(isSlideStopArmed ? 0.97 : 1.0)
+                        .allowsHitTesting(!isSlideStopArmed)
+                        .animation(QuranLiquidSpring.islandMorph, value: isSlideStopArmed)
 
                         // 2. Right Circular Native Liquid Glass Play / Pause + Hold-Slide-Left-to-Stop Orb
                         QuranHoldSlideToStopPlayOrb(
@@ -538,6 +551,9 @@ struct SmartAudioLiquidRow: View {
                             canSlideToStop: audio.hasActiveTrack,
                             language: lang,
                             usesMatchedGlassID: usesMatchedGlassID,
+                            onSlideArmedChange: { armed in
+                                isSlideStopArmed = armed
+                            },
                             onTap: {
                                 QuranHaptics.light()
                                 audio.togglePlayPause()
@@ -793,7 +809,10 @@ private final class GlobalSmartAudioDockHostController: UIViewController, QuranL
 
     private let passThroughRoot = GlobalDockPassThroughContainerView()
     private var hostingController: UIHostingController<HostedGlobalSmartAudioDockContent>?
-    private var currentMorphU: CGFloat = 0.0
+    private var currentRootLeadX: CGFloat = 20.0
+    private var currentRootTrailX: CGFloat = 370.0
+    private var currentRootCenterY: CGFloat = 727.5
+    private var currentRootHeight: CGFloat = 48.0
     private var currentSubpageS: CGFloat = (UIDevice.current.userInterfaceIdiom == .pad) ? 1.0 : 0.0
     private var currentIsMinimizedTarget: Bool = false
     private var currentIsNavbarHiddenTarget: Bool = (UIDevice.current.userInterfaceIdiom == .pad)
@@ -832,9 +851,12 @@ private final class GlobalSmartAudioDockHostController: UIViewController, QuranL
     override func viewDidLoad() {
         super.viewDidLoad()
         let chrome = QuranChromeOrchestrator.shared
-        let liveProg = chrome.currentLiveDockProgress()
-        currentMorphU = liveProg.morph
-        currentSubpageS = liveProg.subpage
+        let liveMetrics = chrome.currentLiveDockFrameMetrics()
+        currentRootLeadX = liveMetrics.leadX
+        currentRootTrailX = liveMetrics.trailX
+        currentRootCenterY = liveMetrics.centerY
+        currentRootHeight = liveMetrics.height
+        currentSubpageS = liveMetrics.subpage
         currentIsMinimizedTarget = chrome.isTabBarMinimized
         currentIsNavbarHiddenTarget = chrome.isTabBarHidden || isStoreSubpageActive || (UIDevice.current.userInterfaceIdiom == .pad)
 
@@ -946,12 +968,18 @@ private final class GlobalSmartAudioDockHostController: UIViewController, QuranL
     }
 
     func applyLiveChromeFrame(
-        morphProgress: CGFloat,
+        rootDockLeadX: CGFloat,
+        rootDockTrailX: CGFloat,
+        rootDockCenterY: CGFloat,
+        rootDockHeight: CGFloat,
         subpageProgress: CGFloat,
         isMinimizedTarget: Bool,
         isNavbarHiddenTarget: Bool
     ) {
-        currentMorphU = morphProgress
+        currentRootLeadX = rootDockLeadX
+        currentRootTrailX = rootDockTrailX
+        currentRootCenterY = rootDockCenterY
+        currentRootHeight = rootDockHeight
         currentSubpageS = subpageProgress
         currentIsMinimizedTarget = isMinimizedTarget
         currentIsNavbarHiddenTarget = isNavbarHiddenTarget
@@ -968,19 +996,16 @@ private final class GlobalSmartAudioDockHostController: UIViewController, QuranL
         let winH = max(320.0, winBounds.height)
         guard passThroughRoot.bounds.width > 100 else { return }
 
-        // Unified t = 0.000ms 2D trajectory locked 1:1 to UITabBar's live progress `u` (zero delay, zero overlap with [ 📖 ]):
-        let u = min(1.0, max(0.0, currentMorphU))
-        let uX = 1.0 - pow(1.0 - u, 2.20)
-        let uY = pow(u, 1.60)
+        // Direct 480Hz Capsule-SDF collision-verified window coordinates from QuranChromeOrchestrator (0.000pt overlap guaranteed!):
         let effectiveNavbarHidden = currentIsNavbarHiddenTarget || isStoreSubpageActive || (UIDevice.current.userInterfaceIdiom == .pad)
         let rawS = isStoreSubpageActive ? max(currentSubpageS, 1.0) : currentSubpageS
         let s = min(1.0, max(0.0, rawS))
         let sSmooth = s * s * (3.0 - 2.0 * s)
 
-        let rootLeadX = chrome.expandedLeadXInWindow + (chrome.minimizedLeadXInWindow - chrome.expandedLeadXInWindow) * uX
-        let rootTrailX = chrome.expandedTrailXInWindow + (chrome.minimizedTrailXInWindow - chrome.expandedTrailXInWindow) * uX
-        let rootCenterY = chrome.expandedCenterYInWindow + (chrome.minimizedCenterYInWindow - chrome.expandedCenterYInWindow) * uY
-        let rootBarH = chrome.expandedBarHeight + (chrome.minimizedBarHeight - chrome.expandedBarHeight) * uY
+        let rootLeadX = currentRootLeadX
+        let rootTrailX = currentRootTrailX
+        let rootCenterY = currentRootCenterY
+        let rootBarH = currentRootHeight
 
         let subBarH: CGFloat = 48.0
         let subWidth = min(QuranDeviceMetrics.floatingDockMaxWidth, max(160.0, winW - 40.0))
@@ -1156,13 +1181,14 @@ struct GlobalSmartAudioDockOverlay: View {
             || store.activeSpecialOccasionOverlay != nil
             || store.showRamadanWelcomeOverlay
             || store.showNewNoteEditor
-        let activeNotice = store.savedFeedbackText ?? store.toastMessage
-        let showAudioOrNotice = !hasBlockingFullscreen
+        // Note: Outside SurahReaderView, TopNonIntrusiveFeedbackOverlay already displays toasts at the top of the screen,
+        // so GlobalSmartAudioDockOverlay strictly hosts ONLY active recitation audio (zero duplicate bottom toasts over navbar!).
+        let showAudioDock = !hasBlockingFullscreen
             && !store.isInsideSurahReader
             && !store.isEditingJournalNote
             && !chrome.isKeyboardVisible
             && chrome.activeDrawerCount == 0
-            && (audio.hasActiveTrack || activeNotice != nil)
+            && audio.hasActiveTrack
 
         GlobalSmartAudioDockRepresentable(
             repository: repository,
@@ -1170,10 +1196,10 @@ struct GlobalSmartAudioDockOverlay: View {
             audio: audio,
             theme: theme,
             appearance: appearance,
-            isVisible: showAudioOrNotice,
+            isVisible: showAudioDock,
             hasActiveTrack: audio.hasActiveTrack,
-            activeNotice: activeNotice,
-            isSavedCheck: store.savedFeedbackText != nil,
+            activeNotice: nil,
+            isSavedCheck: false,
             isStoreSubpageActive: store.isInsideFullSubscreen
         )
         .ignoresSafeArea(.all)

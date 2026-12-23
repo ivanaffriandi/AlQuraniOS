@@ -10,13 +10,13 @@ enum QuranAppVersion {
     static var marketing: String {
         let raw = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String)?
             .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return raw.isEmpty ? "4.9.24" : raw
+        return raw.isEmpty ? "4.9.25" : raw
     }
 
     static var build: String {
         let raw = (Bundle.main.infoDictionary?["CFBundleVersion"] as? String)?
             .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return raw.isEmpty ? "73" : raw
+        return raw.isEmpty ? "74" : raw
     }
 
     static var prefixed: String {
@@ -2556,12 +2556,15 @@ extension View {
     }
 }
 
-// MARK: - Authoritative Frame-0 (0.000ms) 120Hz UIKit + CALayer Presentation Lockstep Coordinator
+// MARK: - Authoritative Frame-0 (0.000ms) 120Hz UIKit + 2D Capsule-SDF Zero-Collision Chrome Orchestrator
 
 @MainActor
 protocol QuranLiveAudioDockHost: AnyObject {
     func applyLiveChromeFrame(
-        morphProgress: CGFloat,
+        rootDockLeadX: CGFloat,
+        rootDockTrailX: CGFloat,
+        rootDockCenterY: CGFloat,
+        rootDockHeight: CGFloat,
         subpageProgress: CGFloat,
         isMinimizedTarget: Bool,
         isNavbarHiddenTarget: Bool
@@ -2615,6 +2618,7 @@ final class QuranChromeOrchestrator: ObservableObject {
 
     private var calibratedExpandedWindowSize: CGSize = .zero
     private var calibratedMinimizedWindowSize: CGSize = .zero
+    private var calibratedHasRightSideTabItems: Bool = false
     private var calibratedHasMultiSlotLabels: Bool = false
     private var calibratedHasMultiSlotIcons: Bool = false
     private var displayLink: CADisplayLink?
@@ -2629,13 +2633,22 @@ final class QuranChromeOrchestrator: ObservableObject {
     private var minObservedChromeRightX: CGFloat = 9999
     private var maxObservedChromeRightX: CGFloat = 0
     private var liveObservedPresProgress: CGFloat? = nil
+    private var liveObservedNavbarPresRightX: CGFloat? = nil
 
-    // 120Hz Direct UIKit Second-Order Spring State (Matched to UITabBar's Live CASpringAnimation + Presentation Layer!)
+    // 120Hz (480Hz Sub-Stepped) Coupled Navbar + 2D Lagrangian Capsule-SDF Audio Dock Physical State
     private var springMorphU: CGFloat = 0.0
     private var springMorphVel: CGFloat = 0.0
     private var activeSpringMass: CGFloat = 1.0
     private var activeSpringStiffness: CGFloat = 340.0
-    private var activeSpringDamping: CGFloat = 35.0
+    private var activeSpringDamping: CGFloat = 36.0
+    private var simDockLeadX: CGFloat = 20.0
+    private var simDockVelLeadX: CGFloat = 0.0
+    private var simDockTrailX: CGFloat = 370.0
+    private var simDockVelTrailX: CGFloat = 0.0
+    private var simDockCenterY: CGFloat = 727.5
+    private var simDockVelCenterY: CGFloat = 0.0
+    private var simDockHeight: CGFloat = 48.0
+    private var isDockSimInitialized: Bool = false
     private var springSubpageS: CGFloat = (UIDevice.current.userInterfaceIdiom == .pad) ? 1.0 : 0.0
     private var springSubpageVel: CGFloat = 0.0
     private var lastDisplayLinkTimestamp: CFTimeInterval = 0
@@ -2753,6 +2766,11 @@ final class QuranChromeOrchestrator: ObservableObject {
         self.minimizedBarHeight = minOrbSize
         self.noticeCenterYInWindow = expTopY - 10.0 - 23.0
         self.expandedClearanceFromBottom = round(winH - expTopY + 10.0)
+        self.simDockLeadX = margin
+        self.simDockTrailX = winW - margin
+        self.simDockCenterY = expCenterY
+        self.simDockHeight = 48.0
+        self.isDockSimInitialized = true
 
         ensurePreCommitObserverInstalled()
 
@@ -2793,8 +2811,10 @@ final class QuranChromeOrchestrator: ObservableObject {
                 self.cachedMinimizedOrbPlatter = nil
                 self.calibratedExpandedWindowSize = .zero
                 self.calibratedMinimizedWindowSize = .zero
+                self.calibratedHasRightSideTabItems = false
                 self.calibratedHasMultiSlotLabels = false
                 self.calibratedHasMultiSlotIcons = false
+                self.isDockSimInitialized = false
                 self.trackedScrollViewID = nil
                 self.downScrollAccum = 0
                 self.upScrollAccum = 0
@@ -2865,24 +2885,49 @@ final class QuranChromeOrchestrator: ObservableObject {
         }
     }
 
+    private func snapDockSimulationToRestingTarget(minimized: Bool) {
+        springMorphU = minimized ? 1.0 : 0.0
+        springMorphVel = 0
+        simDockLeadX = minimized ? minimizedLeadXInWindow : expandedLeadXInWindow
+        simDockTrailX = minimized ? minimizedTrailXInWindow : expandedTrailXInWindow
+        simDockCenterY = minimized ? minimizedCenterYInWindow : expandedCenterYInWindow
+        simDockHeight = minimized ? minimizedBarHeight : expandedBarHeight
+        simDockVelLeadX = 0
+        simDockVelTrailX = 0
+        simDockVelCenterY = 0
+        isDockSimInitialized = true
+    }
+
     func attachLiveDockHost(_ host: any QuranLiveAudioDockHost) {
         liveDockHost = host
-        let targetU: CGFloat = isTabBarMinimized ? 1.0 : 0.0
         let targetS: CGFloat = (isTabBarHidden || UIDevice.current.userInterfaceIdiom == .pad) ? 1.0 : 0.0
-        springMorphU = targetU
-        springMorphVel = 0
+        if !isDockSimInitialized {
+            snapDockSimulationToRestingTarget(minimized: isTabBarMinimized)
+        }
         springSubpageS = targetS
         springSubpageVel = 0
         host.applyLiveChromeFrame(
-            morphProgress: springMorphU,
+            rootDockLeadX: simDockLeadX,
+            rootDockTrailX: simDockTrailX,
+            rootDockCenterY: simDockCenterY,
+            rootDockHeight: simDockHeight,
             subpageProgress: springSubpageS,
             isMinimizedTarget: isTabBarMinimized,
             isNavbarHiddenTarget: targetS >= 0.5
         )
     }
 
-    func currentLiveDockProgress() -> (morph: CGFloat, subpage: CGFloat) {
-        (springMorphU, springSubpageS)
+    func currentLiveDockFrameMetrics() -> (
+        leadX: CGFloat,
+        trailX: CGFloat,
+        centerY: CGFloat,
+        height: CGFloat,
+        subpage: CGFloat
+    ) {
+        if !isDockSimInitialized {
+            snapDockSimulationToRestingTarget(minimized: isTabBarMinimized)
+        }
+        return (simDockLeadX, simDockTrailX, simDockCenterY, simDockHeight, springSubpageS)
     }
 
     func attachTabBarController(_ tbc: UITabBarController) {
@@ -2908,31 +2953,40 @@ final class QuranChromeOrchestrator: ObservableObject {
         schedulePreCommitSample()
     }
 
-    /// Forces the genuine native iOS 26/27 `UITabBar` and the floating audio dock to expand at the EXACT SAME CPU TICK (`Δt = 0.000ms`)!
+    /// Forces the genuine native iOS 26/27 `UITabBar` and the floating audio dock to expand at the EXACT SAME CPU TICK (`Δt = 0.000ms`),
+    /// flushing `tbc.view.layoutIfNeeded()` immediately so we extract UIKit's real expand `CASpringAnimation` in the same CA transaction!
     func commandNativeTabBarExpand() {
         guard UIDevice.current.userInterfaceIdiom != .pad, !isTabBarHidden else { return }
         expandRearmTask?.cancel()
         downScrollAccum = 0
         upScrollAccum = 0
-        forcedExpandLockUntil = CACurrentMediaTime() + 0.34
+        forcedExpandLockUntil = CACurrentMediaTime() + 0.22
 
         #if compiler(>=6.2)
         if #available(iOS 26.0, *), let tbc = tabBarController {
             if tbc.tabBarMinimizeBehavior != .never {
                 tbc.tabBarMinimizeBehavior = .never
+                tbc.viewIfLoaded?.layoutIfNeeded()
             }
             expandRearmTask = Task { @MainActor [weak self] in
-                try? await Task.sleep(nanoseconds: 380_000_000)
+                try? await Task.sleep(nanoseconds: 340_000_000)
                 guard !Task.isCancelled, let self, !self.isTabBarMinimized else { return }
+                if let sv = self.kvoBoundScrollView, sv.isDragging, self.lastUserDragWasUpward {
+                    try? await Task.sleep(nanoseconds: 180_000_000)
+                    guard !Task.isCancelled, !self.isTabBarMinimized else { return }
+                }
                 self.armNativeTabBarScrollMinimizeIfNeeded()
             }
         }
         #endif
 
+        let sampled = sampleTabBarGeometry(force: true)
         if isTabBarMinimized {
             commitMinimizedTargetChange(false, extractedSpring: nil)
+        } else if sampled {
+            pushImmediateFrame0SpringKick()
         }
-        wakeSampler(for: 0.85)
+        wakeSampler(for: 0.90)
         schedulePreCommitSample()
     }
 
@@ -3053,8 +3107,11 @@ final class QuranChromeOrchestrator: ObservableObject {
         scrollOffsetObservation = sv.observe(\.contentOffset, options: [.new]) { [weak self, weak sv] _, _ in
             MainActor.assumeIsolated {
                 guard let self, let sv, !self.isTabBarHidden else { return }
-                self.wakeSampler(for: 0.75)
+                self.wakeSampler(for: 0.80)
                 self.processActiveRootScrollView(sv)
+                if self.sampleTabBarGeometry(force: false) {
+                    self.pushImmediateFrame0SpringKick()
+                }
                 self.schedulePreCommitSample()
             }
         }
@@ -3081,12 +3138,12 @@ final class QuranChromeOrchestrator: ObservableObject {
         let isUserGesture = sv.isTracking || sv.isDragging
         let panVelY = sv.panGestureRecognizer.velocity(in: sv).y
 
-        if relY <= 14.0 && isTabBarMinimized && (isUserGesture || sv.isDecelerating) {
+        if relY <= 10.0 && isTabBarMinimized && (isUserGesture || sv.isDecelerating) {
             commandNativeTabBarExpand()
             return
         }
 
-        guard abs(dy) >= 0.15 else { return }
+        guard abs(dy) >= 0.25 else { return }
 
         if dy > 0 {
             upScrollAccum = 0
@@ -3094,7 +3151,7 @@ final class QuranChromeOrchestrator: ObservableObject {
                 lastUserDragWasUpward = false
             }
             if relY > 2.0 && relY <= maxRelY + 4.0 {
-                if CACurrentMediaTime() >= forcedExpandLockUntil || isUserGesture {
+                if CACurrentMediaTime() >= forcedExpandLockUntil || (isUserGesture && dy >= 1.2) {
                     forcedExpandLockUntil = 0
                     armNativeTabBarScrollMinimizeIfNeeded()
                 }
@@ -3105,12 +3162,15 @@ final class QuranChromeOrchestrator: ObservableObject {
             if isUserGesture {
                 lastUserDragWasUpward = true
             }
-            // Strictly ignore bottom rubber-band bounce-back; expand BOTH native UITabBar & audio dock simultaneously at t = 0.000ms!
-            if (isUserGesture || lastUserDragWasUpward || sv.isDecelerating) && relY < maxRelY - 6.0 {
+            // Deliberate upward user pan (or upward flick) mid-list -> expand native UITabBar & lift audio dock together at t = 0.000ms!
+            // Ignore tiny <22pt finger micro-jitter and bottom rubber-band bounce-back so we never fight downward pans!
+            if isUserGesture && relY < maxRelY - 8.0 {
                 upScrollAccum += (-dy)
             }
             if isTabBarMinimized
-                && (relY <= 20.0 || upScrollAccum >= 7.5 || (upScrollAccum >= 3.5 && panVelY >= 175.0)) {
+                && isUserGesture
+                && relY < maxRelY - 8.0
+                && (relY <= 16.0 || upScrollAccum >= 22.0 || (upScrollAccum >= 11.0 && panVelY >= 260.0)) {
                 commandNativeTabBarExpand()
             }
         }
@@ -3118,7 +3178,7 @@ final class QuranChromeOrchestrator: ObservableObject {
 
     func keepAliveDuringRootScroll() {
         guard !isTabBarHidden else { return }
-        wakeSampler(for: 0.75)
+        wakeSampler(for: 0.80)
         if let tbc = tabBarController,
            let sv = resolvedPrimaryVerticalScrollView(in: tbc, now: CACurrentMediaTime()) {
             bindScrollViewKVOIfNeeded(sv)
@@ -3202,34 +3262,19 @@ final class QuranChromeOrchestrator: ObservableObject {
         displayLink = link
     }
 
-    private static func stepSecondOrderSpring(
-        value x0: CGFloat,
-        velocity v0: CGFloat,
-        target xt: CGFloat,
-        mass m: CGFloat,
-        stiffness k: CGFloat,
-        damping c: CGFloat,
-        dt totalDt: CGFloat
-    ) -> (value: CGFloat, velocity: CGFloat) {
-        let dist = x0 - xt
-        if abs(dist) < 0.00035 && abs(v0) < 0.0035 {
-            return (xt, 0)
-        }
-        let invM = 1.0 / max(0.08, m)
-        // 4x sub-stepping at 480Hz equivalent -> unconditionally stable & exact for any UIKit stiffness/damping!
-        let steps = 4
-        let h = totalDt / CGFloat(steps)
-        var x = x0
-        var v = v0
-        for _ in 0..<steps {
-            let accel = (-k * (x - xt) - c * v) * invM
-            v += accel * h
-            x += v * h
-        }
-        if abs(x - xt) < 0.00035 && abs(v) < 0.0035 {
-            return (xt, 0)
-        }
-        return (x, v)
+    @inline(__always)
+    private static func step1DSpringSubstep(
+        x: inout CGFloat,
+        v: inout CGFloat,
+        target: CGFloat,
+        mass: CGFloat,
+        stiffness: CGFloat,
+        damping: CGFloat,
+        dt: CGFloat
+    ) {
+        let accel = (-stiffness * (x - target) - damping * v) / max(0.08, mass)
+        v += accel * dt
+        x += v * dt
     }
 
     private func configureActiveSpringParameters(from caSpring: CASpringAnimation?) {
@@ -3238,47 +3283,263 @@ final class QuranChromeOrchestrator: ObservableObject {
             activeSpringStiffness = min(1400.0, max(80.0, s.stiffness))
             activeSpringDamping = min(180.0, max(8.0, s.damping))
         } else {
-            // Exact iOS 26/27 UITabBar default ~0.22s critically-damped collapse/expand physics
+            // Calibrated iOS 26/27 Liquid Glass UITabBar critically-damped collapse/expand physics
             activeSpringMass = 1.0
-            activeSpringStiffness = 350.0
-            activeSpringDamping = 36.2
+            activeSpringStiffness = 325.0
+            activeSpringDamping = 36.1
         }
     }
 
-    private func pushImmediateFrame0SpringKick() {
+    private var isCoupledPhysicsInMotion: Bool {
         let targetU: CGFloat = isTabBarMinimized ? 1.0 : 0.0
         let targetS: CGFloat = (isTabBarHidden || UIDevice.current.userInterfaceIdiom == .pad) ? 1.0 : 0.0
-        let dt: CGFloat = 1.0 / 120.0
+        let finalLead = isTabBarMinimized ? minimizedLeadXInWindow : expandedLeadXInWindow
+        let finalTrail = isTabBarMinimized ? minimizedTrailXInWindow : expandedTrailXInWindow
+        let finalY = isTabBarMinimized ? minimizedCenterYInWindow : expandedCenterYInWindow
+        return abs(springMorphU - targetU) > 0.0004
+            || abs(springMorphVel) > 0.003
+            || abs(simDockLeadX - finalLead) > 0.08
+            || abs(simDockVelLeadX) > 0.35
+            || abs(simDockTrailX - finalTrail) > 0.08
+            || abs(simDockVelTrailX) > 0.35
+            || abs(simDockCenterY - finalY) > 0.08
+            || abs(simDockVelCenterY) > 0.35
+            || abs(springSubpageS - targetS) > 0.0004
+            || abs(springSubpageVel) > 0.003
+            || (liveObservedPresProgress != nil)
+    }
 
-        if abs(springMorphU - targetU) > 0.0003 || abs(springMorphVel) > 0.002 {
-            let mStep = Self.stepSecondOrderSpring(
-                value: springMorphU,
-                velocity: springMorphVel,
-                target: targetU,
+    /// 480Hz sub-stepped 2D Lagrangian Capsule-SDF Physics Engine:
+    /// Couples the Audio Pillbar directly to the live `UITabBar` capsule (`max(simulatedRightX, observedPresentationRightX)`),
+    /// enforcing a continuous >= 10.0pt surface-to-surface cushion around the rounded glass end-caps (`0.000pt` overlap guaranteed!).
+    private func stepCoupledDockPhysics(dt totalDt: CGFloat) {
+        if !isDockSimInitialized {
+            snapDockSimulationToRestingTarget(minimized: isTabBarMinimized)
+        }
+
+        let targetMinimized = isTabBarMinimized
+        let navTargetU: CGFloat = targetMinimized ? 1.0 : 0.0
+        let targetS: CGFloat = (isTabBarHidden || UIDevice.current.userInterfaceIdiom == .pad) ? 1.0 : 0.0
+
+        let expLead = expandedLeadXInWindow
+        let expTrail = expandedTrailXInWindow
+        let expY = expandedCenterYInWindow
+        let expH = expandedBarHeight
+
+        let minLead = minimizedLeadXInWindow
+        let minTrail = minimizedTrailXInWindow
+        let minY = minimizedCenterYInWindow
+        let minH = minimizedBarHeight
+
+        let defaultExpNav = CGRect(x: expLead, y: minY - 30.5, width: max(200, expTrail - expLead), height: 61.0)
+        let defaultMinNav = CGRect(x: 27.0, y: minY - minH * 0.5, width: max(44.0, minLead - 37.0), height: minH)
+        let expNavRect = cachedExpandedPlatter ?? defaultExpRectFallback(defaultExpNav)
+        let minNavRect = cachedMinimizedOrbPlatter ?? defaultMinNav
+
+        let minSurfaceGap = max(9.5, (expNavRect.minY - (expY + expH * 0.5)) - 0.5)
+        let maxCourtesyLead = min(max(minLead, minTrail - 214.0), minLead + 42.0)
+
+        let subSteps = 4
+        let h = totalDt / CGFloat(subSteps)
+
+        for _ in 0..<subSteps {
+            Self.step1DSpringSubstep(
+                x: &springMorphU,
+                v: &springMorphVel,
+                target: navTargetU,
                 mass: activeSpringMass,
                 stiffness: activeSpringStiffness,
                 damping: activeSpringDamping,
-                dt: dt
+                dt: h
             )
-            springMorphU = mStep.value
-            springMorphVel = mStep.velocity
-        }
-        if abs(springSubpageS - targetS) > 0.0003 || abs(springSubpageVel) > 0.002 {
-            let sStep = Self.stepSecondOrderSpring(
-                value: springSubpageS,
-                velocity: springSubpageVel,
+
+            // Phase-lock simulated navbar progress directly onto CALayer.presentation() whenever UITabBar is mid-flight!
+            if !isTabBarHidden,
+               let uPres = liveObservedPresProgress,
+               uPres > 0.012 && uPres < 0.988 {
+                let consistent = targetMinimized ? (uPres >= springMorphU - 0.12) : (uPres <= springMorphU + 0.12)
+                if consistent {
+                    let blended = springMorphU * 0.72 + uPres * 0.28
+                    springMorphVel = (blended - springMorphU) / max(0.0015, h)
+                    springMorphU = blended
+                }
+            }
+
+            let uN = min(1.0, max(0.0, springMorphU))
+            let simNavMinX = expNavRect.minX + (minNavRect.minX - expNavRect.minX) * uN
+            let simNavMaxX = expNavRect.maxX + (minNavRect.maxX - expNavRect.maxX) * uN
+            let navCenterY = expNavRect.midY + (minNavRect.midY - expNavRect.midY) * uN
+            let navHeight = expNavRect.height + (minNavRect.height - expNavRect.height) * uN
+            let navRadius = navHeight * 0.5
+
+            // Conservative upper-bound navbar right edge: NEVER underestimates live rendered navbar width in either direction!
+            let effectiveNavMaxX: CGFloat = {
+                guard !isTabBarHidden, let obsRightX = liveObservedNavbarPresRightX else {
+                    return simNavMaxX
+                }
+                if uN > 0.01 && uN < 0.99 {
+                    return max(simNavMaxX, obsRightX)
+                }
+                return simNavMaxX
+            }()
+            let navCapRightX = max(simNavMinX + navRadius, effectiveNavMaxX - navRadius)
+
+            let targetTrail = targetMinimized ? minTrail : expTrail
+            Self.step1DSpringSubstep(
+                x: &simDockTrailX,
+                v: &simDockVelTrailX,
+                target: targetTrail,
+                mass: 1.0,
+                stiffness: 360.0,
+                damping: 38.0,
+                dt: h
+            )
+
+            let targetLead: CGFloat
+            let targetY: CGFloat
+            let kLead: CGFloat
+            let cLead: CGFloat
+            let kY: CGFloat
+            let cY: CGFloat
+            let doorwayThresholdX = minLead + 98.0
+
+            if targetMinimized {
+                if effectiveNavMaxX > doorwayThresholdX {
+                    targetLead = min(maxCourtesyLead, minLead + 28.0)
+                    targetY = expY
+                    kLead = 500.0; cLead = 44.7
+                    kY = 480.0; cY = 43.8
+                } else {
+                    targetLead = max(minLead, min(maxCourtesyLead, effectiveNavMaxX + minSurfaceGap))
+                    targetY = minY
+                    kLead = 580.0; cLead = 48.2
+                    kY = 580.0; cY = 48.2
+                }
+            } else {
+                targetY = expY
+                if simDockCenterY > expY + 16.0 {
+                    targetLead = max(minLead, min(maxCourtesyLead, effectiveNavMaxX + minSurfaceGap))
+                    kLead = 480.0; cLead = 43.8
+                } else {
+                    targetLead = expLead
+                    kLead = 440.0; cLead = 42.0
+                }
+                kY = 600.0; cY = 49.0
+            }
+
+            Self.step1DSpringSubstep(
+                x: &simDockLeadX,
+                v: &simDockVelLeadX,
+                target: targetLead,
+                mass: 1.0,
+                stiffness: kLead,
+                damping: cLead,
+                dt: h
+            )
+            Self.step1DSpringSubstep(
+                x: &simDockCenterY,
+                v: &simDockVelCenterY,
+                target: targetY,
+                mass: 1.0,
+                stiffness: kY,
+                damping: cY,
+                dt: h
+            )
+
+            let ySpan = max(1.0, minY - expY)
+            let yProg = min(1.0, max(0.0, (simDockCenterY - expY) / ySpan))
+            simDockHeight = expH + (minH - expH) * yProg
+
+            // Exact 2D Capsule-to-Capsule SDF Sliding-Contact Shield (guarantees >= minSurfaceGap at all times!):
+            if !isTabBarHidden && UIDevice.current.userInterfaceIdiom != .pad {
+                let rA = simDockHeight * 0.5
+                let reqDist = navRadius + rA + minSurfaceGap
+                let dockCapLeftX = simDockLeadX + rA
+
+                if dockCapLeftX <= navCapRightX {
+                    let maxAllowedY = navCenterY - reqDist
+                    if simDockCenterY > maxAllowedY {
+                        simDockCenterY = maxAllowedY
+                        if simDockVelCenterY > 0 { simDockVelCenterY = 0 }
+                    }
+                } else {
+                    let dx = dockCapLeftX - navCapRightX
+                    let dy = simDockCenterY - navCenterY
+                    let dist = hypot(dx, dy)
+                    if dist < reqDist && dist > 0.001 {
+                        var nx = dx / dist
+                        var ny = dy / dist
+                        let push = reqDist - dist
+                        let proposedLeadX = simDockLeadX + nx * push
+                        if proposedLeadX <= maxCourtesyLead {
+                            simDockLeadX = proposedLeadX
+                            simDockCenterY += ny * push
+                        } else {
+                            simDockLeadX = maxCourtesyLead
+                            let clampedDX = max(0.0, (simDockLeadX + rA) - navCapRightX)
+                            let reqDY = sqrt(max(0.0, reqDist * reqDist - clampedDX * clampedDX))
+                            simDockCenterY = min(simDockCenterY, navCenterY - reqDY)
+                            nx = clampedDX / reqDist
+                            ny = -reqDY / reqDist
+                        }
+                        let vn = simDockVelLeadX * nx + simDockVelCenterY * ny
+                        if vn < 0 {
+                            simDockVelLeadX -= vn * nx
+                            simDockVelCenterY -= vn * ny
+                        }
+                    }
+                }
+            }
+
+            Self.step1DSpringSubstep(
+                x: &springSubpageS,
+                v: &springSubpageVel,
                 target: targetS,
                 mass: 1.0,
-                stiffness: 300.0,
-                damping: 34.0,
-                dt: dt
+                stiffness: 310.0,
+                damping: 35.0,
+                dt: h
             )
-            springSubpageS = sStep.value
-            springSubpageVel = sStep.velocity
         }
+
+        // Snap micro-residuals cleanly at rest
+        let finalLead = targetMinimized ? minLead : expLead
+        let finalTrail = targetMinimized ? minTrail : expTrail
+        let finalY = targetMinimized ? minY : expY
+        let finalH = targetMinimized ? minH : expH
+        if abs(springMorphU - navTargetU) < 0.0004 && abs(springMorphVel) < 0.003 {
+            springMorphU = navTargetU
+            springMorphVel = 0
+        }
+        if abs(simDockLeadX - finalLead) < 0.08 && abs(simDockVelLeadX) < 0.35
+            && abs(simDockCenterY - finalY) < 0.08 && abs(simDockVelCenterY) < 0.35
+            && abs(springMorphU - navTargetU) < 0.002 {
+            simDockLeadX = finalLead
+            simDockVelLeadX = 0
+            simDockTrailX = finalTrail
+            simDockVelTrailX = 0
+            simDockCenterY = finalY
+            simDockVelCenterY = 0
+            simDockHeight = finalH
+        }
+        if abs(springSubpageS - targetS) < 0.0004 && abs(springSubpageVel) < 0.003 {
+            springSubpageS = targetS
+            springSubpageVel = 0
+        }
+    }
+
+    @inline(__always)
+    private func defaultExpRectFallback(_ r: CGRect) -> CGRect { r }
+
+    private func pushImmediateFrame0SpringKick() {
+        let targetS: CGFloat = (isTabBarHidden || UIDevice.current.userInterfaceIdiom == .pad) ? 1.0 : 0.0
+        stepCoupledDockPhysics(dt: 1.0 / 120.0)
         lastDisplayLinkTimestamp = CACurrentMediaTime()
         liveDockHost?.applyLiveChromeFrame(
-            morphProgress: springMorphU,
+            rootDockLeadX: simDockLeadX,
+            rootDockTrailX: simDockTrailX,
+            rootDockCenterY: simDockCenterY,
+            rootDockHeight: simDockHeight,
             subpageProgress: springSubpageS,
             isMinimizedTarget: isTabBarMinimized,
             isNavbarHiddenTarget: targetS >= 0.5
@@ -3303,75 +3564,29 @@ final class QuranChromeOrchestrator: ObservableObject {
         }
 
         let didChange = sampleTabBarGeometry(force: false)
-
-        let targetU: CGFloat = isTabBarMinimized ? 1.0 : 0.0
         let targetS: CGFloat = (isTabBarHidden || UIDevice.current.userInterfaceIdiom == .pad) ? 1.0 : 0.0
-        let wasSpringActive = abs(springMorphU - targetU) > 0.0002
-            || abs(springMorphVel) > 0.002
-            || abs(springSubpageS - targetS) > 0.0002
-            || abs(springSubpageVel) > 0.002
-            || (liveObservedPresProgress != nil)
+        let wasActive = isCoupledPhysicsInMotion
 
-        if wasSpringActive || didChange {
-            let mStep = Self.stepSecondOrderSpring(
-                value: springMorphU,
-                velocity: springMorphVel,
-                target: targetU,
-                mass: activeSpringMass,
-                stiffness: activeSpringStiffness,
-                damping: activeSpringDamping,
-                dt: dt
-            )
-            var nextU = mStep.value
-            var nextVel = mStep.velocity
-
-            // Direct 120Hz RenderServer Presentation Phase-Lock:
-            // Whenever UITabBar's rounded glass platter is mid-sweep in CALayer.presentation(), lock directly to its real sub-pixel progress!
-            if !isTabBarHidden,
-               let uPres = liveObservedPresProgress,
-               uPres > 0.015 && uPres < 0.985 {
-                let consistentWithTarget = isTabBarMinimized ? (uPres >= springMorphU - 0.08) : (uPres <= springMorphU + 0.08)
-                if consistentWithTarget {
-                    let blended = nextU * 0.25 + uPres * 0.75
-                    nextVel = (blended - springMorphU) / max(0.004, dt)
-                    nextU = blended
-                }
-            }
-
-            springMorphU = nextU
-            springMorphVel = nextVel
-
-            let sStep = Self.stepSecondOrderSpring(
-                value: springSubpageS,
-                velocity: springSubpageVel,
-                target: targetS,
-                mass: 1.0,
-                stiffness: 300.0,
-                damping: 34.0,
-                dt: dt
-            )
-            springSubpageS = sStep.value
-            springSubpageVel = sStep.velocity
-
+        if wasActive || didChange {
+            stepCoupledDockPhysics(dt: dt)
             liveDockHost?.applyLiveChromeFrame(
-                morphProgress: springMorphU,
+                rootDockLeadX: simDockLeadX,
+                rootDockTrailX: simDockTrailX,
+                rootDockCenterY: simDockCenterY,
+                rootDockHeight: simDockHeight,
                 subpageProgress: springSubpageS,
                 isMinimizedTarget: isTabBarMinimized,
                 isNavbarHiddenTarget: targetS >= 0.5
             )
         }
 
-        let isSpringStillMoving = abs(springMorphU - targetU) > 0.0002
-            || abs(springMorphVel) > 0.002
-            || abs(springSubpageS - targetS) > 0.0002
-            || abs(springSubpageVel) > 0.002
-
-        if didChange || isSpringStillMoving {
+        let stillMoving = isCoupledPhysicsInMotion
+        if didChange || stillMoving {
             unchangedTicks = 0
         } else {
             unchangedTicks += 1
         }
-        if !isSpringStillMoving && now >= settleDeadline && unchangedTicks >= 20 {
+        if !stillMoving && now >= settleDeadline && unchangedTicks >= 20 {
             displayLink?.isPaused = true
             if isLiveDisplayLinkActive {
                 isLiveDisplayLinkActive = false
@@ -3459,20 +3674,29 @@ final class QuranChromeOrchestrator: ObservableObject {
     private func sampleTabBarGeometry(force: Bool = false) -> Bool {
         _ = force
         liveObservedPresProgress = nil
+        liveObservedNavbarPresRightX = nil
         guard let tbc = tabBarController else { return false }
         let tabBar = tbc.tabBar
         var controllerHidden = false
         if #available(iOS 18.0, *) {
             controllerHidden = tbc.isTabBarHidden
         }
+        guard let win = (tbc.viewIfLoaded?.window ?? tabBar.window),
+              let tbcView = tbc.viewIfLoaded else {
+            return false
+        }
+
         let hiddenNow: Bool = {
-            if controllerHidden || tabBar.isHidden || tabBar.alpha < 0.05 { return true }
-            guard let win = tabBar.window else { return true }
+            if controllerHidden { return true }
+            if tabBar.isHidden && tbcView.subviews.count <= 1 { return true }
             let barRectInWin = tabBar.convert(tabBar.bounds, to: win)
-            return barRectInWin.maxY < win.bounds.height * 0.5
-                || barRectInWin.minY >= win.bounds.height - 6
-                || barRectInWin.maxX <= 6
-                || barRectInWin.minX >= win.bounds.width - 6
+            if !tabBar.isHidden && tabBar.alpha >= 0.05 {
+                return barRectInWin.maxY < win.bounds.height * 0.5
+                    || barRectInWin.minY >= win.bounds.height - 6
+                    || barRectInWin.maxX <= 6
+                    || barRectInWin.minX >= win.bounds.width - 6
+            }
+            return false
         }()
 
         if hiddenNow {
@@ -3494,25 +3718,42 @@ final class QuranChromeOrchestrator: ObservableObject {
             }
         }
 
-        guard let win = tabBar.window, let tbcView = tbc.view else { return mutated }
         let winW = win.bounds.width
         let winH = win.bounds.height
         let winSize = CGSize(width: round(winW), height: round(winH))
         guard winW > 220, winH > 320 else { return mutated }
 
+        // Build O(1) lookup sets for child VC content roots and their ancestor wrappers (e.g. tbc.view, UITransitionView).
+        // Walking tbcView while pruning ONLY contentRootIDs guarantees we inspect 100% of iOS 26/27 floating chrome containers
+        // (including full-height 844pt _UITabContainerView, _UIFloatingTabBar, _UISolarium*, CABackdropLayer, and SDF glass layers)!
         let contentRoots: [UIView] = (tbc.viewControllers ?? []).compactMap { $0.isViewLoaded ? $0.view : nil }
+        var contentRootIDs = Set<ObjectIdentifier>()
+        var contentAncestorIDs = Set<ObjectIdentifier>()
+        contentAncestorIDs.insert(ObjectIdentifier(tbcView))
+        for cr in contentRoots {
+            contentRootIDs.insert(ObjectIdentifier(cr))
+            var sup = cr.superview
+            while let s = sup {
+                contentAncestorIDs.insert(ObjectIdentifier(s))
+                if s === tbcView { break }
+                sup = s.superview
+            }
+        }
 
         func hitsTabBarChrome(winX: CGFloat, winY: CGFloat) -> Bool {
-            guard winX >= 2, winX <= winW - 2, winY >= winH - 135, winY <= winH - 4 else {
+            guard winX >= 2, winX <= winW - 2, winY >= winH - 138, winY <= winH - 4 else {
                 return false
             }
             let pt = tbcView.convert(CGPoint(x: winX, y: winY), from: win)
             guard let hit = tbcView.hitTest(pt, with: nil) else { return false }
-            if hit === tbcView || hit === tabBar { return false }
-            if hit.isDescendant(of: tabBar) && hit.bounds.width >= winW - 8 {
+            let hitID = ObjectIdentifier(hit)
+            if hit === tabBar || contentAncestorIDs.contains(hitID) || contentRootIDs.contains(hitID) {
                 return false
             }
-            if hit.bounds.height > 160 && !hit.isDescendant(of: tabBar) { return false }
+            // Reject full-width pass-through containers anywhere inside tbcView (tabBar OR _UITabContainerView)!
+            if hit.bounds.width >= winW - 10 || hit.bounds.height > 120 {
+                return false
+            }
             if contentRoots.contains(where: { hit.isDescendant(of: $0) }) { return false }
             return true
         }
@@ -3526,27 +3767,18 @@ final class QuranChromeOrchestrator: ObservableObject {
                 || hitsTabBarChrome(winX: winX, winY: baseY + 9.0)
         }
 
-        // CRITICAL: On iOS 26 / 27, UITabBarController hosts the floating Liquid Glass capsule platter, tab labels,
-        // tab icons, and CASpringAnimations inside sibling container subviews of `tbc.view` OUTSIDE `tbc.tabBar`!
-        var chromeRoots: [UIView] = [tabBar]
-        for sib in tbcView.subviews where sib !== tabBar && !sib.isHidden && sib.alpha > 0.02 {
-            if contentRoots.contains(where: { sib === $0 || sib.isDescendant(of: $0) }) { continue }
-            let r = sib.convert(sib.bounds, to: win)
-            if r.maxY >= winH - 155 && r.minY <= winH + 12 && r.height <= 170 {
-                chromeRoots.append(sib)
-            }
-        }
-
         let fullWindowRect = CGRect(x: 0, y: 0, width: winW, height: winH)
         var modelLabelMidXs: [CGFloat] = []
         var presLabelMidXs: [CGFloat] = []
         var modelIconMidXs: [CGFloat] = []
         var presIconMidXs: [CGFloat] = []
+        var rightSideModelItemMidXs: [CGFloat] = []
+        var rightSidePresItemMaxX: CGFloat = 0
         var detectedMorphDirection: Int = 0 // -1 = expanding, +1 = minimizing
         var bestRunningSpring: CASpringAnimation? = nil
         var activeMorphPlatterPresRightX: CGFloat = 0
-        var widestGlassPlatterModelRightX: CGFloat = 0
-        var widestGlassPlatterPresRightX: CGFloat = 0
+        var widestBarModelRightX: CGFloat = 0
+        var widestBarPresRightX: CGFloat = 0
 
         @inline(__always)
         func clipRect(_ rect: CGRect, to clip: CGRect) -> CGRect {
@@ -3573,76 +3805,94 @@ final class QuranChromeOrchestrator: ObservableObject {
 
         @inline(__always)
         func inBottomBand(_ r: CGRect) -> Bool {
-            !r.isEmpty && r.maxY >= winH - 135 && r.minY <= winH + 8
+            !r.isEmpty && r.maxY >= winH - 138 && r.minY <= winH - 2
         }
 
         @inline(__always)
-        func inspectPlatterCandidate(
+        func isFullWidthContainer(_ r: CGRect) -> Bool {
+            r.width >= winW - 10 || (r.minX <= 5 && r.maxX >= winW - 5) || r.height > 96
+        }
+
+        @inline(__always)
+        func inspectChromeElementGeometry(
             view: UIView?,
             layer: CALayer,
-            pres: CALayer?,
             mClipped: CGRect,
             pClipped: CGRect,
             mAlpha: CGFloat,
             pAlpha: CGFloat,
             spring: CASpringAnimation?
         ) {
+            let mInBand = inBottomBand(mClipped) && !isFullWidthContainer(mClipped)
+            let pInBand = inBottomBand(pClipped) && !isFullWidthContainer(pClipped)
+            guard mInBand || pInBand else { return }
+
+            // A. Track right-side tab items/controls/icons/labels (Tabs 2, 3, 4: minX >= 104pt) purely by geometry!
+            if mInBand && mAlpha >= 0.28
+                && mClipped.minX >= 104 && mClipped.maxX <= winW - 8
+                && mClipped.width >= 6 && mClipped.width <= winW * 0.38
+                && mClipped.height >= 5 && mClipped.height <= 68 {
+                rightSideModelItemMidXs.append(mClipped.midX)
+            }
+            if pInBand && pAlpha >= 0.22
+                && pClipped.minX >= 104 && pClipped.maxX <= winW - 8
+                && pClipped.width >= 6 && pClipped.width <= winW * 0.38
+                && pClipped.height >= 5 && pClipped.height <= 68 {
+                rightSidePresItemMaxX = max(rightSidePresItemMaxX, pClipped.maxX)
+            }
+
             if let v = view, (v is UILabel || v is UIImageView) { return }
             if layer is CATextLayer { return }
 
-            let maxH = max(mClipped.height, pClipped.height)
-            let minX = min(mClipped.isEmpty ? winW : mClipped.minX, pClipped.isEmpty ? winW : pClipped.minX)
-            let maxW = max(mClipped.width, pClipped.width)
-            guard (inBottomBand(mClipped) || inBottomBand(pClipped)),
-                  maxH >= 36 && maxH <= 84,
-                  minX >= 6 && minX <= 46,
+            // B. Track left-anchored floating Liquid Glass bar / orb envelope (minX in 8..48, height in 36..78)
+            //    Works for UIVisualEffectView, CABackdropLayer, _UIFloatingTabBar, _UISolarium*, AND zero-cornerRadius SDF glass!
+            let maxH = max(mInBand ? mClipped.height : 0, pInBand ? pClipped.height : 0)
+            let minX = min(mInBand ? mClipped.minX : winW, pInBand ? pClipped.minX : winW)
+            let maxW = max(mInBand ? mClipped.width : 0, pInBand ? pClipped.width : 0)
+            guard maxH >= 36 && maxH <= 78,
+                  minX >= 8 && minX <= 48,
                   maxW >= 38 && maxW <= winW - 12 else { return }
 
-            let cls = view.map { NSStringFromClass(type(of: $0)) } ?? NSStringFromClass(type(of: layer))
-            let cornerR = max(layer.cornerRadius, pres?.cornerRadius ?? layer.cornerRadius)
-            let isPlatterLike = cornerR >= 14
-                || (view is UIVisualEffectView)
-                || cls.contains("Platter") || cls.contains("Glass")
-                || cls.contains("Capsule") || cls.contains("Backdrop")
-                || cls.contains("Liquid") || cls.contains("BarBackground")
-                || (abs(mClipped.width - pClipped.width) >= 10 && (layer.masksToBounds || (view?.clipsToBounds == true)))
-
             // 1. Frame-0 Geometric Shrink Morph (model collapsed to orb while presentation is still wide!)
-            if pClipped.maxX >= winW * 0.45
-                && mClipped.maxX <= winW * 0.43
+            if pInBand && mInBand
+                && pClipped.maxX >= winW * 0.46
+                && mClipped.maxX <= 122
                 && pClipped.maxX > mClipped.maxX + 10
-                && pAlpha > 0.12 && mAlpha > 0.12 {
+                && pAlpha >= 0.14 && mAlpha >= 0.12 {
                 detectedMorphDirection = 1
                 activeMorphPlatterPresRightX = max(activeMorphPlatterPresRightX, pClipped.maxX)
                 if let spring, bestRunningSpring == nil { bestRunningSpring = spring }
             }
             // 2. Frame-0 Geometric Expand Morph (model expanded to full bar while presentation is still narrow!)
-            else if mClipped.maxX >= winW * 0.56
+            else if mInBand
+                && mClipped.maxX >= winW * 0.56
                 && mClipped.maxX > pClipped.maxX + 10
-                && mAlpha > 0.12 {
+                && mAlpha >= 0.14 {
                 detectedMorphDirection = -1
-                if pClipped.maxX >= 45 {
+                if pInBand && pClipped.maxX >= 44 {
                     activeMorphPlatterPresRightX = max(activeMorphPlatterPresRightX, pClipped.maxX)
                 }
                 if let spring, bestRunningSpring == nil { bestRunningSpring = spring }
             }
-            // 3. Frame-0 Wide Cross-Fade Morph
-            else if isPlatterLike && max(pClipped.maxX, mClipped.maxX) >= winW * 0.58 && abs(pAlpha - mAlpha) > 0.06 {
-                if mAlpha < 0.16 && pAlpha > 0.22 && detectedMorphDirection == 0 {
+            // 3. Frame-0 Wide Cross-Fade Morph (separate wide expanded bar & narrow minimized orb layers cross-fading)
+            else if max(pInBand ? pClipped.maxX : 0, mInBand ? mClipped.maxX : 0) >= winW * 0.58 && abs(pAlpha - mAlpha) > 0.08 {
+                if mAlpha < 0.16 && pAlpha > 0.24 && detectedMorphDirection == 0 {
                     detectedMorphDirection = 1
                     if let spring, bestRunningSpring == nil { bestRunningSpring = spring }
-                } else if mAlpha > 0.68 && pAlpha < 0.58 && detectedMorphDirection == 0 {
+                } else if mAlpha > 0.68 && pAlpha < 0.56 && detectedMorphDirection == 0 {
                     detectedMorphDirection = -1
                     if let spring, bestRunningSpring == nil { bestRunningSpring = spring }
                 }
             }
 
-            if isPlatterLike && !(view is UIControl && maxW < winW * 0.36) {
-                if mAlpha >= 0.20 && (mClipped.width >= winW * 0.48 || (mClipped.width >= 38 && mClipped.maxX <= 116)) {
-                    widestGlassPlatterModelRightX = max(widestGlassPlatterModelRightX, mClipped.maxX)
+            // Exclude single left-tab UIControl (~84pt wide when expanded) from spoofing a 49pt minimized orb
+            let isSingleExpandedTabControl = (view is UIControl) && maxW > 68 && maxW < winW * 0.36
+            if !isSingleExpandedTabControl {
+                if mInBand && mAlpha >= 0.20 && (mClipped.width >= winW * 0.48 || (mClipped.width >= 38 && mClipped.maxX <= 114)) {
+                    widestBarModelRightX = max(widestBarModelRightX, mClipped.maxX)
                 }
-                if pAlpha >= 0.20 && (pClipped.width >= winW * 0.48 || (pClipped.width >= 38 && pClipped.maxX <= 116) || abs(mClipped.width - pClipped.width) >= 6) {
-                    widestGlassPlatterPresRightX = max(widestGlassPlatterPresRightX, pClipped.maxX)
+                if pInBand && pAlpha >= 0.18 && (pClipped.width >= winW * 0.48 || (pClipped.width >= 38 && pClipped.maxX <= 114) || abs(mClipped.width - pClipped.width) >= 6) {
+                    widestBarPresRightX = max(widestBarPresRightX, pClipped.maxX)
                 }
             }
         }
@@ -3659,7 +3909,7 @@ final class QuranChromeOrchestrator: ObservableObject {
             parentPresClip: CGRect,
             depth: Int
         ) {
-            guard depth <= 4, !layer.isHidden else { return }
+            guard depth <= 6, !layer.isHidden else { return }
             let layerSpring = Self.extractGeometrySpring(from: layer)
             if let layerSpring, bestRunningSpring == nil { bestRunningSpring = layerSpring }
 
@@ -3688,10 +3938,9 @@ final class QuranChromeOrchestrator: ObservableObject {
                 let pMaskRect = mapChildRect(frame: mp?.frame ?? mask.frame, parentRectInWin: pRect, parentBounds: pres?.bounds ?? layer.bounds)
                 nextMClip = clipRect(nextMClip, to: mMaskRect)
                 nextPClip = clipRect(nextPClip, to: pMaskRect)
-                inspectPlatterCandidate(
+                inspectChromeElementGeometry(
                     view: nil,
                     layer: mask,
-                    pres: mp,
                     mClipped: mMaskRect,
                     pClipped: pMaskRect,
                     mAlpha: cumMAlpha,
@@ -3705,17 +3954,18 @@ final class QuranChromeOrchestrator: ObservableObject {
                     && mClipped.width >= 5 && mClipped.width <= winW * 0.45
                     && mClipped.height >= 5 && mClipped.height <= 38 {
                     modelLabelMidXs.append(mClipped.midX)
+                    if mClipped.minX >= 104 { rightSideModelItemMidXs.append(mClipped.midX) }
                 }
-                if cumPAlpha >= 0.42 && inBottomBand(pClipped)
+                if cumPAlpha >= 0.35 && inBottomBand(pClipped)
                     && pClipped.width >= 5 && pClipped.width <= winW * 0.45
                     && pClipped.height >= 5 && pClipped.height <= 38 {
                     presLabelMidXs.append(pClipped.midX)
+                    if pClipped.minX >= 104 { rightSidePresItemMaxX = max(rightSidePresItemMaxX, pClipped.maxX) }
                 }
             } else {
-                inspectPlatterCandidate(
+                inspectChromeElementGeometry(
                     view: nil,
                     layer: layer,
-                    pres: pres,
                     mClipped: mClipped,
                     pClipped: pClipped,
                     mAlpha: cumMAlpha,
@@ -3724,7 +3974,7 @@ final class QuranChromeOrchestrator: ObservableObject {
                 )
             }
 
-            if depth < 4, let subs = layer.sublayers {
+            if depth < 6, let subs = layer.sublayers {
                 let pBounds = pres?.bounds ?? layer.bounds
                 for sub in subs where !(sub.delegate is UIView) {
                     inspectLayerTree(
@@ -3755,9 +4005,14 @@ final class QuranChromeOrchestrator: ObservableObject {
             parentPresClip: CGRect,
             depth: Int
         ) {
-            guard depth <= 9, !view.isHidden else { return }
+            guard depth <= 12, !view.isHidden else { return }
+            let viewID = ObjectIdentifier(view)
+            // Immediately prune the entire app content VC view hierarchy in O(1)!
+            if contentRootIDs.contains(viewID) { return }
+            let isContentAncestorWrapper = contentAncestorIDs.contains(viewID)
+
             let layer = view.layer
-            let viewSpring = Self.extractGeometrySpring(from: layer)
+            let viewSpring = isContentAncestorWrapper ? nil : Self.extractGeometrySpring(from: layer)
             if let viewSpring, bestRunningSpring == nil { bestRunningSpring = viewSpring }
 
             let pres = layer.presentation()
@@ -3787,7 +4042,7 @@ final class QuranChromeOrchestrator: ObservableObject {
             let clips = view.clipsToBounds || layer.masksToBounds
             var nextMClip = clips ? mClipped : parentModelClip
             var nextPClip = clips ? pClipped : parentPresClip
-            if let mask = layer.mask {
+            if !isContentAncestorWrapper, let mask = layer.mask {
                 let maskSpring = Self.extractGeometrySpring(from: mask)
                 if let maskSpring, bestRunningSpring == nil { bestRunningSpring = maskSpring }
                 let mp = mask.presentation()
@@ -3795,10 +4050,9 @@ final class QuranChromeOrchestrator: ObservableObject {
                 let pMaskRect = mapChildRect(frame: mp?.frame ?? mask.frame, parentRectInWin: pRect, parentBounds: pBounds)
                 nextMClip = clipRect(nextMClip, to: mMaskRect)
                 nextPClip = clipRect(nextPClip, to: pMaskRect)
-                inspectPlatterCandidate(
+                inspectChromeElementGeometry(
                     view: nil,
                     layer: mask,
-                    pres: mp,
                     mClipped: mMaskRect,
                     pClipped: pMaskRect,
                     mAlpha: cumMAlpha,
@@ -3807,7 +4061,7 @@ final class QuranChromeOrchestrator: ObservableObject {
                 )
             }
 
-            if depth >= 1 {
+            if !isContentAncestorWrapper {
                 if let label = view as? UILabel,
                    let txt = label.text,
                    !txt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -3815,11 +4069,13 @@ final class QuranChromeOrchestrator: ObservableObject {
                         && mClipped.width >= 5 && mClipped.width <= winW * 0.45
                         && mClipped.height >= 5 && mClipped.height <= 38 {
                         modelLabelMidXs.append(mClipped.midX)
+                        if mClipped.minX >= 104 { rightSideModelItemMidXs.append(mClipped.midX) }
                     }
-                    if cumPAlpha >= 0.42 && inBottomBand(pClipped)
+                    if cumPAlpha >= 0.35 && inBottomBand(pClipped)
                         && pClipped.width >= 5 && pClipped.width <= winW * 0.45
                         && pClipped.height >= 5 && pClipped.height <= 38 {
                         presLabelMidXs.append(pClipped.midX)
+                        if pClipped.minX >= 104 { rightSidePresItemMaxX = max(rightSidePresItemMaxX, pClipped.maxX) }
                     }
                 } else if let iv = view as? UIImageView,
                           (iv.image != nil || layer.contents != nil) {
@@ -3827,17 +4083,18 @@ final class QuranChromeOrchestrator: ObservableObject {
                         && mClipped.width >= 8 && mClipped.width <= 48
                         && mClipped.height >= 8 && mClipped.height <= 48 {
                         modelIconMidXs.append(mClipped.midX)
+                        if mClipped.minX >= 104 { rightSideModelItemMidXs.append(mClipped.midX) }
                     }
-                    if cumPAlpha >= 0.42 && inBottomBand(pClipped)
+                    if cumPAlpha >= 0.35 && inBottomBand(pClipped)
                         && pClipped.width >= 8 && pClipped.width <= 48
                         && pClipped.height >= 8 && pClipped.height <= 48 {
                         presIconMidXs.append(pClipped.midX)
+                        if pClipped.minX >= 104 { rightSidePresItemMaxX = max(rightSidePresItemMaxX, pClipped.maxX) }
                     }
                 } else {
-                    inspectPlatterCandidate(
+                    inspectChromeElementGeometry(
                         view: view,
                         layer: layer,
-                        pres: pres,
                         mClipped: mClipped,
                         pClipped: pClipped,
                         mAlpha: cumMAlpha,
@@ -3845,26 +4102,26 @@ final class QuranChromeOrchestrator: ObservableObject {
                         spring: viewSpring
                     )
                 }
-            }
 
-            if let sublayers = layer.sublayers {
-                for sub in sublayers where !(sub.delegate is UIView) {
-                    inspectLayerTree(
-                        sub,
-                        parentModelRect: mRect,
-                        parentModelBounds: mBounds,
-                        parentModelAlpha: cumMAlpha,
-                        parentModelClip: nextMClip,
-                        parentPresRect: pRect,
-                        parentPresBounds: pBounds,
-                        parentPresAlpha: cumPAlpha,
-                        parentPresClip: nextPClip,
-                        depth: 0
-                    )
+                if let sublayers = layer.sublayers {
+                    for sub in sublayers where !(sub.delegate is UIView) {
+                        inspectLayerTree(
+                            sub,
+                            parentModelRect: mRect,
+                            parentModelBounds: mBounds,
+                            parentModelAlpha: cumMAlpha,
+                            parentModelClip: nextMClip,
+                            parentPresRect: pRect,
+                            parentPresBounds: pBounds,
+                            parentPresAlpha: cumPAlpha,
+                            parentPresClip: nextPClip,
+                            depth: 0
+                        )
+                    }
                 }
             }
 
-            if depth < 9 {
+            if depth < 12 {
                 for sub in view.subviews {
                     inspectViewTree(
                         sub,
@@ -3882,28 +4139,19 @@ final class QuranChromeOrchestrator: ObservableObject {
             }
         }
 
-        for root in chromeRoots {
-            let rootM = root.convert(root.bounds, to: win)
-            let rootPres = root.layer.presentation()
-            let rootP: CGRect = {
-                if let sv = root.superview, let pf = rootPres?.frame {
-                    return sv.convert(pf, to: win)
-                }
-                return rootM
-            }()
-            inspectViewTree(
-                root,
-                parentModelRect: rootM,
-                parentModelBounds: root.bounds,
-                parentModelAlpha: 1.0,
-                parentModelClip: fullWindowRect,
-                parentPresRect: rootP,
-                parentPresBounds: rootPres?.bounds ?? root.bounds,
-                parentPresAlpha: 1.0,
-                parentPresClip: fullWindowRect,
-                depth: 0
-            )
-        }
+        let tbcRectInWin = tbcView.convert(tbcView.bounds, to: win)
+        inspectViewTree(
+            tbcView,
+            parentModelRect: tbcRectInWin,
+            parentModelBounds: tbcView.bounds,
+            parentModelAlpha: 1.0,
+            parentModelClip: fullWindowRect,
+            parentPresRect: tbcRectInWin,
+            parentPresBounds: tbcView.bounds,
+            parentPresAlpha: 1.0,
+            parentPresClip: fullWindowRect,
+            depth: 0
+        )
 
         func distinctHorizontalSlots(_ xs: [CGFloat]) -> (count: Int, span: CGFloat) {
             guard !xs.isEmpty else { return (0, 0) }
@@ -3923,11 +4171,13 @@ final class QuranChromeOrchestrator: ObservableObject {
         let presLabelSlots = distinctHorizontalSlots(presLabelMidXs)
         let modelIconSlots = distinctHorizontalSlots(modelIconMidXs)
         let presIconSlots = distinctHorizontalSlots(presIconMidXs)
+        let rightModelSlots = distinctHorizontalSlots(rightSideModelItemMidXs)
 
         let modelHasMultiLabels = modelLabelSlots.count >= 3 && modelLabelSlots.span >= minSpan
         let presHasMultiLabels = presLabelSlots.count >= 3 && presLabelSlots.span >= minSpan
         let modelHasMultiIcons = modelIconSlots.count >= 3 && modelIconSlots.span >= minSpan
         let presHasMultiIcons = presIconSlots.count >= 3 && presIconSlots.span >= minSpan
+        let modelHasRightTabItems = rightModelSlots.count >= 2
 
         let leftProbeXs: [CGFloat] = [46, 54, 38]
         let leftHitX = leftProbeXs.first(where: { columnHitsChrome(winX: $0) })
@@ -3935,6 +4185,7 @@ final class QuranChromeOrchestrator: ObservableObject {
         let rightHitCount = rightProbeXs.filter { columnHitsChrome(winX: $0) }.count
 
         if rightHitCount >= 2 && detectedMorphDirection == 0 {
+            if modelHasRightTabItems { calibratedHasRightSideTabItems = true }
             if modelHasMultiLabels && presHasMultiLabels { calibratedHasMultiSlotLabels = true }
             if modelHasMultiIcons && presHasMultiIcons { calibratedHasMultiSlotIcons = true }
         }
@@ -3960,10 +4211,12 @@ final class QuranChromeOrchestrator: ObservableObject {
         let expRefRightX = max(winW - 36.0, (cachedExpandedPlatter?.maxX ?? (winW - 20.0)))
         let minRefRightX = min(104.0, max(70.0, (cachedMinimizedOrbPlatter?.maxX ?? 76.0)))
 
-        let presPlatterRightX = activeMorphPlatterPresRightX > 0
-            ? activeMorphPlatterPresRightX
-            : widestGlassPlatterPresRightX
+        let presPlatterRightX = max(
+            activeMorphPlatterPresRightX > 0 ? activeMorphPlatterPresRightX : widestBarPresRightX,
+            rightSidePresItemMaxX
+        )
         if presPlatterRightX >= minRefRightX - 4.0 && presPlatterRightX <= expRefRightX + 8.0 && expRefRightX > minRefRightX + 40.0 {
+            liveObservedNavbarPresRightX = presPlatterRightX
             let norm = (presPlatterRightX - minRefRightX) / (expRefRightX - minRefRightX)
             liveObservedPresProgress = 1.0 - min(1.0, max(0.0, norm))
         }
@@ -3985,6 +4238,12 @@ final class QuranChromeOrchestrator: ObservableObject {
             targetMinimized = true
         } else if detectedMorphDirection == -1 {
             targetMinimized = false
+        } else if widestBarModelRightX >= 42 && widestBarModelRightX <= 116 && !modelHasRightTabItems {
+            targetMinimized = true
+        } else if widestBarModelRightX >= winW * 0.62 && (!calibratedHasRightSideTabItems || modelHasRightTabItems) {
+            targetMinimized = false
+        } else if calibratedHasRightSideTabItems {
+            targetMinimized = !modelHasRightTabItems
         } else if calibratedHasMultiSlotLabels {
             if !modelHasMultiLabels || (!isTabBarMinimized && presLabelSlots.count <= 1) {
                 targetMinimized = true
@@ -4001,10 +4260,6 @@ final class QuranChromeOrchestrator: ObservableObject {
             } else {
                 targetMinimized = isTabBarMinimized
             }
-        } else if widestGlassPlatterModelRightX >= 42 && widestGlassPlatterModelRightX <= 116 {
-            targetMinimized = true
-        } else if widestGlassPlatterModelRightX >= winW * 0.62 {
-            targetMinimized = false
         } else if !isTabBarMinimized {
             if leftHitX != nil && rightHitCount == 0 {
                 targetMinimized = true
@@ -4171,11 +4426,13 @@ final class QuranChromeOrchestrator: ObservableObject {
                 self.isTabBarMinimized = targetMinimized
                 self.dockHorizontalMinimized = targetMinimized
                 self.dockVerticalMinimized = targetMinimized
-                self.springMorphU = targetU
-                self.springMorphVel = 0
+                self.snapDockSimulationToRestingTarget(minimized: targetMinimized)
                 let targetS: CGFloat = (isTabBarHidden || UIDevice.current.userInterfaceIdiom == .pad) ? 1.0 : 0.0
                 liveDockHost?.applyLiveChromeFrame(
-                    morphProgress: springMorphU,
+                    rootDockLeadX: simDockLeadX,
+                    rootDockTrailX: simDockTrailX,
+                    rootDockCenterY: simDockCenterY,
+                    rootDockHeight: simDockHeight,
                     subpageProgress: springSubpageS,
                     isMinimizedTarget: targetMinimized,
                     isNavbarHiddenTarget: targetS >= 0.5
@@ -4187,6 +4444,9 @@ final class QuranChromeOrchestrator: ObservableObject {
                 self.dockTrailXInWindow = nextTrailX
                 self.dockCenterYInWindow = nextCenterY
                 self.dockBarHeight = nextBarH
+                if !isCoupledPhysicsInMotion {
+                    self.snapDockSimulationToRestingTarget(minimized: targetMinimized)
+                }
             }
             return true
         }
@@ -4353,9 +4613,8 @@ enum QuranTabReselectBroadcaster {
         func hitsChrome(_ winX: CGFloat, _ winY: CGFloat) -> Bool {
             let pt = tbcView.convert(CGPoint(x: winX, y: winY), from: win)
             guard let hit = tbcView.hitTest(pt, with: nil), hit !== tbcView, hit !== tabBar else { return false }
-            if hit.isDescendant(of: tabBar) && hit.bounds.width >= winW - 8 { return false }
-            if hit.bounds.height > 160 && !hit.isDescendant(of: tabBar) { return false }
-            if contentRoots.contains(where: { hit.isDescendant(of: $0) }) { return false }
+            if hit.bounds.width >= winW - 10 || hit.bounds.height > 120 { return false }
+            if contentRoots.contains(where: { hit === $0 || hit.isDescendant(of: $0) || $0.isDescendant(of: hit) }) { return false }
             return true
         }
 
