@@ -10,13 +10,13 @@ enum QuranAppVersion {
     static var marketing: String {
         let raw = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String)?
             .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return raw.isEmpty ? "4.9.25" : raw
+        return raw.isEmpty ? "4.9.26" : raw
     }
 
     static var build: String {
         let raw = (Bundle.main.infoDictionary?["CFBundleVersion"] as? String)?
             .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return raw.isEmpty ? "74" : raw
+        return raw.isEmpty ? "75" : raw
     }
 
     static var prefixed: String {
@@ -2953,39 +2953,12 @@ final class QuranChromeOrchestrator: ObservableObject {
         schedulePreCommitSample()
     }
 
-    /// Forces the genuine native iOS 26/27 `UITabBar` and the floating audio dock to expand at the EXACT SAME CPU TICK (`Δt = 0.000ms`),
-    /// flushing `tbc.view.layoutIfNeeded()` immediately so we extract UIKit's real expand `CASpringAnimation` in the same CA transaction!
+    /// Never mutates `tbc.tabBarMinimizeBehavior` or calls `layoutIfNeeded()` — preserves 100% genuine iOS 26/27 Liquid Glass expand physics!
     func commandNativeTabBarExpand() {
         guard UIDevice.current.userInterfaceIdiom != .pad, !isTabBarHidden else { return }
         expandRearmTask?.cancel()
         downScrollAccum = 0
         upScrollAccum = 0
-        forcedExpandLockUntil = CACurrentMediaTime() + 0.22
-
-        #if compiler(>=6.2)
-        if #available(iOS 26.0, *), let tbc = tabBarController {
-            if tbc.tabBarMinimizeBehavior != .never {
-                tbc.tabBarMinimizeBehavior = .never
-                tbc.viewIfLoaded?.layoutIfNeeded()
-            }
-            expandRearmTask = Task { @MainActor [weak self] in
-                try? await Task.sleep(nanoseconds: 340_000_000)
-                guard !Task.isCancelled, let self, !self.isTabBarMinimized else { return }
-                if let sv = self.kvoBoundScrollView, sv.isDragging, self.lastUserDragWasUpward {
-                    try? await Task.sleep(nanoseconds: 180_000_000)
-                    guard !Task.isCancelled, !self.isTabBarMinimized else { return }
-                }
-                self.armNativeTabBarScrollMinimizeIfNeeded()
-            }
-        }
-        #endif
-
-        let sampled = sampleTabBarGeometry(force: true)
-        if isTabBarMinimized {
-            commitMinimizedTargetChange(false, extractedSpring: nil)
-        } else if sampled {
-            pushImmediateFrame0SpringKick()
-        }
         wakeSampler(for: 0.90)
         schedulePreCommitSample()
     }
@@ -2993,13 +2966,6 @@ final class QuranChromeOrchestrator: ObservableObject {
     private func armNativeTabBarScrollMinimizeIfNeeded() {
         expandRearmTask?.cancel()
         expandRearmTask = nil
-        #if compiler(>=6.2)
-        if #available(iOS 26.0, *), let tbc = tabBarController {
-            if tbc.tabBarMinimizeBehavior != .onScrollDown {
-                tbc.tabBarMinimizeBehavior = .onScrollDown
-            }
-        }
-        #endif
     }
 
     private func installTouchWakeRecognizerIfNeeded(on tbc: UITabBarController) {
@@ -3021,25 +2987,13 @@ final class QuranChromeOrchestrator: ObservableObject {
             onTouchBeganInWindow: { [weak self] _ in
                 MainActor.assumeIsolated {
                     guard let self, !self.isTabBarHidden else { return }
-                    if !self.isTabBarMinimized && CACurrentMediaTime() >= self.forcedExpandLockUntil {
-                        self.armNativeTabBarScrollMinimizeIfNeeded()
-                    }
                     if let tbc = self.tabBarController,
                        let sv = self.resolvedPrimaryVerticalScrollView(in: tbc, now: CACurrentMediaTime()) {
                         self.bindScrollViewKVOIfNeeded(sv)
                     }
                 }
             },
-            onTapMinimizedOrbCandidate: { [weak self] winPt in
-                MainActor.assumeIsolated {
-                    guard let self,
-                          !self.isTabBarHidden,
-                          self.isTabBarMinimized,
-                          winPt.x >= 10 && winPt.x <= 112,
-                          winPt.y >= self.windowHeight - 132 else { return }
-                    self.handleMinimizedTabBarTapped()
-                }
-            }
+            onTapMinimizedOrbCandidate: nil
         )
         hostView.addGestureRecognizer(recognizer)
         touchWakeRecognizer = recognizer
@@ -3135,44 +3089,13 @@ final class QuranChromeOrchestrator: ObservableObject {
 
         let dy = relY - lastTrackedRelY
         lastTrackedRelY = relY
-        let isUserGesture = sv.isTracking || sv.isDragging
-        let panVelY = sv.panGestureRecognizer.velocity(in: sv).y
-
-        if relY <= 10.0 && isTabBarMinimized && (isUserGesture || sv.isDecelerating) {
-            commandNativeTabBarExpand()
-            return
-        }
-
         guard abs(dy) >= 0.25 else { return }
-
         if dy > 0 {
             upScrollAccum = 0
-            if isUserGesture {
-                lastUserDragWasUpward = false
-            }
-            if relY > 2.0 && relY <= maxRelY + 4.0 {
-                if CACurrentMediaTime() >= forcedExpandLockUntil || (isUserGesture && dy >= 1.2) {
-                    forcedExpandLockUntil = 0
-                    armNativeTabBarScrollMinimizeIfNeeded()
-                }
-                downScrollAccum += dy
-            }
+            downScrollAccum += dy
         } else {
             downScrollAccum = 0
-            if isUserGesture {
-                lastUserDragWasUpward = true
-            }
-            // Deliberate upward user pan (or upward flick) mid-list -> expand native UITabBar & lift audio dock together at t = 0.000ms!
-            // Ignore tiny <22pt finger micro-jitter and bottom rubber-band bounce-back so we never fight downward pans!
-            if isUserGesture && relY < maxRelY - 8.0 {
-                upScrollAccum += (-dy)
-            }
-            if isTabBarMinimized
-                && isUserGesture
-                && relY < maxRelY - 8.0
-                && (relY <= 16.0 || upScrollAccum >= 22.0 || (upScrollAccum >= 11.0 && panVelY >= 260.0)) {
-                commandNativeTabBarExpand()
-            }
+            upScrollAccum += (-dy)
         }
     }
 
@@ -3401,23 +3324,14 @@ final class QuranChromeOrchestrator: ObservableObject {
             let cLead: CGFloat
             let kY: CGFloat
             let cY: CGFloat
-            let doorwayThresholdX = minLead + 98.0
-
             if targetMinimized {
-                if effectiveNavMaxX > doorwayThresholdX {
-                    targetLead = min(maxCourtesyLead, minLead + 28.0)
-                    targetY = expY
-                    kLead = 500.0; cLead = 44.7
-                    kY = 480.0; cY = 43.8
-                } else {
-                    targetLead = max(minLead, min(maxCourtesyLead, effectiveNavMaxX + minSurfaceGap))
-                    targetY = minY
-                    kLead = 580.0; cLead = 48.2
-                    kY = 580.0; cY = 48.2
-                }
+                targetLead = max(minLead, min(maxCourtesyLead, effectiveNavMaxX + minSurfaceGap))
+                targetY = minY
+                kLead = 540.0; cLead = 46.5
+                kY = 540.0; cY = 46.5
             } else {
                 targetY = expY
-                if simDockCenterY > expY + 16.0 {
+                if simDockCenterY > expY + 14.0 {
                     targetLead = max(minLead, min(maxCourtesyLead, effectiveNavMaxX + minSurfaceGap))
                     kLead = 480.0; cLead = 43.8
                 } else {
@@ -4758,12 +4672,7 @@ private final class QuranTabBarTapReselectObserver: NSObject, UIGestureRecognize
         guard tabBar.bounds.contains(pt) else { return }
 
         if !wasExpandedBeforeTap {
-            // Tapped the minimized bottom-left [ 📖 ] orb -> force simultaneous expand at t = 0.000s!
-            if pt.x <= 116 {
-                MainActor.assumeIsolated {
-                    QuranChromeOrchestrator.shared.handleMinimizedTabBarTapped()
-                }
-            }
+            // Let iOS 26/27 native UITabBar handle minimized orb tap expand natively without scrolling to top!
             return
         }
 
@@ -5172,7 +5081,7 @@ private struct QuranSmartBottomClearanceModifier: ViewModifier {
 
     func body(content: Content) -> some View {
         let effectiveNavbar = hasNavbar && !chrome.isTabBarHidden
-        let dockActive = audio.hasActiveTrack || store.savedFeedbackText != nil || store.toastMessage != nil
+        let dockActive = audio.hasActiveTrack
         let bottomClearance: CGFloat = {
             if effectiveNavbar {
                 return (dockActive ? 148 : 96) + extra
