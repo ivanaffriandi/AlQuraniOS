@@ -1800,7 +1800,7 @@ private struct SettingsSubpageHostView: View {
                             .padding(.horizontal, 12)
                             .frame(height: 32)
                             .quranGlassCapsule(prominentTint: t.accent.opacity(0.14), interactive: false)
-                            .transition(.blurReplace.combined(with: .scale(scale: 0.9, anchor: .leading)))
+                            .transition(AnyTransition(.blurReplace).combined(with: .scale(scale: 0.9, anchor: .leading)))
                         } else {
                             VStack(alignment: .leading, spacing: 1.5) {
                                 Text(
