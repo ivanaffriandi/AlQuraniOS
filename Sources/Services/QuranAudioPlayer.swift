@@ -18,14 +18,40 @@ final class QuranAudioScrubberState: ObservableObject {
     @Published var activeWordPosition: Int? = nil
     @Published var activeWordFill: Double = 0
     fileprivate(set) var rawTimeMs: Double = 0
+    fileprivate(set) var rawTimeAnchorUptime: TimeInterval = 0
+    fileprivate(set) var liveRate: Double = 0
 
     var progress: Double {
         guard durationMs > 1 else { return 0 }
         return min(1.0, max(0.0, currentTimeMs / durationMs))
     }
 
+    func interpolatedLiveProgress(
+        totalWordCount: Int = 0,
+        at uptime: TimeInterval = ProcessInfo.processInfo.systemUptime
+    ) -> Double {
+        let timeProg: Double = {
+            guard durationMs > 140 else { return 0 }
+            let dt = liveRate > 0.01 ? min(0.14, max(0.0, uptime - rawTimeAnchorUptime)) : 0.0
+            let estMs = rawTimeMs + dt * 1000.0 * liveRate
+            let leadIn = min(140.0, durationMs * 0.05)
+            let tailHold = min(220.0, durationMs * 0.07)
+            let span = max(200.0, durationMs - leadIn - tailHold)
+            return min(1.0, max(0.0, (estMs - leadIn) / span))
+        }()
+
+        if totalWordCount > 1, let pos = activeWordPosition {
+            let clampedPos = min(totalWordCount, max(1, pos))
+            let wordProg = min(1.0, max(0.0, (Double(clampedPos - 1) + min(1.0, max(0.0, activeWordFill))) / Double(totalWordCount)))
+            return min(1.0, max(0.0, 0.55 * timeProg + 0.45 * wordProg))
+        }
+        return timeProg
+    }
+
     func reset() {
         rawTimeMs = 0
+        rawTimeAnchorUptime = ProcessInfo.processInfo.systemUptime
+        liveRate = 0
         currentTimeMs = 0
         durationMs = 0
         activeWordPosition = nil
@@ -55,6 +81,9 @@ final class QuranAudioPlayer: ObservableObject {
     @Published private(set) var sleepTimerOption: SleepTimerOption = .off
     @Published private(set) var sleepRemainingSeconds: Int = 0
     @Published private(set) var reciter: QuranReciter = .alafasy
+    @Published private(set) var previewingReciter: QuranReciter? = nil
+    private var samplePreviewPlayer: AVPlayer? = nil
+    private var samplePreviewEndObserver: NSObjectProtocol? = nil
 
     // Isolated from QuranAudioPlayer.objectWillChange so scrolling 286 verses never stutters during word sync!
     let wordSync = QuranWordSyncState()
@@ -977,6 +1006,8 @@ final class QuranAudioPlayer: ObservableObject {
                 guard let self else { return }
                 let ms = secs * 1000.0
                 self.scrubber.rawTimeMs = ms
+                self.scrubber.rawTimeAnchorUptime = ProcessInfo.processInfo.systemUptime
+                self.scrubber.liveRate = Double(self.player?.rate ?? 0)
                 guard UIApplication.shared.applicationState != .background else { return }
                 if abs(ms - self.scrubber.currentTimeMs) >= 220 {
                     self.scrubber.currentTimeMs = ms
@@ -1013,8 +1044,55 @@ final class QuranAudioPlayer: ObservableObject {
         }
 
         newPlayer.playImmediately(atRate: playbackRate)
+        scrubber.rawTimeAnchorUptime = ProcessInfo.processInfo.systemUptime
+        scrubber.liveRate = Double(playbackRate)
         isPlaying = true
         updateNowPlayingInfo(surah: surah, ayah: ayah)
+    }
+
+    func toggleReciterSamplePreview(_ qari: QuranReciter) {
+        if previewingReciter == qari {
+            stopReciterSamplePreview()
+            return
+        }
+        if isPlaying {
+            pause()
+        }
+        stopReciterSamplePreview()
+        configureAudioSession()
+
+        let offlineURL = localOfflineURL(reciter: qari, surah: 1, ayah: 1)
+        let url: URL? = FileManager.default.fileExists(atPath: offlineURL.path)
+            ? offlineURL
+            : QuranWordSyncEngine.shared.alignedRemoteAudioURL(reciter: qari, surah: 1, ayah: 1)
+        guard let url else { return }
+
+        let item = AVPlayerItem(url: url)
+        let p = AVPlayer(playerItem: item)
+        samplePreviewEndObserver = NotificationCenter.default.addObserver(
+            forName: .AVPlayerItemDidPlayToEndTime,
+            object: item,
+            queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.stopReciterSamplePreview()
+            }
+        }
+        samplePreviewPlayer = p
+        previewingReciter = qari
+        p.play()
+    }
+
+    func stopReciterSamplePreview() {
+        samplePreviewPlayer?.pause()
+        samplePreviewPlayer = nil
+        if let obs = samplePreviewEndObserver {
+            NotificationCenter.default.removeObserver(obs)
+            samplePreviewEndObserver = nil
+        }
+        if previewingReciter != nil {
+            previewingReciter = nil
+        }
     }
 
     private func updateActiveWordForCurrentTime(_ timeMs: Double) {

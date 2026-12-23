@@ -1686,9 +1686,9 @@ enum AudioLyricBarMode: String, CaseIterable, Identifiable, Codable, Sendable {
     func shortTitle(for language: AppLanguage) -> String {
         switch self {
         case .wordByWord:
-            return L.m(language, en: "Words", id: "Perkata", nl: "Woorden", fr: "Mots", de: "Wörter", zh: "逐词", ja: "単語")
+            return L.m(language, en: "Translation", id: "Terjemahan", nl: "Vertaling", fr: "Traduction", de: "Übersetzung", zh: "译文", ja: "翻訳")
         case .arabicAyahLine:
-            return L.m(language, en: "Verse", id: "Sebaris", nl: "Versregel", fr: "Verset", de: "Verszeile", zh: "整句阿文", ja: "1行表示")
+            return L.m(language, en: "Arabic", id: "Arab", nl: "Arabisch", fr: "Arabe", de: "Arabisch", zh: "阿文", ja: "アラビア語")
         case .off:
             return L.m(language, en: "Off", id: "Mati", nl: "Uit", fr: "Désactivé", de: "Aus", zh: "关闭", ja: "オフ")
         }
@@ -1699,35 +1699,35 @@ enum AudioLyricBarMode: String, CaseIterable, Identifiable, Codable, Sendable {
         case .wordByWord:
             return L.m(
                 language,
-                en: "Progressive Arabic word fill + word meaning",
-                id: "Huruf Arab terisi sesuai tempo + arti per kata",
-                nl: "Progressieve Arabische woordvulling + woordbetekenis",
-                fr: "Remplissage progressif du mot arabe + sens du mot",
-                de: "Fortschreitende arabische Wortfüllung + Wortbedeutung",
-                zh: "随诵读节奏渐进填充阿文词汇与词义",
-                ja: "朗誦テンポに合わせた単語ハイライトと語義"
+                en: "Smoothly flowing verse translation synchronized with recitation",
+                id: "Teks terjemahan berjalan mulus mengikuti tempo bacaan",
+                nl: "Vloeiend scrollende vertaling synchroon met de recitatie",
+                fr: "Traduction défilant de façon fluide au rythme de la récitation",
+                de: "Fließend mitlaufende Übersetzung im Takt der Rezitation",
+                zh: "译文随诵读进度平滑连续滚动",
+                ja: "朗誦に合わせて滑らかに流れる翻訳テキスト"
             )
         case .arabicAyahLine:
             return L.m(
                 language,
-                en: "Right-aligned continuous Arabic verse stream",
-                id: "Satu baris ayat Arab rata kanan berjalan sesuai bacaan",
-                nl: "Rechts uitgelijnde doorlopende Arabische versregel",
-                fr: "Ligne continue du verset arabe alignée à droite",
-                de: "Rechtsbündige fortlaufende arabische Verszeile",
-                zh: "右对齐单行连续滚动阿文经文",
-                ja: "右揃えの1行アラビア語スクロール表示"
+                en: "Smoothly flowing Arabic verse synchronized with recitation",
+                id: "Teks ayat Arab berjalan mulus mengikuti tempo bacaan",
+                nl: "Vloeiend scrollend Arabisch vers synchroon met de recitatie",
+                fr: "Verset arabe défilant de façon fluide au rythme de la récitation",
+                de: "Fließend mitlaufender arabischer Vers im Takt der Rezitation",
+                zh: "阿拉伯语经文随诵读进度平滑连续滚动",
+                ja: "朗誦に合わせて滑らかに流れるアラビア語テキスト"
             )
         case .off:
             return L.m(
                 language,
-                en: "Hide floating audio text pillbar",
-                id: "Sembunyikan pillbar teks audio",
-                nl: "Verberg zwevende audiotekst-pil",
-                fr: "Masquer la barre de texte audio",
-                de: "Schwebende Audiotext-Leiste ausblenden",
-                zh: "隐藏悬浮音频文本胶囊栏",
-                ja: "オーディオテキストバーを非表示"
+                en: "Show Surah title & reciter info",
+                id: "Tampilkan nama Surah & info Qari",
+                nl: "Toon Soera-titel & reciteurinformatie",
+                fr: "Afficher le titre de la Sourate et le récitateur",
+                de: "Surenname & Rezitator anzeigen",
+                zh: "显示章节名称与诵经家信息",
+                ja: "スーラ名と読誦者情報を表示"
             )
         }
     }

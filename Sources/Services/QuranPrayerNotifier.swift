@@ -37,7 +37,15 @@ enum PrayerAlertSound: String, CaseIterable, Identifiable, Codable, Sendable {
     case adhanOmanMuscat = "adhan_oman_muscat"
     case adhanIndonesiaNusantara = "adhan_indonesia_nusantara"
 
-    // New Arabic Maqam & Islamic Acoustic Ringtones (.caf)
+    // Arabic, Egyptian & Desert Maqam Ringtones (.caf)
+    case maqamBayatiCairo = "noon_maqam_bayati_cairo"
+    case maqamHijazKar = "noon_maqam_hijaz_kar"
+    case maqamRastAzhar = "noon_maqam_rast_azhar"
+    case maqamSikahNile = "noon_maqam_sikah_nile"
+    case maqamNikrizOasis = "noon_maqam_nikriz_oasis"
+    case maqamJiharkahMisr = "noon_maqam_jiharkah_misr"
+    case maqamAtharKurd = "noon_maqam_athar_kurd"
+    case maqamShaddAraban = "noon_maqam_shadd_araban"
     case maqamHijazOud = "noon_maqam_hijaz"
     case maqamNahawand = "noon_maqam_nahawand"
     case maqamSabaSuhoor = "noon_maqam_saba"
@@ -67,7 +75,9 @@ enum PrayerAlertSound: String, CaseIterable, Identifiable, Codable, Sendable {
              .adhanFajrHaramain, .adhanEgyptAbdulBasit, .adhanNasserAlQatami,
              .adhanTurkeyIstanbul, .adhanOmanMuscat, .adhanIndonesiaNusantara:
             return .adhan
-        case .maqamHijazOud, .maqamNahawand, .maqamSabaSuhoor, .andalusQanun, .rawdahNayDaf, .haramainTakbir,
+        case .maqamBayatiCairo, .maqamHijazKar, .maqamRastAzhar, .maqamSikahNile,
+             .maqamNikrizOasis, .maqamJiharkahMisr, .maqamAtharKurd, .maqamShaddAraban,
+             .maqamHijazOud, .maqamNahawand, .maqamSabaSuhoor, .andalusQanun, .rawdahNayDaf, .haramainTakbir,
              .madinahSanctuary, .haramainOud, .fajrNay, .hilalQanun, .tasbihWood:
             return .islamicMaqam
         case .morningBreeze, .glassDew, .porcelainBell, .atelierChime, .systemDefault:
@@ -88,6 +98,8 @@ enum PrayerAlertSound: String, CaseIterable, Identifiable, Codable, Sendable {
         case .adhanMakkahHaram, .adhanMadinahNabawi, .adhanAlAqsaQuds, .adhanMisharyAlAfasy,
              .adhanFajrHaramain, .adhanEgyptAbdulBasit, .adhanNasserAlQatami,
              .adhanTurkeyIstanbul, .adhanOmanMuscat, .adhanIndonesiaNusantara,
+             .maqamBayatiCairo, .maqamHijazKar, .maqamRastAzhar, .maqamSikahNile,
+             .maqamNikrizOasis, .maqamJiharkahMisr, .maqamAtharKurd, .maqamShaddAraban,
              .maqamHijazOud, .maqamNahawand, .maqamSabaSuhoor, .andalusQanun, .rawdahNayDaf, .haramainTakbir:
             return "caf"
         default:
@@ -117,6 +129,22 @@ enum PrayerAlertSound: String, CaseIterable, Identifiable, Codable, Sendable {
             return L.m(lang, en: "Adhan Muscat · Oman", id: "Adzan Muscat · Oman", nl: "Adhan Muscat · Oman", fr: "Adhan Mascate · Oman", de: "Adhan Maskat · Oman", zh: "马斯喀特宣礼 · 阿曼", ja: "マスカット · オマーンのアザーン")
         case .adhanIndonesiaNusantara:
             return L.m(lang, en: "Adhan Nusantara · Indonesia", id: "Adzan Nusantara · Indonesia", nl: "Adhan Indonesië", fr: "Adhan Indonésie", de: "Adhan Indonesien", zh: "印尼宣礼 · 努桑塔拉", ja: "インドネシアのアザーン")
+        case .maqamBayatiCairo:
+            return L.m(lang, en: "Maqam Bayati · Cairo Dawn", id: "Maqam Bayati · Fajar Kairo", nl: "Maqam Bayati · Caïro", fr: "Maqam Bayati · Le Caire", de: "Maqam Bayati · Kairo", zh: "巴亚提调式 · 开罗晨曦", ja: "マカーム・バヤーティー · カイロ")
+        case .maqamHijazKar:
+            return L.m(lang, en: "Maqam Hijaz Kar · Sahara", id: "Maqam Hijaz Kar · Gurun Sahara", nl: "Maqam Hijaz Kar · Sahara", fr: "Maqam Hijaz Kar · Sahara", de: "Maqam Hijaz Kar · Sahara", zh: "希贾兹卡尔 · 撒哈拉大漠", ja: "ヒジャーズ・カール · サハラ砂漠")
+        case .maqamRastAzhar:
+            return L.m(lang, en: "Maqam Rast · Al-Azhar", id: "Maqam Rast · Al-Azhar Mesir", nl: "Maqam Rast · Al-Azhar", fr: "Maqam Rast · Al-Azhar", de: "Maqam Rast · Al-Azhar", zh: "拉斯特调式 · 爱资哈尔", ja: "マカーム・ラスト · アズハル")
+        case .maqamSikahNile:
+            return L.m(lang, en: "Maqam Sikah · Nile Dusk", id: "Maqam Sikah · Senja Sungai Nil", nl: "Maqam Sikah · Nijlschemering", fr: "Maqam Sikah · Crépuscule du Nil", de: "Maqam Sikah · Nil-Abend", zh: "西卡调式 · 尼罗河暮色", ja: "マカーム・スィーカー · ナイルの夕暮れ")
+        case .maqamNikrizOasis:
+            return L.m(lang, en: "Maqam Nikriz · Desert Oasis", id: "Maqam Nikriz · Oasis Gurun", nl: "Maqam Nikriz · Woestijnoase", fr: "Maqam Nikriz · Oasis du désert", de: "Maqam Nikriz · Wüstenoase", zh: "尼克里兹 · 大漠绿洲", ja: "マカーム・ニクリズ · 砂漠のオアシス")
+        case .maqamJiharkahMisr:
+            return L.m(lang, en: "Maqam Jiharkah · Old Cairo", id: "Maqam Jiharkah · Mesir Klasik", nl: "Maqam Jiharkah · Oud-Caïro", fr: "Maqam Jiharkah · Vieux Caire", de: "Maqam Jiharkah · Alt-Kairo", zh: "吉哈尔卡 · 古典埃及", ja: "マカーム・ジハールカー · 古都カイロ")
+        case .maqamAtharKurd:
+            return L.m(lang, en: "Maqam Athar Kurd · Sinai", id: "Maqam Athar Kurd · Gurun Sinai", nl: "Maqam Athar Kurd · Sinaï", fr: "Maqam Athar Kurd · Sinaï", de: "Maqam Athar Kurd · Sinai", zh: "阿萨尔库尔德 · 西奈星空", ja: "アサール・クルド · シナイ砂漠")
+        case .maqamShaddAraban:
+            return L.m(lang, en: "Maqam Shadd Araban · Caravan", id: "Maqam Shadd Araban · Kafilah", nl: "Maqam Shadd Araban · Karavaan", fr: "Maqam Shadd Araban · Caravane", de: "Maqam Shadd Araban · Karawane", zh: "沙德阿拉班 · 沙漠驼队", ja: "シャッド・アラバーン · キャラバン")
         case .maqamHijazOud:
             return L.m(lang, en: "Maqam Hijaz · Oud", id: "Maqam Hijaz · Petikan Oud", nl: "Maqam Hijaz · Oed", fr: "Maqam Hijaz · Oud", de: "Maqam Hijaz · Oud", zh: "希贾兹调式 · 乌德琴", ja: "マカーム・ヒジャーズ · ウード")
         case .maqamNahawand:
@@ -174,6 +202,22 @@ enum PrayerAlertSound: String, CaseIterable, Identifiable, Codable, Sendable {
             return L.m(lang, en: "Muscat", id: "Adzan Oman", nl: "Muscat", fr: "Mascate", de: "Maskat", zh: "阿曼宣礼", ja: "オマーン")
         case .adhanIndonesiaNusantara:
             return L.m(lang, en: "Nusantara", id: "Adzan Nusantara", nl: "Indonesië", fr: "Indonésie", de: "Indonesien", zh: "印尼宣礼", ja: "インドネシア")
+        case .maqamBayatiCairo:
+            return "Bayati Cairo"
+        case .maqamHijazKar:
+            return "Hijaz Kar"
+        case .maqamRastAzhar:
+            return "Rast Azhar"
+        case .maqamSikahNile:
+            return "Sikah Nile"
+        case .maqamNikrizOasis:
+            return "Nikriz Oasis"
+        case .maqamJiharkahMisr:
+            return "Jiharkah Misr"
+        case .maqamAtharKurd:
+            return "Athar Kurd"
+        case .maqamShaddAraban:
+            return "Shadd Araban"
         case .maqamHijazOud:
             return "Maqam Hijaz"
         case .maqamNahawand:
@@ -213,6 +257,22 @@ enum PrayerAlertSound: String, CaseIterable, Identifiable, Codable, Sendable {
             return L.m(lang, en: "Muscat · Oman", id: "Muscat · Oman", nl: "Muscat · Oman", fr: "Mascate · Oman", de: "Maskat · Oman", zh: "马斯喀特 · 阿曼", ja: "マスカット · オマーン")
         case .adhanIndonesiaNusantara:
             return L.m(lang, en: "Indonesian mosque style", id: "Adzan khas masjid Indonesia", nl: "Indonesische moskeestijl", fr: "Style indonésien", de: "Indonesischer Stil", zh: "印度尼西亚清真寺风格", ja: "インドネシアのモスク様式")
+        case .maqamBayatiCairo:
+            return L.m(lang, en: "Egyptian Nay & Oud · Maqam Bayati", id: "Nay Mesir & Oud · Maqam Bayati", nl: "Egyptische Nay & Oed · Bayati", fr: "Nay égyptien & Oud · Bayati", de: "Ägyptische Nay & Oud · Bayati", zh: "埃及芦笛与乌德琴 · 巴亚提", ja: "エジプトのナイ笛とウード")
+        case .maqamHijazKar:
+            return L.m(lang, en: "Desert Oud & Qanun · Double Hijaz", id: "Oud Gurun & Qanun · Hijaz Kar", nl: "Woestijn-Oed & Qanoen · Hijaz Kar", fr: "Oud du désert & Qanûn · Hijaz Kar", de: "Wüsten-Oud & Qanun · Hijaz Kar", zh: "大漠乌德琴与卡农琴 · 希贾兹卡尔", ja: "砂漠のウードとカーヌーン")
+        case .maqamRastAzhar:
+            return L.m(lang, en: "Classical Cairo Oud & Qanun unison", id: " Harmoni Oud & Qanun klasik Al-Azhar", nl: "Klassieke Caïro Oed & Qanoen", fr: "Oud & Qanûn classique d'Al-Azhar", de: "Klassische Al-Azhar Oud & Qanun", zh: "爱资哈尔古典乌德琴与卡农琴齐奏", ja: "アル＝アズハル古典ウード＆カーヌーン")
+        case .maqamSikahNile:
+            return L.m(lang, en: "Soulful Egyptian reed Nay · Quarter-tone", id: "Alunan seruling Nay tepi Nil", nl: "Egyptische rietfluit Nay", fr: "Flûte Nay égyptienne spirituelle", de: "Ägyptische Nay-Flöte am Nil", zh: "尼罗河畔深情芦笛 · 四分音调式", ja: "ナイル河畔の情緒あふれるナイ笛")
+        case .maqamNikrizOasis:
+            return L.m(lang, en: "Shimmering Qanun & desert Oud", id: "Petikan Qanun & Oud nuansa oasis", nl: "Qanoen & woestijn-Oed", fr: "Qanûn scintillant & Oud du désert", de: "Qanun & Wüsten-Oud", zh: "晶莹卡农琴与大漠乌德琴", ja: "煌めくカーヌーンと砂漠のウード")
+        case .maqamJiharkahMisr:
+            return L.m(lang, en: "Egyptian Oud, Nay & soft Daf pulse", id: "Oud Mesir, Nay & ketukan Daf lembut", nl: "Egyptische Oed, Nay & zachte Daf", fr: "Oud égyptien, Nay & Daf doux", de: "Ägyptische Oud, Nay & sanfter Daf", zh: "埃及乌德琴、芦笛与柔和手鼓", ja: "エジプトのウード・ナイ笛と柔らかなダフ")
+        case .maqamAtharKurd:
+            return L.m(lang, en: "Atmospheric desert Nay & deep Oud", id: "Seruling Nay malam gurun & Oud dalam", nl: "Woestijnnacht Nay & diepe Oed", fr: "Nay nocturne du désert & Oud profond", de: "Wüstennacht-Nay & tiefe Oud", zh: "大漠夜空芦笛与低沉乌德琴", ja: "夜の砂漠に響くナイ笛と深いウード")
+        case .maqamShaddAraban:
+            return L.m(lang, en: "Arabesque caravan Qanun, Oud & Daf", id: "Irama kafilah Arab dengan Qanun & Oud", nl: "Arabesk karavaan Qanoen & Oed", fr: "Caravane arabesque au Qanûn & Oud", de: "Arabeske Karawane mit Qanun & Oud", zh: "阿拉伯驼队卡农琴与乌德琴韵律", ja: "アラベスク隊商のカーヌーンとウード")
         case .maqamHijazOud:
             return L.m(lang, en: "Oud · Maqam Hijaz", id: "Oud · Maqam Hijaz", nl: "Oed · Maqam Hijaz", fr: "Oud · Maqam Hijaz", de: "Oud · Maqam Hijaz", zh: "乌德琴 · 希贾兹调式", ja: "ウード · マカーム・ヒジャーズ")
         case .maqamNahawand:

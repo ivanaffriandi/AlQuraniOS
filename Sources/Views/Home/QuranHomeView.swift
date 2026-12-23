@@ -122,19 +122,9 @@ struct QuranHomeView: View {
             ZStack(alignment: .top) {
                 QuranLiquidCanvas()
 
-                if isSearchExpanded {
-                    // Dedicated Inline Search Workspace (Shown while other Home components hide smoothly!)
-                    inlineSearchWorkspace
-                        .transition(
-                            .asymmetric(
-                                insertion: AnyTransition(.blurReplace).combined(with: .offset(y: 8)),
-                                removal: AnyTransition(.blurReplace)
-                            )
-                        )
-                } else {
-                    // Main Read Feed
-                    ScrollViewReader { homeScrollProxy in
-                        ScrollView(showsIndicators: false) {
+                // Main Read Feed stays permanently mounted so iOS 26/27 UITabBarController never detaches its bottom contentScrollView!
+                ScrollViewReader { homeScrollProxy in
+                    ScrollView(showsIndicators: false) {
                             VStack(spacing: 0) {
                                 // True y=0 top clearance spacer (46pt floating Prayer pillbar + 18pt symmetric gap!)
                                 Color.clear
@@ -237,13 +227,21 @@ struct QuranHomeView: View {
                             }
                         }
                         .quranStatusBarScrollBlur(syncsRootTabBar: true)
-                    }
-                    .transition(
-                        .asymmetric(
-                            insertion: AnyTransition(.blurReplace),
-                            removal: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.985))
+                }
+                .opacity(isSearchExpanded ? 0 : 1)
+                .allowsHitTesting(!isSearchExpanded)
+                .accessibilityHidden(isSearchExpanded)
+
+                if isSearchExpanded {
+                    // Dedicated Inline Search Workspace layered cleanly without destroying the root Read ScrollView!
+                    inlineSearchWorkspace
+                        .transition(
+                            .asymmetric(
+                                insertion: AnyTransition(.blurReplace).combined(with: .offset(y: 8)),
+                                removal: AnyTransition(.blurReplace)
+                            )
                         )
-                    )
+                        .zIndex(10)
                 }
 
                 // Sticky Floating Liquid Glass Header (Morphs seamlessly into Top Liquid Glass Search Bar!)
@@ -550,42 +548,8 @@ struct QuranHomeView: View {
         return ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: 16) {
                 if trimmedSearchQuery.isEmpty {
-                    // 1. Unified Specific Verse & Juz Navigator Card (Replaces Separate Quick Jump Drawer — Zero Pages Option!)
+                    // Clean Unified Specific Verse & Juz Navigator Card (Zero Topic Clutter & Zero Suggested Surah/Verse List Above!)
                     inlineUnifiedNavigatorCard(tokens: t, lang: lang)
-
-                    // 1B. Instant Topic & Theme Discovery Chips
-                    VStack(alignment: .leading, spacing: 9) {
-                        Text(L.searchByTopic(lang))
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(t.secondaryInk)
-                            .padding(.leading, 2)
-
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            HStack(spacing: 7) {
-                                ForEach(L.topicSuggestions(lang), id: \.self) { topic in
-                                    Button {
-                                        QuranHaptics.selection()
-                                        isSearchFieldFocused = false
-                                        withAnimation(QuranLiquidSpring.morph) {
-                                            searchQuery = topic
-                                        }
-                                    } label: {
-                                        HStack(spacing: 5) {
-                                            QuranRoundedIcon(glyph: .sparklesStar, size: 11, strokeWidth: 1.75)
-                                                .foregroundStyle(t.accent)
-                                            Text(topic.capitalized)
-                                                .font(.system(size: 12.5, weight: .medium))
-                                                .foregroundStyle(t.primaryInk)
-                                        }
-                                        .padding(.horizontal, 12)
-                                        .frame(height: 32)
-                                        .quranGlassCapsule(interactive: true)
-                                    }
-                                    .buttonStyle(.plain)
-                                }
-                            }
-                        }
-                    }
 
                     if !store.recentSearchQueries.isEmpty {
                         VStack(alignment: .leading, spacing: 9) {
@@ -639,49 +603,6 @@ struct QuranHomeView: View {
                                         .background(t.insetSurface, in: Capsule())
                                     }
                                 }
-                            }
-                        }
-                    }
-
-                    // Frequently Read 2-Column Grid
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text(L.frequentlyRead(lang))
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(t.secondaryInk)
-                            .padding(.leading, 2)
-
-                        let cols = [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)]
-                        LazyVGrid(columns: cols, spacing: 10) {
-                            ForEach(Array(QuranRepository.popularShortcuts.enumerated()), id: \.offset) { _, item in
-                                let arab = repository.surah(item.surah)?.arabicName ?? ""
-                                Button {
-                                    QuranHaptics.light()
-                                    let p = repository.ayah(surah: item.surah, ayah: item.ayah)?.page
-                                    isSearchFieldFocused = false
-                                    store.openSurah(item.surah, ayah: item.ayah, page: p)
-                                } label: {
-                                    HStack(spacing: 6) {
-                                        VStack(alignment: .leading, spacing: 2.5) {
-                                            Text(item.label)
-                                                .font(.system(size: 13.5, weight: .semibold))
-                                                .foregroundStyle(t.primaryInk)
-                                                .lineLimit(1)
-                                            Text("\(item.surah):\(item.ayah)")
-                                                .font(.system(size: 11).monospacedDigit())
-                                                .foregroundStyle(t.secondaryInk)
-                                        }
-                                        Spacer(minLength: 4)
-                                        Text(arab)
-                                            .font(store.arabicFontChoice.swiftUIFont(size: 18))
-                                            .foregroundStyle(t.accent.opacity(0.85))
-                                            .environment(\.layoutDirection, .rightToLeft)
-                                            .lineLimit(1)
-                                    }
-                                    .padding(.horizontal, 13)
-                                    .padding(.vertical, 13)
-                                    .quranEditorialSurface(cornerRadius: 16)
-                                }
-                                .quranElasticCardPress()
                             }
                         }
                     }

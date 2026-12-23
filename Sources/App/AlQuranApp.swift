@@ -544,7 +544,6 @@ private struct AlQuranRootView: View {
 
         let baseTabView = TabView(selection: tabSelectionBinding) {
             QuranHomeView()
-                .tint(accent)
                 .tabItem {
                     Label {
                         Text(L.tabRead(lang))
@@ -556,7 +555,6 @@ private struct AlQuranRootView: View {
                 .tag(QuranTab.read)
 
             QuranAgendaView()
-                .tint(accent)
                 .tabItem {
                     Label {
                         Text(L.tabAgenda(lang))
@@ -568,7 +566,6 @@ private struct AlQuranRootView: View {
                 .tag(QuranTab.search)
 
             BookmarksView()
-                .tint(accent)
                 .tabItem {
                     Label {
                         Text(L.tabSaved(lang))
@@ -580,7 +577,6 @@ private struct AlQuranRootView: View {
                 .tag(QuranTab.bookmarks)
 
             SettingsView()
-                .tint(accent)
                 .tabItem {
                     Label {
                         Text(L.tabSettings(lang))

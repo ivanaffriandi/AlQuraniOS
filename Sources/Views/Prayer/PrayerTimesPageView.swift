@@ -19,6 +19,7 @@ struct PrayerTimesPageView: View {
 
     @Namespace private var pageModeNamespace
     @Namespace private var fastingSubTabNamespace
+    @Namespace private var headerGpsMorphNS
 
     private enum PageSection: String, CaseIterable, Identifiable {
         case prayer
@@ -40,6 +41,8 @@ struct PrayerTimesPageView: View {
     @State private var previewedUpcomingDateKey: String? = nil
     @State private var showDuaTransliteration: Bool = true
     @State private var copiedDuaID: String? = nil
+    @State private var gpsMorphMessage: String? = nil
+    @State private var gpsMorphDismissTask: Task<Void, Never>? = nil
     @State private var currentTimeZone: TimeZone = .current
 
     var body: some View {
@@ -2212,10 +2215,54 @@ struct PrayerTimesPageView: View {
         #endif
     }
 
+    @ViewBuilder
+    private func applyGpsMorphGlass<V: View>(_ view: V, isExpandedPill: Bool) -> some View {
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            if isExpandedPill {
+                view
+                    .glassEffect(.regular.interactive(), in: .capsule)
+                    .glassEffectID("prayer-gps-morph", in: headerGpsMorphNS)
+            } else {
+                view
+                    .glassEffect(.regular.interactive(), in: .circle)
+                    .glassEffectID("prayer-gps-morph", in: headerGpsMorphNS)
+            }
+        } else {
+            if isExpandedPill {
+                view.quranGlassCapsule(interactive: true)
+            } else {
+                view.quranGlassOrb(interactive: true)
+            }
+        }
+        #else
+        if isExpandedPill {
+            view.quranGlassCapsule(interactive: true)
+        } else {
+            view.quranGlassOrb(interactive: true)
+        }
+        #endif
+    }
+
+    private func triggerGpsMorphNotification(_ message: String) {
+        gpsMorphDismissTask?.cancel()
+        withAnimation(QuranLiquidSpring.islandMorph) {
+            gpsMorphMessage = message
+        }
+        gpsMorphDismissTask = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 2_400_000_000)
+            guard !Task.isCancelled else { return }
+            withAnimation(QuranLiquidSpring.islandMorph) {
+                gpsMorphMessage = nil
+            }
+        }
+    }
+
     private func topHeaderBar(tokens t: QuranThemeTokens, lang: AppLanguage) -> some View {
         let titleText: String = (activeSection == .fasting)
             ? L.fastingPageTitle(lang)
             : L.prayerTimesTitle(lang)
+        let isGpsBannerActive = (gpsMorphMessage != nil)
 
         return prayerGlassHeaderContainer {
             HStack(spacing: 8) {
@@ -2224,55 +2271,99 @@ struct PrayerTimesPageView: View {
                     dismiss()
                 }
 
-                Text(titleText)
-                    .id("prayer-header-title-\(activeSection.rawValue)")
-                    .font(.system(size: 15.5, weight: .semibold))
-                    .tracking(-0.15)
-                    .foregroundStyle(t.primaryInk)
-                    .lineLimit(1)
-                    .transition(.blurReplace)
-                    .padding(.horizontal, 16)
-                    .frame(height: 40)
-                    .quranGlassCapsule(interactive: false)
-                    .animation(QuranLiquidSpring.islandMorph, value: activeSection)
-
-                Spacer()
-
-                Button {
-                    QuranHaptics.selection()
-                    qiblaService.requestGPSForPrayerTimes { city in
-                        store.prayerCityPresetID = PrayerCityPreset.gpsID
-                        store.showToast(
-                            L.m(
-                                lang,
-                                en: "Location set to \(city)",
-                                id: "Lokasi disetel ke \(city)",
-                                nl: "Locatie ingesteld op \(city)",
-                                fr: "Position définie sur \(city)",
-                                de: "Standort auf \(city) gesetzt",
-                                zh: "位置已设为 \(city)",
-                                ja: "現在地を\(city)に設定しました"
+                if !isGpsBannerActive {
+                    Text(titleText)
+                        .id("prayer-header-title-\(activeSection.rawValue)")
+                        .font(.system(size: 15.5, weight: .semibold))
+                        .tracking(-0.15)
+                        .foregroundStyle(t.primaryInk)
+                        .lineLimit(1)
+                        .padding(.horizontal, 16)
+                        .frame(height: 40)
+                        .quranGlassCapsule(interactive: false)
+                        .transition(
+                            .asymmetric(
+                                insertion: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.86, anchor: .leading)),
+                                removal: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.82, anchor: .leading))
                             )
                         )
-                    }
-                } label: {
-                    Group {
-                        if qiblaService.isLocatingGPS {
-                            ProgressView().controlSize(.mini).tint(t.accent)
-                        } else {
-                            Image(systemName: store.prayerCityPresetID == PrayerCityPreset.gpsID ? "location.fill" : "location")
-                                .font(.system(size: 14.5, weight: .semibold))
-                                .foregroundStyle(t.primaryInk)
-                        }
-                    }
-                    .frame(width: 40, height: 40)
-                    .contentShape(Circle())
-                    .quranGlassOrb(interactive: true)
+                        .animation(QuranLiquidSpring.islandMorph, value: activeSection)
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel("GPS")
+
+                Spacer(minLength: 4)
+
+                if let msg = gpsMorphMessage {
+                    Button {
+                        QuranHaptics.light()
+                        gpsMorphDismissTask?.cancel()
+                        withAnimation(QuranLiquidSpring.islandMorph) {
+                            gpsMorphMessage = nil
+                        }
+                    } label: {
+                        applyGpsMorphGlass(
+                            HStack(spacing: 7) {
+                                Image(systemName: "location.fill")
+                                    .font(.system(size: 12.5, weight: .semibold))
+                                    .foregroundStyle(t.accent)
+                                Text(msg)
+                                    .font(.system(size: 13, weight: .semibold))
+                                    .foregroundStyle(t.primaryInk)
+                                    .lineLimit(1)
+                            }
+                            .padding(.horizontal, 14)
+                            .frame(height: 40)
+                            .contentShape(Capsule(style: .continuous)),
+                            isExpandedPill: true
+                        )
+                    }
+                    .buttonStyle(.plain)
+                    .transition(
+                        .asymmetric(
+                            insertion: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.84, anchor: .trailing)),
+                            removal: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.84, anchor: .trailing))
+                        )
+                    )
+                } else {
+                    Button {
+                        QuranHaptics.selection()
+                        qiblaService.requestGPSForPrayerTimes { city in
+                            store.prayerCityPresetID = PrayerCityPreset.gpsID
+                            QuranHaptics.success()
+                            triggerGpsMorphNotification(
+                                L.m(
+                                    lang,
+                                    en: "Location set to \(city)",
+                                    id: "Lokasi: \(city)",
+                                    nl: "Locatie: \(city)",
+                                    fr: "Position : \(city)",
+                                    de: "Standort: \(city)",
+                                    zh: "位置：\(city)",
+                                    ja: "現在地：\(city)"
+                                )
+                            )
+                        }
+                    } label: {
+                        applyGpsMorphGlass(
+                            Group {
+                                if qiblaService.isLocatingGPS {
+                                    ProgressView().controlSize(.mini).tint(t.accent)
+                                } else {
+                                    Image(systemName: store.prayerCityPresetID == PrayerCityPreset.gpsID ? "location.fill" : "location")
+                                        .font(.system(size: 14.5, weight: .semibold))
+                                        .foregroundStyle(t.primaryInk)
+                                }
+                            }
+                            .frame(width: 40, height: 40)
+                            .contentShape(Circle()),
+                            isExpandedPill: false
+                        )
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("GPS")
+                }
             }
         }
+        .animation(QuranLiquidSpring.islandMorph, value: isGpsBannerActive)
     }
 
     private func sunnahTile(title: String, time: String, tokens t: QuranThemeTokens) -> some View {

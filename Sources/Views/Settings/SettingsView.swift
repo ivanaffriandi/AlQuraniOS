@@ -18,21 +18,21 @@ enum SettingsSubpage: String, Hashable, Identifiable {
     func title(for lang: AppLanguage) -> String {
         switch self {
         case .appearance:
-            return L.m(lang, en: "Appearance & Language", id: "Tampilan & Bahasa", nl: "Weergave & Taal", fr: "Apparence & Langue", de: "Darstellung & Sprache", zh: "外观与语言", ja: "外観と言語")
+            return L.m(lang, en: "Appearance", id: "Tampilan", nl: "Weergave", fr: "Apparence", de: "Darstellung", zh: "外观", ja: "外観")
         case .reading:
-            return L.m(lang, en: "Reading & Typography", id: "Bacaan & Tipografi", nl: "Lezen & Typografie", fr: "Lecture & Typographie", de: "Lesen & Typografie", zh: "阅读与排版", ja: "読書と文字設定")
+            return L.m(lang, en: "Reading", id: "Bacaan", nl: "Lezen", fr: "Lecture", de: "Lesen", zh: "阅读", ja: "読書")
         case .audio:
-            return L.m(lang, en: "Audio & Offline Downloads", id: "Audio & Unduhan Offline", nl: "Audio & Offline Downloads", fr: "Audio & Téléchargements", de: "Audio & Offline-Downloads", zh: "音频与离线下载", ja: "音声とオフライン保存")
+            return L.m(lang, en: "Audio", id: "Audio", nl: "Audio", fr: "Audio", de: "Audio", zh: "音频", ja: "音声")
         case .prayerAndHijri:
-            return L.m(lang, en: "Prayer, Alerts & Hijri", id: "Sholat, Notifikasi & Hijriah", nl: "Gebed, Meldingen & Hijri", fr: "Prière, Alertes & Hégire", de: "Gebet, Hinweise & Hijri", zh: "礼拜、提醒与伊历", ja: "礼拝・通知・ヒジュラ暦")
+            return L.m(lang, en: "Prayer", id: "Sholat", nl: "Gebed", fr: "Prière", de: "Gebet", zh: "礼拜", ja: "礼拝")
         case .widgetsAndGoals:
-            return L.m(lang, en: "Widgets & Reading Goals", id: "Widget & Target Baca", nl: "Widgets & Leesdoelen", fr: "Widgets & Objectifs", de: "Widgets & Leseziele", zh: "小组件与阅读目标", ja: "ウィジェットと読書目標")
+            return L.m(lang, en: "Widgets", id: "Widget", nl: "Widgets", fr: "Widgets", de: "Widgets", zh: "小组件", ja: "ウィジェット")
         case .iCloudSync:
-            return L.m(lang, en: "Native iCloud Sync", id: "Sinkronisasi iCloud", nl: "iCloud-synchronisatie", fr: "Synchronisation iCloud", de: "iCloud-Synchronisierung", zh: "iCloud 原生同步", ja: "iCloud 同期")
+            return "iCloud"
         case .reportIssue:
-            return L.m(lang, en: "Report an Issue", id: "Laporkan Masalah", nl: "Probleem melden", fr: "Signaler un problème", de: "Problem melden", zh: "反馈与报告问题", ja: "問題を報告")
+            return L.m(lang, en: "Feedback", id: "Masukan", nl: "Feedback", fr: "Retours", de: "Feedback", zh: "反馈", ja: "ご意見")
         case .about:
-            return L.m(lang, en: "About & Sources", id: "Tentang & Sumber", nl: "Over & Bronnen", fr: "À propos & Sources", de: "Über & Quellen", zh: "关于与资料来源", ja: "アプリ情報と出典")
+            return L.m(lang, en: "About", id: "Tentang", nl: "Over", fr: "À propos", de: "Über", zh: "关于", ja: "情報")
         }
     }
 }
@@ -443,12 +443,17 @@ private struct SettingsSubpageHostView: View {
 
     @Namespace private var localModeNamespace
     @Namespace private var localSpeedNamespace
+    @Namespace private var localReadingModeNS
+    @Namespace private var localRepeatModeNS
+    @Namespace private var localAudioTextNS
 
     let subpage: SettingsSubpage
     let onResetRootPath: () -> Void
 
     @State private var showResetConfirm: Bool = false
     @State private var showClearAllAudioConfirm: Bool = false
+    @State private var gpsResolvedCityPill: String? = nil
+    @State private var gpsResolvedTask: Task<Void, Never>? = nil
     @State private var reportContextText: String = ""
     @State private var reportMessageText: String = ""
     @State private var reportPhotoItems: [PhotosPickerItem] = []
@@ -504,6 +509,7 @@ private struct SettingsSubpageHostView: View {
             .quranStatusBarScrollBlur()
             .onDisappear {
                 QuranPrayerNotifier.shared.stopPreview()
+                audio.stopReciterSamplePreview()
             }
 
             // Floating Native iOS 26 / 27 Liquid Glass Back Orb + Title Capsule
@@ -729,23 +735,23 @@ private struct SettingsSubpageHostView: View {
                 QuranToggleRow(
                     title: L.m(
                         lang,
-                        en: "Jumu'ah & Islamic Days Theme",
-                        id: "Tema Hari Jum'at & Hari Besar",
-                        nl: "Jumu'ah & Islamitische feestdagen-thema",
-                        fr: "Thème Jumu'ah & fêtes islamiques",
-                        de: "Jumu'ah- & islamische Feiertage-Design",
-                        zh: "主麻日与伊斯兰节日主题",
-                        ja: "金曜・イスラーム祝祭日テーマ"
+                        en: "Holiday Theme",
+                        id: "Tema Hari Besar",
+                        nl: "Feestdagenthema",
+                        fr: "Thème jours fériés",
+                        de: "Feiertagsdesign",
+                        zh: "节日主题",
+                        ja: "祝祭日テーマ"
                     ),
                     subtitle: L.m(
                         lang,
-                        en: "Automatic greeting & dedicated theme on first open of Friday and Islamic holidays",
-                        id: "Sambutan animasi & tema khusus otomatis saat buka aplikasi di hari Jum'at dan hari besar Islam",
-                        nl: "Automatische begroeting & speciaal thema op vrijdag en islamitische feestdagen",
-                        fr: "Accueil animé et thème dédié le vendredi et lors des fêtes islamiques",
-                        de: "Automatische Begrüßung & spezielles Design am Freitag und an islamischen Feiertagen",
-                        zh: "周五及伊斯兰重要节日首次打开时自动展示问候与专属主题",
-                        ja: "金曜日やイスラーム祝祭日の初回起動時に挨拶と専用テーマを表示します"
+                        en: "Automatic Friday & Islamic holiday atmosphere",
+                        id: "Tema otomatis saat hari Jum'at & hari besar Islam",
+                        nl: "Automatisch thema op vrijdag en feestdagen",
+                        fr: "Thème automatique le vendredi et jours de fête",
+                        de: "Automatisches Design am Freitag und Feiertagen",
+                        zh: "周五及伊斯兰节日自动切换专属主题",
+                        ja: "金曜日や祝祭日に専用テーマを自動適用"
                     ),
                     isOn: Binding(
                         get: { store.autoSpecialDayThemeEnabled },
@@ -765,24 +771,15 @@ private struct SettingsSubpageHostView: View {
                 QuranSettingsMenuRow(
                     title: L.m(
                         lang,
-                        en: "Preview Special Day",
-                        id: "Pratinjau Hari Besar",
-                        nl: "Voorbeeld speciale dag",
-                        fr: "Aperçu des jours spéciaux",
-                        de: "Vorschau besonderer Tage",
-                        zh: "预览节日迎宾画面",
-                        ja: "特別な日のプレビュー"
+                        en: "Welcome Screen",
+                        id: "Layar Sambutan",
+                        nl: "Welkomstscherm",
+                        fr: "Écran d'accueil",
+                        de: "Begrüßung",
+                        zh: "节日迎宾",
+                        ja: "挨拶画面"
                     ),
-                    subtitle: L.m(
-                        lang,
-                        en: "Experience Friday & holiday welcome screens",
-                        id: "Lihat tampilan sambutan Jum'at & hari besar Islam",
-                        nl: "Bekijk welkomstschermen voor vrijdag & feestdagen",
-                        fr: "Découvrir les écrans d'accueil du vendredi et des fêtes",
-                        de: "Begrüßungsbildschirme für Freitag & Feiertage ansehen",
-                        zh: "体验主麻日与伊斯兰节日的问候画面",
-                        ja: "金曜日や祝祭日のウェルカム画面を確認"
-                    ),
+                    subtitle: nil,
                     icon: "sparkles.tv",
                     valueText: L.openLabel(lang)
                 ) {
@@ -1038,44 +1035,37 @@ private struct SettingsSubpageHostView: View {
 
                 Divider().overlay(t.hairline)
 
-                QuranSettingsOptionPickerRow(
-                    language: lang,
-                    icon: "book.pages",
-                    title: L.readingMode(lang),
-                    valueText: store.readerDisplayMode.title(for: lang),
-                    selection: $store.readerDisplayMode,
-                    sections: [
-                        QuranSettingsOptionSection(
-                            id: "reading-modes",
-                            items: ReaderDisplayMode.allCases.map { m in
-                                let sub: String = {
-                                    switch m {
-                                    case .ayahList:
-                                        return L.m(lang, en: "Verse by verse with translation & tools", id: "Per ayat lengkap dengan terjemahan & menu", nl: "Vers voor vers met vertaling", fr: "Verset par verset avec traduction", de: "Vers für Vers mit Übersetzung", zh: "逐节显示经文与译文", ja: "節ごとの表示と翻訳")
-                                    case .mushafPage:
-                                        return L.m(lang, en: "Continuous 604-page Uthmani Mushaf layout", id: "Tata letak Mushaf Utsmani 604 halaman", nl: "Doorlopende 604-pagina Mushaf lay-out", fr: "Mise en page Mushaf 604 pages", de: "Durchgehendes 604-Seiten-Mushaf-Layout", zh: "604页经典奥斯曼经页排版", ja: "604ページのムスハフ形式")
-                                    case .translationOnly:
-                                        return L.m(lang, en: "Focused reading in your chosen language", id: "Bacaan fokus dalam bahasa terjemahan saja", nl: "Gericht lezen in vertaling", fr: "Lecture concentrée en traduction", de: "Fokussiertes Lesen in Übersetzung", zh: "专注阅读译文内容", ja: "翻訳のみを集中して読書")
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(L.readingMode(lang))
+                        .font(.system(size: 14.5, weight: .medium))
+                        .foregroundStyle(t.primaryInk)
+
+                    QuranSegmentedPillTrack {
+                        ForEach(ReaderDisplayMode.allCases) { m in
+                            let selected = (store.readerDisplayMode == m)
+                            Button {
+                                QuranHaptics.selection()
+                                withAnimation(QuranLiquidSpring.morph) {
+                                    store.readerDisplayMode = m
+                                    if m == .translationOnly {
+                                        store.showTranslation = true
+                                    } else {
+                                        store.showArabic = true
                                     }
-                                }()
-                                return QuranSettingsOptionItem(
-                                    value: m,
-                                    title: m.title(for: lang),
-                                    subtitle: sub
-                                )
+                                }
+                            } label: {
+                                Text(m.title(for: lang))
+                                    .font(.system(size: 12.5, weight: selected ? .semibold : .medium))
+                                    .lineLimit(1)
+                                    .foregroundStyle(selected ? t.primaryInk : t.secondaryInk)
+                                    .frame(maxWidth: .infinity)
+                                    .frame(height: 34)
+                                    .modifier(ActiveGlassPillModifier(isActive: selected, id: "settingsReadingModeSeg", namespace: localReadingModeNS))
                             }
-                        )
-                    ],
-                    onCommit: { m in
-                        withAnimation(QuranLiquidSpring.morph) {
-                            if m == .translationOnly {
-                                store.showTranslation = true
-                            } else {
-                                store.showArabic = true
-                            }
+                            .buttonStyle(.plain)
                         }
                     }
-                )
+                }
 
                 Divider().overlay(t.hairline)
 
@@ -1144,7 +1134,7 @@ private struct SettingsSubpageHostView: View {
                 QuranSettingsOptionPickerRow(
                     language: lang,
                     icon: "text.book.closed",
-                    title: L.defaultTafsirLabel(lang),
+                    title: L.m(lang, en: "Tafsir", id: "Tafsir", nl: "Tafsir", fr: "Tafsir", de: "Tafsir", zh: "经注", ja: "タフスィール"),
                     valueText: store.selectedTafsirEdition.shortTitle(for: lang),
                     selection: $store.selectedTafsirEdition,
                     sections: [
@@ -1156,55 +1146,6 @@ private struct SettingsSubpageHostView: View {
                                     title: ed.fullTitle(for: lang),
                                     subtitle: ed.shortTitle(for: lang),
                                     trailingText: ed == .autoLanguage ? nil : ed.languageBadge
-                                )
-                            }
-                        )
-                    ]
-                )
-
-                Divider().overlay(t.hairline)
-
-                QuranSettingsOptionPickerRow(
-                    language: lang,
-                    icon: "sparkles",
-                    title: L.m(
-                        lang,
-                        en: "Hifz / Muraja'ah Veil",
-                        id: "Mode Hafalan (Hifz / Muraja'ah)",
-                        nl: "Hifz / Muraja'ah-sluier",
-                        fr: "Mode mémorisation (Hifz)",
-                        de: "Hifz / Muraja'ah-Modus",
-                        zh: "背诵遮罩模式 (Hifz)",
-                        ja: "暗記モード (ヒフズ)"
-                    ),
-                    subtitle: L.m(
-                        lang,
-                        en: "Conceal words with particle veil & swipe progressively to test memorization",
-                        id: "Tutup kata dengan partikel & usap bertahap untuk uji hafalan",
-                        nl: "Verberg woorden met sluier & veeg om je memorisatie te testen",
-                        fr: "Masquez les mots et balayez progressivement pour réviser votre mémorisation",
-                        de: "Verberge Wörter und streiche schrittweise zum Prüfen deiner Rezitation",
-                        zh: "以粒子遮罩隐藏词句，滑动逐步揭开以检验背诵",
-                        ja: "単語をパーティクルで隠し、スワイプで順番に開いて暗記を確認します"
-                    ),
-                    valueText: store.hifzBlurMode.title(for: lang),
-                    selection: $store.hifzBlurMode,
-                    sections: [
-                        QuranSettingsOptionSection(
-                            id: "hifz-modes",
-                            items: HifzBlurMode.allCases.map { hm in
-                                let sub: String = {
-                                    switch hm {
-                                    case .off:
-                                        return L.m(lang, en: "All Arabic verses shown normally", id: "Seluruh teks Arab tampil normal", nl: "Alle Arabische verzen zichtbaar", fr: "Tous les versets arabes visibles", de: "Alle arabischen Verse sichtbar", zh: "正常显示全部阿拉伯语经文", ja: "すべてのアラビア語を表示")
-                                    case .arabicOnly:
-                                        return L.m(lang, en: "Veil Arabic words and swipe to reveal progressively", id: "Sembunyikan kata Arab dan usap untuk membuka bertahap", nl: "Verberg Arabische woorden en veeg om te onthullen", fr: "Masquez les mots arabes et balayez pour révéler", de: "Verberge arabische Wörter zum schrittweisen Aufdecken", zh: "隐藏阿拉伯语词汇并滑动逐步揭开", ja: "アラビア語を隠しスワイプで順番に確認")
-                                    }
-                                }()
-                                return QuranSettingsOptionItem(
-                                    value: hm,
-                                    title: hm.title(for: lang),
-                                    subtitle: sub
                                 )
                             }
                         )
@@ -1285,17 +1226,8 @@ private struct SettingsSubpageHostView: View {
                     QuranSettingsOptionPickerRow(
                         language: lang,
                         icon: "person.wave.2.fill",
-                        title: L.defaultReciter(lang),
-                        subtitle: L.m(
-                            lang,
-                            en: "Streams online unless downloaded below",
-                            id: "Streaming online kecuali diunduh di bawah",
-                            nl: "Streamt online tenzij hieronder gedownload",
-                            fr: "Lecture en ligne sauf si téléchargé ci-dessous",
-                            de: "Streamt online, sofern unten nicht heruntergeladen",
-                            zh: "默认在线播放，也可在下方离线下载",
-                            ja: "下部でオフライン保存しない限りオンライン再生します"
-                        ),
+                        title: L.m(lang, en: "Reciter", id: "Qari", nl: "Reciteur", fr: "Récitateur", de: "Rezitator", zh: "诵经家", ja: "読誦者"),
+                        subtitle: nil,
                         valueText: store.selectedReciter.shortName,
                         selection: $store.selectedReciter,
                         sections: [
@@ -1307,11 +1239,22 @@ private struct SettingsSubpageHostView: View {
                                         value: q,
                                         title: q.name,
                                         subtitle: q.styleNote(for: lang),
-                                        trailingSystemIcon: done >= 114 ? "checkmark.circle.fill" : (done > 0 ? "arrow.down.circle.fill" : "speaker.wave.2")
+                                        trailingSystemIcon: done >= 114 ? "checkmark.circle.fill" : "speaker.wave.2"
                                     )
                                 }
                             )
-                        ]
+                        ],
+                        requiresExplicitConfirm: true,
+                        auditioningValue: audio.previewingReciter,
+                        onPreview: { qari in
+                            audio.toggleReciterSamplePreview(qari)
+                        },
+                        onCancelPreview: { _ in
+                            audio.stopReciterSamplePreview()
+                        },
+                        onCommit: { _ in
+                            audio.stopReciterSamplePreview()
+                        }
                     )
 
                     Divider().overlay(t.hairline)
@@ -1320,17 +1263,59 @@ private struct SettingsSubpageHostView: View {
                         Text(
                             L.m(
                                 lang,
-                                en: "Playback Speed",
-                                id: "Kecepatan Audio",
-                                nl: "Afspeelsnelheid",
-                                fr: "Vitesse de lecture",
-                                de: "Wiedergabegeschwindigkeit",
-                                zh: "播放速度",
-                                ja: "再生速度"
+                                en: "Audio Text",
+                                id: "Teks Audio",
+                                nl: "Audiotekst",
+                                fr: "Texte audio",
+                                de: "Audiotext",
+                                zh: "音频文本",
+                                ja: "音声テキスト"
                             )
                         )
-                            .font(.system(size: 14, weight: .medium))
-                            .foregroundStyle(t.primaryInk)
+                        .font(.system(size: 14.5, weight: .medium))
+                        .foregroundStyle(t.primaryInk)
+
+                        QuranSegmentedPillTrack {
+                            ForEach(AudioLyricBarMode.allCases) { lMode in
+                                let active = (store.audioLyricBarMode == lMode)
+                                Button {
+                                    QuranHaptics.selection()
+                                    withAnimation(QuranLiquidSpring.morph) {
+                                        store.audioLyricBarMode = lMode
+                                        if lMode != .off {
+                                            store.audioWordSyncEnabled = true
+                                        }
+                                    }
+                                } label: {
+                                    Text(lMode.shortTitle(for: lang))
+                                        .font(.system(size: 12.5, weight: active ? .semibold : .medium))
+                                        .foregroundStyle(active ? t.primaryInk : t.secondaryInk)
+                                        .frame(maxWidth: .infinity)
+                                        .frame(height: 33)
+                                        .modifier(ActiveGlassPillModifier(isActive: active, id: "settingsAudioTextSeg", namespace: localAudioTextNS))
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                    }
+
+                    Divider().overlay(t.hairline)
+
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(
+                            L.m(
+                                lang,
+                                en: "Speed",
+                                id: "Kecepatan",
+                                nl: "Snelheid",
+                                fr: "Vitesse",
+                                de: "Tempo",
+                                zh: "语速",
+                                ja: "速度"
+                            )
+                        )
+                        .font(.system(size: 14.5, weight: .medium))
+                        .foregroundStyle(t.primaryInk)
 
                         QuranSegmentedPillTrack {
                             ForEach(speeds, id: \.self) { rate in
@@ -1346,7 +1331,7 @@ private struct SettingsSubpageHostView: View {
                                         .font(.system(size: 12.5, weight: active ? .semibold : .medium).monospacedDigit())
                                         .foregroundStyle(active ? t.primaryInk : t.secondaryInk)
                                         .frame(maxWidth: .infinity)
-                                        .frame(height: 32)
+                                        .frame(height: 33)
                                         .modifier(ActiveGlassPillModifier(isActive: active, id: "settingsAudioSpeedSeg", namespace: localSpeedNamespace))
                                 }
                                 .buttonStyle(.plain)
@@ -1356,47 +1341,42 @@ private struct SettingsSubpageHostView: View {
 
                     Divider().overlay(t.hairline)
 
-                    QuranSettingsOptionPickerRow(
-                        language: lang,
-                        icon: "repeat",
-                        title: L.m(
-                            lang,
-                            en: "Repeat Mode",
-                            id: "Mode Pengulangan",
-                            nl: "Herhaalmodus",
-                            fr: "Mode répétition",
-                            de: "Wiederholungsmodus",
-                            zh: "循环模式",
-                            ja: "リピート設定"
-                        ),
-                        valueText: audio.repeatMode.title(for: lang),
-                        selection: Binding(
-                            get: { audio.repeatMode },
-                            set: { audio.setRepeatMode($0) }
-                        ),
-                        sections: [
-                            QuranSettingsOptionSection(
-                                id: "repeat-modes",
-                                items: AudioRepeatMode.allCases.map { rm in
-                                    let sub: String = {
-                                        switch rm {
-                                        case .off:
-                                            return L.m(lang, en: "Play through sequentially", id: "Putar berurutan tanpa ulang", nl: "Achter elkaar afspelen", fr: "Lecture séquentielle", de: "Fortlaufend abspielen", zh: "顺序播放不循环", ja: "順番に再生します")
-                                        case .ayah:
-                                            return L.m(lang, en: "Loop the current verse continuously", id: "Ulang ayat yang sedang diputar", nl: "Huidig vers herhalen", fr: "Répéter le verset en cours", de: "Aktuellen Vers wiederholen", zh: "单节循环播放", ja: "現在の節を繰り返します")
-                                        case .surah:
-                                            return L.m(lang, en: "Loop the entire Surah from start to end", id: "Ulang satu surah penuh", nl: "Hele soera herhalen", fr: "Répéter toute la sourate", de: "Ganze Sure wiederholen", zh: "整章循环播放", ja: "章全体を繰り返し再生します")
-                                        }
-                                    }()
-                                    return QuranSettingsOptionItem(
-                                        value: rm,
-                                        title: rm.title(for: lang),
-                                        subtitle: sub
-                                    )
-                                }
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(
+                            L.m(
+                                lang,
+                                en: "Repeat",
+                                id: "Ulang",
+                                nl: "Herhaal",
+                                fr: "Répéter",
+                                de: "Wiederholen",
+                                zh: "循环",
+                                ja: "リピート"
                             )
-                        ]
-                    )
+                        )
+                        .font(.system(size: 14.5, weight: .medium))
+                        .foregroundStyle(t.primaryInk)
+
+                        QuranSegmentedPillTrack {
+                            ForEach(AudioRepeatMode.allCases) { rm in
+                                let active = (audio.repeatMode == rm)
+                                Button {
+                                    QuranHaptics.selection()
+                                    withAnimation(QuranLiquidSpring.morph) {
+                                        audio.setRepeatMode(rm)
+                                    }
+                                } label: {
+                                    Text(rm.title(for: lang))
+                                        .font(.system(size: 12.5, weight: active ? .semibold : .medium))
+                                        .foregroundStyle(active ? t.primaryInk : t.secondaryInk)
+                                        .frame(maxWidth: .infinity)
+                                        .frame(height: 33)
+                                        .modifier(ActiveGlassPillModifier(isActive: active, id: "settingsRepeatModeSeg", namespace: localRepeatModeNS))
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                    }
 
                     Divider().overlay(t.hairline)
 
@@ -1411,23 +1391,23 @@ private struct SettingsSubpageHostView: View {
                     QuranToggleRow(
                         title: L.m(
                             lang,
-                            en: "Live Progressive Word Fill",
-                            id: "Teks Mengalir Sesuai Tempo Audio",
-                            nl: "Vloeiende woord-voor-woord markering",
-                            fr: "Suivi progressif mot à mot",
-                            de: "Fließende Wort-für-Wort-Hervorhebung",
-                            zh: "逐词随诵读进度高亮",
-                            ja: "音声テンポに合わせた逐語ハイライト"
+                            en: "Word Sync",
+                            id: "Sinkron Kata",
+                            nl: "Woordsynchronisatie",
+                            fr: "Synchro des mots",
+                            de: "Wortsynchronisierung",
+                            zh: "逐词高亮",
+                            ja: "単語ハイライト"
                         ),
                         subtitle: L.m(
                             lang,
-                            en: "Illuminates each word progressively in sync with the Qari's voice.",
-                            id: "Mengisi warna huruf perkata secara akurat mengikuti tempo suara Qari.",
-                            nl: "Verlicht elk woord geleidelijk synchroon met de stem van de Qari.",
-                            fr: "Illumine progressivement chaque mot en synchronisation avec la voix du Qari.",
-                            de: "Hebt jedes Wort fließend im Takt der Stimme des Qari hervor.",
-                            zh: "按照诵经家的声音节奏平滑点亮每一个阿拉伯语词汇。",
-                            ja: "クルアーン読誦者の声に合わせて各単語を滑らかに色付けします。"
+                            en: "Highlight words in sync with the Qari's voice",
+                            id: "Sorot huruf mengikuti tempo suara Qari",
+                            nl: "Verlicht woorden synchroon met de Qari",
+                            fr: "Surligner les mots au rythme du Qari",
+                            de: "Wörter im Takt des Qari hervorheben",
+                            zh: "按照诵经家节奏同步高亮词汇",
+                            ja: "読誦者の声に合わせてハイライト"
                         ),
                         isOn: $store.audioWordSyncEnabled
                     )
@@ -1442,13 +1422,13 @@ private struct SettingsSubpageHostView: View {
                     sectionTitle(
                         L.m(
                             lang,
-                            en: "Offline Audio per Reciter",
-                            id: "Unduh Offline per Qari (114 Surah)",
-                            nl: "Offline audio per reciteur (114 Soera's)",
-                            fr: "Audio hors ligne par récitateur (114 Sourates)",
-                            de: "Offline-Audio pro Rezitator (114 Suren)",
-                            zh: "按诵经家离线下载（全114章）",
-                            ja: "読誦者別オフライン保存（全114章）"
+                            en: "Offline Audio",
+                            id: "Audio Offline",
+                            nl: "Offline audio",
+                            fr: "Audio hors ligne",
+                            de: "Offline-Audio",
+                            zh: "离线音频",
+                            ja: "オフライン音声"
                         )
                     )
                     Spacer()
@@ -1775,71 +1755,101 @@ private struct SettingsSubpageHostView: View {
                     QuranHaptics.selection()
                     qiblaService.requestGPSForPrayerTimes { city in
                         store.prayerCityPresetID = PrayerCityPreset.gpsID
-                        store.showToast(
-                            L.m(
-                                lang,
-                                en: "Location set to \(city)",
-                                id: "Lokasi disetel ke \(city)",
-                                nl: "Locatie ingesteld op \(city)",
-                                fr: "Position définie sur \(city)",
-                                de: "Standort auf \(city) gesetzt",
-                                zh: "位置已设为 \(city)",
-                                ja: "現在地を\(city)に設定しました"
-                            )
-                        )
+                        QuranHaptics.success()
+                        gpsResolvedTask?.cancel()
+                        withAnimation(QuranLiquidSpring.islandMorph) {
+                            gpsResolvedCityPill = city
+                        }
+                        gpsResolvedTask = Task { @MainActor in
+                            try? await Task.sleep(nanoseconds: 2_600_000_000)
+                            guard !Task.isCancelled else { return }
+                            withAnimation(QuranLiquidSpring.islandMorph) {
+                                gpsResolvedCityPill = nil
+                            }
+                        }
                     }
                 } label: {
-                    HStack(spacing: 10) {
+                    HStack(spacing: 11) {
                         Image(systemName: store.prayerCityPresetID == PrayerCityPreset.gpsID ? "location.fill" : "location")
                             .font(.system(size: 13.5, weight: .semibold))
                             .foregroundStyle(t.accent)
-                            .frame(width: 28, height: 28)
-                            .background(t.accent.opacity(0.12), in: Circle())
+                            .frame(width: 31, height: 31)
+                            .background(t.accent.opacity(0.12), in: RoundedRectangle(cornerRadius: 8.5, style: .continuous))
 
-                        VStack(alignment: .leading, spacing: 1.5) {
-                            Text(
-                                L.m(
-                                    lang,
-                                    en: "Use Current GPS Location",
-                                    id: "Gunakan Lokasi GPS Saat Ini",
-                                    nl: "Gebruik huidige GPS-locatie",
-                                    fr: "Utiliser la position GPS actuelle",
-                                    de: "Aktuellen GPS-Standort verwenden",
-                                    zh: "使用当前 GPS 位置",
-                                    ja: "現在のGPS位置情報を使用"
+                        if let confirmedCity = gpsResolvedCityPill {
+                            HStack(spacing: 6) {
+                                Image(systemName: "checkmark.circle.fill")
+                                    .font(.system(size: 13.5, weight: .semibold))
+                                    .foregroundStyle(t.accent)
+                                Text(
+                                    L.m(
+                                        lang,
+                                        en: "Location set to \(confirmedCity)",
+                                        id: "Lokasi: \(confirmedCity)",
+                                        nl: "Locatie: \(confirmedCity)",
+                                        fr: "Position : \(confirmedCity)",
+                                        de: "Standort: \(confirmedCity)",
+                                        zh: "位置：\(confirmedCity)",
+                                        ja: "現在地：\(confirmedCity)"
+                                    )
                                 )
-                            )
-                                .font(.system(size: 14, weight: .medium))
+                                .font(.system(size: 13, weight: .semibold))
                                 .foregroundStyle(t.primaryInk)
-                            Text(
-                                L.m(
-                                    lang,
-                                    en: "Update prayer schedule from device coordinates",
-                                    id: "Perbarui jadwal sholat sesuai koordinat perangkat",
-                                    nl: "Gebedstijden bijwerken op basis van apparaatlocatie",
-                                    fr: "Mettre à jour les horaires selon les coordonnées de l'appareil",
-                                    de: "Gebetszeiten anhand der Gerätekoordinaten aktualisieren",
-                                    zh: "根据设备当前坐标精准计算礼拜时间",
-                                    ja: "デバイスの現在地座標から礼拝時刻を更新します"
+                                .lineLimit(1)
+                            }
+                            .padding(.horizontal, 12)
+                            .frame(height: 32)
+                            .quranGlassCapsule(prominentTint: t.accent.opacity(0.14), interactive: false)
+                            .transition(.blurReplace.combined(with: .scale(scale: 0.9, anchor: .leading)))
+                        } else {
+                            VStack(alignment: .leading, spacing: 1.5) {
+                                Text(
+                                    L.m(
+                                        lang,
+                                        en: "Current GPS",
+                                        id: "Lokasi GPS",
+                                        nl: "Huidige GPS",
+                                        fr: "Position GPS",
+                                        de: "GPS-Standort",
+                                        zh: "当前 GPS",
+                                        ja: "現在地GPS"
+                                    )
                                 )
-                            )
+                                .font(.system(size: 14.5, weight: .medium))
+                                .foregroundStyle(t.primaryInk)
+                                Text(
+                                    L.m(
+                                        lang,
+                                        en: "Use device coordinates",
+                                        id: "Sesuai koordinat perangkat",
+                                        nl: "Gebruik apparaatlocatie",
+                                        fr: "Coordonnées de l'appareil",
+                                        de: "Gerätekoordinaten nutzen",
+                                        zh: "使用设备当前坐标",
+                                        ja: "現在地の座標を使用"
+                                    )
+                                )
                                 .font(.system(size: 12))
                                 .foregroundStyle(t.secondaryInk)
+                            }
+                            .transition(.opacity)
                         }
 
                         Spacer()
 
                         if qiblaService.isLocatingGPS {
                             ProgressView().controlSize(.small).tint(t.accent)
-                        } else if store.prayerCityPresetID == PrayerCityPreset.gpsID {
+                        } else if store.prayerCityPresetID == PrayerCityPreset.gpsID && gpsResolvedCityPill == nil {
                             Image(systemName: "checkmark.circle.fill")
                                 .font(.system(size: 15))
                                 .foregroundStyle(t.accent)
-                        } else {
+                        } else if gpsResolvedCityPill == nil {
                             QuranRoundedIcon(glyph: .chevronRight, size: 12)
                                 .foregroundStyle(t.secondaryInk.opacity(0.7))
                         }
                     }
+                    .padding(.vertical, 4)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -1847,25 +1857,16 @@ private struct SettingsSubpageHostView: View {
                 Divider().overlay(t.hairline)
 
                 QuranToggleRow(
-                    title: L.m(
-                        lang,
-                        en: "Dynamic Island & Lock Screen",
-                        id: "Dynamic Island & Layar Kunci",
-                        nl: "Dynamic Island & Toegangsscherm",
-                        fr: "Dynamic Island & Écran verrouillé",
-                        de: "Dynamic Island & Sperrbildschirm",
-                        zh: "灵动岛与锁屏实时活动",
-                        ja: "Dynamic Island とロック画面"
-                    ),
+                    title: "Live Activity",
                     subtitle: L.m(
                         lang,
-                        en: "Live ticking next-prayer countdown on Lock Screen & Dynamic Island",
-                        id: "Hitung mundur waktu sholat berikutnya secara live di Dynamic Island & Layar Kunci",
-                        nl: "Live aftellen tot het volgende gebed op Toegangsscherm & Dynamic Island",
-                        fr: "Compte à rebours en direct de la prochaine prière sur l'écran verrouillé et Dynamic Island",
-                        de: "Live-Countdown bis zum nächsten Gebet auf Sperrbildschirm & Dynamic Island",
-                        zh: "在锁屏与灵动岛实时显示下一礼拜倒计时与诵读进度",
-                        ja: "ロック画面とDynamic Islandに次の礼拝までのカウントダウンを表示します"
+                        en: "Prayer countdown on Dynamic Island & Lock Screen",
+                        id: "Hitung mundur sholat di Dynamic Island & Layar Kunci",
+                        nl: "Aftellen op Dynamic Island & Toegangsscherm",
+                        fr: "Compte à rebours sur Dynamic Island & Écran verrouillé",
+                        de: "Countdown auf Dynamic Island & Sperrbildschirm",
+                        zh: "在灵动岛与锁屏显示下一礼拜倒计时",
+                        ja: "Dynamic Islandとロック画面にカウントダウン表示"
                     ),
                     isOn: $store.prayerLiveActivityEnabled
                 )
@@ -1941,16 +1942,16 @@ private struct SettingsSubpageHostView: View {
                                 Text(
                                     L.m(
                                         lang,
-                                        en: "Prayer Time Tone",
-                                        id: "Nada Waktu Sholat",
-                                        nl: "Gebedstijd-toon",
-                                        fr: "Son des heures de prière",
-                                        de: "Gebetszeit-Ton",
-                                        zh: "礼拜时间提示音",
-                                        ja: "礼拝時刻の通知音"
+                                        en: "Prayer Tone",
+                                        id: "Nada Sholat",
+                                        nl: "Gebedstoon",
+                                        fr: "Son prière",
+                                        de: "Gebetston",
+                                        zh: "礼拜音",
+                                        ja: "礼拝通知音"
                                     )
                                 )
-                                .font(.system(size: 14, weight: .medium))
+                                .font(.system(size: 14.5, weight: .medium))
                                 .foregroundStyle(t.primaryInk)
 
                                 Text(store.prayerAlertSound.title(for: lang))
@@ -1963,13 +1964,15 @@ private struct SettingsSubpageHostView: View {
 
                             HStack(spacing: 6) {
                                 Text(store.prayerAlertSound.shortTitle(for: lang))
-                                    .font(.system(size: 13, weight: .regular))
+                                    .font(.system(size: 13.5, weight: .regular))
                                     .foregroundStyle(t.secondaryInk)
                                     .lineLimit(1)
                                 QuranRoundedIcon(glyph: .chevronRight, size: 11.5)
                                     .foregroundStyle(t.secondaryInk.opacity(0.65))
                             }
                         }
+                        .padding(.vertical, 4)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
@@ -1979,7 +1982,7 @@ private struct SettingsSubpageHostView: View {
                     let sameAsPrayerTitle = L.m(
                         lang,
                         en: "Same as Prayer",
-                        id: "Ikuti Nada Sholat",
+                        id: "Ikuti Sholat",
                         nl: "Zelfde als gebed",
                         fr: "Comme prière",
                         de: "Wie Gebetston",
@@ -1999,36 +2002,36 @@ private struct SettingsSubpageHostView: View {
                             Image(systemName: "bell.badge.fill")
                                 .font(.system(size: 13, weight: .semibold))
                                 .foregroundStyle(t.accent)
-                                .frame(width: 30, height: 30)
-                                .background(t.accent.opacity(0.12), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                                .frame(width: 31, height: 31)
+                                .background(t.accent.opacity(0.12), in: RoundedRectangle(cornerRadius: 8.5, style: .continuous))
 
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(
                                     L.m(
                                         lang,
-                                        en: "Other Reminders Tone",
-                                        id: "Nada Pengingat Lainnya",
-                                        nl: "Overige herinneringstoon",
-                                        fr: "Son des autres rappels",
-                                        de: "Ton für sonstige Erinnerungen",
-                                        zh: "其他功修提醒音",
-                                        ja: "その他のリマインダー音"
+                                        en: "Reminder Tone",
+                                        id: "Nada Pengingat",
+                                        nl: "Herinneringstoon",
+                                        fr: "Son rappels",
+                                        de: "Erinnerungston",
+                                        zh: "提醒音",
+                                        ja: "リマインダー音"
                                     )
                                 )
-                                .font(.system(size: 14, weight: .medium))
+                                .font(.system(size: 14.5, weight: .medium))
                                 .foregroundStyle(t.primaryInk)
 
                                 Text(
                                     store.reminderAlertSoundRaw.isEmpty
                                         ? L.m(
                                             lang,
-                                            en: "Adhkar, Qur'an & Fasting use your Prayer tone",
-                                            id: "Dzikir, Tilawah & Puasa mengikuti nada sholat",
-                                            nl: "Adhkar, Koran & Vasten volgen gebedstoon",
-                                            fr: "Adhkar, Coran et Jeûne suivent le son de prière",
-                                            de: "Adhkar, Koran & Fasten nutzen Gebetston",
-                                            zh: "赞念、诵读与斋戒跟随礼拜提示音",
-                                            ja: "ズィクル・読誦・断食は礼拝音に従います"
+                                            en: "Follows your Prayer tone",
+                                            id: "Mengikuti nada sholat",
+                                            nl: "Volgt gebedstoon",
+                                            fr: "Suit le son de prière",
+                                            de: "Folgt dem Gebetston",
+                                            zh: "跟随礼拜提示音",
+                                            ja: "礼拝音に従います"
                                         )
                                         : store.resolvedReminderAlertSound.title(for: lang)
                                 )
@@ -2041,13 +2044,15 @@ private struct SettingsSubpageHostView: View {
 
                             HStack(spacing: 6) {
                                 Text(reminderDisplayValue)
-                                    .font(.system(size: 13, weight: .regular))
+                                    .font(.system(size: 13.5, weight: .regular))
                                     .foregroundStyle(t.secondaryInk)
                                     .lineLimit(1)
                                 QuranRoundedIcon(glyph: .chevronRight, size: 11.5)
                                     .foregroundStyle(t.secondaryInk.opacity(0.65))
                             }
                         }
+                        .padding(.vertical, 4)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
@@ -2085,16 +2090,16 @@ private struct SettingsSubpageHostView: View {
                             Text(
                                 L.m(
                                     lang,
-                                    en: "Islamic Calendar & Hilal Offset",
-                                    id: "Kalender Hijriah & Penyesuaian Hilal",
-                                    nl: "Islamitische kalender & Hilal-correctie",
-                                    fr: "Calendrier islamique & ajustement Hilal",
-                                    de: "Islamischer Kalender & Hilal-Korrektur",
-                                    zh: "伊斯兰历与新月日期微调",
-                                    ja: "ヒジュラ暦と新月日数の調整"
+                                    en: "Hijri & Hilal",
+                                    id: "Hijriah & Hilal",
+                                    nl: "Hijri & Hilal",
+                                    fr: "Hégire & Hilal",
+                                    de: "Hijri & Hilal",
+                                    zh: "伊历与新月",
+                                    ja: "ヒジュラ暦・新月"
                                 )
                             )
-                                .font(.system(size: 14, weight: .medium))
+                                .font(.system(size: 14.5, weight: .medium))
                                 .foregroundStyle(t.primaryInk)
                             Text("\(store.hijriMethod.shortTitle(for: lang)) · \(store.hijriDayOffset >= 0 ? "+\(store.hijriDayOffset)" : "\(store.hijriDayOffset)") \(L.daysUnit(lang))")
                                 .font(.system(size: 12).monospacedDigit())
@@ -2104,6 +2109,8 @@ private struct SettingsSubpageHostView: View {
                         QuranRoundedIcon(glyph: .chevronRight, size: 12)
                             .foregroundStyle(t.secondaryInk.opacity(0.7))
                     }
+                    .padding(.vertical, 4)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -2204,26 +2211,26 @@ private struct SettingsSubpageHostView: View {
                             Text(
                                 L.m(
                                     lang,
-                                    en: "Home Widget Stack",
-                                    id: "Tumpukan Widget Beranda",
-                                    nl: "Widgets op Lees-tabblad",
-                                    fr: "Widgets de l'écran Lecture",
-                                    de: "Widgets auf der Lese-Seite",
-                                    zh: "阅读页小组件面板",
-                                    ja: "読書タブのウィジェット"
+                                    en: "Read Widgets",
+                                    id: "Widget Baca",
+                                    nl: "Lees-widgets",
+                                    fr: "Widgets Lecture",
+                                    de: "Lese-Widgets",
+                                    zh: "阅读页组件",
+                                    ja: "読書ウィジェット"
                                 )
                             )
-                                .font(.system(size: 14, weight: .medium))
+                                .font(.system(size: 14.5, weight: .medium))
                                 .foregroundStyle(t.primaryInk)
                             Text(
                                 L.m(
                                     lang,
-                                    en: "Choose & reorder daily cards on Read",
-                                    id: "Pilih & urutkan kartu harian di halaman Baca",
-                                    nl: "Kies & orden dagelijkse kaarten op Lezen",
-                                    fr: "Choisir et réorganiser les cartes sur Lecture",
-                                    de: "Tägliche Karten auf Lesen auswählen & sortieren",
-                                    zh: "自定义阅读首页的每日卡片与顺序",
+                                    en: "Choose & reorder cards on Read",
+                                    id: "Pilih & urutkan kartu di halaman Baca",
+                                    nl: "Kies & orden kaarten op Lezen",
+                                    fr: "Choisir et trier les cartes sur Lecture",
+                                    de: "Karten auf Lesen wählen & sortieren",
+                                    zh: "自定义阅读页卡片与顺序",
                                     ja: "読書ページのカードを選択・並べ替え"
                                 )
                             )
@@ -2234,6 +2241,8 @@ private struct SettingsSubpageHostView: View {
                         QuranRoundedIcon(glyph: .chevronRight, size: 12)
                             .foregroundStyle(t.secondaryInk.opacity(0.7))
                     }
+                    .padding(.vertical, 4)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -2249,27 +2258,27 @@ private struct SettingsSubpageHostView: View {
                             Text(
                                 L.m(
                                     lang,
-                                    en: "iPhone Home Screen Widgets",
-                                    id: "Widget Layar Utama iPhone",
-                                    nl: "iPhone Beginscherm-widgets",
-                                    fr: "Widgets d'écran d'accueil iPhone",
-                                    de: "iPhone Home-Bildschirm-Widgets",
-                                    zh: "iPhone 主屏幕小组件",
-                                    ja: "iPhone ホーム画面ウィジェット"
+                                    en: "iOS Widgets",
+                                    id: "Widget iPhone",
+                                    nl: "iOS-widgets",
+                                    fr: "Widgets iOS",
+                                    de: "iOS-Widgets",
+                                    zh: "桌面小组件",
+                                    ja: "iOSウィジェット"
                                 )
                             )
-                                .font(.system(size: 14, weight: .medium))
+                                .font(.system(size: 14.5, weight: .medium))
                                 .foregroundStyle(t.primaryInk)
                             Text(
                                 L.m(
                                     lang,
-                                    en: "Add Prayer Times, Daily Verse & Khatam to iOS",
-                                    id: "Pasang Jadwal Sholat, Ayat Harian & Khatam di iOS",
-                                    nl: "Voeg Gebedstijden, Dagelijks Vers & Khatam toe aan iOS",
-                                    fr: "Ajouter Prières, Verset du jour & Khatam sur iOS",
-                                    de: "Gebetszeiten, Tagesvers & Khatam auf iOS hinzufügen",
-                                    zh: "将礼拜时间、每日经文与通读进度添加至 iOS 桌面",
-                                    ja: "礼拝時間・今日の節・ハタム進捗をiOSに追加"
+                                    en: "Prayer Times, Daily Verse & Khatam on Home Screen",
+                                    id: "Jadwal Sholat, Ayat Harian & Khatam di Layar Utama",
+                                    nl: "Gebedstijden, Dagelijks Vers & Khatam op Beginscherm",
+                                    fr: "Prières, Verset du jour & Khatam sur l'écran d'accueil",
+                                    de: "Gebetszeiten, Tagesvers & Khatam auf dem Home-Bildschirm",
+                                    zh: "将礼拜时间、每日经文与通读进度添加至桌面",
+                                    ja: "礼拝時間・今日の節・ハタムをホーム画面に追加"
                                 )
                             )
                                 .font(.system(size: 12))
@@ -2279,6 +2288,8 @@ private struct SettingsSubpageHostView: View {
                         QuranRoundedIcon(glyph: .chevronRight, size: 12)
                             .foregroundStyle(t.secondaryInk.opacity(0.7))
                     }
+                    .padding(.vertical, 4)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -2516,13 +2527,13 @@ private struct SettingsSubpageHostView: View {
                         title: "Siri & Shortcuts",
                         subtitle: L.m(
                             lang,
-                            en: "Ready in Apple Shortcuts & Siri: Continue Last Read, Open Surah, Play Murattal, Next Prayer Time & Hifz Mode.",
-                            id: "Tersedia otomatis di aplikasi Pintasan (Shortcuts) & Siri: Lanjut Ngaji, Buka Surah, Putar Murattal, Jadwal Sholat & Mode Hifz.",
-                            nl: "Beschikbaar in Opdrachten & Siri: Lees verder, Open Soera, Speel Murattal, Volgende gebedstijd & Hifz-modus.",
-                            fr: "Disponible dans Raccourcis & Siri : Reprendre la lecture, Ouvrir Sourate, Écouter Murattal, Prochaine prière & Mode Hifz.",
-                            de: "Bereit in Kurzbefehle & Siri: Weiterlesen, Sure öffnen, Murattal abspielen, Nächstes Gebet & Hifz-Modus.",
-                            zh: "已支持 Siri 与快捷指令：继续阅读、打开章节、播放诵读、下一礼拜时间及背诵模式。",
-                            ja: "Siriとショートカットに対応：続きを読む、スーラを開く、読誦を再生、次の礼拝時刻、暗記モード。"
+                            en: "Ready in Apple Shortcuts & Siri: Continue Last Read, Open Surah, Play Murattal & Next Prayer Time.",
+                            id: "Tersedia di Pintasan (Shortcuts) & Siri: Lanjut Ngaji, Buka Surah, Putar Murattal & Jadwal Sholat.",
+                            nl: "Beschikbaar in Opdrachten & Siri: Lees verder, Open Soera, Speel Murattal & Volgende gebedstijd.",
+                            fr: "Disponible dans Raccourcis & Siri : Reprendre la lecture, Ouvrir Sourate, Écouter Murattal & Prochaine prière.",
+                            de: "Bereit in Kurzbefehle & Siri: Weiterlesen, Sure öffnen, Murattal abspielen & Nächstes Gebet.",
+                            zh: "已支持 Siri 与快捷指令：继续阅读、打开章节、播放诵读及下一礼拜时间。",
+                            ja: "Siriとショートカットに対応：続きを読む、スーラを開く、読誦を再生、次の礼拝時刻。"
                         ),
                         tokens: t
                     )

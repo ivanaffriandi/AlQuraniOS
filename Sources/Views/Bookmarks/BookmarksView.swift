@@ -706,19 +706,65 @@ struct BookmarksView: View {
 
     // MARK: Journal Notes List (Pinned Full-Title + Chronological Vertical Timeline)
 
+    private func openTodayOrMoodReflectionNote(mood: DailyJournalMood?) {
+        QuranHaptics.selection()
+        let cal = Calendar.current
+        if let existingToday = store.journalNotes.first(where: { cal.isDateInToday($0.updatedAt) || cal.isDateInToday($0.createdAt) }) {
+            store.isEditingJournalNote = true
+            notesNavPath.append(.editor(NoteEditorRoute(note: existingToday)))
+            return
+        }
+
+        var draft = QuranJournalNote(paperStyle: store.defaultJournalPaperStyle)
+        if let mood {
+            let coords: (surah: Int, start: Int, end: Int) = {
+                switch mood {
+                case .peaceful:   return (13, 28, 28) // Ar-Ra'd 13:28
+                case .grateful:   return (14, 7, 7)   // Ibrahim 14:7
+                case .hopeful:    return (94, 5, 6)   // Ash-Sharh 94:5-6
+                case .reflective: return (38, 29, 29) // Sad 38:29
+                case .tired:      return (2, 286, 286) // Al-Baqarah 2:286
+                case .heavy:      return (65, 2, 3)   // At-Talaq 65:2-3
+                }
+            }()
+            if let s = repository.surah(coords.surah) {
+                let q = QuotedVerse(surah: s, startAyah: coords.start, endAyah: coords.end)
+                draft.quotedVerses = [q]
+                draft.blocks = [
+                    .quote(id: UUID(), verse: q),
+                    .text(id: UUID(), plainText: "", rtfBase64: nil)
+                ]
+            }
+        }
+        store.isEditingJournalNote = true
+        notesNavPath.append(.editor(NoteEditorRoute(note: draft)))
+    }
+
     private func journalNotesSection(tokens t: QuranThemeTokens, lang: AppLanguage) -> some View {
         let notes = filteredJournalNotes
         let pinned = notes.filter(\.isPinned)
         let others = notes.filter { !$0.isPinned }
+        let hasTodayNote = store.journalNotes.contains {
+            Calendar.current.isDateInToday($0.updatedAt) || Calendar.current.isDateInToday($0.createdAt)
+        }
 
         return VStack(alignment: .leading, spacing: 14) {
             if notes.isEmpty {
                 if !trimmedSearch.isEmpty {
                     emptySearchCard(tokens: t, lang: lang)
                 } else {
-                    DailyMoodLiquidGlassBar(tokens: t, lang: lang, isDark: isDarkResolved) { pickedMood in
-                        triggerMoodCelebration(pickedMood)
-                    }
+                    DailyMoodLiquidGlassBar(
+                        tokens: t,
+                        lang: lang,
+                        isDark: isDarkResolved,
+                        hasTodayNote: hasTodayNote,
+                        onMoodPicked: { pickedMood in
+                            triggerMoodCelebration(pickedMood)
+                        },
+                        onOpenTodayReflection: { activeMood in
+                            openTodayOrMoodReflectionNote(mood: activeMood)
+                        }
+                    )
 
                     VStack(spacing: 12) {
                         QuranFeatherQuillIcon(size: 27, strokeWidth: 1.65)
@@ -757,11 +803,20 @@ struct BookmarksView: View {
                     }
                 }
 
-                // Native iOS 26 / 27 Liquid Glass Daily Mood Pillbar (Selected Mood Morphs Beside Today Bubble!)
+                // Interactive Today + Daily Mood Liquid Glass Bar (Mood Switcher + Instant Mood-Matched Verse Reflection!)
                 if trimmedSearch.isEmpty {
-                    DailyMoodLiquidGlassBar(tokens: t, lang: lang, isDark: isDarkResolved) { pickedMood in
-                        triggerMoodCelebration(pickedMood)
-                    }
+                    DailyMoodLiquidGlassBar(
+                        tokens: t,
+                        lang: lang,
+                        isDark: isDarkResolved,
+                        hasTodayNote: hasTodayNote,
+                        onMoodPicked: { pickedMood in
+                            triggerMoodCelebration(pickedMood)
+                        },
+                        onOpenTodayReflection: { activeMood in
+                            openTodayOrMoodReflectionNote(mood: activeMood)
+                        }
+                    )
                     .padding(.top, pinned.isEmpty ? 0 : 2)
                 }
 
@@ -1278,9 +1333,21 @@ struct BookmarksView: View {
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background {
-            // Pure Color / Soft Gradient Wash Only on Preview Cards — Zero Landscape Graphics or Ruled Grid Lines!
+            // Pure Tonal Surface in Dark Mode (Zero Harsh Outline!) & Crisp Soft Paper in Light Mode
             ZStack {
                 cardShape.fill(pageFill)
+                if isDark && note.tint == .none && note.atmosphere.previewGradientColors(isDark: true) == nil {
+                    cardShape.fill(
+                        LinearGradient(
+                            colors: [
+                                Color.white.opacity(0.035),
+                                Color.white.opacity(0.008)
+                            ],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        )
+                    )
+                }
                 if let gradColors = note.atmosphere.previewGradientColors(isDark: isDark) {
                     cardShape.fill(
                         LinearGradient(
@@ -1293,7 +1360,7 @@ struct BookmarksView: View {
                     cardShape.fill(
                         LinearGradient(
                             colors: [
-                                accent.opacity(isDark ? 0.10 : 0.05),
+                                accent.opacity(isDark ? 0.12 : 0.055),
                                 Color.clear
                             ],
                             startPoint: .topLeading,
@@ -1304,13 +1371,21 @@ struct BookmarksView: View {
             }
         }
         .clipShape(cardShape)
-        .overlay(
-            cardShape.strokeBorder(
-                note.isPinned
-                    ? accent.opacity(isDark ? 0.34 : 0.22)
-                    : (note.tint != .none ? accent.opacity(isDark ? 0.26 : 0.18) : t.hairline),
-                lineWidth: note.isPinned ? 0.95 : 0.75
-            )
+        .overlay {
+            if !isDark {
+                cardShape.strokeBorder(
+                    note.isPinned
+                        ? accent.opacity(0.22)
+                        : (note.tint != .none ? accent.opacity(0.16) : t.hairline.opacity(0.75)),
+                    lineWidth: note.isPinned ? 0.85 : 0.65
+                )
+            }
+        }
+        .shadow(
+            color: Color.black.opacity(isDark ? 0.22 : 0.045),
+            radius: isDark ? 12 : 8,
+            x: 0,
+            y: isDark ? 5 : 3
         )
     }
 
@@ -1321,24 +1396,47 @@ struct BookmarksView: View {
         tokens t: QuranThemeTokens,
         lang: AppLanguage
     ) -> some View {
-        HStack(spacing: 8) {
-            RoundedRectangle(cornerRadius: 2)
-                .fill(accent.opacity(0.85))
-                .frame(width: 2.5)
-            VStack(alignment: .leading, spacing: 2) {
-                Text("QS. \(quote.surahName) · \(quote.referenceBadge)")
-                    .font(.system(size: 11, weight: .semibold).monospacedDigit())
-                    .foregroundStyle(accent)
-                Text(quote.translation(for: lang))
-                    .font(.system(size: 11.5))
-                    .foregroundStyle(t.primaryInk.opacity(0.80))
-                    .lineLimit(quote.isRange ? 2 : 1)
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 5) {
+                HStack(spacing: 4) {
+                    Image(systemName: "quote.opening")
+                        .font(.system(size: 8.5, weight: .bold))
+                    Text("QS. \(quote.surahName) · \(quote.referenceBadge)")
+                        .font(.system(size: 10.5, weight: .semibold).monospacedDigit())
+                }
+                .foregroundStyle(accent)
+                .padding(.horizontal, 8)
+                .frame(height: 20)
+                .background(accent.opacity(isDark ? 0.20 : 0.12), in: Capsule())
+
+                Spacer(minLength: 4)
+
+                Image(systemName: "sparkles")
+                    .font(.system(size: 9.5, weight: .semibold))
+                    .foregroundStyle(accent.opacity(0.55))
             }
-            Spacer(minLength: 0)
+
+            Text("“\(quote.translation(for: lang))”")
+                .font(.system(size: 12, weight: .regular))
+                .italic()
+                .foregroundStyle(t.primaryInk.opacity(isDark ? 0.88 : 0.82))
+                .lineLimit(quote.isRange ? 2 : 2)
+                .lineSpacing(2.2)
         }
-        .padding(.horizontal, 9)
-        .padding(.vertical, 6)
-        .background(accent.opacity(isDark ? 0.14 : 0.08), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .padding(.horizontal, 11)
+        .padding(.vertical, 9.5)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            LinearGradient(
+                colors: [
+                    accent.opacity(isDark ? 0.15 : 0.085),
+                    accent.opacity(isDark ? 0.06 : 0.03)
+                ],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            ),
+            in: RoundedRectangle(cornerRadius: 13, style: .continuous)
+        )
     }
 
     @ViewBuilder
@@ -4118,7 +4216,7 @@ private struct NativeJournalEditorView: View {
     ) -> some View {
         let isExpanded = expandedQuoteBlockIDs.contains(blockID) || quote.isRange
 
-        return VStack(alignment: .leading, spacing: 6) {
+        return VStack(alignment: .leading, spacing: 9) {
             HStack(spacing: 6) {
                 Button {
                     QuranHaptics.light()
@@ -4127,13 +4225,18 @@ private struct NativeJournalEditorView: View {
                     store.openSurah(quote.surahNumber, ayah: quote.ayahNumber, page: quote.page)
                 } label: {
                     HStack(spacing: 5) {
+                        Image(systemName: "quote.opening")
+                            .font(.system(size: 9, weight: .bold))
                         Text("QS. \(quote.surahName) · \(quote.referenceBadge)")
                             .font(.system(size: 11, weight: .semibold).monospacedDigit())
-                            .foregroundStyle(accent)
                         Image(systemName: "arrow.up.right")
-                            .font(.system(size: 8.5, weight: .semibold))
-                            .foregroundStyle(accent.opacity(0.75))
+                            .font(.system(size: 8.5, weight: .bold))
+                            .opacity(0.8)
                     }
+                    .foregroundStyle(accent)
+                    .padding(.horizontal, 9.5)
+                    .frame(height: 23)
+                    .background(accent.opacity(isDarkResolved ? 0.20 : 0.12), in: Capsule())
                 }
                 .buttonStyle(.plain)
 
@@ -4152,8 +4255,8 @@ private struct NativeJournalEditorView: View {
                     Image(systemName: expandedQuoteBlockIDs.contains(blockID) ? "chevron.up" : "chevron.down")
                         .font(.system(size: 8.5, weight: .bold))
                         .foregroundStyle(t.secondaryInk)
-                        .frame(width: 20, height: 20)
-                        .background(t.insetSurface, in: Circle())
+                        .frame(width: 22, height: 22)
+                        .background(t.insetSurface.opacity(0.85), in: Circle())
                 }
                 .buttonStyle(.plain)
 
@@ -4166,36 +4269,47 @@ private struct NativeJournalEditorView: View {
                     Image(systemName: "xmark")
                         .font(.system(size: 8.5, weight: .bold))
                         .foregroundStyle(t.secondaryInk)
-                        .frame(width: 20, height: 20)
-                        .background(t.insetSurface, in: Circle())
+                        .frame(width: 22, height: 22)
+                        .background(t.insetSurface.opacity(0.85), in: Circle())
                 }
                 .buttonStyle(.plain)
             }
 
             QuranArabicText(
                 text: quote.arabic,
-                font: store.arabicFontChoice.swiftUIFont(size: 18.5),
+                font: store.arabicFontChoice.swiftUIFont(size: 19),
                 color: t.primaryInk,
                 lineSpacing: store.arabicFontChoice.lineSpacingAdjustment(for: 6),
                 lineLimit: expandedQuoteBlockIDs.contains(blockID) ? nil : (isExpanded ? 5 : 2)
             )
+            .padding(.horizontal, 11)
+            .padding(.vertical, 8.5)
+            .frame(maxWidth: .infinity, alignment: .trailing)
+            .background(
+                Color.primary.opacity(isDarkResolved ? 0.055 : 0.032),
+                in: RoundedRectangle(cornerRadius: 12, style: .continuous)
+            )
 
             Text("“\(quote.translation(for: lang))”")
-                .font(.system(size: 12))
-                .foregroundStyle(t.secondaryInk)
+                .font(.system(size: 12.5))
+                .italic()
+                .foregroundStyle(t.primaryInk.opacity(isDarkResolved ? 0.86 : 0.80))
                 .lineLimit(expandedQuoteBlockIDs.contains(blockID) ? nil : (isExpanded ? 5 : 2))
-                .lineSpacing(2.6)
+                .lineSpacing(3.0)
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 10)
-        .background(accent.opacity(isDarkResolved ? 0.13 : 0.075), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay(alignment: .leading) {
-            RoundedRectangle(cornerRadius: 2)
-                .fill(accent)
-                .frame(width: 2.5)
-                .padding(.vertical, 8)
-                .padding(.leading, 1)
-        }
+        .padding(.horizontal, 13)
+        .padding(.vertical, 12)
+        .background(
+            LinearGradient(
+                colors: [
+                    accent.opacity(isDarkResolved ? 0.14 : 0.085),
+                    t.insetSurface.opacity(isDarkResolved ? 0.45 : 0.35)
+                ],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            ),
+            in: RoundedRectangle(cornerRadius: 16, style: .continuous)
+        )
     }
 
     private func explicitSaveButtonTapped() {
@@ -5795,9 +5909,12 @@ private struct DailyMoodLiquidGlassBar: View {
     let tokens: QuranThemeTokens
     let lang: AppLanguage
     let isDark: Bool
+    var hasTodayNote: Bool = false
     var onMoodPicked: ((DailyJournalMood) -> Void)? = nil
+    var onOpenTodayReflection: ((DailyJournalMood?) -> Void)? = nil
 
     @Namespace private var moodLiquidNamespace
+    @State private var isSwitchingMood: Bool = false
 
     private var kenyalMoodSpring: Animation {
         .interpolatingSpring(mass: 0.50, stiffness: 285, damping: 17.8)
@@ -5822,119 +5939,168 @@ private struct DailyMoodLiquidGlassBar: View {
         let today = Date()
         let activeMood = store.dailyMood(for: today)
 
-        HStack(spacing: 8) {
-            if let selected = activeMood {
-                // Selected state: "Today" (zero dot!) + Selected Mood sit cleanly side-by-side inside GlassEffectContainer
-                moodGlassContainer {
-                    HStack(spacing: 8) {
-                        todayAnchorPill()
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                if let selected = activeMood {
+                    let tint = selected.resolvedTint(isDark: isDark)
 
-                        let tint = selected.resolvedTint(isDark: isDark)
-                        Button {
-                            QuranHaptics.selection()
-                            withAnimation(kenyalMoodSpring) {
-                                store.toggleDailyMood(selected, for: today)
-                            }
-                        } label: {
-                            HStack(spacing: 6) {
-                                Image(systemName: "\(selected.systemIcon).fill")
-                                    .font(.system(size: 12.5, weight: .semibold))
-                                    .foregroundStyle(tint)
-                                    .symbolRenderingMode(.hierarchical)
-
-                                Text(selected.title(for: lang))
-                                    .font(.system(size: 12.5, weight: .semibold))
-                                    .foregroundStyle(tokens.primaryInk)
-                                    .lineLimit(1)
-                            }
-                            .padding(.horizontal, 14)
-                            .frame(height: 36)
-                            .fixedSize(horizontal: true, vertical: false)
-                            .contentShape(Capsule(style: .continuous))
-                            .matchedGeometryEffect(id: "mood-pill-\(selected.rawValue)", in: moodLiquidNamespace)
-                            .modifier(
-                                MoodBubbleGlassModifier(
-                                    glassID: "mood-item-\(selected.rawValue)",
-                                    tint: tint.opacity(isDark ? 0.28 : 0.18),
-                                    namespace: moodLiquidNamespace
-                                )
-                            )
-                        }
-                        .quranLiquidPress(intensity: 1.30)
-                        .transition(
-                            .asymmetric(
-                                insertion: AnyTransition(.blurReplace)
-                                    .combined(with: .scale(scale: 0.78, anchor: .leading)),
-                                removal: AnyTransition(.blurReplace)
-                                    .combined(with: .scale(scale: 0.74, anchor: .leading))
-                            )
-                        )
-                    }
-                }
-
-                Spacer(minLength: 0)
-            } else {
-                // Unselected state: Static "Today" pill on the left + Smoothly Edge-Feathered Horizontal Mood Track (Zero Clipped Ends!)
-                todayAnchorPill()
-
-                QuranScrollablePillTrack(bleedLeading: 0, bleedTrailing: 18, featherWidth: 20) {
-                    HStack(spacing: 7) {
-                        ForEach(DailyJournalMood.allCases) { mood in
-                            let tint = mood.resolvedTint(isDark: isDark)
-
+                    moodGlassContainer {
+                        HStack(spacing: 8) {
+                            // Unified Interactive [ Today · Mood ▾ ] Pill: Tap to switch or clear today's mood!
                             Button {
                                 QuranHaptics.selection()
-                                onMoodPicked?(mood)
                                 withAnimation(kenyalMoodSpring) {
-                                    store.toggleDailyMood(mood, for: today)
+                                    isSwitchingMood.toggle()
                                 }
                             } label: {
-                                HStack(spacing: 5.5) {
-                                    Image(systemName: mood.systemIcon)
-                                        .font(.system(size: 12, weight: .medium))
+                                HStack(spacing: 6) {
+                                    Image(systemName: "\(selected.systemIcon).fill")
+                                        .font(.system(size: 12.5, weight: .semibold))
                                         .foregroundStyle(tint)
                                         .symbolRenderingMode(.hierarchical)
 
-                                    Text(mood.title(for: lang))
-                                        .font(.system(size: 12, weight: .medium))
-                                        .foregroundStyle(tokens.primaryInk.opacity(0.90))
+                                    Text("\(L.today(lang)) · \(selected.title(for: lang))")
+                                        .font(.system(size: 12.5, weight: .semibold))
+                                        .foregroundStyle(tokens.primaryInk)
                                         .lineLimit(1)
+
+                                    Image(systemName: "chevron.down")
+                                        .font(.system(size: 8.5, weight: .bold))
+                                        .foregroundStyle(tokens.secondaryInk.opacity(0.75))
+                                        .rotationEffect(.degrees(isSwitchingMood ? 180 : 0))
                                 }
-                                .padding(.horizontal, 12.5)
+                                .padding(.horizontal, 13.5)
                                 .frame(height: 36)
                                 .fixedSize(horizontal: true, vertical: false)
                                 .contentShape(Capsule(style: .continuous))
-                                .matchedGeometryEffect(id: "mood-pill-\(mood.rawValue)", in: moodLiquidNamespace)
+                                .matchedGeometryEffect(id: "mood-pill-\(selected.rawValue)", in: moodLiquidNamespace)
+                                .modifier(
+                                    MoodBubbleGlassModifier(
+                                        glassID: "mood-item-\(selected.rawValue)",
+                                        tint: tint.opacity(isDark ? 0.28 : 0.18),
+                                        namespace: moodLiquidNamespace
+                                    )
+                                )
+                            }
+                            .quranLiquidPress(intensity: 1.22)
+
+                            // Contextual Companion Action: Open Today's Note or Start a Mood-Matched Qur'anic Reflection!
+                            Button {
+                                onOpenTodayReflection?(selected)
+                            } label: {
+                                HStack(spacing: 5.5) {
+                                    Image(systemName: hasTodayNote ? "book.pages" : "sparkles")
+                                        .font(.system(size: 11.5, weight: .semibold))
+                                        .foregroundStyle(tokens.accent)
+
+                                    Text(
+                                        hasTodayNote
+                                            ? L.m(lang, en: "Today's Note", id: "Catatan Hari Ini", nl: "Notitie vandaag", fr: "Note du jour", de: "Heutige Notiz", zh: "今日札记", ja: "今日のノート")
+                                            : L.m(lang, en: "Reflect", id: "Tulis Refleksi", nl: "Reflecteer", fr: "Réfléchir", de: "Reflektieren", zh: "写下感悟", ja: "振り返る")
+                                    )
+                                    .font(.system(size: 12, weight: .semibold))
+                                    .foregroundStyle(tokens.primaryInk)
+                                    .lineLimit(1)
+                                }
+                                .padding(.horizontal, 13)
+                                .frame(height: 36)
+                                .fixedSize(horizontal: true, vertical: false)
+                                .contentShape(Capsule(style: .continuous))
                                 .quranGlassCapsule(interactive: true)
                             }
-                            .quranLiquidPress(intensity: 1.25)
+                            .quranLiquidPress(intensity: 1.20)
+                            .transition(.opacity.combined(with: .scale(scale: 0.86, anchor: .leading)))
                         }
                     }
-                    .padding(.leading, 3)
-                    .padding(.trailing, 4)
-                    .padding(.vertical, 2)
+
+                    Spacer(minLength: 0)
+                } else {
+                    // Interactive Today Pill (Tapping opens/creates Today's Journal Entry) + Horizontal Mood Track!
+                    interactiveTodayButton()
+
+                    moodSelectionTrack(today: today, activeMood: nil)
                 }
-                .transition(
-                    .asymmetric(
-                        insertion: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.92, anchor: .leading)),
-                        removal: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.88, anchor: .leading))
-                    )
-                )
+            }
+
+            if let selected = activeMood, isSwitchingMood {
+                moodSelectionTrack(today: today, activeMood: selected)
+                    .transition(.opacity.combined(with: .move(edge: .top)))
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .animation(kenyalMoodSpring, value: activeMood)
+        .animation(kenyalMoodSpring, value: isSwitchingMood)
     }
 
-    private func todayAnchorPill() -> some View {
-        Text(L.m(lang, en: "Today", id: "Hari Ini", nl: "Vandaag", fr: "Aujourd'hui", de: "Heute", zh: "今天", ja: "今日"))
-            .font(.system(size: 12.5, weight: .semibold))
-            .foregroundStyle(tokens.primaryInk)
-            .lineLimit(1)
+    private func interactiveTodayButton() -> some View {
+        Button {
+            onOpenTodayReflection?(nil)
+        } label: {
+            HStack(spacing: 5.5) {
+                QuranFeatherQuillIcon(size: 12, strokeWidth: 1.75)
+                    .foregroundStyle(tokens.accent)
+
+                Text(L.today(lang))
+                    .font(.system(size: 12.5, weight: .semibold))
+                    .foregroundStyle(tokens.primaryInk)
+                    .lineLimit(1)
+            }
             .fixedSize(horizontal: true, vertical: false)
-            .padding(.horizontal, 14)
+            .padding(.horizontal, 13.5)
             .frame(height: 36)
-            .quranGlassCapsule(interactive: false)
+            .contentShape(Capsule(style: .continuous))
+            .quranGlassCapsule(interactive: true)
+        }
+        .quranLiquidPress(intensity: 1.20)
+    }
+
+    private func moodSelectionTrack(today: Date, activeMood: DailyJournalMood?) -> some View {
+        QuranScrollablePillTrack(bleedLeading: 0, bleedTrailing: 18, featherWidth: 20) {
+            HStack(spacing: 7) {
+                ForEach(DailyJournalMood.allCases) { mood in
+                    let tint = mood.resolvedTint(isDark: isDark)
+                    let isCurrent = (activeMood == mood)
+
+                    Button {
+                        QuranHaptics.selection()
+                        if !isCurrent {
+                            onMoodPicked?(mood)
+                        }
+                        withAnimation(kenyalMoodSpring) {
+                            store.toggleDailyMood(mood, for: today)
+                            isSwitchingMood = false
+                        }
+                    } label: {
+                        HStack(spacing: 5.5) {
+                            Image(systemName: isCurrent ? "\(mood.systemIcon).fill" : mood.systemIcon)
+                                .font(.system(size: 12, weight: isCurrent ? .semibold : .medium))
+                                .foregroundStyle(tint)
+                                .symbolRenderingMode(.hierarchical)
+
+                            Text(mood.title(for: lang))
+                                .font(.system(size: 12, weight: isCurrent ? .semibold : .medium))
+                                .foregroundStyle(isCurrent ? tint : tokens.primaryInk.opacity(0.90))
+                                .lineLimit(1)
+
+                            if isCurrent {
+                                Image(systemName: "xmark")
+                                    .font(.system(size: 8.5, weight: .bold))
+                                    .foregroundStyle(tokens.secondaryInk)
+                            }
+                        }
+                        .padding(.horizontal, 12.5)
+                        .frame(height: 35)
+                        .fixedSize(horizontal: true, vertical: false)
+                        .contentShape(Capsule(style: .continuous))
+                        .quranGlassCapsule(prominentTint: isCurrent ? tint.opacity(isDark ? 0.22 : 0.14) : nil, interactive: true)
+                    }
+                    .quranLiquidPress(intensity: 1.22)
+                }
+            }
+            .padding(.leading, 3)
+            .padding(.trailing, 4)
+            .padding(.vertical, 2)
+        }
     }
 }
 

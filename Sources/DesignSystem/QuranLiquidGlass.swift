@@ -10,13 +10,13 @@ enum QuranAppVersion {
     static var marketing: String {
         let raw = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String)?
             .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return raw.isEmpty ? "4.9.32" : raw
+        return raw.isEmpty ? "4.9.33" : raw
     }
 
     static var build: String {
         let raw = (Bundle.main.infoDictionary?["CFBundleVersion"] as? String)?
             .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return raw.isEmpty ? "81" : raw
+        return raw.isEmpty ? "82" : raw
     }
 
     static var prefixed: String {
@@ -451,13 +451,13 @@ private struct QuranEditorialSurfaceModifier: ViewModifier {
             shape.strokeBorder(
                 LinearGradient(
                     colors: [
-                        isDark ? Color.white.opacity(0.14) : Color.white.opacity(0.75),
-                        t.hairline
+                        isDark ? Color.white.opacity(0.045) : Color.white.opacity(0.75),
+                        isDark ? Color.clear : t.hairline
                     ],
                     startPoint: .top,
                     endPoint: .bottom
                 ),
-                lineWidth: 0.75
+                lineWidth: isDark ? 0.55 : 0.75
             )
         )
     }
@@ -622,7 +622,7 @@ struct QuranToggleRow: View {
         HStack(alignment: .center, spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
-                    .font(.system(size: 14, weight: .medium))
+                    .font(.system(size: 14.5, weight: .medium))
                     .foregroundStyle(t.primaryInk)
                     .fixedSize(horizontal: false, vertical: true)
                 if let subtitle, !subtitle.isEmpty {
@@ -633,13 +633,22 @@ struct QuranToggleRow: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+            .onTapGesture {
+                QuranHaptics.selection()
+                withAnimation(QuranLiquidSpring.morph) {
+                    isOn.toggle()
+                }
+            }
 
             Toggle("", isOn: $isOn)
                 .labelsHidden()
                 .tint(t.accent)
-                .padding(.trailing, 4)
+                .padding(.trailing, 2)
                 .fixedSize()
         }
+        .padding(.vertical, 3)
+        .contentShape(Rectangle())
     }
 }
 
@@ -679,6 +688,8 @@ struct QuranSettingsOptionPickerRow<Value: Equatable & Hashable>: View {
     @Binding var selection: Value
     var categories: [QuranSettingsCategoryChip] = []
     let sections: [QuranSettingsOptionSection<Value>]
+    var requiresExplicitConfirm: Bool = false
+    var auditioningValue: Value? = nil
     var onPreview: ((Value) -> Void)? = nil
     var onCancelPreview: ((Value) -> Void)? = nil
     var onCommit: ((Value) -> Void)? = nil
@@ -714,15 +725,15 @@ struct QuranSettingsOptionPickerRow<Value: Equatable & Hashable>: View {
     var body: some View {
         let t = theme.tokens
         let useLabel = L.m(language, en: "Use", id: "Pilih", nl: "Kies", fr: "Choisir", de: "Wählen", zh: "使用", ja: "設定")
-        let defaultCaption = L.m(
+        let defaultPreviewCaption = L.m(
             language,
-            en: "Tap an option to select · Tap Use to apply",
-            id: "Ketuk pilihan · Ketuk Pilih untuk simpan",
-            nl: "Tik op een optie · Tik op Kies om op te slaan",
-            fr: "Touchez une option · Touchez Choisir pour appliquer",
-            de: "Option antippen · Wählen zum Speichern",
-            zh: "轻点选项 · 轻点“使用”确认应用",
-            ja: "タップして選択 · 「設定」で保存します"
+            en: "Tap to listen · Tap Use to apply",
+            id: "Ketuk untuk dengar · Ketuk Pilih untuk simpan",
+            nl: "Tik om te luisteren · Tik op Kies om op te slaan",
+            fr: "Touchez pour écouter · Touchez Choisir pour appliquer",
+            de: "Tippe zum Probehören · Wählen zum Speichern",
+            zh: "轻点试听 · 轻点“使用”确认",
+            ja: "タップして試聴 · 「設定」で保存"
         )
 
         Button {
@@ -735,15 +746,15 @@ struct QuranSettingsOptionPickerRow<Value: Equatable & Hashable>: View {
             HStack(spacing: 11) {
                 if let icon {
                     Image(systemName: icon)
-                        .font(.system(size: 13, weight: .semibold))
+                        .font(.system(size: 13.5, weight: .semibold))
                         .foregroundStyle(t.accent)
-                        .frame(width: 30, height: 30)
-                        .background(t.accent.opacity(0.12), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                        .frame(width: 31, height: 31)
+                        .background(t.accent.opacity(0.12), in: RoundedRectangle(cornerRadius: 8.5, style: .continuous))
                 }
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title)
-                        .font(.system(size: 14, weight: .medium))
+                        .font(.system(size: 14.5, weight: .medium))
                         .foregroundStyle(t.primaryInk)
                         .fixedSize(horizontal: false, vertical: true)
                     if let subtitle, !subtitle.isEmpty {
@@ -758,53 +769,69 @@ struct QuranSettingsOptionPickerRow<Value: Equatable & Hashable>: View {
 
                 HStack(spacing: 6) {
                     Text(valueText)
-                        .font(.system(size: 13, weight: .regular))
+                        .font(.system(size: 13.5, weight: .regular))
                         .foregroundStyle(t.secondaryInk)
                         .lineLimit(1)
                     QuranRoundedIcon(glyph: .chevronRight, size: 11.5)
                         .foregroundStyle(t.secondaryInk.opacity(0.65))
                 }
             }
+            .padding(.vertical, 5)
+            .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .quranDrawer(isPresented: $isPresented) {
             QuranAutosizingSheet(prefersFullWhenRich: totalItemCount > 5) {
-                QuranSheetHeader(
-                    title: sheetTitle ?? title,
-                    onClose: {
-                        if !didCommit {
-                            onCancelPreview?(selection)
+                if requiresExplicitConfirm {
+                    QuranSheetHeader(
+                        title: sheetTitle ?? title,
+                        onClose: {
+                            if !didCommit {
+                                onCancelPreview?(selection)
+                            }
+                            isPresented = false
                         }
-                        isPresented = false
+                    ) {
+                        Button {
+                            let committed = resolvedStaged
+                            didCommit = true
+                            selection = committed
+                            onCommit?(committed)
+                            QuranHaptics.success()
+                            isPresented = false
+                        } label: {
+                            Text(useLabel)
+                                .font(.system(size: 13.5, weight: .semibold))
+                                .foregroundStyle(hasUnsavedSelection ? t.primaryButtonLabel : t.accent)
+                                .padding(.horizontal, 14)
+                                .frame(height: 30)
+                                .background(
+                                    hasUnsavedSelection ? t.accent : t.accent.opacity(0.14),
+                                    in: Capsule(style: .continuous)
+                                )
+                        }
+                        .buttonStyle(.plain)
                     }
-                ) {
-                    Button {
-                        let committed = resolvedStaged
-                        didCommit = true
-                        selection = committed
-                        onCommit?(committed)
-                        QuranHaptics.success()
-                        isPresented = false
-                    } label: {
-                        Text(useLabel)
-                            .font(.system(size: 13.5, weight: .semibold))
-                            .foregroundStyle(hasUnsavedSelection ? t.primaryButtonLabel : t.accent)
-                            .padding(.horizontal, 14)
-                            .frame(height: 30)
-                            .background(
-                                hasUnsavedSelection ? t.accent : t.accent.opacity(0.14),
-                                in: Capsule(style: .continuous)
-                            )
-                    }
-                    .buttonStyle(.plain)
+                } else {
+                    QuranSheetHeader(
+                        title: sheetTitle ?? title,
+                        onClose: { isPresented = false }
+                    )
                 }
             } content: {
                 VStack(alignment: .leading, spacing: 14) {
-                    Text(helperCaption ?? defaultCaption)
-                        .font(.system(size: 12))
-                        .foregroundStyle(t.secondaryInk)
-                        .padding(.horizontal, 20)
+                    if requiresExplicitConfirm {
+                        Text(helperCaption ?? defaultPreviewCaption)
+                            .font(.system(size: 12))
+                            .foregroundStyle(t.secondaryInk)
+                            .padding(.horizontal, 20)
+                    } else if let helperCaption, !helperCaption.isEmpty {
+                        Text(helperCaption)
+                            .font(.system(size: 12))
+                            .foregroundStyle(t.secondaryInk)
+                            .padding(.horizontal, 20)
+                    }
 
                     if categories.count > 1 {
                         ScrollView(.horizontal, showsIndicators: false) {
@@ -822,7 +849,7 @@ struct QuranSettingsOptionPickerRow<Value: Equatable & Hashable>: View {
                         }
                     }
 
-                    VStack(alignment: .leading, spacing: 18) {
+                    VStack(alignment: .leading, spacing: 16) {
                         ForEach(visibleSections) { section in
                             VStack(alignment: .leading, spacing: 7) {
                                 if let header = section.header, !header.isEmpty {
@@ -855,7 +882,7 @@ struct QuranSettingsOptionPickerRow<Value: Equatable & Hashable>: View {
                     didCommit = false
                 }
                 .onDisappear {
-                    if !didCommit {
+                    if requiresExplicitConfirm && !didCommit {
                         onCancelPreview?(selection)
                     }
                 }
@@ -889,24 +916,36 @@ struct QuranSettingsOptionPickerRow<Value: Equatable & Hashable>: View {
     }
 
     private func optionRow(item: QuranSettingsOptionItem<Value>, tokens t: QuranThemeTokens) -> some View {
-        let isStaged = (resolvedStaged == item.value)
+        let isActive = requiresExplicitConfirm ? (resolvedStaged == item.value) : (selection == item.value)
         let isSaved = (selection == item.value)
+        let isAuditioning = (auditioningValue == item.value)
 
         return Button {
             QuranHaptics.selection()
-            withAnimation(QuranLiquidSpring.morph) {
-                stagedValue = item.value
+            if requiresExplicitConfirm {
+                withAnimation(QuranLiquidSpring.morph) {
+                    stagedValue = item.value
+                }
+                onPreview?(item.value)
+            } else {
+                didCommit = true
+                withAnimation(QuranLiquidSpring.morph) {
+                    selection = item.value
+                }
+                onCommit?(item.value)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
+                    isPresented = false
+                }
             }
-            onPreview?(item.value)
         } label: {
             HStack(spacing: 12) {
                 ZStack {
-                    if isStaged {
+                    if isActive {
                         Image(systemName: "checkmark")
                             .font(.system(size: 13.5, weight: .bold))
                             .foregroundStyle(t.accent)
                             .transition(.scale(scale: 0.7).combined(with: .opacity))
-                    } else if isSaved && hasUnsavedSelection {
+                    } else if requiresExplicitConfirm && isSaved && hasUnsavedSelection {
                         Circle()
                             .fill(t.secondaryInk.opacity(0.4))
                             .frame(width: 5, height: 5)
@@ -916,8 +955,8 @@ struct QuranSettingsOptionPickerRow<Value: Equatable & Hashable>: View {
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text(item.title)
-                        .font(.system(size: 14.5, weight: isStaged ? .semibold : .medium))
-                        .foregroundStyle(isStaged ? t.accent : t.primaryInk)
+                        .font(.system(size: 14.5, weight: isActive ? .semibold : .medium))
+                        .foregroundStyle(isActive ? t.accent : t.primaryInk)
                         .lineLimit(1)
                     if let sub = item.subtitle, !sub.isEmpty {
                         Text(sub)
@@ -929,29 +968,35 @@ struct QuranSettingsOptionPickerRow<Value: Equatable & Hashable>: View {
 
                 Spacer(minLength: 8)
 
-                if let trailingText = item.trailingText, !trailingText.isEmpty {
+                if isAuditioning {
+                    AnimatedRecitationEqualizer(isPlaying: true, tint: t.accent)
+                        .scaleEffect(0.82)
+                        .frame(width: 30, height: 30)
+                        .background(t.accent.opacity(0.14), in: Circle())
+                } else if let trailingText = item.trailingText, !trailingText.isEmpty {
                     Text(trailingText)
                         .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(isStaged ? t.accent : t.secondaryInk)
+                        .foregroundStyle(isActive ? t.accent : t.secondaryInk)
                         .padding(.horizontal, 9)
                         .frame(height: 26)
                         .background(
-                            isStaged ? t.accent.opacity(0.14) : t.insetSurface,
+                            isActive ? t.accent.opacity(0.14) : t.insetSurface,
                             in: Capsule(style: .continuous)
                         )
                 } else if let trailingIcon = item.trailingSystemIcon, !trailingIcon.isEmpty {
                     Image(systemName: trailingIcon)
                         .font(.system(size: 11.5, weight: .semibold))
-                        .foregroundStyle(isStaged ? t.accent : t.secondaryInk.opacity(0.6))
+                        .foregroundStyle(isActive ? t.accent : t.secondaryInk.opacity(0.6))
                         .frame(width: 30, height: 30)
                         .background(
-                            isStaged ? t.accent.opacity(0.14) : t.insetSurface,
+                            isActive ? t.accent.opacity(0.14) : t.insetSurface,
                             in: Circle()
                         )
                 }
             }
             .padding(.horizontal, 14)
-            .padding(.vertical, 12)
+            .padding(.vertical, 13)
+            .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -2836,14 +2881,21 @@ final class QuranChromeOrchestrator: ObservableObject {
         tbc.tabBar.tintColor = targetTint
         guard let tbcView = tbc.view else { return }
         let contentRoots: [UIView] = (tbc.viewControllers ?? []).compactMap { $0.isViewLoaded ? $0.view : nil }
+
+        func applyTintRecursively(_ view: UIView, depth: Int) {
+            guard depth <= 7 else { return }
+            if NSStringFromClass(type(of: view)).contains("Accessory") { return }
+            view.tintColor = targetTint
+            for child in view.subviews {
+                applyTintRecursively(child, depth: depth + 1)
+            }
+        }
+
         for sub in tbcView.subviews {
             if contentRoots.contains(where: { sub === $0 || sub.isDescendant(of: $0) || $0.isDescendant(of: sub) }) {
                 continue
             }
-            if NSStringFromClass(type(of: sub)).contains("Accessory") {
-                continue
-            }
-            sub.tintColor = targetTint
+            applyTintRecursively(sub, depth: 0)
         }
     }
 }
@@ -3581,10 +3633,107 @@ private struct QuranSmartBottomClearanceModifier: ViewModifier {
     }
 }
 
+private struct QuranRootScrollMinimizeBinder: UIViewRepresentable {
+    let rebindTick: Int
+
+    func makeUIView(context: Context) -> BinderProbeView {
+        let v = BinderProbeView()
+        v.isUserInteractionEnabled = false
+        v.backgroundColor = .clear
+        return v
+    }
+
+    func updateUIView(_ uiView: BinderProbeView, context: Context) {
+        uiView.rebindActiveScrollViewIfNeeded()
+    }
+
+    final class BinderProbeView: UIView {
+        private weak var lastBoundScrollView: UIScrollView?
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            guard window != nil else { return }
+            DispatchQueue.main.async { [weak self] in
+                self?.rebindActiveScrollViewIfNeeded()
+            }
+        }
+
+        func rebindActiveScrollViewIfNeeded() {
+            guard window != nil else { return }
+            var responder: UIResponder? = self
+            var nearestVC: UIViewController?
+            var enclosingNav: UINavigationController?
+            var enclosingTBC: UITabBarController?
+
+            while let r = responder {
+                if nearestVC == nil, let vc = r as? UIViewController, !(vc is UINavigationController), !(vc is UITabBarController) {
+                    nearestVC = vc
+                }
+                if enclosingNav == nil, let nav = r as? UINavigationController {
+                    enclosingNav = nav
+                }
+                if enclosingTBC == nil, let tbc = r as? UITabBarController {
+                    enclosingTBC = tbc
+                    break
+                }
+                responder = r.next
+            }
+
+            let targetVC = enclosingNav?.topViewController ?? nearestVC
+            guard let hostVC = targetVC, let rootView = hostVC.viewIfLoaded else { return }
+
+            if let nav = enclosingNav, nav.viewControllers.count > 1 {
+                return
+            }
+
+            var bestSV: UIScrollView?
+            var bestArea: CGFloat = 0
+
+            func scan(_ v: UIView, depth: Int) {
+                guard depth <= 9, !v.isHidden, v.alpha > 0.05, v.isUserInteractionEnabled else { return }
+                if let sv = v as? UIScrollView,
+                   sv.isScrollEnabled,
+                   sv.bounds.height > 220,
+                   sv.bounds.width > 200 {
+                    let area = sv.bounds.width * sv.bounds.height
+                    if area >= bestArea {
+                        bestArea = area
+                        bestSV = sv
+                    }
+                    return
+                }
+                for sub in v.subviews {
+                    scan(sub, depth: depth + 1)
+                }
+            }
+            scan(rootView, depth: 0)
+
+            if let sv = bestSV {
+                if #available(iOS 15.0, *) {
+                    if hostVC.contentScrollView(for: .bottom) !== sv || lastBoundScrollView !== sv {
+                        hostVC.setContentScrollView(sv, for: .bottom)
+                        lastBoundScrollView = sv
+                    }
+                }
+            }
+
+            if let tbc = enclosingTBC,
+               !QuranTabBarAnimator.isStoreSubscreenActive,
+               QuranTabBarAnimator.activeNavigationStackDepth(in: tbc, fallbackVC: hostVC) <= 1 {
+                if #available(iOS 18.0, *), tbc.isTabBarHidden {
+                    tbc.setTabBarHidden(false, animated: true)
+                    QuranChromeOrchestrator.shared.setTabBarHidden(false, animated: true)
+                }
+            }
+        }
+    }
+}
+
 private struct QuranStatusBarScrollBlurModifier: ViewModifier {
     var extraHeight: CGFloat = 2
     var syncsRootTabBar: Bool = false
     @State private var scrollBlurProgress: CGFloat = 0.0
+    @State private var scrollRebindTick: Int = 0
 
     @ViewBuilder
     private func applyScrollEdgeConfiguration<V: View>(_ view: V) -> some View {
@@ -3606,8 +3755,17 @@ private struct QuranStatusBarScrollBlurModifier: ViewModifier {
         let overlayHeight = max(24.0, topInset + clampedExtra)
 
         applyScrollEdgeConfiguration(content)
-            .onScrollPhaseChange { _, phase in
+            .background {
                 if syncsRootTabBar {
+                    QuranRootScrollMinimizeBinder(rebindTick: scrollRebindTick)
+                        .frame(width: 0, height: 0)
+                }
+            }
+            .onScrollPhaseChange { oldPhase, phase in
+                if syncsRootTabBar {
+                    if oldPhase == .idle && phase != .idle {
+                        scrollRebindTick &+= 1
+                    }
                     QuranChromeOrchestrator.shared.setRootScrollActive(phase != .idle)
                 } else {
                     QuranChromeOrchestrator.shared.setSubpageScrollActive(phase != .idle)

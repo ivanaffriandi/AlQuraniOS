@@ -519,8 +519,9 @@ struct QuranNativeTabBottomAccessoryView: View {
                                         appliesGlassChrome: false
                                     )
                                 }
-                                // Symmetric horizontal inset so centered per-word Arabic + meaning sits at true optical dead-center!
-                                .padding(.horizontal, triggerSize + trailingPad + 4.0)
+                                // Asymmetric inset: full leading width on the left, clean clearance only before the trailing Play/Pause button!
+                                .padding(.leading, isInline ? 4.0 : 6.0)
+                                .padding(.trailing, triggerSize + trailingPad + 3.0)
                                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
                                 .contentShape(Rectangle())
                             }
@@ -2201,33 +2202,6 @@ struct QuickJumpSheet: View {
                 .padding(.horizontal, 13)
                 .frame(height: 42)
                 .quranEditorialSurface(cornerRadius: 999)
-
-                // Quick Landmark & Reference Chips when empty
-                if trimmedQuery.isEmpty {
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 6) {
-                            ForEach(QuranRepository.popularShortcuts, id: \.label) { item in
-                                Button {
-                                    QuranHaptics.selection()
-                                    jumpTo(surah: item.surah, ayah: item.ayah)
-                                } label: {
-                                    HStack(spacing: 4.5) {
-                                        Text(item.label)
-                                            .font(.system(size: 11.5, weight: .semibold))
-                                            .foregroundStyle(t.primaryInk)
-                                        Text("\(item.surah):\(item.ayah)")
-                                            .font(.system(size: 10.5, weight: .medium).monospacedDigit())
-                                            .foregroundStyle(t.accent)
-                                    }
-                                    .padding(.horizontal, 11)
-                                    .frame(height: 29)
-                                    .quranGlassCapsule(interactive: true)
-                                }
-                                .buttonStyle(.plain)
-                            }
-                        }
-                    }
-                }
 
                 // Instant 1-Tap Pinpoint Jump Banner ("2:255", "Baqarah 255", "Kahfi 10", "Ayat Kursi", "Verse 45", "Juz 30")
                 if let target = smartTarget {

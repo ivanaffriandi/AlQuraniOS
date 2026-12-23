@@ -288,6 +288,8 @@ struct SurahReaderView: View {
     @State private var touchPointBox = ReaderTouchPointBox()
     @State private var readerOpenedAt: Date = Date()
     @State private var lastReadCommitTask: Task<Void, Never>? = nil
+    @State private var readerModeBannerText: String? = nil
+    @State private var readerModeBannerTask: Task<Void, Never>? = nil
     @State private var hifzRevealedWordsByAyah: [Int: Int] = [:]
     @State private var revealedHifzAyahs: Set<Int> = []
     @State private var revealedHifzTransliterations: Set<Int> = []
@@ -1167,7 +1169,21 @@ struct SurahReaderView: View {
             useTranslatedNames: (nextMode == .translationOnly || !store.showArabic)
         )
         if announceToast {
-            store.showToast(nextMode.title(for: lang))
+            triggerReaderModePillBanner(nextMode.title(for: lang))
+        }
+    }
+
+    private func triggerReaderModePillBanner(_ text: String) {
+        readerModeBannerTask?.cancel()
+        withAnimation(QuranLiquidSpring.islandMorph) {
+            readerModeBannerText = text
+        }
+        readerModeBannerTask = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 1_850_000_000)
+            guard !Task.isCancelled else { return }
+            withAnimation(QuranLiquidSpring.islandMorph) {
+                readerModeBannerText = nil
+            }
         }
     }
 
@@ -1187,6 +1203,7 @@ struct SurahReaderView: View {
             }
             return "Juz \(surah?.startJuz ?? 1) · \(surah?.ayahCount ?? 0) \(L.verses(lang))"
         }()
+        let isModeBannerActive = (readerModeBannerText != nil)
 
         return HStack(spacing: 8) {
             QuranHeaderOrb(glyph: .backArrow, accessibilityTitle: "Back") {
@@ -1201,31 +1218,39 @@ struct SurahReaderView: View {
                 }
             }
 
-            Button {
-                QuranHaptics.selection()
-                store.showQuickJumpSheet = true
-            } label: {
-                VStack(spacing: 1) {
-                    Text(headerTitle)
-                        .font(.system(size: 13.5, weight: .semibold))
-                        .foregroundStyle(t.primaryInk)
-                        .lineLimit(1)
-                    Text(headerSubtitle)
-                        .font(.system(size: 10.5).monospacedDigit())
-                        .foregroundStyle(t.secondaryInk)
-                        .lineLimit(1)
-                        .contentTransition(.numericText())
+            if !isModeBannerActive {
+                Button {
+                    QuranHaptics.selection()
+                    store.showQuickJumpSheet = true
+                } label: {
+                    VStack(spacing: 1) {
+                        Text(headerTitle)
+                            .font(.system(size: 13.5, weight: .semibold))
+                            .foregroundStyle(t.primaryInk)
+                            .lineLimit(1)
+                        Text(headerSubtitle)
+                            .font(.system(size: 10.5).monospacedDigit())
+                            .foregroundStyle(t.secondaryInk)
+                            .lineLimit(1)
+                            .contentTransition(.numericText())
+                    }
+                    .padding(.horizontal, 13)
+                    .frame(height: 40)
+                    .contentShape(Capsule(style: .continuous))
+                    .quranGlassCapsule(interactive: true)
                 }
-                .padding(.horizontal, 13)
-                .frame(height: 40)
-                .contentShape(Capsule(style: .continuous))
-                .quranGlassCapsule(interactive: true)
+                .buttonStyle(.plain)
+                .transition(
+                    .asymmetric(
+                        insertion: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.88, anchor: .leading)),
+                        removal: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.84, anchor: .leading))
+                    )
+                )
             }
-            .buttonStyle(.plain)
 
             Spacer(minLength: 4)
 
-            // Cohesive 2-Button Monoline Top-Right Capsule: [ Reading Mode Switcher · Reader Options Menu ]
+            // Cohesive Top-Right Capsule: Mode Switcher morphs inline into a Native Pillbar Notification when tapped!
             QuranHeaderPillGroup {
                 Button {
                     QuranHaptics.selection()
@@ -1236,18 +1261,30 @@ struct SurahReaderView: View {
                         withAnimation(QuranLiquidSpring.islandMorph) {
                             isInSurahTafsirMode = false
                         }
-                        store.showToast(displayMode.title(for: lang))
+                        triggerReaderModePillBanner(displayMode.title(for: lang))
                     } else {
                         let nextMode = isPureTranslation ? .ayahList : displayMode.nextMode
                         applyDisplayModeSelection(nextMode, closePopover: false, announceToast: true)
                     }
                 } label: {
-                    QuranRoundedIcon(glyph: activeDisplayModeGlyph, size: 15.5, strokeWidth: 1.72)
-                        .foregroundStyle(t.primaryInk)
-                        .id(activeDisplayModeGlyph)
-                        .transition(.blurReplace)
-                        .frame(width: 36, height: 40)
-                        .contentShape(Rectangle())
+                    HStack(spacing: 6) {
+                        QuranRoundedIcon(glyph: activeDisplayModeGlyph, size: 15.5, strokeWidth: 1.72)
+                            .foregroundStyle(isModeBannerActive ? t.accent : t.primaryInk)
+                            .id(activeDisplayModeGlyph)
+                            .transition(.blurReplace)
+
+                        if let banner = readerModeBannerText {
+                            Text(banner)
+                                .font(.system(size: 12.5, weight: .semibold))
+                                .foregroundStyle(t.primaryInk)
+                                .lineLimit(1)
+                                .fixedSize(horizontal: true, vertical: false)
+                                .transition(.opacity.combined(with: .scale(scale: 0.88, anchor: .trailing)))
+                        }
+                    }
+                    .padding(.horizontal, isModeBannerActive ? 11 : 0)
+                    .frame(minWidth: 36, minHeight: 40, maxHeight: 40)
+                    .contentShape(Rectangle())
                 }
                 .quranLiquidPress(intensity: 1.15)
                 .accessibilityLabel(displayMode.title(for: lang))
@@ -3872,20 +3909,20 @@ struct QuranLiveWordGlossBar: View {
     var isCompactInline: Bool = false
     var appliesGlassChrome: Bool = true
 
+    @State private var measuredTextWidth: CGFloat = 0
+
     var body: some View {
         let t = theme.tokens
         let _ = wbwService.revision
         let words = wbwService.words(surah: surahNumber, ayah: ayah, language: language)
         let resolvedPos = activeWordPosition ?? 1
-        let idx = max(0, min(max(0, words.count - 1), resolvedPos - 1))
-        let current = words.isEmpty ? nil : words[idx]
 
-        if !words.isEmpty {
-            if mode == .arabicAyahLine {
-                arabicAyahLineCapsule(words: words, resolvedPos: resolvedPos, tokens: t)
-            } else if let current {
-                wordByWordCapsule(current: current, idx: idx, totalCount: words.count, tokens: t)
+        if mode == .arabicAyahLine {
+            if !words.isEmpty {
+                flowingArabicAyahCapsule(words: words, resolvedPos: resolvedPos, tokens: t)
             }
+        } else if mode == .wordByWord {
+            flowingTranslationAyahCapsule(wordCount: words.count, tokens: t)
         }
     }
 
@@ -3898,55 +3935,93 @@ struct QuranLiveWordGlossBar: View {
         }
     }
 
-    private func arabicAyahLineCapsule(
+    private func horizontalOverflowMask(isRTL: Bool, progress: Double, hasOverflow: Bool) -> LinearGradient {
+        guard hasOverflow else {
+            return LinearGradient(colors: [.black, .black], startPoint: .leading, endPoint: .trailing)
+        }
+        let leftFade: Double = isRTL
+            ? min(1.0, max(0.0, (1.0 - progress) / 0.08))
+            : min(1.0, max(0.0, progress / 0.08))
+        let rightFade: Double = isRTL
+            ? min(1.0, max(0.0, progress / 0.08))
+            : min(1.0, max(0.0, (1.0 - progress) / 0.08))
+
+        return LinearGradient(
+            stops: [
+                .init(color: .black.opacity(1.0 - 0.94 * leftFade), location: 0.0),
+                .init(color: .black, location: leftFade > 0.02 ? 0.075 : 0.0),
+                .init(color: .black, location: rightFade > 0.02 ? 0.925 : 1.0),
+                .init(color: .black.opacity(1.0 - 0.94 * rightFade), location: 1.0)
+            ],
+            startPoint: .leading,
+            endPoint: .trailing
+        )
+    }
+
+    private func flowingArabicAyahCapsule(
         words: [QuranWordItem],
         resolvedPos: Int,
         tokens t: QuranThemeTokens
     ) -> some View {
-        let wordFont = store.arabicFontChoice.swiftUIFont(size: isCompactInline ? 19.5 : 21.5)
+        let wordFont = store.arabicFontChoice.swiftUIFont(size: isCompactInline ? 18.5 : 20.5)
         let globalNum = ayah.globalNumber
+        let hPad: CGFloat = isCompactInline ? 8 : 12
 
         return maybeWrapGlass(
-            ScrollViewReader { lineProxy in
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: isCompactInline ? 6.5 : 8) {
+            GeometryReader { geo in
+                let viewportW = max(40.0, geo.size.width - hPad * 2)
+                let overflow = max(0.0, measuredTextWidth - viewportW)
+                let needsFlow = overflow > 2.0
+
+                TimelineView(
+                    .animation(
+                        minimumInterval: 1.0 / 36.0,
+                        paused: !needsFlow || QuranChromeOrchestrator.shared.isUserInteractingWithScrollOrDrawer
+                    )
+                ) { timeline in
+                    let _ = timeline.date
+                    let prog = needsFlow
+                        ? scrubber.interpolatedLiveProgress(totalWordCount: words.count)
+                        : 0.0
+                    let shiftX = needsFlow ? (CGFloat(prog) * overflow) : 0.0
+
+                    HStack(spacing: isCompactInline ? 6 : 7.5) {
                         ForEach(words, id: \.position) { item in
                             arabicLineWordView(
                                 item: item,
                                 resolvedPos: resolvedPos,
                                 wordFont: wordFont,
-                                globalNum: globalNum,
                                 tokens: t
                             )
                         }
                     }
-                    .padding(.horizontal, 4)
-                    .frame(minHeight: max(30, barHeight - 10))
-                }
-                .environment(\.layoutDirection, .rightToLeft)
-                .onAppear {
-                    let anchor: UnitPoint = resolvedPos <= 2 ? .leading : .center
-                    lineProxy.scrollTo("lyric-line-\(globalNum)-\(resolvedPos)", anchor: anchor)
-                }
-                .onChange(of: resolvedPos) { _, nextPos in
-                    let anchor: UnitPoint = nextPos <= 2 ? .leading : .center
-                    withAnimation(.spring(response: 0.36, dampingFraction: 0.85)) {
-                        lineProxy.scrollTo("lyric-line-\(globalNum)-\(nextPos)", anchor: anchor)
+                    .environment(\.layoutDirection, .rightToLeft)
+                    .fixedSize(horizontal: true, vertical: false)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { w in
+                        if w > 1 && abs(w - measuredTextWidth) > 0.5 {
+                            measuredTextWidth = w
+                        }
                     }
-                }
-                .onChange(of: globalNum) { _, nextGlobal in
-                    withAnimation(.spring(response: 0.38, dampingFraction: 0.86)) {
-                        lineProxy.scrollTo("lyric-line-\(nextGlobal)-1", anchor: .leading)
-                    }
+                    .offset(x: shiftX)
+                    .frame(
+                        width: viewportW,
+                        height: barHeight,
+                        alignment: needsFlow ? .trailing : .center
+                    )
+                    .clipped()
+                    .mask(horizontalOverflowMask(isRTL: true, progress: prog, hasOverflow: needsFlow))
+                    .padding(.horizontal, hPad)
+                    .environment(\.layoutDirection, .leftToRight)
                 }
             }
-            .padding(.horizontal, isCompactInline ? 12 : 15)
             .frame(maxWidth: .infinity)
             .frame(height: barHeight)
             .clipShape(Capsule(style: .continuous))
         )
-        .id("lyric-mode-ayah-\(globalNum)")
-        .transition(.blurReplace)
+        .id("lyric-ar-flow-\(globalNum)")
+        .onChange(of: globalNum) { _, _ in
+            measuredTextWidth = 0
+        }
     }
 
     @ViewBuilder
@@ -3954,97 +4029,85 @@ struct QuranLiveWordGlossBar: View {
         item: QuranWordItem,
         resolvedPos: Int,
         wordFont: Font,
-        globalNum: Int,
         tokens t: QuranThemeTokens
     ) -> some View {
-        let isCurrent = (item.position == resolvedPos)
-        Group {
-            if isCurrent {
-                QuranLiveActiveProgressiveWord(
-                    text: item.arabic,
-                    wordPosition: item.position,
-                    font: wordFont,
-                    scrubber: scrubber,
-                    activeColor: t.accent,
-                    idleColor: t.primaryInk.opacity(0.32)
-                )
-            } else {
-                Text(item.arabic)
-                    .font(wordFont)
-                    .foregroundStyle(item.position < resolvedPos ? t.accent : t.primaryInk.opacity(0.32))
-                    .lineLimit(1)
-                    .fixedSize(horizontal: true, vertical: false)
-            }
+        if item.position == resolvedPos {
+            QuranLiveActiveProgressiveWord(
+                text: item.arabic,
+                wordPosition: item.position,
+                font: wordFont,
+                scrubber: scrubber,
+                activeColor: t.accent,
+                idleColor: t.primaryInk.opacity(0.45)
+            )
+        } else {
+            Text(item.arabic)
+                .font(wordFont)
+                .foregroundStyle(item.position < resolvedPos ? t.accent : t.primaryInk.opacity(0.45))
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
         }
-        .scaleEffect(isCurrent ? 1.03 : 1.0)
-        .animation(.spring(response: 0.26, dampingFraction: 0.82), value: isCurrent)
-        .id("lyric-line-\(globalNum)-\(item.position)")
     }
 
-    private func wordByWordCapsule(
-        current: QuranWordItem,
-        idx _: Int,
-        totalCount _: Int,
+    private func flowingTranslationAyahCapsule(
+        wordCount: Int,
         tokens t: QuranThemeTokens
     ) -> some View {
-        let wordLabel = L.m(
-            language,
-            en: "Word",
-            id: "Kata",
-            nl: "Woord",
-            fr: "Mot",
-            de: "Wort",
-            zh: "词",
-            ja: "語"
-        )
+        let rawTranslation = ayah.translation(for: language)
+            .replacingOccurrences(of: "\n", with: " ")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let displayTranslation = rawTranslation.isEmpty ? ayah.arabic : rawTranslation
+        let globalNum = ayah.globalNumber
+        let hPad: CGFloat = isCompactInline ? 9 : 13
 
-        // Optically center-aligned per-word Arabic + meaning across ALL modes (Mushaf, List, Translation, Tafsir, Root Tabs & Subpages!)
         return maybeWrapGlass(
-            HStack(alignment: .center, spacing: isCompactInline ? 8 : 10) {
-                QuranLiveActiveProgressiveWord(
-                    text: current.arabic,
-                    wordPosition: current.position,
-                    font: store.arabicFontChoice.swiftUIFont(size: isCompactInline ? 19.5 : 22),
-                    scrubber: scrubber,
-                    activeColor: t.accent,
-                    idleColor: t.primaryInk.opacity(0.28)
-                )
-                .environment(\.layoutDirection, .rightToLeft)
-                .layoutPriority(1)
-                .id("wbw-ar-\(ayah.globalNumber)-\(current.position)")
-                .transition(.opacity)
+            GeometryReader { geo in
+                let viewportW = max(40.0, geo.size.width - hPad * 2)
+                let overflow = max(0.0, measuredTextWidth - viewportW)
+                let needsFlow = overflow > 2.0
 
-                if !current.translation.isEmpty {
-                    Text(current.translation)
-                        .font(.system(size: isCompactInline ? 12.4 : 13, weight: .semibold))
+                TimelineView(
+                    .animation(
+                        minimumInterval: 1.0 / 36.0,
+                        paused: !needsFlow || QuranChromeOrchestrator.shared.isUserInteractingWithScrollOrDrawer
+                    )
+                ) { timeline in
+                    let _ = timeline.date
+                    let prog = needsFlow
+                        ? scrubber.interpolatedLiveProgress(totalWordCount: wordCount)
+                        : 0.0
+                    let shiftX = needsFlow ? (-CGFloat(prog) * overflow) : 0.0
+
+                    Text(displayTranslation)
+                        .font(.system(size: isCompactInline ? 12.8 : 13.5, weight: .semibold))
                         .foregroundStyle(t.primaryInk)
                         .lineLimit(1)
-                        .minimumScaleFactor(0.82)
-                        .multilineTextAlignment(.center)
-                        .id("wbw-tr-\(ayah.globalNumber)-\(current.position)")
-                        .transition(.opacity)
-                } else if !current.transliteration.isEmpty {
-                    Text(current.transliteration)
-                        .font(.system(size: isCompactInline ? 12 : 12.5, weight: .medium))
-                        .italic()
-                        .foregroundStyle(t.primaryInk.opacity(0.9))
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.82)
-                        .multilineTextAlignment(.center)
-                } else {
-                    Text("\(wordLabel) \(current.position)")
-                        .font(.system(size: isCompactInline ? 12 : 12.5, weight: .medium))
-                        .foregroundStyle(t.secondaryInk)
-                        .lineLimit(1)
-                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: true, vertical: false)
+                        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { w in
+                            if w > 1 && abs(w - measuredTextWidth) > 0.5 {
+                                measuredTextWidth = w
+                            }
+                        }
+                        .offset(x: shiftX)
+                        .frame(
+                            width: viewportW,
+                            height: barHeight,
+                            alignment: needsFlow ? .leading : .center
+                        )
+                        .clipped()
+                        .mask(horizontalOverflowMask(isRTL: false, progress: prog, hasOverflow: needsFlow))
+                        .padding(.horizontal, hPad)
+                        .environment(\.layoutDirection, .leftToRight)
                 }
             }
-            .padding(.horizontal, isCompactInline ? 12 : 15)
-            .frame(maxWidth: .infinity, alignment: .center)
+            .frame(maxWidth: .infinity)
             .frame(height: barHeight)
             .clipShape(Capsule(style: .continuous))
         )
-        .animation(.snappy(duration: 0.18, extraBounce: 0.0), value: current.position)
+        .id("lyric-tr-flow-\(globalNum)-\(language.rawValue)")
+        .onChange(of: globalNum) { _, _ in
+            measuredTextWidth = 0
+        }
     }
 }
 

@@ -230,7 +230,7 @@ enum L {
     // Search
     static func searchTitle(_ l: AppLanguage) -> String { tabSearch(l) }
     static func smartSearchAndJumpTitle(_ l: AppLanguage) -> String {
-        m(l, en: "Search & Jump", id: "Cari & Lompat Ayat", nl: "Zoeken & springen", fr: "Rechercher & aller", de: "Suchen & springen", zh: "搜索与跳转", ja: "検索・ジャンプ")
+        m(l, en: "Search", id: "Cari", nl: "Zoek", fr: "Recherche", de: "Suche", zh: "搜索", ja: "検索")
     }
     static func searchPlaceholder(_ l: AppLanguage) -> String {
         m(l, en: "Search verse, Surah, or 2:255", id: "Cari ayat, Surah, atau 2:255", nl: "Zoek vers, soera of 2:255", fr: "Chercher verset, sourate ou 2:255", de: "Vers, Sure oder 2:255 suchen", zh: "搜索经文、章名或 2:255", ja: "節・章名・2:255 を検索")
