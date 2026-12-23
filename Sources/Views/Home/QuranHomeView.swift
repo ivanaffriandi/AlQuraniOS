@@ -255,11 +255,13 @@ struct QuranHomeView: View {
             }
             .quranRootTabBarVisibility()
             .toolbar(.hidden, for: .navigationBar)
-            .toolbar(.visible, for: .tabBar)
             .navigationDestination(for: HomeRoute.self) { route in
                 QuranSharedHomeRouteDestination(route: route)
             }
             .onChange(of: store.navigationPath) { oldPath, newPath in
+                if store.selectedTab == .read {
+                    QuranTabBarAnimator.syncStoreSubscreenState(!newPath.isEmpty, animated: true)
+                }
                 if !oldPath.isEmpty && newPath.isEmpty {
                     store.consumeCrossTabReturnIfNeeded(from: .read)
                 }

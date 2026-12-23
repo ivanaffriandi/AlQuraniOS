@@ -268,7 +268,6 @@ struct BookmarksView: View {
             }
             .quranRootTabBarVisibility()
             .toolbar(.hidden, for: .navigationBar)
-            .toolbar(.visible, for: .tabBar)
             .navigationDestination(for: JournalNavRoute.self) { destination in
                 switch destination {
                 case .editor(let route):
@@ -388,6 +387,9 @@ struct BookmarksView: View {
             if editing || inHighlights || inShared {
                 scrollHideTask?.cancel()
                 isScrollingJournal = false
+            }
+            if store.selectedTab == .bookmarks {
+                QuranTabBarAnimator.syncStoreSubscreenState(!newPath.isEmpty, animated: true)
             }
             withAnimation(QuranLiquidSpring.viscous) {
                 store.isEditingJournalNote = editing

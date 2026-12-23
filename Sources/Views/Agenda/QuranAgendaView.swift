@@ -182,9 +182,13 @@ struct QuranAgendaView: View {
             }
             .quranRootTabBarVisibility()
             .toolbar(.hidden, for: .navigationBar)
-            .toolbar(.visible, for: .tabBar)
             .navigationDestination(for: HomeRoute.self) { route in
                 QuranSharedHomeRouteDestination(route: route)
+            }
+            .onChange(of: store.agendaNavigationPath) { _, newPath in
+                if store.selectedTab == .search {
+                    QuranTabBarAnimator.syncStoreSubscreenState(!newPath.isEmpty, animated: true)
+                }
             }
         }
         .onChange(of: store.selectedTab) { _, tab in

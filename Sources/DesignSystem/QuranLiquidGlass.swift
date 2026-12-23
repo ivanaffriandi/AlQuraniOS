@@ -10,13 +10,13 @@ enum QuranAppVersion {
     static var marketing: String {
         let raw = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String)?
             .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return raw.isEmpty ? "4.9.22" : raw
+        return raw.isEmpty ? "4.9.23" : raw
     }
 
     static var build: String {
         let raw = (Bundle.main.infoDictionary?["CFBundleVersion"] as? String)?
             .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return raw.isEmpty ? "71" : raw
+        return raw.isEmpty ? "72" : raw
     }
 
     static var prefixed: String {
@@ -2564,6 +2564,8 @@ final class QuranChromeOrchestrator: ObservableObject {
 
     @Published private(set) var isTabBarHidden: Bool = (UIDevice.current.userInterfaceIdiom == .pad)
     @Published private(set) var isTabBarMinimized: Bool = false
+    @Published private(set) var dockHorizontalMinimized: Bool = false
+    @Published private(set) var dockVerticalMinimized: Bool = false
     @Published private(set) var matchedTabBarSpring: Animation = QuranLiquidSpring.tabBarLockstep
     @Published private(set) var tabBarMorphProgress: CGFloat = 0.0
     @Published private(set) var windowWidth: CGFloat = 390
@@ -2595,6 +2597,10 @@ final class QuranChromeOrchestrator: ObservableObject {
     private var cachedExpandedPlatter: CGRect?
     private var cachedMinimizedOrbPlatter: CGRect?
     private var hasSampledGeometryOnce: Bool = false
+    private var lastObservedChromeRightX: CGFloat = 0
+    private var minObservedChromeRightX: CGFloat = 9999
+    private var maxObservedChromeRightX: CGFloat = 0
+    private var pendingSameFrameSample: Bool = false
     private var settleDeadline: CFTimeInterval = 0
     private var unchangedTicks: Int = 0
     private var keyboardShowObserver: NSObjectProtocol?
@@ -2797,7 +2803,7 @@ final class QuranChromeOrchestrator: ObservableObject {
     func keepAliveDuringRootScroll() {
         guard !isTabBarHidden else { return }
         let now = CACurrentMediaTime()
-        settleDeadline = max(settleDeadline, now + 0.65)
+        settleDeadline = max(settleDeadline, now + 0.70)
         unchangedTicks = 0
         if displayLink == nil {
             ensureDisplayLinkCreated()
@@ -2805,6 +2811,21 @@ final class QuranChromeOrchestrator: ObservableObject {
         if displayLink?.isPaused == true {
             displayLink?.isPaused = false
             isLiveDisplayLinkActive = true
+        }
+        // Sample synchronously AND at the end of the current UIKit scroll runloop turn so Frame-0 UITabBar commits fire at t = 0.000ms!
+        _ = sampleTabBarGeometry(force: false)
+        if !pendingSameFrameSample {
+            pendingSameFrameSample = true
+            CFRunLoopPerformBlock(CFRunLoopGetMain(), CFRunLoopMode.commonModes.rawValue) { [weak self] in
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    self.pendingSameFrameSample = false
+                    if !self.isTabBarHidden {
+                        _ = self.sampleTabBarGeometry(force: false)
+                    }
+                }
+            }
+            CFRunLoopWakeUp(CFRunLoopGetMain())
         }
     }
 
@@ -2869,7 +2890,7 @@ final class QuranChromeOrchestrator: ObservableObject {
             }
         }
         let link = CADisplayLink(target: proxy, selector: #selector(DisplayLinkTargetProxy.handleTick))
-        link.preferredFrameRateRange = CAFrameRateRange(minimum: 60, maximum: 60, preferred: 60)
+        link.preferredFrameRateRange = CAFrameRateRange(minimum: 60, maximum: 120, preferred: 120)
         link.isPaused = true
         link.add(to: .main, forMode: .common)
         displayLinkProxy = proxy
@@ -3012,7 +3033,7 @@ final class QuranChromeOrchestrator: ObservableObject {
         let winSize = CGSize(width: round(winW), height: round(winH))
         guard winW > 220, winH > 320 else { return mutated }
 
-        // 100% Authoritative Frame-0 Public UIKit Hit-Test Detection (zero scroll guessing!):
+        // 100% Authoritative Frame-0 Public UIKit Model-Geometry + Hit-Test Detection (zero scroll guessing, zero 240ms completion delay!):
         let contentRoots: [UIView] = (tbc.viewControllers ?? []).compactMap { $0.isViewLoaded ? $0.view : nil }
 
         func hitsTabBarChrome(winX: CGFloat, winY: CGFloat) -> Bool {
@@ -3021,7 +3042,10 @@ final class QuranChromeOrchestrator: ObservableObject {
             }
             let pt = tbcView.convert(CGPoint(x: winX, y: winY), from: win)
             guard let hit = tbcView.hitTest(pt, with: nil) else { return false }
-            if hit === tbcView { return false }
+            if hit === tbcView || hit === tabBar { return false }
+            if hit.isDescendant(of: tabBar) && hit.bounds.width >= winW - 8 {
+                return false
+            }
             if hit.bounds.height > 160 && !hit.isDescendant(of: tabBar) { return false }
             if contentRoots.contains(where: { hit.isDescendant(of: $0) }) { return false }
             return true
@@ -3036,20 +3060,183 @@ final class QuranChromeOrchestrator: ObservableObject {
                 || hitsTabBarChrome(winX: winX, winY: baseY + 9.0)
         }
 
+        // Frame-0 Model & Presentation Layer Probe inside UITabBar:
+        // On Frame 0 (t = 0.000ms) when UITabBar begins minimizing or expanding, UIKit immediately commits the target model bounds/alpha
+        // on UITabBar's 4 tab-item subviews & Liquid Glass platter while attaching CASpringAnimations (240ms before hitTest completion!).
+        var maxWidePlatterModelWidth: CGFloat = 0
+        var maxWidePlatterPresWidth: CGFloat = 0
+        var maxItemModelRightX: CGFloat = 0
+        var visibleRightModelItems: Int = 0
+        var visibleLeftModelItems: Int = 0
+
+        func inspectLayerPlatter(_ layer: CALayer, depth: Int) {
+            guard depth <= 3, !layer.isHidden, layer.opacity >= 0.18 else { return }
+            let r = layer.convert(layer.bounds, to: win.layer)
+            if r.height >= 38 && r.height <= 76 && r.minX >= 8 && r.width >= 36 && r.width <= winW - 14 && r.maxY >= winH - 135 {
+                if r.width >= winW * 0.48 || r.maxX <= 118 {
+                    maxWidePlatterModelWidth = max(maxWidePlatterModelWidth, r.width)
+                    if let p = layer.presentation(), let sup = layer.superlayer {
+                        let pr = sup.convert(p.frame, to: win.layer)
+                        if pr.width <= winW - 10 {
+                            maxWidePlatterPresWidth = max(maxWidePlatterPresWidth, pr.width)
+                        }
+                    } else {
+                        maxWidePlatterPresWidth = max(maxWidePlatterPresWidth, r.width)
+                    }
+                }
+            }
+            if let subs = layer.sublayers {
+                for sub in subs where !(sub.delegate is UIView) {
+                    inspectLayerPlatter(sub, depth: depth + 1)
+                }
+            }
+        }
+
+        func inspectTabBarView(_ view: UIView, depth: Int, parentAlpha: CGFloat) {
+            guard depth <= 5, !view.isHidden else { return }
+            let effAlpha = parentAlpha * view.alpha
+            let scaleX = hypot(view.transform.a, view.transform.b)
+            guard effAlpha >= 0.18, scaleX >= 0.38 else { return }
+
+            if view !== tabBar {
+                let r = view.convert(view.bounds, to: win)
+                if r.maxY >= winH - 135 && r.minY <= winH - 2 && r.height >= 8 && r.height <= 82 {
+                    // 1. Check individual tab item / icon / label subviews (never mutually exclusive with platter check!)
+                    if r.width >= 12 && r.width <= winW * 0.44 && r.height <= 68 && r.minX >= 6 && r.maxX <= winW - 6 {
+                        if (view is UIImageView) || (view is UILabel) || (view is UIControl) || view.subviews.count <= 4 {
+                            maxItemModelRightX = max(maxItemModelRightX, r.maxX)
+                            if r.midX > 122 {
+                                visibleRightModelItems += 1
+                            } else if r.midX <= 112 {
+                                visibleLeftModelItems += 1
+                            }
+                        }
+                    }
+                    // 2. Check wide inset Liquid Glass capsule platter (or collapsed 49pt orb platter)
+                    if r.height >= 38 && r.height <= 76 && r.minX >= 8 && r.width <= winW - 14 && (r.width >= winW * 0.50 || (r.width >= 38 && r.maxX <= 116)) {
+                        maxWidePlatterModelWidth = max(maxWidePlatterModelWidth, r.width)
+                        if let p = view.layer.presentation(), let sup = view.layer.superlayer {
+                            let pr = sup.convert(p.frame, to: win.layer)
+                            if pr.width <= winW - 10 {
+                                maxWidePlatterPresWidth = max(maxWidePlatterPresWidth, pr.width)
+                            }
+                        } else {
+                            maxWidePlatterPresWidth = max(maxWidePlatterPresWidth, r.width)
+                        }
+                    }
+                }
+                if let sublayers = view.layer.sublayers {
+                    for sl in sublayers where !(sl.delegate is UIView) {
+                        inspectLayerPlatter(sl, depth: 1)
+                    }
+                }
+            } else if let sublayers = view.layer.sublayers {
+                for sl in sublayers where !(sl.delegate is UIView) {
+                    inspectLayerPlatter(sl, depth: 1)
+                }
+            }
+
+            for sub in view.subviews {
+                inspectTabBarView(sub, depth: depth + 1, parentAlpha: effAlpha)
+            }
+        }
+
+        inspectTabBarView(tabBar, depth: 0, parentAlpha: tabBar.alpha)
+
         let leftProbeXs: [CGFloat] = [46, 54, 38]
         let leftHitX = leftProbeXs.first(where: { columnHitsChrome(winX: $0) })
         let rightProbeXs: [CGFloat] = [max(112, winW * 0.30), winW * 0.56, winW * 0.82]
         let rightHitCount = rightProbeXs.filter { columnHitsChrome(winX: $0) }.count
 
+        // 5-probe binary search for live chrome right edge X (±9pt precision across 68..winW-16 in only 5 probes!)
+        let liveHitRightX: CGFloat = {
+            guard leftHitX != nil || rightHitCount > 0 else { return 0 }
+            var lo: CGFloat = leftHitX ?? 52.0
+            var hi: CGFloat = winW - 14.0
+            if columnHitsChrome(winX: hi) {
+                return hi
+            }
+            for _ in 0..<5 {
+                let mid = (lo + hi) * 0.5
+                if columnHitsChrome(winX: mid) {
+                    lo = mid
+                } else {
+                    hi = mid
+                }
+            }
+            return lo
+        }()
+
+        let effectiveLiveRightX = max(
+            liveHitRightX > 0 ? liveHitRightX : 0,
+            maxWidePlatterPresWidth > 0 ? (20.0 + maxWidePlatterPresWidth) : 0
+        )
+        let prevRightX = lastObservedChromeRightX
+        if effectiveLiveRightX > 0 {
+            lastObservedChromeRightX = effectiveLiveRightX
+            minObservedChromeRightX = min(minObservedChromeRightX, effectiveLiveRightX)
+            maxObservedChromeRightX = max(maxObservedChromeRightX, effectiveLiveRightX)
+        }
+
+        let hasTabItemsSignal = (visibleRightModelItems + visibleLeftModelItems) >= 1
+        let platterActivelyShrinking = maxWidePlatterModelWidth >= 38
+            && maxWidePlatterModelWidth <= 112
+            && maxWidePlatterPresWidth > 135
+            && maxWidePlatterModelWidth < maxWidePlatterPresWidth - 20
+        let modelDefinitelyMinimized: Bool = {
+            if hasTabItemsSignal && visibleRightModelItems == 0 && visibleLeftModelItems >= 1 && maxItemModelRightX <= 120 {
+                return true
+            }
+            if platterActivelyShrinking {
+                return true
+            }
+            if !hasTabItemsSignal && maxWidePlatterModelWidth >= 38 && maxWidePlatterModelWidth <= 104 {
+                return true
+            }
+            return false
+        }()
+        let modelDefinitelyExpanded: Bool = {
+            if visibleRightModelItems >= 2 && maxItemModelRightX >= winW * 0.55 {
+                return true
+            }
+            if !hasTabItemsSignal && maxWidePlatterModelWidth >= winW * 0.65 {
+                return true
+            }
+            return false
+        }()
+
+        let expRefRightX = max(winW - 36.0, (cachedExpandedPlatter?.maxX ?? (winW - 20.0)))
+        let minRefRightX = min(104.0, max(72.0, (cachedMinimizedOrbPlatter?.maxX ?? 76.0)))
+
         let targetMinimized: Bool
-        if rightHitCount >= 1 {
-            // Tab bar is expanded or has started expanding past 0.30 * winW -> Audio Dock MUST sit above UITabBar!
-            targetMinimized = false
-        } else if leftHitX != nil && rightHitCount == 0 {
-            // Tab bar is confirmed minimized to the left [ 📖 ] orb -> Audio Dock tucks inline!
+        if modelDefinitelyMinimized && !modelDefinitelyExpanded {
             targetMinimized = true
+        } else if modelDefinitelyExpanded && !modelDefinitelyMinimized {
+            targetMinimized = false
+        } else if !isTabBarMinimized {
+            // Currently expanded: detect Frame-0/1 shrink as soon as right edge pulls inward >= 16pt!
+            if leftHitX != nil && rightHitCount == 0 {
+                targetMinimized = true
+            } else if effectiveLiveRightX > 40 && prevRightX > 0 && effectiveLiveRightX <= expRefRightX - 16.0 && effectiveLiveRightX < prevRightX - 3.0 {
+                targetMinimized = true
+            } else {
+                targetMinimized = false
+            }
         } else {
-            targetMinimized = isTabBarMinimized
+            // Currently minimized: detect Frame-0/1 expand as soon as right edge grows outward >= 16pt!
+            if effectiveLiveRightX >= max(minRefRightX, minObservedChromeRightX) + 16.0 && (prevRightX == 0 || effectiveLiveRightX > prevRightX + 2.5 || rightHitCount >= 2) {
+                targetMinimized = false
+            } else {
+                targetMinimized = true
+            }
+        }
+
+        if targetMinimized != isTabBarMinimized {
+            if targetMinimized {
+                minObservedChromeRightX = effectiveLiveRightX > 0 ? effectiveLiveRightX : 9999
+            } else {
+                maxObservedChromeRightX = effectiveLiveRightX
+            }
         }
 
         // Run 2pt edge calibration AT MOST ONCE per window size (zero per-frame edge-scan loops during scrolling!)
@@ -3151,6 +3338,8 @@ final class QuranChromeOrchestrator: ObservableObject {
         let nextExpandedClearance = min(110.0, max(58.0, round(winH - expRect.minY + 10.0)))
 
         let minimizedStateChanged = (targetMinimized != isTabBarMinimized)
+            || (targetMinimized != dockHorizontalMinimized)
+            || (targetMinimized != dockVerticalMinimized)
         let hasMeaningfulDelta = !hasSampledGeometryOnce
             || minimizedStateChanged
             || abs(winW - windowWidth) >= 0.5
@@ -3179,7 +3368,7 @@ final class QuranChromeOrchestrator: ObservableObject {
                 return self.matchedTabBarSpring
             }()
 
-            let applyUpdates = {
+            let applyGeometryMetrics = {
                 self.windowWidth = winW
                 self.windowHeight = winH
                 self.expandedLeadXInWindow = expLeadX
@@ -3201,13 +3390,38 @@ final class QuranChromeOrchestrator: ObservableObject {
                 self.hasSampledGeometryOnce = true
             }
             if hasSampledGeometryOnce {
-                var tx = Transaction(animation: resolvedAnim)
-                tx.disablesAnimations = false
-                withTransaction(tx) {
-                    applyUpdates()
+                // Both horizontal & vertical start simultaneously at t = 0.000ms (ZERO delay!):
+                // Leading axis uses a slightly snappier spring so the dock clears [ 📖 ] cleanly while moving together from Frame 0.
+                let leadSpring = Animation.spring(response: 0.20, dampingFraction: 0.89)
+                if targetMinimized {
+                    var leadTx = Transaction(animation: leadSpring)
+                    leadTx.disablesAnimations = false
+                    withTransaction(leadTx) {
+                        self.dockHorizontalMinimized = true
+                    }
+                    var syncTx = Transaction(animation: resolvedAnim)
+                    syncTx.disablesAnimations = false
+                    withTransaction(syncTx) {
+                        applyGeometryMetrics()
+                        self.dockVerticalMinimized = true
+                    }
+                } else {
+                    var leadTx = Transaction(animation: leadSpring)
+                    leadTx.disablesAnimations = false
+                    withTransaction(leadTx) {
+                        self.dockVerticalMinimized = false
+                    }
+                    var syncTx = Transaction(animation: resolvedAnim)
+                    syncTx.disablesAnimations = false
+                    withTransaction(syncTx) {
+                        applyGeometryMetrics()
+                        self.dockHorizontalMinimized = false
+                    }
                 }
             } else {
-                applyUpdates()
+                applyGeometryMetrics()
+                self.dockHorizontalMinimized = targetMinimized
+                self.dockVerticalMinimized = targetMinimized
             }
             return true
         }
@@ -3217,21 +3431,90 @@ final class QuranChromeOrchestrator: ObservableObject {
 
 enum QuranTabBarAnimator {
     @MainActor
+    fileprivate(set) static var isStoreSubscreenActive: Bool = false
+
+    @MainActor
+    static func activeNavigationStackDepth(in tbc: UITabBarController, fallbackVC: UIViewController? = nil) -> Int {
+        if let nav = fallbackVC?.navigationController {
+            return nav.viewControllers.count
+        }
+        var maxDepth = 1
+        func search(_ vc: UIViewController?) {
+            guard let vc else { return }
+            if let nav = vc as? UINavigationController {
+                maxDepth = max(maxDepth, nav.viewControllers.count)
+            }
+            for child in vc.children {
+                search(child)
+            }
+        }
+        search(tbc.selectedViewController)
+        return maxDepth
+    }
+
+    @MainActor
+    static func syncStoreSubscreenState(_ insideSubscreen: Bool, animated: Bool = true) {
+        isStoreSubscreenActive = insideSubscreen
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        for scene in scenes {
+            for window in scene.windows where window.isKeyWindow || !window.isHidden {
+                if let tbc = findTabBarController(from: window.rootViewController) {
+                    if insideSubscreen {
+                        applyHidden(true, on: tbc, animated: animated)
+                    } else if activeNavigationStackDepth(in: tbc) <= 1 {
+                        applyHidden(false, on: tbc, animated: animated)
+                    } else {
+                        applyHidden(true, on: tbc, animated: false)
+                    }
+                }
+            }
+        }
+    }
+
+    @MainActor
     static func setHidden(_ hidden: Bool, from vc: UIViewController, animated: Bool) {
-        guard let tbc = vc.tabBarController else { return }
+        guard let tbc = vc.tabBarController ?? findEnclosingTabBarController(from: vc) else { return }
+        if !hidden {
+            let depth = activeNavigationStackDepth(in: tbc, fallbackVC: vc)
+            guard !isStoreSubscreenActive && depth <= 1 else {
+                applyHidden(true, on: tbc, animated: false)
+                return
+            }
+        }
         applyHidden(hidden, on: tbc, animated: animated)
     }
 
     @MainActor
     static func forceRevealActiveTabBar(animated: Bool = true) {
+        guard !isStoreSubscreenActive else { return }
         let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
         for scene in scenes {
             for window in scene.windows where window.isKeyWindow || !window.isHidden {
                 if let tbc = findTabBarController(from: window.rootViewController) {
-                    applyHidden(false, on: tbc, animated: animated)
+                    let depth = activeNavigationStackDepth(in: tbc)
+                    if depth <= 1 {
+                        applyHidden(false, on: tbc, animated: animated)
+                    } else {
+                        applyHidden(true, on: tbc, animated: false)
+                    }
                 }
             }
         }
+    }
+
+    @MainActor
+    fileprivate static func findEnclosingTabBarController(from vc: UIViewController?) -> UITabBarController? {
+        var cursor = vc?.parent
+        while let current = cursor {
+            if let tbc = current as? UITabBarController {
+                return tbc
+            }
+            cursor = current.parent
+        }
+        if let win = vc?.viewIfLoaded?.window {
+            return findTabBarController(from: win.rootViewController)
+        }
+        return nil
     }
 
     @MainActor
@@ -3279,6 +3562,10 @@ enum QuranTabReselectBroadcaster {
     /// Authoritative public UIKit `hitTest` check matching `QuranChromeOrchestrator`:
     /// Returns `true` when right-side tab slots hit tab bar chrome, `false` when only the left minimized orb hits chrome.
     fileprivate static func isTabBarCurrentlyExpanded(_ tabBar: UITabBar) -> Bool {
+        if Thread.isMainThread,
+           MainActor.assumeIsolated({ QuranChromeOrchestrator.shared.isTabBarMinimized }) {
+            return false
+        }
         guard let win = tabBar.window else { return true }
         var responder: UIResponder? = tabBar
         var tbcFound: UITabBarController? = nil
@@ -3300,7 +3587,8 @@ enum QuranTabReselectBroadcaster {
 
         func hitsChrome(_ winX: CGFloat, _ winY: CGFloat) -> Bool {
             let pt = tbcView.convert(CGPoint(x: winX, y: winY), from: win)
-            guard let hit = tbcView.hitTest(pt, with: nil), hit !== tbcView else { return false }
+            guard let hit = tbcView.hitTest(pt, with: nil), hit !== tbcView, hit !== tabBar else { return false }
+            if hit.isDescendant(of: tabBar) && hit.bounds.width >= winW - 8 { return false }
             if hit.bounds.height > 160 && !hit.isDescendant(of: tabBar) { return false }
             if contentRoots.contains(where: { hit.isDescendant(of: $0) }) { return false }
             return true
@@ -3520,22 +3808,37 @@ private struct QuranRootTabBarVisibilityCoordinator: UIViewControllerRepresentab
         override func viewWillAppear(_ animated: Bool) {
             super.viewWillAppear(animated)
             installTabReselectObserverIfNeeded()
-            if (navigationController?.viewControllers.count ?? 1) <= 1 {
-                QuranTabBarAnimator.setHidden(false, from: self, animated: animated)
-                transitionCoordinator?.notifyWhenInteractionChanges { [weak self] ctx in
+            guard let tbc = tabBarController ?? QuranTabBarAnimator.findEnclosingTabBarController(from: self) else { return }
+            let depth = QuranTabBarAnimator.activeNavigationStackDepth(in: tbc, fallbackVC: self)
+            guard depth <= 1 else {
+                QuranTabBarAnimator.setHidden(true, from: self, animated: false)
+                return
+            }
+            if let tc = transitionCoordinator, tc.isInteractive {
+                // Interactive left-edge swipe-back: keep UITabBar hidden during drag so cancelled swipes never flash over subpages,
+                // then smoothly reveal the instant the pop commits!
+                tc.animate(alongsideTransition: nil) { [weak self] ctx in
                     guard let self else { return }
                     if ctx.isCancelled {
-                        QuranTabBarAnimator.setHidden(true, from: self, animated: true)
+                        QuranTabBarAnimator.setHidden(true, from: self, animated: false)
+                    } else {
+                        QuranTabBarAnimator.setHidden(false, from: self, animated: true)
                     }
                 }
+            } else if !QuranTabBarAnimator.isStoreSubscreenActive {
+                QuranTabBarAnimator.setHidden(false, from: self, animated: animated)
             }
         }
 
         override func viewDidAppear(_ animated: Bool) {
             super.viewDidAppear(animated)
             installTabReselectObserverIfNeeded()
-            if (navigationController?.viewControllers.count ?? 1) <= 1 {
+            guard let tbc = tabBarController ?? QuranTabBarAnimator.findEnclosingTabBarController(from: self) else { return }
+            let depth = QuranTabBarAnimator.activeNavigationStackDepth(in: tbc, fallbackVC: self)
+            if depth <= 1 && !QuranTabBarAnimator.isStoreSubscreenActive {
                 QuranTabBarAnimator.setHidden(false, from: self, animated: animated)
+            } else {
+                QuranTabBarAnimator.setHidden(true, from: self, animated: false)
             }
         }
 
@@ -3589,16 +3892,36 @@ private struct QuranPushedSubscreenCoordinator: UIViewControllerRepresentable {
         override func didMove(toParent parent: UIViewController?) {
             super.didMove(toParent: parent)
             attachIfNeeded()
+            enforceSubscreenTabBarHidden(animated: false)
         }
 
         override func viewWillAppear(_ animated: Bool) {
             super.viewWillAppear(animated)
             attachIfNeeded()
+            enforceSubscreenTabBarHidden(animated: animated)
         }
 
         override func viewDidAppear(_ animated: Bool) {
             super.viewDidAppear(animated)
             attachIfNeeded()
+            enforceSubscreenTabBarHidden(animated: false)
+        }
+
+        private func enforceSubscreenTabBarHidden(animated: Bool) {
+            guard let nav = navigationController else { return }
+            // Ensure the pushed hosting view controller inside UINavigationController hides the bottom bar
+            var cursor: UIViewController? = self
+            while let current = cursor, current.parent !== nav {
+                cursor = current.parent
+            }
+            if let directChild = cursor,
+               let idx = nav.viewControllers.firstIndex(of: directChild),
+               idx >= 1 {
+                directChild.hidesBottomBarWhenPushed = true
+            }
+            if nav.viewControllers.count > 1 {
+                QuranTabBarAnimator.setHidden(true, from: self, animated: animated)
+            }
         }
 
         func attachIfNeeded() {

@@ -312,7 +312,6 @@ struct SettingsView: View {
             }
             .quranRootTabBarVisibility()
             .toolbar(.hidden, for: .navigationBar)
-            .toolbar(.visible, for: .tabBar)
             .navigationDestination(for: SettingsSubpage.self) { subpage in
                 SettingsSubpageHostView(
                     subpage: subpage,
@@ -332,21 +331,21 @@ struct SettingsView: View {
         }
         .onAppear {
             store.isInsideSettingsSubpage = !settingsPath.isEmpty
-            if settingsPath.isEmpty {
-                QuranTabBarAnimator.forceRevealActiveTabBar(animated: false)
+            if store.selectedTab == .settings {
+                QuranTabBarAnimator.syncStoreSubscreenState(!settingsPath.isEmpty, animated: false)
             }
             Task { await audio.refreshOfflineInventory() }
         }
         .onChange(of: settingsPath) { _, newPath in
             store.isInsideSettingsSubpage = !newPath.isEmpty
-            if newPath.isEmpty && store.selectedTab == .settings {
-                QuranTabBarAnimator.forceRevealActiveTabBar(animated: true)
+            if store.selectedTab == .settings {
+                QuranTabBarAnimator.syncStoreSubscreenState(!newPath.isEmpty, animated: true)
             }
         }
         .onChange(of: store.selectedTab) { _, tab in
-            if tab == .settings && settingsPath.isEmpty {
-                store.isInsideSettingsSubpage = false
-                QuranTabBarAnimator.forceRevealActiveTabBar(animated: true)
+            if tab == .settings {
+                store.isInsideSettingsSubpage = !settingsPath.isEmpty
+                QuranTabBarAnimator.syncStoreSubscreenState(!settingsPath.isEmpty, animated: true)
             }
         }
     }

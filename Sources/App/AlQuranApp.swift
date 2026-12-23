@@ -288,17 +288,12 @@ private struct AlQuranRootView: View {
                 quranDismissKeyboard()
                 QuranHaptics.selection()
                 QuranChromeOrchestrator.shared.handleTabSwitched()
-                if !store.isInsideFullSubscreen {
-                    QuranTabBarAnimator.forceRevealActiveTabBar(animated: true)
-                }
+                QuranTabBarAnimator.syncStoreSubscreenState(store.isInsideFullSubscreen, animated: true)
             }
             .onChange(of: store.isInsideFullSubscreen) { _, insideSubscreen in
-                if !insideSubscreen {
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
-                        if !store.isInsideFullSubscreen {
-                            QuranTabBarAnimator.forceRevealActiveTabBar(animated: true)
-                        }
-                    }
+                QuranTabBarAnimator.syncStoreSubscreenState(insideSubscreen, animated: true)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
+                    QuranTabBarAnimator.syncStoreSubscreenState(store.isInsideFullSubscreen, animated: true)
                 }
             }
             .onChange(of: store.prayerNotificationsEnabled) { _, _ in
