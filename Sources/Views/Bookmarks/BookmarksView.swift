@@ -3884,7 +3884,7 @@ private struct NativeJournalEditorView: View {
             if isEditorToolbarMinimized && !isRelatedToolbarOptionOpen {
                 Button {
                     QuranHaptics.selection()
-                    withAnimation(QuranLiquidSpring.chromeSync) {
+                    withAnimation(QuranLiquidSpring.islandMorph) {
                         isEditorToolbarMinimized = false
                     }
                     scheduleEditorToolbarIdleMinimize(delayNanoseconds: 3_200_000_000)
@@ -3893,16 +3893,10 @@ private struct NativeJournalEditorView: View {
                         .font(.system(size: 15, weight: .semibold))
                         .foregroundStyle(hasCustomStationery ? accent : t.primaryInk)
                         .frame(width: 40, height: 40)
-                        .contentShape(Circle())
-                        .quranGlassOrb(interactive: true)
+                        .contentShape(Capsule(style: .continuous))
+                        .modifier(QuranMatchedGlassCapsuleModifier(glassID: "journal-tools-glass", namespace: journalAudioDockNS))
                 }
                 .buttonStyle(.plain)
-                .transition(
-                    .asymmetric(
-                        insertion: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.84, anchor: .leading)),
-                        removal: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.86, anchor: .leading))
-                    )
-                )
                 .accessibilityLabel(L.m(lang, en: "Expand writing tools", id: "Buka alat catatan", nl: "Schrijftools tonen", fr: "Afficher les outils", de: "Werkzeuge einblenden", zh: "展开编辑工具", ja: "編集ツールを展開"))
             } else {
                 HStack(spacing: 0) {
@@ -4007,13 +4001,8 @@ private struct NativeJournalEditorView: View {
                     .accessibilityLabel(L.m(lang, en: "Page Colour & Paper", id: "Warna & Jenis Kertas", nl: "Paginakleur & papier", fr: "Couleur & papier", de: "Seitenfarbe & Papier", zh: "纸张底色与样式", ja: "ページカラーと用紙"))
                 }
                 .padding(.horizontal, 6)
-                .quranGlassCapsule(interactive: true)
-                .transition(
-                    .asymmetric(
-                        insertion: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.90, anchor: .leading)),
-                        removal: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.90, anchor: .leading))
-                    )
-                )
+                .contentShape(Capsule(style: .continuous))
+                .modifier(QuranMatchedGlassCapsuleModifier(glassID: "journal-tools-glass", namespace: journalAudioDockNS))
             }
 
             if showInlineAudioRow {
@@ -4024,13 +4013,8 @@ private struct NativeJournalEditorView: View {
                     barHeight: 42,
                     isCompactInline: true,
                     activeNotice: nil,
-                    isSavedCheck: false
-                )
-                .transition(
-                    .asymmetric(
-                        insertion: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.88)),
-                        removal: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.88))
-                    )
+                    isSavedCheck: false,
+                    wrapsInOwnGlassContainer: false
                 )
             } else {
                 Spacer(minLength: 4)

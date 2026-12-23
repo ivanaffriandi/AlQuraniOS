@@ -978,27 +978,22 @@ struct SurahReaderView: View {
         let isCondensedInlineAudio = hasAudio && isReaderCondensedDock
         let minimizeSideControls = isCondensedInlineAudio || (showTranslationButton && isReaderCondensedDock)
 
-        return VStack(spacing: 8) {
-            if hasAudio && !isCondensedInlineAudio {
-                SmartAudioLiquidRow(
-                    namespace: readerDockNamespace,
-                    pillGlassID: "reader-smart-audio-pill",
-                    orbGlassID: "reader-smart-audio-orb",
-                    barHeight: 46,
-                    isCompactInline: false,
-                    activeNotice: activeNotice,
-                    isSavedCheck: isSavedCheck,
-                    suppressLiveLyrics: isRecitingAyahVeiled
-                )
-                .transition(
-                    .asymmetric(
-                        insertion: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.90, anchor: .bottom)),
-                        removal: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.92, anchor: .bottom))
+        return readerDockGlassContainer {
+            VStack(spacing: 8) {
+                if hasAudio && !isCondensedInlineAudio {
+                    SmartAudioLiquidRow(
+                        namespace: readerDockNamespace,
+                        pillGlassID: "reader-smart-audio-pill",
+                        orbGlassID: "reader-smart-audio-orb",
+                        barHeight: 46,
+                        isCompactInline: false,
+                        activeNotice: activeNotice,
+                        isSavedCheck: isSavedCheck,
+                        suppressLiveLyrics: isRecitingAyahVeiled,
+                        wrapsInOwnGlassContainer: false
                     )
-                )
-            }
+                }
 
-            readerDockGlassContainer {
                 if !hasAudio, let activeNotice {
                     // Morph the bottom pillbar temporarily into the notification capsule when no audio bar is shown
                     HStack(spacing: 8) {
@@ -1016,62 +1011,56 @@ struct SurahReaderView: View {
                     .frame(height: 44)
                     .modifier(ReaderDockGlassCapsuleModifier(glassID: "reader-page-glass", namespace: readerDockNamespace))
                     .allowsHitTesting(false)
-                    .transition(
-                        .asymmetric(
-                            insertion: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.88)),
-                            removal: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.90))
-                        )
-                    )
                 } else {
                     HStack(spacing: 8) {
                         if !showTranslationButton && !isCondensedInlineAudio {
                             Spacer(minLength: 0)
                         }
 
-                        // 1. Page · Juz Pill <-> Circular Orb Morph
+                        // 1. Page · Juz Continuous Elastic Capsule <-> Circle Morph (same Capsule glass shape!)
                         Button {
                             QuranHaptics.selection()
                             syncLiveReaderSpot()
                             store.showQuickJumpSheet = true
                         } label: {
-                            if minimizeSideControls {
-                                VStack(spacing: 0.5) {
-                                    Text("\(visiblePageNumber)")
-                                        .font(.system(size: 12, weight: .bold).monospacedDigit())
-                                        .foregroundStyle(t.primaryInk)
-                                        .lineLimit(1)
-                                        .minimumScaleFactor(0.75)
-                                        .contentTransition(.numericText())
-                                    Text("J\(visibleJuzNumber)")
-                                        .font(.system(size: 8.5, weight: .semibold).monospacedDigit())
-                                        .foregroundStyle(t.secondaryInk)
-                                        .lineLimit(1)
-                                        .contentTransition(.numericText())
+                            Group {
+                                if minimizeSideControls {
+                                    VStack(spacing: 0.5) {
+                                        Text("\(visiblePageNumber)")
+                                            .font(.system(size: 12, weight: .bold).monospacedDigit())
+                                            .foregroundStyle(t.primaryInk)
+                                            .lineLimit(1)
+                                            .minimumScaleFactor(0.75)
+                                            .contentTransition(.numericText())
+                                        Text("J\(visibleJuzNumber)")
+                                            .font(.system(size: 8.5, weight: .semibold).monospacedDigit())
+                                            .foregroundStyle(t.secondaryInk)
+                                            .lineLimit(1)
+                                            .contentTransition(.numericText())
+                                    }
+                                    .frame(width: 46, height: 46)
+                                } else {
+                                    HStack(spacing: 6) {
+                                        Text("\(L.page(lang)) \(visiblePageNumber)")
+                                            .font(.system(size: 12.5, weight: .semibold).monospacedDigit())
+                                            .foregroundStyle(t.primaryInk)
+                                            .contentTransition(.numericText())
+                                        Text("· Juz \(visibleJuzNumber)")
+                                            .font(.system(size: 12).monospacedDigit())
+                                            .foregroundStyle(t.secondaryInk)
+                                            .contentTransition(.numericText())
+                                    }
+                                    .padding(.horizontal, 16)
+                                    .frame(height: 44)
                                 }
-                                .frame(width: 46, height: 46)
-                                .contentShape(Circle())
-                                .modifier(ReaderDockGlassOrbModifier(glassID: "reader-page-glass", namespace: readerDockNamespace))
-                            } else {
-                                HStack(spacing: 6) {
-                                    Text("\(L.page(lang)) \(visiblePageNumber)")
-                                        .font(.system(size: 12.5, weight: .semibold).monospacedDigit())
-                                        .foregroundStyle(t.primaryInk)
-                                        .contentTransition(.numericText())
-                                    Text("· Juz \(visibleJuzNumber)")
-                                        .font(.system(size: 12).monospacedDigit())
-                                        .foregroundStyle(t.secondaryInk)
-                                        .contentTransition(.numericText())
-                                }
-                                .padding(.horizontal, 16)
-                                .frame(height: 44)
-                                .contentShape(Capsule(style: .continuous))
-                                .modifier(ReaderDockGlassCapsuleModifier(glassID: "reader-page-glass", namespace: readerDockNamespace))
                             }
+                            .contentShape(Capsule(style: .continuous))
+                            .modifier(ReaderDockGlassCapsuleModifier(glassID: "reader-page-glass", namespace: readerDockNamespace))
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel("\(L.page(lang)) \(visiblePageNumber), Juz \(visibleJuzNumber)")
 
-                        // 2. Unified Single-Row Inline Audio Trio when scrolling down (`[ P/J Orb ] · [ Audio Pillbar ] · [ Play/Pause Orb ] · [ Translation Orb ]`)
+                        // 2. Unified Single-Row Inline Audio Trio inside the SAME GlassEffectContainer & namespace!
                         if isCondensedInlineAudio {
                             SmartAudioLiquidRow(
                                 namespace: readerDockNamespace,
@@ -1081,54 +1070,50 @@ struct SurahReaderView: View {
                                 isCompactInline: true,
                                 activeNotice: activeNotice,
                                 isSavedCheck: isSavedCheck,
-                                suppressLiveLyrics: isRecitingAyahVeiled
-                            )
-                            .transition(
-                                .asymmetric(
-                                    insertion: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.86)),
-                                    removal: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.86))
-                                )
+                                suppressLiveLyrics: isRecitingAyahVeiled,
+                                wrapsInOwnGlassContainer: false
                             )
                         } else {
                             Spacer(minLength: 0)
                         }
 
-                        // 3. Mushaf Translation Pill <-> Circular Orb Morph
+                        // 3. Mushaf Translation Continuous Elastic Capsule <-> Circle Morph (same Capsule glass shape!)
                         if showTranslationButton {
                             Button {
                                 QuranHaptics.selection()
                                 showMushafTranslation = true
                             } label: {
-                                if minimizeSideControls {
-                                    QuranTranslationModeIcon(size: 16.5, strokeWidth: 1.72)
+                                Group {
+                                    if minimizeSideControls {
+                                        QuranTranslationModeIcon(size: 16.5, strokeWidth: 1.72)
+                                            .foregroundStyle(t.primaryInk)
+                                            .frame(width: 46, height: 46)
+                                    } else {
+                                        HStack(spacing: 6) {
+                                            QuranTranslationModeIcon(size: 14.5, strokeWidth: 1.70)
+                                            Text(L.translationLabel(lang))
+                                                .font(.system(size: 13, weight: .semibold))
+                                        }
                                         .foregroundStyle(t.primaryInk)
-                                        .frame(width: 46, height: 46)
-                                        .contentShape(Circle())
-                                        .modifier(ReaderDockGlassOrbModifier(glassID: "reader-trans-glass", namespace: readerDockNamespace))
-                                } else {
-                                    HStack(spacing: 6) {
-                                        QuranTranslationModeIcon(size: 14.5, strokeWidth: 1.70)
-                                        Text(L.translationLabel(lang))
-                                            .font(.system(size: 13, weight: .semibold))
+                                        .padding(.horizontal, 16)
+                                        .frame(height: 44)
                                     }
-                                    .foregroundStyle(t.primaryInk)
-                                    .padding(.horizontal, 16)
-                                    .frame(height: 44)
-                                    .contentShape(Capsule(style: .continuous))
-                                    .modifier(ReaderDockGlassCapsuleModifier(glassID: "reader-trans-glass", namespace: readerDockNamespace))
                                 }
+                                .contentShape(Capsule(style: .continuous))
+                                .modifier(ReaderDockGlassCapsuleModifier(glassID: "reader-trans-glass", namespace: readerDockNamespace))
                             }
                             .buttonStyle(.plain)
                             .accessibilityLabel(L.translationLabel(lang))
                         }
                     }
-                    .animation(QuranLiquidSpring.chromeSync, value: hasAudio)
-                    .animation(QuranLiquidSpring.chromeSync, value: minimizeSideControls)
+                    .animation(QuranLiquidSpring.islandMorph, value: hasAudio)
+                    .animation(QuranLiquidSpring.islandMorph, value: minimizeSideControls)
                     .animation(QuranLiquidSpring.morph, value: visiblePageNumber)
                 }
             }
         }
-        .animation(QuranLiquidSpring.chromeSync, value: isCondensedInlineAudio)
+        .animation(QuranLiquidSpring.islandMorph, value: isCondensedInlineAudio)
+        .animation(QuranLiquidSpring.islandMorph, value: minimizeSideControls)
         .animation(QuranLiquidSpring.islandMorph, value: activeNotice)
     }
 

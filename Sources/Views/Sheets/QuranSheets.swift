@@ -29,7 +29,7 @@ struct QuranMatchedGlassOrbModifier: ViewModifier {
 
 private typealias GlobalDockGlassOrbModifier = QuranMatchedGlassOrbModifier
 
-private struct GlobalDockGlassCapsuleModifier: ViewModifier {
+struct QuranMatchedGlassCapsuleModifier: ViewModifier {
     let glassID: String
     let namespace: Namespace.ID
 
@@ -52,6 +52,8 @@ private struct GlobalDockGlassCapsuleModifier: ViewModifier {
         #endif
     }
 }
+
+private typealias GlobalDockGlassCapsuleModifier = QuranMatchedGlassCapsuleModifier
 
 @ViewBuilder
 private func smartAudioGlassContainer<Content: View>(spacing: CGFloat = 8, @ViewBuilder content: () -> Content) -> some View {
@@ -639,7 +641,10 @@ struct GlobalSmartAudioDockOverlay: View {
         let isSubpageActive = store.isInsideFullSubscreen || chrome.isTabBarHidden
 
         let activeNotice = store.savedFeedbackText ?? store.toastMessage
-        let shouldHandleHere = !usesNativeBottomAccessoryForRoot || store.isInsideFullSubscreen
+        // Strictly prevent stacking with the native iOS 26.1+ TabView bottomAccessory:
+        // Only show this overlay once the native UITabBar & bottomAccessory are actually hidden!
+        let shouldHandleHere = !usesNativeBottomAccessoryForRoot
+            || (store.isInsideFullSubscreen && chrome.isTabBarHidden)
         let showAudioOrNotice = shouldHandleHere
             && !hasBlockingFullscreen
             && !store.isInsideSurahReader
@@ -695,22 +700,17 @@ struct GlobalSmartAudioDockOverlay: View {
                     .padding(.bottom, bottomClearance)
                 }
                 .transition(
-                    .asymmetric(
-                        insertion: AnyTransition(.blurReplace)
-                            .combined(with: .scale(scale: 0.92, anchor: .bottom))
-                            .combined(with: .offset(y: 14)),
-                        removal: AnyTransition(.blurReplace)
-                            .combined(with: .scale(scale: 0.94, anchor: .bottom))
-                            .combined(with: .offset(y: 12))
-                    )
+                    .opacity
+                        .combined(with: .offset(y: 12))
+                        .combined(with: .scale(scale: 0.96, anchor: .bottom))
                 )
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
         .animation(QuranLiquidSpring.islandMorph, value: showAudioOrNotice)
         .animation(QuranLiquidSpring.islandMorph, value: activeNotice)
-        .animation(QuranLiquidSpring.chromeSync, value: isSubpageActive)
-        .animation(QuranLiquidSpring.chromeSync, value: chrome.isTabBarMinimized)
+        .animation(QuranLiquidSpring.islandMorph, value: isSubpageActive)
+        .animation(QuranLiquidSpring.islandMorph, value: chrome.isTabBarMinimized)
         .ignoresSafeArea(.all)
     }
 }
