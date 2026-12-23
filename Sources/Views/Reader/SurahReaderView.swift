@@ -975,25 +975,13 @@ struct SurahReaderView: View {
             }
             return !revealedHifzAyahs.contains(aNum)
         }()
-        let isCondensedInlineAudio = hasAudio && isReaderCondensedDock
-        let minimizeSideControls = isCondensedInlineAudio || (showTranslationButton && isReaderCondensedDock)
+        // Whenever audio is active in Surah Reader, keep everything in ONE clean side-by-side row:
+        // [ Page/Juz Orb ] · [ Audio Text Pillbar ] · [ Play/Pause Orb ] (· [ Translation Orb ])
+        let isCondensedInlineAudio = hasAudio
+        let minimizeSideControls = hasAudio || (showTranslationButton && isReaderCondensedDock)
 
         return readerDockGlassContainer {
-            VStack(spacing: 8) {
-                if hasAudio && !isCondensedInlineAudio {
-                    SmartAudioLiquidRow(
-                        namespace: readerDockNamespace,
-                        pillGlassID: "reader-smart-audio-pill",
-                        orbGlassID: "reader-smart-audio-orb",
-                        barHeight: 46,
-                        isCompactInline: false,
-                        activeNotice: activeNotice,
-                        isSavedCheck: isSavedCheck,
-                        suppressLiveLyrics: isRecitingAyahVeiled,
-                        wrapsInOwnGlassContainer: false
-                    )
-                }
-
+            Group {
                 if !hasAudio, let activeNotice {
                     // Morph the bottom pillbar temporarily into the notification capsule when no audio bar is shown
                     HStack(spacing: 8) {
