@@ -10,13 +10,13 @@ enum QuranAppVersion {
     static var marketing: String {
         let raw = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String)?
             .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return raw.isEmpty ? "4.9.29" : raw
+        return raw.isEmpty ? "4.9.30" : raw
     }
 
     static var build: String {
         let raw = (Bundle.main.infoDictionary?["CFBundleVersion"] as? String)?
             .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return raw.isEmpty ? "78" : raw
+        return raw.isEmpty ? "79" : raw
     }
 
     static var prefixed: String {
@@ -2751,8 +2751,8 @@ final class QuranChromeOrchestrator: ObservableObject {
         self.minimizedTrailXInWindow = round(winW - minOrbLeadX)
         self.minimizedCenterYInWindow = round(baseY)
         self.minimizedBarHeight = minOrbSize
-        self.noticeCenterYInWindow = expTopY - 10.0 - 23.0
-        self.expandedClearanceFromBottom = round(winH - expTopY + 10.0)
+        self.noticeCenterYInWindow = expTopY - 11.5 - 23.0
+        self.expandedClearanceFromBottom = round(winH - expTopY + 11.5)
         self.simDockLeadX = margin
         self.simDockTrailX = winW - margin
         self.simDockCenterY = expCenterY
@@ -3828,14 +3828,15 @@ final class QuranChromeOrchestrator: ObservableObject {
                     presLabelMidXs.append(pClipped.midX)
                     if pClipped.minX >= 104 { rightSidePresItemMaxX = max(rightSidePresItemMaxX, pClipped.maxX) }
                 }
-                // Frame-0 (t = 0.000ms) tab title opacity divergence: minimized orb never shows tab text labels!
-                if (textMIn || textPIn) && detectedMorphDirection == 0 {
-                    if cumMAlpha < 0.25 && cumPAlpha >= 0.34 && (cumPAlpha - cumMAlpha) >= 0.12 {
+                // Frame-0 (t = 0.000ms) tab title opacity divergence ONLY when an active CAAnimation spring is running!
+                if let activeSpring = layerSpring ?? bestRunningSpring,
+                   (textMIn || textPIn) && detectedMorphDirection == 0 {
+                    if cumMAlpha < 0.22 && cumPAlpha >= 0.38 && (cumPAlpha - cumMAlpha) >= 0.16 {
                         detectedMorphDirection = 1
-                        if let layerSpring, bestRunningSpring == nil { bestRunningSpring = layerSpring }
-                    } else if cumMAlpha >= 0.46 && cumPAlpha < 0.36 && (cumMAlpha - cumPAlpha) >= 0.12 {
+                        if bestRunningSpring == nil { bestRunningSpring = activeSpring }
+                    } else if cumMAlpha >= 0.50 && cumPAlpha < 0.34 && (cumMAlpha - cumPAlpha) >= 0.16 {
                         detectedMorphDirection = -1
-                        if let layerSpring, bestRunningSpring == nil { bestRunningSpring = layerSpring }
+                        if bestRunningSpring == nil { bestRunningSpring = activeSpring }
                     }
                 }
             } else {
@@ -3951,14 +3952,15 @@ final class QuranChromeOrchestrator: ObservableObject {
                         presLabelMidXs.append(pClipped.midX)
                         if pClipped.minX >= 104 { rightSidePresItemMaxX = max(rightSidePresItemMaxX, pClipped.maxX) }
                     }
-                    // Frame-0 (t = 0.000ms) UILabel opacity divergence: UITabBar fades all 4 tab labels immediately on minimize/expand!
-                    if (lblMIn || lblPIn) && detectedMorphDirection == 0 {
-                        if cumMAlpha < 0.25 && cumPAlpha >= 0.34 && (cumPAlpha - cumMAlpha) >= 0.12 {
+                    // Frame-0 (t = 0.000ms) UILabel opacity divergence ONLY when an active CAAnimation spring is running!
+                    if let activeSpring = viewSpring ?? bestRunningSpring,
+                       (lblMIn || lblPIn) && detectedMorphDirection == 0 {
+                        if cumMAlpha < 0.22 && cumPAlpha >= 0.38 && (cumPAlpha - cumMAlpha) >= 0.16 {
                             detectedMorphDirection = 1
-                            if let viewSpring, bestRunningSpring == nil { bestRunningSpring = viewSpring }
-                        } else if cumMAlpha >= 0.46 && cumPAlpha < 0.36 && (cumMAlpha - cumPAlpha) >= 0.12 {
+                            if bestRunningSpring == nil { bestRunningSpring = activeSpring }
+                        } else if cumMAlpha >= 0.50 && cumPAlpha < 0.34 && (cumMAlpha - cumPAlpha) >= 0.16 {
                             detectedMorphDirection = -1
-                            if let viewSpring, bestRunningSpring == nil { bestRunningSpring = viewSpring }
+                            if bestRunningSpring == nil { bestRunningSpring = activeSpring }
                         }
                     }
                 } else if let iv = view as? UIImageView,
@@ -3973,16 +3975,17 @@ final class QuranChromeOrchestrator: ObservableObject {
                         presIconMidXs.append(pClipped.midX)
                         if pClipped.minX >= 104 { rightSidePresItemMaxX = max(rightSidePresItemMaxX, pClipped.maxX) }
                     }
-                    // Frame-0 (t = 0.000ms) right-side tab icon fade or leftward/rightward slide divergence!
-                    if (ivMIn || ivPIn) && max(ivMIn ? mClipped.minX : 0, ivPIn ? pClipped.minX : 0) >= 104 && detectedMorphDirection == 0 {
-                        if (cumMAlpha < 0.25 && cumPAlpha >= 0.34 && (cumPAlpha - cumMAlpha) >= 0.12)
-                            || (ivMIn && ivPIn && cumPAlpha >= 0.25 && (pClipped.midX - mClipped.midX) >= 14.0) {
+                    // Frame-0 (t = 0.000ms) right-side tab icon divergence ONLY when an active CAAnimation spring is running!
+                    if let activeSpring = viewSpring ?? bestRunningSpring,
+                       (ivMIn || ivPIn) && max(ivMIn ? mClipped.minX : 0, ivPIn ? pClipped.minX : 0) >= 104 && detectedMorphDirection == 0 {
+                        if (cumMAlpha < 0.22 && cumPAlpha >= 0.38 && (cumPAlpha - cumMAlpha) >= 0.16)
+                            || (ivMIn && ivPIn && cumPAlpha >= 0.30 && (pClipped.midX - mClipped.midX) >= 16.0) {
                             detectedMorphDirection = 1
-                            if let viewSpring, bestRunningSpring == nil { bestRunningSpring = viewSpring }
-                        } else if (cumMAlpha >= 0.46 && cumPAlpha < 0.36 && (cumMAlpha - cumPAlpha) >= 0.12)
-                            || (ivMIn && ivPIn && cumMAlpha >= 0.35 && (mClipped.midX - pClipped.midX) >= 14.0) {
+                            if bestRunningSpring == nil { bestRunningSpring = activeSpring }
+                        } else if (cumMAlpha >= 0.50 && cumPAlpha < 0.34 && (cumMAlpha - cumPAlpha) >= 0.16)
+                            || (ivMIn && ivPIn && cumMAlpha >= 0.38 && (mClipped.midX - pClipped.midX) >= 16.0) {
                             detectedMorphDirection = -1
-                            if let viewSpring, bestRunningSpring == nil { bestRunningSpring = viewSpring }
+                            if bestRunningSpring == nil { bestRunningSpring = activeSpring }
                         }
                     }
                 } else {
@@ -4132,32 +4135,19 @@ final class QuranChromeOrchestrator: ObservableObject {
             targetMinimized = true
         } else if detectedMorphDirection == -1 {
             targetMinimized = false
+        } else if bestRunningSpring != nil {
+            // Keep latched Frame-0 direction steady while UITabBar's spring animation finishes its tail!
+            targetMinimized = isTabBarMinimized
         } else if rightHitCount >= 2 {
             targetMinimized = false
+        } else if leftHitX != nil && rightHitCount == 0 {
+            targetMinimized = true
         } else if widestBarModelRightX >= 42 && widestBarModelRightX <= 116 && !modelHasRightTabItems {
             targetMinimized = true
-        } else if widestBarModelRightX >= winW * 0.62 && (!calibratedHasRightSideTabItems || modelHasRightTabItems) {
+        } else if widestBarModelRightX >= winW * 0.62 {
             targetMinimized = false
-        } else if calibratedHasRightSideTabItems {
-            targetMinimized = !modelHasRightTabItems
-        } else if calibratedHasMultiSlotLabels {
-            targetMinimized = !modelHasMultiLabels
-        } else if calibratedHasMultiSlotIcons {
-            targetMinimized = !modelHasMultiIcons
-        } else if !isTabBarMinimized {
-            if leftHitX != nil && rightHitCount == 0 {
-                targetMinimized = true
-            } else if effectiveLiveRightX > 40 && prevRightX > 0 && effectiveLiveRightX <= expRefRightX - 10.0 && effectiveLiveRightX < prevRightX - 2.0 {
-                targetMinimized = true
-            } else {
-                targetMinimized = false
-            }
         } else {
-            if effectiveLiveRightX >= max(minRefRightX, minObservedChromeRightX) + 10.0 && (prevRightX == 0 || effectiveLiveRightX > prevRightX + 2.0 || rightHitCount >= 2) {
-                targetMinimized = false
-            } else {
-                targetMinimized = true
-            }
+            targetMinimized = isTabBarMinimized
         }
 
         if targetMinimized != isTabBarMinimized {
@@ -4263,8 +4253,8 @@ final class QuranChromeOrchestrator: ObservableObject {
         let nextLeadX: CGFloat = targetMinimized ? minLeadX : expLeadX
         let nextTrailX: CGFloat = targetMinimized ? minTrailX : expTrailX
         let nextCenterY: CGFloat = targetMinimized ? minCenterY : expCenterY
-        let nextNoticeCenterY: CGFloat = (targetMinimized ? minRect.minY : expRect.minY) - 10.0 - 23.0
-        let nextExpandedClearance = min(110.0, max(58.0, round(winH - expRect.minY + 10.0)))
+        let nextNoticeCenterY: CGFloat = (targetMinimized ? minRect.minY : expRect.minY) - 11.5 - 23.0
+        let nextExpandedClearance = min(114.0, max(58.0, round(winH - expRect.minY + 11.5)))
 
         let minimizedStateChanged = (targetMinimized != isTabBarMinimized)
             || (targetMinimized != dockHorizontalMinimized)
@@ -5044,9 +5034,9 @@ private struct QuranSmartBottomClearanceModifier: ViewModifier {
         let dockActive = audio.hasActiveTrack
         let bottomClearance: CGFloat = {
             if effectiveNavbar {
-                return (dockActive ? 148 : 96) + extra
+                return (dockActive ? 150 : 96) + extra
             }
-            return (dockActive ? max(78, QuranDeviceMetrics.rawBottomInset + 48) : max(42, QuranDeviceMetrics.rawBottomInset + 14)) + extra
+            return (dockActive ? max(86, QuranDeviceMetrics.rawBottomInset + 56) : max(46, QuranDeviceMetrics.rawBottomInset + 18)) + extra
         }()
 
         content

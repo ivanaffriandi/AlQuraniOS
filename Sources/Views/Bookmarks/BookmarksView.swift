@@ -2835,7 +2835,7 @@ private struct NativeJournalEditorView: View {
             let snugEditorBottomPad: CGFloat = {
                 if isAnyKeyboardOpen { return 8 }
                 let raw = QuranDeviceMetrics.rawBottomInset
-                return raw > 0 ? max(13, raw - 20) : 10
+                return raw > 0 ? max(21, raw - 12) : 12
             }()
 
             VStack(spacing: 0) {

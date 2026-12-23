@@ -828,10 +828,10 @@ struct SurahReaderView: View {
             }
     }
 
-    // Snug native resting position right above the physical bottom bezel / Home Indicator (~14pt on 34pt safe-area iPhones).
+    // Balanced native iOS 26 / 27 floating bottom bar clearance (~22pt on 34pt safe-area iPhones = 9pt clean breathing room above the Home Indicator).
     private var bottomBarOffsetFromEdge: CGFloat {
         let raw = QuranDeviceMetrics.rawBottomInset
-        return raw > 0 ? max(13, raw - 20) : 10
+        return raw > 0 ? max(21, raw - 12) : 12
     }
 
     private func handleInReaderJump(_ jump: InReaderJumpRequest) {

@@ -3655,6 +3655,44 @@ struct HabitJourneySummaryPageView: View {
             case .prayers: return prayerPct
             }
         }()
+        let ringSubtitle: String = {
+            switch ringFocus {
+            case .combined:
+                return L.m(
+                    lang,
+                    en: "Reading \(readingPct)% · Prayers \(prayerPct)%",
+                    id: "Tilawah \(readingPct)% · Sholat \(prayerPct)%",
+                    nl: "Lezen \(readingPct)% · Gebed \(prayerPct)%",
+                    fr: "Lecture \(readingPct)% · Prière \(prayerPct)%",
+                    de: "Lesen \(readingPct)% · Gebet \(prayerPct)%",
+                    zh: "诵读 \(readingPct)% · 礼拜 \(prayerPct)%",
+                    ja: "読誦 \(readingPct)% · 礼拝 \(prayerPct)%"
+                )
+            case .reading:
+                return L.m(
+                    lang,
+                    en: "\(snap.activeReadingDays) reading days in \(pTitleLower(selectedPeriod, lang: lang))",
+                    id: "\(snap.activeReadingDays) hari mengaji dalam \(pTitleLower(selectedPeriod, lang: lang))",
+                    nl: "\(snap.activeReadingDays) leesdagen in \(pTitleLower(selectedPeriod, lang: lang))",
+                    fr: "\(snap.activeReadingDays) jours lus sur \(pTitleLower(selectedPeriod, lang: lang))",
+                    de: "\(snap.activeReadingDays) Lesetage in \(pTitleLower(selectedPeriod, lang: lang))",
+                    zh: "\(selectedPeriod.title(for: lang))内诵读 \(snap.activeReadingDays) 天",
+                    ja: "\(selectedPeriod.title(for: lang))で\(snap.activeReadingDays)日読誦"
+                )
+            case .prayers:
+                return L.m(
+                    lang,
+                    en: "\(snap.fullFivePrayerDays) full 5/5 prayer days",
+                    id: "\(snap.fullFivePrayerDays) hari sholat penuh 5/5",
+                    nl: "\(snap.fullFivePrayerDays) volle 5/5 gebedsdagen",
+                    fr: "\(snap.fullFivePrayerDays) jours complets 5/5",
+                    de: "\(snap.fullFivePrayerDays) volle 5/5 Gebetstage",
+                    zh: "\(snap.fullFivePrayerDays) 天满5次主命拜",
+                    ja: "5/5礼拝達成 \(snap.fullFivePrayerDays)日"
+                )
+            }
+        }()
+
         let activeInspectDate = inspectedDayDate(from: snap.recentDayIntensities)
         let activeInspectKey = QuranStore.dateKey(for: activeInspectDate)
         let isInspectingToday = Calendar.current.isDateInToday(activeInspectDate)
@@ -3662,8 +3700,36 @@ struct HabitJourneySummaryPageView: View {
             ? store.worshipEntry(for: activeInspectDate)
             : (store.dailyWorshipByDate[activeInspectKey] ?? DailyWorshipEntry())
         let inspectedFasted = store.isDateFasted(activeInspectDate)
-        let remainingKhatamPages = max(0, 604 - store.readPagesAllTime.count)
-        let estDaysToKhatam = remainingKhatamPages == 0 ? 0 : Int(ceil(Double(remainingKhatamPages) / Double(max(1, store.dailyPageGoal))))
+        let dayObligatoryDone = ["fajr", "dhuhr", "asr", "maghrib", "isha"]
+            .filter { inspectedEntry.completedPrayers.contains($0) }.count
+
+        let dayBriefSummary: String = {
+            var parts: [String] = []
+            if !inspectedEntry.readPages.isEmpty {
+                parts.append(
+                    L.m(
+                        lang,
+                        en: "\(inspectedEntry.readPages.count) pg",
+                        id: "\(inspectedEntry.readPages.count) hal",
+                        nl: "\(inspectedEntry.readPages.count) p.",
+                        fr: "\(inspectedEntry.readPages.count) p.",
+                        de: "\(inspectedEntry.readPages.count) S.",
+                        zh: "\(inspectedEntry.readPages.count)页",
+                        ja: "\(inspectedEntry.readPages.count)頁"
+                    )
+                )
+            }
+            if dayObligatoryDone > 0 {
+                parts.append("\(dayObligatoryDone)/5")
+            }
+            if inspectedFasted {
+                parts.append(L.m(lang, en: "Fasted", id: "Puasa", nl: "Gevast", fr: "Jeûné", de: "Gefastet", zh: "斋戒", ja: "断食"))
+            }
+            if parts.isEmpty {
+                return L.m(lang, en: "Quiet day", id: "Belum tercatat", nl: "Geen log", fr: "Aucun suivi", de: "Kein Eintrag", zh: "暂无记录", ja: "記録なし")
+            }
+            return parts.joined(separator: " · ")
+        }()
 
         ZStack(alignment: .top) {
             QuranLiquidCanvas()
@@ -3691,472 +3757,284 @@ struct HabitJourneySummaryPageView: View {
                         }
                     }
 
-                // 2. Interactive Hero Concentric Harmony Emblem & Tappable 14-Day Rhythm Inspector
-                VStack(alignment: .leading, spacing: 13) {
-                    HStack(spacing: 15) {
-                        Button {
-                            QuranHaptics.selection()
-                            withAnimation(QuranLiquidSpring.morph) {
-                                ringFocus = ringFocus.next
+                    // 2. Minimalist Concentric Harmony Card & Tappable 14-Day Strip
+                    VStack(alignment: .leading, spacing: 14) {
+                        HStack(spacing: 14) {
+                            Button {
+                                QuranHaptics.selection()
+                                withAnimation(QuranLiquidSpring.morph) {
+                                    ringFocus = ringFocus.next
+                                }
+                            } label: {
+                                ZStack {
+                                    Circle()
+                                        .stroke(t.insetSurface, lineWidth: 5.0)
+                                    Circle()
+                                        .trim(from: 0, to: animateRings ? max(0.06, readingRatio) : 0.02)
+                                        .stroke(
+                                            t.accent.opacity(ringFocus == .prayers ? 0.28 : 1.0),
+                                            style: StrokeStyle(lineWidth: ringFocus == .reading ? 5.8 : 5.0, lineCap: .round)
+                                        )
+                                        .rotationEffect(.degrees(-90))
+
+                                    Circle()
+                                        .stroke(t.insetSurface.opacity(0.85), lineWidth: 4.3)
+                                        .padding(8.5)
+                                    Circle()
+                                        .trim(from: 0, to: animateRings ? max(0.06, prayerRatio) : 0.02)
+                                        .stroke(
+                                            t.softGold.opacity(ringFocus == .reading ? 0.28 : 1.0),
+                                            style: StrokeStyle(lineWidth: ringFocus == .prayers ? 5.0 : 4.3, lineCap: .round)
+                                        )
+                                        .rotationEffect(.degrees(-90))
+                                        .padding(8.5)
+
+                                    Text("\(displayedRingPct)%")
+                                        .font(.system(size: 12, weight: .bold).monospacedDigit())
+                                        .foregroundStyle(ringFocus == .prayers ? t.softGold : (ringFocus == .reading ? t.accent : t.primaryInk))
+                                        .contentTransition(.numericText())
+                                }
+                                .frame(width: 62, height: 62)
+                                .contentShape(Circle())
                             }
-                        } label: {
-                            ZStack {
-                                // Outer Ring: Tilawah Rhythm
-                                Circle()
-                                    .stroke(t.insetSurface, lineWidth: 5.2)
-                                Circle()
-                                    .trim(from: 0, to: animateRings ? max(0.06, readingRatio) : 0.02)
-                                    .stroke(
-                                        t.accent.opacity(ringFocus == .prayers ? 0.30 : 1.0),
-                                        style: StrokeStyle(lineWidth: ringFocus == .reading ? 6.0 : 5.2, lineCap: .round)
-                                    )
-                                    .rotationEffect(.degrees(-90))
+                            .buttonStyle(.plain)
 
-                                // Inner Ring: 5 Daily Prayers Rhythm
-                                Circle()
-                                    .stroke(t.insetSurface.opacity(0.85), lineWidth: 4.5)
-                                    .padding(8.5)
-                                Circle()
-                                    .trim(from: 0, to: animateRings ? max(0.06, prayerRatio) : 0.02)
-                                    .stroke(
-                                        t.softGold.opacity(ringFocus == .reading ? 0.30 : 1.0),
-                                        style: StrokeStyle(lineWidth: ringFocus == .prayers ? 5.3 : 4.5, lineCap: .round)
+                            VStack(alignment: .leading, spacing: 4) {
+                                HStack(spacing: 6) {
+                                    Text(
+                                        L.m(
+                                            lang,
+                                            en: "\(snap.activeDaysCount) Active Days",
+                                            id: "\(snap.activeDaysCount) Hari Aktif",
+                                            nl: "\(snap.activeDaysCount) Actieve dagen",
+                                            fr: "\(snap.activeDaysCount) Jours actifs",
+                                            de: "\(snap.activeDaysCount) Aktive Tage",
+                                            zh: "\(snap.activeDaysCount) 天活跃",
+                                            ja: "\(snap.activeDaysCount)日アクティブ"
+                                        )
                                     )
-                                    .rotationEffect(.degrees(-90))
-                                    .padding(8.5)
-
-                                Text("\(displayedRingPct)%")
-                                    .font(.system(size: 12.5, weight: .bold).monospacedDigit())
-                                    .foregroundStyle(ringFocus == .prayers ? t.softGold : (ringFocus == .reading ? t.accent : t.primaryInk))
+                                    .font(.system(size: 18, weight: .bold).monospacedDigit())
+                                    .tracking(-0.35)
+                                    .foregroundStyle(t.primaryInk)
                                     .contentTransition(.numericText())
+
+                                    if store.streakDays > 0 {
+                                        HStack(spacing: 3) {
+                                            Image(systemName: "flame.fill")
+                                                .font(.system(size: 10, weight: .semibold))
+                                            Text("\(store.streakDays)")
+                                                .font(.system(size: 11, weight: .bold).monospacedDigit())
+                                        }
+                                        .foregroundStyle(t.softGold)
+                                        .padding(.horizontal, 7.5)
+                                        .frame(height: 21)
+                                        .background(t.softGold.opacity(0.14), in: Capsule())
+                                    }
+                                }
+
+                                Text(ringSubtitle)
+                                    .font(.system(size: 12, weight: .medium).monospacedDigit())
+                                    .foregroundStyle(t.secondaryInk)
+                                    .lineLimit(1)
                             }
-                            .frame(width: 66, height: 66)
-                            .contentShape(Circle())
+                            Spacer(minLength: 0)
                         }
-                        .buttonStyle(.plain)
 
-                        VStack(alignment: .leading, spacing: 6) {
-                            HStack(spacing: 6) {
-                                Text(
-                                    L.m(
-                                        lang,
-                                        en: "\(snap.activeDaysCount) Active Days",
-                                        id: "\(snap.activeDaysCount) Hari Aktif",
-                                        nl: "\(snap.activeDaysCount) Actieve dagen",
-                                        fr: "\(snap.activeDaysCount) Jours actifs",
-                                        de: "\(snap.activeDaysCount) Aktive Tage",
-                                        zh: "\(snap.activeDaysCount) 天活跃记录",
-                                        ja: "\(snap.activeDaysCount)日のアクティブ記録"
-                                    )
-                                )
-                                .font(.system(size: 18, weight: .bold).monospacedDigit())
-                                .tracking(-0.35)
-                                .foregroundStyle(t.primaryInk)
-                                .contentTransition(.numericText())
+                        // Clean Tappable 14-Day Strip with Single-Line Quiet Day Summary
+                        VStack(alignment: .leading, spacing: 7) {
+                            HStack {
+                                Text(shortInspectDateLabel(activeInspectDate, lang: lang))
+                                    .font(.system(size: 11.5, weight: .semibold))
+                                    .foregroundStyle(t.primaryInk)
 
-                                if store.streakDays > 0 {
-                                    HStack(spacing: 3) {
-                                        Image(systemName: "flame.fill")
-                                            .font(.system(size: 10, weight: .semibold))
-                                        Text("\(store.streakDays)")
-                                            .font(.system(size: 11, weight: .bold).monospacedDigit())
-                                    }
-                                    .foregroundStyle(t.softGold)
-                                    .padding(.horizontal, 7.5)
-                                    .frame(height: 21)
-                                    .background(t.softGold.opacity(0.14), in: Capsule())
-                                }
+                                Spacer()
+
+                                Text(dayBriefSummary)
+                                    .font(.system(size: 11.5, weight: .medium).monospacedDigit())
+                                    .foregroundStyle(t.secondaryInk)
                             }
 
-                            // Interactive Ring Legend Chips (Tap to isolate Reading vs Prayer consistency!)
-                            HStack(spacing: 6) {
-                                Button {
-                                    QuranHaptics.selection()
-                                    withAnimation(QuranLiquidSpring.morph) {
-                                        ringFocus = (ringFocus == .reading) ? .combined : .reading
+                            HStack(spacing: 4.5) {
+                                ForEach(snap.recentDayIntensities, id: \.key) { pebble in
+                                    let hasActivity = pebble.level > 0.02
+                                    let isSelectedPebble = (pebble.key == activeInspectKey)
+                                    Button {
+                                        QuranHaptics.selection()
+                                        withAnimation(QuranLiquidSpring.morph) {
+                                            inspectedDayKey = pebble.key
+                                        }
+                                    } label: {
+                                        RoundedRectangle(cornerRadius: 6.5, style: .continuous)
+                                            .fill(
+                                                hasActivity
+                                                    ? t.accent.opacity(0.22 + 0.72 * pebble.level)
+                                                    : t.insetSurface
+                                            )
+                                            .frame(maxWidth: .infinity)
+                                            .frame(height: 24)
+                                            .overlay {
+                                                Text("\(pebble.dayNumber)")
+                                                    .font(.system(size: 8.8, weight: (isSelectedPebble || pebble.isToday) ? .bold : .medium).monospacedDigit())
+                                                    .foregroundStyle(
+                                                        pebble.level > 0.55
+                                                            ? t.primaryButtonLabel
+                                                            : ((isSelectedPebble || pebble.isToday) ? t.accent : t.secondaryInk.opacity(0.78))
+                                                    )
+                                            }
+                                            .overlay(
+                                                RoundedRectangle(cornerRadius: 6.5, style: .continuous)
+                                                    .strokeBorder(
+                                                        isSelectedPebble ? t.primaryInk : (pebble.isToday ? t.accent.opacity(0.55) : Color.clear),
+                                                        lineWidth: isSelectedPebble ? 1.35 : 0.9
+                                                    )
+                                            )
                                     }
-                                } label: {
-                                    HStack(spacing: 4) {
-                                        Circle().fill(t.accent).frame(width: 6, height: 6)
-                                        Text("\(L.m(lang, en: "Reading", id: "Tilawah", nl: "Lezen", fr: "Lecture", de: "Lesen", zh: "诵读", ja: "読誦")) \(readingPct)%")
-                                            .font(.system(size: 11, weight: .semibold).monospacedDigit())
-                                    }
-                                    .foregroundStyle(ringFocus == .reading ? t.accent : t.secondaryInk)
-                                    .padding(.horizontal, 8.5)
-                                    .frame(height: 23)
-                                    .background(ringFocus == .reading ? t.accent.opacity(0.14) : t.insetSurface, in: Capsule())
+                                    .buttonStyle(.plain)
                                 }
-                                .buttonStyle(.plain)
-
-                                Button {
-                                    QuranHaptics.selection()
-                                    withAnimation(QuranLiquidSpring.morph) {
-                                        ringFocus = (ringFocus == .prayers) ? .combined : .prayers
-                                    }
-                                } label: {
-                                    HStack(spacing: 4) {
-                                        Circle().fill(t.softGold).frame(width: 6, height: 6)
-                                        Text("\(L.m(lang, en: "Prayers", id: "Sholat", nl: "Gebed", fr: "Prière", de: "Gebet", zh: "礼拜", ja: "礼拝")) \(prayerPct)%")
-                                            .font(.system(size: 11, weight: .semibold).monospacedDigit())
-                                    }
-                                    .foregroundStyle(ringFocus == .prayers ? t.softGold : t.secondaryInk)
-                                    .padding(.horizontal, 8.5)
-                                    .frame(height: 23)
-                                    .background(ringFocus == .prayers ? t.softGold.opacity(0.15) : t.insetSurface, in: Capsule())
-                                }
-                                .buttonStyle(.plain)
                             }
                         }
-                        Spacer(minLength: 0)
                     }
+                    .padding(16)
+                    .quranEditorialSurface(cornerRadius: 20)
 
-                    // 14-Day Interactive Daily Pebbles (Tap any day to inspect & toggle worship logs!)
-                    VStack(alignment: .leading, spacing: 8) {
-                        HStack {
+                    // 3. Clean Interactive Tilawah & Khatam Card
+                    VStack(alignment: .leading, spacing: 11) {
+                        HStack(alignment: .center) {
                             Text(
                                 L.m(
                                     lang,
-                                    en: "Last 14 Days · Tap a day",
-                                    id: "Jejak 14 Hari · Ketuk tanggal",
-                                    nl: "Laatste 14 dagen · Tik op dag",
-                                    fr: "14 derniers jours · Touchez un jour",
-                                    de: "Letzte 14 Tage · Tag antippen",
-                                    zh: "近14天轨迹 · 点击日期查看",
-                                    ja: "直近14日間 · 日付をタップ"
+                                    en: "Qur'an Reading",
+                                    id: "Tilawah Al-Qur'an",
+                                    nl: "Koranlezing",
+                                    fr: "Lecture du Coran",
+                                    de: "Koran-Lesung",
+                                    zh: "古兰经诵读",
+                                    ja: "クルアーン読誦"
                                 )
                             )
-                            .font(.system(size: 10.5, weight: .semibold))
+                            .font(.system(size: 13, weight: .semibold))
                             .foregroundStyle(t.secondaryInk)
 
                             Spacer()
 
-                            if !isInspectingToday {
-                                Button {
-                                    QuranHaptics.selection()
-                                    withAnimation(QuranLiquidSpring.morph) {
-                                        inspectedDayKey = QuranStore.dateKey(for: Date())
-                                    }
-                                } label: {
-                                    Text(L.today(lang))
-                                        .font(.system(size: 10.5, weight: .semibold))
-                                        .foregroundStyle(t.accent)
+                            Button {
+                                QuranHaptics.soft()
+                                store.openLastRead()
+                            } label: {
+                                HStack(spacing: 4) {
+                                    Text(L.continueLabel(lang))
+                                        .font(.system(size: 12, weight: .semibold))
+                                    QuranRoundedIcon(glyph: .chevronRight, size: 8.5, strokeWidth: 2.0)
                                 }
-                                .buttonStyle(.plain)
-                            } else {
-                                Text(L.today(lang))
-                                    .font(.system(size: 10.5, weight: .semibold))
-                                    .foregroundStyle(t.accent)
+                                .foregroundStyle(t.accent)
+                                .padding(.horizontal, 11)
+                                .frame(height: 27)
+                                .background(t.accent.opacity(0.12), in: Capsule())
                             }
+                            .buttonStyle(.plain)
                         }
 
-                        HStack(spacing: 4.5) {
-                            ForEach(snap.recentDayIntensities, id: \.key) { pebble in
-                                let hasActivity = pebble.level > 0.02
-                                let isSelectedPebble = (pebble.key == activeInspectKey)
-                                Button {
-                                    QuranHaptics.selection()
-                                    withAnimation(QuranLiquidSpring.morph) {
-                                        inspectedDayKey = pebble.key
-                                    }
-                                } label: {
-                                    RoundedRectangle(cornerRadius: 7, style: .continuous)
-                                        .fill(
-                                            hasActivity
-                                                ? t.accent.opacity(0.22 + 0.72 * pebble.level)
-                                                : t.insetSurface
-                                        )
-                                        .frame(maxWidth: .infinity)
-                                        .frame(height: isSelectedPebble ? 28 : 24)
-                                        .overlay {
-                                            Text("\(pebble.dayNumber)")
-                                                .font(.system(size: 9, weight: (isSelectedPebble || pebble.isToday) ? .bold : .medium).monospacedDigit())
-                                                .foregroundStyle(
-                                                    pebble.level > 0.55
-                                                        ? t.primaryButtonLabel
-                                                        : ((isSelectedPebble || pebble.isToday) ? t.accent : t.secondaryInk.opacity(0.8))
-                                                )
-                                        }
-                                        .overlay(
-                                            RoundedRectangle(cornerRadius: 7, style: .continuous)
-                                                .strokeBorder(
-                                                    isSelectedPebble ? t.primaryInk : (pebble.isToday ? t.accent : Color.clear),
-                                                    lineWidth: isSelectedPebble ? 1.5 : 1.0
-                                                )
-                                        )
-                                }
-                                .buttonStyle(.plain)
-                            }
-                        }
-                        .frame(height: 28)
-
-                        // Interactive Day Breakdown & Direct Quick-Check Strip for Inspected Date!
-                        let dayObligatoryDone = ["fajr", "dhuhr", "asr", "maghrib", "isha"].filter { inspectedEntry.completedPrayers.contains($0) }.count
-                        VStack(alignment: .leading, spacing: 7) {
-                            HStack(spacing: 6) {
-                                Text("\(shortInspectDateLabel(activeInspectDate, lang: lang)) · \(store.hijriDateString(date: activeInspectDate))")
-                                    .font(.system(size: 11.5, weight: .semibold))
-                                    .foregroundStyle(t.primaryInk)
-                                    .lineLimit(1)
-
-                                Spacer()
-
-                                Text(
-                                    L.m(
-                                        lang,
-                                        en: "\(inspectedEntry.readPages.count) pg · \(dayObligatoryDone)/5 prayers",
-                                        id: "\(inspectedEntry.readPages.count) hal · \(dayObligatoryDone)/5 sholat",
-                                        nl: "\(inspectedEntry.readPages.count) p. · \(dayObligatoryDone)/5 gebeden",
-                                        fr: "\(inspectedEntry.readPages.count) p. · \(dayObligatoryDone)/5 prières",
-                                        de: "\(inspectedEntry.readPages.count) S. · \(dayObligatoryDone)/5 Gebete",
-                                        zh: "\(inspectedEntry.readPages.count) 页 · \(dayObligatoryDone)/5 礼拜",
-                                        ja: "\(inspectedEntry.readPages.count)頁 · 礼拝\(dayObligatoryDone)/5"
-                                    )
-                                )
-                                .font(.system(size: 11, weight: .medium).monospacedDigit())
-                                .foregroundStyle(t.secondaryInk)
-                            }
-
-                            HStack(spacing: 6) {
-                                Button {
-                                    QuranHaptics.selection()
-                                    withAnimation(QuranLiquidSpring.morph) {
-                                        store.toggleFastLogged(for: activeInspectDate)
-                                    }
-                                } label: {
-                                    HStack(spacing: 4) {
-                                        Image(systemName: inspectedFasted ? "checkmark.circle.fill" : "moon.stars")
-                                            .font(.system(size: 10.5, weight: .semibold))
-                                        Text(L.m(lang, en: "Fasting", id: "Puasa", nl: "Vasten", fr: "Jeûne", de: "Fasten", zh: "斋戒", ja: "断食"))
-                                            .font(.system(size: 11, weight: .semibold))
-                                    }
-                                    .foregroundStyle(inspectedFasted ? t.primaryButtonLabel : t.primaryInk)
-                                    .padding(.horizontal, 10)
-                                    .frame(height: 26)
-                                    .background(inspectedFasted ? t.softGold : t.elevatedSurface, in: Capsule())
-                                    .overlay(Capsule().strokeBorder(inspectedFasted ? Color.clear : t.hairline, lineWidth: 0.75))
-                                }
-                                .buttonStyle(.plain)
-
-                                Button {
-                                    QuranHaptics.selection()
-                                    withAnimation(QuranLiquidSpring.morph) {
-                                        store.toggleDailyCharity(for: activeInspectDate)
-                                    }
-                                } label: {
-                                    HStack(spacing: 4) {
-                                        Image(systemName: inspectedEntry.charityDone ? "checkmark.circle.fill" : "heart")
-                                            .font(.system(size: 10.5, weight: .semibold))
-                                        Text(L.m(lang, en: "Charity", id: "Sedekah", nl: "Sadaqah", fr: "Sadaqa", de: "Sadaqah", zh: "施舍", ja: "サダカ"))
-                                            .font(.system(size: 11, weight: .semibold))
-                                    }
-                                    .foregroundStyle(inspectedEntry.charityDone ? t.primaryButtonLabel : t.primaryInk)
-                                    .padding(.horizontal, 10)
-                                    .frame(height: 26)
-                                    .background(inspectedEntry.charityDone ? t.accent : t.elevatedSurface, in: Capsule())
-                                    .overlay(Capsule().strokeBorder(inspectedEntry.charityDone ? Color.clear : t.hairline, lineWidth: 0.75))
-                                }
-                                .buttonStyle(.plain)
-
-                                if let dayMood = store.dailyMoodByDate[activeInspectKey] {
-                                    HStack(spacing: 4) {
-                                        Image(systemName: "\(dayMood.systemIcon).fill")
-                                            .font(.system(size: 10, weight: .semibold))
-                                            .foregroundStyle(dayMood.tintColor)
-                                        Text(dayMood.title(for: lang))
-                                            .font(.system(size: 11, weight: .medium))
-                                            .foregroundStyle(t.primaryInk)
-                                    }
-                                    .padding(.horizontal, 9)
-                                    .frame(height: 26)
-                                    .background(dayMood.tintColor.opacity(0.14), in: Capsule())
-                                }
-
-                                Spacer(minLength: 0)
-                            }
-                        }
-                        .padding(10)
-                        .background(t.insetSurface.opacity(0.62), in: RoundedRectangle(cornerRadius: 13, style: .continuous))
-                    }
-                }
-                .padding(15)
-                .quranEditorialSurface(cornerRadius: 20)
-
-                // 3. Interactive Tilawah, Daily Goal Adjuster & Continue Reading Card
-                VStack(alignment: .leading, spacing: 11) {
-                    HStack(alignment: .center) {
-                        Label(
-                            L.m(
-                                lang,
-                                en: "Qur'an Reading",
-                                id: "Tilawah Al-Qur'an",
-                                nl: "Koranlezing",
-                                fr: "Lecture du Coran",
-                                de: "Koran-Lesung",
-                                zh: "古兰经诵读",
-                                ja: "クルアーン読誦"
-                            ),
-                            systemImage: "book.pages"
-                        )
-                        .font(.system(size: 12.5, weight: .semibold))
-                        .foregroundStyle(t.accent)
-
-                        Spacer()
-
-                        Button {
-                            QuranHaptics.selection()
-                            store.showKhatamSheet = true
-                        } label: {
-                            HStack(spacing: 3.5) {
-                                Text("\(store.readPagesAllTime.count)/604 · \(store.khatamPercentText)")
-                                    .font(.system(size: 11.5, weight: .semibold).monospacedDigit())
-                                Image(systemName: "chevron.right")
-                                    .font(.system(size: 9, weight: .bold))
-                            }
-                            .foregroundStyle(t.secondaryInk)
-                        }
-                        .buttonStyle(.plain)
-                    }
-
-                    HStack(alignment: .center, spacing: 8) {
-                        VStack(alignment: .leading, spacing: 2) {
+                        HStack(alignment: .firstTextBaseline) {
                             Text("\(snap.pagesReadCount) \(L.pagesFull(lang))")
-                                .font(.system(size: 20, weight: .bold).monospacedDigit())
+                                .font(.system(size: 21, weight: .bold).monospacedDigit())
                                 .tracking(-0.4)
                                 .foregroundStyle(t.primaryInk)
                                 .contentTransition(.numericText())
 
+                            Spacer()
+
+                            Button {
+                                QuranHaptics.selection()
+                                store.showKhatamSheet = true
+                            } label: {
+                                HStack(spacing: 3.5) {
+                                    Text("Khatam \(store.khatamPercentText)")
+                                        .font(.system(size: 12, weight: .semibold).monospacedDigit())
+                                    Image(systemName: "chevron.right")
+                                        .font(.system(size: 8.5, weight: .bold))
+                                }
+                                .foregroundStyle(t.secondaryInk)
+                            }
+                            .buttonStyle(.plain)
+                        }
+
+                        GeometryReader { geo in
+                            ZStack(alignment: .leading) {
+                                Capsule().fill(t.insetSurface)
+                                Capsule()
+                                    .fill(LinearGradient(colors: [t.accent, t.softGold], startPoint: .leading, endPoint: .trailing))
+                                    .frame(width: max(8, geo.size.width * max(0.03, store.khatamProgressFraction)))
+                            }
+                        }
+                        .frame(height: 5)
+
+                        Divider().overlay(t.hairline)
+
+                        HStack {
                             Text(
                                 L.m(
                                     lang,
-                                    en: "\(snap.activeReadingDays) reading days · today \(store.readPagesToday.count)/\(store.dailyPageGoal) pg",
-                                    id: "\(snap.activeReadingDays) hari mengaji · hari ini \(store.readPagesToday.count)/\(store.dailyPageGoal) hal",
-                                    nl: "\(snap.activeReadingDays) leesdagen · vandaag \(store.readPagesToday.count)/\(store.dailyPageGoal) p.",
-                                    fr: "\(snap.activeReadingDays) jours · aujourd'hui \(store.readPagesToday.count)/\(store.dailyPageGoal) p.",
-                                    de: "\(snap.activeReadingDays) Tage · heute \(store.readPagesToday.count)/\(store.dailyPageGoal) S.",
-                                    zh: "\(snap.activeReadingDays) 天诵读 · 今日 \(store.readPagesToday.count)/\(store.dailyPageGoal) 页",
-                                    ja: "\(snap.activeReadingDays)日読誦 · 今日 \(store.readPagesToday.count)/\(store.dailyPageGoal)頁"
+                                    en: "Daily goal",
+                                    id: "Target harian",
+                                    nl: "Dagdoel",
+                                    fr: "Objectif quotidien",
+                                    de: "Tagesziel",
+                                    zh: "每日目标",
+                                    ja: "1日の目標"
                                 )
                             )
-                            .font(.system(size: 11.5, weight: .medium).monospacedDigit())
+                            .font(.system(size: 12.5, weight: .medium))
                             .foregroundStyle(t.secondaryInk)
-                        }
 
-                        Spacer()
+                            Spacer()
 
-                        Button {
-                            QuranHaptics.soft()
-                            store.openLastRead()
-                        } label: {
-                            HStack(spacing: 4.5) {
-                                Text(L.continueLabel(lang))
-                                    .font(.system(size: 12, weight: .semibold))
-                                QuranRoundedIcon(glyph: .chevronRight, size: 8.5, strokeWidth: 2.0)
-                            }
-                            .foregroundStyle(t.primaryButtonLabel)
-                            .padding(.horizontal, 12.5)
-                            .frame(height: 31)
-                            .background(t.accent, in: Capsule())
-                        }
-                        .buttonStyle(.plain)
-                    }
-
-                    GeometryReader { geo in
-                        ZStack(alignment: .leading) {
-                            Capsule().fill(t.insetSurface)
-                            Capsule()
-                                .fill(LinearGradient(colors: [t.accent, t.softGold], startPoint: .leading, endPoint: .trailing))
-                                .frame(width: max(8, geo.size.width * max(0.03, store.khatamProgressFraction)))
-                        }
-                    }
-                    .frame(height: 5)
-
-                    // Interactive Daily Page Goal Adjuster & Live Khatam Projection
-                    HStack(spacing: 8) {
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(
-                                L.m(
-                                    lang,
-                                    en: "Daily Target: \(store.dailyPageGoal) pages/day",
-                                    id: "Target Harian: \(store.dailyPageGoal) hal/hari",
-                                    nl: "Dagdoel: \(store.dailyPageGoal) p./dag",
-                                    fr: "Objectif: \(store.dailyPageGoal) p./jour",
-                                    de: "Tagesziel: \(store.dailyPageGoal) S./Tag",
-                                    zh: "每日目标: \(store.dailyPageGoal) 页/天",
-                                    ja: "1日の目標: \(store.dailyPageGoal) ページ"
-                                )
-                            )
-                            .font(.system(size: 11.8, weight: .semibold).monospacedDigit())
-                            .foregroundStyle(t.primaryInk)
-                            .contentTransition(.numericText())
-
-                            Text(
-                                estDaysToKhatam == 0
-                                    ? L.m(lang, en: "Alhamdulillah, 604 pages completed!", id: "Alhamdulillah, 604 halaman selesai!", nl: "604 pagina's voltooid!", fr: "604 pages terminées !", de: "604 Seiten abgeschlossen!", zh: "已完成全部604页！", ja: "全604ページ達成！")
-                                    : L.m(
-                                        lang,
-                                        en: "Est. Khatam in ~\(estDaysToKhatam) days",
-                                        id: "Estimasi khatam ~\(estDaysToKhatam) hari lagi",
-                                        nl: "Geschatte Khatam over ~\(estDaysToKhatam) dagen",
-                                        fr: "Khatam estimé dans ~\(estDaysToKhatam) jours",
-                                        de: "Geschätzter Khatam in ~\(estDaysToKhatam) Tagen",
-                                        zh: "预计约 \(estDaysToKhatam) 天通读完",
-                                        ja: "完了まで約\(estDaysToKhatam)日"
-                                    )
-                            )
-                            .font(.system(size: 10.8).monospacedDigit())
-                            .foregroundStyle(t.secondaryInk)
-                            .contentTransition(.numericText())
-                        }
-
-                        Spacer()
-
-                        HStack(spacing: 6) {
-                            Button {
-                                guard store.dailyPageGoal > 1 else { return }
-                                QuranHaptics.selection()
-                                withAnimation(QuranLiquidSpring.morph) {
-                                    store.dailyPageGoal -= 1
+                            HStack(spacing: 8) {
+                                Button {
+                                    guard store.dailyPageGoal > 1 else { return }
+                                    QuranHaptics.selection()
+                                    withAnimation(QuranLiquidSpring.morph) {
+                                        store.dailyPageGoal -= 1
+                                    }
+                                } label: {
+                                    Image(systemName: "minus")
+                                        .font(.system(size: 10.5, weight: .bold))
+                                        .foregroundStyle(store.dailyPageGoal > 1 ? t.primaryInk : t.secondaryInk.opacity(0.35))
+                                        .frame(width: 27, height: 27)
+                                        .background(t.insetSurface, in: Circle())
                                 }
-                            } label: {
-                                Image(systemName: "minus")
-                                    .font(.system(size: 11, weight: .bold))
-                                    .foregroundStyle(store.dailyPageGoal > 1 ? t.primaryInk : t.secondaryInk.opacity(0.35))
-                                    .frame(width: 29, height: 29)
-                                    .background(t.elevatedSurface, in: Circle())
-                                    .overlay(Circle().strokeBorder(t.hairline, lineWidth: 0.75))
-                            }
-                            .buttonStyle(.plain)
-                            .disabled(store.dailyPageGoal <= 1)
+                                .buttonStyle(.plain)
+                                .disabled(store.dailyPageGoal <= 1)
 
-                            Button {
-                                guard store.dailyPageGoal < 40 else { return }
-                                QuranHaptics.selection()
-                                withAnimation(QuranLiquidSpring.morph) {
-                                    store.dailyPageGoal += 1
+                                Text("\(store.dailyPageGoal) \(L.pageShort(lang))")
+                                    .font(.system(size: 12.5, weight: .semibold).monospacedDigit())
+                                    .foregroundStyle(t.primaryInk)
+                                    .frame(minWidth: 42)
+                                    .contentTransition(.numericText())
+
+                                Button {
+                                    guard store.dailyPageGoal < 40 else { return }
+                                    QuranHaptics.selection()
+                                    withAnimation(QuranLiquidSpring.morph) {
+                                        store.dailyPageGoal += 1
+                                    }
+                                } label: {
+                                    Image(systemName: "plus")
+                                        .font(.system(size: 10.5, weight: .bold))
+                                        .foregroundStyle(store.dailyPageGoal < 40 ? t.primaryInk : t.secondaryInk.opacity(0.35))
+                                        .frame(width: 27, height: 27)
+                                        .background(t.insetSurface, in: Circle())
                                 }
-                            } label: {
-                                Image(systemName: "plus")
-                                    .font(.system(size: 11, weight: .bold))
-                                    .foregroundStyle(store.dailyPageGoal < 40 ? t.primaryInk : t.secondaryInk.opacity(0.35))
-                                    .frame(width: 29, height: 29)
-                                    .background(t.elevatedSurface, in: Circle())
-                                    .overlay(Circle().strokeBorder(t.hairline, lineWidth: 0.75))
+                                .buttonStyle(.plain)
+                                .disabled(store.dailyPageGoal >= 40)
                             }
-                            .buttonStyle(.plain)
-                            .disabled(store.dailyPageGoal >= 40)
                         }
                     }
-                    .padding(.horizontal, 11)
-                    .padding(.vertical, 8.5)
-                    .background(t.insetSurface.opacity(0.62), in: RoundedRectangle(cornerRadius: 13, style: .continuous))
-                }
-                .padding(15)
-                .quranEditorialSurface(cornerRadius: 20)
+                    .padding(16)
+                    .quranEditorialSurface(cornerRadius: 20)
 
-                // 4. Interactive Five Daily Prayers & Sunnah Quick-Toggle Card
-                VStack(alignment: .leading, spacing: 11) {
-                    HStack {
-                        VStack(alignment: .leading, spacing: 1.5) {
+                    // 4. Minimalist Interactive Five Daily Prayers Card
+                    VStack(alignment: .leading, spacing: 11) {
+                        HStack {
                             Text(
                                 L.m(
                                     lang,
@@ -4169,355 +4047,233 @@ struct HabitJourneySummaryPageView: View {
                                     ja: "毎日の礼拝"
                                 )
                             )
-                            .font(.system(size: 12.5, weight: .semibold))
-                            .foregroundStyle(t.primaryInk)
-
-                            Text(
-                                L.m(
-                                    lang,
-                                    en: "Tap prayer to check/uncheck for \(shortInspectDateLabel(activeInspectDate, lang: lang))",
-                                    id: "Ketuk waktu sholat untuk catat di \(shortInspectDateLabel(activeInspectDate, lang: lang))",
-                                    nl: "Tik om te loggen voor \(shortInspectDateLabel(activeInspectDate, lang: lang))",
-                                    fr: "Touchez pour noter (\(shortInspectDateLabel(activeInspectDate, lang: lang)))",
-                                    de: "Antippen für \(shortInspectDateLabel(activeInspectDate, lang: lang))",
-                                    zh: "点击切换 \(shortInspectDateLabel(activeInspectDate, lang: lang)) 的礼拜记录",
-                                    ja: "タップして\(shortInspectDateLabel(activeInspectDate, lang: lang))を記録"
-                                )
-                            )
-                            .font(.system(size: 10.8))
+                            .font(.system(size: 13, weight: .semibold))
                             .foregroundStyle(t.secondaryInk)
-                        }
 
-                        Spacer()
-
-                        Button {
-                            QuranHaptics.selection()
-                            store.openPrayerTimesPage()
-                        } label: {
-                            HStack(spacing: 3.5) {
-                                Text("\(snap.fullFivePrayerDays) × 5/5")
-                                    .font(.system(size: 11.5, weight: .semibold).monospacedDigit())
-                                Image(systemName: "chevron.right")
-                                    .font(.system(size: 9, weight: .bold))
-                            }
-                            .foregroundStyle(t.accent)
-                        }
-                        .buttonStyle(.plain)
-                    }
-
-                    HStack(spacing: 7) {
-                        ForEach(snap.perObligatoryCounts, id: \.id) { item in
-                            let ratio = min(1.0, Double(item.count) / Double(windowDays))
-                            let isDoneOnInspectedDay = inspectedEntry.completedPrayers.contains(item.id)
+                            Spacer()
 
                             Button {
                                 QuranHaptics.selection()
-                                withAnimation(QuranLiquidSpring.morph) {
-                                    store.toggleWorshipPrayer(item.id, for: activeInspectDate)
-                                }
-                            } label: {
-                                VStack(spacing: 4) {
-                                    Image(systemName: isDoneOnInspectedDay ? "checkmark.circle.fill" : "circle")
-                                        .font(.system(size: 12, weight: .semibold))
-                                        .foregroundStyle(isDoneOnInspectedDay ? t.accent : t.secondaryInk.opacity(0.45))
-
-                                    Text("\(item.count)")
-                                        .font(.system(size: 14, weight: .bold).monospacedDigit())
-                                        .foregroundStyle(item.count > 0 ? t.primaryInk : t.secondaryInk.opacity(0.55))
-                                        .contentTransition(.numericText())
-
-                                    Text(item.label)
-                                        .font(.system(size: 10.2, weight: isDoneOnInspectedDay ? .semibold : .medium))
-                                        .foregroundStyle(isDoneOnInspectedDay ? t.primaryInk : t.secondaryInk)
-                                        .lineLimit(1)
-                                }
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 8.5)
-                                .background(
-                                    t.accent.opacity(isDoneOnInspectedDay ? 0.16 : (item.count > 0 ? (0.06 + 0.12 * ratio) : 0.0)),
-                                    in: RoundedRectangle(cornerRadius: 13, style: .continuous)
-                                )
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 13, style: .continuous)
-                                        .strokeBorder(
-                                            isDoneOnInspectedDay ? t.accent.opacity(0.65) : (item.count > 0 ? t.accent.opacity(0.22) : t.hairline),
-                                            lineWidth: isDoneOnInspectedDay ? 1.15 : 0.75
-                                        )
-                                )
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
-
-                    // Interactive Sunnah Prayer Chips for Inspected Day
-                    let sunnahItems: [(id: String, label: String)] = {
-                        var arr: [(String, String)] = [
-                            ("dhuha", L.m(lang, en: "Dhuha", id: "Dhuha", nl: "Dhuha", fr: "Dhuha", de: "Dhuha", zh: "杜哈拜", ja: "ドゥハー")),
-                            ("tahajjud", L.m(lang, en: "Tahajjud", id: "Tahajud", nl: "Tahajjud", fr: "Tahajjud", de: "Tahajjud", zh: "夜间拜", ja: "タハッジュド")),
-                            ("witr", L.m(lang, en: "Witr", id: "Witir", nl: "Witr", fr: "Witr", de: "Witr", zh: "奇数拜", ja: "ウィトル"))
-                        ]
-                        if store.isHijriRamadan(date: activeInspectDate) {
-                            arr.append(("tarawih", L.m(lang, en: "Tarawih", id: "Tarawih", nl: "Tarawih", fr: "Tarawih", de: "Tarawih", zh: "泰拉威拜", ja: "タラーウィーフ")))
-                        }
-                        return arr
-                    }()
-
-                    HStack(spacing: 6) {
-                        ForEach(sunnahItems, id: \.id) { sItem in
-                            let done = inspectedEntry.completedPrayers.contains(sItem.id)
-                            Button {
-                                QuranHaptics.selection()
-                                withAnimation(QuranLiquidSpring.morph) {
-                                    store.toggleWorshipPrayer(sItem.id, for: activeInspectDate)
-                                }
+                                store.openPrayerTimesPage()
                             } label: {
                                 HStack(spacing: 4) {
-                                    Image(systemName: done ? "checkmark.circle.fill" : "plus.circle")
-                                        .font(.system(size: 10.5, weight: .semibold))
-                                    Text(sItem.label)
-                                        .font(.system(size: 11, weight: .semibold))
-                                }
-                                .foregroundStyle(done ? t.softGold : t.secondaryInk)
-                                .padding(.horizontal, 9.5)
-                                .frame(height: 26)
-                                .background(done ? t.softGold.opacity(0.15) : t.insetSurface.opacity(0.75), in: Capsule())
-                                .overlay(Capsule().strokeBorder(done ? t.softGold.opacity(0.45) : t.hairline, lineWidth: 0.75))
-                            }
-                            .buttonStyle(.plain)
-                        }
-
-                        Spacer(minLength: 0)
-
-                        if snap.sunnahPrayersLogged > 0 {
-                            Text("+\(snap.sunnahPrayersLogged)")
-                                .font(.system(size: 11, weight: .bold).monospacedDigit())
-                                .foregroundStyle(t.softGold)
-                        }
-                    }
-                }
-                .padding(15)
-                .quranEditorialSurface(cornerRadius: 20)
-
-                // 5. Interactive Two-Up Summary Tiles: Fasting & Qadha  |  Adhkar & Tasbih
-                HStack(spacing: 11) {
-                    Button {
-                        QuranHaptics.selection()
-                        store.openFastingPage()
-                    } label: {
-                        VStack(alignment: .leading, spacing: 7) {
-                            HStack(spacing: 6) {
-                                Image(systemName: "moon.stars.fill")
-                                    .font(.system(size: 12, weight: .semibold))
-                                    .foregroundStyle(t.softGold)
-                                Text(L.m(lang, en: "Fasting", id: "Puasa", nl: "Vasten", fr: "Jeûne", de: "Fasten", zh: "斋戒", ja: "断食"))
-                                    .font(.system(size: 12, weight: .semibold))
-                                    .foregroundStyle(t.secondaryInk)
-                                    .lineLimit(1)
-                                Spacer()
-                                Image(systemName: "chevron.right")
-                                    .font(.system(size: 9.5, weight: .bold))
-                                    .foregroundStyle(t.secondaryInk.opacity(0.55))
-                            }
-
-                            Text("\(snap.fastedDaysCount) \(L.daysUnit(lang))")
-                                .font(.system(size: 18.5, weight: .bold).monospacedDigit())
-                                .foregroundStyle(t.primaryInk)
-                                .contentTransition(.numericText())
-
-                            Text(
-                                store.qadhaTargetDays > 0
-                                    ? "Qadha \(store.qadhaCompletedDays)/\(store.qadhaTargetDays)"
-                                    : L.m(
-                                        lang,
-                                        en: "\(snap.charityDaysCount) charity days",
-                                        id: "\(snap.charityDaysCount) hari sedekah",
-                                        nl: "\(snap.charityDaysCount) sadaqah-dagen",
-                                        fr: "\(snap.charityDaysCount) jours sadaqa",
-                                        de: "\(snap.charityDaysCount) Sadaqa-Tage",
-                                        zh: "\(snap.charityDaysCount) 天施舍",
-                                        ja: "喜捨 \(snap.charityDaysCount)日"
-                                    )
-                            )
-                            .font(.system(size: 11).monospacedDigit())
-                            .foregroundStyle(t.secondaryInk)
-                            .lineLimit(1)
-                        }
-                        .padding(14)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                        .quranEditorialSurface(cornerRadius: 18)
-                    }
-                    .buttonStyle(.plain)
-
-                    let adhkarDoneToday = store.adhkarCountsToday.values.filter { $0 > 0 }.count
-                    VStack(alignment: .leading, spacing: 7) {
-                        Button {
-                            QuranHaptics.selection()
-                            store.openAdhkar()
-                        } label: {
-                            VStack(alignment: .leading, spacing: 7) {
-                                HStack(spacing: 6) {
-                                    QuranAdhkarBeadsIcon(size: 13.5, strokeWidth: 1.72)
-                                        .foregroundStyle(t.accent)
-                                    Text(L.adhkarTitle(lang))
-                                        .font(.system(size: 12, weight: .semibold))
-                                        .foregroundStyle(t.secondaryInk)
-                                        .lineLimit(1)
-                                    Spacer()
+                                    Text("\(shortInspectDateLabel(activeInspectDate, lang: lang)) · \(dayObligatoryDone)/5")
+                                        .font(.system(size: 12, weight: .semibold).monospacedDigit())
                                     Image(systemName: "chevron.right")
-                                        .font(.system(size: 9.5, weight: .bold))
-                                        .foregroundStyle(t.secondaryInk.opacity(0.55))
+                                        .font(.system(size: 8.5, weight: .bold))
                                 }
-
-                                Text("Tasbih \(store.tasbihCount)")
-                                    .font(.system(size: 18.5, weight: .bold).monospacedDigit())
-                                    .foregroundStyle(t.primaryInk)
-                                    .contentTransition(.numericText())
-                            }
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-
-                        HStack(spacing: 6) {
-                            Text(
-                                L.m(
-                                    lang,
-                                    en: "\(adhkarDoneToday) Adhkar",
-                                    id: "\(adhkarDoneToday) dzikir",
-                                    nl: "\(adhkarDoneToday) adhkar",
-                                    fr: "\(adhkarDoneToday) adhkar",
-                                    de: "\(adhkarDoneToday) Adhkar",
-                                    zh: "今日 \(adhkarDoneToday)",
-                                    ja: "今日 \(adhkarDoneToday)"
-                                )
-                            )
-                            .font(.system(size: 11).monospacedDigit())
-                            .foregroundStyle(t.secondaryInk)
-                            .lineLimit(1)
-
-                            Spacer(minLength: 2)
-
-                            Button {
-                                QuranHaptics.light()
-                                withAnimation(QuranLiquidSpring.morph) {
-                                    store.tasbihCount += 1
-                                }
-                            } label: {
-                                Text("+1")
-                                    .font(.system(size: 11, weight: .bold).monospacedDigit())
-                                    .foregroundStyle(t.accent)
-                                    .padding(.horizontal, 8.5)
-                                    .frame(height: 22)
-                                    .background(t.accent.opacity(0.14), in: Capsule())
+                                .foregroundStyle(dayObligatoryDone == 5 ? t.accent : t.secondaryInk)
                             }
                             .buttonStyle(.plain)
                         }
-                    }
-                    .padding(14)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .quranEditorialSurface(cornerRadius: 18)
-                }
 
-                // 6. Interactive Journal Reflections, Highlights & Mood Check-In Card
-                VStack(alignment: .leading, spacing: 10) {
-                    Button {
-                        QuranHaptics.selection()
-                        dismiss()
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
-                            store.selectedTab = .bookmarks
-                        }
-                    } label: {
-                        HStack {
-                            HStack(spacing: 6) {
-                                QuranFeatherQuillIcon(size: 13.5, strokeWidth: 1.72)
-                                    .foregroundStyle(t.accent)
-                                Text(L.savedTitle(lang))
-                                    .font(.system(size: 12.5, weight: .semibold))
-                                    .foregroundStyle(t.primaryInk)
-                            }
-                            Spacer()
-                            HStack(spacing: 4) {
-                                Text(
-                                    L.m(
-                                        lang,
-                                        en: "\(snap.journalNotesCount) notes · \(snap.highlightsCount) highlights",
-                                        id: "\(snap.journalNotesCount) catatan · \(snap.highlightsCount) sorotan",
-                                        nl: "\(snap.journalNotesCount) notities · \(snap.highlightsCount) markeringen",
-                                        fr: "\(snap.journalNotesCount) notes · \(snap.highlightsCount) surlignages",
-                                        de: "\(snap.journalNotesCount) Notizen · \(snap.highlightsCount) Markierungen",
-                                        zh: "\(snap.journalNotesCount) 篇札记 · \(snap.highlightsCount) 处高亮",
-                                        ja: "ノート\(snap.journalNotesCount) · ハイライト\(snap.highlightsCount)"
-                                    )
-                                )
-                                .font(.system(size: 12, weight: .semibold).monospacedDigit())
-                                .foregroundStyle(t.secondaryInk)
-                                Image(systemName: "chevron.right")
-                                    .font(.system(size: 9.5, weight: .bold))
-                                    .foregroundStyle(t.secondaryInk.opacity(0.6))
-                            }
-                        }
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-
-                    let activeDayMood = store.dailyMoodByDate[activeInspectKey]
-                    let moodCountLookup = Dictionary(uniqueKeysWithValues: snap.topMoods.map { ($0.mood, $0.count) })
-
-                    Text(
-                        L.m(
-                            lang,
-                            en: "Mood on \(shortInspectDateLabel(activeInspectDate, lang: lang))",
-                            id: "Suasana hati (\(shortInspectDateLabel(activeInspectDate, lang: lang)))",
-                            nl: "Stemming op \(shortInspectDateLabel(activeInspectDate, lang: lang))",
-                            fr: "Humeur (\(shortInspectDateLabel(activeInspectDate, lang: lang)))",
-                            de: "Stimmung (\(shortInspectDateLabel(activeInspectDate, lang: lang)))",
-                            zh: "\(shortInspectDateLabel(activeInspectDate, lang: lang)) 的心情",
-                            ja: "\(shortInspectDateLabel(activeInspectDate, lang: lang))の気分"
-                        )
-                    )
-                    .font(.system(size: 10.8, weight: .medium))
-                    .foregroundStyle(t.secondaryInk)
-
-                    ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 7) {
-                            ForEach(DailyJournalMood.allCases) { mood in
-                                let isPicked = (activeDayMood == mood)
-                                let count = moodCountLookup[mood] ?? 0
+                            ForEach(snap.perObligatoryCounts, id: \.id) { item in
+                                let isDoneOnDay = inspectedEntry.completedPrayers.contains(item.id)
+
                                 Button {
+                                    QuranHaptics.selection()
                                     withAnimation(QuranLiquidSpring.morph) {
-                                        store.toggleDailyMood(mood, for: activeInspectDate)
+                                        store.toggleWorshipPrayer(item.id, for: activeInspectDate)
                                     }
                                 } label: {
-                                    HStack(spacing: 5) {
-                                        Image(systemName: isPicked ? "\(mood.systemIcon).fill" : mood.systemIcon)
-                                            .font(.system(size: 11, weight: .semibold))
-                                            .foregroundStyle(isPicked ? Color.white : mood.tintColor)
-                                        Text(mood.title(for: lang))
-                                            .font(.system(size: 12, weight: isPicked ? .semibold : .medium))
-                                            .foregroundStyle(isPicked ? Color.white : t.primaryInk)
-                                        if count > 0 {
-                                            Text("· \(count)")
-                                                .font(.system(size: 11, weight: .bold).monospacedDigit())
-                                                .foregroundStyle(isPicked ? Color.white.opacity(0.88) : t.secondaryInk)
-                                        }
+                                    VStack(spacing: 5) {
+                                        Circle()
+                                            .fill(isDoneOnDay ? t.accent : t.strongHairline)
+                                            .frame(width: 6, height: 6)
+
+                                        Text("\(item.count)")
+                                            .font(.system(size: 14.5, weight: .bold).monospacedDigit())
+                                            .foregroundStyle(isDoneOnDay || item.count > 0 ? t.primaryInk : t.secondaryInk.opacity(0.55))
+                                            .contentTransition(.numericText())
+
+                                        Text(item.label)
+                                            .font(.system(size: 10.5, weight: isDoneOnDay ? .semibold : .medium))
+                                            .foregroundStyle(isDoneOnDay ? t.accent : t.secondaryInk)
+                                            .lineLimit(1)
                                     }
-                                    .padding(.horizontal, 11)
-                                    .frame(height: 30)
-                                    .background(isPicked ? mood.tintColor : mood.tintColor.opacity(0.12), in: Capsule())
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 9.5)
+                                    .background(
+                                        isDoneOnDay ? t.accent.opacity(0.13) : t.insetSurface.opacity(0.55),
+                                        in: RoundedRectangle(cornerRadius: 13, style: .continuous)
+                                    )
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 13, style: .continuous)
+                                            .strokeBorder(isDoneOnDay ? t.accent.opacity(0.55) : t.hairline, lineWidth: 0.85)
+                                    )
                                 }
                                 .buttonStyle(.plain)
                             }
                         }
                     }
+                    .padding(16)
+                    .quranEditorialSurface(cornerRadius: 20)
+
+                    // 5. Minimalist Two-Up Interactive Tiles: Fasting  |  Adhkar & Du'a
+                    HStack(spacing: 11) {
+                        Button {
+                            QuranHaptics.selection()
+                            store.openFastingPage()
+                        } label: {
+                            VStack(alignment: .leading, spacing: 6) {
+                                HStack {
+                                    Text(L.m(lang, en: "Fasting", id: "Puasa", nl: "Vasten", fr: "Jeûne", de: "Fasten", zh: "斋戒", ja: "断食"))
+                                        .font(.system(size: 12.5, weight: .semibold))
+                                        .foregroundStyle(t.secondaryInk)
+                                    Spacer()
+                                    Image(systemName: "chevron.right")
+                                        .font(.system(size: 9, weight: .bold))
+                                        .foregroundStyle(t.secondaryInk.opacity(0.55))
+                                }
+
+                                Text("\(snap.fastedDaysCount) \(L.daysUnit(lang))")
+                                    .font(.system(size: 19, weight: .bold).monospacedDigit())
+                                    .foregroundStyle(t.primaryInk)
+                                    .contentTransition(.numericText())
+
+                                if store.qadhaTargetDays > 0 {
+                                    Text("Qadha \(store.qadhaCompletedDays)/\(store.qadhaTargetDays)")
+                                        .font(.system(size: 11.5).monospacedDigit())
+                                        .foregroundStyle(t.secondaryInk)
+                                        .lineLimit(1)
+                                } else {
+                                    Text(
+                                        inspectedFasted
+                                            ? L.m(lang, en: "Fasted today", id: "Berpuasa", nl: "Gevast", fr: "Jeûné", de: "Gefastet", zh: "已斋戒", ja: "断食済")
+                                            : store.hijriDateString(date: Date())
+                                    )
+                                    .font(.system(size: 11.5))
+                                    .foregroundStyle(inspectedFasted ? t.softGold : t.secondaryInk)
+                                    .lineLimit(1)
+                                }
+                            }
+                            .padding(15)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                            .quranEditorialSurface(cornerRadius: 18)
+                        }
+                        .buttonStyle(.plain)
+
+                        let adhkarDoneToday = store.adhkarCountsToday.values.filter { $0 > 0 }.count
+                        Button {
+                            QuranHaptics.selection()
+                            store.openAdhkar()
+                        } label: {
+                            VStack(alignment: .leading, spacing: 6) {
+                                HStack {
+                                    Text(L.adhkarTitle(lang))
+                                        .font(.system(size: 12.5, weight: .semibold))
+                                        .foregroundStyle(t.secondaryInk)
+                                        .lineLimit(1)
+                                    Spacer()
+                                    Image(systemName: "chevron.right")
+                                        .font(.system(size: 9, weight: .bold))
+                                        .foregroundStyle(t.secondaryInk.opacity(0.55))
+                                }
+
+                                Text(
+                                    L.m(
+                                        lang,
+                                        en: "\(adhkarDoneToday) Today",
+                                        id: "\(adhkarDoneToday) Hari Ini",
+                                        nl: "\(adhkarDoneToday) Vandaag",
+                                        fr: "\(adhkarDoneToday) Aujourd'hui",
+                                        de: "\(adhkarDoneToday) Heute",
+                                        zh: "今日 \(adhkarDoneToday)",
+                                        ja: "今日 \(adhkarDoneToday)"
+                                    )
+                                )
+                                .font(.system(size: 19, weight: .bold).monospacedDigit())
+                                .foregroundStyle(t.primaryInk)
+                                .contentTransition(.numericText())
+
+                                Text("Tasbih \(store.tasbihCount)")
+                                    .font(.system(size: 11.5).monospacedDigit())
+                                    .foregroundStyle(t.secondaryInk)
+                                    .lineLimit(1)
+                            }
+                            .padding(15)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                            .quranEditorialSurface(cornerRadius: 18)
+                        }
+                        .buttonStyle(.plain)
+                    }
+
+                    // 6. Clean Saved & Interactive Daily Mood Row
+                    VStack(alignment: .leading, spacing: 11) {
+                        Button {
+                            QuranHaptics.selection()
+                            dismiss()
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
+                                store.selectedTab = .bookmarks
+                            }
+                        } label: {
+                            HStack {
+                                Text(L.savedTitle(lang))
+                                    .font(.system(size: 13, weight: .semibold))
+                                    .foregroundStyle(t.secondaryInk)
+                                Spacer()
+                                HStack(spacing: 4) {
+                                    Text(
+                                        L.m(
+                                            lang,
+                                            en: "\(snap.journalNotesCount) notes · \(snap.highlightsCount) highlights",
+                                            id: "\(snap.journalNotesCount) catatan · \(snap.highlightsCount) sorotan",
+                                            nl: "\(snap.journalNotesCount) notities · \(snap.highlightsCount) markeringen",
+                                            fr: "\(snap.journalNotesCount) notes · \(snap.highlightsCount) surlignages",
+                                            de: "\(snap.journalNotesCount) Notizen · \(snap.highlightsCount) Markierungen",
+                                            zh: "\(snap.journalNotesCount) 札记 · \(snap.highlightsCount) 高亮",
+                                            ja: "ノート\(snap.journalNotesCount) · ハイライト\(snap.highlightsCount)"
+                                        )
+                                    )
+                                    .font(.system(size: 12, weight: .semibold).monospacedDigit())
+                                    .foregroundStyle(t.primaryInk)
+                                    Image(systemName: "chevron.right")
+                                        .font(.system(size: 8.5, weight: .bold))
+                                        .foregroundStyle(t.secondaryInk.opacity(0.6))
+                                }
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+
+                        let activeDayMood = store.dailyMoodByDate[activeInspectKey]
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 7) {
+                                ForEach(DailyJournalMood.allCases) { mood in
+                                    let isPicked = (activeDayMood == mood)
+                                    Button {
+                                        withAnimation(QuranLiquidSpring.morph) {
+                                            store.toggleDailyMood(mood, for: activeInspectDate)
+                                        }
+                                    } label: {
+                                        HStack(spacing: 5) {
+                                            Image(systemName: isPicked ? "\(mood.systemIcon).fill" : mood.systemIcon)
+                                                .font(.system(size: 11, weight: .semibold))
+                                                .foregroundStyle(isPicked ? Color.white : mood.tintColor)
+                                            Text(mood.title(for: lang))
+                                                .font(.system(size: 12, weight: isPicked ? .semibold : .medium))
+                                                .foregroundStyle(isPicked ? Color.white : t.primaryInk)
+                                        }
+                                        .padding(.horizontal, 11)
+                                        .frame(height: 29)
+                                        .background(isPicked ? mood.tintColor : t.insetSurface.opacity(0.75), in: Capsule())
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                            }
+                        }
+                    }
+                    .padding(16)
+                    .quranEditorialSurface(cornerRadius: 20)
                 }
-                .padding(15)
-                .quranEditorialSurface(cornerRadius: 20)
-            }
-            .padding(.horizontal, 18)
-            .quranSmartBottomClearance(hasNavbar: false)
-            .quranAdaptiveCanvasColumn()
-            .animation(QuranLiquidSpring.morph, value: selectedPeriod)
-            .animation(QuranLiquidSpring.morph, value: inspectedDayKey)
+                .padding(.horizontal, 18)
+                .quranSmartBottomClearance(hasNavbar: false)
+                .quranAdaptiveCanvasColumn()
+                .animation(QuranLiquidSpring.morph, value: selectedPeriod)
+                .animation(QuranLiquidSpring.morph, value: inspectedDayKey)
             }
             .ignoresSafeArea(edges: .bottom)
             .quranSubpageScrollTopClearance()

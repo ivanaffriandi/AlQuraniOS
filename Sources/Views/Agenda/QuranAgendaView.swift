@@ -10,7 +10,6 @@ struct QuranAgendaView: View {
     @Environment(\.colorScheme) private var systemScheme
     @Namespace private var agendaPillNamespace
     @Namespace private var agendaIslandMorphNS
-    @Namespace private var agendaSearchMorphNS
     @Namespace private var upcomingFilterNS
 
     private enum UpcomingLandmarkFilter: String, CaseIterable, Identifiable {
@@ -40,8 +39,6 @@ struct QuranAgendaView: View {
     @State private var selectedDate: Date = Calendar.current.startOfDay(for: Date())
     @State private var newTaskTitle: String = ""
     @State private var isAddingReminder: Bool = false
-    @State private var showAgendaSearch: Bool = false
-    @State private var agendaSearchQuery: String = ""
     @State private var upcomingFilter: UpcomingLandmarkFilter = .all
     @State private var calendarDragY: CGFloat = 0
     @State private var isDraggingCalendarHandle: Bool = false
@@ -49,7 +46,6 @@ struct QuranAgendaView: View {
     @State private var measuredCompactHeight: CGFloat = 60
     @State private var measuredExpandedHeight: CGFloat = 290
     @FocusState private var isTaskInputFocused: Bool
-    @FocusState private var isAgendaSearchFocused: Bool
 
     private var isDarkResolved: Bool {
         (appearance.preferredColorScheme ?? systemScheme) == .dark
@@ -81,90 +77,82 @@ struct QuranAgendaView: View {
                                 .frame(height: 68)
                                 .id("agenda-root-top")
 
-                            if showAgendaSearch {
-                                agendaSearchWorkspace(tokens: t, lang: lang)
-                                    .padding(.horizontal, 18)
-                                    .quranSmartBottomClearance(hasNavbar: true)
-                                    .quranAdaptiveCanvasColumn()
-                                    .transition(.opacity.combined(with: .offset(y: 6)))
-                            } else {
-                                VStack(alignment: .leading, spacing: 18) {
-                                    if store.shouldShowRamadanStartReminder(),
-                                       let ramadanInfo = store.upcomingRamadanStartInfo() {
-                                        Button {
-                                            QuranHaptics.selection()
-                                            store.showHilalSettingsSheet = true
-                                        } label: {
-                                            HStack(spacing: 10) {
-                                                QuranHilalHorizonIcon(size: 18, color: t.softGold)
-                                                VStack(alignment: .leading, spacing: 2) {
-                                                    Text(
-                                                        ramadanInfo.daysUntil <= 0
-                                                            ? L.m(
-                                                                lang,
-                                                                en: "Set 1st of Ramadan Date",
-                                                                id: "Atur Tanggal 1 Ramadhan",
-                                                                nl: "Stel 1 Ramadan in",
-                                                                fr: "Régler le 1er Ramadan",
-                                                                de: "1. Ramadan festlegen",
-                                                                zh: "设置斋月首日",
-                                                                ja: "ラマダン初日を設定"
-                                                            )
-                                                            : L.m(
-                                                                lang,
-                                                                en: "H-\(ramadanInfo.daysUntil) to Ramadan · Set Fasting Start",
-                                                                id: "H-\(ramadanInfo.daysUntil) Menuju Ramadhan · Atur Mulai Puasa",
-                                                                nl: "Nog \(ramadanInfo.daysUntil)d tot Ramadan · Stel start in",
-                                                                fr: "J-\(ramadanInfo.daysUntil) avant Ramadan · Régler le début",
-                                                                de: "Noch \(ramadanInfo.daysUntil)T bis Ramadan · Start festlegen",
-                                                                zh: "距斋月 \(ramadanInfo.daysUntil) 天 · 设置开斋日期",
-                                                                ja: "ラマダンまであと\(ramadanInfo.daysUntil)日 · 開始日を設定"
-                                                            )
-                                                    )
-                                                    .font(.system(size: 13, weight: .bold))
-                                                    .foregroundStyle(t.primaryInk)
-                                                    Text(
-                                                        L.m(
+                            VStack(alignment: .leading, spacing: 18) {
+                                if store.shouldShowRamadanStartReminder(),
+                                   let ramadanInfo = store.upcomingRamadanStartInfo() {
+                                    Button {
+                                        QuranHaptics.selection()
+                                        store.showHilalSettingsSheet = true
+                                    } label: {
+                                        HStack(spacing: 10) {
+                                            QuranHilalHorizonIcon(size: 18, color: t.softGold)
+                                            VStack(alignment: .leading, spacing: 2) {
+                                                Text(
+                                                    ramadanInfo.daysUntil <= 0
+                                                        ? L.m(
                                                             lang,
-                                                            en: "Choose which date your Ramadan fasting begins",
-                                                            id: "Pilih tanggal kapan kamu mulai puasa 1 Ramadhan",
-                                                            nl: "Kies op welke datum jouw Ramadan-vasten begint",
-                                                            fr: "Choisissez la date de début de votre jeûne du Ramadan",
-                                                            de: "Wähle das Datum, an dem dein Ramadan-Fasten beginnt",
-                                                            zh: "选择您开始斋月斋戒的日期",
-                                                            ja: "ラマダンの断食を開始する日を選択してください"
+                                                            en: "Set 1st of Ramadan Date",
+                                                            id: "Atur Tanggal 1 Ramadhan",
+                                                            nl: "Stel 1 Ramadan in",
+                                                            fr: "Régler le 1er Ramadan",
+                                                            de: "1. Ramadan festlegen",
+                                                            zh: "设置斋月首日",
+                                                            ja: "ラマダン初日を設定"
                                                         )
+                                                        : L.m(
+                                                            lang,
+                                                            en: "H-\(ramadanInfo.daysUntil) to Ramadan · Set Fasting Start",
+                                                            id: "H-\(ramadanInfo.daysUntil) Menuju Ramadhan · Atur Mulai Puasa",
+                                                            nl: "Nog \(ramadanInfo.daysUntil)d tot Ramadan · Stel start in",
+                                                            fr: "J-\(ramadanInfo.daysUntil) avant Ramadan · Régler le début",
+                                                            de: "Noch \(ramadanInfo.daysUntil)T bis Ramadan · Start festlegen",
+                                                            zh: "距斋月 \(ramadanInfo.daysUntil) 天 · 设置开斋日期",
+                                                            ja: "ラマダンまであと\(ramadanInfo.daysUntil)日 · 開始日を設定"
+                                                        )
+                                                )
+                                                .font(.system(size: 13, weight: .bold))
+                                                .foregroundStyle(t.primaryInk)
+                                                Text(
+                                                    L.m(
+                                                        lang,
+                                                        en: "Choose which date your Ramadan fasting begins",
+                                                        id: "Pilih tanggal kapan kamu mulai puasa 1 Ramadhan",
+                                                        nl: "Kies op welke datum jouw Ramadan-vasten begint",
+                                                        fr: "Choisissez la date de début de votre jeûne du Ramadan",
+                                                        de: "Wähle das Datum, an dem dein Ramadan-Fasten beginnt",
+                                                        zh: "选择您开始斋月斋戒的日期",
+                                                        ja: "ラマダンの断食を開始する日を選択してください"
                                                     )
-                                                        .font(.system(size: 11.5))
-                                                        .foregroundStyle(t.secondaryInk)
-                                                }
-                                                Spacer()
-                                                Text(L.m(lang, en: "Set", id: "Atur", nl: "Stel in", fr: "Régler", de: "Festlegen", zh: "设置", ja: "設定"))
-                                                    .font(.system(size: 12, weight: .semibold))
-                                                    .foregroundStyle(t.primaryButtonLabel)
-                                                    .padding(.horizontal, 12)
-                                                    .frame(height: 28)
-                                                    .background(t.accent, in: Capsule())
+                                                )
+                                                    .font(.system(size: 11.5))
+                                                    .foregroundStyle(t.secondaryInk)
                                             }
-                                            .padding(13)
-                                            .quranEditorialSurface(cornerRadius: 17)
+                                            Spacer()
+                                            Text(L.m(lang, en: "Set", id: "Atur", nl: "Stel in", fr: "Régler", de: "Festlegen", zh: "设置", ja: "設定"))
+                                                .font(.system(size: 12, weight: .semibold))
+                                                .foregroundStyle(t.primaryButtonLabel)
+                                                .padding(.horizontal, 12)
+                                                .frame(height: 28)
+                                                .background(t.accent, in: Capsule())
                                         }
-                                        .buttonStyle(.plain)
+                                        .padding(13)
+                                        .quranEditorialSurface(cornerRadius: 17)
                                     }
-
-                                    // 1. Weekly-Default Expandable Dual Hijri-Gregorian Calendar
-                                    expandableCalendarCard(tokens: t, lang: lang)
-
-                                    // 2. Focused Selected-Day Event & Personal Reminders (With Quick-Add Chips & Fast Check-In)
-                                    selectedDayAgendaSection(tokens: t, lang: lang)
-
-                                    // 3. Upcoming Islamic Landmarks (With Filter & 1-Tap Pin to Agenda)
-                                    upcomingEventsSection(tokens: t, lang: lang)
+                                    .buttonStyle(.plain)
                                 }
-                                .padding(.horizontal, 18)
-                                .quranSmartBottomClearance(hasNavbar: true)
-                                .quranAdaptiveCanvasColumn()
+
+                                // 1. Weekly-Default Expandable Dual Hijri-Gregorian Calendar
+                                expandableCalendarCard(tokens: t, lang: lang)
+
+                                // 2. Focused Selected-Day Event & Personal Reminders
+                                selectedDayAgendaSection(tokens: t, lang: lang)
+
+                                // 3. Upcoming Islamic Landmarks
+                                upcomingEventsSection(tokens: t, lang: lang)
                             }
+                            .padding(.horizontal, 18)
+                            .quranSmartBottomClearance(hasNavbar: true)
+                            .quranAdaptiveCanvasColumn()
                         }
                     }
                     .scrollDismissesKeyboard(.interactively)
@@ -227,7 +215,6 @@ struct QuranAgendaView: View {
         .onChange(of: store.selectedTab) { _, tab in
             if tab != .search {
                 isTaskInputFocused = false
-                isAgendaSearchFocused = false
                 if newTaskTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                     isAddingReminder = false
                 }
@@ -315,236 +302,153 @@ struct QuranAgendaView: View {
 
         return agendaTopGlassContainer {
             HStack(alignment: .center, spacing: 8) {
-                if showAgendaSearch {
-                    HStack(spacing: 9) {
-                        QuranRoundedIcon(glyph: .searchLens, size: 14.5, strokeWidth: 1.8)
-                            .foregroundStyle(t.primaryInk)
-                            .matchedGeometryEffect(id: "agendaLensGlyph", in: agendaSearchMorphNS)
-
-                        TextField(
-                            L.m(
-                                lang,
-                                en: "Search reminders & Islamic days",
-                                id: "Cari agenda & hari besar Islam",
-                                nl: "Zoek agenda & islamitische dagen",
-                                fr: "Rechercher rappels et jours islamiques",
-                                de: "Termine & islamische Tage suchen",
-                                zh: "搜索日程与伊斯兰节日",
-                                ja: "予定とイスラム暦を検索"
-                            ),
-                            text: $agendaSearchQuery
-                        )
-                        .font(.system(size: 14))
-                        .foregroundStyle(t.primaryInk)
-                        .focused($isAgendaSearchFocused)
-                        .submitLabel(.search)
-
-                        if !agendaSearchQuery.isEmpty {
-                            Button {
-                                QuranHaptics.light()
-                                agendaSearchQuery = ""
-                            } label: {
-                                QuranRoundedIcon(glyph: .closeCross, size: 10, strokeWidth: 2.0)
-                                    .foregroundStyle(t.secondaryInk)
-                                    .frame(width: 22, height: 22)
-                                    .background(t.insetSurface, in: Circle())
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
-                    .padding(.horizontal, 14)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 40)
-                    .modifier(AgendaSearchCapsuleGlassModifier(glassNamespace: agendaSearchMorphNS))
-
-                    Button {
-                        QuranHaptics.light()
-                        isAgendaSearchFocused = false
-                        withAnimation(QuranLiquidSpring.islandMorph) {
-                            agendaSearchQuery = ""
-                            showAgendaSearch = false
-                        }
-                    } label: {
-                        QuranRoundedIcon(glyph: .closeCross, size: 12.5, strokeWidth: 2.0)
-                            .foregroundStyle(t.primaryInk)
-                            .frame(width: 40, height: 40)
-                            .contentShape(Circle())
-                            .quranGlassOrb(interactive: true)
-                    }
-                    .buttonStyle(.plain)
-                    .transition(QuranTransition.microPop)
-                    .accessibilityLabel(L.cancelLabelShort(lang))
-                } else {
-                    Button {
-                        QuranHaptics.selection()
-                        isTaskInputFocused = false
-                        toggleCalendarExpansion()
-                    } label: {
-                        HStack(spacing: isAgendaSlimPill ? 5 : 6) {
-                            if isAgendaSlimPill {
-                                Text(compactGregorianSlimText(lang: lang))
-                                    .font(.system(size: 13, weight: .semibold).monospacedDigit())
-                                    .tracking(-0.15)
-                                    .foregroundStyle(t.primaryInk)
-                                    .lineLimit(1)
-                                    .matchedGeometryEffect(id: "agendaPrimaryDate", in: agendaIslandMorphNS)
-                            } else {
-                                HStack(alignment: .firstTextBaseline, spacing: 4) {
-                                    Text(parts.month)
-                                        .font(.system(size: 14.5, weight: .semibold))
-                                        .tracking(-0.22)
-                                        .foregroundStyle(t.primaryInk)
-                                    Text(parts.year)
-                                        .font(.system(size: 14, weight: .regular).monospacedDigit())
-                                        .tracking(-0.15)
-                                        .foregroundStyle(t.secondaryInk)
-                                }
+                Button {
+                    QuranHaptics.selection()
+                    isTaskInputFocused = false
+                    toggleCalendarExpansion()
+                } label: {
+                    HStack(spacing: isAgendaSlimPill ? 5 : 6) {
+                        if isAgendaSlimPill {
+                            Text(compactGregorianSlimText(lang: lang))
+                                .font(.system(size: 13, weight: .semibold).monospacedDigit())
+                                .tracking(-0.15)
+                                .foregroundStyle(t.primaryInk)
                                 .lineLimit(1)
                                 .matchedGeometryEffect(id: "agendaPrimaryDate", in: agendaIslandMorphNS)
+                        } else {
+                            HStack(alignment: .firstTextBaseline, spacing: 4) {
+                                Text(parts.month)
+                                    .font(.system(size: 14.5, weight: .semibold))
+                                    .tracking(-0.22)
+                                    .foregroundStyle(t.primaryInk)
+                                Text(parts.year)
+                                    .font(.system(size: 14, weight: .regular).monospacedDigit())
+                                    .tracking(-0.15)
+                                    .foregroundStyle(t.secondaryInk)
                             }
-
-                            Circle()
-                                .fill(t.secondaryInk.opacity(0.32))
-                                .frame(width: 3, height: 3)
-
-                            Text(hijriMinimalBadge)
-                                .font(.system(size: isAgendaSlimPill ? 11.5 : 12, weight: .semibold).monospacedDigit())
-                                .foregroundStyle(hijriTint)
-                                .lineLimit(1)
-                                .matchedGeometryEffect(id: "agendaHijriDate", in: agendaIslandMorphNS)
-
-                            Image(systemName: "chevron.down")
-                                .font(.system(size: 9, weight: .bold))
-                                .foregroundStyle(t.secondaryInk.opacity(0.75))
-                                .rotationEffect(.degrees(isMonthExpanded ? 180 : 0))
-                                .padding(.leading, 1)
+                            .lineLimit(1)
+                            .matchedGeometryEffect(id: "agendaPrimaryDate", in: agendaIslandMorphNS)
                         }
-                        .padding(.horizontal, isAgendaSlimPill ? 13 : 15)
-                        .frame(height: isAgendaSlimPill ? 36 : 40)
-                        .contentShape(Capsule(style: .continuous))
-                        .modifier(AgendaDateCapsuleGlassModifier(glassNamespace: agendaPillNamespace))
+
+                        Circle()
+                            .fill(t.secondaryInk.opacity(0.32))
+                            .frame(width: 3, height: 3)
+
+                        Text(hijriMinimalBadge)
+                            .font(.system(size: isAgendaSlimPill ? 11.5 : 12, weight: .semibold).monospacedDigit())
+                            .foregroundStyle(hijriTint)
+                            .lineLimit(1)
+                            .matchedGeometryEffect(id: "agendaHijriDate", in: agendaIslandMorphNS)
+
+                        Image(systemName: "chevron.down")
+                            .font(.system(size: 9, weight: .bold))
+                            .foregroundStyle(t.secondaryInk.opacity(0.75))
+                            .rotationEffect(.degrees(isMonthExpanded ? 180 : 0))
+                            .padding(.leading, 1)
                     }
-                    .buttonStyle(.plain)
+                    .padding(.horizontal, isAgendaSlimPill ? 13 : 15)
+                    .frame(height: isAgendaSlimPill ? 36 : 40)
+                    .contentShape(Capsule(style: .continuous))
+                    .modifier(AgendaDateCapsuleGlassModifier(glassNamespace: agendaPillNamespace))
+                }
+                .buttonStyle(.plain)
 
-                    Spacer(minLength: 4)
+                Spacer(minLength: 4)
 
-                    if showTodayReset {
-                        Button {
-                            QuranHaptics.selection()
-                            isTaskInputFocused = false
-                            calendarSlideForward = (selectedDate > todayStart || displayedMonthOffset < 0)
-                            withAnimation(QuranLiquidSpring.morph) {
-                                displayedMonthOffset = 0
-                                selectedDate = todayStart
-                            }
-                        } label: {
-                            Text(L.today(lang))
-                                .font(.system(size: 12, weight: .semibold))
-                                .foregroundStyle(t.primaryInk)
-                                .padding(.horizontal, 11)
-                                .frame(height: orbSize)
-                                .contentShape(Capsule(style: .continuous))
-                                .quranGlassCapsule(interactive: true)
-                        }
-                        .buttonStyle(.plain)
-                        .fixedSize()
-                        .transition(QuranTransition.microPop)
-                    }
-
-                    // 1. Search Orb (Uniform t.primaryInk matching Hilal Moon & + Orbs!)
+                if showTodayReset {
                     Button {
                         QuranHaptics.selection()
                         isTaskInputFocused = false
-                        withAnimation(QuranLiquidSpring.islandMorph) {
-                            showAgendaSearch = true
-                        }
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
-                            isAgendaSearchFocused = true
+                        calendarSlideForward = (selectedDate > todayStart || displayedMonthOffset < 0)
+                        withAnimation(QuranLiquidSpring.morph) {
+                            displayedMonthOffset = 0
+                            selectedDate = todayStart
                         }
                     } label: {
-                        QuranRoundedIcon(glyph: .searchLens, size: isAgendaSlimPill ? 14 : 15, strokeWidth: 1.8)
+                        Text(L.today(lang))
+                            .font(.system(size: 12, weight: .semibold))
                             .foregroundStyle(t.primaryInk)
-                            .matchedGeometryEffect(id: "agendaLensGlyph", in: agendaSearchMorphNS)
-                            .frame(width: orbSize, height: orbSize)
-                            .contentShape(Circle())
-                            .modifier(AgendaSearchOrbGlassModifier(glassNamespace: agendaSearchMorphNS))
+                            .padding(.horizontal, 11)
+                            .frame(height: orbSize)
+                            .contentShape(Capsule(style: .continuous))
+                            .quranGlassCapsule(interactive: true)
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel(L.searchTitle(lang))
+                    .fixedSize()
+                    .transition(QuranTransition.microPop)
+                }
 
-                    // 2. Hilal / Ramadan Moon Orb (Uniform t.primaryInk!)
-                    Button {
-                        QuranHaptics.selection()
-                        isTaskInputFocused = false
-                        store.showHilalSettingsSheet = true
-                    } label: {
-                        ZStack(alignment: .topTrailing) {
-                            QuranHilalHorizonIcon(
-                                size: isAgendaSlimPill ? 15.5 : 16.5,
-                                color: t.primaryInk
-                            )
-                            .frame(width: orbSize, height: orbSize)
+                // 1. Hilal / Ramadan Moon Orb (Uniform t.primaryInk!)
+                Button {
+                    QuranHaptics.selection()
+                    isTaskInputFocused = false
+                    store.showHilalSettingsSheet = true
+                } label: {
+                    ZStack(alignment: .topTrailing) {
+                        QuranHilalHorizonIcon(
+                            size: isAgendaSlimPill ? 15.5 : 16.5,
+                            color: t.primaryInk
+                        )
+                        .frame(width: orbSize, height: orbSize)
 
-                            if store.hijriDayOffset != 0 {
-                                Circle()
-                                    .fill(t.accent)
-                                    .frame(width: 5, height: 5)
-                                    .offset(x: -7, y: 8)
-                            }
+                        if store.hijriDayOffset != 0 {
+                            Circle()
+                                .fill(t.accent)
+                                .frame(width: 5, height: 5)
+                                .offset(x: -7, y: 8)
                         }
+                    }
+                    .frame(width: orbSize, height: orbSize)
+                    .contentShape(Circle())
+                    .quranGlassOrb(interactive: true)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(
+                    L.m(
+                        lang,
+                        en: "Hijri Calendar",
+                        id: "Kalender Hijriah",
+                        nl: "Hijri-kalender",
+                        fr: "Calendrier Hégirien",
+                        de: "Hijri-Kalender",
+                        zh: "伊斯兰历",
+                        ja: "ヒジュラ暦"
+                    )
+                )
+
+                // 2. New Reminder (+) Orb (Uniform t.primaryInk!)
+                Button {
+                    QuranHaptics.soft()
+                    withAnimation(QuranLiquidSpring.morph) {
+                        isAddingReminder = true
+                    }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.06) {
+                        isTaskInputFocused = true
+                    }
+                } label: {
+                    Image(systemName: "plus")
+                        .font(.system(size: isAgendaSlimPill ? 14 : 15, weight: .semibold))
+                        .foregroundStyle(t.primaryInk)
                         .frame(width: orbSize, height: orbSize)
                         .contentShape(Circle())
                         .quranGlassOrb(interactive: true)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(
-                        L.m(
-                            lang,
-                            en: "Hijri Calendar",
-                            id: "Kalender Hijriah",
-                            nl: "Hijri-kalender",
-                            fr: "Calendrier Hégirien",
-                            de: "Hijri-Kalender",
-                            zh: "伊斯兰历",
-                            ja: "ヒジュラ暦"
-                        )
-                    )
-
-                    // 3. New Reminder (+) Orb (Uniform t.primaryInk!)
-                    Button {
-                        QuranHaptics.soft()
-                        withAnimation(QuranLiquidSpring.morph) {
-                            isAddingReminder = true
-                        }
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.06) {
-                            isTaskInputFocused = true
-                        }
-                    } label: {
-                        Image(systemName: "plus")
-                            .font(.system(size: isAgendaSlimPill ? 14 : 15, weight: .semibold))
-                            .foregroundStyle(t.primaryInk)
-                            .frame(width: orbSize, height: orbSize)
-                            .contentShape(Circle())
-                            .quranGlassOrb(interactive: true)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(
-                        L.m(
-                            lang,
-                            en: "New Reminder",
-                            id: "Tambah Agenda",
-                            nl: "Nieuwe herinnering",
-                            fr: "Nouveau rappel",
-                            de: "Neue Erinnerung",
-                            zh: "新建日程",
-                            ja: "予定を追加"
-                        )
-                    )
                 }
+                .buttonStyle(.plain)
+                .accessibilityLabel(
+                    L.m(
+                        lang,
+                        en: "New Reminder",
+                        id: "Tambah Agenda",
+                        nl: "Nieuwe herinnering",
+                        fr: "Nouveau rappel",
+                        de: "Neue Erinnerung",
+                        zh: "新建日程",
+                        ja: "予定を追加"
+                    )
+                )
             }
         }
         .animation(QuranLiquidSpring.morph, value: showTodayReset)
-        .animation(QuranLiquidSpring.islandMorph, value: showAgendaSearch)
         .animation(QuranLiquidSpring.islandMorph, value: isMonthExpanded)
         .animation(QuranLiquidSpring.islandMorph, value: isAgendaSlimPill)
     }
@@ -1061,24 +965,7 @@ struct QuranAgendaView: View {
         }
     }
 
-    // MARK: - 2. Calm, Focused Selected-Day Agenda (With Progress, Fast Check-In & Contextual 1-Tap Chips!)
-
-    private func contextualReminderSuggestions(for date: Date, ctx: QuranStore.IslamicDayContext?, lang: AppLanguage) -> [String] {
-        let cal = Calendar.current
-        let isFriday = cal.component(.weekday, from: date) == 6
-        var chips: [String] = []
-        if isFriday {
-            chips.append(L.m(lang, en: "Read Surah Al-Kahf", id: "Baca Surah Al-Kahfi", nl: "Lees Soera Al-Kahf", fr: "Lire Sourate Al-Kahf", de: "Sure Al-Kahf lesen", zh: "诵读山洞章", ja: "アル・カフフ章を読む"))
-        }
-        if let ctx, (ctx.isSunnahFast || store.isHijriRamadan(date: date)), !ctx.isFastingForbidden {
-            chips.append(L.m(lang, en: "Sahur & Fasting", id: "Sahur & Puasa", nl: "Suhoor & Vasten", fr: "Suhoor & Jeûne", de: "Suhur & Fasten", zh: "封斋与斋戒", ja: "スフールと断食"))
-        }
-        chips.append(L.m(lang, en: "Daily Tilawah", id: "Tilawah Harian", nl: "Dagelijkse tilawah", fr: "Tilawah quotidienne", de: "Tägliche Tilawah", zh: "每日诵读", ja: "毎日の読誦"))
-        chips.append(L.m(lang, en: "Muraja'ah", id: "Muraja'ah Hafalan", nl: "Muraja'ah", fr: "Muraja'ah", de: "Muraja'ah", zh: "复习背诵", ja: "暗記の復習"))
-        chips.append(L.m(lang, en: "Morning & Evening Adhkar", id: "Dzikir Pagi & Petang", nl: "Ochtend & avond adhkar", fr: "Adhkar matin & soir", de: "Morgen- & Abend-Adhkar", zh: "晨昏赞念", ja: "朝夕のズィクル"))
-        chips.append(L.m(lang, en: "Charity / Sadaqah", id: "Sedekah", nl: "Sadaqah", fr: "Sadaqah", de: "Sadaqah", zh: "施舍", ja: "サダカ"))
-        return chips
-    }
+    // MARK: - 2. Calm, Focused Selected-Day Agenda (Clean, Minimalist, Zero Clutter!)
 
     private func selectedDayAgendaSection(tokens t: QuranThemeTokens, lang: AppLanguage) -> some View {
         let ctx = store.islamicDayContext(for: selectedDate)
@@ -1090,9 +977,6 @@ struct QuranAgendaView: View {
         }
         let completedCount = tasks.filter(\.isCompleted).count
         let showComposer = isAddingReminder || isTaskInputFocused || !newTaskTitle.isEmpty
-        let existingLower = Set(tasks.map { $0.title.lowercased() })
-        let availableChips = contextualReminderSuggestions(for: selectedDate, ctx: ctx, lang: lang)
-            .filter { !existingLower.contains($0.lowercased()) }
 
         return VStack(alignment: .leading, spacing: 11) {
             HStack(alignment: .center, spacing: 8) {
@@ -1271,173 +1155,104 @@ struct QuranAgendaView: View {
                     }
 
                     if showComposer {
-                        VStack(alignment: .leading, spacing: 8) {
-                            HStack(spacing: 12) {
-                                Image(systemName: "circle")
-                                    .font(.system(size: 20, weight: .regular))
-                                    .foregroundStyle(t.accent.opacity(0.75))
+                        HStack(spacing: 12) {
+                            Image(systemName: "circle")
+                                .font(.system(size: 20, weight: .regular))
+                                .foregroundStyle(t.accent.opacity(0.75))
 
-                                TextField(
-                                    L.m(
-                                        lang,
-                                        en: "Write reminder",
-                                        id: "Tulis agenda",
-                                        nl: "Herinnering schrijven",
-                                        fr: "Écrire un rappel",
-                                        de: "Erinnerung schreiben",
-                                        zh: "输入日程提醒",
-                                        ja: "予定を入力"
-                                    ),
-                                    text: $newTaskTitle
-                                )
-                                .font(.system(size: 14.5))
-                                .foregroundStyle(t.primaryInk)
-                                .focused($isTaskInputFocused)
-                                .submitLabel(.done)
-                                .onSubmit {
-                                    submitNewReminder()
-                                }
-
-                                if !newTaskTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                                    Button(action: submitNewReminder) {
-                                        Text(L.m(lang, en: "Add", id: "Tambah", nl: "Voeg toe", fr: "Ajouter", de: "Hinzufügen", zh: "添加", ja: "追加"))
-                                            .font(.system(size: 13, weight: .semibold))
-                                            .foregroundStyle(t.accent)
-                                    }
-                                    .buttonStyle(.plain)
-                                } else {
-                                    Button {
-                                        isTaskInputFocused = false
-                                        withAnimation(QuranLiquidSpring.morph) {
-                                            isAddingReminder = false
-                                        }
-                                    } label: {
-                                        Text(L.cancelLabelShort(lang))
-                                            .font(.system(size: 12.5, weight: .medium))
-                                            .foregroundStyle(t.secondaryInk)
-                                    }
-                                    .buttonStyle(.plain)
-                                }
+                            TextField(
+                                L.m(
+                                    lang,
+                                    en: "Write reminder",
+                                    id: "Tulis agenda",
+                                    nl: "Herinnering schrijven",
+                                    fr: "Écrire un rappel",
+                                    de: "Erinnerung schreiben",
+                                    zh: "输入日程提醒",
+                                    ja: "予定を入力"
+                                ),
+                                text: $newTaskTitle
+                            )
+                            .font(.system(size: 14.5))
+                            .foregroundStyle(t.primaryInk)
+                            .focused($isTaskInputFocused)
+                            .submitLabel(.done)
+                            .onSubmit {
+                                submitNewReminder()
                             }
-                            .padding(.horizontal, 14)
-                            .frame(height: 48)
-                            .quranEditorialSurface(cornerRadius: 15)
 
-                            if !availableChips.isEmpty {
-                                quickAddChipStrip(chips: availableChips, tokens: t)
+                            if !newTaskTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                                Button(action: submitNewReminder) {
+                                    Text(L.m(lang, en: "Add", id: "Tambah", nl: "Voeg toe", fr: "Ajouter", de: "Hinzufügen", zh: "添加", ja: "追加"))
+                                        .font(.system(size: 13, weight: .semibold))
+                                        .foregroundStyle(t.accent)
+                                }
+                                .buttonStyle(.plain)
+                            } else {
+                                Button {
+                                    isTaskInputFocused = false
+                                    withAnimation(QuranLiquidSpring.morph) {
+                                        isAddingReminder = false
+                                    }
+                                } label: {
+                                    Text(L.cancelLabelShort(lang))
+                                        .font(.system(size: 12.5, weight: .medium))
+                                        .foregroundStyle(t.secondaryInk)
+                                }
+                                .buttonStyle(.plain)
                             }
                         }
+                        .padding(.horizontal, 14)
+                        .frame(height: 48)
+                        .quranEditorialSurface(cornerRadius: 15)
                         .transition(QuranTransition.glassReveal)
-                    } else {
-                        Button {
-                            QuranHaptics.soft()
-                            withAnimation(QuranLiquidSpring.morph) {
-                                isAddingReminder = true
-                            }
-                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.06) {
-                                isTaskInputFocused = true
-                            }
-                        } label: {
-                            HStack(spacing: 7) {
-                                Image(systemName: "plus.circle.fill")
-                                    .font(.system(size: 13.5, weight: .semibold))
-                                    .foregroundStyle(t.accent)
-                                Text(L.m(lang, en: "Add reminder", id: "Tambah agenda", nl: "Herinnering toevoegen", fr: "Ajouter un rappel", de: "Erinnerung hinzufügen", zh: "添加日程", ja: "予定を追加"))
-                                    .font(.system(size: 13, weight: .semibold))
-                                    .foregroundStyle(t.secondaryInk)
-                                Spacer()
-                            }
-                            .padding(.horizontal, 14)
-                            .frame(height: 40)
-                            .quranEditorialSurface(cornerRadius: 14)
-                        }
-                        .buttonStyle(.plain)
                     }
                 }
             } else {
-                // Airy Empty-Day Card with 1-Tap Quick-Add Chips
-                VStack(alignment: .leading, spacing: 10) {
-                    HStack(spacing: 10) {
-                        Image(systemName: "calendar")
-                            .font(.system(size: 13.5, weight: .medium))
-                            .foregroundStyle(t.secondaryInk.opacity(0.65))
+                // Airy, Minimalist Empty-Day Row (No cluttered suggestion chips!)
+                HStack(spacing: 10) {
+                    Image(systemName: "calendar")
+                        .font(.system(size: 13.5, weight: .medium))
+                        .foregroundStyle(t.secondaryInk.opacity(0.65))
 
-                        Text(
-                            L.m(
-                                lang,
-                                en: "No agenda for this day",
-                                id: "Belum ada agenda di hari ini",
-                                nl: "Geen agenda voor deze dag",
-                                fr: "Aucun agenda pour ce jour",
-                                de: "Keine Einträge für diesen Tag",
-                                zh: "当日暂无日程",
-                                ja: "この日の予定はありません"
-                            )
+                    Text(
+                        L.m(
+                            lang,
+                            en: "No agenda for this day",
+                            id: "Belum ada agenda di hari ini",
+                            nl: "Geen agenda voor deze dag",
+                            fr: "Aucun agenda pour ce jour",
+                            de: "Keine Einträge für diesen Tag",
+                            zh: "当日暂无日程",
+                            ja: "この日の予定はありません"
                         )
-                            .font(.system(size: 13.5))
-                            .foregroundStyle(t.secondaryInk)
+                    )
+                        .font(.system(size: 13.5))
+                        .foregroundStyle(t.secondaryInk)
 
-                        Spacer()
+                    Spacer()
 
-                        Button {
-                            QuranHaptics.soft()
-                            withAnimation(QuranLiquidSpring.morph) {
-                                isAddingReminder = true
-                            }
-                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.06) {
-                                isTaskInputFocused = true
-                            }
-                        } label: {
-                            Text(L.m(lang, en: "Add", id: "Tambah", nl: "Voeg toe", fr: "Ajouter", de: "Hinzufügen", zh: "添加", ja: "追加"))
-                                .font(.system(size: 12.5, weight: .semibold))
-                                .foregroundStyle(t.accent)
-                                .padding(.horizontal, 11)
-                                .frame(height: 28)
-                                .background(t.accent.opacity(0.11), in: Capsule())
+                    Button {
+                        QuranHaptics.soft()
+                        withAnimation(QuranLiquidSpring.morph) {
+                            isAddingReminder = true
                         }
-                        .buttonStyle(.plain)
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.06) {
+                            isTaskInputFocused = true
+                        }
+                    } label: {
+                        Text(L.m(lang, en: "Add", id: "Tambah", nl: "Voeg toe", fr: "Ajouter", de: "Hinzufügen", zh: "添加", ja: "追加"))
+                            .font(.system(size: 12.5, weight: .semibold))
+                            .foregroundStyle(t.accent)
+                            .padding(.horizontal, 11)
+                            .frame(height: 28)
+                            .background(t.accent.opacity(0.11), in: Capsule())
                     }
-
-                    if !availableChips.isEmpty {
-                        quickAddChipStrip(chips: availableChips, tokens: t)
-                    }
+                    .buttonStyle(.plain)
                 }
                 .padding(.horizontal, 14)
                 .padding(.vertical, 13)
                 .quranEditorialSurface(cornerRadius: 16)
-            }
-        }
-    }
-
-    private func quickAddChipStrip(chips: [String], tokens t: QuranThemeTokens) -> some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 6) {
-                ForEach(chips, id: \.self) { chip in
-                    Button {
-                        QuranHaptics.selection()
-                        withAnimation(QuranLiquidSpring.morph) {
-                            store.addAgendaTask(title: chip, for: selectedDate)
-                        }
-                    } label: {
-                        HStack(spacing: 4.5) {
-                            Image(systemName: "plus")
-                                .font(.system(size: 9.5, weight: .bold))
-                                .foregroundStyle(t.accent)
-                            Text(chip)
-                                .font(.system(size: 11.8, weight: .medium))
-                                .foregroundStyle(t.primaryInk)
-                                .lineLimit(1)
-                        }
-                        .padding(.horizontal, 10.5)
-                        .frame(height: 28)
-                        .background(t.insetSurface.opacity(isDarkResolved ? 0.85 : 0.72), in: Capsule())
-                        .overlay(
-                            Capsule()
-                                .strokeBorder(t.hairline, lineWidth: 0.75)
-                        )
-                    }
-                    .buttonStyle(.plain)
-                }
             }
         }
     }
@@ -1459,7 +1274,7 @@ struct QuranAgendaView: View {
         isTaskInputFocused = false
     }
 
-    // MARK: - 3. Upcoming Islamic Landmarks (Filterable + 1-Tap Pin to Agenda!)
+    // MARK: - 3. Upcoming Islamic Landmarks (Clean & Filterable, No Extra + Buttons!)
 
     private func upcomingEventsSection(tokens t: QuranThemeTokens, lang: AppLanguage) -> some View {
         let allUpcoming = upcomingIslamicDays(limit: 10)
@@ -1526,96 +1341,55 @@ struct QuranAgendaView: View {
             } else {
                 VStack(spacing: 0) {
                     ForEach(Array(filtered.enumerated()), id: \.offset) { idx, item in
-                        let dateTasks = store.agendaTasks(for: item.date)
-                        let alreadyPinned = dateTasks.contains { $0.title.localizedCaseInsensitiveContains(item.title) }
-
-                        HStack(spacing: 11) {
-                            Button {
-                                QuranHaptics.selection()
-                                let cal = Calendar.current
-                                let targetStart = cal.startOfDay(for: item.date)
-                                calendarSlideForward = (targetStart >= selectedDate)
-                                withAnimation(QuranLiquidSpring.morph) {
-                                    selectedDate = targetStart
-                                    syncMonthOffset(to: targetStart)
-                                }
-                            } label: {
-                                HStack(spacing: 12) {
-                                    VStack(spacing: 0) {
-                                        Text(item.monthAbbrev.uppercased())
-                                            .font(.system(size: 9.5, weight: .bold))
-                                            .foregroundStyle(item.isMajor ? t.softGold : t.accent)
-                                        Text("\(item.dayNum)")
-                                            .font(.system(size: 15.5, weight: .bold).monospacedDigit())
-                                            .foregroundStyle(t.primaryInk)
-                                    }
-                                    .frame(width: 34)
-
-                                    RoundedRectangle(cornerRadius: 1.5, style: .continuous)
-                                        .fill(item.isMajor ? t.softGold : t.accent.opacity(0.65))
-                                        .frame(width: 2.5, height: 28)
-
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text(item.title)
-                                            .font(.system(size: 14, weight: .semibold))
-                                            .foregroundStyle(t.primaryInk)
-                                            .lineLimit(1)
-                                        Text(store.hijriDateString(date: item.date))
-                                            .font(.system(size: 11.5))
-                                            .foregroundStyle(t.secondaryInk)
-                                    }
-
-                                    Spacer(minLength: 4)
-
-                                    Text(item.relativeBadge)
-                                        .font(.system(size: 11, weight: .medium).monospacedDigit())
-                                        .foregroundStyle(item.isMajor ? t.softGold : t.secondaryInk)
-                                        .padding(.horizontal, 8.5)
-                                        .frame(height: 23)
-                                        .background(item.isMajor ? t.softGold.opacity(0.13) : t.insetSurface, in: Capsule())
-                                }
-                                .contentShape(Rectangle())
+                        Button {
+                            QuranHaptics.selection()
+                            let cal = Calendar.current
+                            let targetStart = cal.startOfDay(for: item.date)
+                            calendarSlideForward = (targetStart >= selectedDate)
+                            withAnimation(QuranLiquidSpring.morph) {
+                                selectedDate = targetStart
+                                syncMonthOffset(to: targetStart)
                             }
-                            .buttonStyle(.plain)
+                        } label: {
+                            HStack(spacing: 12) {
+                                VStack(spacing: 0) {
+                                    Text(item.monthAbbrev.uppercased())
+                                        .font(.system(size: 9.5, weight: .bold))
+                                        .foregroundStyle(item.isMajor ? t.softGold : t.accent)
+                                    Text("\(item.dayNum)")
+                                        .font(.system(size: 15.5, weight: .bold).monospacedDigit())
+                                        .foregroundStyle(t.primaryInk)
+                                }
+                                .frame(width: 34)
 
-                            Button {
-                                guard !alreadyPinned else {
-                                    QuranHaptics.selection()
-                                    let targetStart = Calendar.current.startOfDay(for: item.date)
-                                    withAnimation(QuranLiquidSpring.morph) {
-                                        selectedDate = targetStart
-                                        syncMonthOffset(to: targetStart)
-                                    }
-                                    return
+                                RoundedRectangle(cornerRadius: 1.5, style: .continuous)
+                                    .fill(item.isMajor ? t.softGold : t.accent.opacity(0.65))
+                                    .frame(width: 2.5, height: 28)
+
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(item.title)
+                                        .font(.system(size: 14, weight: .semibold))
+                                        .foregroundStyle(t.primaryInk)
+                                        .lineLimit(1)
+                                    Text(store.hijriDateString(date: item.date))
+                                        .font(.system(size: 11.5))
+                                        .foregroundStyle(t.secondaryInk)
                                 }
-                                QuranHaptics.selection()
-                                withAnimation(QuranLiquidSpring.morph) {
-                                    store.addAgendaTask(title: item.title, for: item.date)
-                                }
-                                store.showToast(
-                                    L.m(
-                                        lang,
-                                        en: "Added to \(item.dayNum) \(item.monthAbbrev)",
-                                        id: "Ditambahkan ke \(item.dayNum) \(item.monthAbbrev)",
-                                        nl: "Toegevoegd op \(item.dayNum) \(item.monthAbbrev)",
-                                        fr: "Ajouté au \(item.dayNum) \(item.monthAbbrev)",
-                                        de: "Am \(item.dayNum). \(item.monthAbbrev) hinzugefügt",
-                                        zh: "已添加至 \(item.monthAbbrev) \(item.dayNum) 日",
-                                        ja: "\(item.monthAbbrev) \(item.dayNum)日に追加しました"
-                                    )
-                                )
-                            } label: {
-                                Image(systemName: alreadyPinned ? "checkmark" : "plus")
-                                    .font(.system(size: 11, weight: .bold))
-                                    .foregroundStyle(alreadyPinned ? t.accent : t.primaryInk)
-                                    .frame(width: 28, height: 28)
-                                    .background(alreadyPinned ? t.accent.opacity(0.14) : t.insetSurface, in: Circle())
+
+                                Spacer(minLength: 6)
+
+                                Text(item.relativeBadge)
+                                    .font(.system(size: 11, weight: .medium).monospacedDigit())
+                                    .foregroundStyle(item.isMajor ? t.softGold : t.secondaryInk)
+                                    .padding(.horizontal, 8.5)
+                                    .frame(height: 23)
+                                    .background(item.isMajor ? t.softGold.opacity(0.13) : t.insetSurface, in: Capsule())
                             }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel(item.title)
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 11)
+                            .contentShape(Rectangle())
                         }
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 11)
+                        .buttonStyle(.plain)
 
                         if idx < filtered.count - 1 {
                             Divider()
@@ -1624,234 +1398,6 @@ struct QuranAgendaView: View {
                         }
                     }
                 }
-                .quranEditorialSurface(cornerRadius: 18)
-            }
-        }
-    }
-
-    // MARK: - 4. Inline Agenda & Hijri Landmark Search Workspace
-
-    private static let isoDateParser: DateFormatter = {
-        let f = DateFormatter()
-        f.calendar = Calendar(identifier: .gregorian)
-        f.locale = Locale(identifier: "en_US_POSIX")
-        f.dateFormat = "yyyy-MM-dd"
-        return f
-    }()
-
-    private func jumpToDateFromSearch(_ date: Date) {
-        let cal = Calendar.current
-        let targetStart = cal.startOfDay(for: date)
-        isAgendaSearchFocused = false
-        calendarSlideForward = (targetStart >= selectedDate)
-        withAnimation(QuranLiquidSpring.islandMorph) {
-            selectedDate = targetStart
-            syncMonthOffset(to: targetStart)
-            agendaSearchQuery = ""
-            showAgendaSearch = false
-        }
-    }
-
-    private struct AgendaSearchTaskHit: Identifiable {
-        let dateKey: String
-        let date: Date
-        let item: AgendaTaskItem
-        var id: UUID { item.id }
-    }
-
-    private func collectAllAgendaSearchHits() -> [AgendaSearchTaskHit] {
-        var collected: [AgendaSearchTaskHit] = []
-        for (key, list) in store.agendaTasksByDate where !list.isEmpty {
-            guard let parsedDate = Self.isoDateParser.date(from: key) else { continue }
-            for task in list {
-                collected.append(AgendaSearchTaskHit(dateKey: key, date: parsedDate, item: task))
-            }
-        }
-        collected.sort { a, b in
-            if a.date != b.date { return a.date > b.date }
-            if a.item.isPriority != b.item.isPriority { return a.item.isPriority }
-            return a.item.title < b.item.title
-        }
-        return collected
-    }
-
-    private func agendaSearchWorkspace(tokens t: QuranThemeTokens, lang: AppLanguage) -> some View {
-        let q = agendaSearchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
-        let allTasks = collectAllAgendaSearchHits()
-
-        let matchingTasks: [AgendaSearchTaskHit] = q.isEmpty
-            ? Array(allTasks.prefix(8))
-            : allTasks.filter { entry in
-                entry.item.title.localizedCaseInsensitiveContains(q)
-                    || Self.formatter(format: "d MMMM yyyy", lang: lang).string(from: entry.date).localizedCaseInsensitiveContains(q)
-                    || store.hijriDateString(date: entry.date).localizedCaseInsensitiveContains(q)
-            }
-
-        let islamicPool = AgendaCalendarMemoCache.upcomingIslamicDays(
-            limit: q.isEmpty ? 6 : 24,
-            horizonDays: q.isEmpty ? 60 : 355,
-            store: store,
-            formatterProvider: Self.formatter
-        )
-        let matchingLandmarks = q.isEmpty
-            ? islamicPool
-            : islamicPool.filter { row in
-                row.title.localizedCaseInsensitiveContains(q)
-                    || store.hijriDateString(date: row.date).localizedCaseInsensitiveContains(q)
-                    || "\(row.dayNum) \(row.monthAbbrev)".localizedCaseInsensitiveContains(q)
-            }
-
-        return VStack(alignment: .leading, spacing: 16) {
-            if !matchingTasks.isEmpty {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(
-                        q.isEmpty
-                            ? L.m(lang, en: "Saved Reminders", id: "Agenda Tersimpan", nl: "Opgeslagen herinneringen", fr: "Rappels enregistrés", de: "Gespeicherte Termine", zh: "已保存日程", ja: "保存済みの予定")
-                            : L.m(lang, en: "Matching Reminders", id: "Agenda yang Cocok", nl: "Gevonden herinneringen", fr: "Rappels correspondants", de: "Passende Termine", zh: "匹配的日程", ja: "一致する予定")
-                    )
-                    .font(.system(size: 12.5, weight: .semibold))
-                    .foregroundStyle(t.secondaryInk)
-                    .padding(.horizontal, 2)
-
-                    VStack(spacing: 8) {
-                        ForEach(matchingTasks) { entry in
-                            HStack(spacing: 12) {
-                                Button {
-                                    QuranHaptics.selection()
-                                    withAnimation(QuranLiquidSpring.morph) {
-                                        store.toggleAgendaTask(id: entry.item.id, for: entry.date)
-                                    }
-                                } label: {
-                                    Image(systemName: entry.item.isCompleted ? "checkmark.circle.fill" : "circle")
-                                        .font(.system(size: 19, weight: .regular))
-                                        .foregroundStyle(entry.item.isCompleted ? t.accent : t.secondaryInk.opacity(0.5))
-                                }
-                                .buttonStyle(.plain)
-
-                                Button {
-                                    QuranHaptics.selection()
-                                    jumpToDateFromSearch(entry.date)
-                                } label: {
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text(entry.item.title)
-                                            .font(.system(size: 14, weight: .semibold))
-                                            .strikethrough(entry.item.isCompleted, color: t.secondaryInk.opacity(0.6))
-                                            .foregroundStyle(entry.item.isCompleted ? t.secondaryInk : t.primaryInk)
-                                            .lineLimit(1)
-                                        Text("\(Self.formatter(format: "EEE, d MMM yyyy", lang: lang).string(from: entry.date)) · \(store.hijriDateString(date: entry.date))")
-                                            .font(.system(size: 11.5))
-                                            .foregroundStyle(t.secondaryInk)
-                                            .lineLimit(1)
-                                    }
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                    .contentShape(Rectangle())
-                                }
-                                .buttonStyle(.plain)
-
-                                Image(systemName: "chevron.right")
-                                    .font(.system(size: 10.5, weight: .semibold))
-                                    .foregroundStyle(t.secondaryInk.opacity(0.55))
-                            }
-                            .padding(.horizontal, 14)
-                            .padding(.vertical, 11)
-                            .quranEditorialSurface(cornerRadius: 15)
-                        }
-                    }
-                }
-            }
-
-            if !matchingLandmarks.isEmpty {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(
-                        L.m(
-                            lang,
-                            en: "Islamic Calendar & Fasting Days",
-                            id: "Hari Besar & Jadwal Puasa",
-                            nl: "Islamitische kalender & vastendagen",
-                            fr: "Jours islamiques & jeûnes",
-                            de: "Islamische Fest- & Fastentage",
-                            zh: "伊斯兰历节日与斋戒日",
-                            ja: "イスラム暦の行事と断食日"
-                        )
-                    )
-                    .font(.system(size: 12.5, weight: .semibold))
-                    .foregroundStyle(t.secondaryInk)
-                    .padding(.horizontal, 2)
-
-                    VStack(spacing: 0) {
-                        ForEach(Array(matchingLandmarks.prefix(10).enumerated()), id: \.offset) { idx, row in
-                            Button {
-                                QuranHaptics.selection()
-                                jumpToDateFromSearch(row.date)
-                            } label: {
-                                HStack(spacing: 12) {
-                                    VStack(spacing: 0) {
-                                        Text(row.monthAbbrev.uppercased())
-                                            .font(.system(size: 9.5, weight: .bold))
-                                            .foregroundStyle(row.isMajor ? t.softGold : t.accent)
-                                        Text("\(row.dayNum)")
-                                            .font(.system(size: 15, weight: .bold).monospacedDigit())
-                                            .foregroundStyle(t.primaryInk)
-                                    }
-                                    .frame(width: 34)
-
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text(row.title)
-                                            .font(.system(size: 14, weight: .semibold))
-                                            .foregroundStyle(t.primaryInk)
-                                            .lineLimit(1)
-                                        Text(store.hijriDateString(date: row.date))
-                                            .font(.system(size: 11.5))
-                                            .foregroundStyle(t.secondaryInk)
-                                    }
-
-                                    Spacer()
-
-                                    Text(row.relativeBadge)
-                                        .font(.system(size: 11, weight: .medium).monospacedDigit())
-                                        .foregroundStyle(row.isMajor ? t.softGold : t.secondaryInk)
-                                        .padding(.horizontal, 8.5)
-                                        .frame(height: 23)
-                                        .background(row.isMajor ? t.softGold.opacity(0.13) : t.insetSurface, in: Capsule())
-                                }
-                                .padding(.horizontal, 14)
-                                .padding(.vertical, 11)
-                                .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-
-                            if idx < min(10, matchingLandmarks.count) - 1 {
-                                Divider()
-                                    .overlay(t.hairline)
-                                    .padding(.leading, 60)
-                            }
-                        }
-                    }
-                    .quranEditorialSurface(cornerRadius: 18)
-                }
-            }
-
-            if matchingTasks.isEmpty && matchingLandmarks.isEmpty {
-                VStack(spacing: 8) {
-                    QuranRoundedIcon(glyph: .searchLens, size: 22, strokeWidth: 1.6)
-                        .foregroundStyle(t.secondaryInk.opacity(0.55))
-                    Text(
-                        L.m(
-                            lang,
-                            en: "No matching agenda or Islamic day",
-                            id: "Tidak ada agenda atau hari besar yang cocok",
-                            nl: "Geen overeenkomende agenda gevonden",
-                            fr: "Aucun rappel ou jour trouvé",
-                            de: "Kein passender Eintrag gefunden",
-                            zh: "未找到匹配的日程或节日",
-                            ja: "一致する予定が見つかりません"
-                        )
-                    )
-                    .font(.system(size: 13.5, weight: .medium))
-                    .foregroundStyle(t.secondaryInk)
-                }
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 34)
                 .quranEditorialSurface(cornerRadius: 18)
             }
         }
@@ -1954,44 +1500,6 @@ private struct AgendaDateCapsuleGlassModifier: ViewModifier {
             content
                 .glassEffect(.regular.interactive(), in: .capsule)
                 .glassEffectID("agenda-date-capsule", in: glassNamespace)
-        } else {
-            content.quranGlassCapsule(interactive: true)
-        }
-        #else
-        content.quranGlassCapsule(interactive: true)
-        #endif
-    }
-}
-
-private struct AgendaSearchOrbGlassModifier: ViewModifier {
-    let glassNamespace: Namespace.ID
-
-    func body(content: Content) -> some View {
-        #if compiler(>=6.2)
-        if #available(iOS 26.0, *) {
-            content
-                .glassEffect(.regular.interactive(), in: .circle)
-                .glassEffectID("agenda-search-morph", in: glassNamespace)
-                .glassEffectTransition(.matchedGeometry)
-        } else {
-            content.quranGlassOrb(interactive: true)
-        }
-        #else
-        content.quranGlassOrb(interactive: true)
-        #endif
-    }
-}
-
-private struct AgendaSearchCapsuleGlassModifier: ViewModifier {
-    let glassNamespace: Namespace.ID
-
-    func body(content: Content) -> some View {
-        #if compiler(>=6.2)
-        if #available(iOS 26.0, *) {
-            content
-                .glassEffect(.regular.interactive(), in: .capsule)
-                .glassEffectID("agenda-search-morph", in: glassNamespace)
-                .glassEffectTransition(.matchedGeometry)
         } else {
             content.quranGlassCapsule(interactive: true)
         }
