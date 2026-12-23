@@ -320,6 +320,7 @@ struct BookmarksView: View {
             store.pendingJournalSharedRoute = nil
             let wrapped = JournalNavRoute.sharedRoute(nextRoute)
             if notesNavPath.last != wrapped {
+                store.isInsideJournalSharedSubpage = true
                 notesNavPath.append(wrapped)
             }
         }
@@ -536,6 +537,7 @@ struct BookmarksView: View {
                     Button {
                         QuranHaptics.selection()
                         isSearchFocused = false
+                        store.isInsideHighlightsSubpage = true
                         notesNavPath.append(.highlights)
                     } label: {
                         QuranRoundedBookmarkIcon(size: 16.5, filled: false, strokeWidth: 1.75)
@@ -3880,9 +3882,10 @@ private struct NativeJournalEditorView: View {
     ) -> some View {
         let canSave = draft.isMeaningful
         let hasCustomStationery = (draft.paperStyle != .plain || draft.tint != .none || draft.atmosphere != .none)
+        let toolbarHeight: CGFloat = 44
 
-        return HStack(spacing: 6) {
-            // Smart Idle- & Scroll-Aware Left Tool Bar:
+        return HStack(alignment: .center, spacing: 8) {
+            // Smart Idle- & Scroll-Aware Left Tool Bar (Exact 44pt metric across every sibling button!):
             // Auto-minimizes into a single circular Liquid Glass orb when idle or scrolling, EXCEPT while a related option panel (Aa / Verse Picker / Paper+Atmosphere) is open!
             if isEditorToolbarMinimized && !isRelatedToolbarOptionOpen {
                 Button {
@@ -3893,9 +3896,9 @@ private struct NativeJournalEditorView: View {
                     scheduleEditorToolbarIdleMinimize(delayNanoseconds: 3_200_000_000)
                 } label: {
                     Image(systemName: "plus")
-                        .font(.system(size: 15, weight: .semibold))
+                        .font(.system(size: 15.5, weight: .semibold))
                         .foregroundStyle(hasCustomStationery ? accent : t.primaryInk)
-                        .frame(width: 40, height: 40)
+                        .frame(width: toolbarHeight, height: toolbarHeight)
                         .contentShape(Capsule(style: .continuous))
                         .modifier(QuranMatchedGlassCapsuleModifier(glassID: "journal-tools-glass", namespace: journalAudioDockNS))
                 }
@@ -3918,7 +3921,7 @@ private struct NativeJournalEditorView: View {
                         Text("Aa")
                             .font(.system(size: 13.5, weight: showFormatBar ? .bold : .semibold))
                             .foregroundStyle(showFormatBar ? accent : t.primaryInk)
-                            .frame(width: 38, height: 42)
+                            .frame(width: 38, height: toolbarHeight)
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
@@ -3937,7 +3940,7 @@ private struct NativeJournalEditorView: View {
                         Image(systemName: "checklist")
                             .font(.system(size: 14, weight: .medium))
                             .foregroundStyle(t.primaryInk)
-                            .frame(width: 38, height: 42)
+                            .frame(width: 38, height: toolbarHeight)
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
@@ -3957,7 +3960,7 @@ private struct NativeJournalEditorView: View {
                     } label: {
                         QuranPickVerseCompactIcon(size: 16, strokeWidth: 1.75)
                             .foregroundStyle(t.primaryInk)
-                            .frame(width: 38, height: 42)
+                            .frame(width: 38, height: toolbarHeight)
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
@@ -3970,7 +3973,7 @@ private struct NativeJournalEditorView: View {
                         Image(systemName: "photo")
                             .font(.system(size: 14, weight: .medium))
                             .foregroundStyle(t.primaryInk)
-                            .frame(width: 38, height: 42)
+                            .frame(width: 38, height: toolbarHeight)
                             .contentShape(Rectangle())
                     }
                     .accessibilityLabel(L.addPhotoLabel(lang))
@@ -3997,13 +4000,14 @@ private struct NativeJournalEditorView: View {
                             strokeWidth: 1.75
                         )
                         .foregroundStyle(showStationeryPopover || hasCustomStationery ? accent : t.primaryInk)
-                        .frame(width: 38, height: 42)
+                        .frame(width: 38, height: toolbarHeight)
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(L.m(lang, en: "Page Colour & Paper", id: "Warna & Jenis Kertas", nl: "Paginakleur & papier", fr: "Couleur & papier", de: "Seitenfarbe & Papier", zh: "纸张底色与样式", ja: "ページカラーと用紙"))
                 }
                 .padding(.horizontal, 6)
+                .frame(height: toolbarHeight)
                 .contentShape(Capsule(style: .continuous))
                 .modifier(QuranMatchedGlassCapsuleModifier(glassID: "journal-tools-glass", namespace: journalAudioDockNS))
             }
@@ -4013,7 +4017,7 @@ private struct NativeJournalEditorView: View {
                     namespace: journalAudioDockNS,
                     pillGlassID: "journal-smart-audio-pill",
                     orbGlassID: "journal-smart-audio-orb",
-                    barHeight: 42,
+                    barHeight: toolbarHeight,
                     isCompactInline: true,
                     activeNotice: nil,
                     isSavedCheck: false,
@@ -4027,28 +4031,24 @@ private struct NativeJournalEditorView: View {
                let sNum = audio.currentSurahNumber,
                let aNum = audio.currentAyahNumber {
                 let sObj = repository.surah(sNum)
-                Button {
-                    QuranHaptics.light()
-                    audio.togglePlayPause()
-                } label: {
-                    ZStack {
-                        if audio.isBuffering {
-                            ProgressView()
-                                .controlSize(.mini)
-                                .tint(t.accent)
-                        } else {
-                            QuranRoundedIcon(
-                                glyph: audio.isPlaying ? .pauseBars : .playTriangle,
-                                size: 13.5
-                            )
-                            .foregroundStyle(audio.isPlaying ? t.accent : t.primaryInk)
-                        }
+                QuranHoldSlideToStopPlayOrb(
+                    namespace: journalAudioDockNS,
+                    orbGlassID: "journal-smart-audio-orb",
+                    orbSize: toolbarHeight,
+                    iconSize: 14.5,
+                    isPlaying: audio.isPlaying,
+                    isBuffering: audio.isBuffering,
+                    canSlideToStop: audio.hasActiveTrack,
+                    language: lang,
+                    usesMatchedGlassID: true,
+                    onTap: {
+                        QuranHaptics.light()
+                        audio.togglePlayPause()
+                    },
+                    onStop: {
+                        audio.stop()
                     }
-                    .frame(width: 38, height: 38)
-                    .contentShape(Circle())
-                    .modifier(QuranMatchedGlassOrbModifier(glassID: "journal-smart-audio-orb", namespace: journalAudioDockNS))
-                }
-                .buttonStyle(.plain)
+                )
                 .contentShape(.contextMenuPreview, Circle())
                 .contextMenu {
                     AudioPillbarContextMenuItems(
@@ -4058,11 +4058,9 @@ private struct NativeJournalEditorView: View {
                         useTranslatedNames: store.isTranslationOnlyActive
                     )
                 }
-                .transition(QuranTransition.microPop)
-                .accessibilityLabel(L.playRecitation(lang))
             }
 
-            // Keyboard Dismiss Button — Immediately to the LEFT of Save!
+            // Keyboard Dismiss Button — Exact 44×44 Orb Sejajar Immediately Left of Save!
             if isAnyKeyboardOpen {
                 Button {
                     QuranHaptics.light()
@@ -4071,29 +4069,29 @@ private struct NativeJournalEditorView: View {
                     Image(systemName: "keyboard.chevron.compact.down")
                         .font(.system(size: 15, weight: .medium))
                         .foregroundStyle(t.primaryInk)
-                        .frame(width: 42, height: 42)
+                        .frame(width: toolbarHeight, height: toolbarHeight)
                         .contentShape(Circle())
-                        .quranGlassOrb(interactive: true)
+                        .modifier(QuranMatchedGlassOrbModifier(glassID: "journal-keyboard-glass", namespace: journalAudioDockNS))
                 }
                 .buttonStyle(.plain)
-                .transition(QuranTransition.microPop)
             }
 
-            // Save (Checkmark) Button — Anchored at Bottom-Right Aligned with Tool Pillbar!
+            // Save (Checkmark) Button — Exact 44×44 Orb Sejajar at Bottom-Right!
             Button {
                 explicitSaveButtonTapped()
             } label: {
                 Image(systemName: "checkmark")
                     .font(.system(size: 15, weight: .bold))
                     .foregroundStyle(canSave ? t.accent : t.secondaryInk.opacity(0.45))
-                    .frame(width: 42, height: 42)
+                    .frame(width: toolbarHeight, height: toolbarHeight)
                     .contentShape(Circle())
-                    .quranGlassOrb(interactive: true)
+                    .modifier(QuranMatchedGlassOrbModifier(glassID: "journal-save-glass", namespace: journalAudioDockNS))
             }
             .buttonStyle(.plain)
             .disabled(!canSave && !isExisting)
             .accessibilityLabel(L.doneLabel(lang))
         }
+        .frame(height: toolbarHeight)
         .animation(QuranLiquidSpring.morph, value: isAnyKeyboardOpen)
     }
 

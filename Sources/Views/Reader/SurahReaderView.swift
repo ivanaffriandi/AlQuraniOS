@@ -1009,12 +1009,16 @@ struct SurahReaderView: View {
             return !revealedHifzAyahs.contains(aNum)
         }()
 
-        // Left-aligned Pages Pillbar by default & whenever audio is off; morphs into round orb on the LEFT when audio is active!
-        // Right side ALWAYS provides the Play/Pause + Hold-Slide-Left-to-Stop button (replacing the deleted Mushaf Translation & Top-Right Play buttons).
+        // Exact 46pt single-row alignment across ALL controls (`[ Left Pages/Verse 46pt ]` · `[ Centered Audio Pillbar 46pt ]` · `[ Play/Pause Orb 46×46 ]`)
+        // inside ONE shared `GlassEffectContainer(spacing: 8)` with 100% native iOS 26/27 `.glassEffectTransition(.matchedGeometry)`!
+        let rowHeight: CGFloat = 46
+        let totalAyahs = max(1, surah?.ayahCount ?? 1)
+        let clampedTafsirVerse = min(totalAyahs, max(1, tafsirStudyAyahNumber))
+
         return readerDockGlassContainer {
-            HStack(spacing: 8) {
+            HStack(alignment: .center, spacing: 8) {
                 if !hasAudio, let activeNotice {
-                    // Left-aligned temporary feedback capsule when audio is off
+                    // Left-aligned temporary feedback capsule (exact 46pt height sejajar with right Play orb!)
                     HStack(spacing: 8) {
                         if isSavedCheck {
                             Image(systemName: "checkmark.circle.fill")
@@ -1027,11 +1031,11 @@ struct SurahReaderView: View {
                             .lineLimit(1)
                     }
                     .padding(.horizontal, 18)
-                    .frame(height: 44)
+                    .frame(height: rowHeight)
                     .modifier(ReaderDockGlassCapsuleModifier(glassID: "reader-page-glass", namespace: readerDockNamespace))
                     .allowsHitTesting(false)
                 } else {
-                    // 1. Left-Aligned Page · Juz Pillbar (when audio is OFF) <-> Left Round Orb (when audio is ON)
+                    // 1. Left-Aligned Page · Juz (or Verse in Tafsir mode) Pillbar (46pt) <-> Left Round Orb (46×46)
                     Button {
                         QuranHaptics.selection()
                         syncLiveReaderSpot()
@@ -1040,7 +1044,7 @@ struct SurahReaderView: View {
                         Group {
                             if hasAudio {
                                 VStack(spacing: 0.5) {
-                                    Text("\(visiblePageNumber)")
+                                    Text(isInSurahTafsirMode ? "\(clampedTafsirVerse)" : "\(visiblePageNumber)")
                                         .font(.system(size: 12, weight: .bold).monospacedDigit())
                                         .foregroundStyle(t.primaryInk)
                                         .lineLimit(1)
@@ -1052,7 +1056,20 @@ struct SurahReaderView: View {
                                         .lineLimit(1)
                                         .contentTransition(.numericText())
                                 }
-                                .frame(width: 46, height: 46)
+                                .frame(width: rowHeight, height: rowHeight)
+                            } else if isInSurahTafsirMode {
+                                HStack(spacing: 6) {
+                                    Text("\(L.verse(lang)) \(clampedTafsirVerse)")
+                                        .font(.system(size: 12.5, weight: .semibold).monospacedDigit())
+                                        .foregroundStyle(t.primaryInk)
+                                        .contentTransition(.numericText())
+                                    Text("· Juz \(visibleJuzNumber)")
+                                        .font(.system(size: 12).monospacedDigit())
+                                        .foregroundStyle(t.secondaryInk)
+                                        .contentTransition(.numericText())
+                                }
+                                .padding(.horizontal, 16)
+                                .frame(height: rowHeight)
                             } else {
                                 HStack(spacing: 6) {
                                     Text("\(L.page(lang)) \(visiblePageNumber)")
@@ -1065,7 +1082,7 @@ struct SurahReaderView: View {
                                         .contentTransition(.numericText())
                                 }
                                 .padding(.horizontal, 16)
-                                .frame(height: 44)
+                                .frame(height: rowHeight)
                             }
                         }
                         .contentShape(Capsule(style: .continuous))
@@ -1075,13 +1092,13 @@ struct SurahReaderView: View {
                     .accessibilityLabel("\(L.page(lang)) \(visiblePageNumber), Juz \(visibleJuzNumber)")
                 }
 
-                // 2. Center Audio Text Pillbar + Right Play/Pause/Hold-Slide-Left-to-Stop Orb (or Spacer + Right Play Orb when audio is OFF)
+                // 2. Center Audio Text Pillbar (46pt) + Strictly Separated Right Play/Pause/Hold-Slide-Stop Orb (46×46)
                 if hasAudio {
                     SmartAudioLiquidRow(
                         namespace: readerDockNamespace,
                         pillGlassID: "reader-smart-audio-pill",
                         orbGlassID: "reader-smart-audio-orb",
-                        barHeight: 46,
+                        barHeight: rowHeight,
                         isCompactInline: true,
                         activeNotice: activeNotice,
                         isSavedCheck: isSavedCheck,
@@ -1094,7 +1111,7 @@ struct SurahReaderView: View {
                     QuranHoldSlideToStopPlayOrb(
                         namespace: readerDockNamespace,
                         orbGlassID: "reader-smart-audio-orb",
-                        orbSize: 46,
+                        orbSize: rowHeight,
                         iconSize: 15,
                         isPlaying: false,
                         isBuffering: false,
@@ -1111,6 +1128,7 @@ struct SurahReaderView: View {
                     )
                 }
             }
+            .frame(height: rowHeight)
             .animation(QuranLiquidSpring.islandMorph, value: hasAudio)
             .animation(QuranLiquidSpring.islandMorph, value: activeNotice)
             .animation(QuranLiquidSpring.morph, value: visiblePageNumber)

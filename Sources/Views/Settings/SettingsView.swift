@@ -161,6 +161,7 @@ struct SettingsView: View {
                                 title: SettingsSubpage.appearance.title(for: lang),
                                 value: store.effectiveTheme.title(for: lang)
                             ) {
+                                store.isInsideSettingsSubpage = true
                                 settingsPath = [.appearance]
                             }
 
@@ -171,6 +172,7 @@ struct SettingsView: View {
                                 title: SettingsSubpage.reading.title(for: lang),
                                 value: "\(Int(store.arabicFontSize))pt · \(store.readerDisplayMode.title(for: lang))"
                             ) {
+                                store.isInsideSettingsSubpage = true
                                 settingsPath = [.reading]
                             }
 
@@ -181,6 +183,7 @@ struct SettingsView: View {
                                 title: SettingsSubpage.audio.title(for: lang),
                                 value: offlineReciterSummary
                             ) {
+                                store.isInsideSettingsSubpage = true
                                 settingsPath = [.audio]
                             }
                         }
@@ -193,6 +196,7 @@ struct SettingsView: View {
                                 title: SettingsSubpage.prayerAndHijri.title(for: lang),
                                 value: resolvedCity.cityName
                             ) {
+                                store.isInsideSettingsSubpage = true
                                 settingsPath = [.prayerAndHijri]
                             }
 
@@ -212,6 +216,7 @@ struct SettingsView: View {
                                     ja: "\(store.dailyPageGoal)頁/日"
                                 )
                             ) {
+                                store.isInsideSettingsSubpage = true
                                 settingsPath = [.widgetsAndGoals]
                             }
 
@@ -226,6 +231,7 @@ struct SettingsView: View {
                                         : L.m(lang, en: "On", id: "Aktif", nl: "Aan", fr: "Activé", de: "Ein", zh: "已开启", ja: "オン"))
                                     : L.m(lang, en: "Paused", id: "Dijeda", nl: "Gepauzeerd", fr: "En pause", de: "Pausiert", zh: "已暂停", ja: "一時停止")
                             ) {
+                                store.isInsideSettingsSubpage = true
                                 settingsPath = [.iCloudSync]
                             }
                         }
@@ -247,6 +253,7 @@ struct SettingsView: View {
                                     ja: "不具合・ご意見"
                                 )
                             ) {
+                                store.isInsideSettingsSubpage = true
                                 settingsPath = [.reportIssue]
                             }
 
@@ -257,6 +264,7 @@ struct SettingsView: View {
                                 title: SettingsSubpage.about.title(for: lang),
                                 value: QuranAppVersion.prefixed
                             ) {
+                                store.isInsideSettingsSubpage = true
                                 settingsPath = [.about]
                             }
                         }

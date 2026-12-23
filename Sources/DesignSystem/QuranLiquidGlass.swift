@@ -10,13 +10,13 @@ enum QuranAppVersion {
     static var marketing: String {
         let raw = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String)?
             .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return raw.isEmpty ? "4.9.26" : raw
+        return raw.isEmpty ? "4.9.27" : raw
     }
 
     static var build: String {
         let raw = (Bundle.main.infoDictionary?["CFBundleVersion"] as? String)?
             .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return raw.isEmpty ? "75" : raw
+        return raw.isEmpty ? "76" : raw
     }
 
     static var prefixed: String {
@@ -2556,20 +2556,7 @@ extension View {
     }
 }
 
-// MARK: - Authoritative Frame-0 (0.000ms) 120Hz UIKit + 2D Capsule-SDF Zero-Collision Chrome Orchestrator
-
-@MainActor
-protocol QuranLiveAudioDockHost: AnyObject {
-    func applyLiveChromeFrame(
-        rootDockLeadX: CGFloat,
-        rootDockTrailX: CGFloat,
-        rootDockCenterY: CGFloat,
-        rootDockHeight: CGFloat,
-        subpageProgress: CGFloat,
-        isMinimizedTarget: Bool,
-        isNavbarHiddenTarget: Bool
-    )
-}
+// MARK: - Lightweight Native Chrome Visibility & Keyboard/Drawer State Coordinator
 
 @MainActor
 final class QuranChromeOrchestrator: ObservableObject {
@@ -2600,9 +2587,9 @@ final class QuranChromeOrchestrator: ObservableObject {
     @Published private(set) var isLiveDisplayLinkActive: Bool = false
     @Published private(set) var isKeyboardVisible: Bool = false
     @Published private(set) var activeDrawerCount: Int = 0
+    @Published private(set) var isSubpageDockCompact: Bool = false
 
     private weak var tabBarController: UITabBarController?
-    private weak var liveDockHost: (any QuranLiveAudioDockHost)?
     private weak var cachedRootScrollView: UIScrollView?
     private weak var cachedSelectedVC: UIViewController?
     private weak var kvoBoundScrollView: UIScrollView?
@@ -2837,8 +2824,7 @@ final class QuranChromeOrchestrator: ObservableObject {
     }
 
     /// Installs a zero-idle-cost CoreFoundation RunLoop `.beforeWaiting` pre-commit hook:
-    /// Fires in the EXACT SAME FRAME after `UIScrollView` notifies `UITabBarController` and BEFORE `CA::Transaction::commit()`,
-    /// guaranteeing 0.000ms Frame-0 render-server lockstep between native `UITabBar` and `GlobalSmartAudioDockHostController`!
+    /// Fires in the EXACT SAME FRAME after `UIScrollView` notifies `UITabBarController` and BEFORE `CA::Transaction::commit()`.
     private func ensurePreCommitObserverInstalled() {
         guard preCommitObserver == nil else { return }
         let activities = CFRunLoopActivity.beforeWaiting.rawValue | CFRunLoopActivity.exit.rawValue
@@ -2896,38 +2882,6 @@ final class QuranChromeOrchestrator: ObservableObject {
         simDockVelTrailX = 0
         simDockVelCenterY = 0
         isDockSimInitialized = true
-    }
-
-    func attachLiveDockHost(_ host: any QuranLiveAudioDockHost) {
-        liveDockHost = host
-        let targetS: CGFloat = (isTabBarHidden || UIDevice.current.userInterfaceIdiom == .pad) ? 1.0 : 0.0
-        if !isDockSimInitialized {
-            snapDockSimulationToRestingTarget(minimized: isTabBarMinimized)
-        }
-        springSubpageS = targetS
-        springSubpageVel = 0
-        host.applyLiveChromeFrame(
-            rootDockLeadX: simDockLeadX,
-            rootDockTrailX: simDockTrailX,
-            rootDockCenterY: simDockCenterY,
-            rootDockHeight: simDockHeight,
-            subpageProgress: springSubpageS,
-            isMinimizedTarget: isTabBarMinimized,
-            isNavbarHiddenTarget: targetS >= 0.5
-        )
-    }
-
-    func currentLiveDockFrameMetrics() -> (
-        leadX: CGFloat,
-        trailX: CGFloat,
-        centerY: CGFloat,
-        height: CGFloat,
-        subpage: CGFloat
-    ) {
-        if !isDockSimInitialized {
-            snapDockSimulationToRestingTarget(minimized: isTabBarMinimized)
-        }
-        return (simDockLeadX, simDockTrailX, simDockCenterY, simDockHeight, springSubpageS)
     }
 
     func attachTabBarController(_ tbc: UITabBarController) {
@@ -3139,6 +3093,9 @@ final class QuranChromeOrchestrator: ObservableObject {
     }
 
     func setTabBarHidden(_ hidden: Bool, animated: Bool) {
+        if isSubpageDockCompact {
+            isSubpageDockCompact = false
+        }
         if isTabBarHidden != hidden {
             if animated {
                 var tx = Transaction(animation: QuranLiquidSpring.chromeSync)
@@ -3154,6 +3111,23 @@ final class QuranChromeOrchestrator: ObservableObject {
         }
         wakeSampler(for: 0.85)
         pushImmediateFrame0SpringKick()
+    }
+
+    func handleSubpageVerticalScrollBand(oldBand: Int, newBand: Int) {
+        guard isTabBarHidden, oldBand != newBand else { return }
+        if newBand <= 1 || newBand <= oldBand - 2 {
+            if isSubpageDockCompact {
+                withAnimation(QuranLiquidSpring.islandMorph) {
+                    isSubpageDockCompact = false
+                }
+            }
+        } else if newBand >= 3 && newBand >= oldBand + 1 {
+            if !isSubpageDockCompact {
+                withAnimation(QuranLiquidSpring.islandMorph) {
+                    isSubpageDockCompact = true
+                }
+            }
+        }
     }
 
     func wakeSampler(for duration: CFTimeInterval = 0.85) {
@@ -3446,18 +3420,8 @@ final class QuranChromeOrchestrator: ObservableObject {
     private func defaultExpRectFallback(_ r: CGRect) -> CGRect { r }
 
     private func pushImmediateFrame0SpringKick() {
-        let targetS: CGFloat = (isTabBarHidden || UIDevice.current.userInterfaceIdiom == .pad) ? 1.0 : 0.0
         stepCoupledDockPhysics(dt: 1.0 / 120.0)
         lastDisplayLinkTimestamp = CACurrentMediaTime()
-        liveDockHost?.applyLiveChromeFrame(
-            rootDockLeadX: simDockLeadX,
-            rootDockTrailX: simDockTrailX,
-            rootDockCenterY: simDockCenterY,
-            rootDockHeight: simDockHeight,
-            subpageProgress: springSubpageS,
-            isMinimizedTarget: isTabBarMinimized,
-            isNavbarHiddenTarget: targetS >= 0.5
-        )
     }
 
     private func handleDisplayLinkTick() {
@@ -3478,20 +3442,10 @@ final class QuranChromeOrchestrator: ObservableObject {
         }
 
         let didChange = sampleTabBarGeometry(force: false)
-        let targetS: CGFloat = (isTabBarHidden || UIDevice.current.userInterfaceIdiom == .pad) ? 1.0 : 0.0
         let wasActive = isCoupledPhysicsInMotion
 
         if wasActive || didChange {
             stepCoupledDockPhysics(dt: dt)
-            liveDockHost?.applyLiveChromeFrame(
-                rootDockLeadX: simDockLeadX,
-                rootDockTrailX: simDockTrailX,
-                rootDockCenterY: simDockCenterY,
-                rootDockHeight: simDockHeight,
-                subpageProgress: springSubpageS,
-                isMinimizedTarget: isTabBarMinimized,
-                isNavbarHiddenTarget: targetS >= 0.5
-            )
         }
 
         let stillMoving = isCoupledPhysicsInMotion
@@ -4341,16 +4295,6 @@ final class QuranChromeOrchestrator: ObservableObject {
                 self.dockHorizontalMinimized = targetMinimized
                 self.dockVerticalMinimized = targetMinimized
                 self.snapDockSimulationToRestingTarget(minimized: targetMinimized)
-                let targetS: CGFloat = (isTabBarHidden || UIDevice.current.userInterfaceIdiom == .pad) ? 1.0 : 0.0
-                liveDockHost?.applyLiveChromeFrame(
-                    rootDockLeadX: simDockLeadX,
-                    rootDockTrailX: simDockTrailX,
-                    rootDockCenterY: simDockCenterY,
-                    rootDockHeight: simDockHeight,
-                    subpageProgress: springSubpageS,
-                    isMinimizedTarget: targetMinimized,
-                    isNavbarHiddenTarget: targetS >= 0.5
-                )
             } else if minimizedStateChanged {
                 commitMinimizedTargetChange(targetMinimized, extractedSpring: bestRunningSpring)
             } else {
@@ -5138,15 +5082,21 @@ private struct QuranStatusBarScrollBlurModifier: ViewModifier {
                 }()
                 let range = syncsRootTabBar
                     ? max(0.0, geo.contentSize.height + geo.contentInsets.top + geo.contentInsets.bottom - geo.containerSize.height)
-                    : 0.0
+                    : max(0.0, geo.contentSize.height - geo.containerSize.height)
+                let subpageBand = Int((min(y, max(0.0, range)) / 16.0).rounded(.down))
                 return StatusBarScrollMetrics(
                     blurStep: step,
-                    pixelY: syncsRootTabBar ? Int(y.rounded()) : step,
-                    scrollableRange: syncsRootTabBar ? Int(range.rounded()) : 0
+                    pixelY: syncsRootTabBar ? Int(y.rounded()) : subpageBand,
+                    scrollableRange: syncsRootTabBar ? Int(range.rounded()) : (range > 64 ? 1 : 0)
                 )
             } action: { oldMetrics, metrics in
                 if syncsRootTabBar {
                     QuranChromeOrchestrator.shared.keepAliveDuringRootScroll()
+                } else if metrics.scrollableRange > 0 && metrics.pixelY != oldMetrics.pixelY {
+                    QuranChromeOrchestrator.shared.handleSubpageVerticalScrollBand(
+                        oldBand: oldMetrics.pixelY,
+                        newBand: metrics.pixelY
+                    )
                 }
                 if metrics.blurStep != oldMetrics.blurStep {
                     let next = CGFloat(metrics.blurStep) / 16.0

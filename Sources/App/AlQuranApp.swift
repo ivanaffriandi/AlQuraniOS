@@ -262,10 +262,9 @@ private struct AlQuranRootView: View {
                 TopNonIntrusiveFeedbackOverlay(tokens: t)
             }
         }
-        .overlay {
+        .overlay(alignment: .bottom) {
             if repository.isLoaded && store.hasCompletedOnboarding {
                 GlobalSmartAudioDockOverlay()
-                    .ignoresSafeArea(.all)
             }
         }
     }
@@ -516,6 +515,8 @@ private struct AlQuranRootView: View {
     private func mainTabShell(lang: AppLanguage, accent: Color) -> some View {
         let shouldShowRootAccessory = repository.isLoaded
             && store.hasCompletedOnboarding
+            && !store.isInsideFullSubscreen
+            && !store.isInsideSurahReader
             && !store.isEditingJournalNote
             && !store.showNewNoteEditor
             && store.activeSpecialOccasionOverlay == nil

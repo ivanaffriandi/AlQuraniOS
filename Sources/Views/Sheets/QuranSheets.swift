@@ -442,7 +442,7 @@ struct SmartAudioLiquidRow: View {
     var body: some View {
         let t = theme.tokens
         let lang = store.language
-        let rowSpacing: CGFloat = isCompactInline ? 10 : 8
+        let rowSpacing: CGFloat = 8
         let pillExactWidth: CGFloat? = explicitTotalWidth.map { max(96, $0 - barHeight - rowSpacing) }
 
         Group {
@@ -461,11 +461,11 @@ struct SmartAudioLiquidRow: View {
                     && (lyricAyahObj != nil)
 
                 wrapRowGlassContainer(spacing: rowSpacing) {
-                    HStack(spacing: rowSpacing) {
-                        // 1. Independent Liquid Glass Pillbar: Toast Notice <-> Live Progressive Audio Text <-> Paused Track Info
-                        Group {
-                            if let activeNotice {
-                                applyRowCapsuleGlass(
+                    HStack(alignment: .center, spacing: rowSpacing) {
+                        // 1. Single Persistent Native Liquid Glass Pillbar (interior morphs with .blurReplace; outer glass never flashes!)
+                        applyRowCapsuleGlass(
+                            ZStack {
+                                if let activeNotice {
                                     HStack(spacing: 8) {
                                         if isSavedCheck {
                                             Image(systemName: "checkmark.circle.fill")
@@ -479,13 +479,10 @@ struct SmartAudioLiquidRow: View {
                                             .minimumScaleFactor(0.85)
                                     }
                                     .padding(.horizontal, 15)
-                                    .frame(width: pillExactWidth, height: barHeight)
-                                    .frame(maxWidth: pillExactWidth == nil ? .infinity : nil)
-                                )
-                                .allowsHitTesting(false)
-                                .transition(.opacity.combined(with: .scale(scale: 0.94)))
-                            } else if showAudioText, let lyricAyahObj {
-                                applyRowCapsuleGlass(
+                                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+                                    .allowsHitTesting(false)
+                                    .transition(AnyTransition(.blurReplace))
+                                } else if showAudioText, let lyricAyahObj {
                                     Button {
                                         QuranHaptics.selection()
                                         let p = repository.ayah(surah: sNum, ayah: aNum)?.page
@@ -504,43 +501,42 @@ struct SmartAudioLiquidRow: View {
                                                 appliesGlassChrome: false
                                             )
                                         }
-                                        .frame(width: pillExactWidth, height: barHeight)
-                                        .frame(maxWidth: pillExactWidth == nil ? .infinity : nil)
+                                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
                                         .contentShape(Capsule(style: .continuous))
                                     }
                                     .buttonStyle(.plain)
-                                )
-                                .contentShape(.contextMenuPreview, Capsule(style: .continuous))
-                                .contextMenu {
-                                    AudioPillbarContextMenuItems(
+                                    .transition(AnyTransition(.blurReplace))
+                                } else {
+                                    pausedOrTrackInfoInterior(
                                         surahNumber: sNum,
                                         ayahNumber: aNum,
-                                        surah: surahObj,
-                                        useTranslatedNames: useTranslated
+                                        surahName: surahName,
+                                        isBismillah: isBismillah,
+                                        tokens: t,
+                                        lang: lang
                                     )
+                                    .transition(AnyTransition(.blurReplace))
                                 }
-                                .transition(.opacity.combined(with: .scale(scale: 0.95)))
-                            } else {
-                                pausedOrTrackInfoCapsule(
-                                    surahNumber: sNum,
-                                    ayahNumber: aNum,
-                                    surahName: surahName,
-                                    surahObj: surahObj,
-                                    isBismillah: isBismillah,
-                                    useTranslated: useTranslated,
-                                    tokens: t,
-                                    lang: lang,
-                                    explicitWidth: pillExactWidth
-                                )
-                                .transition(.opacity.combined(with: .scale(scale: 0.95)))
                             }
+                            .frame(width: pillExactWidth, height: barHeight)
+                            .frame(maxWidth: pillExactWidth == nil ? .infinity : nil)
+                            .clipShape(Capsule(style: .continuous))
+                        )
+                        .contentShape(.contextMenuPreview, Capsule(style: .continuous))
+                        .contextMenu {
+                            AudioPillbarContextMenuItems(
+                                surahNumber: sNum,
+                                ayahNumber: aNum,
+                                surah: surahObj,
+                                useTranslatedNames: useTranslated
+                            )
                         }
                         .opacity(isSlideStopArmed ? 0.14 : 1.0)
                         .scaleEffect(isSlideStopArmed ? 0.97 : 1.0)
                         .allowsHitTesting(!isSlideStopArmed)
                         .animation(QuranLiquidSpring.islandMorph, value: isSlideStopArmed)
 
-                        // 2. Right Circular Native Liquid Glass Play / Pause + Hold-Slide-Left-to-Stop Orb
+                        // 2. Strictly Separated Circular Native Liquid Glass Play / Pause + Hold-Slide-Left-to-Stop Orb (100% Sejajar!)
                         QuranHoldSlideToStopPlayOrb(
                             namespace: namespace,
                             orbGlassID: orbGlassID,
@@ -582,65 +578,62 @@ struct SmartAudioLiquidRow: View {
                         .lineLimit(1)
                 }
                 .padding(.horizontal, 18)
-                .frame(height: 46)
+                .frame(height: barHeight)
                 .quranGlassCapsule(interactive: false)
                 .allowsHitTesting(false)
                 .transition(
                     .asymmetric(
-                        insertion: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.86, anchor: .bottom)),
-                        removal: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.90, anchor: .bottom))
+                        insertion: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.88, anchor: .bottom)),
+                        removal: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.92, anchor: .bottom))
                     )
                 )
             }
         }
     }
 
-    private func pausedOrTrackInfoCapsule(
+    private func pausedOrTrackInfoInterior(
         surahNumber: Int,
         ayahNumber: Int,
         surahName: String,
-        surahObj: Surah?,
         isBismillah: Bool,
-        useTranslated: Bool,
         tokens t: QuranThemeTokens,
-        lang: AppLanguage,
-        explicitWidth: CGFloat? = nil
+        lang: AppLanguage
     ) -> some View {
         let dlProg = audio.surahActiveDownloadProgress(surahNumber)
         let isOffline = audio.isSurahDownloaded(surahNumber)
         let titleText: String = isBismillah
             ? "\(surahName) · \(L.bismillahShortLabel(lang))"
-            : "\(surahName) · \(L.verse(lang)) \(ayahNumber)"
+            : (isCompactInline ? "\(surahName) · \(ayahNumber)" : "\(surahName) · \(L.verse(lang)) \(ayahNumber)")
 
-        return applyRowCapsuleGlass(
-            HStack(spacing: isCompactInline ? 7 : 9) {
-                Button {
-                    QuranHaptics.selection()
-                    let p = repository.ayah(surah: surahNumber, ayah: ayahNumber)?.page
-                    store.jumpToActiveAudioVerse(surah: surahNumber, ayah: ayahNumber, page: p)
-                } label: {
-                    HStack(spacing: 8) {
-                        ZStack {
-                            Circle()
-                                .fill(t.accent.opacity(0.15))
-                                .frame(width: isCompactInline ? 27 : 30, height: isCompactInline ? 27 : 30)
-                            if audio.isBuffering {
-                                ProgressView()
-                                    .controlSize(.mini)
-                                    .tint(t.accent)
-                            } else {
-                                AnimatedRecitationEqualizer(isPlaying: audio.isPlaying, tint: t.accent)
-                                    .scaleEffect(isCompactInline ? 0.76 : 0.84)
-                            }
+        return HStack(spacing: isCompactInline ? 7 : 9) {
+            Button {
+                QuranHaptics.selection()
+                let p = repository.ayah(surah: surahNumber, ayah: ayahNumber)?.page
+                store.jumpToActiveAudioVerse(surah: surahNumber, ayah: ayahNumber, page: p)
+            } label: {
+                HStack(spacing: 8) {
+                    ZStack {
+                        Circle()
+                            .fill(t.accent.opacity(0.15))
+                            .frame(width: isCompactInline ? 27 : 30, height: isCompactInline ? 27 : 30)
+                        if audio.isBuffering {
+                            ProgressView()
+                                .controlSize(.mini)
+                                .tint(t.accent)
+                        } else {
+                            AnimatedRecitationEqualizer(isPlaying: audio.isPlaying, tint: t.accent)
+                                .scaleEffect(isCompactInline ? 0.76 : 0.84)
                         }
+                    }
 
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(titleText)
-                                .font(.system(size: 12.6, weight: .semibold).monospacedDigit())
-                                .foregroundStyle(t.primaryInk)
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.82)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(titleText)
+                            .font(.system(size: 12.6, weight: .semibold).monospacedDigit())
+                            .foregroundStyle(t.primaryInk)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.82)
 
+                        if !isCompactInline {
                             HStack(spacing: 4) {
                                 Text(audio.reciter.shortName)
                                     .font(.system(size: 10.5))
@@ -656,17 +649,16 @@ struct SmartAudioLiquidRow: View {
                                         .foregroundStyle(t.accent.opacity(0.85))
                                 }
                             }
-                            .frame(height: isCompactInline ? 0 : 13, alignment: .top)
-                            .opacity(isCompactInline ? 0 : 1)
-                            .clipped()
                         }
-                        Spacer(minLength: 2)
                     }
-                    .contentShape(Rectangle())
+                    Spacer(minLength: 2)
                 }
-                .buttonStyle(.plain)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
 
-                HStack(spacing: 2) {
+            HStack(spacing: 2) {
+                if !isCompactInline {
                     Button {
                         QuranHaptics.light()
                         audio.nextAyah()
@@ -676,506 +668,30 @@ struct SmartAudioLiquidRow: View {
                             .frame(width: 28, height: 30)
                     }
                     .quranLiquidPress(intensity: 1.05)
+                }
 
-                    // Hide Close (×) button while actively playing; reveal smoothly when paused!
-                    if !audio.isPlaying {
-                        Button {
-                            QuranHaptics.light()
-                            audio.stop()
-                        } label: {
-                            QuranRoundedIcon(glyph: .closeCross, size: 11, weight: .semibold)
-                                .foregroundStyle(t.secondaryInk)
-                                .frame(width: 28, height: 30)
-                        }
-                        .quranLiquidPress(intensity: 1.05)
-                        .transition(.opacity.combined(with: .scale(scale: 0.78)))
+                if !audio.isPlaying {
+                    Button {
+                        QuranHaptics.light()
+                        audio.stop()
+                    } label: {
+                        QuranRoundedIcon(glyph: .closeCross, size: 11, weight: .semibold)
+                            .foregroundStyle(t.secondaryInk)
+                            .frame(width: isCompactInline ? 26 : 28, height: 30)
                     }
+                    .quranLiquidPress(intensity: 1.05)
+                    .transition(.opacity.combined(with: .scale(scale: 0.78)))
                 }
-                .frame(width: isCompactInline ? 0 : nil, alignment: .trailing)
-                .opacity(isCompactInline ? 0 : 1)
-                .scaleEffect(isCompactInline ? 0.75 : 1.0, anchor: .trailing)
-                .clipped()
-                .allowsHitTesting(!isCompactInline)
-                .animation(QuranLiquidSpring.morph, value: audio.isPlaying)
             }
-            .padding(.leading, isCompactInline ? 9 : 10)
-            .padding(.trailing, isCompactInline ? 10 : 8)
-            .frame(width: explicitWidth, height: barHeight)
-            .frame(maxWidth: explicitWidth == nil ? .infinity : nil)
-            .clipShape(Capsule(style: .continuous))
-            .animation(QuranLiquidSpring.tabBarLockstep, value: isCompactInline)
-        )
-        .contentShape(.contextMenuPreview, Capsule(style: .continuous))
-        .contextMenu {
-            AudioPillbarContextMenuItems(
-                surahNumber: surahNumber,
-                ayahNumber: ayahNumber,
-                surah: surahObj,
-                useTranslatedNames: useTranslated
-            )
+            .animation(QuranLiquidSpring.morph, value: audio.isPlaying)
         }
+        .padding(.leading, isCompactInline ? 9 : 10)
+        .padding(.trailing, isCompactInline ? 8 : 8)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
 
-// MARK: - 1B. Direct 120Hz UIKit Global Smart Audio Dock Host (0.000ms RenderServer Lockstep with Native UITabBar)
-
-private struct HostedGlobalSmartAudioDockContent: View {
-    let repository: QuranRepository
-    let store: QuranStore
-    let audio: QuranAudioPlayer
-    let theme: QuranAppTheme
-    let appearance: AppearanceMode
-    let barHeight: CGFloat
-    let isCompactInline: Bool
-    let activeNotice: String?
-    let isSavedCheck: Bool
-
-    @Namespace private var globalAudioDockNS
-
-    var body: some View {
-        let t = theme.tokens
-        Group {
-            if audio.hasActiveTrack {
-                smartAudioGlassContainer(spacing: isCompactInline ? 10 : 8) {
-                    SmartAudioLiquidRow(
-                        namespace: globalAudioDockNS,
-                        pillGlassID: "global-smart-audio-pill",
-                        orbGlassID: "global-smart-audio-orb",
-                        barHeight: barHeight,
-                        isCompactInline: isCompactInline,
-                        activeNotice: activeNotice,
-                        isSavedCheck: isSavedCheck,
-                        explicitTotalWidth: nil,
-                        usesMatchedGlassID: false,
-                        wrapsInOwnGlassContainer: false
-                    )
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else if let activeNotice {
-                HStack(spacing: 8) {
-                    if isSavedCheck {
-                        Image(systemName: "checkmark.circle.fill")
-                            .font(.system(size: 15, weight: .semibold))
-                            .foregroundStyle(t.accent)
-                    }
-                    Text(activeNotice)
-                        .font(.system(size: 12.8, weight: .semibold))
-                        .foregroundStyle(t.primaryInk)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.85)
-                }
-                .padding(.horizontal, 16)
-                .frame(height: 46)
-                .quranGlassCapsule(interactive: false)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
-                .allowsHitTesting(false)
-            }
-        }
-        .environmentObject(repository)
-        .environmentObject(store)
-        .environmentObject(audio)
-        .environment(\.quranTheme, theme)
-        .environment(\.quranAppearance, appearance)
-    }
-}
-
-private final class GlobalDockPassThroughContainerView: UIView {
-    weak var hostedDockView: UIView?
-    var isDockInteractive: Bool = false
-
-    override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
-        guard isDockInteractive,
-              let hv = hostedDockView,
-              !hv.isHidden,
-              hv.alpha > 0.05 else {
-            return false
-        }
-        return hv.frame.insetBy(dx: -8, dy: -8).contains(point)
-    }
-}
-
-@MainActor
-private final class GlobalSmartAudioDockHostController: UIViewController, QuranLiveAudioDockHost {
-    var repository: QuranRepository
-    var store: QuranStore
-    var audio: QuranAudioPlayer
-    var theme: QuranAppTheme
-    var appearance: AppearanceMode
-    var isDockVisible: Bool = false
-    var hasActiveTrack: Bool = false
-    var activeNotice: String? = nil
-    var isSavedCheck: Bool = false
-    var isStoreSubpageActive: Bool = false
-
-    private let passThroughRoot = GlobalDockPassThroughContainerView()
-    private var hostingController: UIHostingController<HostedGlobalSmartAudioDockContent>?
-    private var currentRootLeadX: CGFloat = 20.0
-    private var currentRootTrailX: CGFloat = 370.0
-    private var currentRootCenterY: CGFloat = 727.5
-    private var currentRootHeight: CGFloat = 48.0
-    private var currentSubpageS: CGFloat = (UIDevice.current.userInterfaceIdiom == .pad) ? 1.0 : 0.0
-    private var currentIsMinimizedTarget: Bool = false
-    private var currentIsNavbarHiddenTarget: Bool = (UIDevice.current.userInterfaceIdiom == .pad)
-    private var appliedIsCompact: Bool? = nil
-    private var appliedTargetBarH: CGFloat = -1
-    private var appliedVisibilityState: Bool? = nil
-    private var visibilityAnimationToken: Int = 0
-
-    init(
-        repository: QuranRepository,
-        store: QuranStore,
-        audio: QuranAudioPlayer,
-        theme: QuranAppTheme,
-        appearance: AppearanceMode
-    ) {
-        self.repository = repository
-        self.store = store
-        self.audio = audio
-        self.theme = theme
-        self.appearance = appearance
-        super.init(nibName: nil, bundle: nil)
-    }
-
-    @available(*, unavailable)
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-
-    override func loadView() {
-        passThroughRoot.backgroundColor = .clear
-        passThroughRoot.isOpaque = false
-        passThroughRoot.clipsToBounds = false
-        self.view = passThroughRoot
-    }
-
-    override func viewDidLoad() {
-        super.viewDidLoad()
-        let chrome = QuranChromeOrchestrator.shared
-        let liveMetrics = chrome.currentLiveDockFrameMetrics()
-        currentRootLeadX = liveMetrics.leadX
-        currentRootTrailX = liveMetrics.trailX
-        currentRootCenterY = liveMetrics.centerY
-        currentRootHeight = liveMetrics.height
-        currentSubpageS = liveMetrics.subpage
-        currentIsMinimizedTarget = chrome.isTabBarMinimized
-        currentIsNavbarHiddenTarget = chrome.isTabBarHidden || isStoreSubpageActive || (UIDevice.current.userInterfaceIdiom == .pad)
-
-        let compact = currentIsMinimizedTarget && !currentIsNavbarHiddenTarget
-        let targetH: CGFloat = compact ? max(46, min(54, round(chrome.minimizedBarHeight))) : 48.0
-        appliedIsCompact = compact
-        appliedTargetBarH = targetH
-
-        let initialRoot = makeHostedContent(barHeight: targetH, isCompact: compact)
-        let hc = UIHostingController(rootView: initialRoot)
-        hc.safeAreaRegions = []
-        hc.sizingOptions = []
-        hc.view.backgroundColor = .clear
-        hc.view.isOpaque = false
-        hc.view.clipsToBounds = false
-        hc.view.autoresizingMask = []
-        hc.view.isHidden = true
-        hc.view.alpha = 0.0
-
-        addChild(hc)
-        passThroughRoot.addSubview(hc.view)
-        hc.didMove(toParent: self)
-        passThroughRoot.hostedDockView = hc.view
-        hostingController = hc
-
-        chrome.attachLiveDockHost(self)
-        if isDockVisible {
-            hc.view.isHidden = false
-            hc.view.alpha = 1.0
-            hc.view.transform = .identity
-            appliedVisibilityState = true
-            syncGeometryAndContent(forceContentRebuild: true)
-        } else {
-            appliedVisibilityState = false
-        }
-    }
-
-    override func viewDidAppear(_ animated: Bool) {
-        super.viewDidAppear(animated)
-        QuranChromeOrchestrator.shared.attachLiveDockHost(self)
-        syncGeometryAndContent(forceContentRebuild: false)
-    }
-
-    override func viewDidLayoutSubviews() {
-        super.viewDidLayoutSubviews()
-        syncGeometryAndContent(forceContentRebuild: false)
-    }
-
-    private var subscreenBottomOffset: CGFloat {
-        let raw = QuranDeviceMetrics.rawBottomInset
-        return raw > 0 ? max(16, round(raw - 12.5)) : 12
-    }
-
-    private func makeHostedContent(barHeight: CGFloat, isCompact: Bool) -> HostedGlobalSmartAudioDockContent {
-        HostedGlobalSmartAudioDockContent(
-            repository: repository,
-            store: store,
-            audio: audio,
-            theme: theme,
-            appearance: appearance,
-            barHeight: barHeight,
-            isCompactInline: isCompact,
-            activeNotice: activeNotice,
-            isSavedCheck: isSavedCheck
-        )
-    }
-
-    func updateExternalInputs(
-        repository: QuranRepository,
-        store: QuranStore,
-        audio: QuranAudioPlayer,
-        theme: QuranAppTheme,
-        appearance: AppearanceMode,
-        isVisible: Bool,
-        hasActiveTrack: Bool,
-        activeNotice: String?,
-        isSavedCheck: Bool,
-        isStoreSubpageActive: Bool
-    ) {
-        let contentChanged = (self.hasActiveTrack != hasActiveTrack)
-            || (self.activeNotice != activeNotice)
-            || (self.isSavedCheck != isSavedCheck)
-            || (self.theme != theme)
-            || (self.appearance != appearance)
-        let subpageChanged = (self.isStoreSubpageActive != isStoreSubpageActive)
-        let visibilityChanged = (self.isDockVisible != isVisible) || (appliedVisibilityState == nil)
-
-        self.repository = repository
-        self.store = store
-        self.audio = audio
-        self.theme = theme
-        self.appearance = appearance
-        self.isDockVisible = isVisible
-        self.hasActiveTrack = hasActiveTrack
-        self.activeNotice = activeNotice
-        self.isSavedCheck = isSavedCheck
-        self.isStoreSubpageActive = isStoreSubpageActive
-
-        passThroughRoot.isDockInteractive = isVisible && hasActiveTrack
-        guard hostingController != nil else { return }
-
-        if contentChanged || subpageChanged || isVisible {
-            syncGeometryAndContent(forceContentRebuild: contentChanged)
-        }
-        if visibilityChanged {
-            let isReturningToNativeRootAccessory: Bool = {
-                #if compiler(>=6.2)
-                if #available(iOS 26.1, *), UIDevice.current.userInterfaceIdiom == .phone {
-                    return !isVisible && hasActiveTrack && !store.isInsideSurahReader
-                }
-                return false
-                #else
-                return false
-                #endif
-            }()
-            applyVisibilityTransition(
-                visible: isVisible,
-                animated: (appliedVisibilityState != nil) && !isReturningToNativeRootAccessory
-            )
-            appliedVisibilityState = isVisible
-        }
-    }
-
-    func applyLiveChromeFrame(
-        rootDockLeadX: CGFloat,
-        rootDockTrailX: CGFloat,
-        rootDockCenterY: CGFloat,
-        rootDockHeight: CGFloat,
-        subpageProgress: CGFloat,
-        isMinimizedTarget: Bool,
-        isNavbarHiddenTarget: Bool
-    ) {
-        currentRootLeadX = rootDockLeadX
-        currentRootTrailX = rootDockTrailX
-        currentRootCenterY = rootDockCenterY
-        currentRootHeight = rootDockHeight
-        currentSubpageS = subpageProgress
-        currentIsMinimizedTarget = isMinimizedTarget
-        currentIsNavbarHiddenTarget = isNavbarHiddenTarget
-        guard isDockVisible || (hostingController?.view.isHidden == false) else { return }
-        syncGeometryAndContent(forceContentRebuild: false)
-    }
-
-    private func syncGeometryAndContent(forceContentRebuild: Bool) {
-        guard let hc = hostingController else { return }
-        let chrome = QuranChromeOrchestrator.shared
-        let win = passThroughRoot.window
-        let winBounds = win?.bounds ?? passThroughRoot.bounds
-        let winW = max(280.0, winBounds.width)
-        let winH = max(320.0, winBounds.height)
-        guard passThroughRoot.bounds.width > 100 else { return }
-
-        // Direct 480Hz Capsule-SDF collision-verified window coordinates from QuranChromeOrchestrator (0.000pt overlap guaranteed!):
-        let effectiveNavbarHidden = currentIsNavbarHiddenTarget || isStoreSubpageActive || (UIDevice.current.userInterfaceIdiom == .pad)
-        let rawS = isStoreSubpageActive ? max(currentSubpageS, 1.0) : currentSubpageS
-        let s = min(1.0, max(0.0, rawS))
-        let sSmooth = s * s * (3.0 - 2.0 * s)
-
-        let rootLeadX = currentRootLeadX
-        let rootTrailX = currentRootTrailX
-        let rootCenterY = currentRootCenterY
-        let rootBarH = currentRootHeight
-
-        let subBarH: CGFloat = 48.0
-        let subWidth = min(QuranDeviceMetrics.floatingDockMaxWidth, max(160.0, winW - 40.0))
-        let subLeadX = (winW - subWidth) * 0.5
-        let subTrailX = subLeadX + subWidth
-        let subCenterY = winH - subscreenBottomOffset - subBarH * 0.5
-
-        let liveLeadX = rootLeadX + (subLeadX - rootLeadX) * sSmooth
-        let liveTrailX = rootTrailX + (subTrailX - rootTrailX) * sSmooth
-        let liveBarH: CGFloat = hasActiveTrack
-            ? (rootBarH + (subBarH - rootBarH) * sSmooth)
-            : 46.0
-        let liveWidth: CGFloat = hasActiveTrack
-            ? max(140.0, liveTrailX - liveLeadX)
-            : subWidth
-        let winCenterX: CGFloat = hasActiveTrack
-            ? ((liveLeadX + liveTrailX) * 0.5)
-            : (winW * 0.5)
-        let winCenterY: CGFloat = hasActiveTrack
-            ? (rootCenterY + (subCenterY - rootCenterY) * sSmooth)
-            : (chrome.noticeCenterYInWindow + ((subCenterY + 1.0) - chrome.noticeCenterYInWindow) * sSmooth)
-
-        let localCenter: CGPoint = {
-            if let win {
-                return passThroughRoot.convert(CGPoint(x: winCenterX, y: winCenterY), from: win)
-            }
-            return CGPoint(x: winCenterX, y: winCenterY)
-        }()
-
-        let isCompact = !effectiveNavbarHidden && currentIsMinimizedTarget && hasActiveTrack
-        let targetComponentBarH: CGFloat = isCompact
-            ? max(46, min(54, round(chrome.minimizedBarHeight)))
-            : 48.0
-
-        // Only update SwiftUI rootView when logical mode or content changes (ZERO SwiftUI re-diffs across intermediate 120Hz glide frames!)
-        if forceContentRebuild || appliedIsCompact != isCompact || abs(appliedTargetBarH - targetComponentBarH) > 0.5 {
-            appliedIsCompact = isCompact
-            appliedTargetBarH = targetComponentBarH
-            hc.rootView = makeHostedContent(barHeight: targetComponentBarH, isCompact: isCompact)
-        }
-
-        let targetBounds = CGRect(x: 0, y: 0, width: liveWidth, height: liveBarH)
-        let sizeChanged = abs(hc.view.bounds.width - targetBounds.width) > 0.05
-            || abs(hc.view.bounds.height - targetBounds.height) > 0.05
-        let posChanged = abs(hc.view.center.x - localCenter.x) > 0.05
-            || abs(hc.view.center.y - localCenter.y) > 0.05
-
-        if sizeChanged {
-            hc.view.bounds = targetBounds
-        }
-        if posChanged {
-            hc.view.center = localCenter
-        }
-        if forceContentRebuild || sizeChanged {
-            hc.view.setNeedsLayout()
-            hc.view.layoutIfNeeded()
-        }
-    }
-
-    private func applyVisibilityTransition(visible: Bool, animated: Bool) {
-        guard let hv = hostingController?.view else { return }
-        visibilityAnimationToken += 1
-        let token = visibilityAnimationToken
-
-        if visible {
-            syncGeometryAndContent(forceContentRebuild: true)
-            if hv.isHidden {
-                hv.isHidden = false
-                if animated {
-                    hv.alpha = 0.0
-                    hv.transform = CGAffineTransform(translationX: 0, y: 12).scaledBy(x: 0.94, y: 0.94)
-                }
-            }
-            if animated {
-                UIView.animate(
-                    springDuration: 0.28,
-                    bounce: 0.04,
-                    initialSpringVelocity: 0.0,
-                    options: [.allowUserInteraction, .beginFromCurrentState]
-                ) {
-                    hv.alpha = 1.0
-                    hv.transform = .identity
-                }
-            } else {
-                hv.alpha = 1.0
-                hv.transform = .identity
-            }
-        } else {
-            guard !hv.isHidden else { return }
-            if animated {
-                UIView.animate(
-                    springDuration: 0.22,
-                    bounce: 0.0,
-                    initialSpringVelocity: 0.0,
-                    options: [.beginFromCurrentState]
-                ) {
-                    hv.alpha = 0.0
-                    hv.transform = CGAffineTransform(translationX: 0, y: 10).scaledBy(x: 0.95, y: 0.95)
-                } completion: { [weak self] _ in
-                    guard let self, self.visibilityAnimationToken == token, !self.isDockVisible else { return }
-                    hv.isHidden = true
-                    hv.transform = .identity
-                }
-            } else {
-                hv.alpha = 0.0
-                hv.isHidden = true
-                hv.transform = .identity
-            }
-        }
-    }
-}
-
-private struct GlobalSmartAudioDockRepresentable: UIViewControllerRepresentable {
-    let repository: QuranRepository
-    let store: QuranStore
-    let audio: QuranAudioPlayer
-    let theme: QuranAppTheme
-    let appearance: AppearanceMode
-    let isVisible: Bool
-    let hasActiveTrack: Bool
-    let activeNotice: String?
-    let isSavedCheck: Bool
-    let isStoreSubpageActive: Bool
-
-    func makeUIViewController(context: Context) -> GlobalSmartAudioDockHostController {
-        let vc = GlobalSmartAudioDockHostController(
-            repository: repository,
-            store: store,
-            audio: audio,
-            theme: theme,
-            appearance: appearance
-        )
-        vc.isDockVisible = isVisible
-        vc.hasActiveTrack = hasActiveTrack
-        vc.activeNotice = activeNotice
-        vc.isSavedCheck = isSavedCheck
-        vc.isStoreSubpageActive = isStoreSubpageActive
-        return vc
-    }
-
-    func updateUIViewController(_ uiViewController: GlobalSmartAudioDockHostController, context: Context) {
-        uiViewController.updateExternalInputs(
-            repository: repository,
-            store: store,
-            audio: audio,
-            theme: theme,
-            appearance: appearance,
-            isVisible: isVisible,
-            hasActiveTrack: hasActiveTrack,
-            activeNotice: activeNotice,
-            isSavedCheck: isSavedCheck,
-            isStoreSubpageActive: isStoreSubpageActive
-        )
-    }
-}
-
-// MARK: - 1C. Genuine Native iOS 26 / 27 Apple Music `tabViewBottomAccessory` Content (0.000ms OS RenderServer Lockstep)
+// MARK: - 1B. Genuine Native iOS 26 / 27 Apple Music `tabViewBottomAccessory` Content (Root 4-Tab Shell Only)
 
 #if compiler(>=6.2)
 @available(iOS 26.1, *)
@@ -1608,17 +1124,15 @@ struct QuranNativeTabBottomAccessoryView: View {
 }
 #endif
 
-/// Subpage & iPad Smart Audio Text Dock:
-/// - On iOS 26.1+ iPhone root tabs, Apple's genuine native `TabView` + `.tabViewBottomAccessory` (`QuranNativeTabBottomAccessoryView`)
-///   handles the entire Apple Music Liquid Glass navbar + audio pillbar interaction natively at `0.000ms`!
-/// - On pushed subpages (`Prayer Times`, `Fasting`, `Adhkar`, `Highlights`, `Settings` subpages) & iPad, this rests cleanly at bottom baseline.
+/// Pure Native iOS 26 / 27 Liquid Glass Smart Audio Bar for Pushed Subpages & iPad
+/// (`Prayer Times`, `Fasting & Qadha`, `Adhkar & Du'a`, `Highlights`, `Surah Context`, `Habit Summary`, `Settings` subpages):
+/// - Strictly separated `[ Centered Per-Word Audio Pillbar (46pt) ]` + `[ Circular Play/Pause Slide-to-Stop Orb (46×46) ]`
+/// - Exact same `18pt` horizontal alignment & bottom baseline as subpage Liquid Glass chrome, with native `.blurReplace` + `.matchedGeometry` transforms!
 struct GlobalSmartAudioDockOverlay: View {
-    @EnvironmentObject private var repository: QuranRepository
     @EnvironmentObject private var store: QuranStore
     @EnvironmentObject private var audio: QuranAudioPlayer
-    @Environment(\.quranTheme) private var theme
-    @Environment(\.quranAppearance) private var appearance
     @ObservedObject private var chrome = QuranChromeOrchestrator.shared
+    @Namespace private var subpageAudioDockNS
 
     private var usesNativePhoneBottomAccessory: Bool {
         #if compiler(>=6.2)
@@ -1631,17 +1145,18 @@ struct GlobalSmartAudioDockOverlay: View {
         #endif
     }
 
+    private var bottomBaselineOffset: CGFloat {
+        let raw = QuranDeviceMetrics.rawBottomInset
+        return raw > 0 ? max(16, raw - 14) : 12
+    }
+
     var body: some View {
-        let hasBlockingFullscreen = !repository.isLoaded
-            || !store.hasCompletedOnboarding
+        let hasBlockingFullscreen = !store.hasCompletedOnboarding
             || store.activeSpecialOccasionOverlay != nil
             || store.showRamadanWelcomeOverlay
             || store.showNewNoteEditor
-        // Strictly prevent duplicate stacking with native iPhone `.tabViewBottomAccessory`:
-        // On iOS 26.1+ iPhone, only activate this overlay inside pushed non-Reader subpages once the native tab bar is hidden!
-        let shouldHostHere = !usesNativePhoneBottomAccessory
-            || (store.isInsideFullSubscreen && chrome.isTabBarHidden)
-        let showAudioDock = shouldHostHere
+        // Strictly active ONLY on pushed non-Reader, non-JournalEditor subpages (plus iPad / < iOS 26.1 fallback) — ZERO duplicate bars!
+        let shouldShowSubpageDock = (!usesNativePhoneBottomAccessory || store.isInsideFullSubscreen)
             && !hasBlockingFullscreen
             && !store.isInsideSurahReader
             && !store.isEditingJournalNote
@@ -1649,24 +1164,42 @@ struct GlobalSmartAudioDockOverlay: View {
             && chrome.activeDrawerCount == 0
             && audio.hasActiveTrack
 
-        GlobalSmartAudioDockRepresentable(
-            repository: repository,
-            store: store,
-            audio: audio,
-            theme: theme,
-            appearance: appearance,
-            isVisible: showAudioDock,
-            hasActiveTrack: audio.hasActiveTrack,
-            activeNotice: nil,
-            isSavedCheck: false,
-            isStoreSubpageActive: store.isInsideFullSubscreen
-        )
-        .ignoresSafeArea(.all)
+        ZStack(alignment: .bottom) {
+            if shouldShowSubpageDock {
+                smartAudioGlassContainer(spacing: 8) {
+                    SmartAudioLiquidRow(
+                        namespace: subpageAudioDockNS,
+                        pillGlassID: "subpage-smart-audio-pill",
+                        orbGlassID: "subpage-smart-audio-orb",
+                        barHeight: 46,
+                        isCompactInline: chrome.isSubpageDockCompact,
+                        activeNotice: nil,
+                        isSavedCheck: false,
+                        usesMatchedGlassID: true,
+                        wrapsInOwnGlassContainer: false
+                    )
+                }
+                .frame(maxWidth: QuranDeviceMetrics.floatingDockMaxWidth)
+                .padding(.horizontal, 18)
+                .padding(.bottom, bottomBaselineOffset)
+                .transition(
+                    .asymmetric(
+                        insertion: AnyTransition(.blurReplace)
+                            .combined(with: .scale(scale: 0.94, anchor: .bottom)),
+                        removal: AnyTransition(.blurReplace)
+                            .combined(with: .scale(scale: 0.95, anchor: .bottom))
+                    )
+                )
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .bottom)
+        .animation(QuranLiquidSpring.islandMorph, value: shouldShowSubpageDock)
+        .ignoresSafeArea(.container, edges: .bottom)
     }
 }
 
 /// Smart Audio Text Bar inside Journal Note Editor (`NativeJournalEditorView`):
-/// Shown above the editor toolbar while reading/reviewing; automatically tucks into a compact circular Play/Pause orb while typing or formatting!
+/// Shares the parent `editorGlassContainer` so expanding/collapsing writing tools morphs natively via `.glassEffectTransition(.matchedGeometry)`!
 struct JournalEditorSmartAudioBar: View {
     let namespace: Namespace.ID
 
@@ -1678,7 +1211,8 @@ struct JournalEditorSmartAudioBar: View {
             barHeight: 44,
             isCompactInline: false,
             activeNotice: nil,
-            isSavedCheck: false
+            isSavedCheck: false,
+            wrapsInOwnGlassContainer: false
         )
     }
 }
