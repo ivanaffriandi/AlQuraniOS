@@ -20,14 +20,14 @@ jobs:
   capture:
     name: Capture Real iPhone Pro Screenshots (Xcode 26)
     runs-on: macos-26
-    timeout-minutes: 25
+    timeout-minutes: 40
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
       - name: Capture Real iOS 26 App Screens
-        timeout-minutes: 20
+        timeout-minutes: 35
         run: |
           chmod +x scripts/capture-sim-screenshots.sh
           bash scripts/capture-sim-screenshots.sh
