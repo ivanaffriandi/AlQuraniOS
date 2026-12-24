@@ -14,11 +14,11 @@ enum QuranShareBackdropStyle: String, CaseIterable, Identifiable, Sendable {
     func title(for lang: AppLanguage) -> String {
         switch self {
         case .opticalHorizon:
-            return L.m(lang, en: "Optical", id: "Optik Hidup", nl: "Optisch", fr: "Optique", de: "Optisch", zh: "光影地平线", ja: "光学背景")
+            return L.m(lang, en: "Atmosphere", id: "Atmosfer", nl: "Sfeer", fr: "Atmosphère", de: "Atmosphäre", zh: "光影", ja: "光彩")
         case .editorialMinimal:
-            return L.m(lang, en: "Minimal", id: "Minimalis", nl: "Minimaal", fr: "Minimal", de: "Minimal", zh: "极简纸感", ja: "ミニマル")
+            return L.m(lang, en: "Minimal", id: "Minimal", nl: "Minimaal", fr: "Minimal", de: "Minimal", zh: "极简", ja: "ミニマル")
         case .transparentSticker:
-            return L.m(lang, en: "Transparent", id: "Transparan", nl: "Transparant", fr: "Transparent", de: "Transparent", zh: "透明贴纸", ja: "透過PNG")
+            return L.m(lang, en: "Clear", id: "Transparan", nl: "Transparant", fr: "Transparent", de: "Transparent", zh: "透明", ja: "透過")
         }
     }
 
@@ -40,9 +40,9 @@ enum QuranShareFormatAspect: String, CaseIterable, Identifiable, Sendable {
     func title(for lang: AppLanguage) -> String {
         switch self {
         case .story9x16:
-            return L.m(lang, en: "Stories 9:16", id: "Stories 9:16", nl: "Story 9:16", fr: "Story 9:16", de: "Story 9:16", zh: "快拍 9:16", ja: "ストーリー 9:16")
+            return "9:16"
         case .card4x5:
-            return L.m(lang, en: "Card · iMessage", id: "Kartu · iMessage", nl: "Kaart · iMessage", fr: "Carte · iMessage", de: "Karte · iMessage", zh: "卡片 · 信息", ja: "カード · iMessage")
+            return "4:5"
         }
     }
 }
@@ -259,9 +259,9 @@ struct QuranShareCardStudioSheet: View {
 
     var body: some View {
         let lang = store.language
-        QuranAutosizingSheet(prefersFullWhenRich: true) {
+        QuranAutosizingSheet(prefersFullWhenRich: false) {
             QuranSheetHeader(
-                title: L.shareCard(lang),
+                title: L.m(lang, en: "Share", id: "Bagikan", nl: "Deel", fr: "Partager", de: "Teilen", zh: "分享", ja: "共有"),
                 onClose: { dismiss() }
             )
         } content: {
@@ -270,7 +270,7 @@ struct QuranShareCardStudioSheet: View {
             }
             .padding(.horizontal, 18)
             .padding(.top, 2)
-            .padding(.bottom, 16)
+            .padding(.bottom, 10)
         }
     }
 }
@@ -300,14 +300,14 @@ struct QuranShareCardStudioView: View {
         let activeTheme = store.effectiveTheme
         let fontChoice = store.arabicFontChoice
 
-        VStack(spacing: 12) {
-            // 1. Live Interactive Scaled Card Preview Stage (with Checkerboard Alpha Stage when Transparent!)
+        VStack(spacing: 11) {
+            // 1. Clean Minimalist Live Preview Stage (with Floating Aspect & Light/Dark Controls)
             ZStack {
                 if backdrop == .transparentSticker {
                     ShareTransparencyCheckerboard(isDark: systemIsDark)
                 } else {
-                    RoundedRectangle(cornerRadius: 22, style: .continuous)
-                        .fill(t.insetSurface.opacity(systemIsDark ? 0.65 : 0.72))
+                    RoundedRectangle(cornerRadius: 20, style: .continuous)
+                        .fill(t.insetSurface.opacity(systemIsDark ? 0.58 : 0.64))
                 }
 
                 Group {
@@ -337,21 +337,52 @@ struct QuranShareCardStudioView: View {
                         )
                     }
                 }
-                .clipShape(RoundedRectangle(cornerRadius: backdrop == .transparentSticker ? 0 : 20, style: .continuous))
-                .shadow(color: Color.black.opacity(systemIsDark ? 0.34 : 0.12), radius: 16, x: 0, y: 8)
-                .scaleEffect(aspect == .story9x16 ? 0.46 : 0.56)
+                .clipShape(RoundedRectangle(cornerRadius: backdrop == .transparentSticker ? 0 : 18, style: .continuous))
+                .shadow(color: Color.black.opacity(systemIsDark ? 0.30 : 0.10), radius: 14, x: 0, y: 6)
+                .scaleEffect(aspect == .story9x16 ? 0.44 : 0.54)
                 .frame(
-                    width: aspect == .story9x16 ? 176 : 210,
-                    height: aspect == .story9x16 ? 302 : 264
+                    width: aspect == .story9x16 ? 168 : 204,
+                    height: aspect == .story9x16 ? 290 : 254
                 )
             }
             .frame(maxWidth: .infinity)
-            .frame(height: aspect == .story9x16 ? 322 : 284)
-            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .frame(height: aspect == .story9x16 ? 308 : 272)
+            .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
             .overlay(
-                RoundedRectangle(cornerRadius: 22, style: .continuous)
-                    .strokeBorder(t.hairline, lineWidth: 0.8)
+                RoundedRectangle(cornerRadius: 20, style: .continuous)
+                    .strokeBorder(t.hairline.opacity(0.75), lineWidth: 0.7)
             )
+            .overlay(alignment: .topLeading) {
+                HStack(spacing: 2) {
+                    ForEach(QuranShareFormatAspect.allCases) { fmt in
+                        let active = (aspect == fmt)
+                        Button {
+                            QuranHaptics.selection()
+                            withAnimation(QuranLiquidSpring.islandMorph) {
+                                aspect = fmt
+                            }
+                        } label: {
+                            Text(fmt.title(for: lang))
+                                .font(.system(size: 10.5, weight: active ? .bold : .medium).monospacedDigit())
+                                .foregroundStyle(active ? t.primaryInk : t.secondaryInk)
+                                .padding(.horizontal, 8.5)
+                                .frame(height: 24)
+                                .background {
+                                    if active {
+                                        Capsule(style: .continuous)
+                                            .fill(t.elevatedSurface)
+                                            .matchedGeometryEffect(id: "shareAspectActivePill", in: studioSegmentedNS)
+                                    }
+                                }
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(2.5)
+                .background(t.elevatedSurface.opacity(0.76), in: Capsule(style: .continuous))
+                .overlay(Capsule(style: .continuous).strokeBorder(t.hairline, lineWidth: 0.7))
+                .padding(10)
+            }
             .overlay(alignment: .topTrailing) {
                 Button {
                     QuranHaptics.selection()
@@ -359,20 +390,20 @@ struct QuranShareCardStudioView: View {
                         cardIsDark.toggle()
                     }
                 } label: {
-                    Image(systemName: cardIsDark ? "moon.stars.fill" : "sun.max.fill")
-                        .font(.system(size: 12.5, weight: .semibold))
+                    Image(systemName: cardIsDark ? "moon.fill" : "sun.max.fill")
+                        .font(.system(size: 11.5, weight: .semibold))
                         .foregroundStyle(t.primaryInk)
-                        .frame(width: 32, height: 32)
-                        .background(t.elevatedSurface.opacity(0.92), in: Circle())
-                        .overlay(Circle().strokeBorder(t.hairline, lineWidth: 0.75))
+                        .frame(width: 29, height: 29)
+                        .background(t.elevatedSurface.opacity(0.90), in: Circle())
+                        .overlay(Circle().strokeBorder(t.hairline, lineWidth: 0.7))
                 }
                 .quranLiquidPress(intensity: 1.15)
                 .padding(10)
                 .accessibilityLabel(L.m(lang, en: "Toggle Card Light/Dark", id: "Ubah Mode Terang/Gelap Kartu", nl: "Licht/Donker", fr: "Clair/Sombre", de: "Hell/Dunkel", zh: "切换卡片明暗", ja: "明暗切替"))
             }
 
-            // 2. Backdrop Style Selector: [ Optik Hidup · Minimalis · Transparan ]
-            HStack(spacing: 5) {
+            // 2. Minimalist Single-Track Style Selector: [ Atmosphere · Minimal · Clear ]
+            HStack(spacing: 4) {
                 ForEach(QuranShareBackdropStyle.allCases) { item in
                     let active = (backdrop == item)
                     Button {
@@ -381,53 +412,19 @@ struct QuranShareCardStudioView: View {
                             backdrop = item
                         }
                     } label: {
-                        HStack(spacing: 5) {
-                            Image(systemName: item.systemIcon)
-                                .font(.system(size: 11, weight: active ? .semibold : .medium))
-                            Text(item.title(for: lang))
-                                .font(.system(size: 11.8, weight: active ? .semibold : .medium))
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.82)
-                        }
-                        .foregroundStyle(active ? t.primaryInk : t.secondaryInk)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 34)
-                        .background {
-                            if active {
-                                Capsule(style: .continuous)
-                                    .fill(t.elevatedSurface)
-                                    .overlay(Capsule(style: .continuous).strokeBorder(t.hairline, lineWidth: 0.75))
-                                    .matchedGeometryEffect(id: "shareBackdropActivePill", in: studioSegmentedNS)
-                            }
-                        }
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-            .padding(3)
-            .background(t.insetSurface.opacity(systemIsDark ? 0.78 : 0.68), in: Capsule(style: .continuous))
-
-            // 3. Aspect Format Selector: [ Stories 9:16 · Kartu / iMessage ]
-            HStack(spacing: 5) {
-                ForEach(QuranShareFormatAspect.allCases) { fmt in
-                    let active = (aspect == fmt)
-                    Button {
-                        QuranHaptics.selection()
-                        withAnimation(QuranLiquidSpring.islandMorph) {
-                            aspect = fmt
-                        }
-                    } label: {
-                        Text(fmt.title(for: lang))
-                            .font(.system(size: 11.8, weight: active ? .semibold : .medium))
+                        Text(item.title(for: lang))
+                            .font(.system(size: 12, weight: active ? .semibold : .medium))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.85)
                             .foregroundStyle(active ? t.primaryInk : t.secondaryInk)
                             .frame(maxWidth: .infinity)
-                            .frame(height: 32)
+                            .frame(height: 34)
                             .background {
                                 if active {
                                     Capsule(style: .continuous)
                                         .fill(t.elevatedSurface)
                                         .overlay(Capsule(style: .continuous).strokeBorder(t.hairline, lineWidth: 0.75))
-                                        .matchedGeometryEffect(id: "shareAspectActivePill", in: studioSegmentedNS)
+                                        .matchedGeometryEffect(id: "shareBackdropActivePill", in: studioSegmentedNS)
                                 }
                             }
                     }
@@ -435,34 +432,28 @@ struct QuranShareCardStudioView: View {
                 }
             }
             .padding(3)
-            .background(t.insetSurface.opacity(systemIsDark ? 0.78 : 0.68), in: Capsule(style: .continuous))
+            .background(t.insetSurface.opacity(systemIsDark ? 0.76 : 0.66), in: Capsule(style: .continuous))
 
-            // 4. Direct Export Actions: [ Salin PNG ] · [ Instagram Stories ] · [ Bagikan / iMessage ]
+            // 3. Clean Minimalist Export Row: [ Copy Orb ] · [ Stories ] · [ Share ]
             HStack(spacing: 8) {
                 Button {
                     guard let img = renderCurrentCard(theme: activeTheme, fontChoice: fontChoice, lang: lang) else { return }
                     if QuranShareCardRenderer.copyLosslessPNGToPasteboard(image: img) {
                         QuranHaptics.success()
                         store.showToast(
-                            backdrop == .transparentSticker
-                                ? L.m(lang, en: "Transparent PNG copied", id: "PNG transparan disalin", nl: "Transparante PNG gekopieerd", fr: "PNG transparent copié", de: "Transparentes PNG kopiert", zh: "已复制透明 PNG", ja: "透過PNGをコピーしました")
-                                : L.m(lang, en: "Card copied to clipboard", id: "Kartu PNG disalin", nl: "Kaart gekopieerd", fr: "Carte copiée", de: "Karte kopiert", zh: "卡片已复制", ja: "カードをコピーしました")
+                            L.m(lang, en: "Card copied", id: "Kartu disalin", nl: "Gekopieerd", fr: "Carte copiée", de: "Kopiert", zh: "已复制", ja: "コピーしました")
                         )
                     }
                 } label: {
-                    HStack(spacing: 5.5) {
-                        Image(systemName: "doc.on.doc")
-                            .font(.system(size: 12.5, weight: .semibold))
-                        Text(L.m(lang, en: "Copy", id: "Salin", nl: "Kopieer", fr: "Copier", de: "Kopieren", zh: "复制", ja: "コピー"))
-                            .font(.system(size: 13, weight: .semibold))
-                    }
-                    .foregroundStyle(t.primaryInk)
-                    .padding(.horizontal, 14)
-                    .frame(height: 44)
-                    .background(t.elevatedSurface, in: Capsule(style: .continuous))
-                    .overlay(Capsule(style: .continuous).strokeBorder(t.hairline, lineWidth: 0.8))
+                    Image(systemName: "doc.on.doc")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(t.primaryInk)
+                        .frame(width: 44, height: 44)
+                        .background(t.elevatedSurface, in: Circle())
+                        .overlay(Circle().strokeBorder(t.hairline, lineWidth: 0.8))
                 }
-                .quranLiquidPress(intensity: 1.12)
+                .quranLiquidPress(intensity: 1.14)
+                .accessibilityLabel(L.m(lang, en: "Copy", id: "Salin", nl: "Kopieer", fr: "Copier", de: "Kopieren", zh: "复制", ja: "コピー"))
 
                 Button {
                     guard let img = renderCurrentCard(theme: activeTheme, fontChoice: fontChoice, lang: lang) else { return }
@@ -483,7 +474,7 @@ struct QuranShareCardStudioView: View {
                             .font(.system(size: 13, weight: .semibold))
                     }
                     .foregroundStyle(t.primaryInk)
-                    .padding(.horizontal, 14)
+                    .padding(.horizontal, 15)
                     .frame(height: 44)
                     .background(t.elevatedSurface, in: Capsule(style: .continuous))
                     .overlay(Capsule(style: .continuous).strokeBorder(t.hairline, lineWidth: 0.8))

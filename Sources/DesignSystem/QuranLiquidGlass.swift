@@ -11,13 +11,13 @@ enum QuranAppVersion {
     static var marketing: String {
         let raw = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String)?
             .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return raw.isEmpty ? "4.9.39" : raw
+        return raw.isEmpty ? "4.9.40" : raw
     }
 
     static var build: String {
         let raw = (Bundle.main.infoDictionary?["CFBundleVersion"] as? String)?
             .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return raw.isEmpty ? "88" : raw
+        return raw.isEmpty ? "89" : raw
     }
 
     static var prefixed: String {
@@ -214,9 +214,34 @@ enum QuranHaptics {
             notifGen.notificationOccurred(.success)
         }
     }
-}
+    /// Crisp, physical subhah bead click felt distinctly in the fingertips on every Tasbih count.
+    static func tasbihBeadClick() {
+        rigidGen.prepare()
+        mediumGen.prepare()
+        rigidGen.impactOccurred(intensity: 0.96)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.016) {
+            mediumGen.impactOccurred(intensity: 0.80)
+        }
+    }
 
-// MARK: - Clean Morphing Filter Pill Modifier
+    /// Unmistakable multi-pulse tactile & vibration milestone when reaching 33 / 66 / 99 / 100 in Tasbih.
+    static func tasbihCycleMilestone(isFullHundred: Bool = false) {
+        let heavyGen = UIImpactFeedbackGenerator(style: .heavy)
+        heavyGen.prepare()
+        rigidGen.prepare()
+        notifGen.prepare()
+        heavyGen.impactOccurred(intensity: 1.0)
+        notifGen.notificationOccurred(.success)
+        if isFullHundred {
+            AudioServicesPlaySystemSound(kSystemSoundID_Vibrate)
+        } else {
+            AudioServicesPlaySystemSound(1520)
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.095) {
+            rigidGen.impactOccurred(intensity: 1.0)
+        }
+    }
+}
 
 struct ActiveGlassPillModifier: ViewModifier {
     @Environment(\.quranTheme) private var theme
@@ -1892,7 +1917,7 @@ private struct QuranObservedAutosizingSheetBody<Header: View, Content: View, Bac
         let outerGap = QuranDeviceMetrics.drawerOuterGap
         let cardRadius = QuranDeviceMetrics.drawerCornerRadius
         let topClearance = QuranDeviceMetrics.topSafeInset + 44.0
-        let bottomViewportInset: CGFloat = max(18, round(cardRadius * 0.38))
+        let bottomViewportInset: CGFloat = 4.0
         let cardShape = RoundedRectangle(cornerRadius: cardRadius, style: .continuous)
 
         GeometryReader { screenGeo in
@@ -1909,7 +1934,7 @@ private struct QuranObservedAutosizingSheetBody<Header: View, Content: View, Bac
 
             let fullTargetHeight: CGFloat = {
                 if bodyHeight > 1 {
-                    return min(maxCardHeight, max(184, ceil(headerHeight + bodyHeight + bottomViewportInset + 2)))
+                    return min(maxCardHeight, max(164, ceil(headerHeight + bodyHeight + bottomViewportInset)))
                 }
                 return prefersFullWhenRich ? maxCardHeight : halfDetentHeight
             }()
@@ -2006,12 +2031,12 @@ private struct QuranObservedAutosizingSheetBody<Header: View, Content: View, Bac
 
                     ScrollView(showsIndicators: false) {
                         content()
-                            .padding(.top, 4)
-                            .padding(.bottom, 16)
+                            .padding(.top, 2)
+                            .padding(.bottom, 2)
                             .frame(width: cardWidth, alignment: .leading)
                             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { nextBodyH in
                                 guard !controller.isClosingVisually else { return }
-                                guard bodyHeight == 0 || scrollPhase == .idle else { return }
+                                guard bodyHeight == 0 || abs(scrollPullOffset) < 1 else { return }
                                 if nextBodyH > 1 && abs(nextBodyH - bodyHeight) >= 1.5 {
                                     let isFirstMeasure = (bodyHeight == 0)
                                     withAnimation(isFirstMeasure ? nil : QuranLiquidSpring.sheetMorph) {

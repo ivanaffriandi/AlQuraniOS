@@ -1376,7 +1376,9 @@ struct QuranHomeView: View {
         let totalAyahs = max(1, surah?.ayahCount ?? 7)
         let isFinishedSurah = (last != nil && targetAyahNum >= totalAyahs)
         let nextSurahAfterFinished = isFinishedSurah ? repository.nextSurah(after: surah?.number ?? 1) : nil
-        let isPlayingThisSpot = (audio.isPlaying && audio.currentSurahNumber == (surah?.number ?? 1))
+        let playSurahNum = nextSurahAfterFinished?.number ?? (surah?.number ?? 1)
+        let playAyahNum = nextSurahAfterFinished != nil ? 1 : targetAyahNum
+        let isPlayingThisSpot = ((audio.isPlaying || audio.isBuffering) && audio.currentSurahNumber == playSurahNum)
         let displayTitle = isTranslationOnly
             ? (surah?.meaning(for: lang) ?? "The Opening")
             : (surah?.name ?? "Al-Fatihah")
@@ -1521,11 +1523,17 @@ struct QuranHomeView: View {
                 HStack(spacing: 8) {
                     Button {
                         QuranHaptics.soft()
-                        let sNum = surah?.number ?? 1
                         if isPlayingThisSpot {
                             audio.pause()
+                        } else if audio.currentSurahNumber == playSurahNum
+                                    && audio.currentAyahNumber == playAyahNum
+                                    && !audio.isPlaying
+                                    && (audio.isPlayingBismillahPrelude || audio.scrubber.currentTimeMs > 250) {
+                            audio.resume()
+                        } else if playAyahNum == 1 {
+                            audio.playFromBismillah(surah: playSurahNum)
                         } else {
-                            audio.play(surah: sNum, ayah: targetAyahNum)
+                            audio.play(surah: playSurahNum, ayah: playAyahNum)
                         }
                     } label: {
                         Group {

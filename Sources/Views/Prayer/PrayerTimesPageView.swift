@@ -332,13 +332,13 @@ struct PrayerTimesPageView: View {
                         Text(
                             L.m(
                                 lang,
-                                en: "Adhkar & Du'a",
-                                id: "Dzikir & Doa",
-                                nl: "Adhkar & Du'a",
-                                fr: "Adhkar & Du'a",
-                                de: "Adhkar & Du'a",
-                                zh: "赞词与祈祷",
-                                ja: "ズィクルとドゥアー"
+                                en: "Adhkar",
+                                id: "Dzikir",
+                                nl: "Adhkar",
+                                fr: "Adhkar",
+                                de: "Adhkar",
+                                zh: "赞词",
+                                ja: "ズィクル"
                             )
                         )
                             .font(.system(size: 14, weight: .semibold))

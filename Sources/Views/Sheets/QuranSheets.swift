@@ -1955,10 +1955,10 @@ struct AyahActionSheet: View {
         let lang = store.language
         let surahTitle = target.surah.displayTitle(for: lang, translationOnly: store.isTranslationOnlyActive)
 
-        QuranAutosizingSheet(prefersFullWhenRich: isShowingShareStudio) {
+        QuranAutosizingSheet(prefersFullWhenRich: false) {
             QuranSheetHeader(
                 title: isShowingShareStudio
-                    ? L.shareCard(lang)
+                    ? L.m(lang, en: "Share", id: "Bagikan", nl: "Deel", fr: "Partager", de: "Teilen", zh: "分享", ja: "共有")
                     : "\(surahTitle) · \(target.surah.number):\(target.ayah.number)",
                 onClose: { dismiss() }
             ) {
@@ -1998,7 +1998,7 @@ struct AyahActionSheet: View {
                 )
                 .padding(.horizontal, 18)
                 .padding(.top, 2)
-                .padding(.bottom, 14)
+                .padding(.bottom, 10)
                 .transition(AnyTransition(.blurReplace))
             } else {
                 VStack(alignment: .leading, spacing: 12) {
@@ -2007,7 +2007,7 @@ struct AyahActionSheet: View {
                 }
                 .padding(.horizontal, 18)
                 .padding(.top, 2)
-                .padding(.bottom, 12)
+                .padding(.bottom, 10)
                 .transition(AnyTransition(.blurReplace))
             }
         }
@@ -2168,15 +2168,15 @@ struct AyahActionSheet: View {
                     systemIcon: "square.and.arrow.up",
                     title: L.m(
                         lang,
-                        en: "Share Card & Story",
-                        id: "Kartu Bagikan & Story",
-                        nl: "Deel kaart & Story",
-                        fr: "Partager carte & Story",
-                        de: "Karte & Story teilen",
-                        zh: "分享光影与透明卡片",
-                        ja: "カード＆ストーリー共有"
+                        en: "Share",
+                        id: "Bagikan",
+                        nl: "Deel",
+                        fr: "Partager",
+                        de: "Teilen",
+                        zh: "分享",
+                        ja: "共有"
                     ),
-                    trailingBadge: L.m(lang, en: "Optical · PNG", id: "Optik · PNG", nl: "Optisch · PNG", fr: "Optique · PNG", de: "Optisch · PNG", zh: "光影 · 透明", ja: "光学 · PNG"),
+                    trailingBadge: nil,
                     tokens: t
                 ) {
                     QuranHaptics.selection()
@@ -4373,48 +4373,10 @@ struct QuranSourcesDisclaimerSheet: View {
                 .padding(.vertical, 14)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .quranEditorialSurface(cornerRadius: 16)
-
-                VStack(alignment: .leading, spacing: 7) {
-                    Text(
-                        L.m(
-                            lang,
-                            en: "Appreciation",
-                            id: "Ucapan Terima Kasih",
-                            nl: "Dankwoord",
-                            fr: "Remerciements",
-                            de: "Danksagung",
-                            zh: "致谢",
-                            ja: "謝辞"
-                        )
-                    )
-                    .font(.system(size: 11.5, weight: .semibold))
-                    .foregroundStyle(t.secondaryInk)
-
-                    Text(
-                        L.m(
-                            lang,
-                            en: "With sincere gratitude to the scholars, reciters (qurra’), tashih institutions, and open archival stewards who preserve the Qur'an script, translations, tafsir, and recitations—and to family, friends, and every reader whose daily companionship, feedback, and prayers sustain this app.",
-                            id: "Terima kasih yang tulus kepada para ulama, qari, lembaga pentashih, dan pengelola arsip keilmuan terbuka yang merawat teks mushaf, terjemahan, tafsir, serta rekaman murattal—juga kepada keluarga, sahabat, dan setiap pembaca atas kebersamaan, masukan, dan doa baiknya setiap hari.",
-                            nl: "Met oprechte dank aan de geleerden, recitanten, tashih-instellingen en open archieven die de Mushaf-tekst, vertalingen, tafsir en recitaties bewaren—en aan familie, vrienden en elke dagelijkse lezer.",
-                            fr: "Avec une sincère gratitude envers les savants, récitateurs, institutions de tashih et archives ouvertes qui préservent le Mushaf, les traductions, le tafsir et les récitations—ainsi qu’à la famille, aux amis et à chaque lecteur.",
-                            de: "In aufrichtiger Dankbarkeit an die Gelehrten, Rezitatoren, Tashih-Institutionen und offenen Archive sowie an Familie, Freunde und alle täglichen Lesenden für ihre Unterstützung und Gebete.",
-                            zh: "谨向守护经文定本、译注与诵读音频的学者、诵经家、审定机构与开放文献团队，以及一路陪伴、反馈并祈祷的家人、朋友与每一位读者致以诚挚谢意。",
-                            ja: "ムスハフ本文・翻訳・タフスィール・朗誦音声を守り伝える学者・誦読者・校閲機関・公開アーカイブの皆様、そして日々支えてくださる家族・友人・すべての読者の皆様に心より感謝申し上げます。"
-                        )
-                    )
-                    .font(.system(size: 12.5))
-                    .foregroundStyle(t.secondaryInk)
-                    .lineSpacing(3.8)
-                    .fixedSize(horizontal: false, vertical: true)
-                }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 14)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .quranEditorialSurface(cornerRadius: 16)
             }
             .padding(.horizontal, 20)
             .padding(.top, 4)
-            .padding(.bottom, 18)
+            .padding(.bottom, 10)
         }
     }
 

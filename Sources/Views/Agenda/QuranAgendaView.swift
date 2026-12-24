@@ -58,6 +58,7 @@ struct QuranAgendaView: View {
     @State private var passedDragMidpoint: Bool = false
     @State private var measuredCompactHeight: CGFloat = 60
     @State private var measuredExpandedHeight: CGFloat = 290
+    @State private var calendarIdleCollapseTask: Task<Void, Never>? = nil
 
     private var isDarkResolved: Bool {
         (appearance.preferredColorScheme ?? systemScheme) == .dark
@@ -222,6 +223,32 @@ struct QuranAgendaView: View {
                 if store.selectedTab == .search {
                     QuranTabBarAnimator.syncStoreSubscreenState(!newPath.isEmpty, animated: true)
                 }
+            }
+            .onChange(of: isMonthExpanded) { _, expanded in
+                if expanded {
+                    rescheduleCalendarIdleAutoCollapse()
+                } else {
+                    calendarIdleCollapseTask?.cancel()
+                    calendarIdleCollapseTask = nil
+                }
+            }
+            .onChange(of: isDraggingCalendarHandle) { _, dragging in
+                if dragging {
+                    calendarIdleCollapseTask?.cancel()
+                } else if isMonthExpanded {
+                    rescheduleCalendarIdleAutoCollapse()
+                }
+            }
+            .onChange(of: composerTarget) { _, target in
+                if target != nil {
+                    calendarIdleCollapseTask?.cancel()
+                } else if isMonthExpanded {
+                    rescheduleCalendarIdleAutoCollapse()
+                }
+            }
+            .onDisappear {
+                calendarIdleCollapseTask?.cancel()
+                calendarIdleCollapseTask = nil
             }
         }
         .quranDrawer(item: $composerTarget) { target in
@@ -443,6 +470,9 @@ struct QuranAgendaView: View {
                         withAnimation(QuranLiquidSpring.morph) {
                             displayedMonthOffset = 0
                             selectedDate = todayStart
+                        }
+                        if isMonthExpanded {
+                            rescheduleCalendarIdleAutoCollapse()
                         }
                     } label: {
                         Text(L.today(lang))
@@ -942,6 +972,7 @@ struct QuranAgendaView: View {
             withAnimation(.spring(duration: 0.24, bounce: 0.0)) {
                 selectedDate = meta.dayStart
             }
+            rescheduleCalendarIdleAutoCollapse()
         } label: {
             VStack(spacing: 2) {
                 ZStack {
@@ -998,11 +1029,32 @@ struct QuranAgendaView: View {
         return colors
     }
 
+    private func rescheduleCalendarIdleAutoCollapse() {
+        calendarIdleCollapseTask?.cancel()
+        guard isMonthExpanded, !isDraggingCalendarHandle, composerTarget == nil else { return }
+        calendarIdleCollapseTask = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 4_200_000_000)
+            guard !Task.isCancelled,
+                  isMonthExpanded,
+                  !isDraggingCalendarHandle,
+                  composerTarget == nil,
+                  !store.showHilalSettingsSheet else { return }
+            withAnimation(QuranLiquidSpring.islandMorph) {
+                isMonthExpanded = false
+            }
+        }
+    }
+
     private func toggleCalendarExpansion(forceExpanded: Bool? = nil) {
         let target = forceExpanded ?? !isMonthExpanded
         syncMonthOffset(to: selectedDate)
         withAnimation(QuranLiquidSpring.islandMorph) {
             isMonthExpanded = target
+        }
+        if target {
+            rescheduleCalendarIdleAutoCollapse()
+        } else {
+            calendarIdleCollapseTask?.cancel()
         }
     }
 
@@ -1032,6 +1084,9 @@ struct QuranAgendaView: View {
             if let shiftedSelected = cal.date(byAdding: .month, value: delta, to: selectedDate) {
                 selectedDate = cal.startOfDay(for: shiftedSelected)
             }
+        }
+        if isMonthExpanded {
+            rescheduleCalendarIdleAutoCollapse()
         }
     }
 
@@ -2088,7 +2143,7 @@ private struct TodayAgendaComposerSheet: View {
             }
             .padding(.horizontal, 18)
             .padding(.top, 2)
-            .padding(.bottom, 16)
+            .padding(.bottom, 8)
         }
         .onAppear {
             guard !didSeed else { return }
@@ -2110,9 +2165,6 @@ private struct TodayAgendaComposerSheet: View {
                 }
             } else {
                 chosenTime = Self.defaultSuggestedTime(on: chosenDate)
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.14) {
-                    isTitleFocused = true
-                }
             }
         }
     }

@@ -2855,67 +2855,66 @@ private struct SettingsSubpageHostView: View {
             }
 
             VStack(alignment: .leading, spacing: 8) {
-                sectionTitle(
-                    L.m(
-                        lang,
-                        en: "Appreciation",
-                        id: "Ucapan Terima Kasih",
-                        nl: "Dankwoord",
-                        fr: "Remerciements",
-                        de: "Danksagung",
-                        zh: "致谢",
-                        ja: "謝辞"
-                    )
-                )
-
-                VStack(alignment: .leading, spacing: 9) {
-                    Text(
-                        L.m(
-                            lang,
-                            en: "With gratitude to the scholars, reciters (qurra’), tashih institutions, and open archival stewards—Tanzil, King Fahd Complex, LPMQ Kemenag RI, Quran.com, and EveryAyah—whose dedication preserves the Mushaf script, translations, tafsir, and recitations for readers everywhere.",
-                            id: "Terima kasih yang tulus kepada para ulama, masyaikh dan qari, lembaga pentashih, serta para penjaga arsip keilmuan terbuka—Tanzil, King Fahd Complex, LPMQ Kementerian Agama RI, Quran.com, dan EveryAyah—atas dedikasi mereka merawat teks mushaf, terjemahan, tafsir, dan lantunan murattal.",
-                            nl: "Met oprechte dank aan de geleerden, recitanten (qurra’), tashih-instellingen en beheerders van open archieven—Tanzil, King Fahd Complex, LPMQ Kemenag RI, Quran.com en EveryAyah—voor het zorgvuldig bewaren van de Mushaf-tekst, vertalingen, tafsir en recitaties.",
-                            fr: "Avec une profonde gratitude envers les savants, les récitateurs (qurra’), les institutions de tashih et les gardiens d’archives ouvertes—Tanzil, Complexe du Roi Fahd, LPMQ Kemenag RI, Quran.com et EveryAyah—qui préservent le texte du Mushaf, les traductions, le tafsir et les récitations.",
-                            de: "In aufrichtiger Dankbarkeit an die Gelehrten, Rezitatoren (Qurra’), Tashih-Institutionen und offenen Archive—Tanzil, König-Fahd-Komplex, LPMQ Kemenag RI, Quran.com und EveryAyah—für die sorgfältige Bewahrung von Mushaf-Text, Übersetzungen, Tafsir und Rezitationen.",
-                            zh: "谨向诸位学者、诵经家（Qurra’）、审定机构以及开放文献守护者——Tanzil、法赫德国王古兰经印制局、印尼宗教部 LPMQ、Quran.com 与 EveryAyah——致以诚挚谢意，感谢他们悉心守护经文定本、译注与诵读音频。",
-                            ja: "ムスハフ本文・翻訳・タフスィール・朗誦音声を大切に守り伝えてくださっている学者の方々、誦読者（クルラー）、校閲機関、そして Tanzil・ファハド国王複合施設・インドネシア宗教省 LPMQ・Quran.com・EveryAyah の公開アーカイブ関係者の皆様に心より感謝申し上げます。"
-                        )
-                    )
-                    .font(.system(size: 12.8))
-                    .foregroundStyle(t.primaryInk.opacity(0.88))
-                    .lineSpacing(3.8)
-                    .fixedSize(horizontal: false, vertical: true)
-
-                    Text(
-                        L.m(
-                            lang,
-                            en: "And thank you to family, friends, and every reader who opens these pages each day, shares thoughtful feedback, and keeps this work in their prayers. May every verse read bring quiet clarity and lasting goodness.",
-                            id: "Terima kasih juga kepada keluarga, sahabat, serta setiap pembaca yang membuka halaman-halaman ini setiap hari, memberi masukan yang membangun, dan menyertakan doa kebaikan. Semoga setiap huruf yang dibaca menghadirkan ketenangan hati dan kebaikan yang terus mengalir.",
-                            nl: "En dank aan familie, vrienden en iedere lezer die deze pagina’s dagelijks opent, meedenkt en dit werk in gebed meeneemt. Moge elk gelezen vers rust en blijvend goeds brengen.",
-                            fr: "Merci également à la famille, aux proches et à chaque lecteur qui ouvre ces pages au quotidien, partage ses retours et accompagne ce travail de ses prières. Puisse chaque verset lu apporter sérénité et bienfait durable.",
-                            de: "Und danke an Familie, Freunde und alle Lesenden, die diese Seiten täglich öffnen, ehrliches Feedback teilen und diese Arbeit in ihre Gebete einschließen. Möge jeder gelesene Vers Ruhe und bleibendes Gutes schenken.",
-                            zh: "同时感谢家人、挚友，以及每一位日常翻阅本应用、提出宝贵建议并以祈祷相伴的读者。愿所读的每一节经文都能带来内心的宁静与绵延的善果。",
-                            ja: "また、家族や友人、そして日々このページを開き、温かいご意見や祈りを寄せてくださるすべての読者の皆様に感謝いたします。読まれる一節一節が心の安らぎと変わらぬ善き実りをもたらしますように。"
-                        )
-                    )
-                    .font(.system(size: 12.5))
-                    .foregroundStyle(t.secondaryInk)
-                    .lineSpacing(3.8)
-                    .fixedSize(horizontal: false, vertical: true)
-                }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 14)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .quranEditorialSurface(cornerRadius: 18)
-            }
-
-            VStack(alignment: .leading, spacing: 8) {
                 sectionTitle(L.secAbout(lang))
 
                 VStack(alignment: .leading, spacing: 12) {
                     infoRow(label: L.versionLabel(lang), value: QuranAppVersion.prefixed)
                     Divider().overlay(t.hairline)
                     infoRow(label: L.createdByLabel(lang), value: L.authorName)
+                    Divider().overlay(t.hairline)
+
+                    VStack(alignment: .leading, spacing: 7) {
+                        Text(
+                            L.m(
+                                lang,
+                                en: "Appreciation",
+                                id: "Ucapan Terima Kasih",
+                                nl: "Dankwoord",
+                                fr: "Remerciements",
+                                de: "Danksagung",
+                                zh: "致谢",
+                                ja: "謝辞"
+                            )
+                        )
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(t.secondaryInk)
+
+                        Text(
+                            L.m(
+                                lang,
+                                en: "With deepest gratitude to my parents and my younger sisters for their constant love, patience, and prayers, and to my dear friend Naveena Sadhasivan, who has always stood by me and supported me under every circumstance.",
+                                id: "Terima kasih terdalam untuk kedua orang tuaku dan adik-adik perempuanku atas kasih sayang, kesabaran, serta doa yang tidak pernah putus. Terima kasih juga untuk sahabatku, Naveena Sadhasivan, yang selalu hadir dan mendukungku dalam kondisi apa pun.",
+                                nl: "Met diepe dankbaarheid aan mijn ouders en mijn jongere zussen voor hun onvoorwaardelijke liefde, geduld en gebeden, en aan mijn dierbare vriendin Naveena Sadhasivan, die mij onder alle omstandigheden altijd heeft gesteund.",
+                                fr: "Avec ma plus profonde gratitude envers mes parents et mes petites sœurs pour leur amour, leur patience et leurs prières constantes, ainsi qu’envers mon amie très chère Naveena Sadhasivan, qui m’a toujours soutenu en toutes circonstances.",
+                                de: "In tiefster Dankbarkeit an meine Eltern und meine jüngeren Schwestern für ihre beständige Liebe, Geduld und Gebete sowie an meine geschätzte Freundin Naveena Sadhasivan, die mir unter allen Umständen stets beigestanden hat.",
+                                zh: "谨向我的父母与妹妹们致以最深切的感谢，感谢他们始终如一的关爱、包容与祈祷；也衷心感谢挚友 Naveena Sadhasivan，无论在何种境遇下都一直陪伴并支持着我。",
+                                ja: "変わらぬ愛情と忍耐、そして祈りで支えてくれる両親と妹たちに、またどのような状況にあっても常に寄り添い支えてくれる親友 Naveena Sadhasivan に、心より深く感謝いたします。"
+                            )
+                        )
+                        .font(.system(size: 12.8))
+                        .foregroundStyle(t.primaryInk.opacity(0.88))
+                        .lineSpacing(3.8)
+                        .fixedSize(horizontal: false, vertical: true)
+
+                        Text(
+                            L.m(
+                                lang,
+                                en: "In loving memory of the late Alm. Syadzafi Muhammad, who helped me so much during his lifetime and was always there as a sincere, patient listener. My prayers are poured out for you every morning and every night; may Allah grant you spacious mercy and everlasting peace.",
+                                id: "Dan terkhusus untuk Alm. Syadzafi Muhammad, yang semasa hidupnya begitu banyak membantuku dan senantiasa ada sebagai pendengar yang tulus; doa terbaik selalu kucurahkan untukmu di setiap pagi dan malam. Semoga Allah melapangkan tempatmu dan membalas setiap kebaikanmu dengan kemuliaan yang abadi.",
+                                nl: "In liefdevolle herinnering aan wijlen Alm. Syadzafi Muhammad, die mij tijdens zijn leven zoveel heeft geholpen en er altijd was als een oprechte luisteraar. Elke ochtend en elke avond draag ik je op in mijn gebeden; moge Allah je ruime barmhartigheid en eeuwige vrede schenken.",
+                                fr: "À la mémoire affectueuse de feu Alm. Syadzafi Muhammad, qui m’a tant aidé de son vivant et a toujours été présent comme une oreille sincère et bienveillante. Mes prières t’accompagnent chaque matin et chaque soir ; qu’Allah t’accorde Sa vaste miséricorde et une paix éternelle.",
+                                de: "In liebevollem Gedenken an den verstorbenen Alm. Syadzafi Muhammad, der mir zu Lebzeiten so viel geholfen hat und stets als aufrichtiger Zuhörer für mich da war. Jeden Morgen und jeden Abend schließe ich dich in meine Gebete ein; möge Allah dir weite Barmherzigkeit und ewigen Frieden schenken.",
+                                zh: "深切缅怀已故的 Alm. Syadzafi Muhammad，生前曾给予我诸多帮助，并始终真诚耐心地倾听。我每天清晨与夜晚都为你虔诚祈祷，愿真主赐予你宽广的慈悯与永恒的安宁。",
+                                ja: "そして生前たくさんの助けをくれ、いつも誠実な聞き手としてそばにいてくれた故 Alm. Syadzafi Muhammad へ。毎朝毎晩、あなたのために祈りを捧げています。アッラーがあなたに広き慈悲と永遠の安らぎをお与えになりますように。"
+                            )
+                        )
+                        .font(.system(size: 12.6))
+                        .foregroundStyle(t.secondaryInk.opacity(0.95))
+                        .lineSpacing(3.8)
+                        .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .padding(.vertical, 2)
+
                     Divider().overlay(t.hairline)
                     Button {
                         QuranHaptics.selection()

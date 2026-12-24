@@ -391,8 +391,8 @@ private final class JournalVoiceNoteEngine: NSObject, ObservableObject {
         activeRecordingFileName = fileName
         recordingStartUptime = ProcessInfo.processInfo.systemUptime
         elapsedSeconds = 0
-        instantLevel = 0.08
-        liveBars = Array(repeating: 0.06, count: Self.barCount)
+        instantLevel = 0.0
+        liveBars = Array(repeating: 0.04, count: Self.barCount)
         allRecordedPeaks.removeAll(keepingCapacity: true)
 
         QuranHaptics.medium()
@@ -402,36 +402,52 @@ private final class JournalVoiceNoteEngine: NSObject, ObservableObject {
 
         meterTask?.cancel()
         meterTask = Task { @MainActor [weak self] in
+            var tickCounter = 0
             while !Task.isCancelled {
-                try? await Task.sleep(nanoseconds: 33_000_000)
+                try? await Task.sleep(nanoseconds: 16_600_000)
                 guard !Task.isCancelled, let self, self.isRecording else { break }
-                self.sampleRecorderMeterTick()
+                tickCounter &+= 1
+                self.sampleRecorderMeterTick(recordPeakSample: tickCounter.isMultiple(of: 2))
             }
         }
     }
 
-    private func sampleRecorderMeterTick() {
+    private func sampleRecorderMeterTick(recordPeakSample: Bool) {
         guard let rec = recorder, rec.isRecording else { return }
         rec.updateMeters()
         let avgDB = rec.averagePower(forChannel: 0)
         let peakDB = rec.peakPower(forChannel: 0)
-        // Map [-52 dB ... -1 dB] perceptually so soft speech gently ripples and normal/loud voice drives massive bars!
-        let blendedDB = avgDB * 0.58 + peakDB * 0.42
-        let clamped = min(1.0, max(0.0, (blendedDB + 52.0) / 50.0))
-        let curved = Float(pow(Double(clamped), 1.18))
-        let smoothed = instantLevel * 0.28 + curved * 0.72
-        let barAmp = min(1.0, max(0.055, smoothed))
+        // Noise-gated [-45 dB ... -2 dB]: dead-straight horizontal line in silence, billowing iOS 8 Siri waves on speech!
+        let blendedDB = avgDB * 0.56 + peakDB * 0.44
+        let gated: Float
+        if blendedDB <= -45.0 {
+            gated = 0.0
+        } else {
+            let norm = min(1.0, max(0.0, (blendedDB + 45.0) / 42.0))
+            gated = Float(pow(Double(norm), 0.82))
+        }
+
+        let smoothed: Float
+        if gated <= 0.004 {
+            let decayed = instantLevel * 0.78
+            smoothed = decayed < 0.006 ? 0.0 : decayed
+        } else {
+            smoothed = instantLevel * 0.34 + gated * 0.66
+        }
 
         instantLevel = smoothed
         elapsedSeconds = max(0, ProcessInfo.processInfo.systemUptime - recordingStartUptime)
-        allRecordedPeaks.append(barAmp)
 
-        var next = liveBars
-        if !next.isEmpty {
-            next.removeFirst()
+        if recordPeakSample {
+            let barAmp = min(1.0, max(0.08, max(gated, smoothed)))
+            allRecordedPeaks.append(barAmp)
+            var next = liveBars
+            if !next.isEmpty {
+                next.removeFirst()
+            }
+            next.append(barAmp)
+            liveBars = next
         }
-        next.append(barAmp)
-        liveBars = next
     }
 
     func finishRecording() -> (fileName: String, duration: Double, samples: [Float])? {
@@ -616,81 +632,165 @@ private final class JournalVoiceNoteEngine: NSObject, ObservableObject {
     }
 }
 
-/// Massive, high-amplitude symmetric real-time acoustic waveform inside the recording Liquid Glass pillbar!
+/// Authentic iOS 8 Siri Fluid Multi-Ribbon Waveform Inside Live Voice Note Pillbar:
+/// Calm razor-straight horizontal line in silence -> smoothly parts into 5 translucent multi-harmonic silk wave ribbons on speech!
 private struct MassiveLiveVoiceWaveformView: View {
     let bars: [Float]
     let instantLevel: Float
     let accent: Color
     let isDark: Bool
 
-    private var liveCoral: Color {
-        Color(red: 0.95, green: 0.28, blue: 0.32)
+    private struct SiriRibbonSpec {
+        let ampScale: CGFloat
+        let freq: Double
+        let speed: Double
+        let phaseOffset: Double
+        let fillAlpha: Double
+        let strokeWidth: CGFloat
+        let strokeAlpha: Double
+        let color: Color
+    }
+
+    nonisolated private static func drawSiriFluidWaves(
+        ctx: inout GraphicsContext,
+        size: CGSize,
+        time: TimeInterval,
+        level: CGFloat,
+        accent: Color,
+        isDark: Bool
+    ) {
+        guard size.width > 14, size.height > 10 else { return }
+        let w = size.width
+        let midY = size.height * 0.5
+        let clampedLevel = min(1.0, max(0.0, level))
+        let maxAmp = max(10.0, size.height * 0.46) * min(1.0, clampedLevel * 1.16)
+
+        let siriCyan = Color(red: 0.20, green: 0.82, blue: 0.96)
+        let siriRose = Color(red: 0.96, green: 0.28, blue: 0.52)
+        let siriViolet = Color(red: 0.58, green: 0.44, blue: 0.96)
+        let primaryCore = isDark ? Color.white : Color(red: 0.14, green: 0.16, blue: 0.22)
+
+        // 1. Calm Straight Horizontal Center Line (crisp when silent, softens smoothly as ribbons part)
+        let baselineFade = max(0.22, 1.0 - Double(min(1.0, clampedLevel * 2.4)) * 0.68)
+        let baseAlpha = (isDark ? 0.82 : 0.66) * baselineFade
+        var baseLine = Path()
+        baseLine.move(to: CGPoint(x: 0, y: midY))
+        baseLine.addLine(to: CGPoint(x: w, y: midY))
+        ctx.stroke(
+            baseLine,
+            with: .linearGradient(
+                Gradient(stops: [
+                    .init(color: .clear, location: 0.0),
+                    .init(color: siriCyan.opacity(baseAlpha * 0.65), location: 0.10),
+                    .init(color: primaryCore.opacity(baseAlpha), location: 0.50),
+                    .init(color: siriRose.opacity(baseAlpha * 0.65), location: 0.90),
+                    .init(color: .clear, location: 1.0)
+                ]),
+                startPoint: CGPoint(x: 0, y: midY),
+                endPoint: CGPoint(x: w, y: midY)
+            ),
+            style: StrokeStyle(lineWidth: 1.4, lineCap: .round)
+        )
+
+        guard maxAmp > 0.30 else { return }
+
+        // 2. Soft ambient Siri vocal luminescence behind center crest when speaking
+        if clampedLevel > 0.05 {
+            let glowAlpha = Double(min(0.38, clampedLevel * (isDark ? 0.42 : 0.26)))
+            let glowR = max(w * 0.48, 52.0)
+            let center = CGPoint(x: w * 0.5, y: midY)
+            let glowRect = CGRect(x: center.x - glowR, y: center.y - glowR, width: glowR * 2, height: glowR * 2)
+            ctx.fill(
+                Path(ellipseIn: glowRect),
+                with: .radialGradient(
+                    Gradient(stops: [
+                        .init(color: siriCyan.opacity(glowAlpha * 0.72), location: 0.0),
+                        .init(color: siriRose.opacity(glowAlpha * 0.52), location: 0.46),
+                        .init(color: .clear, location: 1.0)
+                    ]),
+                    center: center,
+                    startRadius: 2,
+                    endRadius: glowR
+                )
+            )
+        }
+
+        // 3. Five Multi-Harmonic Siri Silk Ribbons (anchored cleanly to the straight line at both left & right tips!)
+        let ribbons: [SiriRibbonSpec] = [
+            SiriRibbonSpec(ampScale: 0.80, freq: 2.15, speed: -4.1, phaseOffset: 0.7, fillAlpha: isDark ? 0.26 : 0.20, strokeWidth: 1.25, strokeAlpha: 0.72, color: siriCyan),
+            SiriRibbonSpec(ampScale: 0.74, freq: 2.65, speed: 5.2, phaseOffset: 2.1, fillAlpha: isDark ? 0.24 : 0.18, strokeWidth: 1.25, strokeAlpha: 0.70, color: siriRose),
+            SiriRibbonSpec(ampScale: 0.58, freq: 3.25, speed: -4.8, phaseOffset: 3.6, fillAlpha: isDark ? 0.20 : 0.16, strokeWidth: 1.15, strokeAlpha: 0.64, color: accent),
+            SiriRibbonSpec(ampScale: -0.46, freq: 1.85, speed: 3.4, phaseOffset: 4.9, fillAlpha: isDark ? 0.15 : 0.12, strokeWidth: 1.05, strokeAlpha: 0.50, color: siriViolet),
+            SiriRibbonSpec(ampScale: 1.00, freq: 1.55, speed: 4.6, phaseOffset: 0.0, fillAlpha: isDark ? 0.18 : 0.12, strokeWidth: 1.85, strokeAlpha: 0.96, color: primaryCore)
+        ]
+
+        let steps = 56
+        let invSteps = 1.0 / Double(steps)
+        let presence = Double(min(1.0, clampedLevel * 3.2))
+
+        for spec in ribbons {
+            var strokePath = Path()
+            var fillPath = Path()
+            fillPath.move(to: CGPoint(x: 0, y: midY))
+
+            for i in 0...steps {
+                let frac = Double(i) * invSteps
+                let x = CGFloat(frac) * w
+                let u = frac * 2.0 - 1.0
+                // (1 - u^2)^2 spatial window pins both tips & tangents smoothly to the straight center line
+                let oneMinusU2 = max(0.0, 1.0 - u * u)
+                let envelope = CGFloat(oneMinusU2 * oneMinusU2)
+                let primary = sin(u * .pi * spec.freq + time * spec.speed + spec.phaseOffset)
+                let harmonic = sin(u * .pi * (spec.freq * 1.65 + 0.55) - time * spec.speed * 0.62 + spec.phaseOffset * 0.7)
+                let wave = CGFloat(primary * 0.78 + harmonic * 0.22)
+                let y = midY + maxAmp * spec.ampScale * envelope * wave
+                let pt = CGPoint(x: x, y: y)
+                if i == 0 {
+                    strokePath.move(to: pt)
+                } else {
+                    strokePath.addLine(to: pt)
+                }
+                fillPath.addLine(to: pt)
+            }
+
+            fillPath.addLine(to: CGPoint(x: w, y: midY))
+            fillPath.closeSubpath()
+
+            ctx.fill(fillPath, with: .color(spec.color.opacity(spec.fillAlpha * presence)))
+
+            let sAlpha = spec.strokeAlpha * presence
+            ctx.stroke(
+                strokePath,
+                with: .linearGradient(
+                    Gradient(stops: [
+                        .init(color: .clear, location: 0.0),
+                        .init(color: spec.color.opacity(sAlpha), location: 0.08),
+                        .init(color: spec.color.opacity(sAlpha), location: 0.92),
+                        .init(color: .clear, location: 1.0)
+                    ]),
+                    startPoint: CGPoint(x: 0, y: midY),
+                    endPoint: CGPoint(x: w, y: midY)
+                ),
+                style: StrokeStyle(lineWidth: spec.strokeWidth, lineCap: .round, lineJoin: .round)
+            )
+        }
     }
 
     var body: some View {
-        let samples = bars
         let level = CGFloat(min(1.0, max(0.0, instantLevel)))
         let dark = isDark
-        let barAccent = accent
-        let coral = liveCoral
+        let waveAccent = accent
 
-        Canvas { ctx, size in
-            guard size.width > 12, size.height > 10, !samples.isEmpty else { return }
-            let midY = size.height * 0.5
-            let maxBarH = max(12.0, size.height - 6.0)
-
-            // 1. Voice-reactive ambient acoustic aura behind the waveform
-            if level > 0.07 {
-                let glowAlpha = Double(min(0.46, level * (dark ? 0.50 : 0.34)))
-                let glowR = max(size.width * 0.55, 60.0)
-                let center = CGPoint(x: size.width * 0.62, y: midY)
-                let glowRect = CGRect(x: center.x - glowR, y: center.y - glowR, width: glowR * 2, height: glowR * 2)
-                ctx.fill(
-                    Path(ellipseIn: glowRect),
-                    with: .radialGradient(
-                        Gradient(stops: [
-                            .init(color: coral.opacity(glowAlpha), location: 0.0),
-                            .init(color: barAccent.opacity(glowAlpha * 0.45), location: 0.52),
-                            .init(color: .clear, location: 1.0)
-                        ]),
-                        center: center,
-                        startRadius: 2,
-                        endRadius: glowR
-                    )
-                )
-            }
-
-            // 2. Massive symmetric rounded acoustic bars filling the pillbar width
-            let pitch: CGFloat = 4.6
-            let barW: CGFloat = 2.75
-            let fitCount = max(8, min(samples.count, Int(floor(size.width / pitch))))
-            let slice = samples.suffix(fitCount)
-            let totalUsedW = CGFloat(fitCount) * pitch - (pitch - barW)
-            let startX = max(0, (size.width - totalUsedW) * 0.5)
-
-            for (offset, ampRaw) in slice.enumerated() {
-                let amp = CGFloat(min(1.0, max(0.055, ampRaw)))
-                // Gentle capsule-edge taper on first/last 2 bars so tall peaks kiss the curved pillbar cleanly
-                let edgeDist = min(offset, fitCount - 1 - offset)
-                let taper: CGFloat = edgeDist == 0 ? 0.58 : (edgeDist == 1 ? 0.82 : 1.0)
-                let h = max(3.6, (3.6 + (maxBarH - 3.6) * amp) * taper)
-                let x = startX + CGFloat(offset) * pitch
-                let rect = CGRect(x: x, y: midY - h * 0.5, width: barW, height: h)
-                let barPath = Path(roundedRect: rect, cornerRadius: barW * 0.5)
-
-                let isHotPeak = amp > 0.48
-                let alpha = Double(0.45 + 0.55 * min(1.0, amp * 1.25))
-                ctx.fill(
-                    barPath,
-                    with: .linearGradient(
-                        Gradient(colors: [
-                            (isHotPeak ? coral : barAccent).opacity(alpha),
-                            barAccent.opacity(alpha * 0.86),
-                            (isHotPeak ? coral : barAccent).opacity(alpha)
-                        ]),
-                        startPoint: CGPoint(x: x, y: rect.minY),
-                        endPoint: CGPoint(x: x, y: rect.maxY)
-                    )
+        TimelineView(.animation) { timeline in
+            let now = timeline.date.timeIntervalSinceReferenceDate
+            Canvas { ctx, size in
+                Self.drawSiriFluidWaves(
+                    ctx: &ctx,
+                    size: size,
+                    time: now,
+                    level: level,
+                    accent: waveAccent,
+                    isDark: dark
                 )
             }
         }
@@ -698,7 +798,8 @@ private struct MassiveLiveVoiceWaveformView: View {
     }
 }
 
-/// Interactive pitch-snapped (56pt = 2 × 28pt) Voice Note playback pillbar inside the Journal Editor!
+/// Strictly Symmetrical (46pt capsule centered inside 56pt = 2 × 28pt pitch, concentric 6pt bezels & matching 34×34 circles)
+/// & Freely Movable Voice Note Block (Interactive Vertical Drag Handle + Move Up / Move Down / Delete)!
 private struct JournalVoiceNoteBlockView: View {
     let blockID: UUID
     let fileName: String
@@ -708,10 +809,55 @@ private struct JournalVoiceNoteBlockView: View {
     let isDark: Bool
     let tokens: QuranThemeTokens
     let language: AppLanguage
+    let canMoveUp: Bool
+    let canMoveDown: Bool
     @ObservedObject var engine: JournalVoiceNoteEngine
     let onPlayToggle: () -> Void
     let onScrub: (Double) -> Void
+    let onMoveStep: (Int) -> Void
     let onDelete: () -> Void
+
+    @State private var isDraggingReorder: Bool = false
+    @State private var dragVisualOffsetY: CGFloat = 0
+    @State private var consumedStepCount: Int = 0
+    @State private var showActionsPopover: Bool = false
+
+    nonisolated private static func drawSymmetricPlaybackBars(
+        ctx: inout GraphicsContext,
+        size: CGSize,
+        samples: [Float],
+        isActive: Bool,
+        progress: Double,
+        playedTint: Color,
+        unplayedTint: Color
+    ) {
+        let midY = size.height * 0.5
+        let maxH = max(10.0, size.height - 6.0)
+        let barW: CGFloat = 2.6
+        let minPitch: CGFloat = 4.5
+        let count = max(10, min(samples.count, Int(floor(size.width / minPitch))))
+        let spacing: CGFloat = count > 1
+            ? min(3.4, max(1.8, (size.width - CGFloat(count) * barW) / CGFloat(count - 1)))
+            : 2.0
+        let usedW = CGFloat(count) * barW + CGFloat(max(0, count - 1)) * spacing
+        let startX = max(0, (size.width - usedW) * 0.5)
+        let denom = Double(max(1, count - 1))
+
+        for i in 0..<count {
+            let amp = JournalVoiceNoteStorage.sampledAmplitude(samples, barIndex: i, barCount: count, minFloor: 0.12)
+            let edgeDist = min(i, count - 1 - i)
+            let taper: CGFloat = edgeDist == 0 ? 0.72 : (edgeDist == 1 ? 0.88 : 1.0)
+            let h = max(3.6, maxH * amp * taper)
+            let x = startX + CGFloat(i) * (barW + spacing)
+            let barFrac = Double(i) / denom
+            let isPlayed = isActive && barFrac <= progress
+            let rect = CGRect(x: x, y: midY - h * 0.5, width: barW, height: h)
+            ctx.fill(
+                Path(roundedRect: rect, cornerRadius: barW * 0.5),
+                with: .color(isPlayed ? playedTint : unplayedTint)
+            )
+        }
+    }
 
     var body: some View {
         let isActive = (engine.playingBlockID == blockID)
@@ -723,6 +869,7 @@ private struct JournalVoiceNoteBlockView: View {
         let samples = waveformSamples.isEmpty ? Array(repeating: Float(0.28), count: 36) : waveformSamples
 
         HStack(spacing: 10) {
+            // Left 34×34 Concentric Play/Pause Circle (6pt inset from 46pt capsule)
             Button(action: {
                 QuranHaptics.selection()
                 onPlayToggle()
@@ -731,7 +878,7 @@ private struct JournalVoiceNoteBlockView: View {
                     Circle()
                         .fill(accent)
                     Image(systemName: isPlaying ? "pause.fill" : "play.fill")
-                        .font(.system(size: 13, weight: .bold))
+                        .font(.system(size: 12.8, weight: .bold))
                         .foregroundStyle(tokens.primaryButtonLabel)
                         .offset(x: isPlaying ? 0 : 0.8)
                         .contentTransition(.symbolEffect(.replace))
@@ -740,75 +887,225 @@ private struct JournalVoiceNoteBlockView: View {
             }
             .quranLiquidPress(intensity: 1.15)
 
+            // Center Symmetrical Scrubbable Waveform + Balanced Monospaced Time Pill
             GeometryReader { geo in
                 let w = max(40, geo.size.width)
                 let playedTint = accent
                 let unplayedTint = tokens.primaryInk.opacity(isDark ? 0.30 : 0.22)
                 Canvas { ctx, size in
-                    let midY = size.height * 0.5
-                    let maxH = max(10, size.height - 6)
-                    let barW: CGFloat = 2.6
-                    let count = max(12, min(samples.count, Int(floor(size.width / 4.4))))
-                    let spacing = count > 1 ? (size.width - CGFloat(count) * barW) / CGFloat(count - 1) : 2.0
-
-                    for i in 0..<count {
-                        let amp = JournalVoiceNoteStorage.sampledAmplitude(samples, barIndex: i, barCount: count, minFloor: 0.10)
-                        let h = max(3.5, maxH * amp)
-                        let x = CGFloat(i) * (barW + spacing)
-                        let denom = Double(max(1, count - 1))
-                        let barFrac = Double(i) / denom
-                        let isPlayed = isActive && barFrac <= progress
-                        let rect = CGRect(x: x, y: midY - h * 0.5, width: barW, height: h)
-                        ctx.fill(
-                            Path(roundedRect: rect, cornerRadius: barW * 0.5),
-                            with: .color(isPlayed ? playedTint : unplayedTint)
-                        )
-                    }
+                    Self.drawSymmetricPlaybackBars(
+                        ctx: &ctx,
+                        size: size,
+                        samples: samples,
+                        isActive: isActive,
+                        progress: progress,
+                        playedTint: playedTint,
+                        unplayedTint: unplayedTint
+                    )
                 }
                 .contentShape(Rectangle())
                 .gesture(
                     DragGesture(minimumDistance: 0)
                         .onChanged { val in
+                            guard !isDraggingReorder else { return }
                             let frac = min(1.0, max(0.0, Double(val.location.x / w)))
                             onScrub(frac)
                         }
                 )
             }
             .frame(maxWidth: .infinity)
-            .frame(height: 32)
+            .frame(height: 30)
 
             Text(JournalVoiceNoteStorage.formatDuration(shownTime))
-                .font(.system(size: 11.5, weight: .semibold).monospacedDigit())
+                .font(.system(size: 11, weight: .semibold).monospacedDigit())
                 .foregroundStyle(isPlaying ? accent : tokens.secondaryInk)
-                .frame(minWidth: 32, alignment: .trailing)
+                .padding(.horizontal, 7.5)
+                .frame(height: 22)
+                .background(tokens.insetSurface.opacity(isDark ? 0.82 : 0.72), in: Capsule(style: .continuous))
+                .fixedSize(horizontal: true, vertical: false)
 
-            Button {
-                onDelete()
-            } label: {
-                Image(systemName: "xmark")
-                    .font(.system(size: 8.5, weight: .bold))
-                    .foregroundStyle(tokens.secondaryInk)
-                    .frame(width: 22, height: 22)
-                    .background(tokens.insetSurface.opacity(0.88), in: Circle())
+            // Right 34×34 Concentric Reorder & Options Circle (Mirrors Left 34×34 Circle at Exact 6pt Inset! Drag Up/Down or Tap!)
+            ZStack {
+                Circle()
+                    .fill(isDraggingReorder ? accent.opacity(isDark ? 0.26 : 0.16) : tokens.insetSurface.opacity(0.92))
+                Image(systemName: "arrow.up.arrow.down")
+                    .font(.system(size: 11.5, weight: .bold))
+                    .foregroundStyle(isDraggingReorder ? accent : tokens.secondaryInk)
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel(L.deleteLabel(language))
+            .frame(width: 34, height: 34)
+            .contentShape(Circle())
+            .onTapGesture {
+                QuranHaptics.selection()
+                showActionsPopover = true
+            }
+            .highPriorityGesture(
+                DragGesture(minimumDistance: 5, coordinateSpace: .global)
+                    .onChanged { val in
+                        if !isDraggingReorder {
+                            QuranHaptics.light()
+                            withAnimation(QuranLiquidSpring.morph) {
+                                isDraggingReorder = true
+                            }
+                            consumedStepCount = 0
+                        }
+                        let stepThreshold: CGFloat = 42.0
+                        let rawY = val.translation.height
+                        let residual = rawY - CGFloat(consumedStepCount) * stepThreshold
+                        if residual <= -stepThreshold {
+                            consumedStepCount -= 1
+                            onMoveStep(-1)
+                            dragVisualOffsetY = (rawY - CGFloat(consumedStepCount) * stepThreshold) * 0.45
+                        } else if residual >= stepThreshold {
+                            consumedStepCount += 1
+                            onMoveStep(1)
+                            dragVisualOffsetY = (rawY - CGFloat(consumedStepCount) * stepThreshold) * 0.45
+                        } else {
+                            dragVisualOffsetY = residual * 0.45
+                        }
+                    }
+                    .onEnded { _ in
+                        withAnimation(QuranLiquidSpring.islandMorph) {
+                            isDraggingReorder = false
+                            dragVisualOffsetY = 0
+                            consumedStepCount = 0
+                        }
+                    }
+            )
+            .popover(isPresented: $showActionsPopover, arrowEdge: .top) {
+                VStack(spacing: 4) {
+                    Button {
+                        showActionsPopover = false
+                        onMoveStep(-1)
+                    } label: {
+                        HStack(spacing: 8) {
+                            Image(systemName: "arrow.up")
+                                .font(.system(size: 12, weight: .semibold))
+                            Text(L.m(language, en: "Move Up", id: "Pindah ke Atas", nl: "Omhoog", fr: "Monter", de: "Nach oben", zh: "上移", ja: "上へ移動"))
+                                .font(.system(size: 13, weight: .medium))
+                            Spacer(minLength: 8)
+                        }
+                        .foregroundStyle(canMoveUp ? tokens.primaryInk : tokens.secondaryInk.opacity(0.4))
+                        .padding(.horizontal, 12)
+                        .frame(height: 34)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(!canMoveUp)
+
+                    Button {
+                        showActionsPopover = false
+                        onMoveStep(1)
+                    } label: {
+                        HStack(spacing: 8) {
+                            Image(systemName: "arrow.down")
+                                .font(.system(size: 12, weight: .semibold))
+                            Text(L.m(language, en: "Move Down", id: "Pindah ke Bawah", nl: "Omlaag", fr: "Descendre", de: "Nach unten", zh: "下移", ja: "下へ移動"))
+                                .font(.system(size: 13, weight: .medium))
+                            Spacer(minLength: 8)
+                        }
+                        .foregroundStyle(canMoveDown ? tokens.primaryInk : tokens.secondaryInk.opacity(0.4))
+                        .padding(.horizontal, 12)
+                        .frame(height: 34)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(!canMoveDown)
+
+                    Divider().overlay(tokens.hairline)
+
+                    Button(role: .destructive) {
+                        showActionsPopover = false
+                        onDelete()
+                    } label: {
+                        HStack(spacing: 8) {
+                            Image(systemName: "trash")
+                                .font(.system(size: 12, weight: .semibold))
+                            Text(L.deleteLabel(language))
+                                .font(.system(size: 13, weight: .medium))
+                            Spacer(minLength: 8)
+                        }
+                        .foregroundStyle(Color.red)
+                        .padding(.horizontal, 12)
+                        .frame(height: 34)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+                .padding(8)
+                .frame(minWidth: 168)
+                .presentationCompactAdaptation(.popover)
+            }
+            .accessibilityLabel(L.m(language, en: "Move or edit voice note", id: "Geser atau atur rekaman suara", nl: "Verplaats spraaknotitie", fr: "Déplacer la note vocale", de: "Sprachnotiz verschieben", zh: "移动或管理语音", ja: "ボイスノートを移動"))
         }
-        .padding(.leading, 8)
-        .padding(.trailing, 10)
-        .frame(height: 48)
+        .padding(.horizontal, 6)
+        .frame(maxWidth: .infinity)
+        .frame(height: 46)
         .background(
             ZStack {
-                Capsule(style: .continuous).fill(tokens.elevatedSurface.opacity(isDark ? 0.92 : 0.96))
+                Capsule(style: .continuous).fill(tokens.elevatedSurface.opacity(isDark ? 0.94 : 0.97))
                 Capsule(style: .continuous).fill(accent.opacity(isDark ? 0.12 : 0.065))
             }
         )
         .clipShape(Capsule(style: .continuous))
         .overlay(
             Capsule(style: .continuous)
-                .strokeBorder(isPlaying ? accent.opacity(0.55) : tokens.hairline, lineWidth: isPlaying ? 1.1 : 0.8)
+                .strokeBorder(
+                    isDraggingReorder
+                        ? accent.opacity(0.82)
+                        : (isPlaying ? accent.opacity(0.55) : tokens.hairline),
+                    lineWidth: (isDraggingReorder || isPlaying) ? 1.2 : 0.8
+                )
         )
-        .frame(height: RichTextCodec.linePitch * 2)
+        .shadow(
+            color: Color.black.opacity(isDraggingReorder ? (isDark ? 0.36 : 0.14) : 0.0),
+            radius: isDraggingReorder ? 12 : 0,
+            x: 0,
+            y: isDraggingReorder ? 4 : 0
+        )
+        .scaleEffect(isDraggingReorder ? 1.018 : 1.0)
+        .offset(y: dragVisualOffsetY)
+        .zIndex(isDraggingReorder ? 12 : 0)
+        .contentShape(.contextMenuPreview, Capsule(style: .continuous))
+        .contextMenu {
+            Button {
+                onPlayToggle()
+            } label: {
+                Label(
+                    isPlaying
+                        ? L.m(language, en: "Pause", id: "Jeda", nl: "Pauze", fr: "Pause", de: "Pause", zh: "暂停", ja: "一時停止")
+                        : L.m(language, en: "Play", id: "Putar", nl: "Afspelen", fr: "Lire", de: "Abspielen", zh: "播放", ja: "再生"),
+                    systemImage: isPlaying ? "pause.fill" : "play.fill"
+                )
+            }
+            if canMoveUp {
+                Button {
+                    onMoveStep(-1)
+                } label: {
+                    Label(
+                        L.m(language, en: "Move Up", id: "Pindah ke Atas", nl: "Omhoog", fr: "Monter", de: "Nach oben", zh: "上移", ja: "上へ移動"),
+                        systemImage: "arrow.up"
+                    )
+                }
+            }
+            if canMoveDown {
+                Button {
+                    onMoveStep(1)
+                } label: {
+                    Label(
+                        L.m(language, en: "Move Down", id: "Pindah ke Bawah", nl: "Omlaag", fr: "Descendre", de: "Nach unten", zh: "下移", ja: "下へ移動"),
+                        systemImage: "arrow.down"
+                    )
+                }
+            }
+            Divider()
+            Button(role: .destructive) {
+                onDelete()
+            } label: {
+                Label(L.deleteLabel(language), systemImage: "trash")
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .frame(height: RichTextCodec.linePitch * 2, alignment: .center)
     }
 }
 
@@ -884,8 +1181,6 @@ struct BookmarksView: View {
     @State private var noteMidYBox = JournalNoteMidYBox()
     @State private var activeMoodCelebration: MoodCelebrationTrigger? = nil
     @State private var moodCelebrationClearTask: Task<Void, Never>? = nil
-    @State private var activePinFeedbackBurst: PinFeedbackTrigger? = nil
-    @State private var pinFeedbackClearTask: Task<Void, Never>? = nil
     @FocusState private var isSearchFocused: Bool
 
     private static let previewAttrCache: NSCache<NSString, CachedPreviewAttributedBox> = {
@@ -1013,14 +1308,6 @@ struct BookmarksView: View {
                         .id(burst.id)
                         .ignoresSafeArea()
                         .allowsHitTesting(false)
-                }
-
-                if let pinBurst = activePinFeedbackBurst {
-                    JournalPinFeedbackAtmosphereOverlay(trigger: pinBurst, isDark: isDarkResolved)
-                        .id(pinBurst.id)
-                        .ignoresSafeArea()
-                        .allowsHitTesting(false)
-                        .zIndex(19)
                 }
 
                 if showSearchBar {
@@ -1690,9 +1977,6 @@ struct BookmarksView: View {
                         onMoodPicked: { pickedMood in
                             triggerMoodCelebration(pickedMood)
                         },
-                        onPinFeedback: { kind in
-                            triggerPinFeedbackBurst(kind)
-                        },
                         onUnlockVault: {
                             openLockedVaultPage()
                         }
@@ -1707,9 +1991,6 @@ struct BookmarksView: View {
                         isDark: isDarkResolved,
                         onMoodPicked: { pickedMood in
                             triggerMoodCelebration(pickedMood)
-                        },
-                        onPinFeedback: { kind in
-                            triggerPinFeedbackBurst(kind)
                         },
                         onUnlockVault: {
                             openLockedVaultPage()
@@ -1761,9 +2042,6 @@ struct BookmarksView: View {
                         isDark: isDarkResolved,
                         onMoodPicked: { pickedMood in
                             triggerMoodCelebration(pickedMood)
-                        },
-                        onPinFeedback: { kind in
-                            triggerPinFeedbackBurst(kind)
                         },
                         onUnlockVault: {
                             openLockedVaultPage()
@@ -1847,17 +2125,6 @@ struct BookmarksView: View {
         }
     }
 
-    private func triggerPinFeedbackBurst(_ kind: PinFeedbackKind) {
-        pinFeedbackClearTask?.cancel()
-        let nextTrigger = PinFeedbackTrigger(kind: kind, startTime: Date().timeIntervalSinceReferenceDate)
-        activePinFeedbackBurst = nextTrigger
-        pinFeedbackClearTask = Task { @MainActor in
-            try? await Task.sleep(nanoseconds: 1_050_000_000)
-            guard !Task.isCancelled, activePinFeedbackBurst?.id == nextTrigger.id else { return }
-            activePinFeedbackBurst = nil
-        }
-    }
-
     private func openLockedVaultPage() {
         isSearchFocused = false
         showSearchBar = false
@@ -1875,6 +2142,11 @@ struct BookmarksView: View {
     ) -> some View {
         let cal = Calendar.current
         let activeDate = activeScrollingTimelineDate
+        let solidRailColor = JournalContinuousTimelineCellRail.resolvedSolidRailColor(
+            accent: t.accent,
+            canvas: t.canvas,
+            isDark: isDarkResolved
+        )
 
         return LazyVStack(spacing: 0) {
             ForEach(Array(notes.enumerated()), id: \.element.id) { index, note in
@@ -1888,71 +2160,52 @@ struct BookmarksView: View {
                     guard let activeDate else { return false }
                     return abs(note.updatedAt.timeIntervalSince(activeDate)) < 1.0
                 }()
+                let dateTopPad: CGFloat = (index == 0) ? 0 : 6
+                let datePillH: CGFloat = 26
+                let dateBottomPad: CGFloat = 8
+                let expandedHeaderH: CGFloat = dateTopPad + datePillH + dateBottomPad
+                let activeHeaderH: CGFloat = (isFirstOfDay && isScrollingJournal) ? expandedHeaderH : 0
 
                 VStack(alignment: .leading, spacing: 0) {
                     if isFirstOfDay {
-                        if index == 0 {
-                            JournalTimelineDateDividerPill(
-                                date: note.updatedAt,
-                                language: lang,
-                                tokens: t,
-                                isVisible: isScrollingJournal
-                            )
-                            .frame(height: isScrollingJournal ? 34 : 0, alignment: .top)
-                            .clipped()
-                            .animation(QuranLiquidSpring.islandMorph, value: isScrollingJournal)
-                        } else {
-                            JournalTimelineDateDividerPill(
-                                date: note.updatedAt,
-                                language: lang,
-                                tokens: t,
-                                isVisible: isScrollingJournal
-                            )
-                            .padding(.top, 4)
-                            .padding(.bottom, 8)
-                        }
+                        JournalTimelineDateDividerPill(
+                            date: note.updatedAt,
+                            language: lang,
+                            tokens: t,
+                            isVisible: isScrollingJournal
+                        )
+                        .padding(.leading, isScrollingJournal ? 18 : 0)
+                        .padding(.top, dateTopPad)
+                        .padding(.bottom, dateBottomPad)
+                        .frame(height: activeHeaderH, alignment: .top)
+                        .clipped()
                     }
 
                     swipeableNoteRow(note, tokens: t, lang: lang)
                         .padding(.leading, isScrollingJournal ? 18 : 0)
                         .padding(.bottom, isLastItem ? 0 : 10)
-                        .overlay(alignment: .leading) {
-                            // Ultra-thin connected Path timeline thread — revealed while scrolling!
-                            VStack(spacing: 0) {
-                                Rectangle()
-                                    .fill(index == 0 && !isFirstOfDay ? Color.clear : t.accent.opacity(isDarkResolved ? 0.34 : 0.26))
-                                    .frame(width: 1, height: 22)
-
-                                Circle()
-                                    .fill(isActiveNode || isFirstOfDay ? dotColor : t.elevatedSurface)
-                                    .frame(width: isActiveNode ? 7 : 5.5, height: isActiveNode ? 7 : 5.5)
-                                    .overlay(
-                                        Circle()
-                                            .strokeBorder(dotColor, lineWidth: isActiveNode || isFirstOfDay ? 0 : 1.25)
-                                    )
-                                    .shadow(
-                                        color: isActiveNode ? dotColor.opacity(0.45) : .clear,
-                                        radius: 4,
-                                        x: 0,
-                                        y: 0
-                                    )
-
-                                Rectangle()
-                                    .fill(isLastItem ? Color.clear : t.accent.opacity(isDarkResolved ? 0.34 : 0.26))
-                                    .frame(width: 1)
-                                    .frame(maxHeight: .infinity)
-                            }
-                            .frame(width: 10)
-                            .opacity(isScrollingJournal ? 1 : 0)
-                            .scaleEffect(x: isScrollingJournal ? 1 : 0.6, y: 1, anchor: .leading)
-                            .allowsHitTesting(false)
-                        }
                         .onGeometryChange(for: Int.self) { proxy in
                             Int((proxy.frame(in: .named("journalScrollViewport")).midY / 36.0).rounded())
                         } action: { band in
                             noteMidYBox.byID[note.id] = CGFloat(band) * 36.0
                         }
                 }
+                .overlay(alignment: .topLeading) {
+                    JournalContinuousTimelineCellRail(
+                        isFirstCell: index == 0,
+                        isLastCell: isLastItem,
+                        hasDateHeader: isFirstOfDay,
+                        pillCenterY: dateTopPad + (datePillH * 0.5),
+                        noteDotY: activeHeaderH + 22.0,
+                        isActiveNode: isActiveNode,
+                        isFirstOfDay: isFirstOfDay,
+                        dotColor: dotColor,
+                        solidRailColor: solidRailColor,
+                        surfaceColor: t.elevatedSurface,
+                        isVisible: isScrollingJournal
+                    )
+                }
+                .animation(QuranLiquidSpring.islandMorph, value: isScrollingJournal)
             }
         }
     }
@@ -5271,12 +5524,17 @@ private struct NativeJournalEditorView: View {
                 isDark: isDark,
                 tokens: t,
                 language: lang,
+                canMoveUp: canMoveVoiceNote(id: id, direction: -1),
+                canMoveDown: canMoveVoiceNote(id: id, direction: 1),
                 engine: voiceEngine,
                 onPlayToggle: {
                     voiceEngine.togglePlayback(blockID: id, fileName: fileName, pausing: audio)
                 },
                 onScrub: { frac in
                     voiceEngine.seekPlayback(blockID: id, fileName: fileName, fraction: frac, pausing: audio)
+                },
+                onMoveStep: { stepDir in
+                    moveVoiceNoteBlock(id: id, direction: stepDir)
                 },
                 onDelete: {
                     QuranHaptics.light()
@@ -5476,7 +5734,248 @@ private struct NativeJournalEditorView: View {
             draft.blocks.removeFirst()
         }
 
+        if case .voiceNote = newBlock {
+            normalizeBlocksAroundVoiceNotes()
+        }
+
         draft.syncDerivedFields()
+    }
+
+    nonisolated private static func trimBoundaryNewlines(
+        _ attr: NSAttributedString,
+        leading: Bool,
+        trailing: Bool
+    ) -> NSAttributedString {
+        let ns = attr.string as NSString
+        guard ns.length > 0 else { return attr }
+        var start = 0
+        var end = ns.length
+        if leading {
+            while start < end {
+                let c = ns.character(at: start)
+                if c == 10 || c == 13 { start += 1 } else { break }
+            }
+        }
+        if trailing {
+            while end > start {
+                let c = ns.character(at: end - 1)
+                if c == 10 || c == 13 { end -= 1 } else { break }
+            }
+        }
+        if start == 0 && end == ns.length { return attr }
+        return attr.attributedSubstring(from: NSRange(location: start, length: max(0, end - start)))
+    }
+
+    private func normalizeBlocksAroundVoiceNotes() {
+        coalesceAdjacentTextBlocks()
+        let ink = RichTextCodec.resolvedUIColor(theme.tokens.primaryInk, isDark: isDarkResolved)
+        let accentUI = RichTextCodec.resolvedUIColor(
+            draft.tint != .none ? draft.tint.swatchColor : theme.tokens.accent,
+            isDark: isDarkResolved
+        )
+
+        // 1. Remove phantom empty text blocks wedged before or between media blocks (preserving only the trailing cursor slot)
+        var cleaned: [JournalContentBlock] = []
+        for (i, blk) in draft.blocks.enumerated() {
+            let isLast = (i == draft.blocks.count - 1)
+            if case .text(_, let plain, _) = blk,
+               plain.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+               !isLast {
+                continue
+            }
+            cleaned.append(blk)
+        }
+        if cleaned.isEmpty || !(cleaned.last?.isText ?? false) {
+            cleaned.append(.text(id: UUID(), plainText: "", rtfBase64: nil))
+        }
+
+        // 2. Strip phantom trailing/leading newlines directly bordering Voice Notes so top & bottom margins stay 100% symmetrical!
+        for i in cleaned.indices {
+            guard case .text(let tid, let plain, let rtf) = cleaned[i],
+                  !plain.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { continue }
+            let nextIsVoice: Bool = {
+                guard i + 1 < cleaned.count else { return false }
+                if case .voiceNote = cleaned[i + 1] { return true }
+                return false
+            }()
+            let prevIsVoice: Bool = {
+                guard i > 0 else { return false }
+                if case .voiceNote = cleaned[i - 1] { return true }
+                return false
+            }()
+            guard nextIsVoice || prevIsVoice else { continue }
+            let decoded = RichTextCodec.decode(
+                plainText: plain,
+                rtfBase64: rtf,
+                inkColor: ink,
+                accentColor: accentUI,
+                isDark: isDarkResolved
+            )
+            let trimmed = Self.trimBoundaryNewlines(decoded, leading: prevIsVoice, trailing: nextIsVoice)
+            if trimmed.string != plain {
+                cleaned[i] = .text(id: tid, plainText: trimmed.string, rtfBase64: RichTextCodec.encodeRTF(trimmed))
+            }
+        }
+
+        draft.blocks = cleaned
+        richCoordinator.layoutRevision &+= 1
+    }
+
+    private func canMoveVoiceNote(id: UUID, direction: Int) -> Bool {
+        guard let idx = draft.blocks.firstIndex(where: { $0.id == id }) else { return false }
+        if direction < 0 {
+            guard idx > 0 else { return false }
+            return draft.blocks[0..<idx].contains { blk in
+                if case .text(_, let plain, _) = blk {
+                    return !plain.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                }
+                return true
+            }
+        } else {
+            guard idx + 1 < draft.blocks.count else { return false }
+            return draft.blocks[(idx + 1)..<draft.blocks.count].contains { blk in
+                if case .text(_, let plain, _) = blk {
+                    return !plain.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                }
+                return true
+            }
+        }
+    }
+
+    private func moveVoiceNoteBlock(id: UUID, direction: Int) {
+        guard direction != 0 else { return }
+        richCoordinator.flushActiveTextView { bid, plain, rtf in
+            updateTextBlock(id: bid, plainText: plain, rtfBase64: rtf)
+        }
+        guard canMoveVoiceNote(id: id, direction: direction) else { return }
+        dismissAllKeyboards()
+
+        let ink = RichTextCodec.resolvedUIColor(theme.tokens.primaryInk, isDark: isDarkResolved)
+        let accentUI = RichTextCodec.resolvedUIColor(
+            draft.tint != .none ? draft.tint.swatchColor : theme.tokens.accent,
+            isDark: isDarkResolved
+        )
+
+        QuranHaptics.selection()
+        withAnimation(QuranLiquidSpring.morph) {
+            normalizeBlocksAroundVoiceNotes()
+            guard let idx = draft.blocks.firstIndex(where: { $0.id == id }) else { return }
+
+            if direction < 0 {
+                guard idx > 0 else { return }
+                let prev = draft.blocks[idx - 1]
+                if case .text(let prevID, let prevPlain, let prevRTF) = prev,
+                   !prevPlain.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    let decoded = RichTextCodec.decode(
+                        plainText: prevPlain,
+                        rtfBase64: prevRTF,
+                        inkColor: ink,
+                        accentColor: accentUI,
+                        isDark: isDarkResolved
+                    )
+                    let cleanAttr = Self.trimBoundaryNewlines(decoded, leading: false, trailing: true)
+                    let ns = cleanAttr.string as NSString
+                    let nlRange = ns.range(of: "\n", options: .backwards)
+                    if nlRange.location != NSNotFound {
+                        let headAttr = Self.trimBoundaryNewlines(
+                            cleanAttr.attributedSubstring(from: NSRange(location: 0, length: nlRange.location)),
+                            leading: false,
+                            trailing: true
+                        )
+                        let tailStart = nlRange.location + nlRange.length
+                        let lastParaAttr = Self.trimBoundaryNewlines(
+                            cleanAttr.attributedSubstring(from: NSRange(location: tailStart, length: max(0, ns.length - tailStart))),
+                            leading: true,
+                            trailing: false
+                        )
+                        if headAttr.string.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                            draft.blocks.swapAt(idx - 1, idx)
+                        } else {
+                            draft.blocks[idx - 1] = .text(
+                                id: prevID,
+                                plainText: headAttr.string,
+                                rtfBase64: RichTextCodec.encodeRTF(headAttr)
+                            )
+                            if !lastParaAttr.string.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                                draft.blocks.insert(
+                                    .text(
+                                        id: UUID(),
+                                        plainText: lastParaAttr.string,
+                                        rtfBase64: RichTextCodec.encodeRTF(lastParaAttr)
+                                    ),
+                                    at: idx + 1
+                                )
+                            }
+                        }
+                    } else {
+                        draft.blocks.swapAt(idx - 1, idx)
+                    }
+                } else {
+                    draft.blocks.swapAt(idx - 1, idx)
+                }
+            } else {
+                guard idx + 1 < draft.blocks.count else { return }
+                let next = draft.blocks[idx + 1]
+                if case .text(let nextID, let nextPlain, let nextRTF) = next {
+                    if nextPlain.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        if idx + 2 < draft.blocks.count {
+                            draft.blocks.remove(at: idx + 1)
+                            draft.blocks.swapAt(idx, idx + 1)
+                        }
+                    } else {
+                        let decoded = RichTextCodec.decode(
+                            plainText: nextPlain,
+                            rtfBase64: nextRTF,
+                            inkColor: ink,
+                            accentColor: accentUI,
+                            isDark: isDarkResolved
+                        )
+                        let cleanAttr = Self.trimBoundaryNewlines(decoded, leading: true, trailing: false)
+                        let ns = cleanAttr.string as NSString
+                        let nlRange = ns.range(of: "\n")
+                        if nlRange.location != NSNotFound {
+                            let firstParaAttr = Self.trimBoundaryNewlines(
+                                cleanAttr.attributedSubstring(from: NSRange(location: 0, length: nlRange.location)),
+                                leading: true,
+                                trailing: true
+                            )
+                            let tailStart = nlRange.location + nlRange.length
+                            let tailAttr = Self.trimBoundaryNewlines(
+                                cleanAttr.attributedSubstring(from: NSRange(location: tailStart, length: max(0, ns.length - tailStart))),
+                                leading: true,
+                                trailing: false
+                            )
+                            if tailAttr.string.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                                draft.blocks.swapAt(idx, idx + 1)
+                            } else {
+                                draft.blocks[idx + 1] = .text(
+                                    id: nextID,
+                                    plainText: tailAttr.string,
+                                    rtfBase64: RichTextCodec.encodeRTF(tailAttr)
+                                )
+                                if !firstParaAttr.string.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                                    draft.blocks.insert(
+                                        .text(
+                                            id: UUID(),
+                                            plainText: firstParaAttr.string,
+                                            rtfBase64: RichTextCodec.encodeRTF(firstParaAttr)
+                                        ),
+                                        at: idx
+                                    )
+                                }
+                            }
+                        } else {
+                            draft.blocks.swapAt(idx, idx + 1)
+                        }
+                    }
+                } else {
+                    draft.blocks.swapAt(idx, idx + 1)
+                }
+            }
+
+            normalizeBlocksAroundVoiceNotes()
+            draft.syncDerivedFields()
+        }
     }
 
     private func removeBlock(id: UUID) {
@@ -8222,135 +8721,124 @@ private struct JournalHeaderMorphGlassModifier: ViewModifier {
     }
 }
 
-private enum PinFeedbackKind: Equatable, Sendable {
-    case rejected
-    case unlocked
+private struct MoodChipLiquidGlassModifier: ViewModifier {
+    var prominentTint: Color? = nil
+
+    func body(content: Content) -> some View {
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            if let prominentTint {
+                content
+                    .glassEffect(.regular.tint(prominentTint).interactive(), in: .capsule)
+            } else {
+                content
+                    .glassEffect(.regular.interactive(), in: .capsule)
+            }
+        } else {
+            content.quranGlassCapsule(prominentTint: prominentTint, interactive: true)
+        }
+        #else
+        content.quranGlassCapsule(prominentTint: prominentTint, interactive: true)
+        #endif
+    }
 }
 
-private struct PinFeedbackTrigger: Identifiable, Equatable, Sendable {
-    let id = UUID()
-    let kind: PinFeedbackKind
-    let startTime: TimeInterval
-}
+/// Seamless, Unbroken Vertical Timeline Rail Spanning Full Cell Height (Zero Gap Across Date Dividers & Inter-Card Gaps!)
+private struct JournalContinuousTimelineCellRail: View {
+    let isFirstCell: Bool
+    let isLastCell: Bool
+    let hasDateHeader: Bool
+    let pillCenterY: CGFloat
+    let noteDotY: CGFloat
+    let isActiveNode: Bool
+    let isFirstOfDay: Bool
+    let dotColor: Color
+    let solidRailColor: Color
+    let surfaceColor: Color
+    let isVisible: Bool
 
-/// Massive, High-Craft Full-Page Optical Shockwave / Unlock Radiance for Wrong & Right Journal PIN!
-private struct JournalPinFeedbackAtmosphereOverlay: View {
-    let trigger: PinFeedbackTrigger
-    let isDark: Bool
-
-    private var duration: Double {
-        trigger.kind == .rejected ? 0.82 : 0.92
+    static func resolvedSolidRailColor(accent: Color, canvas: Color, isDark: Bool) -> Color {
+        let style: UIUserInterfaceStyle = isDark ? .dark : .light
+        let traits = UITraitCollection(userInterfaceStyle: style)
+        let uiAccent = UIColor(accent).resolvedColor(with: traits)
+        let uiCanvas = UIColor(canvas).resolvedColor(with: traits)
+        var ar: CGFloat = 0, ag: CGFloat = 0, ab: CGFloat = 0, aa: CGFloat = 1
+        var cr: CGFloat = 0, cg: CGFloat = 0, cb: CGFloat = 0, ca: CGFloat = 1
+        uiAccent.getRed(&ar, green: &ag, blue: &ab, alpha: &aa)
+        uiCanvas.getRed(&cr, green: &cg, blue: &cb, alpha: &ca)
+        let mix: CGFloat = isDark ? 0.42 : 0.34
+        return Color(
+            red: Double(cr + (ar - cr) * mix),
+            green: Double(cg + (ag - cg) * mix),
+            blue: Double(cb + (ab - cb) * mix)
+        )
     }
 
     var body: some View {
-        TimelineView(.animation) { timeline in
-            let elapsed = max(0.0, timeline.date.timeIntervalSinceReferenceDate - trigger.startTime)
-            let kind = trigger.kind
-            let dark = isDark
-            let total = duration
+        let first = isFirstCell
+        let last = isLastCell
+        let showHeader = hasDateHeader
+        let pY = pillCenterY
+        let dY = noteDotY
+        let active = isActiveNode
+        let dayStart = isFirstOfDay
+        let nodeTint = dotColor
+        let railTint = solidRailColor
+        let surf = surfaceColor
 
-            Canvas { ctx, size in
-                guard elapsed < total, size.width > 20, size.height > 20 else { return }
-                let u = min(1.0, elapsed / total)
-                let w = size.width
-                let h = size.height
-                let origin = CGPoint(x: w * 0.84, y: min(176.0, h * 0.21))
-                let maxDiag = hypot(w, h)
+        Canvas { ctx, size in
+            guard size.height > 2 else { return }
+            let railX: CGFloat = 5.5
+            // Solid opaque rail overlaps cell boundaries by 1.2pt so adjacent LazyVStack rows NEVER show a subpixel seam!
+            let startY: CGFloat = first ? (showHeader ? pY : dY) : -1.2
+            let endY: CGFloat = last ? dY : (size.height + 1.2)
 
-                let rise = min(1.0, u / 0.11)
-                let riseSmooth = rise * rise * (3.0 - 2.0 * rise)
-                let decay = pow(max(0.0, 1.0 - u), 1.65)
-                let env = riseSmooth * decay
-                guard env > 0.003 else { return }
+            if endY > startY {
+                var rail = Path()
+                rail.move(to: CGPoint(x: railX, y: startY))
+                rail.addLine(to: CGPoint(x: railX, y: endY))
+                ctx.stroke(
+                    rail,
+                    with: .color(railTint),
+                    style: StrokeStyle(lineWidth: 1.35, lineCap: .round)
+                )
+            }
 
-                switch kind {
-                case .rejected:
-                    let crimson = Color(red: 0.93, green: 0.21, blue: 0.24)
-                    let ruby = Color(red: 0.98, green: 0.38, blue: 0.30)
+            // Date Divider Branch Connector (connects the Liquid Glass date pillbar directly onto the continuous rail!)
+            if showHeader {
+                var branch = Path()
+                branch.move(to: CGPoint(x: railX, y: pY))
+                branch.addLine(to: CGPoint(x: 15.5, y: pY))
+                ctx.stroke(
+                    branch,
+                    with: .color(railTint),
+                    style: StrokeStyle(lineWidth: 1.15, lineCap: .round)
+                )
 
-                    // 1. Dramatic upper-screen crimson warning bloom
-                    ctx.fill(
-                        Path(CGRect(x: 0, y: 0, width: w, height: h * 0.56)),
-                        with: .linearGradient(
-                            Gradient(stops: [
-                                .init(color: crimson.opacity((dark ? 0.34 : 0.23) * env), location: 0.0),
-                                .init(color: ruby.opacity((dark ? 0.16 : 0.11) * env), location: 0.45),
-                                .init(color: .clear, location: 1.0)
-                            ]),
-                            startPoint: CGPoint(x: origin.x, y: 0),
-                            endPoint: CGPoint(x: w * 0.45, y: h * 0.56)
-                        )
-                    )
+                let jointR: CGFloat = 2.15
+                let jointRect = CGRect(x: railX - jointR, y: pY - jointR, width: jointR * 2, height: jointR * 2)
+                ctx.fill(Path(ellipseIn: jointRect), with: .color(railTint))
+            }
 
-                    // 2. Massive twin radial shockwave rings blasting outward from the PIN bar
-                    for ringIdx in 0..<2 {
-                        let delay = Double(ringIdx) * 0.11
-                        guard u > delay else { continue }
-                        let ru = min(1.0, (u - delay) / (1.0 - delay))
-                        let rFade = pow(1.0 - ru, 1.55) * riseSmooth
-                        let crestR = 24.0 + maxDiag * 0.78 * CGFloat(pow(ru, 0.62))
-                        let band: CGFloat = ringIdx == 0 ? 54.0 : 36.0
-                        let rIn = max(4.0, crestR - band)
-                        let rOut = crestR + band
-                        let rect = CGRect(x: origin.x - rOut, y: origin.y - rOut, width: rOut * 2, height: rOut * 2)
-                        ctx.fill(
-                            Path(ellipseIn: rect),
-                            with: .radialGradient(
-                                Gradient(stops: [
-                                    .init(color: .clear, location: 0.0),
-                                    .init(color: crimson.opacity((dark ? 0.28 : 0.19) * rFade), location: 0.46),
-                                    .init(color: ruby.opacity((dark ? 0.38 : 0.26) * rFade), location: 0.64),
-                                    .init(color: .clear, location: 1.0)
-                                ]),
-                                center: origin,
-                                startRadius: rIn,
-                                endRadius: rOut
-                            )
-                        )
-                    }
-
-                case .unlocked:
-                    let emerald = Color(red: 0.16, green: 0.80, blue: 0.54)
-                    let gold = Color(red: 0.96, green: 0.80, blue: 0.36)
-
-                    // 1. Expansive emerald-gold vault unlock canopy bloom
-                    ctx.fill(
-                        Path(CGRect(x: 0, y: 0, width: w, height: h * 0.68)),
-                        with: .linearGradient(
-                            Gradient(stops: [
-                                .init(color: emerald.opacity((dark ? 0.34 : 0.24) * env), location: 0.0),
-                                .init(color: gold.opacity((dark ? 0.18 : 0.13) * env), location: 0.48),
-                                .init(color: .clear, location: 1.0)
-                            ]),
-                            startPoint: CGPoint(x: w * 0.55, y: 0),
-                            endPoint: CGPoint(x: w * 0.45, y: h * 0.68)
-                        )
-                    )
-
-                    // 2. Massive luminous emerald-gold portal wave sweeping across the screen
-                    let waveR = 26.0 + maxDiag * 0.92 * CGFloat(pow(u, 0.58))
-                    let band: CGFloat = 78.0 + 36.0 * CGFloat(u)
-                    let rIn = max(4.0, waveR - band)
-                    let rOut = waveR + band
-                    let rect = CGRect(x: origin.x - rOut, y: origin.y - rOut, width: rOut * 2, height: rOut * 2)
-                    ctx.fill(
-                        Path(ellipseIn: rect),
-                        with: .radialGradient(
-                            Gradient(stops: [
-                                .init(color: .clear, location: 0.0),
-                                .init(color: emerald.opacity((dark ? 0.32 : 0.22) * env), location: 0.42),
-                                .init(color: gold.opacity((dark ? 0.34 : 0.24) * env), location: 0.66),
-                                .init(color: Color.white.opacity((dark ? 0.18 : 0.28) * env), location: 0.74),
-                                .init(color: .clear, location: 1.0)
-                            ]),
-                            center: origin,
-                            startRadius: rIn,
-                            endRadius: rOut
-                        )
-                    )
-                }
+            // Note Card Node Dot (opaque backing cleanly masks the rail behind hollow rings!)
+            let dotR: CGFloat = active ? 3.6 : 2.95
+            let haloR: CGFloat = dotR + 1.4
+            ctx.fill(
+                Path(ellipseIn: CGRect(x: railX - haloR, y: dY - haloR, width: haloR * 2, height: haloR * 2)),
+                with: .color(surf)
+            )
+            let dotRect = CGRect(x: railX - dotR, y: dY - dotR, width: dotR * 2, height: dotR * 2)
+            if active || dayStart {
+                ctx.fill(Path(ellipseIn: dotRect), with: .color(nodeTint))
+            } else {
+                ctx.stroke(Path(ellipseIn: dotRect), with: .color(nodeTint), lineWidth: 1.3)
             }
         }
+        .frame(width: 18)
+        .frame(maxHeight: .infinity)
+        .opacity(isVisible ? 1.0 : 0.0)
+        .scaleEffect(x: isVisible ? 1.0 : 0.65, y: 1.0, anchor: .leading)
+        .allowsHitTesting(false)
     }
 }
 
@@ -8361,7 +8849,6 @@ private struct DailyMoodLiquidGlassBar: View {
     let lang: AppLanguage
     let isDark: Bool
     var onMoodPicked: ((DailyJournalMood) -> Void)? = nil
-    var onPinFeedback: ((PinFeedbackKind) -> Void)? = nil
     var onUnlockVault: (() -> Void)? = nil
 
     @Namespace private var moodLiquidNamespace
@@ -8373,12 +8860,6 @@ private struct DailyMoodLiquidGlassBar: View {
     @State private var isRejectingPin: Bool = false
     @State private var isUnlockSuccessMorph: Bool = false
     @State private var rejectShakeOffset: CGFloat = 0
-    @State private var pinCapsuleScale: CGFloat = 1.0
-    @State private var lockGlyphTilt: Double = 0
-    @State private var lockGlyphLiftY: CGFloat = 0
-    @State private var unlockWaveProgress: Int = -1
-    @State private var shockwaveRingScale: CGFloat = 0.85
-    @State private var shockwaveRingOpacity: Double = 0.0
 
     private let pinDigits = QuranJournalVaultSecurity.pinLength
 
@@ -8387,59 +8868,7 @@ private struct DailyMoodLiquidGlassBar: View {
     }
 
     private var crimsonReject: Color {
-        Color(red: 0.92, green: 0.22, blue: 0.24)
-    }
-
-    private var emeraldSuccess: Color {
-        Color(red: 0.15, green: 0.76, blue: 0.50)
-    }
-
-    @ViewBuilder
-    private func standardMoodCapsuleSurface(tint: Color? = nil) -> some View {
-        let shape = Capsule(style: .continuous)
-        ZStack {
-            shape.fill(tokens.elevatedSurface)
-            if isDark {
-                shape.fill(Color.white.opacity(0.058))
-            }
-            if let tint {
-                shape.fill(tint.opacity(isDark ? 0.20 : 0.12))
-            }
-        }
-        .overlay(
-            shape.strokeBorder(
-                tint != nil
-                    ? tint!.opacity(isDark ? 0.44 : 0.30)
-                    : tokens.hairline.opacity(isDark ? 0.85 : 0.80),
-                lineWidth: tint != nil ? 0.95 : 0.80
-            )
-        )
-        .shadow(
-            color: Color.black.opacity(isDark ? 0.24 : 0.036),
-            radius: 6,
-            x: 0,
-            y: 2
-        )
-    }
-
-    @ViewBuilder
-    private func standardOrbSurface() -> some View {
-        let shape = Circle()
-        ZStack {
-            shape.fill(tokens.elevatedSurface)
-            if isDark {
-                shape.fill(Color.white.opacity(0.058))
-            }
-        }
-        .overlay(
-            shape.strokeBorder(tokens.hairline.opacity(isDark ? 0.85 : 0.80), lineWidth: 0.80)
-        )
-        .shadow(
-            color: Color.black.opacity(isDark ? 0.24 : 0.036),
-            radius: 6,
-            x: 0,
-            y: 2
-        )
+        Color(red: 0.90, green: 0.24, blue: 0.24)
     }
 
     var body: some View {
@@ -8448,9 +8877,9 @@ private struct DailyMoodLiquidGlassBar: View {
         let cooldownSecs = vault.remainingCooldownSeconds()
         let barH: CGFloat = 40
 
-        // Clean Non-Liquid-Glass Editorial Surface with Full Bouncy Gesture & Stretching Spring Physics!
+        // Native iOS 26/27 Liquid Glass on Mood Chips, Lock Orb & 6-Digit PIN Pillbar (Kept Outside Shared GlassEffectContainer So They Never Fuse!)
         HStack(spacing: 10) {
-            // 1. LEFT ZONE: Mood Options Strip (or Minimized Single Mood Orb while 6-Digit PIN Pillbar is Open)
+            // 1. LEFT ZONE: Native Liquid Glass Mood Strip (or Minimized Single Mood Liquid Glass Orb while 6-Digit PIN Pillbar is Open)
             Group {
                 if isPinEntryExpanded {
                     Button {
@@ -8463,8 +8892,8 @@ private struct DailyMoodLiquidGlassBar: View {
                             .foregroundStyle(moodTint)
                             .symbolRenderingMode(.hierarchical)
                             .frame(width: barH, height: barH)
-                            .background { standardOrbSurface() }
                             .contentShape(Circle())
+                            .quranGlassOrb(interactive: true)
                             .matchedGeometryEffect(
                                 id: activeMood.map { "mood-pill-\($0.rawValue)" } ?? "mood-minimized-pill",
                                 in: moodLiquidNamespace
@@ -8500,8 +8929,8 @@ private struct DailyMoodLiquidGlassBar: View {
                             .padding(.horizontal, 14)
                             .frame(height: barH)
                             .fixedSize(horizontal: true, vertical: false)
-                            .background { standardMoodCapsuleSurface(tint: tint) }
                             .contentShape(Capsule(style: .continuous))
+                            .modifier(MoodChipLiquidGlassModifier(prominentTint: tint.opacity(isDark ? 0.28 : 0.20)))
                             .matchedGeometryEffect(id: "mood-pill-\(selected.rawValue)", in: moodLiquidNamespace)
                         }
                         .quranLiquidPress(intensity: 1.2)
@@ -8530,14 +8959,14 @@ private struct DailyMoodLiquidGlassBar: View {
 
                                         Text(mood.title(for: lang))
                                             .font(.system(size: 12, weight: .medium))
-                                            .foregroundStyle(tokens.primaryInk.opacity(0.90))
+                                            .foregroundStyle(tokens.primaryInk.opacity(0.92))
                                             .lineLimit(1)
                                     }
                                     .padding(.horizontal, 12.5)
                                     .frame(height: barH)
                                     .fixedSize(horizontal: true, vertical: false)
-                                    .background { standardMoodCapsuleSurface() }
                                     .contentShape(Capsule(style: .continuous))
+                                    .modifier(MoodChipLiquidGlassModifier(prominentTint: nil))
                                     .matchedGeometryEffect(id: "mood-pill-\(mood.rawValue)", in: moodLiquidNamespace)
                                 }
                                 .quranLiquidPress(intensity: 1.18)
@@ -8557,7 +8986,7 @@ private struct DailyMoodLiquidGlassBar: View {
                 }
             }
 
-            // 2. RIGHT ZONE: Single Continuous Stretching Non-Glass Editorial Capsule (40×40 Circular Lock <-> Full 6-Digit PIN Pillbar!)
+            // 2. RIGHT ZONE: Single Continuous Stretching Native Liquid Glass Capsule (40×40 Circular Lock <-> Full 6-Digit PIN Pillbar!)
             ZStack {
                 if isPinEntryExpanded {
                     VaultNumericPinHiddenField(
@@ -8569,19 +8998,12 @@ private struct DailyMoodLiquidGlassBar: View {
                     .opacity(0.01)
                 }
 
-                // Expanded 6-Digit PIN Interior
+                // Expanded 6-Digit PIN Interior (Clean Native iOS Passcode Feedback)
                 HStack(spacing: 8) {
-                    Image(systemName: isUnlockSuccessMorph ? "lock.open.fill" : (isRejectingPin ? "exclamationmark.lock.fill" : "lock.fill"))
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(
-                            isRejectingPin
-                                ? crimsonReject
-                                : (isUnlockSuccessMorph ? emeraldSuccess : tokens.accent)
-                        )
-                        .rotationEffect(.degrees(lockGlyphTilt))
-                        .offset(y: lockGlyphLiftY)
+                    Image(systemName: isUnlockSuccessMorph ? "lock.open.fill" : "lock.fill")
+                        .font(.system(size: 13.5, weight: .semibold))
+                        .foregroundStyle(isRejectingPin ? crimsonReject : tokens.accent)
                         .contentTransition(.symbolEffect(.replace))
-                        .symbolEffect(.bounce, value: isUnlockSuccessMorph)
 
                     if cooldownSecs > 0 {
                         Text(
@@ -8601,72 +9023,38 @@ private struct DailyMoodLiquidGlassBar: View {
                         Spacer(minLength: 2)
                     } else {
                         Text(
-                            isUnlockSuccessMorph
-                                ? L.m(lang, en: "Unlocked", id: "Terbuka", nl: "Open", fr: "Ouvert", de: "Offen", zh: "已解锁", ja: "解除")
-                                : (isRejectingPin
-                                    ? L.m(lang, en: "Wrong PIN", id: "PIN Salah", nl: "Fout", fr: "Incorrect", de: "Falsch", zh: "密码错误", ja: "不一致")
-                                    : (!vault.hasConfiguredPin
-                                        ? (firstSetupPinDraft == nil
-                                            ? L.m(lang, en: "Set PIN", id: "Buat PIN", nl: "Nieuwe PIN", fr: "Créer PIN", de: "Neue PIN", zh: "设密码", ja: "新規PIN")
-                                            : L.m(lang, en: "Confirm", id: "Ulangi", nl: "Bevestig", fr: "Confirmer", de: "Bestätigen", zh: "确认", ja: "確認"))
-                                        : "PIN"))
+                            !vault.hasConfiguredPin
+                                ? (firstSetupPinDraft == nil
+                                    ? L.m(lang, en: "Set PIN", id: "Buat PIN", nl: "Nieuwe PIN", fr: "Créer PIN", de: "Neue PIN", zh: "设密码", ja: "新規PIN")
+                                    : L.m(lang, en: "Confirm", id: "Ulangi", nl: "Bevestig", fr: "Confirmer", de: "Bestätigen", zh: "确认", ja: "確認"))
+                                : "PIN"
                         )
-                        .font(.system(size: 11.5, weight: .bold))
-                        .foregroundStyle(
-                            isRejectingPin
-                                ? crimsonReject
-                                : (isUnlockSuccessMorph ? emeraldSuccess : tokens.secondaryInk)
-                        )
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .foregroundStyle(isRejectingPin ? crimsonReject : tokens.secondaryInk)
                         .lineLimit(1)
                         .fixedSize(horizontal: true, vertical: false)
-                        .contentTransition(.interpolate)
 
                         Spacer(minLength: 2)
 
-                        // 6 Tactile Interactive PIN Dots with Massive Wave Cascade / Rejection Recoil
+                        // Clean Native iOS 6-Dot Passcode Row (Subtle Fill + Classic Horizontal Shake on Wrong PIN)
                         HStack(spacing: 7.5) {
                             ForEach(0..<pinDigits, id: \.self) { dotIdx in
-                                let filled = dotIdx < pinInput.count
-                                let isLatest = (dotIdx == pinInput.count - 1 && filled)
-                                let waveLit = isUnlockSuccessMorph && dotIdx <= unlockWaveProgress
-                                let dotColor: Color = {
-                                    if isRejectingPin { return crimsonReject }
-                                    if waveLit || isUnlockSuccessMorph { return emeraldSuccess }
-                                    return filled ? tokens.accent : tokens.strongHairline
-                                }()
+                                let filled = dotIdx < pinInput.count || isUnlockSuccessMorph
+                                let dotColor: Color = isRejectingPin
+                                    ? crimsonReject
+                                    : (filled ? tokens.primaryInk : tokens.strongHairline)
 
-                                ZStack {
-                                    if (isLatest || waveLit) && !isRejectingPin {
+                                Circle()
+                                    .fill(filled || isRejectingPin ? dotColor : Color.clear)
+                                    .overlay(
                                         Circle()
-                                            .fill(dotColor.opacity(waveLit ? 0.34 : 0.24))
-                                            .frame(width: waveLit ? 18 : 15, height: waveLit ? 18 : 15)
-                                            .transition(.scale.combined(with: .opacity))
-                                    }
-
-                                    Circle()
-                                        .fill(filled || isRejectingPin || waveLit ? dotColor : Color.clear)
-                                        .overlay(
-                                            Circle()
-                                                .strokeBorder(dotColor, lineWidth: (filled || waveLit || isRejectingPin) ? 0 : 1.35)
-                                        )
-                                        .frame(width: 8.8, height: 8.8)
-                                        .scaleEffect(
-                                            isRejectingPin
-                                                ? 1.24
-                                                : (waveLit ? 1.36 : (filled ? 1.12 : 1.0))
-                                        )
-                                        .offset(
-                                            y: waveLit
-                                                ? -3.0
-                                                : (isRejectingPin ? (dotIdx.isMultiple(of: 2) ? -2.2 : 2.2) : 0)
-                                        )
-                                }
-                                .frame(width: 11.5, height: 18)
-                                .animation(.spring(response: 0.22, dampingFraction: 0.58), value: filled)
-                                .animation(.spring(response: 0.24, dampingFraction: 0.54), value: waveLit)
-                                .animation(.spring(response: 0.18, dampingFraction: 0.48), value: isRejectingPin)
+                                            .strokeBorder(dotColor, lineWidth: (filled || isRejectingPin) ? 0 : 1.3)
+                                    )
+                                    .frame(width: 8.5, height: 8.5)
+                                    .animation(.easeOut(duration: 0.14), value: filled)
                             }
                         }
+                        .offset(x: rejectShakeOffset)
 
                         Spacer(minLength: 2)
                     }
@@ -8678,7 +9066,7 @@ private struct DailyMoodLiquidGlassBar: View {
                             .font(.system(size: 9.5, weight: .bold))
                             .foregroundStyle(tokens.secondaryInk)
                             .frame(width: 24, height: 24)
-                            .background(tokens.insetSurface.opacity(0.88), in: Circle())
+                            .background(tokens.insetSurface.opacity(0.75), in: Circle())
                     }
                     .buttonStyle(.plain)
                 }
@@ -8689,7 +9077,7 @@ private struct DailyMoodLiquidGlassBar: View {
                 .blur(radius: isPinEntryExpanded ? 0.0 : 4.0)
                 .allowsHitTesting(isPinEntryExpanded)
 
-                // Collapsed Circular Lock Icon Centered Inside the Exact Same Non-Glass Shell
+                // Collapsed Circular Lock Icon Centered Inside the Exact Same Native Liquid Glass Shell
                 Button {
                     openPinBar()
                 } label: {
@@ -8710,79 +9098,14 @@ private struct DailyMoodLiquidGlassBar: View {
             }
             .frame(width: isPinEntryExpanded ? nil : barH, height: barH)
             .frame(maxWidth: isPinEntryExpanded ? .infinity : nil)
-            .background {
-                let shape = Capsule(style: .continuous)
-                ZStack {
-                    shape.fill(tokens.elevatedSurface)
-                    if isDark {
-                        shape.fill(Color.white.opacity(0.058))
-                    }
-                    if isRejectingPin {
-                        shape.fill(
-                            LinearGradient(
-                                colors: [
-                                    crimsonReject.opacity(isDark ? 0.30 : 0.18),
-                                    crimsonReject.opacity(isDark ? 0.14 : 0.08)
-                                ],
-                                startPoint: .leading,
-                                endPoint: .trailing
-                            )
-                        )
-                    } else if isUnlockSuccessMorph {
-                        shape.fill(
-                            LinearGradient(
-                                colors: [
-                                    emeraldSuccess.opacity(isDark ? 0.30 : 0.18),
-                                    tokens.softGold.opacity(isDark ? 0.22 : 0.13)
-                                ],
-                                startPoint: .leading,
-                                endPoint: .trailing
-                            )
-                        )
-                    }
-                }
-            }
             .clipShape(Capsule(style: .continuous))
             .contentShape(Capsule(style: .continuous))
+            .quranGlassCapsule(interactive: true)
             .onTapGesture {
                 if isPinEntryExpanded {
                     isPinFocused = true
                 }
             }
-            .overlay(
-                Capsule(style: .continuous)
-                    .strokeBorder(
-                        isRejectingPin
-                            ? crimsonReject.opacity(0.95)
-                            : (isUnlockSuccessMorph
-                                ? emeraldSuccess.opacity(0.92)
-                                : tokens.hairline.opacity(isDark ? 0.85 : 0.80)),
-                        lineWidth: (isRejectingPin || isUnlockSuccessMorph) ? 1.65 : 0.80
-                    )
-            )
-            .background {
-                if shockwaveRingOpacity > 0.005 {
-                    Capsule(style: .continuous)
-                        .stroke(
-                            (isRejectingPin ? crimsonReject : emeraldSuccess).opacity(shockwaveRingOpacity),
-                            lineWidth: 2.4
-                        )
-                        .scaleEffect(x: 1.0 + (shockwaveRingScale - 1.0) * 0.35, y: shockwaveRingScale)
-                        .allowsHitTesting(false)
-                }
-            }
-            .shadow(
-                color: isUnlockSuccessMorph
-                    ? emeraldSuccess.opacity(isDark ? 0.42 : 0.28)
-                    : (isRejectingPin
-                        ? crimsonReject.opacity(isDark ? 0.45 : 0.30)
-                        : Color.black.opacity(isDark ? 0.24 : 0.036)),
-                radius: (isUnlockSuccessMorph || isRejectingPin) ? 16 : 6,
-                x: 0,
-                y: (isUnlockSuccessMorph || isRejectingPin) ? 5 : 2
-            )
-            .scaleEffect(pinCapsuleScale)
-            .offset(x: rejectShakeOffset)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .animation(kenyalMoodSpring, value: activeMood)
@@ -8799,11 +9122,6 @@ private struct DailyMoodLiquidGlassBar: View {
         isRejectingPin = false
         isUnlockSuccessMorph = false
         rejectShakeOffset = 0
-        pinCapsuleScale = 1.0
-        lockGlyphTilt = 0
-        lockGlyphLiftY = 0
-        unlockWaveProgress = -1
-        shockwaveRingOpacity = 0
         withAnimation(kenyalMoodSpring) {
             isPinEntryExpanded = true
         }
@@ -8823,110 +9141,54 @@ private struct DailyMoodLiquidGlassBar: View {
             isRejectingPin = false
             isUnlockSuccessMorph = false
             rejectShakeOffset = 0
-            pinCapsuleScale = 1.0
-            lockGlyphTilt = 0
-            lockGlyphLiftY = 0
-            unlockWaveProgress = -1
-            shockwaveRingOpacity = 0
         }
     }
 
     private func triggerPinRejection(resetFirstSetup: Bool = false) {
-        QuranHaptics.pinRejectionBurst()
-        onPinFeedback?(.rejected)
+        QuranHaptics.error()
+        isRejectingPin = true
 
-        withAnimation(.spring(response: 0.16, dampingFraction: 0.55)) {
-            isRejectingPin = true
-            pinCapsuleScale = 1.045
-        }
-
-        // Expanding outer crimson shockwave halo around the PIN bar
-        shockwaveRingScale = 1.0
-        shockwaveRingOpacity = 0.85
-        withAnimation(.easeOut(duration: 0.52)) {
-            shockwaveRingScale = 1.72
-            shockwaveRingOpacity = 0.0
-        }
-
-        // High-amplitude tactile multi-oscillation horizontal shake + lock head-shake
-        let offsets: [(delay: Double, x: CGFloat, tilt: Double, scale: CGFloat)] = [
-            (0.00, -20, -15, 1.045),
-            (0.06,  18,  14, 0.968),
-            (0.12, -15, -11, 1.022),
-            (0.18,  12,   9, 0.985),
-            (0.24,  -8,  -6, 1.008),
-            (0.30,   5,   4, 0.996),
-            (0.36,  -2,  -2, 1.000),
-            (0.41,   0,   0, 1.000)
+        // Classic Native iOS Passcode Horizontal Dot Shake
+        let offsets: [(delay: Double, x: CGFloat)] = [
+            (0.00, -10),
+            (0.05,   9),
+            (0.10,  -7),
+            (0.15,   5),
+            (0.20,  -2),
+            (0.25,   0)
         ]
         for step in offsets {
             DispatchQueue.main.asyncAfter(deadline: .now() + step.delay) {
-                withAnimation(.interactiveSpring(response: 0.11, dampingFraction: 0.50)) {
+                withAnimation(.easeInOut(duration: 0.05)) {
                     rejectShakeOffset = step.x
-                    lockGlyphTilt = step.tilt
-                    pinCapsuleScale = step.scale
                 }
             }
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.54) {
-            withAnimation(.spring(response: 0.28, dampingFraction: 0.78)) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.34) {
+            withAnimation(.easeOut(duration: 0.16)) {
                 if resetFirstSetup {
                     firstSetupPinDraft = nil
                 }
                 pinInput = ""
                 isRejectingPin = false
-                pinCapsuleScale = 1.0
-                lockGlyphTilt = 0
             }
             isPinFocused = true
         }
     }
 
     private func completeSuccessfulUnlock() {
-        QuranHaptics.pinUnlockCelebration()
-        onPinFeedback?(.unlocked)
+        QuranHaptics.success()
         isPinFocused = false
         quranDismissKeyboard()
-
-        withAnimation(.spring(response: 0.24, dampingFraction: 0.58)) {
+        withAnimation(.easeOut(duration: 0.16)) {
             isUnlockSuccessMorph = true
-            pinCapsuleScale = 1.048
-            lockGlyphLiftY = -3.5
-            lockGlyphTilt = 10
         }
-
-        // Expanding emerald-gold halo ring around the unlocked pillbar
-        shockwaveRingScale = 1.0
-        shockwaveRingOpacity = 0.88
-        withAnimation(.easeOut(duration: 0.56)) {
-            shockwaveRingScale = 1.80
-            shockwaveRingOpacity = 0.0
-        }
-
-        // Sequential 6-dot upward emerald wave cascade
-        for idx in 0..<pinDigits {
-            DispatchQueue.main.asyncAfter(deadline: .now() + Double(idx) * 0.032) {
-                withAnimation(.spring(response: 0.22, dampingFraction: 0.56)) {
-                    unlockWaveProgress = idx
-                }
-            }
-        }
-
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) {
-            withAnimation(.spring(response: 0.26, dampingFraction: 0.72)) {
-                pinCapsuleScale = 1.0
-                lockGlyphLiftY = 0
-                lockGlyphTilt = 0
-            }
-        }
-
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.42) {
             withAnimation(kenyalMoodSpring) {
                 isPinEntryExpanded = false
                 pinInput = ""
                 firstSetupPinDraft = nil
                 isUnlockSuccessMorph = false
-                unlockWaveProgress = -1
             }
             onUnlockVault?()
         }
@@ -9106,11 +9368,7 @@ private struct JournalTimelineDateDividerPill: View {
                     pillLabel(formattedDate(compactWeekday: true))
                 }
             }
-
-            Rectangle()
-                .fill(tokens.hairline.opacity(0.75))
-                .frame(minWidth: 8, maxWidth: .infinity)
-                .frame(height: 0.75)
+            Spacer(minLength: 0)
         }
         .opacity(isVisible ? 1.0 : 0.0)
         .scaleEffect(isVisible ? 1.0 : 0.90, anchor: .leading)
@@ -9433,14 +9691,10 @@ struct JournalVaultPinManagerSheet: View {
     @State private var isRejecting: Bool = false
     @State private var isConfirmedSuccess: Bool = false
     @State private var shakeX: CGFloat = 0
-    @State private var shieldHaloScale: CGFloat = 1.0
-    @State private var shieldHaloOpacity: Double = 0.0
-    @State private var sheetWaveIdx: Int = -1
     @State private var didSeed: Bool = false
 
     private let pinDigits = QuranJournalVaultSecurity.pinLength
     private var crimson: Color { Color(red: 0.90, green: 0.24, blue: 0.24) }
-    private var emerald: Color { Color(red: 0.16, green: 0.74, blue: 0.48) }
 
     var body: some View {
         let t = theme.tokens
@@ -9529,39 +9783,19 @@ struct JournalVaultPinManagerSheet: View {
 
                         VStack(spacing: 16) {
                             ZStack {
-                                if shieldHaloOpacity > 0.005 {
-                                    Circle()
-                                        .stroke(
-                                            (isRejecting ? crimson : emerald).opacity(shieldHaloOpacity),
-                                            lineWidth: 2.6
-                                        )
-                                        .frame(width: 58, height: 58)
-                                        .scaleEffect(shieldHaloScale)
-                                }
-
                                 Circle()
-                                    .fill(
-                                        (isRejecting ? crimson : (isConfirmedSuccess ? emerald : t.accent))
-                                            .opacity(isRejecting || isConfirmedSuccess ? 0.22 : 0.14)
-                                    )
-                                    .frame(width: 56, height: 56)
-                                    .scaleEffect(isConfirmedSuccess ? 1.18 : (isRejecting ? 1.10 : (digits.isEmpty ? 1.0 : 1.05)))
+                                    .fill((isRejecting ? crimson : t.accent).opacity(0.13))
+                                    .frame(width: 52, height: 52)
 
-                                Image(systemName: isConfirmedSuccess ? "checkmark.shield.fill" : (isRejecting ? "exclamationmark.shield.fill" : "lock.shield.fill"))
-                                    .font(.system(size: 24, weight: .semibold))
-                                    .foregroundStyle(isRejecting ? crimson : (isConfirmedSuccess ? emerald : t.accent))
+                                Image(systemName: isConfirmedSuccess ? "lock.open.fill" : "lock.fill")
+                                    .font(.system(size: 21, weight: .semibold))
+                                    .foregroundStyle(isRejecting ? crimson : t.accent)
                                     .contentTransition(.symbolEffect(.replace))
-                                    .symbolEffect(.bounce, value: digits.count)
-                                    .symbolEffect(.bounce, value: isConfirmedSuccess)
                             }
-                            .offset(x: shakeX * 0.65)
-                            .animation(.spring(response: 0.26, dampingFraction: 0.62), value: digits.count)
-                            .animation(.spring(response: 0.26, dampingFraction: 0.62), value: isConfirmedSuccess)
-                            .animation(.spring(response: 0.22, dampingFraction: 0.54), value: isRejecting)
 
                             Text(isRejecting ? L.m(lang, en: "PIN didn't match", id: "PIN tidak sesuai", nl: "PIN komt niet overeen", fr: "Code PIN incorrect", de: "PIN stimmt nicht", zh: "密码不匹配", ja: "PINが一致しません") : stepPrompt(for: lang))
                                 .font(.system(size: 14.5, weight: .semibold))
-                                .foregroundStyle(isRejecting ? crimson : (isConfirmedSuccess ? emerald : t.primaryInk))
+                                .foregroundStyle(isRejecting ? crimson : t.primaryInk)
                                 .id("pin-step-title-\(isRejecting ? "err" : stepPrompt(for: lang))")
                                 .transition(AnyTransition(.blurReplace))
 
@@ -9581,54 +9815,25 @@ struct JournalVaultPinManagerSheet: View {
                                 .font(.system(size: 12.5, weight: .medium).monospacedDigit())
                                 .foregroundStyle(crimson)
                             } else {
-                                HStack(spacing: 13) {
+                                HStack(spacing: 14) {
                                     ForEach(0..<pinDigits, id: \.self) { idx in
-                                        let filled = idx < digits.count
-                                        let isLatest = (idx == digits.count - 1 && filled)
-                                        let waveLit = isConfirmedSuccess && idx <= sheetWaveIdx
-                                        let col: Color = isRejecting ? crimson : ((waveLit || isConfirmedSuccess) ? emerald : (filled ? t.accent : t.strongHairline))
+                                        let filled = idx < digits.count || isConfirmedSuccess
+                                        let col: Color = isRejecting ? crimson : (filled ? t.primaryInk : t.strongHairline)
 
-                                        ZStack {
-                                            if (isLatest || waveLit) && !isRejecting {
-                                                Circle()
-                                                    .fill(col.opacity(waveLit ? 0.34 : 0.22))
-                                                    .frame(width: waveLit ? 26 : 22, height: waveLit ? 26 : 22)
-                                            }
-                                            Circle()
-                                                .fill(filled || isRejecting || waveLit ? col : Color.clear)
-                                                .overlay(Circle().strokeBorder(col, lineWidth: (filled || waveLit || isRejecting) ? 0 : 1.5))
-                                                .frame(width: 13, height: 13)
-                                                .scaleEffect(isRejecting ? 1.24 : (waveLit ? 1.34 : (filled ? 1.12 : 1.0)))
-                                                .offset(y: waveLit ? -3.5 : (isRejecting ? (idx.isMultiple(of: 2) ? -2.5 : 2.5) : 0))
-                                        }
-                                        .frame(width: 20, height: 26)
-                                        .animation(.spring(response: 0.22, dampingFraction: 0.58), value: filled)
-                                        .animation(.spring(response: 0.24, dampingFraction: 0.54), value: waveLit)
-                                        .animation(.spring(response: 0.18, dampingFraction: 0.48), value: isRejecting)
+                                        Circle()
+                                            .fill(filled || isRejecting ? col : Color.clear)
+                                            .overlay(Circle().strokeBorder(col, lineWidth: (filled || isRejecting) ? 0 : 1.4))
+                                            .frame(width: 12.5, height: 12.5)
+                                            .animation(.easeOut(duration: 0.14), value: filled)
                                     }
                                 }
-                                .padding(.vertical, 4)
+                                .padding(.vertical, 6)
                                 .offset(x: shakeX)
                             }
                         }
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 24)
-                        .background {
-                            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                                .fill(
-                                    isRejecting
-                                        ? crimson.opacity(0.09)
-                                        : (isConfirmedSuccess ? emerald.opacity(0.09) : Color.clear)
-                                )
-                        }
                         .quranEditorialSurface(cornerRadius: 20)
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                                .strokeBorder(
-                                    isRejecting ? crimson.opacity(0.65) : (isConfirmedSuccess ? emerald.opacity(0.65) : Color.clear),
-                                    lineWidth: 1.4
-                                )
-                        )
                         .contentShape(Rectangle())
                         .onTapGesture {
                             isFocused = true
@@ -9675,32 +9880,25 @@ struct JournalVaultPinManagerSheet: View {
     }
 
     private func rejectInSheet(revertTo fallback: FlowStep? = nil) {
-        QuranHaptics.pinRejectionBurst()
+        QuranHaptics.error()
         isRejecting = true
-        shieldHaloScale = 0.95
-        shieldHaloOpacity = 0.90
-        withAnimation(.easeOut(duration: 0.54)) {
-            shieldHaloScale = 2.25
-            shieldHaloOpacity = 0.0
-        }
         let steps: [(Double, CGFloat)] = [
-            (0.00, -20),
-            (0.06,  18),
-            (0.12, -14),
-            (0.18,  11),
-            (0.24,  -7),
-            (0.30,   4),
-            (0.36,   0)
+            (0.00, -11),
+            (0.05,  10),
+            (0.10,  -7),
+            (0.15,   5),
+            (0.20,  -2),
+            (0.25,   0)
         ]
         for s in steps {
             DispatchQueue.main.asyncAfter(deadline: .now() + s.0) {
-                withAnimation(.interactiveSpring(response: 0.11, dampingFraction: 0.50)) {
+                withAnimation(.easeInOut(duration: 0.05)) {
                     shakeX = s.1
                 }
             }
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.52) {
-            withAnimation(.spring(response: 0.28, dampingFraction: 0.78)) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.36) {
+            withAnimation(.easeOut(duration: 0.16)) {
                 if let fallback { step = fallback }
                 digits = ""
                 isRejecting = false
@@ -9710,27 +9908,14 @@ struct JournalVaultPinManagerSheet: View {
     }
 
     private func playSheetConfirmCelebration(toast: String, completion: @escaping () -> Void) {
-        QuranHaptics.pinUnlockCelebration()
+        QuranHaptics.success()
         isFocused = false
         quranDismissKeyboard()
-        shieldHaloScale = 0.95
-        shieldHaloOpacity = 0.92
-        withAnimation(.spring(response: 0.26, dampingFraction: 0.62)) {
+        withAnimation(.easeOut(duration: 0.16)) {
             isConfirmedSuccess = true
         }
-        withAnimation(.easeOut(duration: 0.58)) {
-            shieldHaloScale = 2.35
-            shieldHaloOpacity = 0.0
-        }
-        for idx in 0..<pinDigits {
-            DispatchQueue.main.asyncAfter(deadline: .now() + Double(idx) * 0.032) {
-                withAnimation(.spring(response: 0.22, dampingFraction: 0.56)) {
-                    sheetWaveIdx = idx
-                }
-            }
-        }
         store.showToast(toast)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.42) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.22) {
             completion()
         }
     }

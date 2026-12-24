@@ -398,7 +398,7 @@ struct AdhkarDuaPageView: View {
                 }
             }
         } else {
-            QuranHaptics.soft()
+            QuranHaptics.medium()
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) {
             if pulsedEntryID == entry.id {
@@ -1495,7 +1495,7 @@ struct TasbihWheelDrawerSheet: View {
             }
             .padding(.horizontal, 20)
             .padding(.top, 2)
-            .padding(.bottom, 16)
+            .padding(.bottom, 10)
         } backdrop: {
             TasbihRadialWaterRippleField(
                 impulses: waveImpulses,
@@ -1545,14 +1545,14 @@ struct TasbihWheelDrawerSheet: View {
         if isAutoWirid {
             let mod = next % 100
             if mod == 33 || mod == 66 || mod == 99 || mod == 0 {
-                QuranHaptics.success()
+                QuranHaptics.tasbihCycleMilestone(isFullHundred: mod == 0)
             } else {
-                QuranHaptics.soft()
+                QuranHaptics.tasbihBeadClick()
             }
         } else if next % cycle == 0 {
-            QuranHaptics.success()
+            QuranHaptics.tasbihCycleMilestone(isFullHundred: cycle >= 99)
         } else {
-            QuranHaptics.soft()
+            QuranHaptics.tasbihBeadClick()
         }
 
         // Spawn photorealistic concentric pond water ripples radiating outward from the circular Tasbih counter button (auto-pruned -> 0% idle CPU!)
