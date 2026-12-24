@@ -1932,8 +1932,7 @@ struct AyahActionSheet: View {
     let target: AyahActionTarget
     var onOpenFullTafsir: (() -> Void)? = nil
 
-    @State private var storyImage: UIImage? = nil
-    @State private var didSeedState: Bool = false
+    @State private var isShowingShareStudio: Bool = false
 
     private var isDarkResolved: Bool {
         (appearance.preferredColorScheme ?? systemScheme) == .dark
@@ -1956,38 +1955,61 @@ struct AyahActionSheet: View {
         let lang = store.language
         let surahTitle = target.surah.displayTitle(for: lang, translationOnly: store.isTranslationOnlyActive)
 
-        QuranAutosizingSheet(prefersFullWhenRich: false) {
+        QuranAutosizingSheet(prefersFullWhenRich: isShowingShareStudio) {
             QuranSheetHeader(
-                title: "\(surahTitle) · \(target.surah.number):\(target.ayah.number)",
+                title: isShowingShareStudio
+                    ? L.shareCard(lang)
+                    : "\(surahTitle) · \(target.surah.number):\(target.ayah.number)",
                 onClose: { dismiss() }
             ) {
-                Text("Juz \(target.ayah.juz) · \(L.pageShort(lang)) \(target.ayah.page)")
-                    .font(.system(size: 11, weight: .semibold).monospacedDigit())
-                    .foregroundStyle(t.accent)
-                    .padding(.horizontal, 9)
-                    .frame(height: 25)
-                    .background(t.accent.opacity(0.11), in: Capsule(style: .continuous))
+                if isShowingShareStudio {
+                    Button {
+                        QuranHaptics.selection()
+                        withAnimation(QuranLiquidSpring.islandMorph) {
+                            isShowingShareStudio = false
+                        }
+                    } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: "chevron.left")
+                                .font(.system(size: 10, weight: .bold))
+                            Text(L.m(lang, en: "Actions", id: "Aksi", nl: "Acties", fr: "Actions", de: "Aktionen", zh: "返回", ja: "戻る"))
+                                .font(.system(size: 11.5, weight: .semibold))
+                        }
+                        .foregroundStyle(t.accent)
+                        .padding(.horizontal, 10)
+                        .frame(height: 26)
+                        .background(t.accent.opacity(0.12), in: Capsule(style: .continuous))
+                    }
+                    .buttonStyle(.plain)
+                } else {
+                    Text("Juz \(target.ayah.juz) · \(L.pageShort(lang)) \(target.ayah.page)")
+                        .font(.system(size: 11, weight: .semibold).monospacedDigit())
+                        .foregroundStyle(t.accent)
+                        .padding(.horizontal, 9)
+                        .frame(height: 25)
+                        .background(t.accent.opacity(0.11), in: Capsule(style: .continuous))
+                }
             }
         } content: {
-            VStack(alignment: .leading, spacing: 12) {
-                versePreviewCard(tokens: t, lang: lang)
-                actionsTabContent(tokens: t, lang: lang)
+            if isShowingShareStudio {
+                QuranShareCardStudioView(
+                    payload: .verse(surah: target.surah, ayah: target.ayah),
+                    onDone: { dismiss() }
+                )
+                .padding(.horizontal, 18)
+                .padding(.top, 2)
+                .padding(.bottom, 14)
+                .transition(AnyTransition(.blurReplace))
+            } else {
+                VStack(alignment: .leading, spacing: 12) {
+                    versePreviewCard(tokens: t, lang: lang)
+                    actionsTabContent(tokens: t, lang: lang)
+                }
+                .padding(.horizontal, 18)
+                .padding(.top, 2)
+                .padding(.bottom, 12)
+                .transition(AnyTransition(.blurReplace))
             }
-            .padding(.horizontal, 18)
-            .padding(.top, 2)
-            .padding(.bottom, 12)
-        }
-        .onAppear {
-            guard !didSeedState else { return }
-            didSeedState = true
-            storyImage = QuranShareCardRenderer.renderStoryImage(
-                surah: target.surah,
-                ayah: target.ayah,
-                theme: store.selectedTheme,
-                isDark: isDarkResolved,
-                fontChoice: store.arabicFontChoice,
-                language: store.language
-            )
         }
     }
 
@@ -2143,28 +2165,23 @@ struct AyahActionSheet: View {
                 Divider().overlay(t.hairline).padding(.leading, 42)
 
                 compactListRow(
-                    systemIcon: "arrow.up.forward.app",
-                    title: L.shareStoryIG(lang),
-                    trailingBadge: "9:16",
+                    systemIcon: "square.and.arrow.up",
+                    title: L.m(
+                        lang,
+                        en: "Share Card & Story",
+                        id: "Kartu Bagikan & Story",
+                        nl: "Deel kaart & Story",
+                        fr: "Partager carte & Story",
+                        de: "Karte & Story teilen",
+                        zh: "分享光影与透明卡片",
+                        ja: "カード＆ストーリー共有"
+                    ),
+                    trailingBadge: L.m(lang, en: "Optical · PNG", id: "Optik · PNG", nl: "Optisch · PNG", fr: "Optique · PNG", de: "Optisch · PNG", zh: "光影 · 透明", ja: "光学 · PNG"),
                     tokens: t
                 ) {
-                    let img = storyImage ?? QuranShareCardRenderer.renderStoryImage(
-                        surah: target.surah,
-                        ayah: target.ayah,
-                        theme: store.selectedTheme,
-                        isDark: isDarkResolved,
-                        fontChoice: store.arabicFontChoice,
-                        language: lang
-                    )
-                    guard let img else { return }
-                    let openedDirect = QuranShareCardRenderer.openInstagramStory(image: img)
-                    if openedDirect {
-                        QuranHaptics.success()
-                        dismiss()
-                    } else {
-                        UIPasteboard.general.image = img
-                        store.showToast(L.storyReadyToast(lang))
-                        QuranShareCardRenderer.presentSystemShare(items: [img])
+                    QuranHaptics.selection()
+                    withAnimation(QuranLiquidSpring.islandMorph) {
+                        isShowingShareStudio = true
                     }
                 }
             }
@@ -4345,6 +4362,44 @@ struct QuranSourcesDisclaimerSheet: View {
                             de: "Alle Qur'an-Texte, Übersetzungen, Tafsir und Adhkar werden wortgetreu aus ihren wissenschaftlichen Originalquellen wiedergegeben. Für Rezitationsunterricht (Talaqqi) und Rechtsfragen (Fiqh) konsultieren Sie bitte einen zertifizierten Mushaf und qualifizierte Gelehrte.",
                             zh: "本应用内所有古兰经原文、译本、经注及赞词均原样引自权威学术与官方出版源，未作任何改动。本应用为独立日常阅读工具，有关诵读口授（Talaqqi）与教法判例（Fiqh），请以权威印刷定本为准并咨询专业学者。",
                             ja: "すべてのクルアーン本文、翻訳、タフスィール、およびズィクルは、原典の学術・公認資料から改変なくそのまま掲載しています。朗誦の指導（タラッキー）や法学上の判断（フィクフ）については、公認の印刷ムスハフおよび専門の学者をご参照ください。"
+                        )
+                    )
+                    .font(.system(size: 12.5))
+                    .foregroundStyle(t.secondaryInk)
+                    .lineSpacing(3.8)
+                    .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 14)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .quranEditorialSurface(cornerRadius: 16)
+
+                VStack(alignment: .leading, spacing: 7) {
+                    Text(
+                        L.m(
+                            lang,
+                            en: "Appreciation",
+                            id: "Ucapan Terima Kasih",
+                            nl: "Dankwoord",
+                            fr: "Remerciements",
+                            de: "Danksagung",
+                            zh: "致谢",
+                            ja: "謝辞"
+                        )
+                    )
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .foregroundStyle(t.secondaryInk)
+
+                    Text(
+                        L.m(
+                            lang,
+                            en: "With sincere gratitude to the scholars, reciters (qurra’), tashih institutions, and open archival stewards who preserve the Qur'an script, translations, tafsir, and recitations—and to family, friends, and every reader whose daily companionship, feedback, and prayers sustain this app.",
+                            id: "Terima kasih yang tulus kepada para ulama, qari, lembaga pentashih, dan pengelola arsip keilmuan terbuka yang merawat teks mushaf, terjemahan, tafsir, serta rekaman murattal—juga kepada keluarga, sahabat, dan setiap pembaca atas kebersamaan, masukan, dan doa baiknya setiap hari.",
+                            nl: "Met oprechte dank aan de geleerden, recitanten, tashih-instellingen en open archieven die de Mushaf-tekst, vertalingen, tafsir en recitaties bewaren—en aan familie, vrienden en elke dagelijkse lezer.",
+                            fr: "Avec une sincère gratitude envers les savants, récitateurs, institutions de tashih et archives ouvertes qui préservent le Mushaf, les traductions, le tafsir et les récitations—ainsi qu’à la famille, aux amis et à chaque lecteur.",
+                            de: "In aufrichtiger Dankbarkeit an die Gelehrten, Rezitatoren, Tashih-Institutionen und offenen Archive sowie an Familie, Freunde und alle täglichen Lesenden für ihre Unterstützung und Gebete.",
+                            zh: "谨向守护经文定本、译注与诵读音频的学者、诵经家、审定机构与开放文献团队，以及一路陪伴、反馈并祈祷的家人、朋友与每一位读者致以诚挚谢意。",
+                            ja: "ムスハフ本文・翻訳・タフスィール・朗誦音声を守り伝える学者・誦読者・校閲機関・公開アーカイブの皆様、そして日々支えてくださる家族・友人・すべての読者の皆様に心より感謝申し上げます。"
                         )
                     )
                     .font(.system(size: 12.5))

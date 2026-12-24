@@ -918,7 +918,7 @@ struct AdhkarDuaPageView: View {
     }
 }
 
-// MARK: - Radial Water-Wave Ripples Emanating Outward From the Circular Tasbih Counter Button (0% Idle CPU!)
+// MARK: - Photorealistic Refractive Water Ripples Emanating Outward From the Circular Tasbih Counter Button (0% Idle CPU!)
 
 private struct TasbihWaveImpulse: Identifiable, Equatable, Sendable {
     let id = UUID()
@@ -933,119 +933,181 @@ private struct TasbihRadialWaterRippleField: View {
     let buttonRadius: CGFloat
     let isDark: Bool
 
-    private let waveLifetime: Double = 1.55
+    nonisolated fileprivate static let waveLifetime: Double = 1.85
 
-    nonisolated private static func buildClosedUndulatingWavePath(
+    /// Renders a single physically-grounded 3D refractive water swell annulus using pure GPU multi-stop RadialGradient:
+    /// clear -> subtle inner optical shadow trough -> translucent tinted water swell -> luminous specular caustic crest -> wide feathered forward slope -> clear.
+    nonisolated private static func drawRefractiveWaterCrest(
+        ctx: inout GraphicsContext,
         center: CGPoint,
-        baseRadius: CGFloat,
-        waveAmp: CGFloat,
-        age: Double,
-        seed: Double,
-        harmonicShift: Double = 0.0
-    ) -> Path {
-        let steps = 72
-        var pts: [CGPoint] = []
-        pts.reserveCapacity(steps)
-        for i in 0..<steps {
-            let theta = (2.0 * Double.pi * Double(i)) / Double(steps)
-            // Multi-harmonic organic liquid wave undulation (never a rigid geometric circle!)
-            let undulation = sin(5.0 * theta + age * 5.2 + seed + harmonicShift)
-                + 0.54 * cos(8.0 * theta - age * 4.3 + seed * 1.37)
-                + 0.28 * sin(11.0 * theta + age * 6.1 - seed * 0.83)
-            let r = max(8.0, baseRadius + CGFloat(undulation) * waveAmp)
-            pts.append(
-                CGPoint(
-                    x: center.x + CGFloat(cos(theta)) * r,
-                    y: center.y + CGFloat(sin(theta)) * r
-                )
-            )
-        }
+        crestRadius: CGFloat,
+        halfThickness: CGFloat,
+        tint: Color,
+        strength: Double,
+        isDark: Bool,
+        causticGain: Double
+    ) {
+        guard strength > 0.003, halfThickness > 2.0 else { return }
+        let innerR = max(4.0, crestRadius - halfThickness * 1.15)
+        let outerR = crestRadius + halfThickness * 1.25
+        guard outerR > innerR + 2.0 else { return }
 
-        var path = Path()
-        guard pts.count >= 3 else { return path }
-        let firstMid = CGPoint(
-            x: (pts[pts.count - 1].x + pts[0].x) * 0.5,
-            y: (pts[pts.count - 1].y + pts[0].y) * 0.5
+        let boundRect = CGRect(
+            x: center.x - outerR,
+            y: center.y - outerR,
+            width: outerR * 2.0,
+            height: outerR * 2.0
         )
-        path.move(to: firstMid)
-        for i in 0..<pts.count {
-            let curr = pts[i]
-            let next = pts[(i + 1) % pts.count]
-            let mid = CGPoint(x: (curr.x + next.x) * 0.5, y: (curr.y + next.y) * 0.5)
-            path.addQuadCurve(to: mid, control: curr)
-        }
-        path.closeSubpath()
-        return path
+        let troughAlpha = (isDark ? 0.19 : 0.055) * strength
+        let bodyAlpha = (isDark ? 0.22 : 0.145) * strength
+        let crestTintAlpha = (isDark ? 0.34 : 0.24) * strength * causticGain
+        let forwardSlopeAlpha = (isDark ? 0.10 : 0.068) * strength
+
+        // 1. Refractive water body & inner optical shadow trough
+        ctx.fill(
+            Path(ellipseIn: boundRect),
+            with: .radialGradient(
+                Gradient(stops: [
+                    .init(color: .clear, location: 0.0),
+                    .init(color: Color.black.opacity(troughAlpha), location: 0.22),
+                    .init(color: tint.opacity(bodyAlpha), location: 0.44),
+                    .init(color: tint.opacity(crestTintAlpha), location: 0.58),
+                    .init(color: tint.opacity(forwardSlopeAlpha), location: 0.78),
+                    .init(color: .clear, location: 1.0)
+                ]),
+                center: center,
+                startRadius: innerR,
+                endRadius: outerR
+            )
+        )
+
+        // 2. Top-lit natural water surface specular caustic sheen (slightly shifted toward overhead ambient light)
+        let specularAlpha = (isDark ? 0.18 : 0.32) * strength * causticGain
+        guard specularAlpha > 0.004 else { return }
+        let specInner = max(4.0, crestRadius - halfThickness * 0.42)
+        let specOuter = crestRadius + halfThickness * 0.48
+        let lightCenter = CGPoint(x: center.x, y: center.y - 2.2)
+        let specRect = CGRect(
+            x: lightCenter.x - specOuter,
+            y: lightCenter.y - specOuter,
+            width: specOuter * 2.0,
+            height: specOuter * 2.0
+        )
+        ctx.fill(
+            Path(ellipseIn: specRect),
+            with: .radialGradient(
+                Gradient(stops: [
+                    .init(color: .clear, location: 0.0),
+                    .init(color: Color.white.opacity(specularAlpha * 0.45), location: 0.36),
+                    .init(color: Color.white.opacity(specularAlpha), location: 0.54),
+                    .init(color: tint.opacity(specularAlpha * 0.35), location: 0.74),
+                    .init(color: .clear, location: 1.0)
+                ]),
+                center: lightCenter,
+                startRadius: specInner,
+                endRadius: specOuter
+            )
+        )
     }
 
     var body: some View {
         TimelineView(.animation(paused: impulses.isEmpty)) { timeline in
             let now = timeline.date.timeIntervalSinceReferenceDate
             let activeImpulses = impulses
-            let startR = max(60, buttonRadius - 4)
+            let startR = max(58.0, buttonRadius - 6.0)
             let dark = isDark
             let fixedOrigin = origin
+            let lifetime = Self.waveLifetime
 
             Canvas { ctx, size in
                 let center = (fixedOrigin.x > 1 && fixedOrigin.y > 1)
                     ? fixedOrigin
-                    : CGPoint(x: size.width * 0.5, y: size.height * 0.58)
-                let maxTravel = max(210.0, hypot(size.width, size.height) * 0.48)
+                    : CGPoint(x: size.width * 0.5, y: size.height * 0.56)
+                let maxTravel = max(230.0, hypot(size.width, size.height) * 0.54)
 
                 for impulse in activeImpulses {
                     let age = now - impulse.startTime
-                    guard age >= 0 && age < waveLifetime else { continue }
-                    let u = age / waveLifetime
-                    // Fast liquid birth at button rim -> smooth outward radial water dispersion -> gentle dissolve
-                    let rise = min(1.0, u / 0.12)
-                    let decay = pow(max(0.0, 1.0 - u), 1.65)
-                    let strength = (rise * rise * (3.0 - 2.0 * rise)) * decay
-                    guard strength > 0.004 else { continue }
+                    guard age >= 0 && age < lifetime else { continue }
+                    let u = age / lifetime
 
-                    let primaryR = startR + maxTravel * CGFloat(pow(u, 0.72))
-                    let waveAmp = CGFloat(3.8 + 5.6 * sin(min(1.0, u * 1.15) * .pi * 0.75))
+                    // Smooth natural capillary-gravity envelope: gentle emergence from button rim -> long fluid glide -> silky vanish
+                    let birth = min(1.0, u / 0.09)
+                    let birthSmooth = birth * birth * (3.0 - 2.0 * birth)
+                    let fade = pow(max(0.0, 1.0 - u), 1.55)
+                    let strength = birthSmooth * fade
+                    guard strength > 0.003 else { continue }
 
-                    let primaryWave = Self.buildClosedUndulatingWavePath(
-                        center: center,
-                        baseRadius: primaryR,
-                        waveAmp: waveAmp,
-                        age: age,
-                        seed: impulse.phaseSeed
-                    )
-
-                    let washAlpha = (dark ? 0.30 : 0.23) * strength
-                    let bandWidth = CGFloat(24.0 + 22.0 * u)
-
-                    // 1. Wide soft water-swell color wash band radiating outward from the circular Tasbih button
-                    ctx.stroke(
-                        primaryWave,
-                        with: .color(impulse.tint.opacity(washAlpha * 0.58)),
-                        style: StrokeStyle(lineWidth: bandWidth, lineCap: .round, lineJoin: .round)
-                    )
-
-                    // 2. Luminous liquid water-crest highlight riding the undulating wave front
-                    ctx.stroke(
-                        primaryWave,
-                        with: .color(impulse.tint.opacity(washAlpha * 1.12)),
-                        style: StrokeStyle(lineWidth: CGFloat(8.5 + 5.5 * u), lineCap: .round, lineJoin: .round)
-                    )
-
-                    // 3. Secondary trailing water wake swell following naturally behind the main wave
-                    if u > 0.09 {
-                        let wakeU = max(0.0, u - 0.09)
-                        let wakeR = startR + maxTravel * CGFloat(pow(wakeU, 0.72))
-                        let wakeWave = Self.buildClosedUndulatingWavePath(
-                            center: center,
-                            baseRadius: wakeR,
-                            waveAmp: waveAmp * 0.78,
-                            age: age * 0.92,
-                            seed: impulse.phaseSeed + 2.1,
-                            harmonicShift: 1.4
+                    // Subtle sub-surface water displacement glow right around the circular button edge at impact
+                    if u < 0.42 {
+                        let rimProg = u / 0.42
+                        let rimAlpha = (1.0 - rimProg) * (1.0 - rimProg) * (dark ? 0.20 : 0.14) * birthSmooth
+                        let rimOuter = startR + 34.0 + CGFloat(rimProg) * 26.0
+                        let rimInner = max(12.0, startR - 14.0)
+                        let rimRect = CGRect(x: center.x - rimOuter, y: center.y - rimOuter, width: rimOuter * 2, height: rimOuter * 2)
+                        ctx.fill(
+                            Path(ellipseIn: rimRect),
+                            with: .radialGradient(
+                                Gradient(stops: [
+                                    .init(color: .clear, location: 0.0),
+                                    .init(color: impulse.tint.opacity(rimAlpha), location: 0.42),
+                                    .init(color: .clear, location: 1.0)
+                                ]),
+                                center: center,
+                                startRadius: rimInner,
+                                endRadius: rimOuter
+                            )
                         )
-                        ctx.stroke(
-                            wakeWave,
-                            with: .color(impulse.tint.opacity(washAlpha * 0.54)),
-                            style: StrokeStyle(lineWidth: CGFloat(13.0 + 10.0 * wakeU), lineCap: .round, lineJoin: .round)
+                    }
+
+                    // Dispersive physical pond wave packet:
+                    // 1) Primary leading gravity-capillary swell (broadest, fastest)
+                    let primaryDispersion = CGFloat(pow(u, 0.68))
+                    let primaryR = startR + maxTravel * primaryDispersion
+                    let primaryHalfW = CGFloat(22.0 + 26.0 * u)
+                    Self.drawRefractiveWaterCrest(
+                        ctx: &ctx,
+                        center: center,
+                        crestRadius: primaryR,
+                        halfThickness: primaryHalfW,
+                        tint: impulse.tint,
+                        strength: strength,
+                        isDark: dark,
+                        causticGain: 1.0
+                    )
+
+                    // 2) Secondary trailing water wake swell (follows naturally behind primary crest)
+                    if u > 0.08 {
+                        let u2 = (u - 0.08) / 0.92
+                        let wake1Fade = pow(max(0.0, 1.0 - u2), 1.65)
+                        let r2 = startR + maxTravel * 0.80 * CGFloat(pow(u2, 0.72))
+                        let halfW2 = CGFloat(15.0 + 18.0 * u2)
+                        Self.drawRefractiveWaterCrest(
+                            ctx: &ctx,
+                            center: center,
+                            crestRadius: r2,
+                            halfThickness: halfW2,
+                            tint: impulse.tint,
+                            strength: birthSmooth * wake1Fade * 0.68,
+                            isDark: dark,
+                            causticGain: 0.82
+                        )
+                    }
+
+                    // 3) Tertiary fine inner capillary ripple (delicate calm-pond ring trailing closest to the dial)
+                    if u > 0.17 {
+                        let u3 = (u - 0.17) / 0.83
+                        let wake2Fade = pow(max(0.0, 1.0 - u3), 1.80)
+                        let r3 = startR + maxTravel * 0.60 * CGFloat(pow(u3, 0.76))
+                        let halfW3 = CGFloat(10.5 + 12.5 * u3)
+                        Self.drawRefractiveWaterCrest(
+                            ctx: &ctx,
+                            center: center,
+                            crestRadius: r3,
+                            halfThickness: halfW3,
+                            tint: impulse.tint,
+                            strength: birthSmooth * wake2Fade * 0.44,
+                            isDark: dark,
+                            causticGain: 0.66
                         )
                     }
                 }
@@ -1493,11 +1555,12 @@ struct TasbihWheelDrawerSheet: View {
             QuranHaptics.soft()
         }
 
-        // Spawn undulating radial water waves radiating outward from the circular Tasbih counter button (auto-pruned -> 0% idle CPU!)
+        // Spawn photorealistic concentric pond water ripples radiating outward from the circular Tasbih counter button (auto-pruned -> 0% idle CPU!)
+        let lifetime = TasbihRadialWaterRippleField.waveLifetime
         let now = Date.timeIntervalSinceReferenceDate
-        waveImpulses.removeAll { (now - $0.startTime) >= 1.55 }
-        if waveImpulses.count >= 4 {
-            waveImpulses.removeFirst(waveImpulses.count - 3)
+        waveImpulses.removeAll { (now - $0.startTime) >= lifetime }
+        if waveImpulses.count >= 5 {
+            waveImpulses.removeFirst(waveImpulses.count - 4)
         }
         waveImpulses.append(
             TasbihWaveImpulse(
@@ -1508,10 +1571,10 @@ struct TasbihWheelDrawerSheet: View {
         )
         wavePruneTask?.cancel()
         wavePruneTask = Task { @MainActor in
-            try? await Task.sleep(nanoseconds: 1_650_000_000)
+            try? await Task.sleep(nanoseconds: 1_950_000_000)
             guard !Task.isCancelled else { return }
             let cutoff = Date.timeIntervalSinceReferenceDate
-            waveImpulses.removeAll { (cutoff - $0.startTime) >= 1.55 }
+            waveImpulses.removeAll { (cutoff - $0.startTime) >= lifetime }
         }
     }
 }

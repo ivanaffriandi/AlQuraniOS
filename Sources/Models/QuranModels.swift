@@ -711,6 +711,7 @@ enum JournalContentBlock: Codable, Identifiable, Equatable, Sendable {
     case quote(id: UUID, verse: QuotedVerse)
     case photo(id: UUID, fileName: String, caption: String?)
     case timestamp(id: UUID, date: Date)
+    case voiceNote(id: UUID, fileName: String, durationSeconds: Double, waveformSamples: [Float])
 
     var id: UUID {
         switch self {
@@ -719,6 +720,7 @@ enum JournalContentBlock: Codable, Identifiable, Equatable, Sendable {
         case .quote(let id, _): return id
         case .photo(let id, _, _): return id
         case .timestamp(let id, _): return id
+        case .voiceNote(let id, _, _, _): return id
         }
     }
 
@@ -817,6 +819,48 @@ enum JournalPhotoStorage {
         thumbCache.removeObject(forKey: "\(fileName)-200" as NSString)
         let url = directoryURL.appendingPathComponent(fileName)
         try? FileManager.default.removeItem(at: url)
+    }
+}
+
+enum JournalVoiceNoteStorage {
+    static var directoryURL: URL {
+        let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        let dir = docs.appendingPathComponent("JournalVoiceNotes", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir
+    }
+
+    static func fileURL(named fileName: String) -> URL {
+        directoryURL.appendingPathComponent(fileName)
+    }
+
+    static func fileExists(named fileName: String) -> Bool {
+        FileManager.default.fileExists(atPath: fileURL(named: fileName).path)
+    }
+
+    static func delete(named fileName: String) {
+        guard !fileName.isEmpty else { return }
+        try? FileManager.default.removeItem(at: fileURL(named: fileName))
+    }
+
+    static func duplicateFile(named fileName: String) -> String? {
+        let src = fileURL(named: fileName)
+        guard FileManager.default.fileExists(atPath: src.path) else { return nil }
+        let dstName = "\(UUID().uuidString).m4a"
+        let dst = fileURL(named: dstName)
+        do {
+            try FileManager.default.copyItem(at: src, to: dst)
+            return dstName
+        } catch {
+            return nil
+        }
+    }
+
+    static func formattedDuration(_ seconds: Double) -> String {
+        let total = max(0, Int(seconds.rounded()))
+        let mins = total / 60
+        let secs = total % 60
+        return String(format: "%d:%02d", mins, secs)
     }
 }
 
@@ -1264,7 +1308,7 @@ struct QuranJournalNote: Codable, Identifiable, Equatable, Sendable {
                 if let cap = caption?.trimmingCharacters(in: .whitespacesAndNewlines), !cap.isEmpty {
                     textParts.append(cap)
                 }
-            case .timestamp:
+            case .timestamp, .voiceNote:
                 break
             }
         }
@@ -1288,6 +1332,13 @@ struct QuranJournalNote: Codable, Identifiable, Equatable, Sendable {
         }
     }
 
+    var voiceNoteFileNames: [String] {
+        blocks.compactMap {
+            if case .voiceNote(_, let name, _, _) = $0 { return name }
+            return nil
+        }
+    }
+
     var hasPhotos: Bool {
         !photoFileNames.isEmpty
     }
@@ -1302,7 +1353,7 @@ struct QuranJournalNote: Codable, Identifiable, Equatable, Sendable {
                 case .text(_, let t, _): return !t.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                 case .checklist(_, let items):
                     return items.contains { !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
-                case .quote, .photo, .timestamp: return true
+                case .quote, .photo, .timestamp, .voiceNote: return true
                 }
             })
     }
@@ -2402,28 +2453,64 @@ struct HomeWidgetSlot: Codable, Identifiable, Equatable, Sendable {
 struct AgendaTaskItem: Codable, Identifiable, Equatable, Sendable {
     var id: UUID
     var title: String
+    var notes: String
     var isCompleted: Bool
     var isPriority: Bool
+    var scheduledHour: Int?
+    var scheduledMinute: Int?
+    var reminderEnabled: Bool
+    var reminderLeadMinutes: Int
     var createdAt: Date
 
-    init(id: UUID = UUID(), title: String, isCompleted: Bool = false, isPriority: Bool = false, createdAt: Date = Date()) {
+    init(
+        id: UUID = UUID(),
+        title: String,
+        notes: String = "",
+        isCompleted: Bool = false,
+        isPriority: Bool = false,
+        scheduledHour: Int? = nil,
+        scheduledMinute: Int? = nil,
+        reminderEnabled: Bool = false,
+        reminderLeadMinutes: Int = 0,
+        createdAt: Date = Date()
+    ) {
         self.id = id
         self.title = title
+        self.notes = notes
         self.isCompleted = isCompleted
         self.isPriority = isPriority
+        self.scheduledHour = scheduledHour
+        self.scheduledMinute = scheduledMinute
+        self.reminderEnabled = reminderEnabled
+        self.reminderLeadMinutes = reminderLeadMinutes
         self.createdAt = createdAt
     }
 
+    var hasScheduledTime: Bool {
+        scheduledHour != nil && scheduledMinute != nil
+    }
+
+    var formattedTimeBadge: String? {
+        guard let h = scheduledHour, let m = scheduledMinute else { return nil }
+        return String(format: "%02d:%02d", min(23, max(0, h)), min(59, max(0, m)))
+    }
+
     enum CodingKeys: String, CodingKey {
-        case id, title, isCompleted, isPriority, createdAt
+        case id, title, notes, isCompleted, isPriority, scheduledHour, scheduledMinute, reminderEnabled, reminderLeadMinutes, createdAt
     }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         self.id = (try? c.decode(UUID.self, forKey: .id)) ?? UUID()
         self.title = (try? c.decode(String.self, forKey: .title)) ?? ""
+        self.notes = (try? c.decodeIfPresent(String.self, forKey: .notes)) ?? ""
         self.isCompleted = (try? c.decode(Bool.self, forKey: .isCompleted)) ?? false
-        self.isPriority = (try? c.decode(Bool.self, forKey: .isPriority)) ?? false
+        let legacyPriority = (try? c.decode(Bool.self, forKey: .isPriority)) ?? false
+        self.isPriority = legacyPriority
+        self.scheduledHour = try? c.decodeIfPresent(Int.self, forKey: .scheduledHour)
+        self.scheduledMinute = try? c.decodeIfPresent(Int.self, forKey: .scheduledMinute)
+        self.reminderEnabled = (try? c.decodeIfPresent(Bool.self, forKey: .reminderEnabled)) ?? legacyPriority
+        self.reminderLeadMinutes = (try? c.decodeIfPresent(Int.self, forKey: .reminderLeadMinutes)) ?? 0
         self.createdAt = (try? c.decode(Date.self, forKey: .createdAt)) ?? Date()
     }
 }

@@ -231,15 +231,147 @@ private struct SurahHorizonPalette: Sendable {
     let waterOrMist: Color
 }
 
+// MARK: - 114-Surah Chromatic & Theme-Adaptive Harmonics (Every Surah 1..114 Distinct + Light/Dark Theme Harmonized!)
+
+private enum SurahColorHarmonics {
+    struct RGBA: Sendable {
+        var r: Double
+        var g: Double
+        var b: Double
+        var a: Double
+
+        static func from(_ color: Color, isDark: Bool) -> RGBA {
+            let traits = UITraitCollection(userInterfaceStyle: isDark ? .dark : .light)
+            let ui = UIColor(color).resolvedColor(with: traits)
+            var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+            if ui.getRed(&r, green: &g, blue: &b, alpha: &a) {
+                return RGBA(r: Double(r), g: Double(g), b: Double(b), a: Double(a))
+            }
+            var w: CGFloat = 0
+            if ui.getWhite(&w, alpha: &a) {
+                return RGBA(r: Double(w), g: Double(w), b: Double(w), a: Double(a))
+            }
+            return RGBA(r: 0.5, g: 0.5, b: 0.5, a: 1.0)
+        }
+
+        func mixed(with other: RGBA, amount t: Double) -> RGBA {
+            let k = min(1.0, max(0.0, t))
+            return RGBA(
+                r: r * (1.0 - k) + other.r * k,
+                g: g * (1.0 - k) + other.g * k,
+                b: b * (1.0 - k) + other.b * k,
+                a: 1.0
+            )
+        }
+
+        func shiftedHSB(hueDelta: Double, satScale: Double, brightDelta: Double) -> RGBA {
+            let ui = UIColor(red: CGFloat(min(1, max(0, r))), green: CGFloat(min(1, max(0, g))), blue: CGFloat(min(1, max(0, b))), alpha: 1.0)
+            var h: CGFloat = 0, s: CGFloat = 0, v: CGFloat = 0, a: CGFloat = 0
+            guard ui.getHue(&h, saturation: &s, brightness: &v, alpha: &a) else { return self }
+            var nextH = Double(h) + hueDelta
+            nextH = nextH - floor(nextH)
+            let nextS = min(0.96, max(0.03, Double(s) * satScale))
+            let nextV = min(0.99, max(0.04, Double(v) + brightDelta))
+            let out = UIColor(hue: CGFloat(nextH), saturation: CGFloat(nextS), brightness: CGFloat(nextV), alpha: 1.0)
+            var nr: CGFloat = 0, ng: CGFloat = 0, nb: CGFloat = 0, na: CGFloat = 0
+            out.getRed(&nr, green: &ng, blue: &nb, alpha: &na)
+            return RGBA(r: Double(nr), g: Double(ng), b: Double(nb), a: 1.0)
+        }
+
+        var color: Color {
+            Color(red: min(1, max(0, r)), green: min(1, max(0, g)), blue: min(1, max(0, b)))
+        }
+    }
+
+    static func harmonize(
+        base p: SurahHorizonPalette,
+        surahNumber: Int,
+        isDark: Bool,
+        tokens: QuranThemeTokens
+    ) -> SurahHorizonPalette {
+        let n = Double(max(1, min(114, surahNumber)))
+        // Low-discrepancy golden-ratio sequence guarantees all 114 Surahs get distinct hue, saturation, and warmth signatures!
+        let phi1 = fmod(n * 0.6180339887, 1.0)
+        let phi2 = fmod(n * 0.3819660113 + 0.17, 1.0)
+        let phi3 = fmod(n * 0.7548776662 + 0.31, 1.0)
+
+        let hueDelta = (phi1 - 0.5) * 0.22         // ±79° smooth natural chromatic variation across Surahs
+        let glowHueDelta = (phi2 - 0.5) * 0.16     // Independent horizon-light hue nuance
+        let satScale = 0.88 + phi3 * 0.28          // 0.88x ... 1.16x atmospheric richness
+        let brightDelta = (phi2 - 0.5) * (isDark ? 0.045 : 0.055)
+
+        let canvasRGB = RGBA.from(tokens.canvas, isDark: isDark)
+        let surfaceRGB = RGBA.from(tokens.elevatedSurface, isDark: isDark)
+        let accentRGB = RGBA.from(tokens.accent, isDark: isDark)
+        let goldRGB = RGBA.from(tokens.softGold, isDark: isDark)
+
+        let zenith = RGBA.from(p.skyZenith, isDark: isDark)
+            .shiftedHSB(hueDelta: hueDelta, satScale: satScale, brightDelta: brightDelta)
+            .mixed(with: canvasRGB, amount: isDark ? 0.22 : 0.20)
+            .mixed(with: accentRGB, amount: isDark ? 0.11 : 0.08)
+
+        let mid = RGBA.from(p.skyMid, isDark: isDark)
+            .shiftedHSB(hueDelta: hueDelta * 0.85, satScale: satScale, brightDelta: brightDelta * 0.8)
+            .mixed(with: surfaceRGB, amount: isDark ? 0.18 : 0.16)
+            .mixed(with: accentRGB, amount: isDark ? 0.10 : 0.07)
+
+        let glow = RGBA.from(p.horizonGlow, isDark: isDark)
+            .shiftedHSB(hueDelta: glowHueDelta, satScale: min(1.22, satScale * 1.05), brightDelta: 0)
+            .mixed(with: goldRGB, amount: isDark ? 0.18 : 0.15)
+            .mixed(with: accentRGB, amount: 0.08)
+
+        let far = RGBA.from(p.farRidge, isDark: isDark)
+            .shiftedHSB(hueDelta: hueDelta * 0.92, satScale: satScale, brightDelta: brightDelta * 0.6)
+            .mixed(with: accentRGB, amount: isDark ? 0.16 : 0.13)
+
+        let near = RGBA.from(p.nearRidge, isDark: isDark)
+            .shiftedHSB(hueDelta: hueDelta * 0.88, satScale: satScale, brightDelta: brightDelta * 0.5)
+            .mixed(with: accentRGB, amount: isDark ? 0.15 : 0.12)
+            .mixed(with: canvasRGB, amount: isDark ? 0.10 : 0.05)
+
+        let water = RGBA.from(p.waterOrMist, isDark: isDark)
+            .shiftedHSB(hueDelta: (hueDelta + glowHueDelta) * 0.5, satScale: satScale, brightDelta: brightDelta * 0.5)
+            .mixed(with: accentRGB, amount: isDark ? 0.14 : 0.10)
+
+        return SurahHorizonPalette(
+            skyZenith: zenith.color,
+            skyMid: mid.color,
+            horizonGlow: glow.color,
+            farRidge: far.color,
+            nearRidge: near.color,
+            waterOrMist: water.color
+        )
+    }
+}
+
 private struct SurahHorizonSpec: Sendable {
     let biome: SurahHorizonBiome
     let light: SurahHorizonPalette
     let dark: SurahHorizonPalette
 
+    static func resolved(
+        for surahNumber: Int,
+        isDark: Bool,
+        tokens: QuranThemeTokens
+    ) -> (spec: SurahHorizonSpec, palette: SurahHorizonPalette, sunU: Double) {
+        let clamped = max(1, min(114, surahNumber))
+        let baseSpec = spec(for: clamped)
+        let rawPalette = isDark ? baseSpec.dark : baseSpec.light
+        let harmonized = SurahColorHarmonics.harmonize(
+            base: rawPalette,
+            surahNumber: clamped,
+            isDark: isDark,
+            tokens: tokens
+        )
+        // Spread celestial azimuth across 0.24 ... 0.84 so sun/moon placement varies organically across all 114 Surahs
+        let sunU = 0.24 + fmod(Double(clamped) * 0.6180339887 + 0.19, 0.60)
+        return (baseSpec, harmonized, sunU)
+    }
+
     static func spec(for surahNumber: Int) -> SurahHorizonSpec {
         let n = max(1, min(114, surahNumber))
         switch n {
-        case 1, 48, 62, 94, 110:
+        case 1, 3, 36, 48, 62, 73, 94, 98, 110:
             // Golden dawn light rising behind serene misty sage valleys
             return .init(
                 biome: .goldenDawnValleys,
@@ -261,7 +393,7 @@ private struct SurahHorizonSpec: Sendable {
                 )
             )
 
-        case 2, 4, 6, 33, 49, 58, 60, 65, 66, 87:
+        case 2, 4, 6, 21, 33, 49, 58, 60, 65, 66, 87:
             // Layered eucalyptus-emerald morning pastures with atmospheric valley mist
             return .init(
                 biome: .mistyPastureHighlands,
@@ -283,7 +415,7 @@ private struct SurahHorizonSpec: Sendable {
                 )
             )
 
-        case 14, 16, 31, 56, 69, 80, 95:
+        case 14, 16, 23, 31, 39, 56, 68, 69, 80, 95:
             // Warm golden-hour olive & honey-ochre rolling hills
             return .init(
                 biome: .amberTerraceHills,
@@ -305,7 +437,7 @@ private struct SurahHorizonSpec: Sendable {
                 )
             )
 
-        case 7, 15, 38, 50, 52, 57, 59, 61, 78, 90, 99, 105:
+        case 7, 15, 38, 40, 41, 50, 52, 57, 59, 61, 70, 78, 84, 90, 99, 105:
             // Four-tier folded geological mountain ridges receding into slate & rose-amber haze
             return .init(
                 biome: .twilightAlpinePeaks,
@@ -327,7 +459,7 @@ private struct SurahHorizonSpec: Sendable {
                 )
             )
 
-        case 9, 22, 27, 46, 51, 88, 91, 93, 100, 101, 102, 103, 104, 106, 111:
+        case 9, 12, 22, 27, 46, 51, 88, 91, 93, 100, 101, 102, 103, 104, 106, 111:
             // Wind-sculpted Sahara/Arabian erg dunes with warm sunlit windward & cool umber slip-faces
             return .init(
                 biome: .sculptedDesertErgs,
@@ -349,7 +481,7 @@ private struct SurahHorizonSpec: Sendable {
                 )
             )
 
-        case 10, 11, 25, 26, 28, 30, 42, 71, 81:
+        case 10, 11, 25, 26, 28, 30, 32, 42, 54, 71, 79, 81, 82:
             // Calm Sugimoto open-sea horizon with Fresnel reflections & misty distant headland
             return .init(
                 biome: .tranquilSeaHorizon,
@@ -393,7 +525,7 @@ private struct SurahHorizonSpec: Sendable {
                 )
             )
 
-        case 5, 19, 34, 47, 76, 107, 108:
+        case 5, 19, 34, 37, 47, 75, 76, 107, 108:
             // Mirror-calm turquoise estuary nestled between misted jade banks
             return .init(
                 biome: .emeraldRiverEstuary,
@@ -415,7 +547,7 @@ private struct SurahHorizonSpec: Sendable {
                 )
             )
 
-        case 8, 13, 29, 35, 43, 44, 45, 77:
+        case 8, 13, 29, 35, 43, 44, 45, 74, 77:
             // Diffused silver-slate cloud veils above rain-misted teal valleys
             return .init(
                 biome: .silverRainMistValley,
@@ -490,21 +622,23 @@ struct QuranSurahAtmosphereBackground: View {
     let isDark: Bool
     let isPaused: Bool
     let tokens: QuranThemeTokens
+    var isStaticSnapshot: Bool = false
+    var showReadabilityVeil: Bool = true
 
     var body: some View {
         let clampedNum = max(1, min(114, surahNumber))
-        let spec = SurahHorizonSpec.spec(for: clampedNum)
-        let palette = isDark ? spec.dark : spec.light
+        let resolved = SurahHorizonSpec.resolved(for: clampedNum, isDark: isDark, tokens: tokens)
+        let spec = resolved.spec
+        let palette = resolved.palette
         let seed = Double(clampedNum) * 1.6180339887
-        let sunU = 0.62 + fmod(seed * 0.073, 0.20)
+        let sunU = resolved.sunU
 
         ZStack {
-            // Silky 20fps Living Natural Seascape, Air & Celestial Canvas (Pauses automatically during scrolling, drawers & subpages -> 0% GPU contention!)
-            TimelineView(.animation(minimumInterval: 1.0 / 20.0, paused: isPaused)) { timeline in
-                let phase = timeline.date.timeIntervalSinceReferenceDate
-                let liveSunU = sunU + 0.045 * sin(phase * 0.34 + seed)
-
+            if isStaticSnapshot {
+                // Direct synchronous Canvas pass for 3× ImageRenderer Share Card exports (TimelineView is skipped so snapshots never render blank!)
                 Canvas { ctx, sz in
+                    let staticPhase: Double = 2.4 + Double(clampedNum) * 0.37
+                    let liveSunU = sunU + 0.03 * sin(staticPhase * 0.34 + seed)
                     drawHorizonLandscape(
                         spec: spec,
                         palette: palette,
@@ -513,7 +647,7 @@ struct QuranSurahAtmosphereBackground: View {
                         size: sz,
                         seed: seed,
                         sunU: liveSunU,
-                        phase: phase,
+                        phase: staticPhase,
                         isDark: isDark
                     )
                     drawAnimatedAtmosphericMotion(
@@ -524,22 +658,55 @@ struct QuranSurahAtmosphereBackground: View {
                         size: sz,
                         seed: seed,
                         sunU: liveSunU,
-                        phase: phase,
+                        phase: staticPhase,
                         isDark: isDark
                     )
                 }
+            } else {
+                // Silky 20fps Living Natural Seascape, Air & Celestial Canvas (Pauses automatically during scrolling, drawers & subpages -> 0% GPU contention!)
+                TimelineView(.animation(minimumInterval: 1.0 / 20.0, paused: isPaused)) { timeline in
+                    let phase = timeline.date.timeIntervalSinceReferenceDate
+                    let liveSunU = sunU + 0.045 * sin(phase * 0.34 + seed)
+
+                    Canvas { ctx, sz in
+                        drawHorizonLandscape(
+                            spec: spec,
+                            palette: palette,
+                            surahNumber: clampedNum,
+                            ctx: &ctx,
+                            size: sz,
+                            seed: seed,
+                            sunU: liveSunU,
+                            phase: phase,
+                            isDark: isDark
+                        )
+                        drawAnimatedAtmosphericMotion(
+                            spec: spec,
+                            palette: palette,
+                            surahNumber: clampedNum,
+                            ctx: &ctx,
+                            size: sz,
+                            seed: seed,
+                            sunU: liveSunU,
+                            phase: phase,
+                            isDark: isDark
+                        )
+                    }
+                }
             }
 
-            // Balanced Zone Readability Veil (Keeps Living Seascape & Sky Vivid While Grounding Left Typography!)
-            LinearGradient(
-                stops: [
-                    .init(color: tokens.elevatedSurface.opacity(isDark ? 0.24 : 0.28), location: 0.0),
-                    .init(color: tokens.elevatedSurface.opacity(isDark ? 0.11 : 0.14), location: 0.48),
-                    .init(color: tokens.elevatedSurface.opacity(isDark ? 0.02 : 0.03), location: 1.0)
-                ],
-                startPoint: .leading,
-                endPoint: .trailing
-            )
+            if showReadabilityVeil {
+                // Balanced Zone Readability Veil (Keeps Living Seascape & Sky Vivid While Grounding Left Typography!)
+                LinearGradient(
+                    stops: [
+                        .init(color: tokens.elevatedSurface.opacity(isDark ? 0.24 : 0.28), location: 0.0),
+                        .init(color: tokens.elevatedSurface.opacity(isDark ? 0.11 : 0.14), location: 0.48),
+                        .init(color: tokens.elevatedSurface.opacity(isDark ? 0.02 : 0.03), location: 1.0)
+                    ],
+                    startPoint: .leading,
+                    endPoint: .trailing
+                )
+            }
         }
         .allowsHitTesting(false)
         .accessibilityHidden(true)
@@ -697,10 +864,10 @@ struct QuranSurahAtmosphereBackground: View {
         tokens: QuranThemeTokens
     ) -> SurahHeroZoneContrast {
         let clamped = max(1, min(114, surahNumber))
-        let spec = SurahHorizonSpec.spec(for: clamped)
-        let p = isDark ? spec.dark : spec.light
-        let seed = Double(clamped) * 1.6180339887
-        let sunU = 0.62 + fmod(seed * 0.073, 0.20)
+        let resolved = SurahHorizonSpec.resolved(for: clamped, isDark: isDark, tokens: tokens)
+        let spec = resolved.spec
+        let p = resolved.palette
+        let sunU = resolved.sunU
         let traits = UITraitCollection(userInterfaceStyle: isDark ? .dark : .light)
 
         struct RGB {

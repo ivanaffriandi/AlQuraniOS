@@ -41,6 +41,8 @@
 	</dict>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Allow Al-Qur'an to access photos you choose to attach to your personal notes.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Allow Al-Qur'an to record personal voice notes inside your journal.</string>
 	<key>UIAppFonts</key>
 	<array>
 		<string>AmiriQuran-Regular.ttf</string>

@@ -2855,6 +2855,61 @@ private struct SettingsSubpageHostView: View {
             }
 
             VStack(alignment: .leading, spacing: 8) {
+                sectionTitle(
+                    L.m(
+                        lang,
+                        en: "Appreciation",
+                        id: "Ucapan Terima Kasih",
+                        nl: "Dankwoord",
+                        fr: "Remerciements",
+                        de: "Danksagung",
+                        zh: "致谢",
+                        ja: "謝辞"
+                    )
+                )
+
+                VStack(alignment: .leading, spacing: 9) {
+                    Text(
+                        L.m(
+                            lang,
+                            en: "With gratitude to the scholars, reciters (qurra’), tashih institutions, and open archival stewards—Tanzil, King Fahd Complex, LPMQ Kemenag RI, Quran.com, and EveryAyah—whose dedication preserves the Mushaf script, translations, tafsir, and recitations for readers everywhere.",
+                            id: "Terima kasih yang tulus kepada para ulama, masyaikh dan qari, lembaga pentashih, serta para penjaga arsip keilmuan terbuka—Tanzil, King Fahd Complex, LPMQ Kementerian Agama RI, Quran.com, dan EveryAyah—atas dedikasi mereka merawat teks mushaf, terjemahan, tafsir, dan lantunan murattal.",
+                            nl: "Met oprechte dank aan de geleerden, recitanten (qurra’), tashih-instellingen en beheerders van open archieven—Tanzil, King Fahd Complex, LPMQ Kemenag RI, Quran.com en EveryAyah—voor het zorgvuldig bewaren van de Mushaf-tekst, vertalingen, tafsir en recitaties.",
+                            fr: "Avec une profonde gratitude envers les savants, les récitateurs (qurra’), les institutions de tashih et les gardiens d’archives ouvertes—Tanzil, Complexe du Roi Fahd, LPMQ Kemenag RI, Quran.com et EveryAyah—qui préservent le texte du Mushaf, les traductions, le tafsir et les récitations.",
+                            de: "In aufrichtiger Dankbarkeit an die Gelehrten, Rezitatoren (Qurra’), Tashih-Institutionen und offenen Archive—Tanzil, König-Fahd-Komplex, LPMQ Kemenag RI, Quran.com und EveryAyah—für die sorgfältige Bewahrung von Mushaf-Text, Übersetzungen, Tafsir und Rezitationen.",
+                            zh: "谨向诸位学者、诵经家（Qurra’）、审定机构以及开放文献守护者——Tanzil、法赫德国王古兰经印制局、印尼宗教部 LPMQ、Quran.com 与 EveryAyah——致以诚挚谢意，感谢他们悉心守护经文定本、译注与诵读音频。",
+                            ja: "ムスハフ本文・翻訳・タフスィール・朗誦音声を大切に守り伝えてくださっている学者の方々、誦読者（クルラー）、校閲機関、そして Tanzil・ファハド国王複合施設・インドネシア宗教省 LPMQ・Quran.com・EveryAyah の公開アーカイブ関係者の皆様に心より感謝申し上げます。"
+                        )
+                    )
+                    .font(.system(size: 12.8))
+                    .foregroundStyle(t.primaryInk.opacity(0.88))
+                    .lineSpacing(3.8)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                    Text(
+                        L.m(
+                            lang,
+                            en: "And thank you to family, friends, and every reader who opens these pages each day, shares thoughtful feedback, and keeps this work in their prayers. May every verse read bring quiet clarity and lasting goodness.",
+                            id: "Terima kasih juga kepada keluarga, sahabat, serta setiap pembaca yang membuka halaman-halaman ini setiap hari, memberi masukan yang membangun, dan menyertakan doa kebaikan. Semoga setiap huruf yang dibaca menghadirkan ketenangan hati dan kebaikan yang terus mengalir.",
+                            nl: "En dank aan familie, vrienden en iedere lezer die deze pagina’s dagelijks opent, meedenkt en dit werk in gebed meeneemt. Moge elk gelezen vers rust en blijvend goeds brengen.",
+                            fr: "Merci également à la famille, aux proches et à chaque lecteur qui ouvre ces pages au quotidien, partage ses retours et accompagne ce travail de ses prières. Puisse chaque verset lu apporter sérénité et bienfait durable.",
+                            de: "Und danke an Familie, Freunde und alle Lesenden, die diese Seiten täglich öffnen, ehrliches Feedback teilen und diese Arbeit in ihre Gebete einschließen. Möge jeder gelesene Vers Ruhe und bleibendes Gutes schenken.",
+                            zh: "同时感谢家人、挚友，以及每一位日常翻阅本应用、提出宝贵建议并以祈祷相伴的读者。愿所读的每一节经文都能带来内心的宁静与绵延的善果。",
+                            ja: "また、家族や友人、そして日々このページを開き、温かいご意見や祈りを寄せてくださるすべての読者の皆様に感謝いたします。読まれる一節一節が心の安らぎと変わらぬ善き実りをもたらしますように。"
+                        )
+                    )
+                    .font(.system(size: 12.5))
+                    .foregroundStyle(t.secondaryInk)
+                    .lineSpacing(3.8)
+                    .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 14)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .quranEditorialSurface(cornerRadius: 18)
+            }
+
+            VStack(alignment: .leading, spacing: 8) {
                 sectionTitle(L.secAbout(lang))
 
                 VStack(alignment: .leading, spacing: 12) {

@@ -1,6 +1,816 @@
 import SwiftUI
 import UIKit
 import PhotosUI
+import AVFoundation
+
+// MARK: - Automatic Qur'an Verse Cross-Link Detection & Quick Preview Drawer + 60fps Voice Note Recorder Engine
+
+struct JournalVerseCrossLink: Identifiable, Equatable, Hashable {
+    let surahNumber: Int
+    let surahName: String
+    let startAyah: Int
+    let endAyah: Int
+
+    var id: String { "\(surahNumber):\(startAyah)-\(endAyah)" }
+
+    var referenceCode: String {
+        startAyah == endAyah ? "\(surahNumber):\(startAyah)" : "\(surahNumber):\(startAyah)-\(endAyah)"
+    }
+
+    var badgeLabel: String {
+        "\(surahName) · \(referenceCode)"
+    }
+}
+
+private final class CachedCrossLinksBox: NSObject {
+    let links: [JournalVerseCrossLink]
+    init(_ links: [JournalVerseCrossLink]) { self.links = links }
+}
+
+@MainActor
+private enum JournalVerseCrossLinkDetector {
+    private static let cache: NSCache<NSString, CachedCrossLinksBox> = {
+        let c = NSCache<NSString, CachedCrossLinksBox>()
+        c.countLimit = 320
+        return c
+    }()
+
+    private static let regex: NSRegularExpression? = {
+        // Group 1: optional explicit QS prefix; Group 2: surah (no leading 0); Group 3: start ayah (no leading 0); Group 4: optional end ayah
+        let pattern = #"(?i)(\bQS\.?\s*)?\b([1-9]\d{0,2})\s*:\s*([1-9]\d{0,2})(?:\s*[-–—]\s*([1-9]\d{0,2}))?\b"#
+        return try? NSRegularExpression(pattern: pattern, options: [])
+    }()
+
+    private static let clockSuffixWords = ["am", "pm", "wib", "wita", "wit", "utc", "gmt"]
+
+    static func detect(in text: String, repository: QuranRepository, limit: Int = 6) -> [JournalVerseCrossLink] {
+        guard text.contains(":"), !repository.surahs.isEmpty else { return [] }
+        let cacheKey = "\(text.hashValue)-\(text.count)-\(limit)" as NSString
+        if let hit = cache.object(forKey: cacheKey) {
+            return hit.links
+        }
+
+        guard let regex else { return [] }
+        let ns = text as NSString
+        let fullLen = ns.length
+        let matches = regex.matches(in: text, options: [], range: NSRange(location: 0, length: fullLen))
+        if matches.isEmpty {
+            cache.setObject(CachedCrossLinksBox([]), forKey: cacheKey)
+            return []
+        }
+
+        var results: [JournalVerseCrossLink] = []
+        var seen = Set<String>()
+
+        for match in matches {
+            let hasExplicitQS = match.range(at: 1).location != NSNotFound
+            let surahRange = match.range(at: 2)
+            let startRange = match.range(at: 3)
+            guard surahRange.location != NSNotFound, startRange.location != NSNotFound else { continue }
+
+            if !hasExplicitQS {
+                // Reject sub-parts of HH:MM:SS timestamps, URLs (// or /), or leading-zero hours like 08:30
+                if surahRange.location > 0 {
+                    let prevChar = ns.substring(with: NSRange(location: surahRange.location - 1, length: 1))
+                    if prevChar == ":" || prevChar == "/" || prevChar == "0" {
+                        continue
+                    }
+                }
+                let matchEnd = match.range.location + match.range.length
+                if matchEnd < fullLen {
+                    let nextChar = ns.substring(with: NSRange(location: matchEnd, length: 1))
+                    if nextChar == ":" { continue }
+
+                    let tailLen = min(10, fullLen - matchEnd)
+                    let tail = ns.substring(with: NSRange(location: matchEnd, length: tailLen))
+                        .trimmingCharacters(in: .whitespaces)
+                        .lowercased()
+                    if clockSuffixWords.contains(where: { word in
+                        tail.hasPrefix(word) && (tail.count == word.count || !(tail.dropFirst(word.count).first?.isLetter ?? false))
+                    }) {
+                        continue
+                    }
+                }
+            }
+
+            guard let sNum = Int(ns.substring(with: surahRange)),
+                  (1...114).contains(sNum),
+                  let surah = repository.surah(sNum),
+                  let aStart = Int(ns.substring(with: startRange)),
+                  aStart >= 1, aStart <= surah.ayahCount else {
+                continue
+            }
+
+            var aEnd = aStart
+            let endRange = match.range(at: 4)
+            if endRange.location != NSNotFound,
+               let parsedEnd = Int(ns.substring(with: endRange)) {
+                guard parsedEnd >= aStart, parsedEnd <= surah.ayahCount else { continue }
+                aEnd = parsedEnd
+            }
+
+            let link = JournalVerseCrossLink(
+                surahNumber: sNum,
+                surahName: surah.name,
+                startAyah: aStart,
+                endAyah: aEnd
+            )
+            if seen.insert(link.id).inserted {
+                results.append(link)
+                if results.count >= limit { break }
+            }
+        }
+
+        cache.setObject(CachedCrossLinksBox(results), forKey: cacheKey)
+        return results
+    }
+}
+
+private struct JournalVerseCrossLinkBadgeStrip: View {
+    let links: [JournalVerseCrossLink]
+    let accent: Color
+    let isDark: Bool
+    let onTap: (JournalVerseCrossLink) -> Void
+
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 6) {
+                ForEach(links) { link in
+                    Button {
+                        QuranHaptics.selection()
+                        onTap(link)
+                    } label: {
+                        HStack(spacing: 4.5) {
+                            Image(systemName: "book.closed.fill")
+                                .font(.system(size: 9.5, weight: .semibold))
+                            Text(link.badgeLabel)
+                                .font(.system(size: 11, weight: .semibold).monospacedDigit())
+                                .lineLimit(1)
+                            Image(systemName: "arrow.up.right")
+                                .font(.system(size: 8.5, weight: .bold))
+                                .opacity(0.82)
+                        }
+                        .foregroundStyle(accent)
+                        .padding(.horizontal, 9.5)
+                        .frame(height: 23)
+                        .background(accent.opacity(isDark ? 0.21 : 0.12), in: Capsule(style: .continuous))
+                        .overlay(
+                            Capsule(style: .continuous)
+                                .strokeBorder(accent.opacity(isDark ? 0.36 : 0.22), lineWidth: 0.75)
+                        )
+                    }
+                    .quranLiquidPress(intensity: 1.15)
+                }
+            }
+            .padding(.vertical, 2)
+        }
+        .scrollClipDisabled()
+    }
+}
+
+private struct JournalVerseQuickPreviewSheet: View {
+    @EnvironmentObject private var repository: QuranRepository
+    @EnvironmentObject private var store: QuranStore
+    @EnvironmentObject private var audio: QuranAudioPlayer
+    @Environment(\.quranTheme) private var theme
+    @Environment(\.quranAppearance) private var appearance
+    @Environment(\.colorScheme) private var systemScheme
+    @Environment(\.quranDismiss) private var dismiss
+
+    let link: JournalVerseCrossLink
+    var onEmbedQuote: ((QuotedVerse) -> Void)? = nil
+    var onBeforeJumpToMushaf: (() -> Void)? = nil
+
+    private var isDarkResolved: Bool {
+        (appearance.preferredColorScheme ?? systemScheme) == .dark
+    }
+
+    var body: some View {
+        let t = theme.tokens
+        let lang = store.language
+        let isDark = isDarkResolved
+
+        QuranAutosizingSheet(prefersFullWhenRich: false) {
+            QuranSheetHeader(
+                title: "QS. \(link.badgeLabel)",
+                onClose: { dismiss() }
+            )
+        } content: {
+            if let surah = repository.surah(link.surahNumber) {
+                let quote = QuotedVerse(surah: surah, startAyah: link.startAyah, endAyah: link.endAyah)
+                let isThisPlaying = audio.currentSurahNumber == surah.number
+                    && audio.currentAyahNumber == link.startAyah
+                    && (audio.isPlaying || audio.isBuffering)
+
+                VStack(alignment: .leading, spacing: 14) {
+                    ScrollView(showsIndicators: false) {
+                        VStack(alignment: .leading, spacing: 12) {
+                            QuranArabicText(
+                                text: quote.arabic,
+                                font: store.arabicFontChoice.swiftUIFont(size: 22),
+                                color: t.primaryInk,
+                                lineSpacing: store.arabicFontChoice.lineSpacingAdjustment(for: 8),
+                                lineLimit: nil
+                            )
+                            .padding(14)
+                            .frame(maxWidth: .infinity, alignment: .trailing)
+                            .background(
+                                t.insetSurface.opacity(isDark ? 0.65 : 0.78),
+                                in: RoundedRectangle(cornerRadius: 16, style: .continuous)
+                            )
+
+                            Text(quote.translation(for: lang))
+                                .font(.system(size: 13.5))
+                                .foregroundStyle(t.primaryInk.opacity(isDark ? 0.90 : 0.84))
+                                .lineSpacing(3.6)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                    }
+                    .frame(maxHeight: 280)
+
+                    HStack(spacing: 8) {
+                        Button {
+                            QuranHaptics.selection()
+                            if audio.currentSurahNumber == surah.number && audio.currentAyahNumber == link.startAyah {
+                                audio.togglePlayPause()
+                            } else {
+                                audio.play(surah: surah.number, ayah: link.startAyah)
+                            }
+                        } label: {
+                            HStack(spacing: 6) {
+                                Image(systemName: isThisPlaying ? "pause.fill" : "play.fill")
+                                    .font(.system(size: 11.5, weight: .bold))
+                                Text(
+                                    isThisPlaying
+                                        ? L.m(lang, en: "Pause", id: "Jeda", nl: "Pauze", fr: "Pause", de: "Pause", zh: "暂停", ja: "一時停止")
+                                        : L.m(lang, en: "Listen", id: "Dengar", nl: "Luister", fr: "Écouter", de: "Anhören", zh: "聆听", ja: "再生")
+                                )
+                                .font(.system(size: 12.5, weight: .semibold))
+                                .lineLimit(1)
+                            }
+                            .foregroundStyle(t.primaryInk)
+                            .padding(.horizontal, 13)
+                            .frame(height: 38)
+                            .background(t.elevatedSurface, in: Capsule(style: .continuous))
+                            .overlay(Capsule(style: .continuous).strokeBorder(t.hairline, lineWidth: 0.8))
+                        }
+                        .quranLiquidPress(intensity: 1.15)
+
+                        if let onEmbedQuote {
+                            Button {
+                                QuranHaptics.success()
+                                onEmbedQuote(quote)
+                                dismiss()
+                            } label: {
+                                HStack(spacing: 5.5) {
+                                    Image(systemName: "quote.opening")
+                                        .font(.system(size: 11, weight: .bold))
+                                    Text(L.m(lang, en: "Embed", id: "Kutip", nl: "Invoegen", fr: "Citer", de: "Zitieren", zh: "引用", ja: "引用"))
+                                        .font(.system(size: 12.5, weight: .semibold))
+                                        .lineLimit(1)
+                                }
+                                .foregroundStyle(t.accent)
+                                .padding(.horizontal, 13)
+                                .frame(height: 38)
+                                .background(t.accent.opacity(isDark ? 0.20 : 0.12), in: Capsule(style: .continuous))
+                                .overlay(Capsule(style: .continuous).strokeBorder(t.accent.opacity(0.32), lineWidth: 0.8))
+                            }
+                            .quranLiquidPress(intensity: 1.15)
+                        }
+
+                        Spacer(minLength: 0)
+
+                        Button {
+                            QuranHaptics.light()
+                            onBeforeJumpToMushaf?()
+                            dismiss()
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
+                                store.openSurah(surah.number, ayah: link.startAyah, page: quote.page)
+                            }
+                        } label: {
+                            HStack(spacing: 5.5) {
+                                Text(L.m(lang, en: "Open Verse", id: "Buka Ayat", nl: "Open vers", fr: "Ouvrir", de: "Vers öffnen", zh: "打开经文", ja: "節を開く"))
+                                    .font(.system(size: 12.5, weight: .semibold))
+                                    .lineLimit(1)
+                                Image(systemName: "arrow.up.right")
+                                    .font(.system(size: 10.5, weight: .bold))
+                            }
+                            .foregroundStyle(t.primaryButtonLabel)
+                            .padding(.horizontal, 15)
+                            .frame(height: 38)
+                            .background(t.accent, in: Capsule(style: .continuous))
+                        }
+                        .quranLiquidPress(intensity: 1.15)
+                    }
+                }
+                .padding(.horizontal, 18)
+                .padding(.top, 2)
+                .padding(.bottom, 16)
+            }
+        }
+    }
+}
+
+@MainActor
+private final class JournalVoiceNoteEngine: NSObject, ObservableObject {
+    static let barCount: Int = 44
+
+    @Published private(set) var isRecording: Bool = false
+    @Published private(set) var elapsedSeconds: Double = 0
+    @Published private(set) var liveBars: [Float] = Array(repeating: 0.06, count: 44)
+    @Published private(set) var instantLevel: Float = 0
+
+    @Published private(set) var playingBlockID: UUID? = nil
+    @Published private(set) var isPlayingVoiceNote: Bool = false
+    @Published private(set) var playbackProgress: Double = 0
+    @Published private(set) var playbackCurrentTime: Double = 0
+
+    private var recorder: AVAudioRecorder?
+    private var activeRecordingFileName: String?
+    private var recordingStartUptime: TimeInterval = 0
+    private var allRecordedPeaks: [Float] = []
+    private var meterTask: Task<Void, Never>?
+
+    private var player: AVAudioPlayer?
+    private var playbackTask: Task<Void, Never>?
+
+    func startRecording(
+        pausing audio: QuranAudioPlayer,
+        onPermissionDenied: @escaping () -> Void
+    ) {
+        guard !isRecording else { return }
+        stopPlayback()
+        if audio.isPlaying || audio.isBuffering {
+            audio.pause()
+        }
+
+        Task { @MainActor in
+            let granted = await AVAudioApplication.requestRecordPermission()
+            guard granted else {
+                QuranHaptics.error()
+                onPermissionDenied()
+                return
+            }
+            self.beginRecorderSession(pausing: audio)
+        }
+    }
+
+    private func beginRecorderSession(pausing audio: QuranAudioPlayer) {
+        if audio.isPlaying || audio.isBuffering {
+            audio.pause()
+        }
+        let session = AVAudioSession.sharedInstance()
+        do {
+            try session.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker, .allowBluetoothHFP])
+            try session.setActive(true)
+        } catch {
+            return
+        }
+
+        let fileName = JournalVoiceNoteStorage.makeNewFileName()
+        let url = JournalVoiceNoteStorage.fileURL(for: fileName)
+        let settings: [String: Any] = [
+            AVFormatIDKey: Int(kAudioFormatMPEG4AAC),
+            AVSampleRateKey: 44_100.0,
+            AVNumberOfChannelsKey: 1,
+            AVEncoderAudioQualityKey: AVAudioQuality.high.rawValue
+        ]
+
+        guard let rec = try? AVAudioRecorder(url: url, settings: settings) else {
+            restorePlaybackSession()
+            return
+        }
+        rec.isMeteringEnabled = true
+        rec.prepareToRecord()
+        guard rec.record() else {
+            restorePlaybackSession()
+            return
+        }
+
+        recorder = rec
+        activeRecordingFileName = fileName
+        recordingStartUptime = ProcessInfo.processInfo.systemUptime
+        elapsedSeconds = 0
+        instantLevel = 0.08
+        liveBars = Array(repeating: 0.06, count: Self.barCount)
+        allRecordedPeaks.removeAll(keepingCapacity: true)
+
+        QuranHaptics.medium()
+        withAnimation(QuranLiquidSpring.islandMorph) {
+            isRecording = true
+        }
+
+        meterTask?.cancel()
+        meterTask = Task { @MainActor [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 33_000_000)
+                guard !Task.isCancelled, let self, self.isRecording else { break }
+                self.sampleRecorderMeterTick()
+            }
+        }
+    }
+
+    private func sampleRecorderMeterTick() {
+        guard let rec = recorder, rec.isRecording else { return }
+        rec.updateMeters()
+        let avgDB = rec.averagePower(forChannel: 0)
+        let peakDB = rec.peakPower(forChannel: 0)
+        // Map [-52 dB ... -1 dB] perceptually so soft speech gently ripples and normal/loud voice drives massive bars!
+        let blendedDB = avgDB * 0.58 + peakDB * 0.42
+        let clamped = min(1.0, max(0.0, (blendedDB + 52.0) / 50.0))
+        let curved = Float(pow(Double(clamped), 1.18))
+        let smoothed = instantLevel * 0.28 + curved * 0.72
+        let barAmp = min(1.0, max(0.055, smoothed))
+
+        instantLevel = smoothed
+        elapsedSeconds = max(0, ProcessInfo.processInfo.systemUptime - recordingStartUptime)
+        allRecordedPeaks.append(barAmp)
+
+        var next = liveBars
+        if !next.isEmpty {
+            next.removeFirst()
+        }
+        next.append(barAmp)
+        liveBars = next
+    }
+
+    func finishRecording() -> (fileName: String, duration: Double, samples: [Float])? {
+        guard isRecording else { return nil }
+        meterTask?.cancel()
+        meterTask = nil
+
+        let finalDuration = max(recorder?.currentTime ?? elapsedSeconds, elapsedSeconds)
+        recorder?.stop()
+        recorder = nil
+        let savedName = activeRecordingFileName
+        activeRecordingFileName = nil
+        restorePlaybackSession()
+
+        withAnimation(QuranLiquidSpring.islandMorph) {
+            isRecording = false
+            instantLevel = 0
+        }
+
+        guard let fileName = savedName else { return nil }
+        guard finalDuration >= 0.35, JournalVoiceNoteStorage.exists(named: fileName) else {
+            JournalVoiceNoteStorage.delete(named: fileName)
+            return nil
+        }
+
+        let summarySamples = Self.downsampleWaveform(allRecordedPeaks, targetCount: 40)
+        allRecordedPeaks.removeAll()
+        QuranHaptics.success()
+        return (fileName, finalDuration, summarySamples)
+    }
+
+    func cancelRecording() {
+        guard isRecording else { return }
+        meterTask?.cancel()
+        meterTask = nil
+        recorder?.stop()
+        recorder = nil
+        if let fName = activeRecordingFileName {
+            JournalVoiceNoteStorage.delete(named: fName)
+        }
+        activeRecordingFileName = nil
+        allRecordedPeaks.removeAll()
+        restorePlaybackSession()
+        QuranHaptics.light()
+        withAnimation(QuranLiquidSpring.islandMorph) {
+            isRecording = false
+            instantLevel = 0
+        }
+    }
+
+    func togglePlayback(blockID: UUID, fileName: String, pausing audio: QuranAudioPlayer) {
+        if isRecording { return }
+        if playingBlockID == blockID, let p = player {
+            if p.isPlaying {
+                p.pause()
+                isPlayingVoiceNote = false
+                playbackTask?.cancel()
+            } else {
+                if audio.isPlaying || audio.isBuffering {
+                    audio.pause()
+                }
+                configurePlaybackSession()
+                p.play()
+                isPlayingVoiceNote = true
+                startPlaybackTicker()
+            }
+            return
+        }
+
+        stopPlayback()
+        if audio.isPlaying || audio.isBuffering {
+            audio.pause()
+        }
+        let url = JournalVoiceNoteStorage.fileURL(for: fileName)
+        guard FileManager.default.fileExists(atPath: url.path) else { return }
+        configurePlaybackSession()
+        guard let newPlayer = try? AVAudioPlayer(contentsOf: url) else { return }
+        newPlayer.prepareToPlay()
+        guard newPlayer.play() else { return }
+
+        player = newPlayer
+        playingBlockID = blockID
+        isPlayingVoiceNote = true
+        playbackProgress = 0
+        playbackCurrentTime = 0
+        startPlaybackTicker()
+    }
+
+    func seekPlayback(blockID: UUID, fileName: String, fraction: Double, pausing audio: QuranAudioPlayer) {
+        let clamped = min(0.995, max(0.0, fraction))
+        if playingBlockID != blockID || player == nil {
+            let url = JournalVoiceNoteStorage.fileURL(for: fileName)
+            guard FileManager.default.fileExists(atPath: url.path) else { return }
+            if audio.isPlaying || audio.isBuffering {
+                audio.pause()
+            }
+            configurePlaybackSession()
+            guard let newPlayer = try? AVAudioPlayer(contentsOf: url) else { return }
+            newPlayer.prepareToPlay()
+            player = newPlayer
+            playingBlockID = blockID
+            isPlayingVoiceNote = false
+        }
+        guard let p = player, p.duration > 0.05 else { return }
+        let targetTime = clamped * p.duration
+        p.currentTime = targetTime
+        playbackCurrentTime = targetTime
+        playbackProgress = clamped
+    }
+
+    func stopPlayback() {
+        playbackTask?.cancel()
+        playbackTask = nil
+        player?.stop()
+        player = nil
+        playingBlockID = nil
+        isPlayingVoiceNote = false
+        playbackProgress = 0
+        playbackCurrentTime = 0
+    }
+
+    private func startPlaybackTicker() {
+        playbackTask?.cancel()
+        playbackTask = Task { @MainActor [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 33_000_000)
+                guard !Task.isCancelled, let self, let p = self.player else { break }
+                if p.isPlaying {
+                    let dur = max(0.05, p.duration)
+                    self.playbackCurrentTime = p.currentTime
+                    self.playbackProgress = min(1.0, max(0.0, p.currentTime / dur))
+                } else {
+                    self.isPlayingVoiceNote = false
+                    self.playbackProgress = 0
+                    self.playbackCurrentTime = 0
+                    self.playingBlockID = nil
+                    self.player = nil
+                    break
+                }
+            }
+        }
+    }
+
+    private func configurePlaybackSession() {
+        let session = AVAudioSession.sharedInstance()
+        try? session.setCategory(.playback, mode: .default, options: [])
+        try? session.setActive(true)
+    }
+
+    private func restorePlaybackSession() {
+        let session = AVAudioSession.sharedInstance()
+        try? session.setCategory(.playback, mode: .default, options: [])
+    }
+
+    private static func downsampleWaveform(_ raw: [Float], targetCount: Int) -> [Float] {
+        guard !raw.isEmpty, targetCount > 0 else {
+            return Array(repeating: 0.18, count: max(1, targetCount))
+        }
+        if raw.count <= targetCount {
+            var padded = raw
+            while padded.count < targetCount {
+                padded.append(raw.last ?? 0.15)
+            }
+            return padded.map { min(1.0, max(0.08, $0)) }
+        }
+        var out: [Float] = []
+        out.reserveCapacity(targetCount)
+        let step = Double(raw.count) / Double(targetCount)
+        for i in 0..<targetCount {
+            let start = Int(floor(Double(i) * step))
+            let end = min(raw.count, max(start + 1, Int(ceil(Double(i + 1) * step))))
+            var peak: Float = 0.08
+            var sum: Float = 0
+            for j in start..<end {
+                peak = max(peak, raw[j])
+                sum += raw[j]
+            }
+            let mean = sum / Float(max(1, end - start))
+            out.append(min(1.0, max(0.08, peak * 0.68 + mean * 0.32)))
+        }
+        return out
+    }
+}
+
+/// Massive, high-amplitude symmetric real-time acoustic waveform inside the recording Liquid Glass pillbar!
+private struct MassiveLiveVoiceWaveformView: View {
+    let bars: [Float]
+    let instantLevel: Float
+    let accent: Color
+    let isDark: Bool
+
+    private var liveCoral: Color {
+        Color(red: 0.95, green: 0.28, blue: 0.32)
+    }
+
+    var body: some View {
+        let samples = bars
+        let level = CGFloat(min(1.0, max(0.0, instantLevel)))
+        let dark = isDark
+        let barAccent = accent
+        let coral = liveCoral
+
+        Canvas { ctx, size in
+            guard size.width > 12, size.height > 10, !samples.isEmpty else { return }
+            let midY = size.height * 0.5
+            let maxBarH = max(12.0, size.height - 6.0)
+
+            // 1. Voice-reactive ambient acoustic aura behind the waveform
+            if level > 0.07 {
+                let glowAlpha = Double(min(0.46, level * (dark ? 0.50 : 0.34)))
+                let glowR = max(size.width * 0.55, 60.0)
+                let center = CGPoint(x: size.width * 0.62, y: midY)
+                let glowRect = CGRect(x: center.x - glowR, y: center.y - glowR, width: glowR * 2, height: glowR * 2)
+                ctx.fill(
+                    Path(ellipseIn: glowRect),
+                    with: .radialGradient(
+                        Gradient(stops: [
+                            .init(color: coral.opacity(glowAlpha), location: 0.0),
+                            .init(color: barAccent.opacity(glowAlpha * 0.45), location: 0.52),
+                            .init(color: .clear, location: 1.0)
+                        ]),
+                        center: center,
+                        startRadius: 2,
+                        endRadius: glowR
+                    )
+                )
+            }
+
+            // 2. Massive symmetric rounded acoustic bars filling the pillbar width
+            let pitch: CGFloat = 4.6
+            let barW: CGFloat = 2.75
+            let fitCount = max(8, min(samples.count, Int(floor(size.width / pitch))))
+            let slice = samples.suffix(fitCount)
+            let totalUsedW = CGFloat(fitCount) * pitch - (pitch - barW)
+            let startX = max(0, (size.width - totalUsedW) * 0.5)
+
+            for (offset, ampRaw) in slice.enumerated() {
+                let amp = CGFloat(min(1.0, max(0.055, ampRaw)))
+                // Gentle capsule-edge taper on first/last 2 bars so tall peaks kiss the curved pillbar cleanly
+                let edgeDist = min(offset, fitCount - 1 - offset)
+                let taper: CGFloat = edgeDist == 0 ? 0.58 : (edgeDist == 1 ? 0.82 : 1.0)
+                let h = max(3.6, (3.6 + (maxBarH - 3.6) * amp) * taper)
+                let x = startX + CGFloat(offset) * pitch
+                let rect = CGRect(x: x, y: midY - h * 0.5, width: barW, height: h)
+                let barPath = Path(roundedRect: rect, cornerRadius: barW * 0.5)
+
+                let isHotPeak = amp > 0.48
+                let alpha = Double(0.45 + 0.55 * min(1.0, amp * 1.25))
+                ctx.fill(
+                    barPath,
+                    with: .linearGradient(
+                        Gradient(colors: [
+                            (isHotPeak ? coral : barAccent).opacity(alpha),
+                            barAccent.opacity(alpha * 0.86),
+                            (isHotPeak ? coral : barAccent).opacity(alpha)
+                        ]),
+                        startPoint: CGPoint(x: x, y: rect.minY),
+                        endPoint: CGPoint(x: x, y: rect.maxY)
+                    )
+                )
+            }
+        }
+        .allowsHitTesting(false)
+    }
+}
+
+/// Interactive pitch-snapped (56pt = 2 × 28pt) Voice Note playback pillbar inside the Journal Editor!
+private struct JournalVoiceNoteBlockView: View {
+    let blockID: UUID
+    let fileName: String
+    let durationSeconds: Double
+    let waveformSamples: [Float]
+    let accent: Color
+    let isDark: Bool
+    let tokens: QuranThemeTokens
+    let language: AppLanguage
+    @ObservedObject var engine: JournalVoiceNoteEngine
+    let onPlayToggle: () -> Void
+    let onScrub: (Double) -> Void
+    let onDelete: () -> Void
+
+    var body: some View {
+        let isActive = (engine.playingBlockID == blockID)
+        let isPlaying = isActive && engine.isPlayingVoiceNote
+        let progress = isActive ? engine.playbackProgress : 0.0
+        let shownTime = isActive && (isPlaying || engine.playbackCurrentTime > 0.05)
+            ? engine.playbackCurrentTime
+            : durationSeconds
+        let samples = waveformSamples.isEmpty ? Array(repeating: Float(0.28), count: 36) : waveformSamples
+
+        HStack(spacing: 10) {
+            Button(action: {
+                QuranHaptics.selection()
+                onPlayToggle()
+            }) {
+                ZStack {
+                    Circle()
+                        .fill(accent)
+                    Image(systemName: isPlaying ? "pause.fill" : "play.fill")
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundStyle(tokens.primaryButtonLabel)
+                        .offset(x: isPlaying ? 0 : 0.8)
+                        .contentTransition(.symbolEffect(.replace))
+                }
+                .frame(width: 34, height: 34)
+            }
+            .quranLiquidPress(intensity: 1.15)
+
+            GeometryReader { geo in
+                let w = max(40, geo.size.width)
+                let playedTint = accent
+                let unplayedTint = tokens.primaryInk.opacity(isDark ? 0.30 : 0.22)
+                Canvas { ctx, size in
+                    let midY = size.height * 0.5
+                    let maxH = max(10, size.height - 6)
+                    let barW: CGFloat = 2.6
+                    let count = max(12, min(samples.count, Int(floor(size.width / 4.4))))
+                    let spacing = count > 1 ? (size.width - CGFloat(count) * barW) / CGFloat(count - 1) : 2.0
+
+                    for i in 0..<count {
+                        let sampleIdx = min(samples.count - 1, Int((Double(i) / Double(max(1, count - 1))) * Double(samples.count - 1)))
+                        let amp = CGFloat(min(1.0, max(0.10, samples[sampleIdx])))
+                        let h = max(3.5, maxH * amp)
+                        let x = CGFloat(i) * (barW + spacing)
+                        let barFrac = Double(i) / Double(max(1, count - 1))
+                        let isPlayed = isActive && barFrac <= progress
+                        let rect = CGRect(x: x, y: midY - h * 0.5, width: barW, height: h)
+                        ctx.fill(
+                            Path(roundedRect: rect, cornerRadius: barW * 0.5),
+                            with: .color(isPlayed ? playedTint : unplayedTint)
+                        )
+                    }
+                }
+                .contentShape(Rectangle())
+                .gesture(
+                    DragGesture(minimumDistance: 0)
+                        .onChanged { val in
+                            let frac = min(1.0, max(0.0, Double(val.location.x / w)))
+                            onScrub(frac)
+                        }
+                )
+            }
+            .frame(maxWidth: .infinity)
+            .frame(height: 32)
+
+            Text(JournalVoiceNoteStorage.formatDuration(shownTime))
+                .font(.system(size: 11.5, weight: .semibold).monospacedDigit())
+                .foregroundStyle(isPlaying ? accent : tokens.secondaryInk)
+                .frame(minWidth: 32, alignment: .trailing)
+
+            Button {
+                onDelete()
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 8.5, weight: .bold))
+                    .foregroundStyle(tokens.secondaryInk)
+                    .frame(width: 22, height: 22)
+                    .background(tokens.insetSurface.opacity(0.88), in: Circle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(L.deleteLabel(language))
+        }
+        .padding(.leading, 8)
+        .padding(.trailing, 10)
+        .frame(height: 48)
+        .background(
+            ZStack {
+                Capsule(style: .continuous).fill(tokens.elevatedSurface.opacity(isDark ? 0.92 : 0.96))
+                Capsule(style: .continuous).fill(accent.opacity(isDark ? 0.12 : 0.065))
+            }
+        )
+        .clipShape(Capsule(style: .continuous))
+        .overlay(
+            Capsule(style: .continuous)
+                .strokeBorder(isPlaying ? accent.opacity(0.55) : tokens.hairline, lineWidth: isPlaying ? 1.1 : 0.8)
+        )
+        .frame(height: RichTextCodec.linePitch * 2)
+    }
+}
 
 // MARK: - Native iOS 26 / 27 Notes & Journal Workspace (Rich Block Editor + Native To-Do + Gallery Photos + Highlights)
 
@@ -64,6 +874,8 @@ struct BookmarksView: View {
     @State private var showPinSetupForNoteID: UUID? = nil
     @State private var editingHighlight: QuranTextHighlight? = nil
     @State private var fullTafsirTarget: TafsirSheetTarget? = nil
+    @State private var previewingCrossLink: JournalVerseCrossLink? = nil
+    @State private var sharingNoteStudioTarget: QuranJournalNote? = nil
     @State private var isScrollingJournal: Bool = false
     @State private var scrollHideTask: Task<Void, Never>? = nil
     @State private var journalScrollProgress: CGFloat = 0
@@ -72,6 +884,8 @@ struct BookmarksView: View {
     @State private var noteMidYBox = JournalNoteMidYBox()
     @State private var activeMoodCelebration: MoodCelebrationTrigger? = nil
     @State private var moodCelebrationClearTask: Task<Void, Never>? = nil
+    @State private var activePinFeedbackBurst: PinFeedbackTrigger? = nil
+    @State private var pinFeedbackClearTask: Task<Void, Never>? = nil
     @FocusState private var isSearchFocused: Bool
 
     private static let previewAttrCache: NSCache<NSString, CachedPreviewAttributedBox> = {
@@ -199,6 +1013,14 @@ struct BookmarksView: View {
                         .id(burst.id)
                         .ignoresSafeArea()
                         .allowsHitTesting(false)
+                }
+
+                if let pinBurst = activePinFeedbackBurst {
+                    JournalPinFeedbackAtmosphereOverlay(trigger: pinBurst, isDark: isDarkResolved)
+                        .id(pinBurst.id)
+                        .ignoresSafeArea()
+                        .allowsHitTesting(false)
+                        .zIndex(19)
                 }
 
                 if showSearchBar {
@@ -508,6 +1330,16 @@ struct BookmarksView: View {
             TafsirReaderSheet(surah: item.surah, initialAyahNumber: item.initialAyahNumber)
                 .environmentObject(store)
                 .environmentObject(tafsir)
+        }
+        .quranDrawer(item: $previewingCrossLink) { link in
+            JournalVerseQuickPreviewSheet(link: link)
+                .environmentObject(repository)
+                .environmentObject(store)
+                .environmentObject(audio)
+        }
+        .quranDrawer(item: $sharingNoteStudioTarget) { targetNote in
+            QuranShareCardStudioSheet(payload: .note(targetNote))
+                .environmentObject(store)
         }
         .quranDrawer(
             isPresented: Binding(
@@ -858,6 +1690,9 @@ struct BookmarksView: View {
                         onMoodPicked: { pickedMood in
                             triggerMoodCelebration(pickedMood)
                         },
+                        onPinFeedback: { kind in
+                            triggerPinFeedbackBurst(kind)
+                        },
                         onUnlockVault: {
                             openLockedVaultPage()
                         }
@@ -872,6 +1707,9 @@ struct BookmarksView: View {
                         isDark: isDarkResolved,
                         onMoodPicked: { pickedMood in
                             triggerMoodCelebration(pickedMood)
+                        },
+                        onPinFeedback: { kind in
+                            triggerPinFeedbackBurst(kind)
                         },
                         onUnlockVault: {
                             openLockedVaultPage()
@@ -915,7 +1753,7 @@ struct BookmarksView: View {
                     }
                 }
 
-                // Left Mood Options + Right Morphing Liquid Glass Lock Vault Orb
+                // Left Mood Options + Right Morphing Non-Glass Lock Vault Orb
                 if trimmedSearch.isEmpty {
                     DailyMoodLiquidGlassBar(
                         tokens: t,
@@ -923,6 +1761,9 @@ struct BookmarksView: View {
                         isDark: isDarkResolved,
                         onMoodPicked: { pickedMood in
                             triggerMoodCelebration(pickedMood)
+                        },
+                        onPinFeedback: { kind in
+                            triggerPinFeedbackBurst(kind)
                         },
                         onUnlockVault: {
                             openLockedVaultPage()
@@ -1003,6 +1844,17 @@ struct BookmarksView: View {
             try? await Task.sleep(nanoseconds: 5_300_000_000)
             guard !Task.isCancelled, activeMoodCelebration?.id == nextTrigger.id else { return }
             activeMoodCelebration = nil
+        }
+    }
+
+    private func triggerPinFeedbackBurst(_ kind: PinFeedbackKind) {
+        pinFeedbackClearTask?.cancel()
+        let nextTrigger = PinFeedbackTrigger(kind: kind, startTime: Date().timeIntervalSinceReferenceDate)
+        activePinFeedbackBurst = nextTrigger
+        pinFeedbackClearTask = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 1_050_000_000)
+            guard !Task.isCancelled, activePinFeedbackBurst?.id == nextTrigger.id else { return }
+            activePinFeedbackBurst = nil
         }
     }
 
@@ -1192,6 +2044,9 @@ struct BookmarksView: View {
                 return .photo(id: UUID(), fileName: fileName, caption: cap)
             case .timestamp(_, let stampDate):
                 return .timestamp(id: UUID(), date: stampDate)
+            case .voiceNote(_, let fileName, let dur, let samples):
+                let copiedFile = JournalVoiceNoteStorage.duplicateFile(named: fileName) ?? fileName
+                return .voiceNote(id: UUID(), fileName: copiedFile, durationSeconds: dur, waveformSamples: samples)
             }
         }
         var duplicated = QuranJournalNote(
@@ -1286,13 +2141,12 @@ struct BookmarksView: View {
             )
         }
         Button {
-            QuranShareCardRenderer.shareNote(
-                note: note,
-                theme: store.effectiveTheme,
-                isDark: isDark,
-                fontChoice: store.arabicFontChoice,
-                language: lang
-            )
+            QuranHaptics.selection()
+            var targetNote = note
+            targetNote.syncDerivedFields()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
+                sharingNoteStudioTarget = targetNote
+            }
         } label: {
             Label(L.shareCard(lang), systemImage: "square.and.arrow.up")
         }
@@ -1312,10 +2166,11 @@ struct BookmarksView: View {
         case quote(id: UUID, verse: QuotedVerse)
         case photos(id: UUID, fileNames: [String])
         case timestamp(id: UUID, date: Date)
+        case voiceNote(id: UUID, durationSeconds: Double, waveformSamples: [Float])
 
         var id: UUID {
             switch self {
-            case .text(let id, _, _), .checklist(let id, _, _, _, _), .quote(let id, _), .photos(let id, _), .timestamp(let id, _):
+            case .text(let id, _, _), .checklist(let id, _, _, _, _), .quote(let id, _), .photos(let id, _), .timestamp(let id, _), .voiceNote(let id, _, _):
                 return id
             }
         }
@@ -1410,6 +2265,9 @@ struct BookmarksView: View {
             case .timestamp(let id, let stampDate):
                 flushPhotos()
                 slices.append(.timestamp(id: id, date: stampDate))
+            case .voiceNote(let id, _, let dur, let samples):
+                flushPhotos()
+                slices.append(.voiceNote(id: id, durationSeconds: dur, waveformSamples: samples))
             }
         }
         flushPhotos()
@@ -1543,6 +2401,39 @@ struct BookmarksView: View {
                     .frame(height: 22)
                     .quranGlassCapsule(interactive: false)
 
+                case .voiceNote(_, let dur, let samples):
+                    HStack(spacing: 8) {
+                        Image(systemName: "waveform")
+                            .font(.system(size: 11, weight: .bold))
+                            .foregroundStyle(accent)
+                            .frame(width: 24, height: 24)
+                            .background(accent.opacity(isDark ? 0.22 : 0.13), in: Circle())
+
+                        Canvas { ctx, size in
+                            let bars = samples.isEmpty ? Array(repeating: Float(0.32), count: 24) : samples
+                            let midY = size.height * 0.5
+                            let count = min(24, max(10, Int(size.width / 4.2)))
+                            let barW: CGFloat = 2.2
+                            let step = count > 1 ? (size.width - CGFloat(count) * barW) / CGFloat(count - 1) : 2.0
+                            for i in 0..<count {
+                                let idx = min(bars.count - 1, Int((Double(i) / Double(max(1, count - 1))) * Double(bars.count - 1)))
+                                let h = max(3.0, (size.height - 2.0) * CGFloat(min(1.0, max(0.12, bars[idx]))))
+                                let rect = CGRect(x: CGFloat(i) * (barW + step), y: midY - h * 0.5, width: barW, height: h)
+                                ctx.fill(Path(roundedRect: rect, cornerRadius: 1.1), with: .color(accent.opacity(isDark ? 0.72 : 0.58)))
+                            }
+                        }
+                        .frame(maxWidth: 132)
+                        .frame(height: 18)
+
+                        Text(JournalVoiceNoteStorage.formatDuration(dur))
+                            .font(.system(size: 11, weight: .semibold).monospacedDigit())
+                            .foregroundStyle(t.secondaryInk)
+                    }
+                    .padding(.leading, 6)
+                    .padding(.trailing, 11)
+                    .frame(height: 32)
+                    .background(t.insetSurface.opacity(isDark ? 0.65 : 0.72), in: Capsule(style: .continuous))
+
                 case .photos(_, let fileNames):
                     if fileNames.count == 1,
                        let thumb = JournalPhotoStorage.loadThumbnail(named: fileNames[0], maxPixelSize: 420) {
@@ -1592,6 +2483,19 @@ struct BookmarksView: View {
                             }
                         }
                     }
+                }
+            }
+
+            let quotedIDs = Set(note.quotedVerses.map { "\($0.surahNumber):\($0.ayahNumber)-\($0.effectiveEndAyah)" })
+            let cardCrossLinks = JournalVerseCrossLinkDetector.detect(in: note.body, repository: repository, limit: 4)
+                .filter { !quotedIDs.contains($0.id) }
+            if !cardCrossLinks.isEmpty {
+                JournalVerseCrossLinkBadgeStrip(
+                    links: cardCrossLinks,
+                    accent: accent,
+                    isDark: isDark
+                ) { tappedLink in
+                    previewingCrossLink = tappedLink
                 }
             }
 
@@ -3534,7 +4438,10 @@ private struct NativeJournalEditorView: View {
     @State private var draft: QuranJournalNote
     @State private var lastPersistedSnapshot: QuranJournalNote
     @StateObject private var richCoordinator = RichEditorCoordinator()
+    @StateObject private var voiceEngine = JournalVoiceNoteEngine()
     @State private var showVersePicker: Bool = false
+    @State private var previewingEditorCrossLink: JournalVerseCrossLink? = nil
+    @State private var editorShareNotePayload: QuranJournalNote? = nil
     @State private var showFormatBar: Bool = false
     @State private var showStationeryPopover: Bool = false
     @State private var showDeleteConfirm: Bool = false
@@ -3579,19 +4486,6 @@ private struct NativeJournalEditorView: View {
 
     private var isAnyKeyboardOpen: Bool {
         isTitleEditing || isTagInputFocused || richCoordinator.isKeyboardActive || focusedTodoID != nil || focusedChecklistTitleID != nil || focusedPhotoCaptionID != nil
-    }
-
-    private var isDraftCompletelyBlank: Bool {
-        guard !isExisting,
-              draft.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-              draft.tags.isEmpty,
-              draft.quotedVerses.isEmpty else { return false }
-        return draft.blocks.allSatisfy { block in
-            if case .text(_, let t, _) = block {
-                return t.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            }
-            return false
-        }
     }
 
     /// True whenever an option drawer/popover directly owned by the 5-tool pillbar (`Aa`, Pick Verse, Stationery/Background) is visible!
@@ -3699,22 +4593,10 @@ private struct NativeJournalEditorView: View {
                     }
                     .frame(height: 0)
 
-                    // Structured Editorial Metadata + Quick Templates (on Blank Draft) — Tags Now Sit Below Last Written Text!
-                    VStack(alignment: .leading, spacing: 9) {
+                    // Optional Subtle Checklist / Word-Count Summary (Zero Top Date Pill & Zero Template Chips!)
+                    let todos = draft.allTodoItems
+                    if !todos.isEmpty || totalWordCount > 0 {
                         HStack(spacing: 8) {
-                            HStack(spacing: 5) {
-                                Image(systemName: "clock")
-                                    .font(.system(size: 10, weight: .semibold))
-                                    .foregroundStyle(accent)
-                                Text(draft.updatedAt.formatted(date: .abbreviated, time: .shortened))
-                                    .font(.system(size: 11.5, weight: .semibold).monospacedDigit())
-                                    .foregroundStyle(t.secondaryInk)
-                            }
-                            .padding(.horizontal, 10)
-                            .frame(height: 24)
-                            .quranGlassCapsule(interactive: false)
-
-                            let todos = draft.allTodoItems
                             if !todos.isEmpty {
                                 let done = todos.filter(\.isCompleted).count
                                 HStack(spacing: 3.5) {
@@ -3725,8 +4607,8 @@ private struct NativeJournalEditorView: View {
                                 }
                                 .foregroundStyle(done == todos.count ? accent : t.secondaryInk)
                                 .padding(.horizontal, 8.5)
-                                .frame(height: 24)
-                                .quranGlassCapsule(interactive: false)
+                                .frame(height: 23)
+                                .background(t.insetSurface.opacity(0.78), in: Capsule())
                             }
 
                             Spacer()
@@ -3740,15 +4622,9 @@ private struct NativeJournalEditorView: View {
                                     .foregroundStyle(t.secondaryInk.opacity(0.68))
                             }
                         }
-
-                        if isDraftCompletelyBlank {
-                            editorQuickTemplateStrip(accent: accent, tokens: t, lang: lang)
-                                .transition(.opacity.combined(with: .move(edge: .top)))
-                        }
+                        .padding(.horizontal, 22)
+                        .padding(.bottom, 8)
                     }
-                    .padding(.horizontal, 22)
-                    .padding(.bottom, 10)
-                    .animation(QuranLiquidSpring.morph, value: isDraftCompletelyBlank)
 
                     if draft.paperStyle != .plain {
                         VStack(spacing: 2) {
@@ -3796,8 +4672,19 @@ private struct NativeJournalEditorView: View {
                                     focusFirstOrTrailingTextBlock(preferFirst: false)
                                 }
 
-                            editorInlineTagsRow(accent: accent, tokens: t, lang: lang)
-                                .frame(height: RichTextCodec.linePitch)
+                            // Bottom-Left Tag Strip + Bottom-Right Plain Non-Glass Journal Date Aligned Horizontally After Note Text!
+                            HStack(alignment: .center, spacing: 10) {
+                                editorInlineTagsRow(accent: accent, tokens: t, lang: lang)
+
+                                Spacer(minLength: 6)
+
+                                Text(draft.updatedAt.formatted(date: .abbreviated, time: .shortened))
+                                    .font(.system(size: 11.5, weight: .medium).monospacedDigit())
+                                    .foregroundStyle(t.secondaryInk.opacity(0.76))
+                                    .lineLimit(1)
+                                    .fixedSize(horizontal: true, vertical: false)
+                            }
+                            .frame(height: RichTextCodec.linePitch)
 
                             // Remaining blank paper tap area below tags (exact 7 × 28pt = 196pt so stationery lines continue smoothly!)
                             Color.clear
@@ -3852,7 +4739,8 @@ private struct NativeJournalEditorView: View {
                 .padding(.top, 6)
                 .zIndex(15)
 
-            let shouldTuckAudioInEditor = isAnyKeyboardOpen || showFormatBar || showStationeryPopover || showVersePicker
+            let isRecordingVoice = voiceEngine.isRecording
+            let shouldTuckAudioInEditor = isAnyKeyboardOpen || showFormatBar || showStationeryPopover || showVersePicker || isRecordingVoice
             let isInlineMinimizedAudio = audio.hasActiveTrack && !shouldTuckAudioInEditor && isEditorToolbarMinimized && !isRelatedToolbarOptionOpen
             let snugEditorBottomPad: CGFloat = {
                 if isAnyKeyboardOpen { return 8 }
@@ -3865,7 +4753,7 @@ private struct NativeJournalEditorView: View {
 
                 editorGlassContainer {
                     VStack(spacing: 8) {
-                        if showStationeryPopover {
+                        if showStationeryPopover && !isRecordingVoice {
                             unifiedStationeryBubbleCard(accent: accent, tokens: t, lang: lang)
                                 .padding(.horizontal, 16)
                                 .transition(
@@ -3878,13 +4766,13 @@ private struct NativeJournalEditorView: View {
                                 )
                         }
 
-                        if showFormatBar {
+                        if showFormatBar && !isRecordingVoice {
                             richFormattingStrip(accent: accent, tokens: t)
                                 .padding(.horizontal, 16)
                                 .transition(QuranTransition.glassFloatBottom)
                         }
 
-                        if audio.hasActiveTrack && !shouldTuckAudioInEditor && !isInlineMinimizedAudio {
+                        if audio.hasActiveTrack && !shouldTuckAudioInEditor && !isInlineMinimizedAudio && !isRecordingVoice {
                             JournalEditorSmartAudioBar(namespace: journalAudioDockNS)
                                 .padding(.horizontal, 16)
                                 .transition(
@@ -3897,13 +4785,13 @@ private struct NativeJournalEditorView: View {
                                 )
                         }
 
-                        // Bottom Bar: [ Aa · Checklist · Quote · Photo · Paper+Colour ]  Spacer  [ Inline Audio when minimized ]  [ Compact Audio Orb when typing ]  [ Keyboard Down ]  [ ✓ Save ]
+                        // Bottom Bar: [ Aa · Checklist · Quote · Photo · Paper+Colour ]  Spacer  [ Audio ]  [ Voice Note <-> Massive Live Waveform Pillbar ]  [ ✓ Save ]
                         editorBottomToolbar(
                             accent: accent,
                             tokens: t,
                             lang: lang,
-                            showInlineAudioRow: isInlineMinimizedAudio,
-                            showCompactAudioOrb: audio.hasActiveTrack && shouldTuckAudioInEditor
+                            showInlineAudioRow: isInlineMinimizedAudio && !isRecordingVoice,
+                            showCompactAudioOrb: audio.hasActiveTrack && shouldTuckAudioInEditor && !isRecordingVoice
                         )
                         .padding(.horizontal, 16)
                         .padding(.bottom, snugEditorBottomPad)
@@ -3915,6 +4803,7 @@ private struct NativeJournalEditorView: View {
                 .animation(QuranLiquidSpring.chromeSync, value: isInlineMinimizedAudio)
                 .animation(QuranLiquidSpring.islandMorph, value: audio.hasActiveTrack)
                 .animation(QuranLiquidSpring.islandMorph, value: isAnyKeyboardOpen)
+                .animation(QuranLiquidSpring.islandMorph, value: isRecordingVoice)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
             .ignoresSafeArea(.container, edges: .bottom)
@@ -3983,6 +4872,12 @@ private struct NativeJournalEditorView: View {
         }
         .onDisappear {
             toolbarIdleMinimizeTask?.cancel()
+            voiceEngine.stopPlayback()
+            if didDelete {
+                voiceEngine.cancelRecording()
+            } else if voiceEngine.isRecording {
+                finalizeVoiceRecordingIfActive()
+            }
             if !didDelete && !didSaveExplicitly && hasUnsavedChanges {
                 var clean = draft
                 clean.syncDerivedFields()
@@ -3998,11 +4893,38 @@ private struct NativeJournalEditorView: View {
             .environmentObject(repository)
             .environmentObject(store)
         }
+        .quranDrawer(item: $previewingEditorCrossLink) { link in
+            let alreadyEmbedded: Bool = {
+                draft.quotedVerses.contains {
+                    $0.surahNumber == link.surahNumber && $0.ayahNumber == link.startAyah && $0.effectiveEndAyah == link.endAyah
+                }
+            }()
+            JournalVerseQuickPreviewSheet(
+                link: link,
+                onEmbedQuote: alreadyEmbedded ? nil : { quoted in
+                    richCoordinator.snapshotCursorForInsertion()
+                    withAnimation(QuranLiquidSpring.viscous) {
+                        insertBlockAtCursor(.quote(id: UUID(), verse: quoted))
+                    }
+                },
+                onBeforeJumpToMushaf: {
+                    dismissAllKeyboards()
+                    autoPersistSilentlyIfNeeded()
+                }
+            )
+            .environmentObject(repository)
+            .environmentObject(store)
+            .environmentObject(audio)
+        }
         .quranDrawer(isPresented: $showEditorVaultPinSetup) {
             JournalVaultPinManagerSheet {
                 performEditorLockToggle(lang: store.language)
             }
             .environmentObject(store)
+        }
+        .quranDrawer(item: $editorShareNotePayload) { targetNote in
+            QuranShareCardStudioSheet(payload: .note(targetNote))
+                .environmentObject(store)
         }
         .fullScreenCover(item: $fullscreenPhoto) { item in
             FullscreenPhotoPreview(fileName: item.fileName, caption: item.caption)
@@ -4056,17 +4978,7 @@ private struct NativeJournalEditorView: View {
     }
 
     private func editorInlineTagsRow(accent: Color, tokens t: QuranThemeTokens, lang: AppLanguage) -> some View {
-        let presetTags: [String] = [
-            L.m(lang, en: "Tadabbur", id: "Tadabbur", nl: "Tadabbur", fr: "Tadabbur", de: "Tadabbur", zh: "参悟", ja: "タダッブル"),
-            L.m(lang, en: "Dua", id: "Doa", nl: "Dua", fr: "Doua", de: "Dua", zh: "祈祷", ja: "ドゥアー"),
-            L.m(lang, en: "Gratitude", id: "Syukur", nl: "Dankbaarheid", fr: "Gratitude", de: "Dankbarkeit", zh: "感恩", ja: "感謝"),
-            L.m(lang, en: "Study", id: "Kajian", nl: "Studie", fr: "Étude", de: "Studium", zh: "学习", ja: "学び")
-        ]
-        let unusedPresets = presetTags.filter { candidate in
-            !draft.tags.contains { $0.caseInsensitiveCompare(candidate) == .orderedSame }
-        }
-
-        return ScrollView(.horizontal, showsIndicators: false) {
+        ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 6) {
                 ForEach(draft.tags, id: \.self) { tag in
                     HStack(spacing: 4) {
@@ -4128,20 +5040,6 @@ private struct NativeJournalEditorView: View {
                     .frame(height: 26)
                     .background(t.insetSurface, in: Capsule())
                     .overlay(Capsule().strokeBorder(accent.opacity(0.4), lineWidth: 0.8))
-
-                    ForEach(unusedPresets, id: \.self) { preset in
-                        Button {
-                            commitTagInput(preset)
-                        } label: {
-                            Text("+\(preset)")
-                                .font(.system(size: 11, weight: .medium))
-                                .foregroundStyle(t.secondaryInk)
-                                .padding(.horizontal, 8.5)
-                                .frame(height: 25)
-                                .background(t.insetSurface.opacity(0.75), in: Capsule())
-                        }
-                        .buttonStyle(.plain)
-                    }
                 } else {
                     Button {
                         QuranHaptics.selection()
@@ -4175,195 +5073,6 @@ private struct NativeJournalEditorView: View {
         .scrollClipDisabled()
     }
 
-    private func editorQuickTemplateStrip(accent: Color, tokens t: QuranThemeTokens, lang: AppLanguage) -> some View {
-        let ink = RichTextCodec.resolvedUIColor(t.primaryInk, isDark: isDarkResolved)
-        let accentUI = RichTextCodec.resolvedUIColor(accent, isDark: isDarkResolved)
-
-        func makeStyledTextBlock(sections: [(heading: String, body: String)], centeredLead: String? = nil) -> JournalContentBlock {
-            let mut = NSMutableAttributedString()
-            if let lead = centeredLead {
-                let centeredStyle = RichTextCodec.makeParagraphStyle(alignment: .center)
-                mut.append(NSAttributedString(string: "\(lead)\n\n", attributes: [
-                    .font: UIFont.systemFont(ofSize: RichTextCodec.headingFontSize, weight: .bold),
-                    .foregroundColor: ink,
-                    .paragraphStyle: centeredStyle
-                ]))
-            }
-            let leftStyle = RichTextCodec.makeParagraphStyle(alignment: .left)
-            for (idx, sec) in sections.enumerated() {
-                if idx > 0 {
-                    mut.append(NSAttributedString(string: "\n", attributes: [
-                        .font: UIFont.systemFont(ofSize: RichTextCodec.bodyFontSize),
-                        .foregroundColor: ink,
-                        .paragraphStyle: leftStyle
-                    ]))
-                }
-                mut.append(NSAttributedString(string: "\(sec.heading)\n", attributes: [
-                    .font: UIFont.systemFont(ofSize: RichTextCodec.headingFontSize, weight: .bold),
-                    .foregroundColor: ink,
-                    .paragraphStyle: leftStyle
-                ]))
-                mut.append(NSAttributedString(string: sec.body, attributes: [
-                    .font: UIFont.systemFont(ofSize: RichTextCodec.bodyFontSize),
-                    .foregroundColor: ink,
-                    .paragraphStyle: leftStyle
-                ]))
-            }
-            RichTextCodec.normalizeInkAndLineMetrics(mut, to: ink, accentColor: accentUI, isDark: isDarkResolved)
-            let id = UUID()
-            return .text(id: id, plainText: mut.string, rtfBase64: RichTextCodec.encodeRTF(mut))
-        }
-
-        return ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 7) {
-                // 1. Tadabbur Ayat
-                templateChip(
-                    icon: "quote.opening",
-                    title: L.m(lang, en: "Tadabbur", id: "Tadabbur Ayat", nl: "Tadabbur", fr: "Tadabbur", de: "Tadabbur", zh: "经文参悟", ja: "タダッブル"),
-                    accent: accent,
-                    tokens: t
-                ) {
-                    let tadabburTag = L.m(lang, en: "Tadabbur", id: "Tadabbur", nl: "Tadabbur", fr: "Tadabbur", de: "Tadabbur", zh: "参悟", ja: "タダッブル")
-                    let block = makeStyledTextBlock(sections: [
-                        (
-                            L.m(lang, en: "Key Message", id: "Pesan Utama", nl: "Kernboodschap", fr: "Message clé", de: "Kernbotschaft", zh: "核心启示", ja: "主なメッセージ"),
-                            "• \n"
-                        ),
-                        (
-                            L.m(lang, en: "Personal Action", id: "Amalan Hari Ini", nl: "Actiepunt", fr: "Mise en pratique", de: "Umsetzung", zh: "今日践行", ja: "今日の行動"),
-                            "• "
-                        )
-                    ])
-                    withAnimation(QuranLiquidSpring.morph) {
-                        draft.tags = [tadabburTag]
-                        draft.blocks = [block]
-                        draft.syncDerivedFields()
-                    }
-                    richCoordinator.activeBlockID = block.id
-                    showVersePicker = true
-                }
-
-                // 2. Muhasabah & Syukur
-                templateChip(
-                    icon: "heart.text.square",
-                    title: L.m(lang, en: "Gratitude", id: "Syukur & Muhasabah", nl: "Dankbaarheid", fr: "Gratitude", de: "Dankbarkeit", zh: "感恩与自省", ja: "感謝と内省"),
-                    accent: accent,
-                    tokens: t
-                ) {
-                    let gratTag = L.m(lang, en: "Gratitude", id: "Syukur", nl: "Dankbaarheid", fr: "Gratitude", de: "Dankbarkeit", zh: "感恩", ja: "感謝")
-                    let textBlock = makeStyledTextBlock(sections: [
-                        (
-                            L.m(lang, en: "Blessings Today", id: "Nikmat Hari Ini", nl: "Zegeningen vandaag", fr: "Bienfaits du jour", de: "Heutige Segnungen", zh: "今日恩典", ja: "今日の恵み"),
-                            "1. \n2. \n3. "
-                        )
-                    ])
-                    let checkID = UUID()
-                    let checkBlock: JournalContentBlock = .checklist(id: checkID, items: [
-                        JournalTodoItem(text: L.m(lang, en: "Daily Qur'an recitation", id: "Tilawah Al-Qur'an", nl: "Dagelijkse recitatie", fr: "Récitation quotidienne", de: "Tägliche Rezitation", zh: "每日诵读古兰经", ja: "クルアーン朗誦")),
-                        JournalTodoItem(text: L.m(lang, en: "Morning & evening Adhkar", id: "Dzikir pagi & petang", nl: "Ochtend- & avond-adhkar", fr: "Adhkar matin & soir", de: "Morgen- & Abend-Adhkar", zh: "晨昏赞词", ja: "朝夕のズィクル")),
-                        JournalTodoItem(text: "")
-                    ])
-                    withAnimation(QuranLiquidSpring.morph) {
-                        draft.title = L.m(lang, en: "Daily Reflection", id: "Muhasabah Harian", nl: "Dagelijkse reflectie", fr: "Réflexion du jour", de: "Tägliche Reflexion", zh: "每日自省", ja: "日々の振り返り")
-                        draft.tags = [gratTag]
-                        draft.setChecklistTitle(L.m(lang, en: "Daily Sunnah", id: "Target Amalan", nl: "Dagelijkse doelen", fr: "Objectifs du jour", de: "Tagesziele", zh: "今日功修", ja: "今日の目標"), for: checkID)
-                        draft.blocks = [textBlock, checkBlock]
-                        draft.syncDerivedFields()
-                    }
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
-                        richCoordinator.focus(blockID: textBlock.id, moveCursorToEnd: false)
-                    }
-                }
-
-                // 3. Catatan Kajian
-                templateChip(
-                    icon: "book.pages",
-                    title: L.m(lang, en: "Study Notes", id: "Catatan Kajian", nl: "Studienotitie", fr: "Notes d’étude", de: "Studiennotiz", zh: "学习笔记", ja: "学習ノート"),
-                    accent: accent,
-                    tokens: t
-                ) {
-                    let studyTag = L.m(lang, en: "Study", id: "Kajian", nl: "Studie", fr: "Étude", de: "Studium", zh: "学习", ja: "学び")
-                    let block = makeStyledTextBlock(sections: [
-                        (
-                            L.m(lang, en: "Topic & Speaker", id: "Tema & Pemateri", nl: "Onderwerp & spreker", fr: "Sujet & intervenant", de: "Thema & Redner", zh: "主题与讲者", ja: "テーマ・講師"),
-                            ""
-                        ),
-                        (
-                            L.m(lang, en: "Key Takeaways", id: "Poin Penting", nl: "Belangrijkste punten", fr: "Points essentiels", de: "Wichtige Punkte", zh: "核心要点", ja: "重要ポイント"),
-                            "• "
-                        )
-                    ])
-                    withAnimation(QuranLiquidSpring.morph) {
-                        draft.tags = [studyTag]
-                        draft.paperStyle = .lined
-                        draft.blocks = [block]
-                        draft.syncDerivedFields()
-                    }
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
-                        richCoordinator.focus(blockID: block.id, moveCursorToEnd: true)
-                    }
-                }
-
-                // 4. Doa Pribadi
-                templateChip(
-                    icon: "moon.stars",
-                    title: L.m(lang, en: "Personal Dua", id: "Doa Pribadi", nl: "Persoonlijke dua", fr: "Doua personnelle", de: "Persönliches Dua", zh: "个人祈祷", ja: "個人のドゥアー"),
-                    accent: accent,
-                    tokens: t
-                ) {
-                    let duaTag = L.m(lang, en: "Dua", id: "Doa", nl: "Dua", fr: "Doua", de: "Dua", zh: "祈祷", ja: "ドゥアー")
-                    let block = makeStyledTextBlock(
-                        sections: [
-                            (
-                                L.m(lang, en: "My Supplication", id: "Munajat & Harapan", nl: "Mijn smeekbede", fr: "Ma supplication", de: "Mein Bittgebet", zh: "祈愿", ja: "祈り"),
-                                ""
-                            )
-                        ],
-                        centeredLead: "بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ"
-                    )
-                    withAnimation(QuranLiquidSpring.morph) {
-                        draft.tags = [duaTag]
-                        draft.blocks = [block]
-                        draft.syncDerivedFields()
-                    }
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
-                        richCoordinator.focus(blockID: block.id, moveCursorToEnd: true)
-                    }
-                }
-            }
-            .padding(.vertical, 2)
-        }
-        .scrollClipDisabled()
-    }
-
-    private func templateChip(
-        icon: String,
-        title: String,
-        accent: Color,
-        tokens t: QuranThemeTokens,
-        action: @escaping () -> Void
-    ) -> some View {
-        Button {
-            QuranHaptics.selection()
-            action()
-        } label: {
-            HStack(spacing: 5.5) {
-                Image(systemName: icon)
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(accent)
-                Text(title)
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(t.primaryInk)
-                    .lineLimit(1)
-            }
-            .padding(.horizontal, 11)
-            .frame(height: 30)
-            .background(t.elevatedSurface.opacity(0.92), in: Capsule())
-            .overlay(Capsule().strokeBorder(t.hairline, lineWidth: 0.75))
-        }
-        .buttonStyle(.plain)
-    }
-
     private func focusFirstOrTrailingTextBlock(preferFirst: Bool) {
         let target = preferFirst ? draft.blocks.first(where: \.isText) : draft.blocks.last(where: \.isText)
         if let target {
@@ -4393,21 +5102,36 @@ private struct NativeJournalEditorView: View {
     ) -> some View {
         switch block {
         case .text(let id, let plain, let rtf):
-            RichNoteTextView(
-                blockID: id,
-                plainText: plain,
-                rtfBase64: rtf,
-                placeholder: isFirstTextBlock(id) ? L.noteBodyPlaceholder(lang) : "",
-                inkColor: RichTextCodec.resolvedUIColor(t.primaryInk, isDark: isDark),
-                accentColor: RichTextCodec.resolvedUIColor(accent, isDark: isDark),
-                isDark: isDark,
-                themeID: theme.rawValue,
-                layoutRevision: richCoordinator.layoutRevision,
-                coordinator: richCoordinator
-            ) { newPlain, newRTF in
-                updateTextBlock(id: id, plainText: newPlain, rtfBase64: newRTF)
+            let detectedLinks = JournalVerseCrossLinkDetector.detect(in: plain, repository: repository)
+            VStack(alignment: .leading, spacing: 0) {
+                RichNoteTextView(
+                    blockID: id,
+                    plainText: plain,
+                    rtfBase64: rtf,
+                    placeholder: isFirstTextBlock(id) ? L.noteBodyPlaceholder(lang) : "",
+                    inkColor: RichTextCodec.resolvedUIColor(t.primaryInk, isDark: isDark),
+                    accentColor: RichTextCodec.resolvedUIColor(accent, isDark: isDark),
+                    isDark: isDark,
+                    themeID: theme.rawValue,
+                    layoutRevision: richCoordinator.layoutRevision,
+                    coordinator: richCoordinator
+                ) { newPlain, newRTF in
+                    updateTextBlock(id: id, plainText: newPlain, rtfBase64: newRTF)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+                if !detectedLinks.isEmpty {
+                    JournalVerseCrossLinkBadgeStrip(
+                        links: detectedLinks,
+                        accent: accent,
+                        isDark: isDark
+                    ) { tappedLink in
+                        dismissAllKeyboards()
+                        previewingEditorCrossLink = tappedLink
+                    }
+                    .frame(height: RichTextCodec.linePitch)
+                }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
 
         case .checklist(let id, let items):
             JournalChecklistBlockView(
@@ -4492,6 +5216,31 @@ private struct NativeJournalEditorView: View {
                 }
             )
             .frame(height: RichTextCodec.linePitch)
+
+        case .voiceNote(let id, let fileName, let durationSeconds, let waveformSamples):
+            JournalVoiceNoteBlockView(
+                blockID: id,
+                fileName: fileName,
+                durationSeconds: durationSeconds,
+                waveformSamples: waveformSamples,
+                accent: accent,
+                isDark: isDark,
+                tokens: t,
+                language: lang,
+                engine: voiceEngine,
+                onPlayToggle: {
+                    voiceEngine.togglePlayback(blockID: id, fileName: fileName, pausing: audio)
+                },
+                onScrub: { frac in
+                    voiceEngine.seekPlayback(blockID: id, fileName: fileName, fraction: frac, pausing: audio)
+                },
+                onDelete: {
+                    QuranHaptics.light()
+                    withAnimation(QuranLiquidSpring.morph) {
+                        removeBlock(id: id)
+                    }
+                }
+            )
         }
     }
 
@@ -4687,11 +5436,23 @@ private struct NativeJournalEditorView: View {
     }
 
     private func removeBlock(id: UUID) {
-        if let block = draft.blocks.first(where: { $0.id == id }),
-           case .photo(_, let fileName, _) = block {
-            let wasSaved = lastPersistedSnapshot.photoFileNames.contains(fileName)
-            if !wasSaved {
-                JournalPhotoStorage.delete(named: fileName)
+        if let block = draft.blocks.first(where: { $0.id == id }) {
+            switch block {
+            case .photo(_, let fileName, _):
+                let wasSaved = lastPersistedSnapshot.photoFileNames.contains(fileName)
+                if !wasSaved {
+                    JournalPhotoStorage.delete(named: fileName)
+                }
+            case .voiceNote(let vid, let fileName, _, _):
+                if voiceEngine.playingBlockID == vid {
+                    voiceEngine.stopPlayback()
+                }
+                let wasSaved = lastPersistedSnapshot.voiceNoteFileNames.contains(fileName)
+                if !wasSaved {
+                    JournalVoiceNoteStorage.delete(named: fileName)
+                }
+            default:
+                break
             }
         }
         draft.blocks.removeAll { $0.id == id }
@@ -4786,6 +5547,8 @@ private struct NativeJournalEditorView: View {
     }
 
     private func shareNoteAction(lang: AppLanguage) {
+        finalizeVoiceRecordingIfActive()
+        voiceEngine.stopPlayback()
         richCoordinator.flushActiveTextView { id, plain, rtf in
             updateTextBlock(id: id, plainText: plain, rtfBase64: rtf)
         }
@@ -4793,14 +5556,9 @@ private struct NativeJournalEditorView: View {
         var shareNote = draft
         shareNote.syncDerivedFields()
         guard shareNote.isMeaningful else { return }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.10) {
-            QuranShareCardRenderer.shareNote(
-                note: shareNote,
-                theme: store.effectiveTheme,
-                isDark: isDarkResolved,
-                fontChoice: store.arabicFontChoice,
-                language: lang
-            )
+        QuranHaptics.selection()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
+            editorShareNotePayload = shareNote
         }
     }
 
@@ -5375,7 +6133,53 @@ private struct NativeJournalEditorView: View {
         #endif
     }
 
-    // MARK: - Bottom Bar: [ Aa · Checklist · Pick Verse · Photo · Unified Paper+Colour ]  Spacer  [ Keyboard Down ]  [ ✓ Save ]
+    // MARK: - Bottom Bar: [ Aa · Checklist · Pick Verse · Photo · Paper+Colour ]  Spacer  [ Audio ]  [ Voice Note <-> Massive Live Waveform Pillbar ]  [ ✓ Save ]
+
+    private func startVoiceNoteRecordingAction(lang: AppLanguage) {
+        toolbarIdleMinimizeTask?.cancel()
+        if showStationeryPopover || showFormatBar {
+            withAnimation(QuranLiquidSpring.islandMorph) {
+                showStationeryPopover = false
+                showFormatBar = false
+            }
+        }
+        richCoordinator.flushActiveTextView { id, plain, rtf in
+            updateTextBlock(id: id, plainText: plain, rtfBase64: rtf)
+        }
+        richCoordinator.snapshotCursorForInsertion()
+        dismissAllKeyboards()
+        voiceEngine.startRecording(pausing: audio) {
+            store.showToast(
+                L.m(
+                    lang,
+                    en: "Enable Microphone in Settings to record voice notes",
+                    id: "Aktifkan izin Mikrofon di Pengaturan untuk merekam suara",
+                    nl: "Schakel microfoon in via Instellingen",
+                    fr: "Activez le microphone dans Réglages",
+                    de: "Mikrofon in Einstellungen aktivieren",
+                    zh: "请在系统设置中允许麦克风权限",
+                    ja: "設定でマイクへのアクセスを許可してください"
+                )
+            )
+        }
+    }
+
+    private func finalizeVoiceRecordingIfActive() {
+        guard voiceEngine.isRecording else { return }
+        if let recorded = voiceEngine.finishRecording() {
+            withAnimation(QuranLiquidSpring.viscous) {
+                insertBlockAtCursor(
+                    .voiceNote(
+                        id: UUID(),
+                        fileName: recorded.fileName,
+                        durationSeconds: recorded.duration,
+                        waveformSamples: recorded.samples
+                    )
+                )
+            }
+        }
+        scheduleEditorToolbarIdleMinimize(delayNanoseconds: 3_000_000_000)
+    }
 
     private func editorBottomToolbar(
         accent: Color,
@@ -5385,234 +6189,314 @@ private struct NativeJournalEditorView: View {
         showCompactAudioOrb: Bool = false
     ) -> some View {
         let canSave = draft.isMeaningful
+        let isRecordingVoice = voiceEngine.isRecording
         let hasCustomStationery = (draft.paperStyle != .plain || draft.tint != .none || draft.atmosphere != .none)
         let toolbarHeight: CGFloat = 44
+        let activeBarHeight: CGFloat = isRecordingVoice ? 48 : toolbarHeight
         let isToolsCollapsed = isEditorToolbarMinimized && !isRelatedToolbarOptionOpen
         let expandedToolsWidth: CGFloat = 204
         let liquidMorphSpring = Animation.spring(response: 0.36, dampingFraction: 0.80, blendDuration: 0.06)
+        let liveCoral = Color(red: 0.94, green: 0.25, blue: 0.30)
 
         return HStack(alignment: .center, spacing: 8) {
-            // Single Persistent Liquid Glass Shell that stretches continuously between 44×44 (+) Orb and 204×44 5-Tool Pillbar!
-            ZStack {
-                // 1. Expanded 5-Tool Writing Row (Unfurls smoothly inside the stretching glass shell)
-                HStack(spacing: 0) {
-                    Button {
-                        QuranHaptics.selection()
-                        withAnimation(liquidMorphSpring) {
-                            if showStationeryPopover { showStationeryPopover = false }
-                            showFormatBar.toggle()
-                        }
-                        if !showFormatBar {
-                            scheduleEditorToolbarIdleMinimize()
-                        } else {
-                            toolbarIdleMinimizeTask?.cancel()
-                        }
-                    } label: {
-                        Text("Aa")
-                            .font(.system(size: 13.5, weight: showFormatBar ? .bold : .semibold))
-                            .foregroundStyle(showFormatBar ? accent : t.primaryInk)
-                            .frame(width: 38, height: toolbarHeight)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(L.formatLabel(lang))
-
-                    Divider().frame(height: 16).overlay(t.hairline)
-
-                    Button {
-                        QuranHaptics.selection()
-                        showStationeryPopover = false
-                        showFormatBar = false
-                        insertChecklistBlock()
-                        scheduleEditorToolbarIdleMinimize()
-                    } label: {
-                        Image(systemName: "checklist")
-                            .font(.system(size: 14, weight: .medium))
-                            .foregroundStyle(t.primaryInk)
-                            .frame(width: 38, height: toolbarHeight)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(L.checklistLabel(lang))
-
-                    Divider().frame(height: 16).overlay(t.hairline)
-
-                    Button {
-                        QuranHaptics.selection()
-                        toolbarIdleMinimizeTask?.cancel()
-                        showStationeryPopover = false
-                        showFormatBar = false
-                        richCoordinator.snapshotCursorForInsertion()
-                        dismissAllKeyboards()
-                        showVersePicker = true
-                    } label: {
-                        QuranPickVerseCompactIcon(size: 16, strokeWidth: 1.75)
-                            .foregroundStyle(t.primaryInk)
-                            .frame(width: 38, height: toolbarHeight)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(L.quoteVerseLabel(lang))
-
-                    Divider().frame(height: 16).overlay(t.hairline)
-
-                    PhotosPicker(selection: $pickedPhotoItems, maxSelectionCount: 5, matching: .images) {
-                        Image(systemName: "photo")
-                            .font(.system(size: 14, weight: .medium))
-                            .foregroundStyle(t.primaryInk)
-                            .frame(width: 38, height: toolbarHeight)
-                            .contentShape(Rectangle())
-                    }
-                    .accessibilityLabel(L.addPhotoLabel(lang))
-
-                    Divider().frame(height: 16).overlay(t.hairline)
-
-                    Button {
-                        QuranHaptics.selection()
-                        withAnimation(liquidMorphSpring) {
-                            if showFormatBar { showFormatBar = false }
-                            showStationeryPopover.toggle()
-                        }
-                        if !showStationeryPopover {
-                            scheduleEditorToolbarIdleMinimize()
-                        } else {
-                            toolbarIdleMinimizeTask?.cancel()
-                        }
-                    } label: {
-                        QuranPaperAndColorUnifiedIcon(
-                            size: 16.5,
-                            swatchColor: draft.tint == .none ? nil : draft.tint.swatchColor,
-                            hasPattern: draft.paperStyle != .plain,
-                            strokeWidth: 1.75
-                        )
-                        .foregroundStyle(showStationeryPopover || hasCustomStationery ? accent : t.primaryInk)
-                        .frame(width: 38, height: toolbarHeight)
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(L.m(lang, en: "Page Colour & Paper", id: "Warna & Jenis Kertas", nl: "Paginakleur & papier", fr: "Couleur & papier", de: "Seitenfarbe & Papier", zh: "纸张底色与样式", ja: "ページカラーと用紙"))
-                }
-                .padding(.horizontal, 5)
-                .frame(width: expandedToolsWidth, height: toolbarHeight)
-                .opacity(isToolsCollapsed ? 0.0 : 1.0)
-                .scaleEffect(isToolsCollapsed ? 0.72 : 1.0, anchor: .leading)
-                .blur(radius: isToolsCollapsed ? 5.0 : 0.0)
-                .allowsHitTesting(!isToolsCollapsed)
-
-                // 2. Collapsed (+) Trigger Centered Inside the Exact Same Stretching Liquid Glass Shell
+            if isRecordingVoice {
+                // Left Slot During Voice Note Recording: Clean 44×44 Cancel Recording Orb
                 Button {
-                    QuranHaptics.selection()
-                    withAnimation(liquidMorphSpring) {
-                        isEditorToolbarMinimized = false
-                    }
-                    scheduleEditorToolbarIdleMinimize(delayNanoseconds: 3_200_000_000)
+                    voiceEngine.cancelRecording()
+                    scheduleEditorToolbarIdleMinimize(delayNanoseconds: 3_000_000_000)
                 } label: {
-                    Image(systemName: "plus")
-                        .font(.system(size: 15.5, weight: .semibold))
-                        .foregroundStyle(hasCustomStationery ? accent : t.primaryInk)
-                        .rotationEffect(.degrees(isToolsCollapsed ? 0 : 90))
-                        .scaleEffect(isToolsCollapsed ? 1.0 : 0.45)
+                    Image(systemName: "xmark")
+                        .font(.system(size: 14.5, weight: .bold))
+                        .foregroundStyle(liveCoral)
                         .frame(width: toolbarHeight, height: toolbarHeight)
                         .contentShape(Circle())
+                        .modifier(QuranMatchedGlassOrbModifier(glassID: "journal-tools-glass", namespace: journalAudioDockNS))
                 }
-                .buttonStyle(.plain)
-                .opacity(isToolsCollapsed ? 1.0 : 0.0)
-                .blur(radius: isToolsCollapsed ? 0.0 : 4.0)
-                .allowsHitTesting(isToolsCollapsed)
-                .accessibilityLabel(L.m(lang, en: "Expand writing tools", id: "Buka alat catatan", nl: "Schrijftools tonen", fr: "Afficher les outils", de: "Werkzeuge einblenden", zh: "展开编辑工具", ja: "編集ツールを展開"))
-            }
-            .frame(width: isToolsCollapsed ? toolbarHeight : expandedToolsWidth, height: toolbarHeight)
-            .clipShape(Capsule(style: .continuous))
-            .contentShape(Capsule(style: .continuous))
-            .modifier(QuranMatchedGlassCapsuleModifier(glassID: "journal-tools-glass", namespace: journalAudioDockNS))
-
-            if showInlineAudioRow {
-                SmartAudioLiquidRow(
-                    namespace: journalAudioDockNS,
-                    pillGlassID: "journal-smart-audio-pill",
-                    orbGlassID: "journal-smart-audio-orb",
-                    barHeight: toolbarHeight,
-                    isCompactInline: true,
-                    activeNotice: nil,
-                    isSavedCheck: false,
-                    wrapsInOwnGlassContainer: false
-                )
-            } else {
-                Spacer(minLength: 4)
-            }
-
-            if showCompactAudioOrb,
-               let sNum = audio.currentSurahNumber,
-               let aNum = audio.currentAyahNumber {
-                let sObj = repository.surah(sNum)
-                QuranHoldSlideToStopPlayOrb(
-                    namespace: journalAudioDockNS,
-                    orbGlassID: "journal-smart-audio-orb",
-                    orbSize: toolbarHeight,
-                    iconSize: 14.5,
-                    isPlaying: audio.isPlaying,
-                    isBuffering: audio.isBuffering,
-                    canSlideToStop: audio.hasActiveTrack,
-                    language: lang,
-                    usesMatchedGlassID: true,
-                    onTap: {
-                        QuranHaptics.light()
-                        audio.togglePlayPause()
-                    },
-                    onStop: {
-                        audio.stop()
-                    }
-                )
-                .contentShape(.contextMenuPreview, Circle())
-                .contextMenu {
-                    AudioPillbarContextMenuItems(
-                        surahNumber: sNum,
-                        ayahNumber: aNum,
-                        surah: sObj,
-                        useTranslatedNames: store.isTranslationOnlyActive
-                    )
-                }
-            }
-
-            // Keyboard Dismiss Button — Exact 44×44 Orb Sejajar Immediately Left of Save!
-            if isAnyKeyboardOpen {
-                Button {
-                    QuranHaptics.light()
-                    dismissAllKeyboards()
-                } label: {
-                    Image(systemName: "keyboard.chevron.compact.down")
-                        .font(.system(size: 15, weight: .medium))
-                        .foregroundStyle(t.primaryInk)
-                        .frame(width: toolbarHeight, height: toolbarHeight)
-                        .contentShape(Circle())
-                        .modifier(QuranMatchedGlassOrbModifier(glassID: "journal-keyboard-glass", namespace: journalAudioDockNS))
-                }
-                .buttonStyle(.plain)
+                .quranLiquidPress(intensity: 1.18)
                 .transition(
                     .asymmetric(
-                        insertion: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.80, anchor: .trailing)),
-                        removal: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.80, anchor: .trailing))
+                        insertion: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.80, anchor: .leading)),
+                        removal: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.80, anchor: .leading))
                     )
                 )
+                .accessibilityLabel(L.cancelLabel(lang))
+            } else {
+                // Single Persistent Liquid Glass Shell that stretches continuously between 44×44 (+) Orb and 204×44 5-Tool Pillbar!
+                ZStack {
+                    // 1. Expanded 5-Tool Writing Row (Unfurls smoothly inside the stretching glass shell)
+                    HStack(spacing: 0) {
+                        Button {
+                            QuranHaptics.selection()
+                            withAnimation(liquidMorphSpring) {
+                                if showStationeryPopover { showStationeryPopover = false }
+                                showFormatBar.toggle()
+                            }
+                            if !showFormatBar {
+                                scheduleEditorToolbarIdleMinimize()
+                            } else {
+                                toolbarIdleMinimizeTask?.cancel()
+                            }
+                        } label: {
+                            Text("Aa")
+                                .font(.system(size: 13.5, weight: showFormatBar ? .bold : .semibold))
+                                .foregroundStyle(showFormatBar ? accent : t.primaryInk)
+                                .frame(width: 38, height: toolbarHeight)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(L.formatLabel(lang))
+
+                        Divider().frame(height: 16).overlay(t.hairline)
+
+                        Button {
+                            QuranHaptics.selection()
+                            showStationeryPopover = false
+                            showFormatBar = false
+                            insertChecklistBlock()
+                            scheduleEditorToolbarIdleMinimize()
+                        } label: {
+                            Image(systemName: "checklist")
+                                .font(.system(size: 14, weight: .medium))
+                                .foregroundStyle(t.primaryInk)
+                                .frame(width: 38, height: toolbarHeight)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(L.checklistLabel(lang))
+
+                        Divider().frame(height: 16).overlay(t.hairline)
+
+                        Button {
+                            QuranHaptics.selection()
+                            toolbarIdleMinimizeTask?.cancel()
+                            showStationeryPopover = false
+                            showFormatBar = false
+                            richCoordinator.snapshotCursorForInsertion()
+                            dismissAllKeyboards()
+                            showVersePicker = true
+                        } label: {
+                            QuranPickVerseCompactIcon(size: 16, strokeWidth: 1.75)
+                                .foregroundStyle(t.primaryInk)
+                                .frame(width: 38, height: toolbarHeight)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(L.quoteVerseLabel(lang))
+
+                        Divider().frame(height: 16).overlay(t.hairline)
+
+                        PhotosPicker(selection: $pickedPhotoItems, maxSelectionCount: 5, matching: .images) {
+                            Image(systemName: "photo")
+                                .font(.system(size: 14, weight: .medium))
+                                .foregroundStyle(t.primaryInk)
+                                .frame(width: 38, height: toolbarHeight)
+                                .contentShape(Rectangle())
+                        }
+                        .accessibilityLabel(L.addPhotoLabel(lang))
+
+                        Divider().frame(height: 16).overlay(t.hairline)
+
+                        Button {
+                            QuranHaptics.selection()
+                            withAnimation(liquidMorphSpring) {
+                                if showFormatBar { showFormatBar = false }
+                                showStationeryPopover.toggle()
+                            }
+                            if !showStationeryPopover {
+                                scheduleEditorToolbarIdleMinimize()
+                            } else {
+                                toolbarIdleMinimizeTask?.cancel()
+                            }
+                        } label: {
+                            QuranPaperAndColorUnifiedIcon(
+                                size: 16.5,
+                                swatchColor: draft.tint == .none ? nil : draft.tint.swatchColor,
+                                hasPattern: draft.paperStyle != .plain,
+                                strokeWidth: 1.75
+                            )
+                            .foregroundStyle(showStationeryPopover || hasCustomStationery ? accent : t.primaryInk)
+                            .frame(width: 38, height: toolbarHeight)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(L.m(lang, en: "Page Colour & Paper", id: "Warna & Jenis Kertas", nl: "Paginakleur & papier", fr: "Couleur & papier", de: "Seitenfarbe & Papier", zh: "纸张底色与样式", ja: "ページカラーと用紙"))
+                    }
+                    .padding(.horizontal, 5)
+                    .frame(width: expandedToolsWidth, height: toolbarHeight)
+                    .opacity(isToolsCollapsed ? 0.0 : 1.0)
+                    .scaleEffect(isToolsCollapsed ? 0.72 : 1.0, anchor: .leading)
+                    .blur(radius: isToolsCollapsed ? 5.0 : 0.0)
+                    .allowsHitTesting(!isToolsCollapsed)
+
+                    // 2. Collapsed (+) Trigger Centered Inside the Exact Same Stretching Liquid Glass Shell
+                    Button {
+                        QuranHaptics.selection()
+                        withAnimation(liquidMorphSpring) {
+                            isEditorToolbarMinimized = false
+                        }
+                        scheduleEditorToolbarIdleMinimize(delayNanoseconds: 3_200_000_000)
+                    } label: {
+                        Image(systemName: "plus")
+                            .font(.system(size: 15.5, weight: .semibold))
+                            .foregroundStyle(hasCustomStationery ? accent : t.primaryInk)
+                            .rotationEffect(.degrees(isToolsCollapsed ? 0 : 90))
+                            .scaleEffect(isToolsCollapsed ? 1.0 : 0.45)
+                            .frame(width: toolbarHeight, height: toolbarHeight)
+                            .contentShape(Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .opacity(isToolsCollapsed ? 1.0 : 0.0)
+                    .blur(radius: isToolsCollapsed ? 0.0 : 4.0)
+                    .allowsHitTesting(isToolsCollapsed)
+                    .accessibilityLabel(L.m(lang, en: "Expand writing tools", id: "Buka alat catatan", nl: "Schrijftools tonen", fr: "Afficher les outils", de: "Werkzeuge einblenden", zh: "展开编辑工具", ja: "編集ツールを展開"))
+                }
+                .frame(width: isToolsCollapsed ? toolbarHeight : expandedToolsWidth, height: toolbarHeight)
+                .clipShape(Capsule(style: .continuous))
+                .contentShape(Capsule(style: .continuous))
+                .modifier(QuranMatchedGlassCapsuleModifier(glassID: "journal-tools-glass", namespace: journalAudioDockNS))
+
+                if showInlineAudioRow {
+                    SmartAudioLiquidRow(
+                        namespace: journalAudioDockNS,
+                        pillGlassID: "journal-smart-audio-pill",
+                        orbGlassID: "journal-smart-audio-orb",
+                        barHeight: toolbarHeight,
+                        isCompactInline: true,
+                        activeNotice: nil,
+                        isSavedCheck: false,
+                        wrapsInOwnGlassContainer: false
+                    )
+                } else {
+                    Spacer(minLength: 4)
+                }
+
+                if showCompactAudioOrb,
+                   let sNum = audio.currentSurahNumber,
+                   let aNum = audio.currentAyahNumber {
+                    let sObj = repository.surah(sNum)
+                    QuranHoldSlideToStopPlayOrb(
+                        namespace: journalAudioDockNS,
+                        orbGlassID: "journal-smart-audio-orb",
+                        orbSize: toolbarHeight,
+                        iconSize: 14.5,
+                        isPlaying: audio.isPlaying,
+                        isBuffering: audio.isBuffering,
+                        canSlideToStop: audio.hasActiveTrack,
+                        language: lang,
+                        usesMatchedGlassID: true,
+                        onTap: {
+                            QuranHaptics.light()
+                            audio.togglePlayPause()
+                        },
+                        onStop: {
+                            audio.stop()
+                        }
+                    )
+                    .contentShape(.contextMenuPreview, Circle())
+                    .contextMenu {
+                        AudioPillbarContextMenuItems(
+                            surahNumber: sNum,
+                            ayahNumber: aNum,
+                            surah: sObj,
+                            useTranslatedNames: store.isTranslationOnlyActive
+                        )
+                    }
+                }
             }
 
-            // Save (Checkmark) Button — Exact 44×44 Orb Sejajar at Bottom-Right!
+            // Single Persistent Stretching Shell: 44×44 Voice Note Button Beside ✓  <->  Full-Width Massive Live Voice Waveform Pillbar!
+            ZStack {
+                // Expanded Massive Live Waveform Interior
+                HStack(spacing: 9) {
+                    HStack(spacing: 5.5) {
+                        Circle()
+                            .fill(liveCoral)
+                            .frame(width: 7.5, height: 7.5)
+                            .shadow(color: liveCoral.opacity(0.65), radius: 5, x: 0, y: 0)
+                            .scaleEffect(0.92 + CGFloat(min(0.45, voiceEngine.instantLevel * 0.55)))
+
+                        Text(JournalVoiceNoteStorage.formatDuration(voiceEngine.elapsedSeconds))
+                            .font(.system(size: 12, weight: .bold).monospacedDigit())
+                            .foregroundStyle(t.primaryInk)
+                            .frame(minWidth: 32, alignment: .leading)
+                    }
+
+                    MassiveLiveVoiceWaveformView(
+                        bars: voiceEngine.liveBars,
+                        instantLevel: voiceEngine.instantLevel,
+                        accent: accent,
+                        isDark: isDarkResolved
+                    )
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 40)
+                }
+                .padding(.leading, 13)
+                .padding(.trailing, 11)
+                .opacity(isRecordingVoice ? 1.0 : 0.0)
+                .scaleEffect(isRecordingVoice ? 1.0 : 0.72, anchor: .trailing)
+                .blur(radius: isRecordingVoice ? 0.0 : 4.5)
+                .allowsHitTesting(isRecordingVoice)
+
+                // Collapsed 44×44 Circular Voice Note Trigger Centered Inside the Exact Same Shell
+                Button {
+                    startVoiceNoteRecordingAction(lang: lang)
+                } label: {
+                    Image(systemName: "mic.fill")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(t.primaryInk)
+                        .scaleEffect(isRecordingVoice ? 0.45 : 1.0)
+                        .frame(width: toolbarHeight, height: toolbarHeight)
+                        .contentShape(Circle())
+                }
+                .quranLiquidPress(intensity: 1.18)
+                .opacity(isRecordingVoice ? 0.0 : 1.0)
+                .blur(radius: isRecordingVoice ? 4.0 : 0.0)
+                .allowsHitTesting(!isRecordingVoice)
+                .accessibilityLabel(
+                    L.m(lang, en: "Record Voice Note", id: "Rekam Catatan Suara", nl: "Spraaknotitie opnemen", fr: "Note vocale", de: "Sprachnotiz aufnehmen", zh: "录制语音札记", ja: "ボイスノートを録音")
+                )
+            }
+            .frame(width: isRecordingVoice ? nil : toolbarHeight, height: activeBarHeight)
+            .frame(maxWidth: isRecordingVoice ? .infinity : nil)
+            .clipShape(Capsule(style: .continuous))
+            .contentShape(Capsule(style: .continuous))
+            .modifier(QuranMatchedGlassCapsuleModifier(glassID: "journal-voicenote-glass", namespace: journalAudioDockNS))
+            .overlay(
+                Capsule(style: .continuous)
+                    .strokeBorder(
+                        isRecordingVoice
+                            ? liveCoral.opacity(0.38 + Double(min(0.45, voiceEngine.instantLevel * 0.55)))
+                            : Color.clear,
+                        lineWidth: 1.15
+                    )
+            )
+
+            // Right Action Orb: Finishes & Inserts Voice Note while recording, or Saves Note normally!
             Button {
-                explicitSaveButtonTapped()
+                if isRecordingVoice {
+                    finalizeVoiceRecordingIfActive()
+                } else {
+                    explicitSaveButtonTapped()
+                }
             } label: {
                 Image(systemName: "checkmark")
                     .font(.system(size: 15, weight: .bold))
-                    .foregroundStyle(canSave ? t.accent : t.secondaryInk.opacity(0.45))
+                    .foregroundStyle(
+                        isRecordingVoice
+                            ? accent
+                            : (canSave ? t.accent : t.secondaryInk.opacity(0.45))
+                    )
                     .frame(width: toolbarHeight, height: toolbarHeight)
                     .contentShape(Circle())
                     .modifier(QuranMatchedGlassOrbModifier(glassID: "journal-save-glass", namespace: journalAudioDockNS))
             }
-            .buttonStyle(.plain)
-            .disabled(!canSave && !isExisting)
+            .quranLiquidPress(intensity: 1.18)
+            .disabled(!isRecordingVoice && !canSave && !isExisting)
             .accessibilityLabel(L.doneLabel(lang))
         }
-        .frame(height: toolbarHeight)
+        .frame(height: activeBarHeight)
         .animation(liquidMorphSpring, value: isToolsCollapsed)
+        .animation(liquidMorphSpring, value: isRecordingVoice)
         .animation(QuranLiquidSpring.islandMorph, value: isAnyKeyboardOpen)
     }
 
@@ -5722,6 +6606,8 @@ private struct NativeJournalEditorView: View {
     }
 
     private func explicitSaveButtonTapped() {
+        finalizeVoiceRecordingIfActive()
+        voiceEngine.stopPlayback()
         richCoordinator.flushActiveTextView { id, plain, rtf in
             updateTextBlock(id: id, plainText: plain, rtfBase64: rtf)
         }
@@ -5739,6 +6625,8 @@ private struct NativeJournalEditorView: View {
     }
 
     private func saveAndClose() {
+        finalizeVoiceRecordingIfActive()
+        voiceEngine.stopPlayback()
         richCoordinator.flushActiveTextView { id, plain, rtf in
             updateTextBlock(id: id, plainText: plain, rtfBase64: rtf)
         }
@@ -7290,29 +8178,135 @@ private struct JournalHeaderMorphGlassModifier: ViewModifier {
     }
 }
 
-private struct MoodBubbleGlassModifier: ViewModifier {
-    let glassID: String
-    let tint: Color?
-    let namespace: Namespace.ID
+private enum PinFeedbackKind: Equatable, Sendable {
+    case rejected
+    case unlocked
+}
 
-    func body(content: Content) -> some View {
-        #if compiler(>=6.2)
-        if #available(iOS 26.0, *) {
-            if let tint {
-                content
-                    .glassEffect(.regular.tint(tint).interactive(), in: .capsule)
-                    .glassEffectID(glassID, in: namespace)
-            } else {
-                content
-                    .glassEffect(.regular.interactive(), in: .capsule)
-                    .glassEffectID(glassID, in: namespace)
+private struct PinFeedbackTrigger: Identifiable, Equatable, Sendable {
+    let id = UUID()
+    let kind: PinFeedbackKind
+    let startTime: TimeInterval
+}
+
+/// Massive, High-Craft Full-Page Optical Shockwave / Unlock Radiance for Wrong & Right Journal PIN!
+private struct JournalPinFeedbackAtmosphereOverlay: View {
+    let trigger: PinFeedbackTrigger
+    let isDark: Bool
+
+    private var duration: Double {
+        trigger.kind == .rejected ? 0.82 : 0.92
+    }
+
+    var body: some View {
+        TimelineView(.animation) { timeline in
+            let elapsed = max(0.0, timeline.date.timeIntervalSinceReferenceDate - trigger.startTime)
+            let kind = trigger.kind
+            let dark = isDark
+            let total = duration
+
+            Canvas { ctx, size in
+                guard elapsed < total, size.width > 20, size.height > 20 else { return }
+                let u = min(1.0, elapsed / total)
+                let w = size.width
+                let h = size.height
+                let origin = CGPoint(x: w * 0.84, y: min(176.0, h * 0.21))
+                let maxDiag = hypot(w, h)
+
+                let rise = min(1.0, u / 0.11)
+                let riseSmooth = rise * rise * (3.0 - 2.0 * rise)
+                let decay = pow(max(0.0, 1.0 - u), 1.65)
+                let env = riseSmooth * decay
+                guard env > 0.003 else { return }
+
+                switch kind {
+                case .rejected:
+                    let crimson = Color(red: 0.93, green: 0.21, blue: 0.24)
+                    let ruby = Color(red: 0.98, green: 0.38, blue: 0.30)
+
+                    // 1. Dramatic upper-screen crimson warning bloom
+                    ctx.fill(
+                        Path(CGRect(x: 0, y: 0, width: w, height: h * 0.56)),
+                        with: .linearGradient(
+                            Gradient(stops: [
+                                .init(color: crimson.opacity((dark ? 0.34 : 0.23) * env), location: 0.0),
+                                .init(color: ruby.opacity((dark ? 0.16 : 0.11) * env), location: 0.45),
+                                .init(color: .clear, location: 1.0)
+                            ]),
+                            startPoint: CGPoint(x: origin.x, y: 0),
+                            endPoint: CGPoint(x: w * 0.45, y: h * 0.56)
+                        )
+                    )
+
+                    // 2. Massive twin radial shockwave rings blasting outward from the PIN bar
+                    for ringIdx in 0..<2 {
+                        let delay = Double(ringIdx) * 0.11
+                        guard u > delay else { continue }
+                        let ru = min(1.0, (u - delay) / (1.0 - delay))
+                        let rFade = pow(1.0 - ru, 1.55) * riseSmooth
+                        let crestR = 24.0 + maxDiag * 0.78 * CGFloat(pow(ru, 0.62))
+                        let band: CGFloat = ringIdx == 0 ? 54.0 : 36.0
+                        let rIn = max(4.0, crestR - band)
+                        let rOut = crestR + band
+                        let rect = CGRect(x: origin.x - rOut, y: origin.y - rOut, width: rOut * 2, height: rOut * 2)
+                        ctx.fill(
+                            Path(ellipseIn: rect),
+                            with: .radialGradient(
+                                Gradient(stops: [
+                                    .init(color: .clear, location: 0.0),
+                                    .init(color: crimson.opacity((dark ? 0.28 : 0.19) * rFade), location: 0.46),
+                                    .init(color: ruby.opacity((dark ? 0.38 : 0.26) * rFade), location: 0.64),
+                                    .init(color: .clear, location: 1.0)
+                                ]),
+                                center: origin,
+                                startRadius: rIn,
+                                endRadius: rOut
+                            )
+                        )
+                    }
+
+                case .unlocked:
+                    let emerald = Color(red: 0.16, green: 0.80, blue: 0.54)
+                    let gold = Color(red: 0.96, green: 0.80, blue: 0.36)
+
+                    // 1. Expansive emerald-gold vault unlock canopy bloom
+                    ctx.fill(
+                        Path(CGRect(x: 0, y: 0, width: w, height: h * 0.68)),
+                        with: .linearGradient(
+                            Gradient(stops: [
+                                .init(color: emerald.opacity((dark ? 0.34 : 0.24) * env), location: 0.0),
+                                .init(color: gold.opacity((dark ? 0.18 : 0.13) * env), location: 0.48),
+                                .init(color: .clear, location: 1.0)
+                            ]),
+                            startPoint: CGPoint(x: w * 0.55, y: 0),
+                            endPoint: CGPoint(x: w * 0.45, y: h * 0.68)
+                        )
+                    )
+
+                    // 2. Massive luminous emerald-gold portal wave sweeping across the screen
+                    let waveR = 26.0 + maxDiag * 0.92 * CGFloat(pow(u, 0.58))
+                    let band: CGFloat = 78.0 + 36.0 * CGFloat(u)
+                    let rIn = max(4.0, waveR - band)
+                    let rOut = waveR + band
+                    let rect = CGRect(x: origin.x - rOut, y: origin.y - rOut, width: rOut * 2, height: rOut * 2)
+                    ctx.fill(
+                        Path(ellipseIn: rect),
+                        with: .radialGradient(
+                            Gradient(stops: [
+                                .init(color: .clear, location: 0.0),
+                                .init(color: emerald.opacity((dark ? 0.32 : 0.22) * env), location: 0.42),
+                                .init(color: gold.opacity((dark ? 0.34 : 0.24) * env), location: 0.66),
+                                .init(color: Color.white.opacity((dark ? 0.18 : 0.28) * env), location: 0.74),
+                                .init(color: .clear, location: 1.0)
+                            ]),
+                            center: origin,
+                            startRadius: rIn,
+                            endRadius: rOut
+                        )
+                    )
+                }
             }
-        } else {
-            content.quranGlassCapsule(prominentTint: tint, interactive: true)
         }
-        #else
-        content.quranGlassCapsule(prominentTint: tint, interactive: true)
-        #endif
     }
 }
 
@@ -7323,6 +8317,7 @@ private struct DailyMoodLiquidGlassBar: View {
     let lang: AppLanguage
     let isDark: Bool
     var onMoodPicked: ((DailyJournalMood) -> Void)? = nil
+    var onPinFeedback: ((PinFeedbackKind) -> Void)? = nil
     var onUnlockVault: (() -> Void)? = nil
 
     @Namespace private var moodLiquidNamespace
@@ -7334,6 +8329,12 @@ private struct DailyMoodLiquidGlassBar: View {
     @State private var isRejectingPin: Bool = false
     @State private var isUnlockSuccessMorph: Bool = false
     @State private var rejectShakeOffset: CGFloat = 0
+    @State private var pinCapsuleScale: CGFloat = 1.0
+    @State private var lockGlyphTilt: Double = 0
+    @State private var lockGlyphLiftY: CGFloat = 0
+    @State private var unlockWaveProgress: Int = -1
+    @State private var shockwaveRingScale: CGFloat = 0.85
+    @State private var shockwaveRingOpacity: Double = 0.0
 
     private let pinDigits = QuranJournalVaultSecurity.pinLength
 
@@ -7342,11 +8343,59 @@ private struct DailyMoodLiquidGlassBar: View {
     }
 
     private var crimsonReject: Color {
-        Color(red: 0.90, green: 0.24, blue: 0.24)
+        Color(red: 0.92, green: 0.22, blue: 0.24)
     }
 
     private var emeraldSuccess: Color {
-        Color(red: 0.16, green: 0.74, blue: 0.48)
+        Color(red: 0.15, green: 0.76, blue: 0.50)
+    }
+
+    @ViewBuilder
+    private func standardMoodCapsuleSurface(tint: Color? = nil) -> some View {
+        let shape = Capsule(style: .continuous)
+        ZStack {
+            shape.fill(tokens.elevatedSurface)
+            if isDark {
+                shape.fill(Color.white.opacity(0.058))
+            }
+            if let tint {
+                shape.fill(tint.opacity(isDark ? 0.20 : 0.12))
+            }
+        }
+        .overlay(
+            shape.strokeBorder(
+                tint != nil
+                    ? tint!.opacity(isDark ? 0.44 : 0.30)
+                    : tokens.hairline.opacity(isDark ? 0.85 : 0.80),
+                lineWidth: tint != nil ? 0.95 : 0.80
+            )
+        )
+        .shadow(
+            color: Color.black.opacity(isDark ? 0.24 : 0.036),
+            radius: 6,
+            x: 0,
+            y: 2
+        )
+    }
+
+    @ViewBuilder
+    private func standardOrbSurface() -> some View {
+        let shape = Circle()
+        ZStack {
+            shape.fill(tokens.elevatedSurface)
+            if isDark {
+                shape.fill(Color.white.opacity(0.058))
+            }
+        }
+        .overlay(
+            shape.strokeBorder(tokens.hairline.opacity(isDark ? 0.85 : 0.80), lineWidth: 0.80)
+        )
+        .shadow(
+            color: Color.black.opacity(isDark ? 0.24 : 0.036),
+            radius: 6,
+            x: 0,
+            y: 2
+        )
     }
 
     var body: some View {
@@ -7355,8 +8404,7 @@ private struct DailyMoodLiquidGlassBar: View {
         let cooldownSecs = vault.remainingCooldownSeconds()
         let barH: CGFloat = 40
 
-        // IMPORTANT: Do NOT wrap the horizontal Mood ScrollView and the Right Lock Orb in a shared GlassEffectContainer!
-        // Keeping them strictly separated with hard horizontal clipping prevents Liquid Glass metaballs from ever merging Mood pills into the Lock button!
+        // Clean Non-Liquid-Glass Editorial Surface with Full Bouncy Gesture & Stretching Spring Physics!
         HStack(spacing: 10) {
             // 1. LEFT ZONE: Mood Options Strip (or Minimized Single Mood Orb while 6-Digit PIN Pillbar is Open)
             Group {
@@ -7371,14 +8419,14 @@ private struct DailyMoodLiquidGlassBar: View {
                             .foregroundStyle(moodTint)
                             .symbolRenderingMode(.hierarchical)
                             .frame(width: barH, height: barH)
+                            .background { standardOrbSurface() }
                             .contentShape(Circle())
                             .matchedGeometryEffect(
                                 id: activeMood.map { "mood-pill-\($0.rawValue)" } ?? "mood-minimized-pill",
                                 in: moodLiquidNamespace
                             )
-                            .quranGlassOrb(interactive: true)
                     }
-                    .buttonStyle(.plain)
+                    .quranLiquidPress(intensity: 1.18)
                     .transition(
                         .asymmetric(
                             insertion: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.80, anchor: .leading)),
@@ -7408,15 +8456,9 @@ private struct DailyMoodLiquidGlassBar: View {
                             .padding(.horizontal, 14)
                             .frame(height: barH)
                             .fixedSize(horizontal: true, vertical: false)
+                            .background { standardMoodCapsuleSurface(tint: tint) }
                             .contentShape(Capsule(style: .continuous))
                             .matchedGeometryEffect(id: "mood-pill-\(selected.rawValue)", in: moodLiquidNamespace)
-                            .modifier(
-                                MoodBubbleGlassModifier(
-                                    glassID: "mood-item-\(selected.rawValue)",
-                                    tint: tint.opacity(isDark ? 0.28 : 0.18),
-                                    namespace: moodLiquidNamespace
-                                )
-                            )
                         }
                         .quranLiquidPress(intensity: 1.2)
 
@@ -7450,9 +8492,9 @@ private struct DailyMoodLiquidGlassBar: View {
                                     .padding(.horizontal, 12.5)
                                     .frame(height: barH)
                                     .fixedSize(horizontal: true, vertical: false)
+                                    .background { standardMoodCapsuleSurface() }
                                     .contentShape(Capsule(style: .continuous))
                                     .matchedGeometryEffect(id: "mood-pill-\(mood.rawValue)", in: moodLiquidNamespace)
-                                    .quranGlassCapsule(interactive: true)
                                 }
                                 .quranLiquidPress(intensity: 1.18)
                             }
@@ -7471,7 +8513,7 @@ private struct DailyMoodLiquidGlassBar: View {
                 }
             }
 
-            // 2. RIGHT ZONE: Single Continuous Stretching Liquid Glass Capsule (40×40 Circular Lock Orb <-> Full 6-Digit Interactive PIN Pillbar!)
+            // 2. RIGHT ZONE: Single Continuous Stretching Non-Glass Editorial Capsule (40×40 Circular Lock <-> Full 6-Digit PIN Pillbar!)
             ZStack {
                 if isPinEntryExpanded {
                     VaultNumericPinHiddenField(
@@ -7485,13 +8527,15 @@ private struct DailyMoodLiquidGlassBar: View {
 
                 // Expanded 6-Digit PIN Interior
                 HStack(spacing: 8) {
-                    Image(systemName: isUnlockSuccessMorph ? "lock.open.fill" : "lock.fill")
-                        .font(.system(size: 13.5, weight: .semibold))
+                    Image(systemName: isUnlockSuccessMorph ? "lock.open.fill" : (isRejectingPin ? "exclamationmark.lock.fill" : "lock.fill"))
+                        .font(.system(size: 14, weight: .semibold))
                         .foregroundStyle(
                             isRejectingPin
                                 ? crimsonReject
                                 : (isUnlockSuccessMorph ? emeraldSuccess : tokens.accent)
                         )
+                        .rotationEffect(.degrees(lockGlyphTilt))
+                        .offset(y: lockGlyphLiftY)
                         .contentTransition(.symbolEffect(.replace))
                         .symbolEffect(.bounce, value: isUnlockSuccessMorph)
 
@@ -7513,50 +8557,70 @@ private struct DailyMoodLiquidGlassBar: View {
                         Spacer(minLength: 2)
                     } else {
                         Text(
-                            !vault.hasConfiguredPin
-                                ? (firstSetupPinDraft == nil
-                                    ? L.m(lang, en: "Set PIN", id: "Buat PIN", nl: "Nieuwe PIN", fr: "Créer PIN", de: "Neue PIN", zh: "设密码", ja: "新規PIN")
-                                    : L.m(lang, en: "Confirm", id: "Ulangi", nl: "Bevestig", fr: "Confirmer", de: "Bestätigen", zh: "确认", ja: "確認"))
-                                : "PIN"
+                            isUnlockSuccessMorph
+                                ? L.m(lang, en: "Unlocked", id: "Terbuka", nl: "Open", fr: "Ouvert", de: "Offen", zh: "已解锁", ja: "解除")
+                                : (isRejectingPin
+                                    ? L.m(lang, en: "Wrong PIN", id: "PIN Salah", nl: "Fout", fr: "Incorrect", de: "Falsch", zh: "密码错误", ja: "不一致")
+                                    : (!vault.hasConfiguredPin
+                                        ? (firstSetupPinDraft == nil
+                                            ? L.m(lang, en: "Set PIN", id: "Buat PIN", nl: "Nieuwe PIN", fr: "Créer PIN", de: "Neue PIN", zh: "设密码", ja: "新規PIN")
+                                            : L.m(lang, en: "Confirm", id: "Ulangi", nl: "Bevestig", fr: "Confirmer", de: "Bestätigen", zh: "确认", ja: "確認"))
+                                        : "PIN"))
                         )
-                        .font(.system(size: 11.5, weight: .semibold))
-                        .foregroundStyle(isRejectingPin ? crimsonReject : tokens.secondaryInk)
+                        .font(.system(size: 11.5, weight: .bold))
+                        .foregroundStyle(
+                            isRejectingPin
+                                ? crimsonReject
+                                : (isUnlockSuccessMorph ? emeraldSuccess : tokens.secondaryInk)
+                        )
                         .lineLimit(1)
                         .fixedSize(horizontal: true, vertical: false)
+                        .contentTransition(.interpolate)
 
                         Spacer(minLength: 2)
 
-                        // 6 Tactile Interactive Liquid PIN Dots
+                        // 6 Tactile Interactive PIN Dots with Massive Wave Cascade / Rejection Recoil
                         HStack(spacing: 7.5) {
                             ForEach(0..<pinDigits, id: \.self) { dotIdx in
                                 let filled = dotIdx < pinInput.count
                                 let isLatest = (dotIdx == pinInput.count - 1 && filled)
+                                let waveLit = isUnlockSuccessMorph && dotIdx <= unlockWaveProgress
                                 let dotColor: Color = {
                                     if isRejectingPin { return crimsonReject }
-                                    if isUnlockSuccessMorph { return emeraldSuccess }
+                                    if waveLit || isUnlockSuccessMorph { return emeraldSuccess }
                                     return filled ? tokens.accent : tokens.strongHairline
                                 }()
 
                                 ZStack {
-                                    if (isLatest || isUnlockSuccessMorph) && !isRejectingPin {
+                                    if (isLatest || waveLit) && !isRejectingPin {
                                         Circle()
-                                            .fill(dotColor.opacity(0.24))
-                                            .frame(width: 15, height: 15)
+                                            .fill(dotColor.opacity(waveLit ? 0.34 : 0.24))
+                                            .frame(width: waveLit ? 18 : 15, height: waveLit ? 18 : 15)
                                             .transition(.scale.combined(with: .opacity))
                                     }
 
                                     Circle()
-                                        .fill(filled || isRejectingPin ? dotColor : Color.clear)
+                                        .fill(filled || isRejectingPin || waveLit ? dotColor : Color.clear)
                                         .overlay(
                                             Circle()
-                                                .strokeBorder(dotColor, lineWidth: filled ? 0 : 1.35)
+                                                .strokeBorder(dotColor, lineWidth: (filled || waveLit || isRejectingPin) ? 0 : 1.35)
                                         )
                                         .frame(width: 8.8, height: 8.8)
-                                        .scaleEffect(isUnlockSuccessMorph ? 1.18 : (filled ? 1.12 : 1.0))
+                                        .scaleEffect(
+                                            isRejectingPin
+                                                ? 1.24
+                                                : (waveLit ? 1.36 : (filled ? 1.12 : 1.0))
+                                        )
+                                        .offset(
+                                            y: waveLit
+                                                ? -3.0
+                                                : (isRejectingPin ? (dotIdx.isMultiple(of: 2) ? -2.2 : 2.2) : 0)
+                                        )
                                 }
-                                .frame(width: 11, height: 15)
-                                .animation(.spring(response: 0.24, dampingFraction: 0.64), value: filled)
-                                .animation(.spring(response: 0.26, dampingFraction: 0.68), value: isUnlockSuccessMorph)
+                                .frame(width: 11.5, height: 18)
+                                .animation(.spring(response: 0.22, dampingFraction: 0.58), value: filled)
+                                .animation(.spring(response: 0.24, dampingFraction: 0.54), value: waveLit)
+                                .animation(.spring(response: 0.18, dampingFraction: 0.48), value: isRejectingPin)
                             }
                         }
 
@@ -7581,7 +8645,7 @@ private struct DailyMoodLiquidGlassBar: View {
                 .blur(radius: isPinEntryExpanded ? 0.0 : 4.0)
                 .allowsHitTesting(isPinEntryExpanded)
 
-                // Collapsed Circular Lock Icon Centered Inside the Exact Same Glass Shell
+                // Collapsed Circular Lock Icon Centered Inside the Exact Same Non-Glass Shell
                 Button {
                     openPinBar()
                 } label: {
@@ -7592,7 +8656,7 @@ private struct DailyMoodLiquidGlassBar: View {
                         .frame(width: barH, height: barH)
                         .contentShape(Circle())
                 }
-                .buttonStyle(.plain)
+                .quranLiquidPress(intensity: 1.18)
                 .opacity(isPinEntryExpanded ? 0.0 : 1.0)
                 .blur(radius: isPinEntryExpanded ? 4.0 : 0.0)
                 .allowsHitTesting(!isPinEntryExpanded)
@@ -7602,6 +8666,38 @@ private struct DailyMoodLiquidGlassBar: View {
             }
             .frame(width: isPinEntryExpanded ? nil : barH, height: barH)
             .frame(maxWidth: isPinEntryExpanded ? .infinity : nil)
+            .background {
+                let shape = Capsule(style: .continuous)
+                ZStack {
+                    shape.fill(tokens.elevatedSurface)
+                    if isDark {
+                        shape.fill(Color.white.opacity(0.058))
+                    }
+                    if isRejectingPin {
+                        shape.fill(
+                            LinearGradient(
+                                colors: [
+                                    crimsonReject.opacity(isDark ? 0.30 : 0.18),
+                                    crimsonReject.opacity(isDark ? 0.14 : 0.08)
+                                ],
+                                startPoint: .leading,
+                                endPoint: .trailing
+                            )
+                        )
+                    } else if isUnlockSuccessMorph {
+                        shape.fill(
+                            LinearGradient(
+                                colors: [
+                                    emeraldSuccess.opacity(isDark ? 0.30 : 0.18),
+                                    tokens.softGold.opacity(isDark ? 0.22 : 0.13)
+                                ],
+                                startPoint: .leading,
+                                endPoint: .trailing
+                            )
+                        )
+                    }
+                }
+            }
             .clipShape(Capsule(style: .continuous))
             .contentShape(Capsule(style: .continuous))
             .onTapGesture {
@@ -7609,22 +8705,39 @@ private struct DailyMoodLiquidGlassBar: View {
                     isPinFocused = true
                 }
             }
-            .quranGlassCapsule(interactive: true)
             .overlay(
                 Capsule(style: .continuous)
                     .strokeBorder(
                         isRejectingPin
-                            ? crimsonReject.opacity(0.88)
-                            : (isUnlockSuccessMorph ? emeraldSuccess.opacity(0.82) : Color.clear),
-                        lineWidth: 1.4
+                            ? crimsonReject.opacity(0.95)
+                            : (isUnlockSuccessMorph
+                                ? emeraldSuccess.opacity(0.92)
+                                : tokens.hairline.opacity(isDark ? 0.85 : 0.80)),
+                        lineWidth: (isRejectingPin || isUnlockSuccessMorph) ? 1.65 : 0.80
                     )
             )
+            .background {
+                if shockwaveRingOpacity > 0.005 {
+                    Capsule(style: .continuous)
+                        .stroke(
+                            (isRejectingPin ? crimsonReject : emeraldSuccess).opacity(shockwaveRingOpacity),
+                            lineWidth: 2.4
+                        )
+                        .scaleEffect(x: 1.0 + (shockwaveRingScale - 1.0) * 0.35, y: shockwaveRingScale)
+                        .allowsHitTesting(false)
+                }
+            }
             .shadow(
-                color: (isUnlockSuccessMorph ? emeraldSuccess : (isRejectingPin ? crimsonReject : .clear)).opacity(0.25),
-                radius: 10,
+                color: isUnlockSuccessMorph
+                    ? emeraldSuccess.opacity(isDark ? 0.42 : 0.28)
+                    : (isRejectingPin
+                        ? crimsonReject.opacity(isDark ? 0.45 : 0.30)
+                        : Color.black.opacity(isDark ? 0.24 : 0.036)),
+                radius: (isUnlockSuccessMorph || isRejectingPin) ? 16 : 6,
                 x: 0,
-                y: 3
+                y: (isUnlockSuccessMorph || isRejectingPin) ? 5 : 2
             )
+            .scaleEffect(pinCapsuleScale)
             .offset(x: rejectShakeOffset)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -7642,6 +8755,11 @@ private struct DailyMoodLiquidGlassBar: View {
         isRejectingPin = false
         isUnlockSuccessMorph = false
         rejectShakeOffset = 0
+        pinCapsuleScale = 1.0
+        lockGlyphTilt = 0
+        lockGlyphLiftY = 0
+        unlockWaveProgress = -1
+        shockwaveRingOpacity = 0
         withAnimation(kenyalMoodSpring) {
             isPinEntryExpanded = true
         }
@@ -7661,55 +8779,110 @@ private struct DailyMoodLiquidGlassBar: View {
             isRejectingPin = false
             isUnlockSuccessMorph = false
             rejectShakeOffset = 0
+            pinCapsuleScale = 1.0
+            lockGlyphTilt = 0
+            lockGlyphLiftY = 0
+            unlockWaveProgress = -1
+            shockwaveRingOpacity = 0
         }
     }
 
     private func triggerPinRejection(resetFirstSetup: Bool = false) {
-        QuranHaptics.error()
-        withAnimation(.easeInOut(duration: 0.12)) {
+        QuranHaptics.pinRejectionBurst()
+        onPinFeedback?(.rejected)
+
+        withAnimation(.spring(response: 0.16, dampingFraction: 0.55)) {
             isRejectingPin = true
+            pinCapsuleScale = 1.045
         }
-        // Damped horizontal rejection shake (-11 -> +11 -> -8 -> +8 -> -4 -> 0)
-        let offsets: [(delay: Double, x: CGFloat)] = [
-            (0.00, -11),
-            (0.06, 11),
-            (0.12, -8),
-            (0.18, 7),
-            (0.24, -4),
-            (0.30, 0)
+
+        // Expanding outer crimson shockwave halo around the PIN bar
+        shockwaveRingScale = 1.0
+        shockwaveRingOpacity = 0.85
+        withAnimation(.easeOut(duration: 0.52)) {
+            shockwaveRingScale = 1.72
+            shockwaveRingOpacity = 0.0
+        }
+
+        // High-amplitude tactile multi-oscillation horizontal shake + lock head-shake
+        let offsets: [(delay: Double, x: CGFloat, tilt: Double, scale: CGFloat)] = [
+            (0.00, -20, -15, 1.045),
+            (0.06,  18,  14, 0.968),
+            (0.12, -15, -11, 1.022),
+            (0.18,  12,   9, 0.985),
+            (0.24,  -8,  -6, 1.008),
+            (0.30,   5,   4, 0.996),
+            (0.36,  -2,  -2, 1.000),
+            (0.41,   0,   0, 1.000)
         ]
         for step in offsets {
             DispatchQueue.main.asyncAfter(deadline: .now() + step.delay) {
-                withAnimation(.interactiveSpring(response: 0.12, dampingFraction: 0.55)) {
+                withAnimation(.interactiveSpring(response: 0.11, dampingFraction: 0.50)) {
                     rejectShakeOffset = step.x
+                    lockGlyphTilt = step.tilt
+                    pinCapsuleScale = step.scale
                 }
             }
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.36) {
-            withAnimation(.easeOut(duration: 0.16)) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.54) {
+            withAnimation(.spring(response: 0.28, dampingFraction: 0.78)) {
                 if resetFirstSetup {
                     firstSetupPinDraft = nil
                 }
                 pinInput = ""
                 isRejectingPin = false
+                pinCapsuleScale = 1.0
+                lockGlyphTilt = 0
             }
             isPinFocused = true
         }
     }
 
     private func completeSuccessfulUnlock() {
-        QuranHaptics.success()
+        QuranHaptics.pinUnlockCelebration()
+        onPinFeedback?(.unlocked)
         isPinFocused = false
         quranDismissKeyboard()
-        withAnimation(.spring(response: 0.26, dampingFraction: 0.78)) {
+
+        withAnimation(.spring(response: 0.24, dampingFraction: 0.58)) {
             isUnlockSuccessMorph = true
+            pinCapsuleScale = 1.048
+            lockGlyphLiftY = -3.5
+            lockGlyphTilt = 10
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.22) {
+
+        // Expanding emerald-gold halo ring around the unlocked pillbar
+        shockwaveRingScale = 1.0
+        shockwaveRingOpacity = 0.88
+        withAnimation(.easeOut(duration: 0.56)) {
+            shockwaveRingScale = 1.80
+            shockwaveRingOpacity = 0.0
+        }
+
+        // Sequential 6-dot upward emerald wave cascade
+        for idx in 0..<pinDigits {
+            DispatchQueue.main.asyncAfter(deadline: .now() + Double(idx) * 0.032) {
+                withAnimation(.spring(response: 0.22, dampingFraction: 0.56)) {
+                    unlockWaveProgress = idx
+                }
+            }
+        }
+
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) {
+            withAnimation(.spring(response: 0.26, dampingFraction: 0.72)) {
+                pinCapsuleScale = 1.0
+                lockGlyphLiftY = 0
+                lockGlyphTilt = 0
+            }
+        }
+
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.42) {
             withAnimation(kenyalMoodSpring) {
                 isPinEntryExpanded = false
                 pinInput = ""
                 firstSetupPinDraft = nil
                 isUnlockSuccessMorph = false
+                unlockWaveProgress = -1
             }
             onUnlockVault?()
         }
@@ -8216,6 +9389,9 @@ struct JournalVaultPinManagerSheet: View {
     @State private var isRejecting: Bool = false
     @State private var isConfirmedSuccess: Bool = false
     @State private var shakeX: CGFloat = 0
+    @State private var shieldHaloScale: CGFloat = 1.0
+    @State private var shieldHaloOpacity: Double = 0.0
+    @State private var sheetWaveIdx: Int = -1
     @State private var didSeed: Bool = false
 
     private let pinDigits = QuranJournalVaultSecurity.pinLength
@@ -8309,28 +9485,40 @@ struct JournalVaultPinManagerSheet: View {
 
                         VStack(spacing: 16) {
                             ZStack {
+                                if shieldHaloOpacity > 0.005 {
+                                    Circle()
+                                        .stroke(
+                                            (isRejecting ? crimson : emerald).opacity(shieldHaloOpacity),
+                                            lineWidth: 2.6
+                                        )
+                                        .frame(width: 58, height: 58)
+                                        .scaleEffect(shieldHaloScale)
+                                }
+
                                 Circle()
                                     .fill(
                                         (isRejecting ? crimson : (isConfirmedSuccess ? emerald : t.accent))
-                                            .opacity(0.14)
+                                            .opacity(isRejecting || isConfirmedSuccess ? 0.22 : 0.14)
                                     )
-                                    .frame(width: 52, height: 52)
-                                    .scaleEffect(isConfirmedSuccess ? 1.12 : (digits.isEmpty ? 1.0 : 1.05))
+                                    .frame(width: 56, height: 56)
+                                    .scaleEffect(isConfirmedSuccess ? 1.18 : (isRejecting ? 1.10 : (digits.isEmpty ? 1.0 : 1.05)))
 
                                 Image(systemName: isConfirmedSuccess ? "checkmark.shield.fill" : (isRejecting ? "exclamationmark.shield.fill" : "lock.shield.fill"))
-                                    .font(.system(size: 22, weight: .semibold))
+                                    .font(.system(size: 24, weight: .semibold))
                                     .foregroundStyle(isRejecting ? crimson : (isConfirmedSuccess ? emerald : t.accent))
                                     .contentTransition(.symbolEffect(.replace))
                                     .symbolEffect(.bounce, value: digits.count)
                                     .symbolEffect(.bounce, value: isConfirmedSuccess)
                             }
-                            .animation(.spring(response: 0.28, dampingFraction: 0.68), value: digits.count)
-                            .animation(.spring(response: 0.28, dampingFraction: 0.68), value: isConfirmedSuccess)
+                            .offset(x: shakeX * 0.65)
+                            .animation(.spring(response: 0.26, dampingFraction: 0.62), value: digits.count)
+                            .animation(.spring(response: 0.26, dampingFraction: 0.62), value: isConfirmedSuccess)
+                            .animation(.spring(response: 0.22, dampingFraction: 0.54), value: isRejecting)
 
-                            Text(stepPrompt(for: lang))
+                            Text(isRejecting ? L.m(lang, en: "PIN didn't match", id: "PIN tidak sesuai", nl: "PIN komt niet overeen", fr: "Code PIN incorrect", de: "PIN stimmt nicht", zh: "密码不匹配", ja: "PINが一致しません") : stepPrompt(for: lang))
                                 .font(.system(size: 14.5, weight: .semibold))
                                 .foregroundStyle(isRejecting ? crimson : (isConfirmedSuccess ? emerald : t.primaryInk))
-                                .id("pin-step-title-\(stepPrompt(for: lang))")
+                                .id("pin-step-title-\(isRejecting ? "err" : stepPrompt(for: lang))")
                                 .transition(AnyTransition(.blurReplace))
 
                             if cooldown > 0 {
@@ -8353,22 +9541,26 @@ struct JournalVaultPinManagerSheet: View {
                                     ForEach(0..<pinDigits, id: \.self) { idx in
                                         let filled = idx < digits.count
                                         let isLatest = (idx == digits.count - 1 && filled)
-                                        let col: Color = isRejecting ? crimson : (isConfirmedSuccess ? emerald : (filled ? t.accent : t.strongHairline))
+                                        let waveLit = isConfirmedSuccess && idx <= sheetWaveIdx
+                                        let col: Color = isRejecting ? crimson : ((waveLit || isConfirmedSuccess) ? emerald : (filled ? t.accent : t.strongHairline))
 
                                         ZStack {
-                                            if (isLatest || isConfirmedSuccess) && !isRejecting {
+                                            if (isLatest || waveLit) && !isRejecting {
                                                 Circle()
-                                                    .fill(col.opacity(0.22))
-                                                    .frame(width: 22, height: 22)
+                                                    .fill(col.opacity(waveLit ? 0.34 : 0.22))
+                                                    .frame(width: waveLit ? 26 : 22, height: waveLit ? 26 : 22)
                                             }
                                             Circle()
-                                                .fill(filled || isRejecting ? col : Color.clear)
-                                                .overlay(Circle().strokeBorder(col, lineWidth: filled ? 0 : 1.5))
+                                                .fill(filled || isRejecting || waveLit ? col : Color.clear)
+                                                .overlay(Circle().strokeBorder(col, lineWidth: (filled || waveLit || isRejecting) ? 0 : 1.5))
                                                 .frame(width: 13, height: 13)
-                                                .scaleEffect(isConfirmedSuccess ? 1.16 : (filled ? 1.12 : 1.0))
+                                                .scaleEffect(isRejecting ? 1.24 : (waveLit ? 1.34 : (filled ? 1.12 : 1.0)))
+                                                .offset(y: waveLit ? -3.5 : (isRejecting ? (idx.isMultiple(of: 2) ? -2.5 : 2.5) : 0))
                                         }
-                                        .frame(width: 18, height: 22)
-                                        .animation(.spring(response: 0.22, dampingFraction: 0.64), value: filled)
+                                        .frame(width: 20, height: 26)
+                                        .animation(.spring(response: 0.22, dampingFraction: 0.58), value: filled)
+                                        .animation(.spring(response: 0.24, dampingFraction: 0.54), value: waveLit)
+                                        .animation(.spring(response: 0.18, dampingFraction: 0.48), value: isRejecting)
                                     }
                                 }
                                 .padding(.vertical, 4)
@@ -8376,8 +9568,23 @@ struct JournalVaultPinManagerSheet: View {
                             }
                         }
                         .frame(maxWidth: .infinity)
-                        .padding(.vertical, 22)
+                        .padding(.vertical, 24)
+                        .background {
+                            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                                .fill(
+                                    isRejecting
+                                        ? crimson.opacity(0.09)
+                                        : (isConfirmedSuccess ? emerald.opacity(0.09) : Color.clear)
+                                )
+                        }
                         .quranEditorialSurface(cornerRadius: 20)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                                .strokeBorder(
+                                    isRejecting ? crimson.opacity(0.65) : (isConfirmedSuccess ? emerald.opacity(0.65) : Color.clear),
+                                    lineWidth: 1.4
+                                )
+                        )
                         .contentShape(Rectangle())
                         .onTapGesture {
                             isFocused = true
@@ -8424,23 +9631,63 @@ struct JournalVaultPinManagerSheet: View {
     }
 
     private func rejectInSheet(revertTo fallback: FlowStep? = nil) {
-        QuranHaptics.error()
+        QuranHaptics.pinRejectionBurst()
         isRejecting = true
-        let steps: [(Double, CGFloat)] = [(0.0, -11), (0.06, 11), (0.12, -8), (0.18, 7), (0.24, -4), (0.30, 0)]
+        shieldHaloScale = 0.95
+        shieldHaloOpacity = 0.90
+        withAnimation(.easeOut(duration: 0.54)) {
+            shieldHaloScale = 2.25
+            shieldHaloOpacity = 0.0
+        }
+        let steps: [(Double, CGFloat)] = [
+            (0.00, -20),
+            (0.06,  18),
+            (0.12, -14),
+            (0.18,  11),
+            (0.24,  -7),
+            (0.30,   4),
+            (0.36,   0)
+        ]
         for s in steps {
             DispatchQueue.main.asyncAfter(deadline: .now() + s.0) {
-                withAnimation(.interactiveSpring(response: 0.12, dampingFraction: 0.55)) {
+                withAnimation(.interactiveSpring(response: 0.11, dampingFraction: 0.50)) {
                     shakeX = s.1
                 }
             }
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.36) {
-            withAnimation(.easeOut(duration: 0.16)) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.52) {
+            withAnimation(.spring(response: 0.28, dampingFraction: 0.78)) {
                 if let fallback { step = fallback }
                 digits = ""
                 isRejecting = false
             }
             isFocused = true
+        }
+    }
+
+    private func playSheetConfirmCelebration(toast: String, completion: @escaping () -> Void) {
+        QuranHaptics.pinUnlockCelebration()
+        isFocused = false
+        quranDismissKeyboard()
+        shieldHaloScale = 0.95
+        shieldHaloOpacity = 0.92
+        withAnimation(.spring(response: 0.26, dampingFraction: 0.62)) {
+            isConfirmedSuccess = true
+        }
+        withAnimation(.easeOut(duration: 0.58)) {
+            shieldHaloScale = 2.35
+            shieldHaloOpacity = 0.0
+        }
+        for idx in 0..<pinDigits {
+            DispatchQueue.main.asyncAfter(deadline: .now() + Double(idx) * 0.032) {
+                withAnimation(.spring(response: 0.22, dampingFraction: 0.56)) {
+                    sheetWaveIdx = idx
+                }
+            }
+        }
+        store.showToast(toast)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.42) {
+            completion()
         }
     }
 
@@ -8467,15 +9714,10 @@ struct JournalVaultPinManagerSheet: View {
 
         case .confirmFirst(let first):
             if val == first, vault.configureInitialPin(val) {
-                QuranHaptics.success()
-                isFocused = false
-                quranDismissKeyboard()
-                withAnimation(.spring(response: 0.26, dampingFraction: 0.72)) {
-                    isConfirmedSuccess = true
-                }
-                store.showToast(L.m(lang, en: "6-digit PIN saved", id: "PIN 6 angka aktif", nl: "PIN opgeslagen", fr: "PIN enregistré", de: "PIN gespeichert", zh: "6位密码锁已启用", ja: "6桁のPINを設定しました"))
                 let cb = onPinConfigured
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.24) {
+                playSheetConfirmCelebration(
+                    toast: L.m(lang, en: "6-digit PIN saved", id: "PIN 6 angka aktif", nl: "PIN opgeslagen", fr: "PIN enregistré", de: "PIN gespeichert", zh: "6位密码锁已启用", ja: "6桁のPINを設定しました")
+                ) {
                     dismiss()
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.14) {
                         cb?()
@@ -8514,22 +9756,22 @@ struct JournalVaultPinManagerSheet: View {
 
         case .confirmNewPin(let cur, let next):
             if val == next, vault.changePin(currentPin: cur, newPin: val) {
-                QuranHaptics.success()
-                isFocused = false
-                quranDismissKeyboard()
-                store.showToast(L.m(lang, en: "PIN updated", id: "PIN berhasil diubah", nl: "PIN bijgewerkt", fr: "PIN mis à jour", de: "PIN aktualisiert", zh: "密码已更新", ja: "PINを変更しました"))
-                dismiss()
+                playSheetConfirmCelebration(
+                    toast: L.m(lang, en: "PIN updated", id: "PIN berhasil diubah", nl: "PIN bijgewerkt", fr: "PIN mis à jour", de: "PIN aktualisiert", zh: "密码已更新", ja: "PINを変更しました")
+                ) {
+                    dismiss()
+                }
             } else {
                 rejectInSheet(revertTo: .enterNewPin(cur))
             }
 
         case .verifyCurrentForDisable:
             if vault.disablePin(currentPin: val, store: store) {
-                QuranHaptics.success()
-                isFocused = false
-                quranDismissKeyboard()
-                store.showToast(L.m(lang, en: "Journal Lock turned off", id: "Kunci PIN dimatikan", nl: "PIN-slot uitgeschakeld", fr: "Verrou désactivé", de: "PIN-Sperre deaktiviert", zh: "已关闭密码锁", ja: "PINロックをオフにしました"))
-                dismiss()
+                playSheetConfirmCelebration(
+                    toast: L.m(lang, en: "Journal Lock turned off", id: "Kunci PIN dimatikan", nl: "PIN-slot uitgeschakeld", fr: "Verrou désactivé", de: "PIN-Sperre deaktiviert", zh: "已关闭密码锁", ja: "PINロックをオフにしました")
+                ) {
+                    dismiss()
+                }
             } else {
                 rejectInSheet()
             }
@@ -8613,192 +9855,239 @@ private struct JournalMoodCelebrationBackdrop: View {
         guard env > 0.005 else { return }
 
         let norm = min(1.0, elapsed / totalDuration)
+        let drift = sin(norm * .pi)
         let mood = trigger.mood
-        let gain: Double = isDark ? 1.15 : 1.0
+        let gain: Double = isDark ? 1.12 : 0.92
 
+        // Pure optical Apple Weather-grade atmospheric sky diffusion (ZERO stroked sine ribbons, ZERO polka-dot circles, ZERO clip-art moons/stars!)
         switch mood {
         case .peaceful:
-            // Vivid celadon-emerald upper sky aurora & gentle concentric tranquil water waves cascading from top!
-            let jade = Color(red: 0.18, green: 0.74, blue: 0.58)
-            let aqua = Color(red: 0.36, green: 0.84, blue: 0.78)
-            let warmAir = Color(red: 0.96, green: 0.90, blue: 0.70)
-
-            ctx.fill(
-                Path(CGRect(x: 0, y: 0, width: w, height: h * 0.74)),
-                with: .linearGradient(
-                    Gradient(stops: [
-                        .init(color: jade.opacity(0.32 * env * gain), location: 0.0),
-                        .init(color: aqua.opacity(0.20 * env * gain), location: 0.42),
-                        .init(color: warmAir.opacity(0.08 * env * gain), location: 0.75),
-                        .init(color: .clear, location: 1.0)
-                    ]),
-                    startPoint: CGPoint(x: w * 0.5, y: 0),
-                    endPoint: CGPoint(x: w * 0.5, y: h * 0.74)
-                )
-            )
-
-            // Flowing upper aurora silk waves
-            for band in 0..<3 {
-                let bf = Double(band)
-                var ribbon = Path()
-                let baseY = h * CGFloat(0.14 + bf * 0.09)
-                for step in 0...28 {
-                    let u = Double(step) / 28.0
-                    let x = w * CGFloat(u)
-                    let wave = sin(u * .pi * 2.2 + elapsed * 1.45 + bf * 1.3) * 18.0
-                        + cos(u * .pi * 3.6 - elapsed * 1.1 + bf) * 9.0
-                    let y = baseY + CGFloat(wave)
-                    if step == 0 { ribbon.move(to: CGPoint(x: x, y: y)) }
-                    else { ribbon.addLine(to: CGPoint(x: x, y: y)) }
-                }
-                ctx.stroke(
-                    ribbon,
-                    with: .linearGradient(
-                        Gradient(colors: [.clear, aqua.opacity((0.36 - bf * 0.08) * env * gain), jade.opacity(0.32 * env * gain), .clear]),
-                        startPoint: CGPoint(x: 0, y: baseY),
-                        endPoint: CGPoint(x: w, y: baseY)
-                    ),
-                    style: StrokeStyle(lineWidth: 26 - CGFloat(band) * 5, lineCap: .round)
-                )
-            }
-
-            drawOpticalGlowVeil(ctx: &ctx, centerX: w * CGFloat(0.26 + norm * 0.34), centerY: h * 0.20, radiusX: w * 0.62, radiusY: h * 0.22, color: aqua, alpha: 0.32 * env * gain)
-
-        case .grateful:
-            // Radiant golden-amber & rose-coral upper canopy warmth + volumetric sunbeams & luminous bokeh orbs!
-            let gold = Color(red: 0.98, green: 0.76, blue: 0.30)
-            let coral = Color(red: 0.95, green: 0.52, blue: 0.48)
-            let sunOrigin = CGPoint(x: w * 0.76, y: h * 0.06)
-
-            drawOpticalGlowVeil(ctx: &ctx, centerX: sunOrigin.x, centerY: sunOrigin.y + h * 0.08, radiusX: w * 0.85, radiusY: h * 0.48, color: gold, alpha: 0.42 * env * gain)
-            drawOpticalGlowVeil(ctx: &ctx, centerX: w * 0.28, centerY: h * 0.24, radiusX: w * 0.58, radiusY: h * 0.28, color: coral, alpha: 0.26 * env * gain)
-
-            for i in 0..<7 {
-                let fi = Double(i)
-                let bx = w * CGFloat(0.12 + fmod(fi * 0.618 + 0.09, 0.78)) + CGFloat(sin(elapsed * 0.9 + fi)) * 16.0
-                let by = h * CGFloat(0.46 - fmod(fi * 0.29, 0.34) - norm * 0.14)
-                let br: CGFloat = 34.0 + CGFloat(i % 3) * 20.0
-                drawOpticalGlowVeil(ctx: &ctx, centerX: bx, centerY: by, radiusX: br, radiusY: br, color: i % 2 == 0 ? gold : coral, alpha: 0.32 * env * gain)
-            }
-
-        case .hopeful:
-            // Luminous Fajr sunrise crest rising into upper sky: cerulean -> peach-apricot -> golden dawn glow!
-            let cerulean = Color(red: 0.24, green: 0.56, blue: 0.88)
-            let dawnGold = Color(red: 1.00, green: 0.78, blue: 0.34)
-            let dawnPeach = Color(red: 0.98, green: 0.56, blue: 0.38)
-            let sunY = h * CGFloat(0.34 - norm * 0.14)
-            let sunX = w * 0.54
-
-            ctx.fill(
-                Path(CGRect(x: 0, y: 0, width: w, height: h * 0.72)),
-                with: .linearGradient(
-                    Gradient(stops: [
-                        .init(color: cerulean.opacity(0.28 * env * gain), location: 0.0),
-                        .init(color: dawnPeach.opacity(0.26 * env * gain), location: 0.45),
-                        .init(color: dawnGold.opacity(0.22 * env * gain), location: 0.74),
-                        .init(color: .clear, location: 1.0)
-                    ]),
-                    startPoint: CGPoint(x: w * 0.5, y: 0),
-                    endPoint: CGPoint(x: w * 0.5, y: h * 0.72)
-                )
-            )
-
-            drawOpticalGlowVeil(ctx: &ctx, centerX: sunX, centerY: sunY, radiusX: w * 0.68, radiusY: h * 0.32, color: dawnGold, alpha: 0.46 * env * gain)
-            drawOpticalGlowVeil(ctx: &ctx, centerX: sunX, centerY: sunY, radiusX: 44, radiusY: 44, color: .white, alpha: 0.44 * env)
-
-        case .reflective:
-            // Deep velvet twilight cosmos across upper sky + crisp astronomical starfield + luminous Hilal moon!
-            let indigo = Color(red: 0.24, green: 0.26, blue: 0.68)
-            let violet = Color(red: 0.56, green: 0.46, blue: 0.90)
-            let moonInk = isDark ? Color(red: 0.98, green: 0.94, blue: 0.82) : Color(red: 0.38, green: 0.32, blue: 0.74)
+            // Coastal morning sea-glass mist & celadon airglow diffusing across the upper horizon
+            let seafoam = Color(red: 0.24, green: 0.72, blue: 0.60)
+            let celadon = Color(red: 0.44, green: 0.84, blue: 0.78)
+            let morningDew = Color(red: 0.90, green: 0.95, blue: 0.84)
 
             ctx.fill(
                 Path(CGRect(x: 0, y: 0, width: w, height: h * 0.70)),
                 with: .linearGradient(
                     Gradient(stops: [
-                        .init(color: indigo.opacity(0.36 * env * gain), location: 0.0),
-                        .init(color: violet.opacity(0.24 * env * gain), location: 0.48),
+                        .init(color: seafoam.opacity(0.26 * env * gain), location: 0.0),
+                        .init(color: celadon.opacity(0.16 * env * gain), location: 0.42),
+                        .init(color: morningDew.opacity(0.06 * env * gain), location: 0.76),
                         .init(color: .clear, location: 1.0)
                     ]),
                     startPoint: CGPoint(x: w * 0.5, y: 0),
                     endPoint: CGPoint(x: w * 0.5, y: h * 0.70)
                 )
             )
-
-            drawOpticalGlowVeil(ctx: &ctx, centerX: w * 0.74, centerY: h * 0.17, radiusX: w * 0.42, radiusY: h * 0.22, color: violet, alpha: 0.34 * env * gain)
-
-            QuranHorizonOptics.drawPinpointStars(
+            drawOpticalGlowVeil(
                 ctx: &ctx,
-                w: w,
-                h: h,
-                seed: 13.4,
-                color: isDark ? .white : indigo,
-                count: 22,
-                maxYFrac: 0.50,
-                baseAlpha: (isDark ? 0.92 : 0.62) * env,
-                timePhase: elapsed * 2.2
+                centerX: w * CGFloat(0.24 + norm * 0.28),
+                centerY: h * CGFloat(0.12 + drift * 0.04),
+                radiusX: w * 0.98,
+                radiusY: h * 0.34,
+                color: celadon,
+                alpha: 0.24 * env * gain
+            )
+            drawOpticalGlowVeil(
+                ctx: &ctx,
+                centerX: w * CGFloat(0.76 - norm * 0.24),
+                centerY: h * 0.24,
+                radiusX: w * 0.92,
+                radiusY: h * 0.28,
+                color: seafoam,
+                alpha: 0.19 * env * gain
             )
 
-            QuranHorizonOptics.drawAstronomicalHilal(
-                ctx: &ctx,
-                center: CGPoint(x: w * 0.76, y: h * 0.16),
-                radius: 20,
-                tiltRadians: -0.52,
-                litColor: moonInk.opacity(env),
-                earthshineOpacity: 0.07 * env,
-                haloOpacity: 0.36 * env
-            )
-
-        case .tired:
-            // Soothing cool glacier-mist breathing tide across upper canopy
-            let glacier = Color(red: 0.36, green: 0.62, blue: 0.84)
-            let silver = Color(red: 0.68, green: 0.82, blue: 0.95)
-            let breath = 0.5 + 0.5 * sin(elapsed * 1.45 - .pi * 0.5)
+        case .grateful:
+            // Golden-hour solar amber & warm rose-apricot sunlight pouring diagonally from upper sky
+            let solarAmber = Color(red: 0.97, green: 0.73, blue: 0.32)
+            let warmApricot = Color(red: 0.94, green: 0.55, blue: 0.44)
+            let champagne = Color(red: 1.00, green: 0.90, blue: 0.70)
 
             ctx.fill(
-                Path(CGRect(x: 0, y: 0, width: w, height: h * 0.66)),
+                Path(CGRect(x: 0, y: 0, width: w, height: h * 0.72)),
                 with: .linearGradient(
-                    Gradient(colors: [
-                        glacier.opacity((0.26 + 0.10 * breath) * env * gain),
-                        silver.opacity(0.16 * env * gain),
-                        .clear
+                    Gradient(stops: [
+                        .init(color: solarAmber.opacity(0.26 * env * gain), location: 0.0),
+                        .init(color: warmApricot.opacity(0.16 * env * gain), location: 0.44),
+                        .init(color: champagne.opacity(0.07 * env * gain), location: 0.78),
+                        .init(color: .clear, location: 1.0)
                     ]),
-                    startPoint: CGPoint(x: w * 0.5, y: 0),
-                    endPoint: CGPoint(x: w * 0.5, y: h * 0.66)
+                    startPoint: CGPoint(x: w * 0.82, y: 0),
+                    endPoint: CGPoint(x: w * 0.24, y: h * 0.72)
                 )
             )
+            drawOpticalGlowVeil(
+                ctx: &ctx,
+                centerX: w * CGFloat(0.78 - norm * 0.12),
+                centerY: h * CGFloat(0.08 + norm * 0.08),
+                radiusX: w * 1.15,
+                radiusY: h * 0.46,
+                color: solarAmber,
+                alpha: 0.32 * env * gain
+            )
+            drawOpticalGlowVeil(
+                ctx: &ctx,
+                centerX: w * CGFloat(0.30 + norm * 0.16),
+                centerY: h * 0.22,
+                radiusX: w * 0.88,
+                radiusY: h * 0.30,
+                color: warmApricot,
+                alpha: 0.20 * env * gain
+            )
 
-            for idx in 0..<3 {
-                let f = Double(idx)
-                let dir: CGFloat = (idx % 2 == 0) ? 1.0 : -1.0
-                let cx = w * CGFloat(0.28 + f * 0.22) + dir * CGFloat(norm) * 38.0
-                let cy = h * CGFloat(0.14 + f * 0.12)
-                drawOpticalGlowVeil(ctx: &ctx, centerX: cx, centerY: cy, radiusX: w * 0.58, radiusY: h * 0.13, color: silver, alpha: 0.28 * env * gain)
-            }
+        case .hopeful:
+            // Crisp Fajr first-light horizon: cool zenith sky blue opening into rising peach-gold dawn warmth
+            let zenithBlue = Color(red: 0.28, green: 0.58, blue: 0.88)
+            let dawnPeach = Color(red: 0.97, green: 0.60, blue: 0.42)
+            let firstLight = Color(red: 1.00, green: 0.82, blue: 0.44)
+            let horizonY = h * CGFloat(0.30 - norm * 0.10)
 
-        case .heavy:
-            // Parting silver-slate rain clouds opening at top center to reveal a warm, comforting golden sunbreak!
-            let slate = Color(red: 0.40, green: 0.52, blue: 0.68)
-            let mauve = Color(red: 0.64, green: 0.48, blue: 0.64)
-            let sunbreak = Color(red: 0.98, green: 0.78, blue: 0.40)
-            let partProg = min(1.0, max(0.0, (norm - 0.08) / 0.72))
+            ctx.fill(
+                Path(CGRect(x: 0, y: 0, width: w, height: h * 0.72)),
+                with: .linearGradient(
+                    Gradient(stops: [
+                        .init(color: zenithBlue.opacity(0.24 * env * gain), location: 0.0),
+                        .init(color: dawnPeach.opacity(0.18 * env * gain), location: 0.46),
+                        .init(color: firstLight.opacity(0.14 * env * gain), location: 0.72),
+                        .init(color: .clear, location: 1.0)
+                    ]),
+                    startPoint: CGPoint(x: w * 0.5, y: 0),
+                    endPoint: CGPoint(x: w * 0.5, y: h * 0.72)
+                )
+            )
+            drawOpticalGlowVeil(
+                ctx: &ctx,
+                centerX: w * 0.52,
+                centerY: horizonY,
+                radiusX: w * 1.24,
+                radiusY: h * 0.28,
+                color: firstLight,
+                alpha: 0.34 * env * gain
+            )
+            drawOpticalGlowVeil(
+                ctx: &ctx,
+                centerX: w * CGFloat(0.46 + norm * 0.12),
+                centerY: horizonY + h * 0.04,
+                radiusX: w * 0.78,
+                radiusY: h * 0.18,
+                color: dawnPeach,
+                alpha: 0.22 * env * gain
+            )
+
+        case .reflective:
+            // Serene deep blue-hour twilight airglow (twilight sapphire -> periwinkle -> soft dusk violet, zero vector stars/moon)
+            let sapphire = Color(red: 0.24, green: 0.34, blue: 0.74)
+            let periwinkle = Color(red: 0.48, green: 0.52, blue: 0.88)
+            let duskRose = Color(red: 0.72, green: 0.56, blue: 0.82)
 
             ctx.fill(
                 Path(CGRect(x: 0, y: 0, width: w, height: h * 0.68)),
                 with: .linearGradient(
-                    Gradient(colors: [
-                        slate.opacity(0.28 * (1.0 - 0.45 * partProg) * env * gain),
-                        mauve.opacity(0.16 * env * gain),
-                        .clear
+                    Gradient(stops: [
+                        .init(color: sapphire.opacity(0.28 * env * gain), location: 0.0),
+                        .init(color: periwinkle.opacity(0.18 * env * gain), location: 0.48),
+                        .init(color: duskRose.opacity(0.08 * env * gain), location: 0.80),
+                        .init(color: .clear, location: 1.0)
                     ]),
                     startPoint: CGPoint(x: w * 0.5, y: 0),
                     endPoint: CGPoint(x: w * 0.5, y: h * 0.68)
                 )
             )
+            drawOpticalGlowVeil(
+                ctx: &ctx,
+                centerX: w * CGFloat(0.68 - norm * 0.22),
+                centerY: h * 0.15,
+                radiusX: w * 0.96,
+                radiusY: h * 0.32,
+                color: periwinkle,
+                alpha: 0.26 * env * gain
+            )
+            drawOpticalGlowVeil(
+                ctx: &ctx,
+                centerX: w * CGFloat(0.28 + norm * 0.18),
+                centerY: h * 0.26,
+                radiusX: w * 0.84,
+                radiusY: h * 0.24,
+                color: duskRose,
+                alpha: 0.18 * env * gain
+            )
 
-            drawOpticalGlowVeil(ctx: &ctx, centerX: w * CGFloat(0.22 - partProg * 0.18), centerY: h * 0.16, radiusX: w * 0.52, radiusY: h * 0.18, color: slate, alpha: 0.34 * env * gain)
-            drawOpticalGlowVeil(ctx: &ctx, centerX: w * CGFloat(0.78 + partProg * 0.18), centerY: h * 0.20, radiusX: w * 0.52, radiusY: h * 0.18, color: mauve, alpha: 0.30 * env * gain)
-            drawOpticalGlowVeil(ctx: &ctx, centerX: w * 0.50, centerY: h * 0.18, radiusX: w * CGFloat(0.32 + 0.36 * partProg), radiusY: h * 0.28, color: sunbreak, alpha: 0.44 * partProg * env * gain)
+        case .tired:
+            // Restful, rain-washed silver-glacier evening mist with a slow calm breathing cadence
+            let glacier = Color(red: 0.38, green: 0.60, blue: 0.80)
+            let coolMist = Color(red: 0.68, green: 0.80, blue: 0.92)
+            let breath = 0.5 + 0.5 * sin(elapsed * 1.30 - .pi * 0.5)
+
+            ctx.fill(
+                Path(CGRect(x: 0, y: 0, width: w, height: h * 0.64)),
+                with: .linearGradient(
+                    Gradient(stops: [
+                        .init(color: glacier.opacity((0.20 + 0.08 * breath) * env * gain), location: 0.0),
+                        .init(color: coolMist.opacity(0.14 * env * gain), location: 0.52),
+                        .init(color: .clear, location: 1.0)
+                    ]),
+                    startPoint: CGPoint(x: w * 0.5, y: 0),
+                    endPoint: CGPoint(x: w * 0.5, y: h * 0.64)
+                )
+            )
+            drawOpticalGlowVeil(
+                ctx: &ctx,
+                centerX: w * CGFloat(0.36 + norm * 0.24),
+                centerY: h * 0.16,
+                radiusX: w * 1.10,
+                radiusY: h * 0.30,
+                color: coolMist,
+                alpha: (0.20 + 0.06 * breath) * env * gain
+            )
+
+        case .heavy:
+            // Quiet parting overcast slate mist gently opening to a comforting, warm sunlit clearing
+            let overcastSlate = Color(red: 0.42, green: 0.53, blue: 0.67)
+            let softDusk = Color(red: 0.62, green: 0.54, blue: 0.68)
+            let warmClearing = Color(red: 0.97, green: 0.80, blue: 0.48)
+            let partProg = min(1.0, max(0.0, (norm - 0.06) / 0.72))
+
+            ctx.fill(
+                Path(CGRect(x: 0, y: 0, width: w, height: h * 0.66)),
+                with: .linearGradient(
+                    Gradient(stops: [
+                        .init(color: overcastSlate.opacity(0.24 * (1.0 - 0.42 * partProg) * env * gain), location: 0.0),
+                        .init(color: softDusk.opacity(0.14 * env * gain), location: 0.48),
+                        .init(color: .clear, location: 1.0)
+                    ]),
+                    startPoint: CGPoint(x: w * 0.5, y: 0),
+                    endPoint: CGPoint(x: w * 0.5, y: h * 0.66)
+                )
+            )
+            drawOpticalGlowVeil(
+                ctx: &ctx,
+                centerX: w * CGFloat(0.18 - partProg * 0.22),
+                centerY: h * 0.15,
+                radiusX: w * 0.78,
+                radiusY: h * 0.26,
+                color: overcastSlate,
+                alpha: 0.26 * env * gain
+            )
+            drawOpticalGlowVeil(
+                ctx: &ctx,
+                centerX: w * CGFloat(0.82 + partProg * 0.22),
+                centerY: h * 0.18,
+                radiusX: w * 0.78,
+                radiusY: h * 0.26,
+                color: softDusk,
+                alpha: 0.24 * env * gain
+            )
+            drawOpticalGlowVeil(
+                ctx: &ctx,
+                centerX: w * 0.50,
+                centerY: h * 0.18,
+                radiusX: w * CGFloat(0.55 + 0.55 * partProg),
+                radiusY: h * 0.32,
+                color: warmClearing,
+                alpha: 0.34 * partProg * env * gain
+            )
         }
     }
 }

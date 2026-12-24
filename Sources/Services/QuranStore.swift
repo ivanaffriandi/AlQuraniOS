@@ -3,6 +3,82 @@ import Foundation
 import WidgetKit
 import Security
 import CryptoKit
+import UserNotifications
+
+// MARK: - Local Notification Scheduler for Today Agenda Bell Reminders
+
+@MainActor
+enum QuranAgendaNotificationScheduler {
+    private static func requestID(for itemID: UUID) -> String {
+        "alquran.agenda.reminder.\(itemID.uuidString)"
+    }
+
+    static func cancel(itemID: UUID) {
+        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [requestID(for: itemID)])
+    }
+
+    static func sync(item: AgendaTaskItem, date: Date, language: AppLanguage) {
+        let center = UNUserNotificationCenter.current()
+        let identifier = requestID(for: item.id)
+        center.removePendingNotificationRequests(withIdentifiers: [identifier])
+
+        guard item.reminderEnabled && !item.isCompleted else { return }
+
+        let cal = Calendar.current
+        let dayStart = cal.startOfDay(for: date)
+        let hour = item.scheduledHour ?? 8
+        let minute = item.scheduledMinute ?? 0
+        guard let baseTarget = cal.date(bySettingHour: min(23, max(0, hour)), minute: min(59, max(0, minute)), second: 0, of: dayStart) else {
+            return
+        }
+        let fireDate = baseTarget.addingTimeInterval(-Double(max(0, item.reminderLeadMinutes)) * 60.0)
+        // If fireDate is slightly in the past on today (e.g. lead minutes pushed it just past now), fire at baseTarget if still upcoming
+        let effectiveFireDate: Date = {
+            let now = Date()
+            if fireDate > now.addingTimeInterval(5) {
+                return fireDate
+            } else if baseTarget > now.addingTimeInterval(5) {
+                return baseTarget
+            }
+            return fireDate
+        }()
+        guard effectiveFireDate > Date().addingTimeInterval(4) else { return }
+
+        let notifTitle = item.title
+        let cleanNotes = item.notes.trimmingCharacters(in: .whitespacesAndNewlines)
+        let notifBody: String = {
+            if !cleanNotes.isEmpty {
+                return cleanNotes
+            } else if item.reminderLeadMinutes > 0, let badge = item.formattedTimeBadge {
+                return L.m(
+                    language,
+                    en: "Upcoming at \(badge)",
+                    id: "Jadwal pukul \(badge)",
+                    nl: "Om \(badge)",
+                    fr: "À \(badge)",
+                    de: "Um \(badge)",
+                    zh: "将于 \(badge) 开始",
+                    ja: "\(badge) の予定"
+                )
+            }
+            return L.tabAgenda(language)
+        }()
+        let comps = cal.dateComponents([.year, .month, .day, .hour, .minute, .second], from: effectiveFireDate)
+
+        center.requestAuthorization(options: [.alert, .sound, .badge]) { granted, _ in
+            guard granted else { return }
+            let content = UNMutableNotificationContent()
+            content.title = notifTitle
+            content.body = notifBody
+            content.sound = .default
+            content.userInfo = ["kind": "today_agenda", "route": "today_agenda"]
+
+            let trigger = UNCalendarNotificationTrigger(dateMatching: comps, repeats: false)
+            let req = UNNotificationRequest(identifier: identifier, content: content, trigger: trigger)
+            center.add(req)
+        }
+    }
+}
 
 // MARK: - Keychain-Backed 6-Digit Journal PIN Protection
 
@@ -1672,28 +1748,88 @@ final class QuranStore: ObservableObject {
         let items = agendaTasksByDate[Self.dateKey(for: date)] ?? []
         return items.sorted { a, b in
             if a.isCompleted != b.isCompleted { return !a.isCompleted && b.isCompleted }
-            if a.isPriority != b.isPriority { return a.isPriority && !b.isPriority }
+            switch (a.scheduledHour, b.scheduledHour) {
+            case let (ha?, hb?):
+                let ma = a.scheduledMinute ?? 0
+                let mb = b.scheduledMinute ?? 0
+                if ha * 60 + ma != hb * 60 + mb {
+                    return (ha * 60 + ma) < (hb * 60 + mb)
+                }
+            case (_?, nil):
+                return true
+            case (nil, _?):
+                return false
+            case (nil, nil):
+                break
+            }
+            if a.reminderEnabled != b.reminderEnabled { return a.reminderEnabled && !b.reminderEnabled }
             return a.createdAt < b.createdAt
         }
     }
 
     func togglePriorityAgendaTask(id: UUID, for date: Date) {
+        toggleReminderAgendaTask(id: id, for: date)
+    }
+
+    func toggleReminderAgendaTask(id: UUID, for date: Date) {
         let key = Self.dateKey(for: date)
         guard var list = agendaTasksByDate[key],
               let idx = list.firstIndex(where: { $0.id == id }) else { return }
-        list[idx].isPriority.toggle()
+        list[idx].reminderEnabled.toggle()
+        list[idx].isPriority = list[idx].reminderEnabled
+
+        // If enabling reminder on an item without a time yet, assign a smart upcoming default hour!
+        if list[idx].reminderEnabled && !list[idx].hasScheduledTime {
+            let cal = Calendar.current
+            if cal.isDateInToday(date) {
+                let nextHourDate = Date().addingTimeInterval(3600)
+                let h = cal.component(.hour, from: nextHourDate)
+                list[idx].scheduledHour = max(8, min(22, h))
+                list[idx].scheduledMinute = 0
+            } else {
+                list[idx].scheduledHour = 8
+                list[idx].scheduledMinute = 0
+            }
+        }
+
+        let updated = list[idx]
         agendaTasksByDate[key] = list
+        QuranAgendaNotificationScheduler.sync(item: updated, date: date, language: language)
         QuranHaptics.selection()
+    }
+
+    func saveAgendaTask(_ item: AgendaTaskItem, for date: Date, originalDate: Date? = nil) {
+        let trimmed = item.title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        var normalized = item
+        normalized.title = trimmed
+        normalized.notes = item.notes.trimmingCharacters(in: .whitespacesAndNewlines)
+        normalized.isPriority = normalized.reminderEnabled
+
+        if let orig = originalDate, Self.dateKey(for: orig) != Self.dateKey(for: date) {
+            let oldKey = Self.dateKey(for: orig)
+            if var oldList = agendaTasksByDate[oldKey] {
+                oldList.removeAll { $0.id == normalized.id }
+                agendaTasksByDate[oldKey] = oldList.isEmpty ? nil : oldList
+            }
+        }
+
+        let key = Self.dateKey(for: date)
+        var list = agendaTasksByDate[key] ?? []
+        if let idx = list.firstIndex(where: { $0.id == normalized.id }) {
+            list[idx] = normalized
+        } else {
+            list.append(normalized)
+        }
+        agendaTasksByDate[key] = list
+        QuranAgendaNotificationScheduler.sync(item: normalized, date: date, language: language)
+        QuranHaptics.success()
     }
 
     func addAgendaTask(title: String, for date: Date) {
         let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
-        let key = Self.dateKey(for: date)
-        var list = agendaTasksByDate[key] ?? []
-        list.append(AgendaTaskItem(title: trimmed))
-        agendaTasksByDate[key] = list
-        QuranHaptics.success()
+        saveAgendaTask(AgendaTaskItem(title: trimmed), for: date)
     }
 
     func toggleAgendaTask(id: UUID, for date: Date) {
@@ -1701,11 +1837,14 @@ final class QuranStore: ObservableObject {
         guard var list = agendaTasksByDate[key],
               let idx = list.firstIndex(where: { $0.id == id }) else { return }
         list[idx].isCompleted.toggle()
+        let updated = list[idx]
         agendaTasksByDate[key] = list
+        QuranAgendaNotificationScheduler.sync(item: updated, date: date, language: language)
         QuranHaptics.selection()
     }
 
     func deleteAgendaTask(id: UUID, for date: Date) {
+        QuranAgendaNotificationScheduler.cancel(itemID: id)
         let key = Self.dateKey(for: date)
         guard var list = agendaTasksByDate[key] else { return }
         list.removeAll { $0.id == id }
@@ -2158,6 +2297,9 @@ final class QuranStore: ObservableObject {
         if let existing = journalNotes.first(where: { $0.id == id }) {
             for fileName in existing.photoFileNames {
                 JournalPhotoStorage.delete(named: fileName)
+            }
+            for voiceFile in existing.voiceNoteFileNames {
+                JournalVoiceNoteStorage.delete(named: voiceFile)
             }
         }
         journalNotes.removeAll { $0.id == id }

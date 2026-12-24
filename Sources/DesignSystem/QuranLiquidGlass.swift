@@ -3,6 +3,7 @@ import UIKit
 import UIKit.UIGestureRecognizerSubclass
 import CoreImage
 import CoreImage.CIFilterBuiltins
+import AudioToolbox
 
 // MARK: - Canonical Single-Source App Version & Build Identifier
 
@@ -10,13 +11,13 @@ enum QuranAppVersion {
     static var marketing: String {
         let raw = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String)?
             .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return raw.isEmpty ? "4.9.38" : raw
+        return raw.isEmpty ? "4.9.39" : raw
     }
 
     static var build: String {
         let raw = (Bundle.main.infoDictionary?["CFBundleVersion"] as? String)?
             .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return raw.isEmpty ? "87" : raw
+        return raw.isEmpty ? "88" : raw
     }
 
     static var prefixed: String {
@@ -185,6 +186,29 @@ enum QuranHaptics {
 
     static func error() {
         notifGen.notificationOccurred(.error)
+    }
+
+    /// Physical multi-burst vibration + heavy error haptic shockwave for wrong PIN rejection.
+    static func pinRejectionBurst() {
+        let heavyGen = UIImpactFeedbackGenerator(style: .heavy)
+        heavyGen.prepare()
+        notifGen.prepare()
+        notifGen.notificationOccurred(.error)
+        AudioServicesPlaySystemSound(kSystemSoundID_Vibrate)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.09) {
+            heavyGen.impactOccurred(intensity: 1.0)
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.19) {
+            rigidGen.impactOccurred(intensity: 0.92)
+        }
+    }
+
+    /// Crisp ascending multi-stage confirmation haptic for successful PIN unlock.
+    static func pinUnlockCelebration() {
+        softGen.impactOccurred(intensity: 0.80)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
+            notifGen.notificationOccurred(.success)
+        }
     }
 }
 

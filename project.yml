@@ -10,8 +10,8 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "4.9.38"
-    CURRENT_PROJECT_VERSION: "87"
+    MARKETING_VERSION: "4.9.39"
+    CURRENT_PROJECT_VERSION: "88"
     DEVELOPMENT_TEAM: ""
     TARGETED_DEVICE_FAMILY: "1,2"
     IPHONEOS_DEPLOYMENT_TARGET: "18.0"
@@ -79,6 +79,7 @@ targets:
             CFBundleURLSchemes:
               - alquran
         NSPhotoLibraryUsageDescription: "Allow Al-Qur'an to access photos you choose to attach to your personal notes."
+        NSMicrophoneUsageDescription: "Allow Al-Qur'an to record personal voice notes inside your journal."
         NSLocationWhenInUseUsageDescription: "Allow Al-Qur'an to find accurate Qibla direction and local prayer times."
         ITSAppUsesNonExemptEncryption: false
 

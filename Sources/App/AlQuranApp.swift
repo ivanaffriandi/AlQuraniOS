@@ -34,6 +34,9 @@ struct AlQuranApp: App {
                             store.openSurah(67, ayah: 1, page: 562)
                         case "adhkar":
                             store.openAdhkar(category: .morning)
+                        case "today_agenda":
+                            store.selectedTab = .search
+                            store.agendaNavigationPath = []
                         default:
                             store.openPrayerTimesPage()
                         }
