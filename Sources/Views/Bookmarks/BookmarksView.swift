@@ -31,6 +31,7 @@ private struct FullscreenPhotoItem: Identifiable {
 private enum JournalNavRoute: Hashable {
     case editor(NoteEditorRoute)
     case highlights
+    case lockedVault
     case sharedRoute(HomeRoute)
 }
 
@@ -51,6 +52,8 @@ struct BookmarksView: View {
     @Environment(\.quranTheme) private var theme
     @Environment(\.quranAppearance) private var appearance
     @Environment(\.colorScheme) private var systemScheme
+    @Environment(\.scenePhase) private var scenePhase
+    @ObservedObject private var vault = QuranJournalVaultSecurity.shared
     @Namespace private var notesSearchMorphNamespace
     @Namespace private var journalHeaderMorphNamespace
 
@@ -58,6 +61,7 @@ struct BookmarksView: View {
     @State private var searchText: String = ""
     @State private var showSearchBar: Bool = false
     @State private var selectedTagFilter: String? = nil
+    @State private var showPinSetupForNoteID: UUID? = nil
     @State private var editingHighlight: QuranTextHighlight? = nil
     @State private var fullTafsirTarget: TafsirSheetTarget? = nil
     @State private var isScrollingJournal: Bool = false
@@ -87,7 +91,7 @@ struct BookmarksView: View {
     private var allAvailableJournalTags: [String] {
         var counts: [String: Int] = [:]
         var displayByLower: [String: String] = [:]
-        for note in store.journalNotes {
+        for note in store.journalNotes where !note.isLocked {
             for rawTag in note.tags {
                 let clean = rawTag.trimmingCharacters(in: .whitespacesAndNewlines)
                 guard !clean.isEmpty else { continue }
@@ -113,6 +117,7 @@ struct BookmarksView: View {
         let activeTagLower = selectedTagFilter?.lowercased()
         let lang = store.language
         let base = store.journalNotes.filter { note in
+            guard !note.isLocked else { return false }
             if let activeTagLower, q.isEmpty {
                 let hasTag = note.tags.contains { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == activeTagLower }
                 if !hasTag { return false }
@@ -345,6 +350,32 @@ struct BookmarksView: View {
                     .toolbar(.hidden, for: .tabBar)
                     .quranEnableNativeSwipeBack()
 
+                case .lockedVault:
+                    LockedJournalVaultSubpageView(
+                        onBack: {
+                            vault.lockSession()
+                            if !notesNavPath.isEmpty {
+                                notesNavPath.removeLast()
+                            }
+                        },
+                        onOpenLockedNote: { lockedNote in
+                            store.isEditingJournalNote = true
+                            notesNavPath.append(.editor(NoteEditorRoute(note: lockedNote)))
+                        },
+                        onCreateLockedNote: {
+                            var fresh = QuranJournalNote(paperStyle: store.defaultJournalPaperStyle, isLocked: true)
+                            fresh.syncDerivedFields()
+                            store.isEditingJournalNote = true
+                            notesNavPath.append(.editor(NoteEditorRoute(note: fresh)))
+                        }
+                    )
+                    .environmentObject(repository)
+                    .environmentObject(store)
+                    .environmentObject(audio)
+                    .toolbar(.hidden, for: .navigationBar)
+                    .toolbar(.hidden, for: .tabBar)
+                    .quranEnableNativeSwipeBack()
+
                 case .sharedRoute(let homeRoute):
                     QuranSharedHomeRouteDestination(route: homeRoute)
                 }
@@ -391,11 +422,21 @@ struct BookmarksView: View {
         .onChange(of: store.pendingOpenNoteID) { _, targetID in
             guard let targetID else { return }
             store.pendingOpenNoteID = nil
-            guard let targetNote = store.journalNotes.first(where: { $0.id == targetID }) else { return }
+            guard let targetNote = store.journalNotes.first(where: { $0.id == targetID }),
+                  (!targetNote.isLocked || vault.isSessionUnlocked) else { return }
             showSearchBar = false
             isSearchFocused = false
             store.isEditingJournalNote = true
             notesNavPath = [.editor(NoteEditorRoute(note: targetNote))]
+        }
+        .onChange(of: scenePhase) { _, nextPhase in
+            if nextPhase != .active {
+                vault.lockSession()
+                if notesNavPath.contains(.lockedVault) {
+                    notesNavPath.removeAll { $0 == .lockedVault }
+                    store.isInsideLockedVaultSubpage = false
+                }
+            }
         }
         .onAppear {
             if !store.showNewNoteEditor && store.pendingQuoteDraft == nil {
@@ -405,6 +446,7 @@ struct BookmarksView: View {
                 }
             }
             store.isInsideHighlightsSubpage = notesNavPath.contains(.highlights)
+            store.isInsideLockedVaultSubpage = notesNavPath.contains(.lockedVault)
             store.isInsideJournalSharedSubpage = notesNavPath.contains {
                 if case .sharedRoute = $0 { return true }
                 return false
@@ -416,11 +458,15 @@ struct BookmarksView: View {
                 return false
             }
             let inHighlights = newPath.contains(.highlights)
+            let inVault = newPath.contains(.lockedVault)
             let inShared = newPath.contains {
                 if case .sharedRoute = $0 { return true }
                 return false
             }
-            if editing || inHighlights || inShared {
+            if !inVault && !editing {
+                vault.lockSession()
+            }
+            if editing || inHighlights || inVault || inShared {
                 scrollHideTask?.cancel()
                 isScrollingJournal = false
             }
@@ -430,6 +476,7 @@ struct BookmarksView: View {
             withAnimation(QuranLiquidSpring.viscous) {
                 store.isEditingJournalNote = editing
                 store.isInsideHighlightsSubpage = inHighlights
+                store.isInsideLockedVaultSubpage = inVault
                 store.isInsideJournalSharedSubpage = inShared
             }
             if !oldPath.isEmpty && newPath.isEmpty {
@@ -461,6 +508,25 @@ struct BookmarksView: View {
             TafsirReaderSheet(surah: item.surah, initialAyahNumber: item.initialAyahNumber)
                 .environmentObject(store)
                 .environmentObject(tafsir)
+        }
+        .quranDrawer(
+            isPresented: Binding(
+                get: { showPinSetupForNoteID != nil },
+                set: { if !$0 { showPinSetupForNoteID = nil } }
+            )
+        ) {
+            JournalVaultPinManagerSheet {
+                if let targetID = showPinSetupForNoteID {
+                    showPinSetupForNoteID = nil
+                    withAnimation(QuranLiquidSpring.viscous) {
+                        store.setLockJournalNote(id: targetID, locked: true)
+                    }
+                    store.showToast(
+                        L.m(lang, en: "Note locked", id: "Catatan dikunci", nl: "Notitie vergrendeld", fr: "Note verrouillée", de: "Notiz gesperrt", zh: "札记已锁定", ja: "ノートをロックしました")
+                    )
+                }
+            }
+            .environmentObject(store)
         }
     }
 
@@ -787,17 +853,21 @@ struct BookmarksView: View {
         let pinned = notes.filter(\.isPinned)
         let others = notes.filter { !$0.isPinned }
 
+        let unlockedCount = store.journalNotes.filter { !$0.isLocked }.count
         return VStack(alignment: .leading, spacing: 14) {
             if notes.isEmpty {
                 if !trimmedSearch.isEmpty {
                     emptySearchCard(tokens: t, lang: lang)
-                } else if selectedTagFilter != nil && !store.journalNotes.isEmpty {
+                } else if selectedTagFilter != nil && unlockedCount > 0 {
                     DailyMoodLiquidGlassBar(
                         tokens: t,
                         lang: lang,
                         isDark: isDarkResolved,
                         onMoodPicked: { pickedMood in
                             triggerMoodCelebration(pickedMood)
+                        },
+                        onUnlockVault: {
+                            openLockedVaultPage()
                         }
                     )
                     if !availableTags.isEmpty {
@@ -810,6 +880,9 @@ struct BookmarksView: View {
                         isDark: isDarkResolved,
                         onMoodPicked: { pickedMood in
                             triggerMoodCelebration(pickedMood)
+                        },
+                        onUnlockVault: {
+                            openLockedVaultPage()
                         }
                     )
 
@@ -850,7 +923,7 @@ struct BookmarksView: View {
                     }
                 }
 
-                // Interactive Today + Daily Mood Liquid Glass Bar
+                // Left Mood Options + Right Morphing Liquid Glass Lock Vault Orb
                 if trimmedSearch.isEmpty {
                     DailyMoodLiquidGlassBar(
                         tokens: t,
@@ -858,6 +931,9 @@ struct BookmarksView: View {
                         isDark: isDarkResolved,
                         onMoodPicked: { pickedMood in
                             triggerMoodCelebration(pickedMood)
+                        },
+                        onUnlockVault: {
+                            openLockedVaultPage()
                         }
                     )
                     .padding(.top, pinned.isEmpty ? 0 : 2)
@@ -938,6 +1014,16 @@ struct BookmarksView: View {
         }
     }
 
+    private func openLockedVaultPage() {
+        isSearchFocused = false
+        showSearchBar = false
+        vault.isSessionUnlocked = true
+        store.isInsideLockedVaultSubpage = true
+        if !notesNavPath.contains(.lockedVault) {
+            notesNavPath.append(.lockedVault)
+        }
+    }
+
     private func journalScrollRevealList(
         _ notes: [QuranJournalNote],
         tokens t: QuranThemeTokens,
@@ -959,45 +1045,58 @@ struct BookmarksView: View {
                     return abs(note.updatedAt.timeIntervalSince(activeDate)) < 1.0
                 }()
 
-                swipeableNoteRow(note, tokens: t, lang: lang)
-                    .padding(.leading, isScrollingJournal ? 18 : 0)
-                    .padding(.bottom, isLastItem ? 0 : 10)
-                    .overlay(alignment: .leading) {
-                        // Ultra-thin connected Path timeline thread — revealed ONLY while scrolling!
-                        VStack(spacing: 0) {
-                            Rectangle()
-                                .fill(index == 0 ? Color.clear : t.accent.opacity(isDarkResolved ? 0.34 : 0.26))
-                                .frame(width: 1, height: 22)
+                VStack(alignment: .leading, spacing: 0) {
+                    if isFirstOfDay {
+                        JournalTimelineDateDividerPill(
+                            date: note.updatedAt,
+                            language: lang,
+                            tokens: t,
+                            showsLeadingStem: index > 0
+                        )
+                        .padding(.top, index == 0 ? 2 : 6)
+                        .padding(.bottom, 8)
+                    }
 
-                            Circle()
-                                .fill(isActiveNode || isFirstOfDay ? dotColor : t.elevatedSurface)
-                                .frame(width: isActiveNode ? 7 : 5.5, height: isActiveNode ? 7 : 5.5)
-                                .overlay(
-                                    Circle()
-                                        .strokeBorder(dotColor, lineWidth: isActiveNode || isFirstOfDay ? 0 : 1.25)
-                                )
-                                .shadow(
-                                    color: isActiveNode ? dotColor.opacity(0.45) : .clear,
-                                    radius: 4,
-                                    x: 0,
-                                    y: 0
-                                )
+                    swipeableNoteRow(note, tokens: t, lang: lang)
+                        .padding(.leading, isScrollingJournal ? 18 : 0)
+                        .padding(.bottom, isLastItem ? 0 : 10)
+                        .overlay(alignment: .leading) {
+                            // Ultra-thin connected Path timeline thread — revealed while scrolling!
+                            VStack(spacing: 0) {
+                                Rectangle()
+                                    .fill(index == 0 && !isFirstOfDay ? Color.clear : t.accent.opacity(isDarkResolved ? 0.34 : 0.26))
+                                    .frame(width: 1, height: 22)
 
-                            Rectangle()
-                                .fill(isLastItem ? Color.clear : t.accent.opacity(isDarkResolved ? 0.34 : 0.26))
-                                .frame(width: 1)
-                                .frame(maxHeight: .infinity)
+                                Circle()
+                                    .fill(isActiveNode || isFirstOfDay ? dotColor : t.elevatedSurface)
+                                    .frame(width: isActiveNode ? 7 : 5.5, height: isActiveNode ? 7 : 5.5)
+                                    .overlay(
+                                        Circle()
+                                            .strokeBorder(dotColor, lineWidth: isActiveNode || isFirstOfDay ? 0 : 1.25)
+                                    )
+                                    .shadow(
+                                        color: isActiveNode ? dotColor.opacity(0.45) : .clear,
+                                        radius: 4,
+                                        x: 0,
+                                        y: 0
+                                    )
+
+                                Rectangle()
+                                    .fill(isLastItem ? Color.clear : t.accent.opacity(isDarkResolved ? 0.34 : 0.26))
+                                    .frame(width: 1)
+                                    .frame(maxHeight: .infinity)
+                            }
+                            .frame(width: 10)
+                            .opacity(isScrollingJournal ? 1 : 0)
+                            .scaleEffect(x: isScrollingJournal ? 1 : 0.6, y: 1, anchor: .leading)
+                            .allowsHitTesting(false)
                         }
-                        .frame(width: 10)
-                        .opacity(isScrollingJournal ? 1 : 0)
-                        .scaleEffect(x: isScrollingJournal ? 1 : 0.6, y: 1, anchor: .leading)
-                        .allowsHitTesting(false)
-                    }
-                    .onGeometryChange(for: Int.self) { proxy in
-                        Int((proxy.frame(in: .named("journalScrollViewport")).midY / 36.0).rounded())
-                    } action: { band in
-                        noteMidYBox.byID[note.id] = CGFloat(band) * 36.0
-                    }
+                        .onGeometryChange(for: Int.self) { proxy in
+                            Int((proxy.frame(in: .named("journalScrollViewport")).midY / 36.0).rounded())
+                        } action: { band in
+                            noteMidYBox.byID[note.id] = CGFloat(band) * 36.0
+                        }
+                }
             }
         }
     }
@@ -1140,6 +1239,23 @@ struct BookmarksView: View {
             }
         } label: {
             Label(note.isPinned ? L.unpinLabel(lang) : L.pinLabel(lang), systemImage: note.isPinned ? "star.slash" : "star")
+        }
+        Button {
+            if vault.hasConfiguredPin {
+                withAnimation(QuranLiquidSpring.viscous) {
+                    store.setLockJournalNote(id: note.id, locked: true)
+                }
+                store.showToast(
+                    L.m(lang, en: "Note locked", id: "Catatan dikunci", nl: "Notitie vergrendeld", fr: "Note verrouillée", de: "Notiz gesperrt", zh: "札记已锁定", ja: "ノートをロックしました")
+                )
+            } else {
+                showPinSetupForNoteID = note.id
+            }
+        } label: {
+            Label(
+                L.m(lang, en: "Lock Note", id: "Kunci Catatan", nl: "Vergrendel notitie", fr: "Verrouiller la note", de: "Notiz sperren", zh: "锁定札记", ja: "ノートをロック"),
+                systemImage: "lock"
+            )
         }
         Button {
             copyNotePlainText(note, lang: lang)
@@ -2987,6 +3103,7 @@ private struct NativeJournalEditorView: View {
     @State private var showFormatBar: Bool = false
     @State private var showStationeryPopover: Bool = false
     @State private var showDeleteConfirm: Bool = false
+    @State private var showEditorVaultPinSetup: Bool = false
     @State private var pickedPhotoItems: [PhotosPickerItem] = []
     @State private var fullscreenPhoto: FullscreenPhotoItem? = nil
     @State private var expandedQuoteBlockIDs: Set<UUID> = []
@@ -3423,6 +3540,12 @@ private struct NativeJournalEditorView: View {
                 }
             }
             .environmentObject(repository)
+            .environmentObject(store)
+        }
+        .quranDrawer(isPresented: $showEditorVaultPinSetup) {
+            JournalVaultPinManagerSheet {
+                performEditorLockToggle(lang: store.language)
+            }
             .environmentObject(store)
         }
         .fullScreenCover(item: $fullscreenPhoto) { item in
@@ -4108,26 +4231,46 @@ private struct NativeJournalEditorView: View {
         draft.blocks = merged
     }
 
-    // MARK: - Top Bar (Title Inside Native Liquid Glass Pillbar + Dynamic Compact Orb Morph + Running Text Marquee!)
+    // MARK: - Top Bar (Title Inside Native Liquid Glass Pillbar + Lock Button Left of Share — Zero In-Editor Pin!)
 
-    private func togglePinAction(lang: AppLanguage) {
+    private func toggleLockAction(lang: AppLanguage) {
         richCoordinator.flushActiveTextView { id, plain, rtf in
             updateTextBlock(id: id, plainText: plain, rtfBase64: rtf)
         }
+        dismissAllKeyboards()
+        if !QuranJournalVaultSecurity.shared.hasConfiguredPin {
+            QuranHaptics.selection()
+            showEditorVaultPinSetup = true
+            return
+        }
+        performEditorLockToggle(lang: lang)
+    }
+
+    private func performEditorLockToggle(lang: AppLanguage) {
         QuranHaptics.selection()
         withAnimation(QuranLiquidSpring.dropletPop) {
-            draft.isPinned.toggle()
+            draft.isLocked.toggle()
+            if draft.isLocked {
+                draft.isPinned = false
+            }
         }
         var clean = draft
         clean.syncDerivedFields()
         if clean.isMeaningful || isExisting {
+            didSaveExplicitly = true
             store.saveJournalNote(clean, silent: true)
             lastPersistedSnapshot = clean
             store.showToast(
-                clean.isPinned
-                    ? L.m(lang, en: "Note pinned", id: "Catatan disematkan", nl: "Notitie vastgepind", fr: "Note épinglée", de: "Notiz angeheftet", zh: "已置顶札记", ja: "ピン留めしました")
-                    : L.m(lang, en: "Note unpinned", id: "Semat dilepas", nl: "Losgemaakt", fr: "Note désépinglée", de: "Losgelöst", zh: "已取消置顶", ja: "ピン留めを解除しました")
+                clean.isLocked
+                    ? L.m(lang, en: "Note locked", id: "Catatan dikunci", nl: "Notitie vergrendeld", fr: "Note verrouillée", de: "Notiz gesperrt", zh: "札记已锁定", ja: "ノートをロックしました")
+                    : L.m(lang, en: "Note unlocked", id: "Kunci catatan dibuka", nl: "Notitie ontgrendeld", fr: "Note déverrouillée", de: "Notiz entsperrt", zh: "已解除锁定", ja: "ロックを解除しました")
             )
+            // When locking a note from the main Journal (outside the Vault session), move it immediately into the Vault!
+            if clean.isLocked && !store.isInsideLockedVaultSubpage {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
+                    onCloseEditor()
+                }
+            }
         }
     }
 
@@ -4239,15 +4382,20 @@ private struct NativeJournalEditorView: View {
 
                         QuranHeaderPillGroup(height: 40) {
                             Button {
-                                togglePinAction(lang: lang)
+                                toggleLockAction(lang: lang)
                             } label: {
-                                QuranSymmetricalPinIcon(size: 16, filled: draft.isPinned, strokeWidth: 1.78)
-                                    .foregroundStyle(draft.isPinned ? accent : t.primaryInk)
+                                Image(systemName: draft.isLocked ? "lock.fill" : "lock")
+                                    .font(.system(size: 14.5, weight: draft.isLocked ? .semibold : .medium))
+                                    .foregroundStyle(draft.isLocked ? accent : t.primaryInk)
                                     .frame(width: 40, height: 40)
                                     .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
-                            .accessibilityLabel(draft.isPinned ? L.unpinLabel(lang) : L.pinLabel(lang))
+                            .accessibilityLabel(
+                                draft.isLocked
+                                    ? L.m(lang, en: "Unlock Note", id: "Buka Kunci", nl: "Ontgrendel", fr: "Déverrouiller", de: "Entsperren", zh: "解除锁定", ja: "ロック解除")
+                                    : L.m(lang, en: "Lock Note", id: "Kunci Catatan", nl: "Vergrendel", fr: "Verrouiller", de: "Sperren", zh: "锁定札记", ja: "ロック")
+                            )
 
                             Divider().frame(height: 16).overlay(t.hairline)
 
@@ -4291,14 +4439,16 @@ private struct NativeJournalEditorView: View {
                             .accessibilityLabel(L.deleteLabel(lang))
                         }
                     } else {
-                        // Pin, Share & Delete collapse cleanly into ONE single circular Liquid Glass orb!
+                        // Lock, Copy, Share & Delete collapse cleanly into ONE single circular Liquid Glass orb!
                         Menu {
                             Button {
-                                togglePinAction(lang: lang)
+                                toggleLockAction(lang: lang)
                             } label: {
                                 Label(
-                                    draft.isPinned ? L.unpinLabel(lang) : L.pinLabel(lang),
-                                    systemImage: draft.isPinned ? "star.slash" : "star"
+                                    draft.isLocked
+                                        ? L.m(lang, en: "Unlock Note", id: "Buka Kunci", nl: "Ontgrendel", fr: "Déverrouiller", de: "Entsperren", zh: "解除锁定", ja: "ロック解除")
+                                        : L.m(lang, en: "Lock Note", id: "Kunci Catatan", nl: "Vergrendel", fr: "Verrouiller", de: "Sperren", zh: "锁定札记", ja: "ロック"),
+                                    systemImage: draft.isLocked ? "lock.open" : "lock"
                                 )
                             }
 
@@ -4348,7 +4498,7 @@ private struct NativeJournalEditorView: View {
                                     .foregroundStyle(t.primaryInk)
                                     .frame(width: 40, height: 40)
 
-                                if draft.isPinned {
+                                if draft.isLocked {
                                     Circle()
                                         .fill(accent)
                                         .frame(width: 5.5, height: 5.5)
@@ -6636,15 +6786,33 @@ private struct MoodBubbleGlassModifier: ViewModifier {
 
 private struct DailyMoodLiquidGlassBar: View {
     @EnvironmentObject private var store: QuranStore
+    @ObservedObject private var vault = QuranJournalVaultSecurity.shared
     let tokens: QuranThemeTokens
     let lang: AppLanguage
     let isDark: Bool
     var onMoodPicked: ((DailyJournalMood) -> Void)? = nil
+    var onUnlockVault: (() -> Void)? = nil
 
     @Namespace private var moodLiquidNamespace
 
+    @State private var isPinEntryExpanded: Bool = false
+    @State private var pinInput: String = ""
+    @State private var firstSetupPinDraft: String? = nil
+    @State private var isPinFocused: Bool = false
+    @State private var isRejectingPin: Bool = false
+    @State private var isUnlockSuccessMorph: Bool = false
+    @State private var rejectShakeOffset: CGFloat = 0
+
     private var kenyalMoodSpring: Animation {
         .interpolatingSpring(mass: 0.50, stiffness: 285, damping: 17.8)
+    }
+
+    private var crimsonReject: Color {
+        Color(red: 0.90, green: 0.24, blue: 0.24)
+    }
+
+    private var emeraldSuccess: Color {
+        Color(red: 0.16, green: 0.74, blue: 0.48)
     }
 
     @ViewBuilder
@@ -6665,14 +6833,147 @@ private struct DailyMoodLiquidGlassBar: View {
     var body: some View {
         let today = Date()
         let activeMood = store.dailyMood(for: today)
+        let cooldownSecs = vault.remainingCooldownSeconds()
 
-        HStack(spacing: 8) {
-            if let selected = activeMood {
-                // Selected state: "Today" + Selected Mood sit cleanly side-by-side inside GlassEffectContainer
-                moodGlassContainer {
-                    HStack(spacing: 8) {
-                        todayAnchorPill()
+        moodGlassContainer {
+            HStack(spacing: 8) {
+                if isPinEntryExpanded {
+                    // 1. Minimized Far-Left Mood Pill (Tap to Cancel PIN & Restore Mood Strip!)
+                    Button {
+                        collapsePinBar()
+                    } label: {
+                        let moodIcon = activeMood.map { "\($0.systemIcon).fill" } ?? "face.smiling"
+                        let moodTint = activeMood?.resolvedTint(isDark: isDark) ?? tokens.secondaryInk
+                        Image(systemName: moodIcon)
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(moodTint)
+                            .symbolRenderingMode(.hierarchical)
+                            .frame(width: 38, height: 38)
+                            .contentShape(Circle())
+                            .matchedGeometryEffect(
+                                id: activeMood.map { "mood-pill-\($0.rawValue)" } ?? "mood-minimized-pill",
+                                in: moodLiquidNamespace
+                            )
+                            .quranGlassOrb(interactive: true)
+                    }
+                    .buttonStyle(.plain)
+                    .transition(
+                        .asymmetric(
+                            insertion: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.80, anchor: .leading)),
+                            removal: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.80, anchor: .leading))
+                        )
+                    )
 
+                    // 2. Native Morphing Liquid Glass PIN Pillbar (Transforms Directly From the Right Lock Orb!)
+                    ZStack {
+                        VaultNumericPinHiddenField(
+                            text: $pinInput,
+                            isFocused: $isPinFocused,
+                            maxDigits: 4
+                        )
+                        .frame(width: 1, height: 1)
+                        .opacity(0.01)
+
+                        HStack(spacing: 10) {
+                            Image(systemName: isUnlockSuccessMorph ? "lock.open.fill" : "lock.fill")
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundStyle(
+                                    isRejectingPin
+                                        ? crimsonReject
+                                        : (isUnlockSuccessMorph ? emeraldSuccess : tokens.accent)
+                                )
+                                .contentTransition(.symbolEffect(.replace))
+
+                            if cooldownSecs > 0 {
+                                Text(
+                                    L.m(
+                                        lang,
+                                        en: "Wait \(cooldownSecs)s",
+                                        id: "Tunggu \(cooldownSecs)d",
+                                        nl: "Wacht \(cooldownSecs)s",
+                                        fr: "Attendez \(cooldownSecs)s",
+                                        de: "Warte \(cooldownSecs)s",
+                                        zh: "请等待 \(cooldownSecs)秒",
+                                        ja: "\(cooldownSecs)秒待機"
+                                    )
+                                )
+                                .font(.system(size: 12, weight: .semibold).monospacedDigit())
+                                .foregroundStyle(crimsonReject)
+                            } else {
+                                if !vault.hasConfiguredPin {
+                                    Text(
+                                        firstSetupPinDraft == nil
+                                            ? L.m(lang, en: "New PIN", id: "Buat PIN", nl: "Nieuwe PIN", fr: "Nouveau PIN", de: "Neue PIN", zh: "设置密码", ja: "新規PIN")
+                                            : L.m(lang, en: "Confirm", id: "Ulangi PIN", nl: "Bevestig", fr: "Confirmer", de: "Bestätigen", zh: "确认密码", ja: "PIN確認")
+                                    )
+                                    .font(.system(size: 12, weight: .semibold))
+                                    .foregroundStyle(isRejectingPin ? crimsonReject : tokens.secondaryInk)
+                                    .lineLimit(1)
+                                } else {
+                                    Text("PIN")
+                                        .font(.system(size: 11.5, weight: .semibold))
+                                        .foregroundStyle(isRejectingPin ? crimsonReject : tokens.secondaryInk)
+                                }
+
+                                Spacer(minLength: 2)
+
+                                HStack(spacing: 9) {
+                                    ForEach(0..<4, id: \.self) { dotIdx in
+                                        let filled = dotIdx < pinInput.count
+                                        let dotColor: Color = {
+                                            if isRejectingPin { return crimsonReject }
+                                            if isUnlockSuccessMorph { return emeraldSuccess }
+                                            return filled ? tokens.accent : tokens.strongHairline
+                                        }()
+                                        Circle()
+                                            .fill(filled || isRejectingPin ? dotColor : Color.clear)
+                                            .overlay(
+                                                Circle()
+                                                    .strokeBorder(dotColor, lineWidth: filled ? 0 : 1.4)
+                                            )
+                                            .frame(width: 9.5, height: 9.5)
+                                            .scaleEffect(filled ? 1.08 : 1.0)
+                                            .animation(.spring(response: 0.22, dampingFraction: 0.72), value: filled)
+                                    }
+                                }
+                            }
+
+                            Spacer(minLength: 2)
+
+                            Button {
+                                collapsePinBar()
+                            } label: {
+                                Image(systemName: "xmark")
+                                    .font(.system(size: 9.5, weight: .bold))
+                                    .foregroundStyle(tokens.secondaryInk)
+                                    .frame(width: 24, height: 24)
+                                    .background(tokens.insetSurface.opacity(0.85), in: Circle())
+                            }
+                            .buttonStyle(.plain)
+                        }
+                        .padding(.leading, 13)
+                        .padding(.trailing, 8)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 38)
+                    .contentShape(Capsule(style: .continuous))
+                    .onTapGesture {
+                        isPinFocused = true
+                    }
+                    .modifier(NotesSearchGlassMorphCapsuleModifier(glassID: "journal-vault-lock-glass", namespace: moodLiquidNamespace))
+                    .overlay(
+                        Capsule(style: .continuous)
+                            .strokeBorder(
+                                isRejectingPin
+                                    ? crimsonReject.opacity(0.85)
+                                    : (isUnlockSuccessMorph ? emeraldSuccess.opacity(0.75) : Color.clear),
+                                lineWidth: 1.35
+                            )
+                    )
+                    .offset(x: rejectShakeOffset)
+                } else {
+                    // Normal State: Mood Options on the Left + Circular Native Liquid Glass Lock Orb on the Right!
+                    if let selected = activeMood {
                         let tint = selected.resolvedTint(isDark: isDark)
                         Button {
                             QuranHaptics.selection()
@@ -6692,7 +6993,7 @@ private struct DailyMoodLiquidGlassBar: View {
                                     .lineLimit(1)
                             }
                             .padding(.horizontal, 14)
-                            .frame(height: 36)
+                            .frame(height: 38)
                             .fixedSize(horizontal: true, vertical: false)
                             .contentShape(Capsule(style: .continuous))
                             .matchedGeometryEffect(id: "mood-pill-\(selected.rawValue)", in: moodLiquidNamespace)
@@ -6704,82 +7005,914 @@ private struct DailyMoodLiquidGlassBar: View {
                                 )
                             )
                         }
-                        .quranLiquidPress(intensity: 1.30)
+                        .quranLiquidPress(intensity: 1.25)
+
+                        Spacer(minLength: 6)
+                    } else {
+                        QuranScrollablePillTrack(bleedLeading: 0, bleedTrailing: 4, featherWidth: 18) {
+                            HStack(spacing: 7) {
+                                ForEach(DailyJournalMood.allCases) { mood in
+                                    let tint = mood.resolvedTint(isDark: isDark)
+
+                                    Button {
+                                        QuranHaptics.selection()
+                                        onMoodPicked?(mood)
+                                        withAnimation(kenyalMoodSpring) {
+                                            store.toggleDailyMood(mood, for: today)
+                                        }
+                                    } label: {
+                                        HStack(spacing: 5.5) {
+                                            Image(systemName: mood.systemIcon)
+                                                .font(.system(size: 12, weight: .medium))
+                                                .foregroundStyle(tint)
+                                                .symbolRenderingMode(.hierarchical)
+
+                                            Text(mood.title(for: lang))
+                                                .font(.system(size: 12, weight: .medium))
+                                                .foregroundStyle(tokens.primaryInk.opacity(0.90))
+                                                .lineLimit(1)
+                                        }
+                                        .padding(.horizontal, 12.5)
+                                        .frame(height: 38)
+                                        .fixedSize(horizontal: true, vertical: false)
+                                        .contentShape(Capsule(style: .continuous))
+                                        .matchedGeometryEffect(id: "mood-pill-\(mood.rawValue)", in: moodLiquidNamespace)
+                                        .quranGlassCapsule(interactive: true)
+                                    }
+                                    .quranLiquidPress(intensity: 1.22)
+                                }
+                            }
+                            .padding(.leading, 2)
+                            .padding(.trailing, 4)
+                            .padding(.vertical, 1)
+                        }
                         .transition(
                             .asymmetric(
-                                insertion: AnyTransition(.blurReplace)
-                                    .combined(with: .scale(scale: 0.78, anchor: .leading)),
-                                removal: AnyTransition(.blurReplace)
-                                    .combined(with: .scale(scale: 0.74, anchor: .leading))
+                                insertion: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.92, anchor: .leading)),
+                                removal: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.88, anchor: .leading))
                             )
                         )
                     }
-                }
 
-                Spacer(minLength: 0)
-            } else {
-                // Unselected state: Static "Today" pill on the left + Smoothly Edge-Feathered Horizontal Mood Track
-                todayAnchorPill()
-
-                QuranScrollablePillTrack(bleedLeading: 0, bleedTrailing: 18, featherWidth: 20) {
-                    HStack(spacing: 7) {
-                        ForEach(DailyJournalMood.allCases) { mood in
-                            let tint = mood.resolvedTint(isDark: isDark)
-
-                            Button {
-                                QuranHaptics.selection()
-                                onMoodPicked?(mood)
-                                withAnimation(kenyalMoodSpring) {
-                                    store.toggleDailyMood(mood, for: today)
-                                }
-                            } label: {
-                                HStack(spacing: 5.5) {
-                                    Image(systemName: mood.systemIcon)
-                                        .font(.system(size: 12, weight: .medium))
-                                        .foregroundStyle(tint)
-                                        .symbolRenderingMode(.hierarchical)
-
-                                    Text(mood.title(for: lang))
-                                        .font(.system(size: 12, weight: .medium))
-                                        .foregroundStyle(tokens.primaryInk.opacity(0.90))
-                                        .lineLimit(1)
-                                }
-                                .padding(.horizontal, 12.5)
-                                .frame(height: 36)
-                                .fixedSize(horizontal: true, vertical: false)
-                                .contentShape(Capsule(style: .continuous))
-                                .matchedGeometryEffect(id: "mood-pill-\(mood.rawValue)", in: moodLiquidNamespace)
-                                .quranGlassCapsule(interactive: true)
-                            }
-                            .quranLiquidPress(intensity: 1.25)
-                        }
+                    // Circular Native Liquid Glass Icon-Only Lock Vault Trigger on the Right!
+                    Button {
+                        openPinBar()
+                    } label: {
+                        Image(systemName: "lock.fill")
+                            .font(.system(size: 13.5, weight: .semibold))
+                            .foregroundStyle(tokens.primaryInk)
+                            .frame(width: 38, height: 38)
+                            .contentShape(Circle())
+                            .modifier(NotesSearchGlassMorphOrbModifier(glassID: "journal-vault-lock-glass", namespace: moodLiquidNamespace))
                     }
-                    .padding(.leading, 3)
-                    .padding(.trailing, 4)
-                    .padding(.vertical, 2)
-                }
-                .transition(
-                    .asymmetric(
-                        insertion: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.92, anchor: .leading)),
-                        removal: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.88, anchor: .leading))
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(
+                        L.m(lang, en: "Locked Journal", id: "Jurnal Terkunci", nl: "Vergrendeld dagboek", fr: "Journal verrouillé", de: "Gesperrtes Journal", zh: "加密札记", ja: "ロック済みノート")
                     )
-                )
+                }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .animation(kenyalMoodSpring, value: activeMood)
+        .animation(kenyalMoodSpring, value: isPinEntryExpanded)
+        .onChange(of: pinInput) { _, nextVal in
+            handlePinDigitsChanged(nextVal)
+        }
     }
 
-    private func todayAnchorPill() -> some View {
-        Text(L.m(lang, en: "Today", id: "Hari Ini", nl: "Vandaag", fr: "Aujourd'hui", de: "Heute", zh: "今天", ja: "今日"))
-            .font(.system(size: 12.5, weight: .semibold))
-            .foregroundStyle(tokens.primaryInk)
-            .lineLimit(1)
-            .fixedSize(horizontal: true, vertical: false)
-            .padding(.horizontal, 14)
-            .frame(height: 36)
-            .matchedGeometryEffect(id: "mood-today-anchor", in: moodLiquidNamespace)
+    private func openPinBar() {
+        QuranHaptics.selection()
+        pinInput = ""
+        firstSetupPinDraft = nil
+        isRejectingPin = false
+        isUnlockSuccessMorph = false
+        rejectShakeOffset = 0
+        withAnimation(kenyalMoodSpring) {
+            isPinEntryExpanded = true
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
+            isPinFocused = true
+        }
+    }
+
+    private func collapsePinBar() {
+        QuranHaptics.light()
+        isPinFocused = false
+        quranDismissKeyboard()
+        withAnimation(kenyalMoodSpring) {
+            isPinEntryExpanded = false
+            pinInput = ""
+            firstSetupPinDraft = nil
+            isRejectingPin = false
+            isUnlockSuccessMorph = false
+            rejectShakeOffset = 0
+        }
+    }
+
+    private func triggerPinRejection(resetFirstSetup: Bool = false) {
+        QuranHaptics.error()
+        withAnimation(.easeInOut(duration: 0.12)) {
+            isRejectingPin = true
+        }
+        // Damped horizontal rejection shake (-11 -> +11 -> -8 -> +8 -> -4 -> 0)
+        let offsets: [(delay: Double, x: CGFloat)] = [
+            (0.00, -11),
+            (0.06, 11),
+            (0.12, -8),
+            (0.18, 7),
+            (0.24, -4),
+            (0.30, 0)
+        ]
+        for step in offsets {
+            DispatchQueue.main.asyncAfter(deadline: .now() + step.delay) {
+                withAnimation(.interactiveSpring(response: 0.12, dampingFraction: 0.55)) {
+                    rejectShakeOffset = step.x
+                }
+            }
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.36) {
+            withAnimation(.easeOut(duration: 0.16)) {
+                if resetFirstSetup {
+                    firstSetupPinDraft = nil
+                }
+                pinInput = ""
+                isRejectingPin = false
+            }
+            isPinFocused = true
+        }
+    }
+
+    private func completeSuccessfulUnlock() {
+        QuranHaptics.success()
+        isPinFocused = false
+        quranDismissKeyboard()
+        withAnimation(.spring(response: 0.26, dampingFraction: 0.78)) {
+            isUnlockSuccessMorph = true
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.22) {
+            withAnimation(kenyalMoodSpring) {
+                isPinEntryExpanded = false
+                pinInput = ""
+                firstSetupPinDraft = nil
+                isUnlockSuccessMorph = false
+            }
+            onUnlockVault?()
+        }
+    }
+
+    private func handlePinDigitsChanged(_ digits: String) {
+        guard isPinEntryExpanded, !isRejectingPin, !isUnlockSuccessMorph else { return }
+        guard digits.count == 4 else { return }
+
+        if vault.remainingCooldownSeconds() > 0 {
+            triggerPinRejection()
+            return
+        }
+
+        if !vault.hasConfiguredPin {
+            if let firstDraft = firstSetupPinDraft {
+                if digits == firstDraft {
+                    if vault.configureInitialPin(digits) {
+                        completeSuccessfulUnlock()
+                    } else {
+                        triggerPinRejection(resetFirstSetup: true)
+                    }
+                } else {
+                    triggerPinRejection(resetFirstSetup: true)
+                }
+            } else {
+                QuranHaptics.selection()
+                let captured = digits
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.10) {
+                    withAnimation(kenyalMoodSpring) {
+                        firstSetupPinDraft = captured
+                        pinInput = ""
+                    }
+                }
+            }
+        } else {
+            if vault.verifyPin(digits) {
+                completeSuccessfulUnlock()
+            } else {
+                triggerPinRejection()
+            }
+        }
+    }
+}
+
+// MARK: - Hidden UIKit NumberPad Input Field for Instant 4-Digit PIN Typing
+
+private struct VaultNumericPinHiddenField: UIViewRepresentable {
+    @Binding var text: String
+    @Binding var isFocused: Bool
+    var maxDigits: Int = 4
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(parent: self)
+    }
+
+    func makeUIView(context: Context) -> UITextField {
+        let tf = UITextField(frame: .zero)
+        tf.keyboardType = .numberPad
+        tf.isSecureTextEntry = true
+        tf.textContentType = .oneTimeCode
+        tf.autocorrectionType = .no
+        tf.delegate = context.coordinator
+        tf.addTarget(context.coordinator, action: #selector(Coordinator.editingChanged(_:)), for: .editingChanged)
+        return tf
+    }
+
+    func updateUIView(_ uiView: UITextField, context: Context) {
+        context.coordinator.parent = self
+        if uiView.text != text {
+            uiView.text = text
+        }
+        if isFocused && !uiView.isFirstResponder {
+            DispatchQueue.main.async {
+                if self.isFocused && !uiView.isFirstResponder {
+                    uiView.becomeFirstResponder()
+                }
+            }
+        } else if !isFocused && uiView.isFirstResponder {
+            DispatchQueue.main.async {
+                if !self.isFocused && uiView.isFirstResponder {
+                    uiView.resignFirstResponder()
+                }
+            }
+        }
+    }
+
+    final class Coordinator: NSObject, UITextFieldDelegate {
+        var parent: VaultNumericPinHiddenField
+        init(parent: VaultNumericPinHiddenField) { self.parent = parent }
+
+        @objc func editingChanged(_ sender: UITextField) {
+            let clean = QuranJournalVaultSecurity.sanitizeDigits(sender.text ?? "", maxLength: parent.maxDigits)
+            if sender.text != clean {
+                sender.text = clean
+            }
+            if parent.text != clean {
+                parent.text = clean
+            }
+        }
+
+        func textFieldDidBeginEditing(_ textField: UITextField) {
+            if !parent.isFocused { parent.isFocused = true }
+        }
+
+        func textFieldDidEndEditing(_ textField: UITextField) {
+            if parent.isFocused { parent.isFocused = false }
+        }
+    }
+}
+
+// MARK: - Native Liquid Glass Date Boundary Pillbar Along Journal Timeline
+
+private struct JournalTimelineDateDividerPill: View {
+    let date: Date
+    let language: AppLanguage
+    let tokens: QuranThemeTokens
+    var showsLeadingStem: Bool = false
+
+    private static let formatterLock = NSLock()
+    private static var fullDateFormatters: [String: DateFormatter] = [:]
+
+    private var formattedFullDate: String {
+        let locID = language.localeIdentifier
+        Self.formatterLock.lock()
+        let formatter: DateFormatter = {
+            if let hit = Self.fullDateFormatters[locID] { return hit }
+            let f = DateFormatter()
+            f.locale = Locale(identifier: locID)
+            f.setLocalizedDateFormatFromTemplate("EEEEdMMMyyyy")
+            Self.fullDateFormatters[locID] = f
+            return f
+        }()
+        Self.formatterLock.unlock()
+
+        let base = formatter.string(from: date)
+        let cal = Calendar.current
+        if cal.isDateInToday(date) {
+            return "\(L.today(language)) · \(base)"
+        } else if cal.isDateInYesterday(date) {
+            let yest = L.m(language, en: "Yesterday", id: "Kemarin", nl: "Gisteren", fr: "Hier", de: "Gestern", zh: "昨天", ja: "昨日")
+            return "\(yest) · \(base)"
+        }
+        return base
+    }
+
+    var body: some View {
+        HStack(spacing: 8) {
+            HStack(spacing: 5.5) {
+                Circle()
+                    .fill(Calendar.current.isDateInToday(date) ? tokens.accent : tokens.softGold)
+                    .frame(width: 5.5, height: 5.5)
+
+                Text(formattedFullDate)
+                    .font(.system(size: 11.2, weight: .semibold))
+                    .foregroundStyle(tokens.primaryInk.opacity(0.90))
+                    .lineLimit(1)
+            }
+            .padding(.horizontal, 11.5)
+            .frame(height: 26)
             .quranGlassCapsule(interactive: false)
+
+            Rectangle()
+                .fill(tokens.hairline.opacity(0.82))
+                .frame(height: 0.75)
+        }
+    }
+}
+
+// MARK: - Dedicated Locked Journal Vault Subpage + Reusable Keychain PIN Settings Sheet
+
+private struct LockedJournalVaultSubpageView: View {
+    @EnvironmentObject private var repository: QuranRepository
+    @EnvironmentObject private var store: QuranStore
+    @EnvironmentObject private var audio: QuranAudioPlayer
+    @Environment(\.quranTheme) private var theme
+    @Environment(\.quranAppearance) private var appearance
+    @Environment(\.colorScheme) private var systemScheme
+
+    let onBack: () -> Void
+    let onOpenLockedNote: (QuranJournalNote) -> Void
+    let onCreateLockedNote: () -> Void
+
+    private var isDarkResolved: Bool {
+        (appearance.preferredColorScheme ?? systemScheme) == .dark
+    }
+
+    private var lockedNotes: [QuranJournalNote] {
+        store.journalNotes
+            .filter(\.isLocked)
+            .sorted { $0.updatedAt > $1.updatedAt }
+    }
+
+    var body: some View {
+        let t = theme.tokens
+        let lang = store.language
+        let notes = lockedNotes
+        let cal = Calendar.current
+
+        ZStack(alignment: .top) {
+            QuranLiquidCanvas()
+
+            ScrollView(showsIndicators: false) {
+                VStack(alignment: .leading, spacing: 14) {
+                    if notes.isEmpty {
+                        VStack(spacing: 12) {
+                            Image(systemName: "lock.shield")
+                                .font(.system(size: 28, weight: .medium))
+                                .foregroundStyle(t.accent.opacity(0.85))
+
+                            Text(
+                                L.m(
+                                    lang,
+                                    en: "No Locked Notes",
+                                    id: "Belum Ada Jurnal Terkunci",
+                                    nl: "Geen vergrendelde notities",
+                                    fr: "Aucune note verrouillée",
+                                    de: "Keine gesperrten Notizen",
+                                    zh: "暂无加密札记",
+                                    ja: "ロックされたノートはありません"
+                                )
+                            )
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(t.primaryInk)
+
+                            QuranPrimaryPill(
+                                title: L.m(lang, en: "New Locked Note", id: "Tulis Jurnal Terkunci", nl: "Nieuwe vergrendelde notitie", fr: "Nouvelle note verrouillée", de: "Neue gesperrte Notiz", zh: "新建加密札记", ja: "ロック付きノート作成")
+                            ) {
+                                QuranHaptics.soft()
+                                onCreateLockedNote()
+                            }
+                            .padding(.top, 2)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 44)
+                        .quranEditorialSurface(cornerRadius: 20)
+                    } else {
+                        LazyVStack(spacing: 0) {
+                            ForEach(Array(notes.enumerated()), id: \.element.id) { index, note in
+                                let isFirstOfDay: Bool = {
+                                    guard index > 0 else { return true }
+                                    return !cal.isDate(notes[index - 1].updatedAt, inSameDayAs: note.updatedAt)
+                                }()
+                                let isLast = (index == notes.count - 1)
+
+                                VStack(alignment: .leading, spacing: 0) {
+                                    if isFirstOfDay {
+                                        JournalTimelineDateDividerPill(
+                                            date: note.updatedAt,
+                                            language: lang,
+                                            tokens: t,
+                                            showsLeadingStem: index > 0
+                                        )
+                                        .padding(.top, index == 0 ? 2 : 6)
+                                        .padding(.bottom, 8)
+                                    }
+
+                                    QuranSwipeActionRow(
+                                        cornerRadius: 18,
+                                        leadingAction: QuranSwipeActionSpec(
+                                            title: L.m(lang, en: "Unlock", id: "Buka Kunci", nl: "Ontgrendel", fr: "Déverrouiller", de: "Entsperren", zh: "解锁", ja: "解除"),
+                                            systemIcon: "lock.open.fill",
+                                            tint: t.accent,
+                                            action: {
+                                                withAnimation(QuranLiquidSpring.viscous) {
+                                                    store.setLockJournalNote(id: note.id, locked: false)
+                                                }
+                                                store.showToast(
+                                                    L.m(lang, en: "Moved to Journal", id: "Dikembalikan ke Jurnal", nl: "Verplaatst naar dagboek", fr: "Déplacée vers le journal", de: "Ins Journal verschoben", zh: "已移回札记", ja: "ジャーナルへ戻しました")
+                                                )
+                                            }
+                                        ),
+                                        trailingAction: QuranSwipeActionSpec(
+                                            title: L.deleteLabel(lang),
+                                            systemIcon: "trash.fill",
+                                            tint: Color(red: 0.86, green: 0.27, blue: 0.25),
+                                            action: {
+                                                withAnimation(QuranLiquidSpring.viscous) {
+                                                    store.deleteJournalNote(id: note.id)
+                                                }
+                                            }
+                                        ),
+                                        onTap: {
+                                            QuranHaptics.light()
+                                            onOpenLockedNote(note)
+                                        }
+                                    ) {
+                                        vaultNoteSummaryCard(note: note, tokens: t, lang: lang)
+                                    }
+                                    .padding(.bottom, isLast ? 0 : 10)
+                                }
+                            }
+                        }
+                    }
+                }
+                .padding(.horizontal, 18)
+                .quranSmartBottomClearance(hasNavbar: false)
+                .quranAdaptiveCanvasColumn()
+            }
+            .ignoresSafeArea(edges: .bottom)
+            .quranSubpageScrollTopClearance()
+            .quranStatusBarScrollBlur()
+
+            // Floating Native Liquid Glass Header
+            HStack(spacing: 8) {
+                Button {
+                    QuranHaptics.light()
+                    onBack()
+                } label: {
+                    QuranRoundedIcon(glyph: .backArrow, size: 15, strokeWidth: 2.0)
+                        .foregroundStyle(t.primaryInk)
+                        .frame(width: 40, height: 40)
+                        .contentShape(Circle())
+                        .quranGlassOrb(interactive: true)
+                }
+                .buttonStyle(.plain)
+
+                HStack(spacing: 6) {
+                    Image(systemName: "lock.fill")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(t.accent)
+                    Text(
+                        L.m(
+                            lang,
+                            en: "Locked · \(notes.count)",
+                            id: "Terkunci · \(notes.count)",
+                            nl: "Vergrendeld · \(notes.count)",
+                            fr: "Verrouillées · \(notes.count)",
+                            de: "Gesperrt · \(notes.count)",
+                            zh: "已锁定 · \(notes.count)",
+                            ja: "ロック中 · \(notes.count)"
+                        )
+                    )
+                    .font(.system(size: 14.5, weight: .semibold).monospacedDigit())
+                    .foregroundStyle(t.primaryInk)
+                }
+                .padding(.horizontal, 14)
+                .frame(height: 40)
+                .quranGlassCapsule(interactive: false)
+
+                Spacer()
+
+                Button {
+                    QuranHaptics.soft()
+                    onCreateLockedNote()
+                } label: {
+                    QuranFeatherQuillIcon(size: 16.5, strokeWidth: 1.75)
+                        .foregroundStyle(t.primaryInk)
+                        .frame(width: 40, height: 40)
+                        .contentShape(Circle())
+                        .quranGlassOrb(interactive: true)
+                }
+                .buttonStyle(.plain)
+            }
+            .quranSubpageFloatingHeaderAnchor()
+            .quranAdaptiveCanvasColumn()
+            .zIndex(20)
+        }
+        .ignoresSafeArea(edges: .bottom)
+    }
+
+    private func vaultNoteSummaryCard(note: QuranJournalNote, tokens t: QuranThemeTokens, lang: AppLanguage) -> some View {
+        let isDark = isDarkResolved
+        let accent = note.tint != .none ? note.tint.swatchColor : t.accent
+        let pageFill = note.tint.journalPageColor(isDark: isDark, fallback: t.elevatedSurface)
+        let cardShape = RoundedRectangle(cornerRadius: 18, style: .continuous)
+        let cleanTitle = note.title.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanBody = note.body.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanTags = note.tags.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 7) {
+                Image(systemName: "lock.fill")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(accent)
+                    .frame(width: 22, height: 22)
+                    .background(accent.opacity(isDark ? 0.22 : 0.13), in: Circle())
+
+                if !cleanTitle.isEmpty {
+                    Text(cleanTitle)
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(t.primaryInk)
+                        .lineLimit(1)
+                }
+
+                Spacer(minLength: 4)
+
+                Text(note.updatedAt, style: .time)
+                    .font(.system(size: 11).monospacedDigit())
+                    .foregroundStyle(t.secondaryInk.opacity(0.80))
+            }
+
+            if !cleanBody.isEmpty {
+                Text(cleanBody)
+                    .font(.system(size: 13))
+                    .foregroundStyle(t.primaryInk.opacity(isDark ? 0.88 : 0.80))
+                    .lineSpacing(3.2)
+                    .lineLimit(3)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            } else if let firstQuote = note.quotedVerses.first {
+                Text("QS. \(firstQuote.surahName) · \(firstQuote.referenceBadge)")
+                    .font(.system(size: 12, weight: .semibold).monospacedDigit())
+                    .foregroundStyle(accent)
+            }
+
+            if !cleanTags.isEmpty {
+                HStack(spacing: 6) {
+                    ForEach(Array(cleanTags.prefix(3)), id: \.self) { tag in
+                        Text("#\(tag)")
+                            .font(.system(size: 10.5, weight: .semibold))
+                            .foregroundStyle(accent)
+                            .padding(.horizontal, 7.5)
+                            .frame(height: 20)
+                            .background(accent.opacity(isDark ? 0.18 : 0.11), in: Capsule())
+                    }
+                }
+            }
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background {
+            ZStack {
+                if isDark { cardShape.fill(t.elevatedSurface) }
+                cardShape.fill(pageFill)
+                if isDark && note.tint == .none {
+                    cardShape.fill(Color.white.opacity(0.068))
+                }
+            }
+        }
+        .clipShape(cardShape)
+        .overlay {
+            if !isDark {
+                cardShape.strokeBorder(t.hairline.opacity(0.75), lineWidth: 0.65)
+            }
+        }
+        .shadow(color: Color.black.opacity(isDark ? 0.36 : 0.048), radius: isDark ? 14 : 8, x: 0, y: isDark ? 6 : 3)
+        .contextMenu {
+            Button {
+                withAnimation(QuranLiquidSpring.viscous) {
+                    store.setLockJournalNote(id: note.id, locked: false)
+                }
+            } label: {
+                Label(
+                    L.m(lang, en: "Unlock Note", id: "Buka Kunci Catatan", nl: "Ontgrendel notitie", fr: "Déverrouiller", de: "Entsperren", zh: "解除锁定", ja: "ロック解除"),
+                    systemImage: "lock.open"
+                )
+            }
+            Button(role: .destructive) {
+                withAnimation(QuranLiquidSpring.viscous) {
+                    store.deleteJournalNote(id: note.id)
+                }
+            } label: {
+                Label(L.deleteLabel(lang), systemImage: "trash")
+            }
+        }
+    }
+}
+
+struct JournalVaultPinManagerSheet: View {
+    @EnvironmentObject private var store: QuranStore
+    @ObservedObject private var vault = QuranJournalVaultSecurity.shared
+    @Environment(\.quranTheme) private var theme
+    @Environment(\.quranDismiss) private var dismiss
+
+    var onPinConfigured: (() -> Void)? = nil
+
+    private enum FlowStep {
+        case createFirst
+        case confirmFirst(String)
+        case chooseAction
+        case verifyCurrentForChange
+        case enterNewPin(String)
+        case confirmNewPin(current: String, next: String)
+        case verifyCurrentForDisable
+    }
+
+    @State private var step: FlowStep = .createFirst
+    @State private var digits: String = ""
+    @State private var isFocused: Bool = false
+    @State private var isRejecting: Bool = false
+    @State private var shakeX: CGFloat = 0
+    @State private var didSeed: Bool = false
+
+    private var crimson: Color { Color(red: 0.90, green: 0.24, blue: 0.24) }
+
+    var body: some View {
+        let t = theme.tokens
+        let lang = store.language
+        let cooldown = vault.remainingCooldownSeconds()
+
+        QuranAutosizingSheet(prefersFullWhenRich: false) {
+            QuranSheetHeader(
+                title: L.m(lang, en: "Journal Lock", id: "Kunci Jurnal", nl: "Dagboekslot", fr: "Verrou du journal", de: "Journal-Sperre", zh: "札记密码锁", ja: "ジャーナルロック"),
+                onClose: {
+                    isFocused = false
+                    quranDismissKeyboard()
+                    dismiss()
+                }
+            )
+        } content: {
+            VStack(spacing: 16) {
+                if case .chooseAction = step {
+                    VStack(spacing: 0) {
+                        Button {
+                            QuranHaptics.selection()
+                            digits = ""
+                            withAnimation(QuranLiquidSpring.morph) {
+                                step = .verifyCurrentForChange
+                            }
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
+                                isFocused = true
+                            }
+                        } label: {
+                            HStack(spacing: 12) {
+                                Image(systemName: "key.fill")
+                                    .font(.system(size: 13.5, weight: .semibold))
+                                    .foregroundStyle(t.accent)
+                                    .frame(width: 30, height: 30)
+                                    .background(t.accent.opacity(0.12), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                                Text(L.m(lang, en: "Change PIN", id: "Ubah PIN", nl: "Wijzig PIN", fr: "Modifier le PIN", de: "PIN ändern", zh: "更改密码", ja: "PINを変更"))
+                                    .font(.system(size: 14.5, weight: .medium))
+                                    .foregroundStyle(t.primaryInk)
+                                Spacer()
+                                QuranRoundedIcon(glyph: .chevronRight, size: 11.5)
+                                    .foregroundStyle(t.secondaryInk.opacity(0.65))
+                            }
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 13)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+
+                        Divider().overlay(t.hairline).padding(.leading, 56)
+
+                        Button {
+                            QuranHaptics.selection()
+                            digits = ""
+                            withAnimation(QuranLiquidSpring.morph) {
+                                step = .verifyCurrentForDisable
+                            }
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
+                                isFocused = true
+                            }
+                        } label: {
+                            HStack(spacing: 12) {
+                                Image(systemName: "lock.slash.fill")
+                                    .font(.system(size: 13.5, weight: .semibold))
+                                    .foregroundStyle(crimson)
+                                    .frame(width: 30, height: 30)
+                                    .background(crimson.opacity(0.12), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                                Text(L.m(lang, en: "Turn Off PIN Lock", id: "Matikan Kunci PIN", nl: "PIN-slot uitschakelen", fr: "Désactiver le code PIN", de: "PIN-Sperre deaktivieren", zh: "关闭密码锁", ja: "PINロックをオフ"))
+                                    .font(.system(size: 14.5, weight: .medium))
+                                    .foregroundStyle(crimson)
+                                Spacer()
+                                QuranRoundedIcon(glyph: .chevronRight, size: 11.5)
+                                    .foregroundStyle(t.secondaryInk.opacity(0.65))
+                            }
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 13)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    .quranEditorialSurface(cornerRadius: 18)
+                } else {
+                    ZStack {
+                        VaultNumericPinHiddenField(text: $digits, isFocused: $isFocused, maxDigits: 4)
+                            .frame(width: 1, height: 1)
+                            .opacity(0.01)
+
+                        VStack(spacing: 14) {
+                            Text(stepPrompt(for: lang))
+                                .font(.system(size: 14, weight: .semibold))
+                                .foregroundStyle(isRejecting ? crimson : t.primaryInk)
+
+                            if cooldown > 0 {
+                                Text(
+                                    L.m(
+                                        lang,
+                                        en: "Try again in \(cooldown)s",
+                                        id: "Coba lagi dalam \(cooldown) detik",
+                                        nl: "Probeer opnieuw over \(cooldown)s",
+                                        fr: "Réessayez dans \(cooldown)s",
+                                        de: "Erneut versuchen in \(cooldown)s",
+                                        zh: "请在 \(cooldown) 秒后重试",
+                                        ja: "\(cooldown)秒後に再試行してください"
+                                    )
+                                )
+                                .font(.system(size: 12.5, weight: .medium).monospacedDigit())
+                                .foregroundStyle(crimson)
+                            } else {
+                                HStack(spacing: 14) {
+                                    ForEach(0..<4, id: \.self) { idx in
+                                        let filled = idx < digits.count
+                                        let col = isRejecting ? crimson : (filled ? t.accent : t.strongHairline)
+                                        Circle()
+                                            .fill(filled || isRejecting ? col : Color.clear)
+                                            .overlay(Circle().strokeBorder(col, lineWidth: filled ? 0 : 1.5))
+                                            .frame(width: 13, height: 13)
+                                            .scaleEffect(filled ? 1.1 : 1.0)
+                                            .animation(.spring(response: 0.22, dampingFraction: 0.72), value: filled)
+                                    }
+                                }
+                                .padding(.vertical, 6)
+                                .offset(x: shakeX)
+                            }
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 20)
+                        .quranEditorialSurface(cornerRadius: 18)
+                        .contentShape(Rectangle())
+                        .onTapGesture {
+                            isFocused = true
+                        }
+                    }
+                }
+            }
+            .padding(.horizontal, 18)
+            .padding(.top, 2)
+            .padding(.bottom, 16)
+        }
+        .onAppear {
+            guard !didSeed else { return }
+            didSeed = true
+            if vault.hasConfiguredPin {
+                step = .chooseAction
+            } else {
+                step = .createFirst
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
+                    isFocused = true
+                }
+            }
+        }
+        .onChange(of: digits) { _, val in
+            handleSheetDigits(val, lang: lang)
+        }
+    }
+
+    private func stepPrompt(for lang: AppLanguage) -> String {
+        switch step {
+        case .createFirst:
+            return L.m(lang, en: "Create 4-digit PIN", id: "Buat PIN 4 angka", nl: "Maak 4-cijferige PIN", fr: "Créer un code PIN à 4 chiffres", de: "4-stellige PIN erstellen", zh: "设置 4 位数字密码", ja: "4桁のPINを作成")
+        case .confirmFirst:
+            return L.m(lang, en: "Confirm your PIN", id: "Ulangi PIN Anda", nl: "Bevestig je PIN", fr: "Confirmez votre PIN", de: "PIN bestätigen", zh: "再次输入确认密码", ja: "PINを再入力")
+        case .chooseAction:
+            return ""
+        case .verifyCurrentForChange, .verifyCurrentForDisable:
+            return L.m(lang, en: "Enter current PIN", id: "Masukkan PIN saat ini", nl: "Voer huidige PIN in", fr: "Saisissez le PIN actuel", de: "Aktuelle PIN eingeben", zh: "输入当前密码", ja: "現在のPINを入力")
+        case .enterNewPin:
+            return L.m(lang, en: "Enter new 4-digit PIN", id: "Masukkan PIN baru 4 angka", nl: "Voer nieuwe 4-cijferige PIN in", fr: "Nouveau PIN à 4 chiffres", de: "Neue 4-stellige PIN eingeben", zh: "输入新 4 位密码", ja: "新しい4桁のPINを入力")
+        case .confirmNewPin:
+            return L.m(lang, en: "Confirm new PIN", id: "Ulangi PIN baru", nl: "Bevestig nieuwe PIN", fr: "Confirmez le nouveau PIN", de: "Neue PIN bestätigen", zh: "确认新密码", ja: "新しいPINを再入力")
+        }
+    }
+
+    private func rejectInSheet(revertTo fallback: FlowStep? = nil) {
+        QuranHaptics.error()
+        isRejecting = true
+        let steps: [(Double, CGFloat)] = [(0.0, -11), (0.06, 11), (0.12, -8), (0.18, 7), (0.24, -4), (0.30, 0)]
+        for s in steps {
+            DispatchQueue.main.asyncAfter(deadline: .now() + s.0) {
+                withAnimation(.interactiveSpring(response: 0.12, dampingFraction: 0.55)) {
+                    shakeX = s.1
+                }
+            }
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.36) {
+            withAnimation(.easeOut(duration: 0.16)) {
+                if let fallback { step = fallback }
+                digits = ""
+                isRejecting = false
+            }
+            isFocused = true
+        }
+    }
+
+    private func handleSheetDigits(_ val: String, lang: AppLanguage) {
+        guard !isRejecting, val.count == 4 else { return }
+        if vault.remainingCooldownSeconds() > 0 {
+            rejectInSheet()
+            return
+        }
+
+        switch step {
+        case .createFirst:
+            QuranHaptics.selection()
+            let captured = val
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
+                withAnimation(QuranLiquidSpring.morph) {
+                    step = .confirmFirst(captured)
+                    digits = ""
+                }
+            }
+
+        case .confirmFirst(let first):
+            if val == first, vault.configureInitialPin(val) {
+                QuranHaptics.success()
+                isFocused = false
+                quranDismissKeyboard()
+                store.showToast(L.m(lang, en: "PIN saved", id: "PIN Kunci Jurnal aktif", nl: "PIN opgeslagen", fr: "PIN enregistré", de: "PIN gespeichert", zh: "密码锁已启用", ja: "PINを設定しました"))
+                let cb = onPinConfigured
+                dismiss()
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
+                    cb?()
+                }
+            } else {
+                rejectInSheet(revertTo: .createFirst)
+            }
+
+        case .chooseAction:
+            break
+
+        case .verifyCurrentForChange:
+            if vault.verifyPin(val) {
+                QuranHaptics.selection()
+                let cur = val
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
+                    withAnimation(QuranLiquidSpring.morph) {
+                        step = .enterNewPin(cur)
+                        digits = ""
+                    }
+                }
+            } else {
+                rejectInSheet()
+            }
+
+        case .enterNewPin(let cur):
+            QuranHaptics.selection()
+            let next = val
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
+                withAnimation(QuranLiquidSpring.morph) {
+                    step = .confirmNewPin(current: cur, next: next)
+                    digits = ""
+                }
+            }
+
+        case .confirmNewPin(let cur, let next):
+            if val == next, vault.changePin(currentPin: cur, newPin: val) {
+                QuranHaptics.success()
+                isFocused = false
+                quranDismissKeyboard()
+                store.showToast(L.m(lang, en: "PIN updated", id: "PIN berhasil diubah", nl: "PIN bijgewerkt", fr: "PIN mis à jour", de: "PIN aktualisiert", zh: "密码已更新", ja: "PINを変更しました"))
+                dismiss()
+            } else {
+                rejectInSheet(revertTo: .enterNewPin(cur))
+            }
+
+        case .verifyCurrentForDisable:
+            if vault.disablePin(currentPin: val, store: store) {
+                QuranHaptics.success()
+                isFocused = false
+                quranDismissKeyboard()
+                store.showToast(L.m(lang, en: "Journal Lock turned off", id: "Kunci PIN dimatikan", nl: "PIN-slot uitgeschakeld", fr: "Verrou désactivé", de: "PIN-Sperre deaktiviert", zh: "已关闭密码锁", ja: "PINロックをオフにしました"))
+                dismiss()
+            } else {
+                rejectInSheet()
+            }
+        }
     }
 }
 
@@ -6795,10 +7928,10 @@ private struct JournalMoodCelebrationBackdrop: View {
     let trigger: MoodCelebrationTrigger
     let isDark: Bool
 
-    private let totalDuration: Double = 5.00
+    private let totalDuration: Double = 4.80
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { timeline in
+        TimelineView(.animation(minimumInterval: 1.0 / 60.0)) { timeline in
             let elapsed = max(0.0, timeline.date.timeIntervalSinceReferenceDate - trigger.startTime)
 
             Canvas { ctx, size in
@@ -6808,23 +7941,22 @@ private struct JournalMoodCelebrationBackdrop: View {
         }
     }
 
-    /// Smooth unhurried optical envelope: 0..1.10s gentle rise -> 1.10..3.60s quiet linger -> 3.60..5.00s silky fade out.
+    /// Crisp 0..0.75s rise -> 0.75..3.30s vivid bloom -> 3.30..4.80s silky dissolve.
     private func envelopeAlpha(at t: Double) -> Double {
-        if t < 1.10 {
-            let p = max(0.0, t / 1.10)
+        if t < 0.75 {
+            let p = max(0.0, t / 0.75)
             return p * p * (3.0 - 2.0 * p)
-        } else if t > 3.60 {
-            let p = max(0.0, min(1.0, (t - 3.60) / (totalDuration - 3.60)))
+        } else if t > 3.30 {
+            let p = max(0.0, min(1.0, (t - 3.30) / (totalDuration - 3.30)))
             let inv = 1.0 - p
             return inv * inv * (3.0 - 2.0 * inv)
         }
         return 1.0
     }
 
-    private func drawBlurredMistVeil(
+    /// Pure GPU soft multi-stop radial bloom (ZERO CoreImage blur allocations = locked 120Hz & vivid clarity!).
+    private func drawOpticalGlowVeil(
         ctx: inout GraphicsContext,
-        w: CGFloat,
-        h: CGFloat,
         centerX: CGFloat,
         centerY: CGFloat,
         radiusX: CGFloat,
@@ -6832,18 +7964,26 @@ private struct JournalMoodCelebrationBackdrop: View {
         color: Color,
         alpha: Double
     ) {
-        ctx.drawLayer { layer in
-            layer.addFilter(.blur(radius: 22))
-            layer.fill(
-                Path(ellipseIn: CGRect(x: centerX - radiusX, y: centerY - radiusY, width: radiusX * 2, height: radiusY * 2)),
-                with: .radialGradient(
-                    Gradient(colors: [color.opacity(alpha), color.opacity(alpha * 0.25), .clear]),
-                    center: CGPoint(x: centerX, y: centerY),
-                    startRadius: 4,
-                    endRadius: max(radiusX, radiusY)
-                )
+        let maxR = max(radiusX, radiusY)
+        guard maxR > 2, alpha > 0.003 else { return }
+        ctx.saveGState()
+        ctx.translateBy(x: centerX, y: centerY)
+        ctx.scaleBy(x: radiusX / maxR, y: radiusY / maxR)
+        ctx.fill(
+            Path(ellipseIn: CGRect(x: -maxR, y: -maxR, width: maxR * 2, height: maxR * 2)),
+            with: .radialGradient(
+                Gradient(stops: [
+                    .init(color: color.opacity(alpha), location: 0.0),
+                    .init(color: color.opacity(alpha * 0.56), location: 0.36),
+                    .init(color: color.opacity(alpha * 0.18), location: 0.72),
+                    .init(color: .clear, location: 1.0)
+                ]),
+                center: .zero,
+                startRadius: 1,
+                endRadius: maxR
             )
-        }
+        )
+        ctx.restoreGState()
     }
 
     private func drawAmbientMoodAtmosphere(ctx: inout GraphicsContext, size: CGSize, elapsed: Double) {
@@ -6854,273 +7994,191 @@ private struct JournalMoodCelebrationBackdrop: View {
 
         let norm = min(1.0, elapsed / totalDuration)
         let mood = trigger.mood
-        let gain: Double = isDark ? 1.0 : 0.85
+        let gain: Double = isDark ? 1.15 : 1.0
 
         switch mood {
         case .peaceful:
-            // Eucalyptus-celadon morning sky bloom + drifting Gaussian valley mist + 2 distant fBm ridges over calm mirror water
-            let jade = Color(red: 0.30, green: 0.68, blue: 0.56)
-            let mist = Color(red: 0.72, green: 0.88, blue: 0.84)
-            let warmAir = Color(red: 0.94, green: 0.90, blue: 0.78)
+            // Vivid celadon-emerald upper sky aurora & gentle concentric tranquil water waves cascading from top!
+            let jade = Color(red: 0.18, green: 0.74, blue: 0.58)
+            let aqua = Color(red: 0.36, green: 0.84, blue: 0.78)
+            let warmAir = Color(red: 0.96, green: 0.90, blue: 0.70)
 
             ctx.fill(
-                Path(CGRect(x: 0, y: 0, width: w, height: h)),
+                Path(CGRect(x: 0, y: 0, width: w, height: h * 0.74)),
                 with: .linearGradient(
                     Gradient(stops: [
-                        .init(color: jade.opacity(0.08 * env * gain), location: 0.0),
-                        .init(color: warmAir.opacity(0.06 * env * gain), location: 0.62),
-                        .init(color: jade.opacity(0.16 * env * gain), location: 1.0)
+                        .init(color: jade.opacity(0.32 * env * gain), location: 0.0),
+                        .init(color: aqua.opacity(0.20 * env * gain), location: 0.42),
+                        .init(color: warmAir.opacity(0.08 * env * gain), location: 0.75),
+                        .init(color: .clear, location: 1.0)
                     ]),
                     startPoint: CGPoint(x: w * 0.5, y: 0),
-                    endPoint: CGPoint(x: w * 0.5, y: h)
+                    endPoint: CGPoint(x: w * 0.5, y: h * 0.74)
                 )
             )
 
-            // Wide slow-drifting morning valley mist layers
-            drawBlurredMistVeil(ctx: &ctx, w: w, h: h, centerX: w * CGFloat(0.28 + norm * 0.24), centerY: h * 0.56, radiusX: w * 0.60, radiusY: h * 0.16, color: mist, alpha: 0.20 * env * gain)
-            drawBlurredMistVeil(ctx: &ctx, w: w, h: h, centerX: w * CGFloat(0.76 - norm * 0.22), centerY: h * 0.74, radiusX: w * 0.58, radiusY: h * 0.14, color: warmAir, alpha: 0.16 * env * gain)
+            // Flowing upper aurora silk waves
+            for band in 0..<3 {
+                let bf = Double(band)
+                var ribbon = Path()
+                let baseY = h * CGFloat(0.14 + bf * 0.09)
+                for step in 0...28 {
+                    let u = Double(step) / 28.0
+                    let x = w * CGFloat(u)
+                    let wave = sin(u * .pi * 2.2 + elapsed * 1.45 + bf * 1.3) * 18.0
+                        + cos(u * .pi * 3.6 - elapsed * 1.1 + bf) * 9.0
+                    let y = baseY + CGFloat(wave)
+                    if step == 0 { ribbon.move(to: CGPoint(x: x, y: y)) }
+                    else { ribbon.addLine(to: CGPoint(x: x, y: y)) }
+                }
+                ctx.stroke(
+                    ribbon,
+                    with: .linearGradient(
+                        Gradient(colors: [.clear, aqua.opacity((0.36 - bf * 0.08) * env * gain), jade.opacity(0.32 * env * gain), .clear]),
+                        startPoint: CGPoint(x: 0, y: baseY),
+                        endPoint: CGPoint(x: w, y: baseY)
+                    ),
+                    style: StrokeStyle(lineWidth: 26 - CGFloat(band) * 5, lineCap: .round)
+                )
+            }
 
-            let farPts = QuranHorizonOptics.sampleRidgePoints(w: w, h: h, baseYFrac: 0.78, amplitudeFrac: 0.052, seed: 2.6, roughness: 0.56, crease: 0.08)
-            ctx.fill(
-                QuranHorizonOptics.closedTerrainPolygon(from: farPts, w: w, h: h),
-                with: .linearGradient(
-                    Gradient(colors: [jade.opacity(0.18 * env * gain), .clear]),
-                    startPoint: CGPoint(x: w * 0.5, y: h * 0.70),
-                    endPoint: CGPoint(x: w * 0.5, y: h)
-                )
-            )
-            let wy = h * 0.85
-            ctx.fill(
-                Path(CGRect(x: 0, y: wy, width: w, height: h - wy + 4)),
-                with: .linearGradient(
-                    Gradient(colors: [mist.opacity(0.16 * env * gain), jade.opacity(0.22 * env * gain)]),
-                    startPoint: CGPoint(x: w * 0.5, y: wy),
-                    endPoint: CGPoint(x: w * 0.5, y: h)
-                )
-            )
+            drawOpticalGlowVeil(ctx: &ctx, centerX: w * CGFloat(0.26 + norm * 0.34), centerY: h * 0.20, radiusX: w * 0.62, radiusY: h * 0.22, color: aqua, alpha: 0.32 * env * gain)
 
         case .grateful:
-            // Golden-hour champagne-amber & rose-apricot horizon light over rolling fBm hills + ultra-soft out-of-focus bokeh blooms
-            let champagne = Color(red: 0.96, green: 0.78, blue: 0.44)
-            let roseApricot = Color(red: 0.92, green: 0.58, blue: 0.54)
-            let horizonY = h * CGFloat(0.84 - norm * 0.05)
+            // Radiant golden-amber & rose-coral upper canopy warmth + volumetric sunbeams & luminous bokeh orbs!
+            let gold = Color(red: 0.98, green: 0.76, blue: 0.30)
+            let coral = Color(red: 0.95, green: 0.52, blue: 0.48)
+            let sunOrigin = CGPoint(x: w * 0.76, y: h * 0.06)
 
-            let glowR = max(w, h) * 0.78
-            ctx.fill(
-                Path(ellipseIn: CGRect(x: w * 0.55 - glowR, y: horizonY - glowR * 0.65, width: glowR * 2, height: glowR * 1.3)),
-                with: .radialGradient(
-                    Gradient(colors: [champagne.opacity(0.24 * env * gain), roseApricot.opacity(0.11 * env * gain), .clear]),
-                    center: CGPoint(x: w * 0.55, y: horizonY),
-                    startRadius: 8,
-                    endRadius: glowR
-                )
-            )
+            drawOpticalGlowVeil(ctx: &ctx, centerX: sunOrigin.x, centerY: sunOrigin.y + h * 0.08, radiusX: w * 0.85, radiusY: h * 0.48, color: gold, alpha: 0.42 * env * gain)
+            drawOpticalGlowVeil(ctx: &ctx, centerX: w * 0.28, centerY: h * 0.24, radiusX: w * 0.58, radiusY: h * 0.28, color: coral, alpha: 0.26 * env * gain)
 
-            // Large soft-focus optical lens light blooms (zero cutout petal shapes!)
-            for i in 0..<6 {
+            for i in 0..<7 {
                 let fi = Double(i)
-                let bx = w * CGFloat(0.14 + fmod(fi * 0.618 + 0.11, 0.74)) + CGFloat(sin(elapsed * 0.45 + fi)) * 18.0
-                let by = h * CGFloat(0.76 - fmod(fi * 0.381, 0.52) - norm * 0.14)
-                let br: CGFloat = 46.0 + CGFloat(i % 3) * 24.0
-                let col = (i % 2 == 0) ? champagne : roseApricot
-                drawBlurredMistVeil(ctx: &ctx, w: w, h: h, centerX: bx, centerY: by, radiusX: br, radiusY: br, color: col, alpha: 0.18 * env * gain)
+                let bx = w * CGFloat(0.12 + fmod(fi * 0.618 + 0.09, 0.78)) + CGFloat(sin(elapsed * 0.9 + fi)) * 16.0
+                let by = h * CGFloat(0.46 - fmod(fi * 0.29, 0.34) - norm * 0.14)
+                let br: CGFloat = 34.0 + CGFloat(i % 3) * 20.0
+                drawOpticalGlowVeil(ctx: &ctx, centerX: bx, centerY: by, radiusX: br, radiusY: br, color: i % 2 == 0 ? gold : coral, alpha: 0.32 * env * gain)
             }
-
-            let hill1 = QuranHorizonOptics.sampleRidgePoints(w: w, h: h, baseYFrac: 0.80, amplitudeFrac: 0.050, seed: 4.9, roughness: 0.48, crease: 0.05)
-            ctx.fill(
-                QuranHorizonOptics.closedTerrainPolygon(from: hill1, w: w, h: h),
-                with: .linearGradient(
-                    Gradient(colors: [roseApricot.opacity(0.14 * env * gain), champagne.opacity(0.05 * env * gain)]),
-                    startPoint: CGPoint(x: w * 0.5, y: h * 0.74),
-                    endPoint: CGPoint(x: w * 0.5, y: h)
-                )
-            )
-            ctx.stroke(
-                QuranHorizonOptics.smoothOpenContour(from: hill1),
-                with: .color(champagne.opacity(0.32 * env * gain)),
-                style: StrokeStyle(lineWidth: 0.75, lineCap: .round)
-            )
 
         case .hopeful:
-            // Fajr daybreak transition: cool pre-dawn cerulean sky warming smoothly into luminous apricot-gold horizon over 3 receding ridges
-            let dawnBlue = Color(red: 0.30, green: 0.52, blue: 0.78)
-            let dawnGold = Color(red: 0.98, green: 0.78, blue: 0.42)
-            let dawnPeach = Color(red: 0.94, green: 0.62, blue: 0.42)
-            let sunY = h * CGFloat(0.86 - norm * 0.16)
-            let sunX = w * 0.62
+            // Luminous Fajr sunrise crest rising into upper sky: cerulean -> peach-apricot -> golden dawn glow!
+            let cerulean = Color(red: 0.24, green: 0.56, blue: 0.88)
+            let dawnGold = Color(red: 1.00, green: 0.78, blue: 0.34)
+            let dawnPeach = Color(red: 0.98, green: 0.56, blue: 0.38)
+            let sunY = h * CGFloat(0.34 - norm * 0.14)
+            let sunX = w * 0.54
 
             ctx.fill(
-                Path(CGRect(x: 0, y: 0, width: w, height: h)),
+                Path(CGRect(x: 0, y: 0, width: w, height: h * 0.72)),
                 with: .linearGradient(
                     Gradient(stops: [
-                        .init(color: dawnBlue.opacity((0.14 - norm * 0.05) * env * gain), location: 0.0),
-                        .init(color: dawnPeach.opacity((0.08 + norm * 0.06) * env * gain), location: 0.58),
-                        .init(color: dawnGold.opacity((0.16 + norm * 0.10) * env * gain), location: 1.0)
+                        .init(color: cerulean.opacity(0.28 * env * gain), location: 0.0),
+                        .init(color: dawnPeach.opacity(0.26 * env * gain), location: 0.45),
+                        .init(color: dawnGold.opacity(0.22 * env * gain), location: 0.74),
+                        .init(color: .clear, location: 1.0)
                     ]),
                     startPoint: CGPoint(x: w * 0.5, y: 0),
-                    endPoint: CGPoint(x: w * 0.5, y: h)
+                    endPoint: CGPoint(x: w * 0.5, y: h * 0.72)
                 )
             )
 
-            let dawnR = max(w, h) * CGFloat(0.55 + norm * 0.24)
-            ctx.fill(
-                Path(ellipseIn: CGRect(x: sunX - dawnR, y: sunY - dawnR * 0.68, width: dawnR * 2, height: dawnR * 1.36)),
-                with: .radialGradient(
-                    Gradient(colors: [dawnGold.opacity(0.28 * env * gain), dawnPeach.opacity(0.10 * env * gain), .clear]),
-                    center: CGPoint(x: sunX, y: sunY),
-                    startRadius: 6,
-                    endRadius: dawnR
-                )
-            )
-
-            let ridges: [(y: CGFloat, amp: CGFloat, s: Double, r: Double, c: Double, a: Double)] = [
-                (0.76, 0.056, 7.1, 0.72, 0.24, 0.12),
-                (0.83, 0.046, 9.4, 0.64, 0.16, 0.16),
-                (0.90, 0.034, 11.8, 0.52, 0.08, 0.22)
-            ]
-            for rd in ridges {
-                let pts = QuranHorizonOptics.sampleRidgePoints(w: w, h: h, baseYFrac: rd.y, amplitudeFrac: rd.amp, seed: rd.s, roughness: rd.r, crease: rd.c)
-                ctx.fill(
-                    QuranHorizonOptics.closedTerrainPolygon(from: pts, w: w, h: h),
-                    with: .linearGradient(
-                        Gradient(colors: [dawnBlue.opacity(rd.a * env * gain), dawnBlue.opacity(rd.a * 0.35 * env * gain)]),
-                        startPoint: CGPoint(x: w * 0.5, y: h * (rd.y - 0.06)),
-                        endPoint: CGPoint(x: w * 0.5, y: h)
-                    )
-                )
-                ctx.stroke(
-                    QuranHorizonOptics.smoothOpenContour(from: pts),
-                    with: .linearGradient(
-                        Gradient(stops: [
-                            .init(color: dawnGold.opacity(0.06 * env), location: 0.0),
-                            .init(color: dawnGold.opacity(0.42 * env * gain), location: 0.62),
-                            .init(color: dawnGold.opacity(0.10 * env), location: 1.0)
-                        ]),
-                        startPoint: CGPoint(x: 0, y: h * rd.y),
-                        endPoint: CGPoint(x: w, y: h * rd.y)
-                    ),
-                    style: StrokeStyle(lineWidth: 0.75, lineCap: .round)
-                )
-            }
+            drawOpticalGlowVeil(ctx: &ctx, centerX: sunX, centerY: sunY, radiusX: w * 0.68, radiusY: h * 0.32, color: dawnGold, alpha: 0.46 * env * gain)
+            drawOpticalGlowVeil(ctx: &ctx, centerX: sunX, centerY: sunY, radiusX: 44, radiusY: 44, color: .white, alpha: 0.44 * env)
 
         case .reflective:
-            // Velvet indigo-iris twilight over mirror lake horizon + pinpoint astronomical stars + razor-thin Hilal crescent
-            let indigo = Color(red: 0.28, green: 0.28, blue: 0.62)
-            let iris = Color(red: 0.58, green: 0.52, blue: 0.86)
-            let starColor = isDark ? Color(red: 0.96, green: 0.95, blue: 0.90) : Color(red: 0.34, green: 0.32, blue: 0.58)
+            // Deep velvet twilight cosmos across upper sky + crisp astronomical starfield + luminous Hilal moon!
+            let indigo = Color(red: 0.24, green: 0.26, blue: 0.68)
+            let violet = Color(red: 0.56, green: 0.46, blue: 0.90)
+            let moonInk = isDark ? Color(red: 0.98, green: 0.94, blue: 0.82) : Color(red: 0.38, green: 0.32, blue: 0.74)
 
             ctx.fill(
-                Path(CGRect(x: 0, y: 0, width: w, height: h)),
+                Path(CGRect(x: 0, y: 0, width: w, height: h * 0.70)),
                 with: .linearGradient(
                     Gradient(stops: [
-                        .init(color: indigo.opacity(0.18 * env * gain), location: 0.0),
-                        .init(color: iris.opacity(0.08 * env * gain), location: 0.60),
-                        .init(color: indigo.opacity(0.16 * env * gain), location: 1.0)
+                        .init(color: indigo.opacity(0.36 * env * gain), location: 0.0),
+                        .init(color: violet.opacity(0.24 * env * gain), location: 0.48),
+                        .init(color: .clear, location: 1.0)
                     ]),
                     startPoint: CGPoint(x: w * 0.5, y: 0),
-                    endPoint: CGPoint(x: w * 0.5, y: h)
+                    endPoint: CGPoint(x: w * 0.5, y: h * 0.70)
                 )
             )
+
+            drawOpticalGlowVeil(ctx: &ctx, centerX: w * 0.74, centerY: h * 0.17, radiusX: w * 0.42, radiusY: h * 0.22, color: violet, alpha: 0.34 * env * gain)
 
             QuranHorizonOptics.drawPinpointStars(
                 ctx: &ctx,
                 w: w,
                 h: h,
                 seed: 13.4,
-                color: starColor,
-                count: 16,
-                maxYFrac: 0.56,
-                baseAlpha: (isDark ? 0.72 : 0.32) * env,
-                timePhase: elapsed
+                color: isDark ? .white : indigo,
+                count: 22,
+                maxYFrac: 0.50,
+                baseAlpha: (isDark ? 0.92 : 0.62) * env,
+                timePhase: elapsed * 2.2
             )
 
             QuranHorizonOptics.drawAstronomicalHilal(
                 ctx: &ctx,
-                center: CGPoint(x: w * 0.74, y: h * 0.20),
-                radius: 17,
+                center: CGPoint(x: w * 0.76, y: h * 0.16),
+                radius: 20,
                 tiltRadians: -0.52,
-                litColor: (isDark ? Color(red: 0.96, green: 0.92, blue: 0.82) : iris).opacity(env),
-                earthshineOpacity: 0.04 * env,
-                haloOpacity: 0.24 * env
+                litColor: moonInk.opacity(env),
+                earthshineOpacity: 0.07 * env,
+                haloOpacity: 0.36 * env
             )
-
-            let wy = h * 0.82
-            ctx.fill(
-                Path(CGRect(x: 0, y: wy, width: w, height: h - wy + 4)),
-                with: .linearGradient(
-                    Gradient(colors: [iris.opacity(0.14 * env * gain), indigo.opacity(0.22 * env * gain)]),
-                    startPoint: CGPoint(x: w * 0.5, y: wy),
-                    endPoint: CGPoint(x: w * 0.5, y: h)
-                )
-            )
-            // Soft blurred moonlit reflection column on calm lake
-            drawBlurredMistVeil(ctx: &ctx, w: w, h: h, centerX: w * 0.74, centerY: wy + (h - wy) * 0.38, radiusX: w * 0.14, radiusY: (h - wy) * 0.55, color: isDark ? Color(red: 0.96, green: 0.92, blue: 0.82) : iris, alpha: 0.16 * env * gain)
 
         case .tired:
-            // Soothing glacier-slate twilight with wide, deeply diffused stratiform cloud-silk layers gliding in a slow meditative breath
-            let slateBlue = Color(red: 0.44, green: 0.60, blue: 0.76)
-            let silverMist = Color(red: 0.78, green: 0.84, blue: 0.92)
-            let breath = 0.5 + 0.5 * sin(elapsed * 1.25 - .pi * 0.5)
+            // Soothing cool glacier-mist breathing tide across upper canopy
+            let glacier = Color(red: 0.36, green: 0.62, blue: 0.84)
+            let silver = Color(red: 0.68, green: 0.82, blue: 0.95)
+            let breath = 0.5 + 0.5 * sin(elapsed * 1.45 - .pi * 0.5)
 
-            drawBlurredMistVeil(ctx: &ctx, w: w, h: h, centerX: w * 0.5, centerY: h * 0.44, radiusX: max(w, h) * CGFloat(0.46 + 0.10 * breath), radiusY: max(w, h) * CGFloat(0.40 + 0.08 * breath), color: slateBlue, alpha: (0.14 + 0.05 * breath) * env * gain)
+            ctx.fill(
+                Path(CGRect(x: 0, y: 0, width: w, height: h * 0.66)),
+                with: .linearGradient(
+                    Gradient(colors: [
+                        glacier.opacity((0.26 + 0.10 * breath) * env * gain),
+                        silver.opacity(0.16 * env * gain),
+                        .clear
+                    ]),
+                    startPoint: CGPoint(x: w * 0.5, y: 0),
+                    endPoint: CGPoint(x: w * 0.5, y: h * 0.66)
+                )
+            )
 
             for idx in 0..<3 {
                 let f = Double(idx)
                 let dir: CGFloat = (idx % 2 == 0) ? 1.0 : -1.0
-                let cx = w * CGFloat(0.30 + f * 0.20) + dir * CGFloat(norm) * 28.0
-                let cy = h * CGFloat(0.28 + f * 0.22)
-                drawBlurredMistVeil(ctx: &ctx, w: w, h: h, centerX: cx, centerY: cy, radiusX: w * 0.56, radiusY: h * 0.11, color: silverMist, alpha: 0.16 * env * gain)
+                let cx = w * CGFloat(0.28 + f * 0.22) + dir * CGFloat(norm) * 38.0
+                let cy = h * CGFloat(0.14 + f * 0.12)
+                drawOpticalGlowVeil(ctx: &ctx, centerX: cx, centerY: cy, radiusX: w * 0.58, radiusY: h * 0.13, color: silver, alpha: 0.28 * env * gain)
             }
-
-            let quietRidge = QuranHorizonOptics.sampleRidgePoints(w: w, h: h, baseYFrac: 0.88, amplitudeFrac: 0.032, seed: 16.2, roughness: 0.42, crease: 0.02)
-            ctx.fill(
-                QuranHorizonOptics.closedTerrainPolygon(from: quietRidge, w: w, h: h),
-                with: .color(slateBlue.opacity(0.14 * env * gain))
-            )
 
         case .heavy:
-            // Silver-slate nimbus cloud veils & diffused vertical mist haze parting from the horizon to reveal a comforting amber-ivory break
-            let slate = Color(red: 0.48, green: 0.56, blue: 0.68)
-            let mauve = Color(red: 0.68, green: 0.54, blue: 0.62)
-            let reliefAmber = Color(red: 0.96, green: 0.78, blue: 0.50)
-            let breakProgress = min(1.0, max(0.0, (norm - 0.14) / 0.72))
-            let cloudFade = max(0.22, 1.0 - breakProgress * 0.72)
+            // Parting silver-slate rain clouds opening at top center to reveal a warm, comforting golden sunbreak!
+            let slate = Color(red: 0.40, green: 0.52, blue: 0.68)
+            let mauve = Color(red: 0.64, green: 0.48, blue: 0.64)
+            let sunbreak = Color(red: 0.98, green: 0.78, blue: 0.40)
+            let partProg = min(1.0, max(0.0, (norm - 0.08) / 0.72))
 
-            // Comforting amber-ivory light break growing softly along the horizon
-            drawBlurredMistVeil(ctx: &ctx, w: w, h: h, centerX: w * 0.50, centerY: h * 0.80, radiusX: w * 0.72, radiusY: h * 0.34, color: reliefAmber, alpha: 0.26 * breakProgress * env * gain)
-
-            // Diffused vertical atmospheric mist wash (zero straight stick rain lines!)
-            ctx.drawLayer { layer in
-                layer.addFilter(.blur(radius: 16))
-                let haze = Path(CGRect(x: 0, y: 0, width: w, height: h * 0.76))
-                layer.fill(
-                    haze,
-                    with: .linearGradient(
-                        Gradient(colors: [slate.opacity(0.18 * cloudFade * env * gain), mauve.opacity(0.08 * cloudFade * env * gain), .clear]),
-                        startPoint: CGPoint(x: w * 0.5, y: 0),
-                        endPoint: CGPoint(x: w * 0.5, y: h * 0.76)
-                    )
-                )
-            }
-
-            // Parting soft upper cloud banks
-            drawBlurredMistVeil(ctx: &ctx, w: w, h: h, centerX: w * CGFloat(0.26 - breakProgress * 0.16), centerY: h * 0.26, radiusX: w * 0.52, radiusY: h * 0.14, color: slate, alpha: 0.18 * cloudFade * env * gain)
-            drawBlurredMistVeil(ctx: &ctx, w: w, h: h, centerX: w * CGFloat(0.76 + breakProgress * 0.16), centerY: h * 0.34, radiusX: w * 0.50, radiusY: h * 0.13, color: mauve, alpha: 0.16 * cloudFade * env * gain)
-
-            let lowHill = QuranHorizonOptics.sampleRidgePoints(w: w, h: h, baseYFrac: 0.84, amplitudeFrac: 0.044, seed: 18.7, roughness: 0.52, crease: 0.10)
             ctx.fill(
-                QuranHorizonOptics.closedTerrainPolygon(from: lowHill, w: w, h: h),
+                Path(CGRect(x: 0, y: 0, width: w, height: h * 0.68)),
                 with: .linearGradient(
-                    Gradient(colors: [slate.opacity(0.18 * env * gain), slate.opacity(0.08 * env * gain)]),
-                    startPoint: CGPoint(x: w * 0.5, y: h * 0.78),
-                    endPoint: CGPoint(x: w * 0.5, y: h)
+                    Gradient(colors: [
+                        slate.opacity(0.28 * (1.0 - 0.45 * partProg) * env * gain),
+                        mauve.opacity(0.16 * env * gain),
+                        .clear
+                    ]),
+                    startPoint: CGPoint(x: w * 0.5, y: 0),
+                    endPoint: CGPoint(x: w * 0.5, y: h * 0.68)
                 )
             )
-            ctx.stroke(
-                QuranHorizonOptics.smoothOpenContour(from: lowHill),
-                with: .color(reliefAmber.opacity(0.38 * breakProgress * env * gain)),
-                style: StrokeStyle(lineWidth: 0.75, lineCap: .round)
-            )
+
+            drawOpticalGlowVeil(ctx: &ctx, centerX: w * CGFloat(0.22 - partProg * 0.18), centerY: h * 0.16, radiusX: w * 0.52, radiusY: h * 0.18, color: slate, alpha: 0.34 * env * gain)
+            drawOpticalGlowVeil(ctx: &ctx, centerX: w * CGFloat(0.78 + partProg * 0.18), centerY: h * 0.20, radiusX: w * 0.52, radiusY: h * 0.18, color: mauve, alpha: 0.30 * env * gain)
+            drawOpticalGlowVeil(ctx: &ctx, centerX: w * 0.50, centerY: h * 0.18, radiusX: w * CGFloat(0.32 + 0.36 * partProg), radiusY: h * 0.28, color: sunbreak, alpha: 0.44 * partProg * env * gain)
         }
     }
 }

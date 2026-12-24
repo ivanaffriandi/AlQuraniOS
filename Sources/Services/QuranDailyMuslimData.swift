@@ -46,7 +46,17 @@ enum AdhkarCategory: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
-    static func recommendedForCurrentHour(date: Date = Date()) -> AdhkarCategory {
+    static func recommendedForCurrentHour(date: Date = Date(), presetID: String? = nil) -> AdhkarCategory {
+        if let presetID {
+            let snap = QuranPrayerCalculator.snapshot(now: date, presetID: presetID)
+            if date >= snap.fajrTime && date < snap.dhuhrTime {
+                return .morning
+            } else if date >= snap.asrTime && date < snap.ishaTime.addingTimeInterval(45 * 60) {
+                return .evening
+            } else {
+                return .afterPrayer
+            }
+        }
         let hour = Calendar.current.component(.hour, from: date)
         if hour >= 4 && hour < 11 {
             return .morning
@@ -72,6 +82,19 @@ struct AdhkarLocalizedText: Sendable {
     }
 }
 
+struct AdhkarSubStage: Identifiable, Sendable {
+    let id: String
+    let labelText: AdhkarLocalizedText
+    let arabic: String
+    let translationText: AdhkarLocalizedText
+    let repetitions: Int
+    let surahNumber: Int?
+    let ayahNumber: Int?
+
+    func label(for lang: AppLanguage) -> String { labelText.value(for: lang) }
+    func translation(for lang: AppLanguage) -> String { translationText.value(for: lang) }
+}
+
 struct AdhkarEntry: Identifiable, Sendable {
     let id: String
     let category: AdhkarCategory
@@ -83,6 +106,7 @@ struct AdhkarEntry: Identifiable, Sendable {
     /// Optional direct link into bundled Al-Qur'an Mushaf (when this dhikr/du'a is a Qur'an verse!)
     let surahNumber: Int?
     let ayahNumber: Int?
+    var stages: [AdhkarSubStage] = []
 
     func title(for lang: AppLanguage) -> String { titleText.value(for: lang) }
     func translation(for lang: AppLanguage) -> String { translationText.value(for: lang) }
@@ -207,6 +231,70 @@ enum QuranDailyMuslimLibrary {
     private static let abuDawud5088 = AdhkarLocalizedText(en: "Abu Dawud no. 5088 · At-Tirmidhi no. 3388", id: "HR. Abu Dawud no. 5088 · Tirmidzi no. 3388", nl: "Abu Dawud nr. 5088 · At-Tirmidhi nr. 3388", fr: "Abou Daoud n° 5088 · At-Tirmidhi n° 3388", de: "Abu Dawud Nr. 5088 · At-Tirmidhi Nr. 3388", zh: "艾卜·达吾德 5088 · 提尔密济 3388", ja: "アブー・ダーウード 5088 · ティルミズィー 3388")
     private static let abuDawud5082 = AdhkarLocalizedText(en: "Abu Dawud no. 5082 · At-Tirmidhi no. 3575", id: "HR. Abu Dawud no. 5082 · Tirmidzi no. 3575", nl: "Abu Dawud nr. 5082 · At-Tirmidhi nr. 3575", fr: "Abou Daoud n° 5082 · At-Tirmidhi n° 3575", de: "Abu Dawud Nr. 5082 · At-Tirmidhi Nr. 3575", zh: "艾卜·达吾德 5082 · 提尔密济 3575", ja: "アブー・ダーウード 5082 · ティルミズィー 3575")
 
+    private static let ikhlasArabic = "قُلْ هُوَ اللَّهُ أَحَدٌ ۝ اللَّهُ الصَّمَدُ ۝ لَمْ يَلِدْ وَلَمْ يُولَدْ ۝ وَلَمْ يَكُنْ لَهُ كُفُوًا أَحَدٌ"
+    private static let falaqArabic = "قُلْ أَعُوذُ بِرَبِّ الْفَلَقِ ۝ مِنْ شَرِّ مَا خَلَقَ ۝ وَمِنْ شَرِّ غَاسِقٍ إِذَا وَقَبَ ۝ وَمِنْ شَرِّ النَّفَّاثَاتِ فِي الْعُقَدِ ۝ وَمِنْ شَرِّ حَاسِدٍ إِذَا حَسَدَ"
+    private static let nasArabic = "قُلْ أَعُوذُ بِرَبِّ النَّاسِ ۝ مَلِكِ النَّاسِ ۝ إِلَٰهِ النَّاسِ ۝ مِنْ شَرِّ الْوَسْوَاسِ الْخَنَّاسِ ۝ الَّذِي يُوَسْوِسُ فِي صُدُورِ النَّاسِ ۝ مِنَ الْجِنَّةِ وَالنَّاسِ"
+
+    private static let ikhlasTranslation = AdhkarLocalizedText(
+        en: "Say, \"He is Allah, [who is] One. Allah, the Eternal Refuge. He neither begets nor is born, nor is there to Him any equivalent.\"",
+        id: "Katakanlah (Muhammad), \"Dialah Allah, Yang Maha Esa. Allah tempat meminta segala sesuatu. (Allah) tidak beranak dan tidak pula diperanakkan. Dan tidak ada sesuatu yang setara dengan Dia.\"",
+        nl: "Zeg: \"Hij is Allah, de Ene. Allah, de Eeuwige Toevlucht. Hij heeft niet verwekt en is niet verwekt, en niets is aan Hem gelijkwaardig.\"",
+        fr: "Dis : \"Il est Allah, Unique. Allah, Le Seul à être imploré pour ce que nous désirons. Il n’a jamais engendré, n’a pas été engendré non plus. Et nul n’est égal à Lui.\"",
+        de: "Sag: \"Er ist Allah, Einer, Allah, der Überlegene. Er hat nicht gezeugt und ist nicht gezeugt worden, und niemand ist Ihm ebenbürtig.\"",
+        zh: "你说：“他是真主，是独一的主；真主是万物所仰赖的；他没有生产，也没有被生产；没有任何物可以做他的匹敌。”",
+        ja: "言え、「かれはアッラー、唯一なる御方。アッラーは自存され、すべてのものに頼られる御方。産まず、産まれず、かれに匹敵するものは何一つない。」"
+    )
+    private static let falaqTranslation = AdhkarLocalizedText(
+        en: "Say, \"I seek refuge in the Lord of daybreak, from the evil of that which He created, and from the evil of darkness when it settles, and from the evil of the blowers in knots, and from the evil of an envier when he envies.\"",
+        id: "Katakanlah, \"Aku berlindung kepada Tuhan yang menguasai subuh (fajar), dari kejahatan (makhluk yang) Dia ciptakan, dan dari kejahatan malam apabila telah gelap gulita, dan dari kejahatan (perempuan-perempuan) penyihir yang meniup pada buhul-buhul, dan dari kejahatan orang yang dengki apabila dia dengki.\"",
+        nl: "Zeg: \"Ik zoek mijn toevlucht bij de Heer van de dageraad, tegen het kwaad van wat Hij heeft geschapen, en tegen het kwaad van de duisternis wanneer zij invalt, en tegen het kwaad van hen die op knopen blazen, en tegen het kwaad van een afgunstige wanneer hij afgunstig is.\"",
+        fr: "Dis : \"Je cherche protection auprès du Seigneur de l’aube naissante, contre le mal des êtres qu’Il a créés, contre le mal de l’obscurité quand elle s’approfondit, contre le mal de celles qui soufflent sur les nœuds, et contre le mal de l’envieux quand il envie.\"",
+        de: "Sag: \"Ich nehme Zuflucht beim Herrn des Tagesanbruchs vor dem Übel dessen, was Er erschaffen hat, und vor dem Übel der Dunkelheit, wenn sie hereinbricht, und vor dem Übel derer, die auf Knoten blasen, und vor dem Übel eines Neiders, wenn er neidet.\"",
+        zh: "你说：“我求庇于曙光的主，免遭他所创造者的毒害，免遭黑夜笼罩时的毒害，免遭吹破坚决的主意者的毒害，免遭嫉妒者嫉妒时的毒害。”",
+        ja: "言え、「私は黎明の主に庇護を求める。かれが創られたものの悪から、闇が深まる時の悪から、結び目に息を吹きかける者たちの悪から、妬む者が妬む時の悪から。」"
+    )
+    private static let nasTranslation = AdhkarLocalizedText(
+        en: "Say, \"I seek refuge in the Lord of mankind, the Sovereign of mankind, the God of mankind, from the evil of the retreating whisperer, who whispers [evil] into the breasts of mankind, from among the jinn and mankind.\"",
+        id: "Katakanlah, \"Aku berlindung kepada Tuhannya manusia, Raja manusia, sembahan manusia, dari kejahatan (bisikan) setan yang bersembunyi, yang membisikkan (kejahatan) ke dalam dada manusia, dari (golongan) jin dan manusia.\"",
+        nl: "Zeg: \"Ik zoek mijn toevlucht bij de Heer der mensen, de Koning der mensen, de God der mensen, tegen het kwaad van de slinkse influisteraar, die influistert in de harten der mensen, uit het midden der djinn en der mensen.\"",
+        fr: "Dis : \"Je cherche protection auprès du Seigneur des hommes, Le Souverain des hommes, Dieu des hommes, contre le mal du mauvais conseiller, furtif, qui souffle le mal dans les poitrines des hommes, qu’il soit un djinn, ou un être humain.\"",
+        de: "Sag: \"Ich nehme Zuflucht beim Herrn der Menschen, dem König der Menschen, dem Gott der Menschen, vor dem Übel des einflüsternden Versteckers, der in die Brüste der Menschen einflüstert, von den Dschinn und den Menschen.\"",
+        zh: "你说：“我求庇于世人的主，世人的君王，世人的神明，免遭潜伏的教唆者的毒害，他在世人的胸中教唆，他是属于精灵和人类的。”",
+        ja: "言え、「私は人々の主、人々の王、人々の神に庇護を求める。忍び寄る囁き者の悪から。人々の胸に悪を囁く者、ジンと人間のうちから。」"
+    )
+
+    private static func threeQulsStages(repetitionsEach: Int) -> [AdhkarSubStage] {
+        [
+            AdhkarSubStage(
+                id: "ikhlas",
+                labelText: .init(en: "Al-Ikhlas", id: "Al-Ikhlas", nl: "Al-Ikhlas", fr: "Al-Ikhlas", de: "Al-Ikhlas", zh: "忠诚章", ja: "純正章"),
+                arabic: ikhlasArabic,
+                translationText: ikhlasTranslation,
+                repetitions: repetitionsEach,
+                surahNumber: 112,
+                ayahNumber: 1
+            ),
+            AdhkarSubStage(
+                id: "falaq",
+                labelText: .init(en: "Al-Falaq", id: "Al-Falaq", nl: "Al-Falaq", fr: "Al-Falaq", de: "Al-Falaq", zh: "曙光章", ja: "黎明章"),
+                arabic: falaqArabic,
+                translationText: falaqTranslation,
+                repetitions: repetitionsEach,
+                surahNumber: 113,
+                ayahNumber: 1
+            ),
+            AdhkarSubStage(
+                id: "nas",
+                labelText: .init(en: "An-Nas", id: "An-Nas", nl: "An-Nas", fr: "An-Nas", de: "An-Nas", zh: "世人章", ja: "人々章"),
+                arabic: nasArabic,
+                translationText: nasTranslation,
+                repetitions: repetitionsEach,
+                surahNumber: 114,
+                ayahNumber: 1
+            )
+        ]
+    }
+
     static let morningEntries: [AdhkarEntry] = [
         AdhkarEntry(
             id: "m-kursi",
@@ -264,20 +352,13 @@ enum QuranDailyMuslimLibrary {
             id: "m-ikhlas-3",
             category: .morning,
             titleText: .init(en: "Al-Ikhlas, Al-Falaq & An-Nas", id: "Al-Ikhlas, Al-Falaq & An-Nas", nl: "Al-Ikhlas, Al-Falaq & An-Nas", fr: "Al-Ikhlas, Al-Falaq & An-Nas", de: "Al-Ikhlas, Al-Falaq & An-Nas", zh: "忠诚章、曙光章与世人章", ja: "純正章・黎明章・人々章"),
-            arabic: "قُلْ هُوَ اللَّهُ أَحَدٌ ۝ اللَّهُ الصَّمَدُ ۝ لَمْ يَلِدْ وَلَمْ يُولَدْ ۝ وَلَمْ يَكُنْ لَهُ كُفُوًا أَحَدٌ",
-            translationText: .init(
-                en: "Recite Surah Al-Ikhlas, Surah Al-Falaq, and Surah An-Nas three times each in the morning and evening; they will suffice you in everything.",
-                id: "Membaca Surah Al-Ikhlas, Al-Falaq, dan An-Nas masing-masing 3 kali di waktu pagi dan petang mencukupimu dari segala sesuatu.",
-                nl: "Reciteer Soera Al-Ikhlas, Al-Falaq en An-Nas elk driemaal in de ochtend en avond; zij zullen je in alles volstaan.",
-                fr: "Récitez les sourates Al-Ikhlas, Al-Falaq et An-Nas trois fois chacune matin et soir ; elles vous suffiront contre toute chose.",
-                de: "Rezitiere Sure Al-Ikhlas, Al-Falaq und An-Nas je dreimal am Morgen und Abend; sie genügen dir in allem.",
-                zh: "早晚各诵读《忠诚章》《曙光章》《世人章》三遍，足以护佑你免遭一切侵害。",
-                ja: "朝夕に純正章・黎明章・人々章をそれぞれ3回ずつ誦読すれば、あらゆるものからあなたを守るのに十分です。"
-            ),
+            arabic: ikhlasArabic,
+            translationText: ikhlasTranslation,
             sourceText: abuDawud5082,
-            targetCount: 3,
+            targetCount: 9,
             surahNumber: 112,
-            ayahNumber: 1
+            ayahNumber: 1,
+            stages: threeQulsStages(repetitionsEach: 3)
         ),
         AdhkarEntry(
             id: "m-subhanallah-100",
@@ -368,20 +449,13 @@ enum QuranDailyMuslimLibrary {
             id: "e-ikhlas-3",
             category: .evening,
             titleText: .init(en: "Al-Ikhlas, Al-Falaq & An-Nas", id: "Al-Ikhlas, Al-Falaq & An-Nas", nl: "Al-Ikhlas, Al-Falaq & An-Nas", fr: "Al-Ikhlas, Al-Falaq & An-Nas", de: "Al-Ikhlas, Al-Falaq & An-Nas", zh: "忠诚章、曙光章与世人章", ja: "純正章・黎明章・人々章"),
-            arabic: "قُلْ هُوَ اللَّهُ أَحَدٌ ۝ اللَّهُ الصَّمَدُ ۝ لَمْ يَلِدْ وَلَمْ يُولَدْ ۝ وَلَمْ يَكُنْ لَهُ كُفُوًا أَحَدٌ",
-            translationText: .init(
-                en: "Recite Surah Al-Ikhlas, Surah Al-Falaq, and Surah An-Nas three times each in the evening.",
-                id: "Membaca Surah Al-Ikhlas, Al-Falaq, dan An-Nas masing-masing 3 kali di waktu petang.",
-                nl: "Reciteer Soera Al-Ikhlas, Al-Falaq en An-Nas elk driemaal in de avond.",
-                fr: "Récitez les sourates Al-Ikhlas, Al-Falaq et An-Nas trois fois chacune le soir.",
-                de: "Rezitiere Sure Al-Ikhlas, Al-Falaq und An-Nas je dreimal am Abend.",
-                zh: "傍晚各诵读《忠诚章》《曙光章》《世人章》三遍。",
-                ja: "夕べに純正章・黎明章・人々章をそれぞれ3回ずつ誦読します。"
-            ),
+            arabic: ikhlasArabic,
+            translationText: ikhlasTranslation,
             sourceText: abuDawud5082,
-            targetCount: 3,
+            targetCount: 9,
             surahNumber: 112,
-            ayahNumber: 1
+            ayahNumber: 1,
+            stages: threeQulsStages(repetitionsEach: 3)
         )
     ]
 
@@ -458,6 +532,29 @@ enum QuranDailyMuslimLibrary {
             targetCount: 1,
             surahNumber: nil,
             ayahNumber: nil
+        ),
+        AdhkarEntry(
+            id: "p-kursi",
+            category: .afterPrayer,
+            titleText: kursiTitle,
+            arabic: "اللَّهُ لَا إِلَٰهَ إِلَّا هُوَ الْحَيُّ الْقَيُّومُ ۚ لَا تَأْخُذُهُ سِنَةٌ وَلَا نَوْمٌ ۚ لَهُ مَا فِي السَّمَاوَاتِ وَمَا فِي الْأَرْضِ ۗ مَنْ ذَا الَّذِي يَشْفَعُ عِنْدَهُ إِلَّا بِإِذْنِهِ ۚ يَعْلَمُ مَا بَيْنَ أَيْدِيهِمْ وَمَا خَلْفَهُمْ ۖ وَلَا يُحِيطُونَ بِشَيْءٍ مِنْ عِلْمِهِ إِلَّا بِمَا شَاءَ ۚ وَسِعَ كُرْسِيُّهُ السَّمَاوَاتِ وَالْأَرْضَ ۖ وَلَا يَئُودُهُ حِفْظُهُمَا ۚ وَهُوَ الْعَلِيُّ الْعَظِيمُ",
+            translationText: kursiTranslation,
+            sourceText: .init(en: "QS. Al-Baqarah 2:255 · An-Nasa'i", id: "QS. Al-Baqarah 2:255 · HR. An-Nasa'i", nl: "QS. Al-Baqarah 2:255 · An-Nasa'i", fr: "QS. Al-Baqarah 2:255 · An-Nasa'i", de: "QS. Al-Baqarah 2:255 · An-Nasa'i", zh: "黄牛章 2:255 · 奈萨仪传述", ja: "雌牛章 2:255 · アン＝ナサーイー"),
+            targetCount: 1,
+            surahNumber: 2,
+            ayahNumber: 255
+        ),
+        AdhkarEntry(
+            id: "p-ikhlas-1",
+            category: .afterPrayer,
+            titleText: .init(en: "Al-Ikhlas, Al-Falaq & An-Nas", id: "Al-Ikhlas, Al-Falaq & An-Nas", nl: "Al-Ikhlas, Al-Falaq & An-Nas", fr: "Al-Ikhlas, Al-Falaq & An-Nas", de: "Al-Ikhlas, Al-Falaq & An-Nas", zh: "忠诚章、曙光章与世人章", ja: "純正章・黎明章・人々章"),
+            arabic: ikhlasArabic,
+            translationText: ikhlasTranslation,
+            sourceText: .init(en: "Abu Dawud no. 1523 · An-Nasa'i no. 1336", id: "HR. Abu Dawud no. 1523 · An-Nasa'i no. 1336", nl: "Abu Dawud nr. 1523 · An-Nasa'i nr. 1336", fr: "Abou Daoud n° 1523 · An-Nasa'i n° 1336", de: "Abu Dawud Nr. 1523 · An-Nasa'i Nr. 1336", zh: "艾卜·达吾德 1523 · 奈萨仪 1336", ja: "アブー・ダーウード 1523 · アン＝ナサーイー 1336"),
+            targetCount: 3,
+            surahNumber: 112,
+            ayahNumber: 1,
+            stages: threeQulsStages(repetitionsEach: 1)
         )
     ]
 

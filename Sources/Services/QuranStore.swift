@@ -1,6 +1,199 @@
 import SwiftUI
 import Foundation
 import WidgetKit
+import Security
+import CryptoKit
+
+// MARK: - Keychain-Backed Journal PIN Protection
+
+@MainActor
+final class QuranJournalVaultSecurity: ObservableObject {
+    static let shared = QuranJournalVaultSecurity()
+
+    private struct VaultKeychainRecord: Codable {
+        var saltHex: String
+        var digestHex: String
+        var failedCount: Int
+        var cooldownUntilTimestamp: Double
+    }
+
+    private let keychainService = "com.ivanaffriandi.alquran.journalVault.v1"
+    private let keychainAccount = "journalPinRecord"
+
+    @Published private(set) var hasConfiguredPin: Bool = false
+    @Published private(set) var cooldownUntilDate: Date? = nil
+    @Published var isSessionUnlocked: Bool = false
+
+    private var cachedRecord: VaultKeychainRecord? = nil
+
+    private init() {
+        let rec = loadRecord()
+        self.cachedRecord = rec
+        self.hasConfiguredPin = (rec != nil)
+        if let rec, rec.cooldownUntilTimestamp > Date().timeIntervalSince1970 {
+            self.cooldownUntilDate = Date(timeIntervalSince1970: rec.cooldownUntilTimestamp)
+        }
+    }
+
+    static func sanitizeDigits(_ raw: String, maxLength: Int = 4) -> String {
+        let digits = raw.filter { $0.isASCII && $0.isNumber }
+        return String(digits.prefix(maxLength))
+    }
+
+    func remainingCooldownSeconds(at now: Date = Date()) -> Int {
+        guard let until = cooldownUntilDate else { return 0 }
+        let diff = Int(ceil(until.timeIntervalSince(now)))
+        if diff <= 0 {
+            cooldownUntilDate = nil
+            return 0
+        }
+        return diff
+    }
+
+    func lockSession() {
+        if isSessionUnlocked {
+            isSessionUnlocked = false
+        }
+    }
+
+    @discardableResult
+    func configureInitialPin(_ rawPin: String) -> Bool {
+        let pin = Self.sanitizeDigits(rawPin)
+        guard pin.count == 4 else { return false }
+        let salt = Self.generateRandomSaltHex()
+        let digest = Self.computeDigestHex(saltHex: salt, pin: pin)
+        let record = VaultKeychainRecord(
+            saltHex: salt,
+            digestHex: digest,
+            failedCount: 0,
+            cooldownUntilTimestamp: 0
+        )
+        guard saveRecord(record) else { return false }
+        cachedRecord = record
+        hasConfiguredPin = true
+        cooldownUntilDate = nil
+        isSessionUnlocked = true
+        return true
+    }
+
+    func verifyPin(_ rawPin: String) -> Bool {
+        guard remainingCooldownSeconds() == 0 else { return false }
+        let pin = Self.sanitizeDigits(rawPin)
+        guard pin.count == 4, var rec = cachedRecord ?? loadRecord() else { return false }
+
+        let candidate = Self.computeDigestHex(saltHex: rec.saltHex, pin: pin)
+        if Self.constantTimeEquals(candidate, rec.digestHex) {
+            if rec.failedCount != 0 || rec.cooldownUntilTimestamp != 0 {
+                rec.failedCount = 0
+                rec.cooldownUntilTimestamp = 0
+                _ = saveRecord(rec)
+                cachedRecord = rec
+            }
+            cooldownUntilDate = nil
+            isSessionUnlocked = true
+            return true
+        } else {
+            rec.failedCount += 1
+            if rec.failedCount >= 5 {
+                let until = Date().addingTimeInterval(30)
+                rec.cooldownUntilTimestamp = until.timeIntervalSince1970
+                rec.failedCount = 0
+                cooldownUntilDate = until
+            }
+            _ = saveRecord(rec)
+            cachedRecord = rec
+            return false
+        }
+    }
+
+    func changePin(currentPin: String, newPin: String) -> Bool {
+        let cleanNew = Self.sanitizeDigits(newPin)
+        guard cleanNew.count == 4, verifyPin(currentPin) else { return false }
+        return configureInitialPin(cleanNew)
+    }
+
+    func disablePin(currentPin: String, store: QuranStore) -> Bool {
+        guard verifyPin(currentPin) else { return false }
+        deleteRecord()
+        cachedRecord = nil
+        hasConfiguredPin = false
+        cooldownUntilDate = nil
+        isSessionUnlocked = false
+        store.unlockAllLockedJournalNotes()
+        return true
+    }
+
+    private static func generateRandomSaltHex() -> String {
+        var bytes = [UInt8](repeating: 0, count: 16)
+        _ = SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes)
+        return bytes.map { String(format: "%02x", $0) }.joined()
+    }
+
+    private static func computeDigestHex(saltHex: String, pin: String) -> String {
+        let material = Data((saltHex + ":" + pin).utf8)
+        let digest = SHA256.hash(data: material)
+        return digest.map { String(format: "%02x", $0) }.joined()
+    }
+
+    private static func constantTimeEquals(_ a: String, _ b: String) -> Bool {
+        let ab = Array(a.utf8)
+        let bb = Array(b.utf8)
+        guard ab.count == bb.count else { return false }
+        var diff: UInt8 = 0
+        for i in 0..<ab.count {
+            diff |= (ab[i] ^ bb[i])
+        }
+        return diff == 0
+    }
+
+    private func loadRecord() -> VaultKeychainRecord? {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: keychainService,
+            kSecAttrAccount as String: keychainAccount,
+            kSecReturnData as String: true,
+            kSecMatchLimit as String: kSecMatchLimitOne
+        ]
+        var item: CFTypeRef?
+        let status = SecItemCopyMatching(query as CFDictionary, &item)
+        guard status == errSecSuccess,
+              let data = item as? Data,
+              let decoded = try? JSONDecoder().decode(VaultKeychainRecord.self, from: data) else {
+            return nil
+        }
+        return decoded
+    }
+
+    private func saveRecord(_ record: VaultKeychainRecord) -> Bool {
+        guard let data = try? JSONEncoder().encode(record) else { return false }
+        let baseQuery: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: keychainService,
+            kSecAttrAccount as String: keychainAccount
+        ]
+        let attrs: [String: Any] = [
+            kSecValueData as String: data,
+            kSecAttrAccessible as String: kSecAttrAccessibleWhenUnlockedThisDeviceOnly
+        ]
+        let updateStatus = SecItemUpdate(baseQuery as CFDictionary, attrs as CFDictionary)
+        if updateStatus == errSecSuccess {
+            return true
+        }
+        var addQuery = baseQuery
+        for (k, v) in attrs { addQuery[k] = v }
+        let addStatus = SecItemAdd(addQuery as CFDictionary, nil)
+        return addStatus == errSecSuccess
+    }
+
+    private func deleteRecord() {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: keychainService,
+            kSecAttrAccount as String: keychainAccount
+        ]
+        SecItemDelete(query as CFDictionary)
+    }
+}
 
 // MARK: - App State, Profile, Dual-Mode Themes, Highlights, Notes & Bookmarks
 
@@ -13,14 +206,15 @@ final class QuranStore: ObservableObject {
     @Published var crossTabReturnTab: QuranTab? = nil
     @Published var isEditingJournalNote: Bool = false
     @Published var isInsideHighlightsSubpage: Bool = false
+    @Published var isInsideLockedVaultSubpage: Bool = false
     @Published var isInsideJournalSharedSubpage: Bool = false
     @Published var isInsideSettingsSubpage: Bool = false
 
-    /// True whenever a full-screen subpage (Reader, Prayer Times, Fasting, Adhkar, Journal Editor, Highlights, or Settings Subpage) is active across ANY tab!
+    /// True whenever a full-screen subpage (Reader, Prayer Times, Fasting, Adhkar, Journal Editor, Highlights, Locked Vault, or Settings Subpage) is active across ANY tab!
     var isInsideFullSubscreen: Bool {
         (selectedTab == .read && !navigationPath.isEmpty)
             || (selectedTab == .search && !agendaNavigationPath.isEmpty)
-            || (selectedTab == .bookmarks && (isEditingJournalNote || isInsideHighlightsSubpage || isInsideJournalSharedSubpage))
+            || (selectedTab == .bookmarks && (isEditingJournalNote || isInsideHighlightsSubpage || isInsideLockedVaultSubpage || isInsideJournalSharedSubpage))
             || (selectedTab == .settings && isInsideSettingsSubpage)
     }
 
@@ -313,6 +507,17 @@ final class QuranStore: ObservableObject {
             scheduleWidgetSync()
         }
     }
+    @Published var tasbihAutoWiridEnabled: Bool {
+        didSet {
+            UserDefaults.standard.set(tasbihAutoWiridEnabled, forKey: Keys.tasbihAutoWiridEnabled)
+        }
+    }
+    @Published var quranicDuaCompletedToday: Set<String> {
+        didSet {
+            persistCodable(Array(quranicDuaCompletedToday).sorted(), key: Keys.quranicDuaCompletedToday)
+            UserDefaults.standard.set(Self.todayKey(), forKey: Keys.adhkarCountsDate)
+        }
+    }
 
     // Transient UI Overlays
     @Published var pendingInReaderJump: InReaderJumpRequest? = nil
@@ -443,6 +648,8 @@ final class QuranStore: ObservableObject {
         static let tasbihCount = "alquran.tasbihCount"
         static let tasbihCycle = "alquran.tasbihCycle"
         static let tasbihPhraseIndex = "alquran.tasbihPhraseIndex"
+        static let tasbihAutoWiridEnabled = "alquran.tasbihAutoWiridEnabled"
+        static let quranicDuaCompletedToday = "alquran.quranicDuaCompletedToday"
         static let hijriMethod = "alquran.hijriMethod"
         static let hijriDayOffset = "alquran.hijriDayOffset"
         static let fastedDateKeys = "alquran.fastedDateKeys"
@@ -593,14 +800,17 @@ final class QuranStore: ObservableObject {
 
         if ud.string(forKey: Keys.adhkarCountsDate) == today {
             self.adhkarCountsToday = Self.loadCodable([String: Int].self, key: Keys.adhkarCountsToday) ?? [:]
+            self.quranicDuaCompletedToday = Set(Self.loadCodable([String].self, key: Keys.quranicDuaCompletedToday) ?? [])
         } else {
             self.adhkarCountsToday = [:]
+            self.quranicDuaCompletedToday = []
             ud.set(today, forKey: Keys.adhkarCountsDate)
         }
         self.tasbihCount = ud.integer(forKey: Keys.tasbihCount)
         let savedCycle = ud.integer(forKey: Keys.tasbihCycle)
         self.tasbihCycle = [33, 99, 100].contains(savedCycle) ? savedCycle : 33
         self.tasbihPhraseIndex = max(0, min(9, ud.integer(forKey: Keys.tasbihPhraseIndex)))
+        self.tasbihAutoWiridEnabled = ud.bool(forKey: Keys.tasbihAutoWiridEnabled)
 
         self.hijriMethod = HijriCalendarMethod(rawValue: ud.string(forKey: Keys.hijriMethod) ?? "") ?? .kemenagMabims
         self.hijriDayOffset = max(-2, min(2, ud.integer(forKey: Keys.hijriDayOffset)))
@@ -1958,6 +2168,27 @@ final class QuranStore: ObservableObject {
         journalNotes[idx].isPinned.toggle()
         journalNotes[idx].updatedAt = Date()
         QuranHaptics.selection()
+    }
+
+    func setLockJournalNote(id: UUID, locked: Bool) {
+        guard let idx = journalNotes.firstIndex(where: { $0.id == id }) else { return }
+        journalNotes[idx].isLocked = locked
+        if locked {
+            journalNotes[idx].isPinned = false
+        }
+        journalNotes[idx].updatedAt = Date()
+        QuranHaptics.selection()
+    }
+
+    func unlockAllLockedJournalNotes() {
+        var changed = false
+        for i in journalNotes.indices where journalNotes[i].isLocked {
+            journalNotes[i].isLocked = false
+            changed = true
+        }
+        if changed {
+            QuranHaptics.light()
+        }
     }
 
     func startNoteWithQuote(surah: Surah, ayah: Ayah, tafsirExcerpt: String? = nil) {

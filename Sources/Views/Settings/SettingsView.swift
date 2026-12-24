@@ -123,9 +123,11 @@ struct SettingsView: View {
     @EnvironmentObject private var qiblaService: QuranQiblaService
     @ObservedObject private var cloudSync = QuranCloudSyncService.shared
     @ObservedObject private var notifier = QuranPrayerNotifier.shared
+    @ObservedObject private var vaultSecurity = QuranJournalVaultSecurity.shared
     @Environment(\.quranTheme) private var theme
 
     @State private var settingsPath: [SettingsSubpage] = []
+    @State private var showVaultPinSheet: Bool = false
 
     var body: some View {
         let t = theme.tokens
@@ -234,6 +236,18 @@ struct SettingsView: View {
                                 store.isInsideSettingsSubpage = true
                                 settingsPath = [.iCloudSync]
                             }
+
+                            rowDivider
+
+                            settingsNavRow(
+                                icon: "lock",
+                                title: L.m(lang, en: "Journal Lock", id: "Kunci Jurnal", nl: "Dagboekslot", fr: "Verrou du journal", de: "Journal-Sperre", zh: "札记密码锁", ja: "ジャーナルロック"),
+                                value: vaultSecurity.hasConfiguredPin
+                                    ? L.m(lang, en: "PIN On", id: "PIN Aktif", nl: "PIN Aan", fr: "PIN Activé", de: "PIN Ein", zh: "已设密码", ja: "PIN有効")
+                                    : L.m(lang, en: "Off", id: "Mati", nl: "Uit", fr: "Désactivé", de: "Aus", zh: "未开启", ja: "オフ")
+                            ) {
+                                showVaultPinSheet = true
+                            }
                         }
                         .quranEditorialSurface(cornerRadius: 20)
 
@@ -280,6 +294,10 @@ struct SettingsView: View {
                     .quranSmartBottomClearance(hasNavbar: true)
                     .quranAdaptiveCanvasColumn()
                         }
+                }
+                .quranDrawer(isPresented: $showVaultPinSheet) {
+                    JournalVaultPinManagerSheet()
+                        .environmentObject(store)
                 }
                 .onReceive(NotificationCenter.default.publisher(for: .quranActiveTabReselected)) { note in
                     guard (note.userInfo?["index"] as? Int) == 3 else { return }

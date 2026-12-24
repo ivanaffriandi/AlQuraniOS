@@ -65,7 +65,7 @@ struct AlQuranApp: App {
                         QuranSpotlightService.shared.scheduleUserContentReindex(
                             bookmarks: store.bookmarks,
                             highlights: store.textHighlights,
-                            notes: store.journalNotes,
+                            notes: store.journalNotes.filter { !$0.isLocked },
                             agendaTasksByDate: store.agendaTasksByDate,
                             surahNamesByNumber: nameMap
                         )
@@ -657,7 +657,7 @@ private struct AlQuranRootView: View {
         QuranSpotlightService.shared.scheduleUserContentReindex(
             bookmarks: bookmarks,
             highlights: highlights,
-            notes: notes,
+            notes: notes.filter { !$0.isLocked },
             agendaTasksByDate: store.agendaTasksByDate,
             surahNamesByNumber: nameMap
         )

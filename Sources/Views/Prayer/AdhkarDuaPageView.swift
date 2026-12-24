@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 // MARK: - Living Color-Shifting Adhkar & Qur'anic Du'a Page + Native Liquid Glass Wheel Tasbih Drawer
 
@@ -14,6 +15,7 @@ struct AdhkarDuaPageView: View {
     @State private var showTasbihDrawer: Bool = false
     @State private var didSeedInitialCategory: Bool = false
     @State private var pulsedEntryID: String? = nil
+    @State private var manualStageOverrides: [String: Int] = [:]
     @Namespace private var adhkarCategoryNamespace
 
     private var isDarkResolved: Bool {
@@ -31,32 +33,34 @@ struct AdhkarDuaPageView: View {
         ZStack(alignment: .top) {
             QuranLiquidCanvas()
 
-            ScrollView(showsIndicators: false) {
-                VStack(alignment: .leading, spacing: 14) {
-                    categorySelectorStrip(tokens: t, lang: lang)
+            ScrollViewReader { scrollProxy in
+                ScrollView(showsIndicators: false) {
+                    VStack(alignment: .leading, spacing: 14) {
+                        categorySelectorStrip(tokens: t, lang: lang)
 
-                    Group {
-                        if category == .quranicDua {
-                            quranicDuaList(tokens: t, lang: lang)
-                        } else {
-                            adhkarCategoryList(tokens: t, lang: lang)
+                        Group {
+                            if category == .quranicDua {
+                                quranicDuaList(tokens: t, lang: lang)
+                            } else {
+                                adhkarCategoryList(tokens: t, lang: lang, scrollProxy: scrollProxy)
+                            }
                         }
-                    }
-                    .id(category)
-                    .transition(
-                        .asymmetric(
-                            insertion: AnyTransition(.blurReplace).combined(with: .offset(y: 6)),
-                            removal: AnyTransition(.blurReplace)
+                        .id(category)
+                        .transition(
+                            .asymmetric(
+                                insertion: AnyTransition(.blurReplace).combined(with: .offset(y: 6)),
+                                removal: AnyTransition(.blurReplace)
+                            )
                         )
-                    )
+                    }
+                    .padding(.horizontal, 18)
+                    .quranSmartBottomClearance(hasNavbar: false)
+                    .quranAdaptiveCanvasColumn()
                 }
-                .padding(.horizontal, 18)
-                .quranSmartBottomClearance(hasNavbar: false)
-                .quranAdaptiveCanvasColumn()
+                .ignoresSafeArea(edges: .bottom)
+                .quranSubpageScrollTopClearance()
+                .quranStatusBarScrollBlur()
             }
-            .ignoresSafeArea(edges: .bottom)
-            .quranSubpageScrollTopClearance()
-            .quranStatusBarScrollBlur()
 
             // Floating Native iOS 26 / 27 Liquid Glass Header Bar
             adhkarGlassHeaderContainer {
@@ -122,7 +126,7 @@ struct AdhkarDuaPageView: View {
         .onAppear {
             guard !didSeedInitialCategory else { return }
             didSeedInitialCategory = true
-            category = store.initialAdhkarCategory ?? AdhkarCategory.recommendedForCurrentHour()
+            category = store.initialAdhkarCategory ?? AdhkarCategory.recommendedForCurrentHour(presetID: store.prayerCityPresetID)
             store.initialAdhkarCategory = nil
         }
     }
@@ -269,28 +273,30 @@ struct AdhkarDuaPageView: View {
             }
         }()
 
-        // Progressive opacity & hue shift from soft morning wash -> medium gradient -> deep pekat full-saturation gradient!
+        // Calibrated luminance threshold: switch to luminous white ink ONLY when composite card surface is genuinely deep (>= 0.68 in Light Mode),
+        // preventing mid-progress white-on-pastel washout and eliminating gold-on-gold badge collisions!
         let fillAlpha = isDark
-            ? (0.22 + 0.74 * saturationCurve)
-            : (0.15 + 0.81 * saturationCurve)
+            ? (0.26 + 0.70 * saturationCurve)
+            : (0.14 + 0.82 * saturationCurve)
 
-        let usesLuminousLightInk = isDark || fillAlpha >= 0.48
+        let usesLuminousLightInk = isDark || fillAlpha >= 0.68
         let luminousInk = Color(red: 0.98, green: 0.97, blue: 0.95)
+        let darkOnGoldInk = Color(red: 0.11, green: 0.09, blue: 0.05)
         let goldHighlight = Color(red: 0.96, green: 0.82, blue: 0.48)
 
         let resolvedPrimaryInk = usesLuminousLightInk ? luminousInk : t.primaryInk
-        let resolvedSecondaryInk = usesLuminousLightInk ? luminousInk.opacity(0.86) : t.secondaryInk.opacity(0.95)
+        let resolvedSecondaryInk = usesLuminousLightInk ? luminousInk.opacity(0.88) : t.secondaryInk.opacity(0.95)
         let resolvedTint = usesLuminousLightInk
             ? (frac >= 0.999 ? goldHighlight : luminousInk)
             : t.accent
         let resolvedBadgeFill = usesLuminousLightInk
-            ? (frac >= 0.999 ? goldHighlight : Color.white.opacity(0.18))
-            : t.accent.opacity(0.14)
+            ? (frac >= 0.999 ? goldHighlight : Color.white.opacity(0.20))
+            : t.accent.opacity(0.15)
         let resolvedBadgeInk = usesLuminousLightInk
-            ? (frac >= 0.999 ? Color(red: 0.10, green: 0.09, blue: 0.06) : luminousInk)
+            ? (frac >= 0.999 ? darkOnGoldInk : luminousInk)
             : t.accent
         let resolvedBorder = usesLuminousLightInk
-            ? (frac >= 0.999 ? goldHighlight.opacity(0.58) : Color.white.opacity(0.28))
+            ? (frac >= 0.999 ? goldHighlight.opacity(0.62) : Color.white.opacity(0.30))
             : t.accent.opacity(0.32 + 0.25 * frac)
 
         let stops: [Color]
@@ -326,15 +332,71 @@ struct AdhkarDuaPageView: View {
         )
     }
 
-    private func triggerDhikrCardTap(entry: AdhkarEntry) {
+    private func resolveActiveStageInfo(
+        for entry: AdhkarEntry,
+        clampedCount: Int
+    ) -> (activeIndex: Int, stageProgress: Int, stageTarget: Int, stage: AdhkarSubStage)? {
+        guard !entry.stages.isEmpty else { return nil }
+        if let manualIdx = manualStageOverrides[entry.id],
+           manualIdx >= 0 && manualIdx < entry.stages.count,
+           clampedCount >= entry.targetCount {
+            let st = entry.stages[manualIdx]
+            return (manualIdx, st.repetitions, st.repetitions, st)
+        }
+
+        // Compute natural stage from cumulative tap count, or allow manual inspection override
+        var cumulative = 0
+        var naturalIndex = entry.stages.count - 1
+        var naturalInStage = entry.stages.last?.repetitions ?? 1
+        for (idx, st) in entry.stages.enumerated() {
+            if clampedCount < cumulative + st.repetitions {
+                naturalIndex = idx
+                naturalInStage = max(0, clampedCount - cumulative)
+                break
+            }
+            cumulative += st.repetitions
+        }
+
+        if let manualIdx = manualStageOverrides[entry.id],
+           manualIdx >= 0 && manualIdx < entry.stages.count {
+            let st = entry.stages[manualIdx]
+            var priorSum = 0
+            for i in 0..<manualIdx { priorSum += entry.stages[i].repetitions }
+            let stageDone = min(st.repetitions, max(0, clampedCount - priorSum))
+            return (manualIdx, stageDone, st.repetitions, st)
+        }
+
+        let activeStage = entry.stages[naturalIndex]
+        let resolvedStageDone = clampedCount >= entry.targetCount ? activeStage.repetitions : naturalInStage
+        return (naturalIndex, resolvedStageDone, activeStage.repetitions, activeStage)
+    }
+
+    private func triggerDhikrCardTap(
+        entry: AdhkarEntry,
+        allItems: [AdhkarEntry],
+        scrollProxy: ScrollViewProxy
+    ) {
         let current = store.adhkarCountsToday[entry.id] ?? 0
         guard current < entry.targetCount else { return }
+        manualStageOverrides.removeValue(forKey: entry.id)
         pulsedEntryID = entry.id
+        let nextCount = current + 1
         withAnimation(kenyalLiquidSpring) {
             store.incrementAdhkar(id: entry.id, target: entry.targetCount)
         }
-        if current + 1 >= entry.targetCount {
+        if nextCount >= entry.targetCount {
             QuranHaptics.success()
+            // Smart Auto-Advance: gently glide the next incomplete Adhkar card into view!
+            if let curIdx = allItems.firstIndex(where: { $0.id == entry.id }) {
+                let tail = Array(allItems.suffix(from: min(allItems.count, curIdx + 1))) + Array(allItems.prefix(curIdx))
+                if let nextIncomplete = tail.first(where: { (store.adhkarCountsToday[$0.id] ?? 0) < $0.targetCount }) {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.34) {
+                        withAnimation(QuranLiquidSpring.viscous) {
+                            scrollProxy.scrollTo("adhkar-card-\(nextIncomplete.id)", anchor: .center)
+                        }
+                    }
+                }
+            }
         } else {
             QuranHaptics.soft()
         }
@@ -347,7 +409,7 @@ struct AdhkarDuaPageView: View {
         }
     }
 
-    private func adhkarCategoryList(tokens t: QuranThemeTokens, lang: AppLanguage) -> some View {
+    private func adhkarCategoryList(tokens t: QuranThemeTokens, lang: AppLanguage, scrollProxy: ScrollViewProxy) -> some View {
         let items = QuranDailyMuslimLibrary.entries(for: category)
         let isDark = isDarkResolved
         let doneTotal = items.filter { (store.adhkarCountsToday[$0.id] ?? 0) >= $0.targetCount }.count
@@ -355,6 +417,7 @@ struct AdhkarDuaPageView: View {
         let frac = items.isEmpty ? 0.0 : Double(doneTotal) / Double(items.count)
         let arabSize = max(25, min(35, store.arabicFontSize - 1))
         let transSize = max(14.0, min(18.0, store.translationFontSize))
+        let nextFocusID = items.first(where: { (store.adhkarCountsToday[$0.id] ?? 0) < $0.targetCount })?.id
 
         return VStack(alignment: .leading, spacing: 12) {
             // Minimalist Liquid Glass Progress Strip
@@ -385,6 +448,7 @@ struct AdhkarDuaPageView: View {
                     Button {
                         QuranHaptics.light()
                         withAnimation(kenyalLiquidSpring) {
+                            manualStageOverrides.removeAll()
                             for entry in items {
                                 store.adhkarCountsToday[entry.id] = 0
                             }
@@ -410,8 +474,14 @@ struct AdhkarDuaPageView: View {
                     let isDone = (count >= entry.targetCount)
                     let itemFrac = Double(clampedCount) / Double(max(1, entry.targetCount))
                     let isPulsing = (pulsedEntryID == entry.id)
+                    let isNextRecommended = (!isDone && nextFocusID == entry.id && anyCounted)
                     let aura = dhikrTapPalette(count: clampedCount, target: entry.targetCount, tokens: t, isDark: isDark)
                     let cardShape = RoundedRectangle(cornerRadius: 22, style: .continuous)
+                    let stageInfo = resolveActiveStageInfo(for: entry, clampedCount: clampedCount)
+                    let displayedArabic = stageInfo?.stage.arabic ?? entry.arabic
+                    let displayedTranslation = stageInfo?.stage.translation(for: lang) ?? entry.translation(for: lang)
+                    let linkedSurah = stageInfo?.stage.surahNumber ?? entry.surahNumber
+                    let linkedAyah = stageInfo?.stage.ayahNumber ?? entry.ayahNumber
 
                     VStack(alignment: .leading, spacing: 14) {
                         HStack(alignment: .center, spacing: 9) {
@@ -436,7 +506,7 @@ struct AdhkarDuaPageView: View {
                                 .lineLimit(2)
                                 .frame(maxWidth: .infinity, alignment: .leading)
 
-                            if let sNum = entry.surahNumber, let aNum = entry.ayahNumber {
+                            if let sNum = linkedSurah, let aNum = linkedAyah {
                                 Button {
                                     QuranHaptics.light()
                                     let p = repository.ayah(surah: sNum, ayah: aNum)?.page
@@ -444,12 +514,13 @@ struct AdhkarDuaPageView: View {
                                 } label: {
                                     HStack(spacing: 3) {
                                         Text("\(sNum):\(aNum)")
-                                            .font(.system(size: 11, weight: .semibold).monospacedDigit())
+                                            .font(.system(size: 11, weight: .bold).monospacedDigit())
                                         Image(systemName: "arrow.up.right")
                                             .font(.system(size: 8.5, weight: .bold))
                                     }
-                                    .foregroundStyle(aura.activeTint)
-                                    .padding(.horizontal, 9)
+                                    // Always use `aura.badgeInk` on `aura.badgeFill` — crystal-clear contrast in every state!
+                                    .foregroundStyle(aura.badgeInk)
+                                    .padding(.horizontal, 9.5)
                                     .frame(height: 24)
                                     .background(aura.badgeFill, in: Capsule())
                                 }
@@ -457,9 +528,58 @@ struct AdhkarDuaPageView: View {
                             }
                         }
 
+                        // Multi-Surah Smart Stage Switcher (e.g., Al-Ikhlas -> Al-Falaq -> An-Nas!)
+                        if !entry.stages.isEmpty, let stageInfo {
+                            HStack(spacing: 6) {
+                                ForEach(Array(entry.stages.enumerated()), id: \.element.id) { sIdx, st in
+                                    let stageStart = entry.stages.prefix(sIdx).reduce(0) { $0 + $1.repetitions }
+                                    let stageDone = min(st.repetitions, max(0, clampedCount - stageStart))
+                                    let stageComplete = (stageDone >= st.repetitions)
+                                    let isViewingStage = (stageInfo.activeIndex == sIdx)
+
+                                    Button {
+                                        QuranHaptics.selection()
+                                        withAnimation(kenyalLiquidSpring) {
+                                            manualStageOverrides[entry.id] = sIdx
+                                        }
+                                    } label: {
+                                        HStack(spacing: 4) {
+                                            if stageComplete {
+                                                Image(systemName: "checkmark")
+                                                    .font(.system(size: 8.5, weight: .bold))
+                                            }
+                                            Text(st.label(for: lang))
+                                                .font(.system(size: 11.5, weight: isViewingStage ? .bold : .medium))
+                                                .lineLimit(1)
+                                            if st.repetitions > 1 {
+                                                Text("\(stageDone)/\(st.repetitions)")
+                                                    .font(.system(size: 10, weight: .semibold).monospacedDigit())
+                                                    .opacity(0.85)
+                                            }
+                                        }
+                                        .foregroundStyle(isViewingStage ? aura.badgeInk : aura.primaryInk.opacity(0.82))
+                                        .padding(.horizontal, 9)
+                                        .frame(height: 26)
+                                        .frame(maxWidth: .infinity)
+                                        .background(
+                                            isViewingStage
+                                                ? aura.badgeFill
+                                                : aura.badgeFill.opacity(0.38),
+                                            in: Capsule(style: .continuous)
+                                        )
+                                        .overlay(
+                                            Capsule(style: .continuous)
+                                                .strokeBorder(isViewingStage ? aura.borderTint : Color.clear, lineWidth: 0.75)
+                                        )
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                            }
+                        }
+
                         if store.showArabic {
                             QuranArabicText(
-                                text: entry.arabic,
+                                text: displayedArabic,
                                 font: store.arabicFontChoice.swiftUIFont(size: arabSize),
                                 color: aura.primaryInk,
                                 lineSpacing: store.arabicFontChoice.lineSpacingAdjustment(for: 12)
@@ -467,21 +587,25 @@ struct AdhkarDuaPageView: View {
                             .fixedSize(horizontal: false, vertical: true)
                             .padding(.vertical, 2)
                             .frame(maxWidth: .infinity)
+                            .id("adhkar-ar-\(entry.id)-\(stageInfo?.stage.id ?? "base")")
+                            .transition(.blurReplace)
                         }
 
-                        Text(entry.translation(for: lang))
+                        Text(displayedTranslation)
                             .font(.system(size: transSize, weight: .regular))
                             .foregroundStyle(aura.secondaryInk)
                             .lineSpacing(4.8)
                             .fixedSize(horizontal: false, vertical: true)
                             .frame(maxWidth: .infinity, alignment: .leading)
+                            .id("adhkar-tr-\(entry.id)-\(stageInfo?.stage.id ?? "base")")
+                            .transition(.blurReplace)
 
                         Divider().overlay(aura.borderTint.opacity(0.60))
 
                         HStack(alignment: .center, spacing: 10) {
                             Text(entry.source(for: lang))
                                 .font(.system(size: 11, weight: .medium))
-                                .foregroundStyle(aura.secondaryInk.opacity(0.84))
+                                .foregroundStyle(aura.secondaryInk.opacity(0.86))
                                 .lineLimit(2)
                                 .frame(maxWidth: .infinity, alignment: .leading)
 
@@ -489,12 +613,13 @@ struct AdhkarDuaPageView: View {
                                 Button {
                                     QuranHaptics.light()
                                     withAnimation(kenyalLiquidSpring) {
+                                        manualStageOverrides.removeValue(forKey: entry.id)
                                         store.adhkarCountsToday[entry.id] = max(0, clampedCount - 1)
                                     }
                                 } label: {
                                     Image(systemName: "arrow.uturn.backward")
                                         .font(.system(size: 11, weight: .semibold))
-                                        .foregroundStyle(aura.primaryInk.opacity(0.86))
+                                        .foregroundStyle(aura.badgeInk)
                                         .frame(width: 30, height: 30)
                                         .background(aura.badgeFill, in: Circle())
                                 }
@@ -506,10 +631,11 @@ struct AdhkarDuaPageView: View {
                                 if isDone {
                                     QuranHaptics.light()
                                     withAnimation(kenyalLiquidSpring) {
+                                        manualStageOverrides.removeValue(forKey: entry.id)
                                         store.adhkarCountsToday[entry.id] = 0
                                     }
                                 } else {
-                                    triggerDhikrCardTap(entry: entry)
+                                    triggerDhikrCardTap(entry: entry, allItems: items, scrollProxy: scrollProxy)
                                 }
                             } label: {
                                 HStack(spacing: 6) {
@@ -519,13 +645,16 @@ struct AdhkarDuaPageView: View {
                                     Text(
                                         isDone
                                             ? L.doneLabel(lang)
-                                            : "\(clampedCount) / \(entry.targetCount)"
+                                            : (stageInfo != nil
+                                                ? "\(stageInfo!.stage.label(for: lang)) · \(stageInfo!.stageProgress)/\(stageInfo!.stageTarget)"
+                                                : "\(clampedCount) / \(entry.targetCount)")
                                     )
-                                    .font(.system(size: 12.5, weight: .bold).monospacedDigit())
+                                    .font(.system(size: 12.2, weight: .bold).monospacedDigit())
+                                    .lineLimit(1)
                                     .contentTransition(.numericText())
                                 }
                                 .foregroundStyle(aura.badgeInk)
-                                .padding(.horizontal, 14)
+                                .padding(.horizontal, 13)
                                 .frame(height: 34)
                                 .background {
                                     GeometryReader { g in
@@ -534,7 +663,7 @@ struct AdhkarDuaPageView: View {
                                                 .fill(aura.badgeFill)
                                             if !isDone && clampedCount > 0 {
                                                 Capsule(style: .continuous)
-                                                    .fill(aura.activeTint.opacity(0.24))
+                                                    .fill(aura.activeTint.opacity(0.22))
                                                     .frame(width: max(12, g.size.width * itemFrac))
                                             }
                                         }
@@ -586,13 +715,13 @@ struct AdhkarDuaPageView: View {
                         cardShape.strokeBorder(
                             LinearGradient(
                                 colors: [
-                                    Color.white.opacity(isDark ? 0.20 : 0.72),
-                                    aura.borderTint
+                                    isNextRecommended ? t.accent.opacity(0.65) : Color.white.opacity(isDark ? 0.20 : 0.72),
+                                    isNextRecommended ? t.accent.opacity(0.35) : aura.borderTint
                                 ],
                                 startPoint: .topLeading,
                                 endPoint: .bottomTrailing
                             ),
-                            lineWidth: clampedCount > 0 ? 1.15 : 0.8
+                            lineWidth: (clampedCount > 0 || isNextRecommended) ? 1.2 : 0.8
                         )
                     )
                     .shadow(
@@ -605,8 +734,9 @@ struct AdhkarDuaPageView: View {
                     .animation(kenyalLiquidSpring, value: clampedCount)
                     .animation(kenyalLiquidSpring, value: isPulsing)
                     .contentShape(cardShape)
+                    .id("adhkar-card-\(entry.id)")
                     .onTapGesture {
-                        triggerDhikrCardTap(entry: entry)
+                        triggerDhikrCardTap(entry: entry, allItems: items, scrollProxy: scrollProxy)
                     }
                 }
             }
@@ -617,34 +747,62 @@ struct AdhkarDuaPageView: View {
         let arabSize = max(25, min(35, store.arabicFontSize - 1))
         let transSize = max(14.0, min(18.0, store.translationFontSize))
         let useTranslated = store.isTranslationOnlyActive
+        let isDark = isDarkResolved
 
         return LazyVStack(spacing: 12) {
             ForEach(Array(QuranDailyMuslimLibrary.quranicDuas.enumerated()), id: \.element.id) { idx, ref in
                 if let s = repository.surah(ref.surah),
                    let a = repository.ayah(surah: ref.surah, ayah: ref.ayah) {
                     let sTitle = s.displayTitle(for: lang, translationOnly: useTranslated)
+                    let isRead = store.quranicDuaCompletedToday.contains(ref.id)
+                    let aura = dhikrTapPalette(count: isRead ? 1 : 0, target: 1, tokens: t, isDark: isDark)
+                    let cardShape = RoundedRectangle(cornerRadius: 22, style: .continuous)
 
                     VStack(alignment: .leading, spacing: 14) {
                         HStack(alignment: .center, spacing: 8) {
-                            Text("\(idx + 1)")
-                                .font(.system(size: 11.5, weight: .bold).monospacedDigit())
-                                .foregroundStyle(t.accent)
-                                .frame(width: 24, height: 24)
-                                .background(t.accent.opacity(0.12), in: Circle())
+                            ZStack {
+                                Circle().fill(aura.badgeFill)
+                                if isRead {
+                                    QuranRoundedIcon(glyph: .checkMark, size: 9.5, strokeWidth: 2.3)
+                                        .foregroundStyle(aura.badgeInk)
+                                } else {
+                                    Text("\(idx + 1)")
+                                        .font(.system(size: 11.5, weight: .bold).monospacedDigit())
+                                        .foregroundStyle(aura.badgeInk)
+                                }
+                            }
+                            .frame(width: 25, height: 25)
 
                             Text(ref.label(for: lang))
                                 .font(.system(size: 15, weight: .semibold))
                                 .tracking(-0.2)
-                                .foregroundStyle(t.primaryInk)
+                                .foregroundStyle(aura.primaryInk)
                                 .lineLimit(2)
                                 .frame(maxWidth: .infinity, alignment: .leading)
+
+                            Button {
+                                QuranHaptics.light()
+                                store.openSurah(s.number, ayah: a.number, page: a.page)
+                            } label: {
+                                HStack(spacing: 3) {
+                                    Text("\(s.number):\(a.number)")
+                                        .font(.system(size: 11, weight: .bold).monospacedDigit())
+                                    Image(systemName: "arrow.up.right")
+                                        .font(.system(size: 8.5, weight: .bold))
+                                }
+                                .foregroundStyle(aura.badgeInk)
+                                .padding(.horizontal, 9.5)
+                                .frame(height: 24)
+                                .background(aura.badgeFill, in: Capsule())
+                            }
+                            .buttonStyle(.plain)
                         }
 
                         if store.showArabic {
                             QuranArabicText(
                                 text: a.arabic,
                                 font: store.arabicFontChoice.swiftUIFont(size: arabSize),
-                                color: t.primaryInk,
+                                color: aura.primaryInk,
                                 lineSpacing: store.arabicFontChoice.lineSpacingAdjustment(for: 12)
                             )
                             .fixedSize(horizontal: false, vertical: true)
@@ -654,44 +812,213 @@ struct AdhkarDuaPageView: View {
 
                         Text(a.translation(for: lang))
                             .font(.system(size: transSize, weight: .regular))
-                            .foregroundStyle(t.secondaryInk.opacity(0.95))
+                            .foregroundStyle(aura.secondaryInk)
                             .lineSpacing(4.8)
                             .fixedSize(horizontal: false, vertical: true)
                             .frame(maxWidth: .infinity, alignment: .leading)
 
-                        Divider().overlay(t.hairline.opacity(0.7))
+                        Divider().overlay(aura.borderTint.opacity(0.65))
 
-                        HStack(alignment: .center) {
+                        HStack(alignment: .center, spacing: 8) {
                             Text("\(sTitle) · \(s.number):\(a.number)")
                                 .font(.system(size: 12, weight: .medium).monospacedDigit())
-                                .foregroundStyle(t.secondaryInk)
+                                .foregroundStyle(aura.secondaryInk)
 
                             Spacer()
 
                             Button {
-                                QuranHaptics.light()
-                                store.openSurah(s.number, ayah: a.number, page: a.page)
+                                QuranHaptics.selection()
+                                UIPasteboard.general.string = "\(a.arabic)\n\n\(a.translation(for: lang))\n(QS. \(s.name) \(s.number):\(a.number))"
+                                store.showToast(
+                                    L.m(lang, en: "Du'a copied", id: "Doa disalin", nl: "Du'a gekopieerd", fr: "Du'a copiée", de: "Du'a kopiert", zh: "已复制祈祷词", ja: "祈りをコピーしました")
+                                )
+                            } label: {
+                                Image(systemName: "doc.on.doc")
+                                    .font(.system(size: 11.5, weight: .semibold))
+                                    .foregroundStyle(aura.badgeInk)
+                                    .frame(width: 32, height: 32)
+                                    .background(aura.badgeFill, in: Circle())
+                            }
+                            .buttonStyle(.plain)
+
+                            Button {
+                                QuranHaptics.selection()
+                                withAnimation(kenyalLiquidSpring) {
+                                    if isRead {
+                                        store.quranicDuaCompletedToday.remove(ref.id)
+                                    } else {
+                                        store.quranicDuaCompletedToday.insert(ref.id)
+                                    }
+                                }
                             } label: {
                                 HStack(spacing: 5) {
-                                    Text(L.m(lang, en: "Open Verse", id: "Buka Ayat", nl: "Open vers", fr: "Ouvrir le verset", de: "Vers öffnen", zh: "查看经文", ja: "節を開く"))
-                                        .font(.system(size: 12, weight: .semibold))
-                                    QuranRoundedIcon(glyph: .chevronRight, size: 9.5, strokeWidth: 2.0)
+                                    if isRead {
+                                        QuranRoundedIcon(glyph: .checkMark, size: 9.5, strokeWidth: 2.2)
+                                    }
+                                    Text(
+                                        isRead
+                                            ? L.doneLabel(lang)
+                                            : L.m(lang, en: "Mark Read", id: "Tandai", nl: "Gelezen", fr: "Lu", de: "Gelesen", zh: "已读", ja: "読了")
+                                    )
+                                    .font(.system(size: 12, weight: .bold))
                                 }
-                                .foregroundStyle(t.accent)
+                                .foregroundStyle(aura.badgeInk)
                                 .padding(.horizontal, 13)
                                 .frame(height: 32)
-                                .contentShape(Capsule())
-                                .quranGlassCapsule(prominentTint: t.accent.opacity(0.14), interactive: true)
+                                .background(aura.badgeFill, in: Capsule(style: .continuous))
+                                .overlay(
+                                    Capsule(style: .continuous)
+                                        .strokeBorder(isRead ? Color.clear : aura.borderTint, lineWidth: 0.8)
+                                )
                             }
                             .quranLiquidPress(intensity: 1.2)
                         }
                     }
                     .padding(.horizontal, 18)
                     .padding(.vertical, 16)
-                    .quranEditorialSurface(cornerRadius: 22)
+                    .background {
+                        ZStack {
+                            cardShape.fill(t.elevatedSurface)
+                            if isRead {
+                                cardShape.fill(
+                                    LinearGradient(
+                                        colors: aura.gradientStops,
+                                        startPoint: .topLeading,
+                                        endPoint: .bottomTrailing
+                                    )
+                                )
+                            }
+                        }
+                    }
+                    .clipShape(cardShape)
+                    .overlay(
+                        cardShape.strokeBorder(
+                            LinearGradient(
+                                colors: [Color.white.opacity(isDark ? 0.20 : 0.72), aura.borderTint],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            ),
+                            lineWidth: isRead ? 1.15 : 0.8
+                        )
+                    )
+                    .contentShape(cardShape)
+                    .onTapGesture {
+                        QuranHaptics.selection()
+                        withAnimation(kenyalLiquidSpring) {
+                            if isRead {
+                                store.quranicDuaCompletedToday.remove(ref.id)
+                            } else {
+                                store.quranicDuaCompletedToday.insert(ref.id)
+                            }
+                        }
+                    }
                 }
             }
         }
+    }
+}
+
+// MARK: - Soft Fluid Water-Wave Drawer Color Wash (Zero Circle Ring Outline, 0% Idle CPU!)
+
+private struct TasbihWaveImpulse: Identifiable, Equatable {
+    let id = UUID()
+    let startTime: TimeInterval
+    let tint: Color
+    let phaseSeed: Double
+}
+
+private struct TasbihDrawerWaterWaveBackdrop: View {
+    let impulses: [TasbihWaveImpulse]
+    let isDark: Bool
+
+    private let waveLifetime: Double = 1.65
+
+    var body: some View {
+        TimelineView(.animation(paused: impulses.isEmpty)) { timeline in
+            let now = timeline.date.timeIntervalSinceReferenceDate
+            Canvas { ctx, size in
+                let w = size.width
+                let h = size.height
+                guard w > 20, h > 20 else { return }
+
+                for impulse in impulses {
+                    let age = now - impulse.startTime
+                    guard age >= 0 && age < waveLifetime else { continue }
+                    let u = age / waveLifetime
+                    // Smooth fluid envelope: soft rise over first 18%, silky water ebb to 0 at 100%
+                    let rise = min(1.0, u / 0.18)
+                    let decay = pow(max(0.0, 1.0 - u), 1.55)
+                    let strength = (rise * rise * (3.0 - 2.0 * rise)) * decay
+                    guard strength > 0.004 else { continue }
+
+                    // Undulating water crest travelling smoothly upward & outward across the entire drawer
+                    let crestCenterY = h * CGFloat(0.76 - 0.72 * pow(u, 0.74))
+                    let waveAmp = h * CGFloat(0.036 * (1.0 - 0.45 * u))
+                    let steps = 28
+                    var wavePath = Path()
+                    for i in 0...steps {
+                        let fx = Double(i) / Double(steps)
+                        let x = w * CGFloat(fx)
+                        let undulation = sin(fx * .pi * 2.4 + age * 4.6 + impulse.phaseSeed)
+                            + 0.45 * cos(fx * .pi * 4.1 - age * 3.4 + impulse.phaseSeed * 0.7)
+                        let y = crestCenterY + CGFloat(undulation) * waveAmp
+                        if i == 0 {
+                            wavePath.move(to: CGPoint(x: x, y: y))
+                        } else {
+                            wavePath.addLine(to: CGPoint(x: x, y: y))
+                        }
+                    }
+                    wavePath.addLine(to: CGPoint(x: w, y: h + 10))
+                    wavePath.addLine(to: CGPoint(x: 0, y: h + 10))
+                    wavePath.closeSubpath()
+
+                    let peakAlpha = (isDark ? 0.30 : 0.22) * strength
+                    ctx.fill(
+                        wavePath,
+                        with: .linearGradient(
+                            Gradient(stops: [
+                                .init(color: impulse.tint.opacity(peakAlpha * 1.15), location: 0.0),
+                                .init(color: impulse.tint.opacity(peakAlpha * 0.62), location: 0.48),
+                                .init(color: impulse.tint.opacity(peakAlpha * 0.16), location: 1.0)
+                            ]),
+                            startPoint: CGPoint(x: w * 0.5, y: max(0, crestCenterY - waveAmp)),
+                            endPoint: CGPoint(x: w * 0.5, y: h)
+                        )
+                    )
+
+                    // Second softer harmonic counter-swell for authentic liquid water depth
+                    var secondWave = Path()
+                    let secondY = crestCenterY + h * 0.08
+                    for i in 0...steps {
+                        let fx = Double(i) / Double(steps)
+                        let x = w * CGFloat(fx)
+                        let undulation = cos(fx * .pi * 3.1 - age * 4.0 + impulse.phaseSeed * 1.3)
+                        let y = secondY + CGFloat(undulation) * (waveAmp * 0.72)
+                        if i == 0 {
+                            secondWave.move(to: CGPoint(x: x, y: y))
+                        } else {
+                            secondWave.addLine(to: CGPoint(x: x, y: y))
+                        }
+                    }
+                    secondWave.addLine(to: CGPoint(x: w, y: h + 10))
+                    secondWave.addLine(to: CGPoint(x: 0, y: h + 10))
+                    secondWave.closeSubpath()
+
+                    ctx.fill(
+                        secondWave,
+                        with: .linearGradient(
+                            Gradient(colors: [
+                                impulse.tint.opacity(peakAlpha * 0.72),
+                                impulse.tint.opacity(peakAlpha * 0.10)
+                            ]),
+                            startPoint: CGPoint(x: w * 0.5, y: secondY),
+                            endPoint: CGPoint(x: w * 0.5, y: h)
+                        )
+                    )
+                }
+            }
+        }
+        .allowsHitTesting(false)
     }
 }
 
@@ -704,8 +1031,8 @@ struct TasbihWheelDrawerSheet: View {
     @Environment(\.colorScheme) private var systemScheme
     @Environment(\.quranDismiss) private var dismiss
 
-    @State private var tapRippleScale: CGFloat = 0.86
-    @State private var tapRippleOpacity: Double = 0.0
+    @State private var waveImpulses: [TasbihWaveImpulse] = []
+    @State private var wavePruneTask: Task<Void, Never>? = nil
     @State private var domePulse: Bool = false
     @Namespace private var tasbihCycleNamespace
 
@@ -751,12 +1078,47 @@ struct TasbihWheelDrawerSheet: View {
         let t = theme.tokens
         let lang = store.language
         let isDark = isDarkResolved
-        let cycle = max(1, store.tasbihCycle)
-        let inCycleRaw = store.tasbihCount % cycle
-        let completedCycleJustNow = (store.tasbihCount > 0 && inCycleRaw == 0)
-        let inCycleDisplay = completedCycleJustNow ? cycle : inCycleRaw
-        let displayProgress = completedCycleJustNow ? 1.0 : Double(inCycleRaw) / Double(cycle)
-        let completedRounds = store.tasbihCount / cycle
+        let isAutoWirid = store.tasbihAutoWiridEnabled
+        let effectiveCycle: Int = {
+            guard isAutoWirid else { return max(1, store.tasbihCycle) }
+            let mod100 = store.tasbihCount % 100
+            return (mod100 == 99 || (store.tasbihCount > 0 && mod100 == 0)) ? 1 : 33
+        }()
+        let inCycleRaw: Int = {
+            guard isAutoWirid else { return store.tasbihCount % effectiveCycle }
+            let mod100 = store.tasbihCount % 100
+            if store.tasbihCount > 0 && mod100 == 0 { return 0 }
+            if mod100 == 99 { return 0 }
+            return mod100 % 33
+        }()
+        let completedCycleJustNow: Bool = {
+            guard store.tasbihCount > 0 else { return false }
+            if isAutoWirid {
+                let mod100 = store.tasbihCount % 100
+                return mod100 == 33 || mod100 == 66 || mod100 == 99 || mod100 == 0
+            }
+            return inCycleRaw == 0
+        }()
+        let inCycleDisplay: Int = {
+            if isAutoWirid {
+                let mod100 = store.tasbihCount % 100
+                if store.tasbihCount > 0 && mod100 == 0 { return 1 }
+                if mod100 == 33 || mod100 == 66 || mod100 == 99 { return 33 }
+                return mod100 % 33
+            }
+            return completedCycleJustNow ? effectiveCycle : inCycleRaw
+        }()
+        let displayCycleTarget: Int = {
+            if isAutoWirid {
+                let mod100 = store.tasbihCount % 100
+                if store.tasbihCount > 0 && mod100 == 0 { return 1 }
+                if mod100 == 99 { return 1 }
+                return 33
+            }
+            return effectiveCycle
+        }()
+        let displayProgress = completedCycleJustNow ? 1.0 : Double(inCycleDisplay) / Double(max(1, displayCycleTarget))
+        let completedRounds = isAutoWirid ? (store.tasbihCount / 100) : (store.tasbihCount / effectiveCycle)
         let clampedIdx = min(Self.phrases.count - 1, max(0, store.tasbihPhraseIndex))
         let activePhrase = Self.phrases[clampedIdx]
         let beadCount = 33
@@ -794,6 +1156,9 @@ struct TasbihWheelDrawerSheet: View {
                         selection: Binding(
                             get: { clampedIdx },
                             set: { next in
+                                if store.tasbihAutoWiridEnabled {
+                                    store.tasbihAutoWiridEnabled = false
+                                }
                                 store.tasbihPhraseIndex = next
                             }
                         )
@@ -816,14 +1181,8 @@ struct TasbihWheelDrawerSheet: View {
                 .padding(.vertical, 8)
                 .quranEditorialSurface(cornerRadius: 22)
 
-                // 2. Tactile 33-Bead Color-Shifting Liquid Glass Subhah Dial
+                // 2. Tactile 33-Bead Color-Shifting Liquid Glass Subhah Dial (Zero Circle Outline Ring — Pure Drawer Water-Wave Wash!)
                 ZStack {
-                    Circle()
-                        .strokeBorder(liveTint.opacity(tapRippleOpacity), lineWidth: 2.2)
-                        .frame(width: 236, height: 236)
-                        .scaleEffect(tapRippleScale)
-                        .allowsHitTesting(false)
-
                     Canvas { ctx, sz in
                         let cx = sz.width * 0.5
                         let cy = sz.height * 0.5
@@ -871,7 +1230,7 @@ struct TasbihWheelDrawerSheet: View {
                     .allowsHitTesting(false)
 
                     Button {
-                        triggerTasbihTap(cycle: cycle)
+                        triggerTasbihTap(cycle: effectiveCycle, isAutoWirid: isAutoWirid, liveTint: liveTint)
                     } label: {
                         ZStack {
                             Circle()
@@ -917,9 +1276,13 @@ struct TasbihWheelDrawerSheet: View {
                                     .contentTransition(.numericText())
 
                                 HStack(spacing: 4) {
-                                    Text("\(inCycleDisplay)/\(cycle)")
-                                        .font(.system(size: 11.5, weight: .bold).monospacedDigit())
-                                        .foregroundStyle(liveTint)
+                                    Text(
+                                        isAutoWirid
+                                            ? "\(store.tasbihCount % 100 == 0 && store.tasbihCount > 0 ? 100 : store.tasbihCount % 100)/100"
+                                            : "\(inCycleDisplay)/\(displayCycleTarget)"
+                                    )
+                                    .font(.system(size: 11.5, weight: .bold).monospacedDigit())
+                                    .foregroundStyle(liveTint)
 
                                     if completedRounds > 0 {
                                         Text("· \(completedRounds)×")
@@ -940,19 +1303,38 @@ struct TasbihWheelDrawerSheet: View {
                 }
                 .frame(maxWidth: .infinity)
 
-                // 3. Cycle Target & Undo / Reset Liquid Glass Controls
+                // 3. Cycle Target (+ Smart Wirid 33×3+1 Auto-Sequence) & Undo / Reset Liquid Glass Controls
                 HStack(spacing: 8) {
                     QuranSegmentedPillTrack {
+                        let wiridActive = store.tasbihAutoWiridEnabled
+                        Button {
+                            QuranHaptics.selection()
+                            withAnimation(kenyalLiquidSpring) {
+                                store.tasbihAutoWiridEnabled = true
+                                store.tasbihCount = 0
+                                store.tasbihPhraseIndex = 0
+                            }
+                        } label: {
+                            Text(L.m(lang, en: "Wirid", id: "Wirid", nl: "Wirid", fr: "Wirid", de: "Wirid", zh: "拜后赞", ja: "ウィルド"))
+                                .font(.system(size: 12, weight: wiridActive ? .semibold : .medium))
+                                .foregroundStyle(wiridActive ? t.primaryInk : t.secondaryInk)
+                                .frame(maxWidth: .infinity)
+                                .frame(height: 34)
+                                .modifier(ActiveGlassPillModifier(isActive: wiridActive, id: "tasbihDrawerCyclePill", namespace: tasbihCycleNamespace))
+                        }
+                        .buttonStyle(.plain)
+
                         ForEach([33, 99, 100], id: \.self) { target in
-                            let active = (store.tasbihCycle == target)
+                            let active = (!store.tasbihAutoWiridEnabled && store.tasbihCycle == target)
                             Button {
                                 QuranHaptics.selection()
                                 withAnimation(kenyalLiquidSpring) {
+                                    store.tasbihAutoWiridEnabled = false
                                     store.tasbihCycle = target
                                 }
                             } label: {
                                 Text("\(target)×")
-                                    .font(.system(size: 12.5, weight: active ? .semibold : .medium).monospacedDigit())
+                                    .font(.system(size: 12, weight: active ? .semibold : .medium).monospacedDigit())
                                     .foregroundStyle(active ? t.primaryInk : t.secondaryInk)
                                     .frame(maxWidth: .infinity)
                                     .frame(height: 34)
@@ -966,7 +1348,11 @@ struct TasbihWheelDrawerSheet: View {
                         Button {
                             QuranHaptics.selection()
                             withAnimation(kenyalLiquidSpring) {
-                                store.tasbihCount = max(0, store.tasbihCount - 1)
+                                let prev = max(0, store.tasbihCount - 1)
+                                store.tasbihCount = prev
+                                if store.tasbihAutoWiridEnabled {
+                                    syncAutoWiridPhrase(forCount: prev)
+                                }
                             }
                         } label: {
                             Image(systemName: "arrow.uturn.backward")
@@ -985,6 +1371,9 @@ struct TasbihWheelDrawerSheet: View {
                         QuranHaptics.light()
                         withAnimation(kenyalLiquidSpring) {
                             store.tasbihCount = 0
+                            if store.tasbihAutoWiridEnabled {
+                                store.tasbihPhraseIndex = 0
+                            }
                         }
                     } label: {
                         Text(L.resetLabel(lang))
@@ -1003,13 +1392,40 @@ struct TasbihWheelDrawerSheet: View {
             .padding(.horizontal, 20)
             .padding(.top, 2)
             .padding(.bottom, 16)
+        } backdrop: {
+            TasbihDrawerWaterWaveBackdrop(impulses: waveImpulses, isDark: isDark)
+        }
+        .onDisappear {
+            wavePruneTask?.cancel()
+            waveImpulses.removeAll()
         }
     }
 
-    private func triggerTasbihTap(cycle: Int) {
+    private func syncAutoWiridPhrase(forCount count: Int) {
+        let mod100 = count % 100
+        let targetIdx: Int
+        if mod100 < 33 {
+            targetIdx = 0 // SubhanAllah
+        } else if mod100 < 66 {
+            targetIdx = 1 // Alhamdulillah
+        } else if mod100 < 99 {
+            targetIdx = 2 // Allahu Akbar
+        } else {
+            targetIdx = 4 // La ilaha illallah (100th completion)
+        }
+        if store.tasbihPhraseIndex != targetIdx {
+            store.tasbihPhraseIndex = targetIdx
+        }
+    }
+
+    private func triggerTasbihTap(cycle: Int, isAutoWirid: Bool, liveTint: Color) {
         let next = store.tasbihCount + 1
+        let nextTint = dynamicDialTint(tokens: theme.tokens, isDark: isDarkResolved, count: next, completedJustNow: isAutoWirid ? (next % 100 == 0) : (next % cycle == 0))
         withAnimation(kenyalLiquidSpring) {
             store.tasbihCount = next
+            if isAutoWirid {
+                syncAutoWiridPhrase(forCount: next)
+            }
             domePulse = true
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.11) {
@@ -1017,16 +1433,38 @@ struct TasbihWheelDrawerSheet: View {
                 domePulse = false
             }
         }
-        if next % cycle == 0 {
+        if isAutoWirid {
+            let mod = next % 100
+            if mod == 33 || mod == 66 || mod == 99 || mod == 0 {
+                QuranHaptics.success()
+            } else {
+                QuranHaptics.soft()
+            }
+        } else if next % cycle == 0 {
             QuranHaptics.success()
         } else {
             QuranHaptics.soft()
         }
-        tapRippleScale = 0.84
-        tapRippleOpacity = 0.42
-        withAnimation(.easeOut(duration: 0.44)) {
-            tapRippleScale = 1.08
-            tapRippleOpacity = 0.0
+
+        // Spawn soft fluid water wave across the entire drawer background (auto-pruned after 1.7s -> 0% idle CPU!)
+        let now = Date.timeIntervalSinceReferenceDate
+        waveImpulses.removeAll { (now - $0.startTime) >= 1.65 }
+        if waveImpulses.count >= 4 {
+            waveImpulses.removeFirst(waveImpulses.count - 3)
+        }
+        waveImpulses.append(
+            TasbihWaveImpulse(
+                startTime: now,
+                tint: nextTint,
+                phaseSeed: Double(next) * 1.17
+            )
+        )
+        wavePruneTask?.cancel()
+        wavePruneTask = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 1_750_000_000)
+            guard !Task.isCancelled else { return }
+            let cutoff = Date.timeIntervalSinceReferenceDate
+            waveImpulses.removeAll { (cutoff - $0.startTime) >= 1.65 }
         }
     }
 }

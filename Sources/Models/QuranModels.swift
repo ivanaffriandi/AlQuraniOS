@@ -1181,6 +1181,7 @@ struct QuranJournalNote: Codable, Identifiable, Equatable, Sendable {
     var blocks: [JournalContentBlock]
     var checklistTitles: [String: String]
     var isPinned: Bool
+    var isLocked: Bool
     var createdAt: Date
     var updatedAt: Date
 
@@ -1196,6 +1197,7 @@ struct QuranJournalNote: Codable, Identifiable, Equatable, Sendable {
         blocks: [JournalContentBlock]? = nil,
         checklistTitles: [String: String] = [:],
         isPinned: Bool = false,
+        isLocked: Bool = false,
         createdAt: Date = Date(),
         updatedAt: Date = Date()
     ) {
@@ -1210,6 +1212,7 @@ struct QuranJournalNote: Codable, Identifiable, Equatable, Sendable {
         self.blocks = blocks ?? Self.buildInitialBlocks(body: body, quotes: quotedVerses)
         self.checklistTitles = checklistTitles
         self.isPinned = isPinned
+        self.isLocked = isLocked
         self.createdAt = createdAt
         self.updatedAt = updatedAt
     }
@@ -1316,7 +1319,7 @@ struct QuranJournalNote: Codable, Identifiable, Equatable, Sendable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, title, body, tags, tint, paperStyle, atmosphere, quotedVerses, blocks, checklistTitles, isPinned, createdAt, updatedAt
+        case id, title, body, tags, tint, paperStyle, atmosphere, quotedVerses, blocks, checklistTitles, isPinned, isLocked, createdAt, updatedAt
     }
 
     init(from decoder: Decoder) throws {
@@ -1338,6 +1341,7 @@ struct QuranJournalNote: Codable, Identifiable, Equatable, Sendable {
         }
         self.checklistTitles = (try? c.decode([String: String].self, forKey: .checklistTitles)) ?? [:]
         self.isPinned = (try? c.decode(Bool.self, forKey: .isPinned)) ?? false
+        self.isLocked = (try? c.decode(Bool.self, forKey: .isLocked)) ?? false
         let now = Date()
         self.createdAt = (try? c.decode(Date.self, forKey: .createdAt)) ?? now
         self.updatedAt = (try? c.decode(Date.self, forKey: .updatedAt)) ?? self.createdAt

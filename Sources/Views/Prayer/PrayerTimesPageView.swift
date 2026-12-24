@@ -13,7 +13,13 @@ struct PrayerTimesPageView: View {
     @EnvironmentObject private var store: QuranStore
     @EnvironmentObject private var qiblaService: QuranQiblaService
     @Environment(\.quranTheme) private var theme
+    @Environment(\.quranAppearance) private var appearance
+    @Environment(\.colorScheme) private var systemScheme
     @Environment(\.dismiss) private var dismiss
+
+    private var isDarkResolved: Bool {
+        (appearance.preferredColorScheme ?? systemScheme) == .dark
+    }
 
     var scope: DisplayScope = .prayerOnly
 
@@ -181,7 +187,11 @@ struct PrayerTimesPageView: View {
         tokens t: QuranThemeTokens,
         lang: AppLanguage
     ) -> some View {
-        // 1. Live Solar Countdown Hero Card
+        // 1. Live Solar Countdown Hero Card (With Soft Theme- & Light/Dark-Adaptive Animated Interior Backdrop)
+        let activeHeroKind = (entered ?? snap.nextPrayer).kind
+        let heroCornerRadius: CGFloat = 22
+        let heroShape = RoundedRectangle(cornerRadius: heroCornerRadius, style: .continuous)
+
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 5) {
@@ -202,7 +212,7 @@ struct PrayerTimesPageView: View {
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(entered != nil ? emerald : t.secondaryInk)
 
-                    Text((entered ?? snap.nextPrayer).kind.title(for: lang))
+                    Text(activeHeroKind.title(for: lang))
                         .font(.system(size: 30, weight: .bold))
                         .tracking(-0.7)
                         .foregroundStyle(t.primaryInk)
@@ -240,7 +250,43 @@ struct PrayerTimesPageView: View {
             }
         }
         .padding(20)
-        .quranEditorialSurface(cornerRadius: 22)
+        .background {
+            ZStack {
+                heroShape
+                    .fill(t.elevatedSurface)
+
+                PrayerHeroAmbientBackdrop(
+                    prayerKind: activeHeroKind,
+                    isEntered: entered != nil,
+                    isDark: isDarkResolved,
+                    tokens: t
+                )
+                .id("prayer-hero-atmo-\(activeHeroKind.rawValue)-\(entered != nil)")
+            }
+            .clipShape(heroShape)
+        }
+        .clipShape(heroShape)
+        .overlay(
+            heroShape
+                .strokeBorder(
+                    LinearGradient(
+                        stops: [
+                            .init(color: isDarkResolved ? Color.white.opacity(0.22) : Color.white.opacity(0.84), location: 0.0),
+                            .init(color: t.hairline, location: 0.55),
+                            .init(color: t.accent.opacity(isDarkResolved ? 0.24 : 0.16), location: 1.0)
+                        ],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    ),
+                    lineWidth: 0.85
+                )
+        )
+        .shadow(
+            color: Color.black.opacity(isDarkResolved ? 0.24 : 0.05),
+            radius: isDarkResolved ? 14 : 10,
+            x: 0,
+            y: 4
+        )
 
         // 2. Quick Prayer Companion Cards: Qibla Compass & Daily Adhkar / Du'a (Zero Fasting Mixing!)
         HStack(spacing: 10) {
@@ -276,8 +322,7 @@ struct PrayerTimesPageView: View {
                 store.openAdhkar(category: .afterPrayer)
             } label: {
                 HStack(spacing: 10) {
-                    Image(systemName: "hands.and.sparkles")
-                        .font(.system(size: 14.5, weight: .semibold))
+                    QuranAdhkarBeadsIcon(size: 15.5, strokeWidth: 1.75)
                         .foregroundStyle(t.softGold)
                         .frame(width: 34, height: 34)
                         .background(t.softGold.opacity(0.14), in: Circle())
@@ -2383,5 +2428,266 @@ struct PrayerTimesPageView: View {
             .quranEditorialSurface(cornerRadius: 16)
         }
         .buttonStyle(.plain)
+    }
+}
+
+// MARK: - Soft Living Theme- & Light/Dark-Adaptive Interior Backdrop for Next Prayer Hero Card
+
+private struct PrayerHeroAmbientBackdrop: View {
+    let prayerKind: PrayerKind
+    let isEntered: Bool
+    let isDark: Bool
+    let tokens: QuranThemeTokens
+
+    private var atmosphericColors: (skyTint: Color, horizonTint: Color, waveTint: Color, orbYFrac: CGFloat, isNight: Bool) {
+        if isEntered {
+            let emerald = Color(red: 0.16, green: 0.72, blue: 0.48)
+            return (
+                skyTint: emerald,
+                horizonTint: tokens.softGold,
+                waveTint: tokens.accent,
+                orbYFrac: 0.36,
+                isNight: prayerKind == .isha
+            )
+        }
+
+        switch prayerKind {
+        case .fajr:
+            return (
+                skyTint: isDark ? Color(red: 0.24, green: 0.30, blue: 0.52) : Color(red: 0.78, green: 0.84, blue: 0.95),
+                horizonTint: isDark ? Color(red: 0.86, green: 0.62, blue: 0.46) : Color(red: 0.98, green: 0.82, blue: 0.68),
+                waveTint: tokens.accent,
+                orbYFrac: 0.54,
+                isNight: false
+            )
+        case .sunrise:
+            return (
+                skyTint: tokens.ambientGlow,
+                horizonTint: tokens.softGold,
+                waveTint: tokens.accent,
+                orbYFrac: 0.46,
+                isNight: false
+            )
+        case .dhuhr:
+            return (
+                skyTint: tokens.accent,
+                horizonTint: tokens.softGold,
+                waveTint: tokens.ambientGlow,
+                orbYFrac: 0.26,
+                isNight: false
+            )
+        case .asr:
+            return (
+                skyTint: tokens.softGold,
+                horizonTint: isDark ? Color(red: 0.86, green: 0.60, blue: 0.30) : Color(red: 0.97, green: 0.80, blue: 0.50),
+                waveTint: tokens.accent,
+                orbYFrac: 0.38,
+                isNight: false
+            )
+        case .maghrib:
+            return (
+                skyTint: isDark ? Color(red: 0.42, green: 0.26, blue: 0.44) : Color(red: 0.93, green: 0.80, blue: 0.82),
+                horizonTint: isDark ? Color(red: 0.88, green: 0.52, blue: 0.36) : Color(red: 0.98, green: 0.76, blue: 0.58),
+                waveTint: tokens.softGold,
+                orbYFrac: 0.56,
+                isNight: false
+            )
+        case .isha:
+            return (
+                skyTint: isDark ? Color(red: 0.16, green: 0.24, blue: 0.44) : tokens.accent,
+                horizonTint: tokens.softGold,
+                waveTint: tokens.secondaryGlow,
+                orbYFrac: 0.30,
+                isNight: true
+            )
+        }
+    }
+
+    var body: some View {
+        let orchestrator = QuranChromeOrchestrator.shared
+        let isPaused = orchestrator.isUserInteractingWithScrollOrDrawer || orchestrator.activeDrawerCount > 0
+        let palette = atmosphericColors
+
+        ZStack {
+            TimelineView(.animation(minimumInterval: 1.0 / 20.0, paused: isPaused)) { timeline in
+                let phase = timeline.date.timeIntervalSinceReferenceDate
+
+                Canvas { ctx, size in
+                    let w = size.width
+                    let h = size.height
+                    guard w > 16, h > 16 else { return }
+
+                    // 1. Soft Theme- & Mode-Adaptive Atmospheric Base Wash
+                    ctx.fill(
+                        Path(CGRect(x: 0, y: 0, width: w, height: h)),
+                        with: .linearGradient(
+                            Gradient(stops: [
+                                .init(color: palette.skyTint.opacity(isDark ? 0.24 : 0.17), location: 0.0),
+                                .init(color: tokens.ambientGlow.opacity(isDark ? 0.18 : 0.24), location: 0.48),
+                                .init(color: palette.horizonTint.opacity(isDark ? 0.22 : 0.20), location: 1.0)
+                            ]),
+                            startPoint: CGPoint(x: w * 0.15, y: 0),
+                            endPoint: CGPoint(x: w * 0.88, y: h)
+                        )
+                    )
+
+                    // 2. Breathing Celestial Aura & Time-of-Day Sky Element (Sun Aureole or Nocturnal Hilal + Pinpoint Stars)
+                    let orbX = w * CGFloat(0.76 + 0.035 * sin(phase * 0.36))
+                    let orbY = h * (palette.orbYFrac + CGFloat(0.025 * cos(phase * 0.42)))
+                    let breath = CGFloat(1.0 + 0.06 * sin(phase * 0.65))
+                    let auraR = max(w, h) * 0.46 * breath
+
+                    ctx.fill(
+                        Path(ellipseIn: CGRect(x: orbX - auraR, y: orbY - auraR * 0.78, width: auraR * 2, height: auraR * 1.56)),
+                        with: .radialGradient(
+                            Gradient(stops: [
+                                .init(color: palette.horizonTint.opacity(isDark ? 0.30 : 0.32), location: 0.0),
+                                .init(color: tokens.accent.opacity(isDark ? 0.14 : 0.12), location: 0.46),
+                                .init(color: .clear, location: 1.0)
+                            ]),
+                            center: CGPoint(x: orbX, y: orbY),
+                            startRadius: 2,
+                            endRadius: auraR
+                        )
+                    )
+
+                    if palette.isNight {
+                        QuranHorizonOptics.drawPinpointStars(
+                            ctx: &ctx,
+                            w: w,
+                            h: h,
+                            seed: 7.3,
+                            color: isDark ? Color.white : tokens.accent,
+                            count: 14,
+                            maxYFrac: 0.56,
+                            baseAlpha: isDark ? 0.58 : 0.28,
+                            timePhase: phase * 1.3
+                        )
+                        QuranHorizonOptics.drawAstronomicalHilal(
+                            ctx: &ctx,
+                            center: CGPoint(x: orbX, y: orbY),
+                            radius: min(w, h) * 0.13,
+                            tiltRadians: -0.48,
+                            litColor: isDark ? tokens.softGold.opacity(0.62) : tokens.accent.opacity(0.36),
+                            earthshineOpacity: isDark ? 0.04 : 0.02,
+                            haloOpacity: isDark ? 0.18 : 0.12
+                        )
+                    } else {
+                        if prayerKind == .fajr || prayerKind == .maghrib {
+                            QuranHorizonOptics.drawPinpointStars(
+                                ctx: &ctx,
+                                w: w,
+                                h: h,
+                                seed: 3.9,
+                                color: isDark ? Color.white : tokens.accent,
+                                count: 8,
+                                maxYFrac: 0.38,
+                                baseAlpha: isDark ? 0.34 : 0.14,
+                                timePhase: phase * 1.1
+                            )
+                        }
+                        let sunCoreR = min(w, h) * 0.17 * breath
+                        ctx.fill(
+                            Path(ellipseIn: CGRect(x: orbX - sunCoreR, y: orbY - sunCoreR, width: sunCoreR * 2, height: sunCoreR * 2)),
+                            with: .radialGradient(
+                                Gradient(colors: [
+                                    (isDark ? palette.horizonTint : Color.white).opacity(isDark ? 0.34 : 0.58),
+                                    palette.horizonTint.opacity(isDark ? 0.16 : 0.22),
+                                    .clear
+                                ]),
+                                center: CGPoint(x: orbX, y: orbY),
+                                startRadius: 0.5,
+                                endRadius: sunCoreR
+                            )
+                        )
+                    }
+
+                    // 3. Soft Drifting Air Mist Cloud Veil
+                    for idx in 0..<2 {
+                        let cw = w * CGFloat(0.54 + Double(idx) * 0.14)
+                        let span = Double(w + cw * 1.3)
+                        let rawX = fmod(phase * (6.2 + Double(idx) * 3.1) + Double(idx) * (span * 0.5), span)
+                        let cx = CGFloat(rawX) - cw * 0.65
+                        let cy = h * (0.28 + CGFloat(idx) * 0.20)
+                        let ch = h * 0.26
+                        ctx.fill(
+                            Path(ellipseIn: CGRect(x: cx - cw * 0.5, y: cy - ch * 0.5, width: cw, height: ch)),
+                            with: .radialGradient(
+                                Gradient(colors: [
+                                    (isDark ? tokens.softGold : Color.white).opacity(isDark ? 0.08 : 0.24),
+                                    .clear
+                                ]),
+                                center: CGPoint(x: cx, y: cy),
+                                startRadius: 2,
+                                endRadius: cw * 0.5
+                            )
+                        )
+                    }
+
+                    // 4. Three Gentle Undulating Silk Horizon Waves (Theme-Tinted & Ultra-Calm)
+                    for layerIdx in 0..<3 {
+                        let lf = CGFloat(layerIdx)
+                        let baseFrac: CGFloat = 0.62 + lf * 0.13
+                        let wavePts = QuranHorizonOptics.sampleRidgePoints(
+                            w: w,
+                            h: h,
+                            baseYFrac: baseFrac,
+                            amplitudeFrac: 0.045 - lf * 0.008,
+                            seed: 4.2 + Double(layerIdx) * 2.7,
+                            roughness: 0.26,
+                            steps: 48,
+                            uScrollOffset: phase * (0.016 + Double(layerIdx) * 0.009),
+                            waveRippleAmp: 0.018,
+                            wavePhase: phase * (0.78 + Double(layerIdx) * 0.24)
+                        )
+                        let wavePoly = QuranHorizonOptics.closedTerrainPolygon(from: wavePts, w: w, h: h)
+                        let topY = wavePts.map(\.y).min() ?? (h * baseFrac)
+                        let layerColor: Color = (layerIdx == 0) ? palette.horizonTint : (layerIdx == 1 ? palette.waveTint : tokens.accent)
+                        let fillAlpha: Double = isDark
+                            ? (0.11 + Double(layerIdx) * 0.035)
+                            : (0.09 + Double(layerIdx) * 0.030)
+
+                        ctx.fill(
+                            wavePoly,
+                            with: .linearGradient(
+                                Gradient(colors: [
+                                    layerColor.opacity(fillAlpha),
+                                    layerColor.opacity(fillAlpha * 0.25)
+                                ]),
+                                startPoint: CGPoint(x: w * 0.65, y: topY),
+                                endPoint: CGPoint(x: w * 0.5, y: h)
+                            )
+                        )
+
+                        ctx.stroke(
+                            QuranHorizonOptics.smoothOpenContour(from: wavePts),
+                            with: .linearGradient(
+                                Gradient(stops: [
+                                    .init(color: .clear, location: 0.0),
+                                    .init(color: (isDark ? palette.horizonTint : Color.white).opacity(isDark ? 0.22 : 0.44), location: 0.72),
+                                    .init(color: .clear, location: 1.0)
+                                ]),
+                                startPoint: CGPoint(x: 0, y: topY),
+                                endPoint: CGPoint(x: w, y: topY)
+                            ),
+                            style: StrokeStyle(lineWidth: 0.75, lineCap: .round)
+                        )
+                    }
+                }
+            }
+
+            // Subtle Left-to-Right Readability Cushion so Primary & Countdown Inks Stay Razor-Crisp
+            LinearGradient(
+                stops: [
+                    .init(color: tokens.elevatedSurface.opacity(isDark ? 0.30 : 0.36), location: 0.0),
+                    .init(color: tokens.elevatedSurface.opacity(isDark ? 0.14 : 0.18), location: 0.55),
+                    .init(color: tokens.elevatedSurface.opacity(isDark ? 0.06 : 0.08), location: 1.0)
+                ],
+                startPoint: .leading,
+                endPoint: .trailing
+            )
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }

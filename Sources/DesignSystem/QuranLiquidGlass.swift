@@ -10,13 +10,13 @@ enum QuranAppVersion {
     static var marketing: String {
         let raw = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String)?
             .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return raw.isEmpty ? "4.9.35" : raw
+        return raw.isEmpty ? "4.9.36" : raw
     }
 
     static var build: String {
         let raw = (Bundle.main.infoDictionary?["CFBundleVersion"] as? String)?
             .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return raw.isEmpty ? "84" : raw
+        return raw.isEmpty ? "85" : raw
     }
 
     static var prefixed: String {
@@ -1754,14 +1754,41 @@ extension EnvironmentValues {
     }
 }
 
-struct QuranAutosizingSheet<Header: View, Content: View>: View {
+struct QuranAutosizingSheet<Header: View, Content: View, Backdrop: View>: View {
     @Environment(\.quranDrawerController) private var envController
     @StateObject private var standaloneController = QuranDrawerDismissController()
 
     let prefersFullWhenRich: Bool
     let header: () -> Header
     let content: () -> Content
+    let backdrop: () -> Backdrop
 
+    @MainActor
+    init(
+        prefersFullWhenRich: Bool = false,
+        @ViewBuilder header: @escaping () -> Header,
+        @ViewBuilder content: @escaping () -> Content,
+        @ViewBuilder backdrop: @escaping () -> Backdrop
+    ) {
+        self.prefersFullWhenRich = prefersFullWhenRich
+        self.header = header
+        self.content = content
+        self.backdrop = backdrop
+    }
+
+    var body: some View {
+        QuranObservedAutosizingSheetBody(
+            controller: envController ?? standaloneController,
+            isStandalone: envController == nil,
+            prefersFullWhenRich: prefersFullWhenRich,
+            header: header,
+            content: content,
+            backdrop: backdrop
+        )
+    }
+}
+
+extension QuranAutosizingSheet where Backdrop == EmptyView {
     @MainActor
     init(
         prefersFullWhenRich: Bool = false,
@@ -1771,16 +1798,7 @@ struct QuranAutosizingSheet<Header: View, Content: View>: View {
         self.prefersFullWhenRich = prefersFullWhenRich
         self.header = header
         self.content = content
-    }
-
-    var body: some View {
-        QuranObservedAutosizingSheetBody(
-            controller: envController ?? standaloneController,
-            isStandalone: envController == nil,
-            prefersFullWhenRich: prefersFullWhenRich,
-            header: header,
-            content: content
-        )
+        self.backdrop = { EmptyView() }
     }
 }
 
@@ -1788,10 +1806,10 @@ private struct QuranDrawerScrollSnapshot: Equatable, Sendable {
     var isScrolledFromTop: Bool = false
     var hasMoreBelow: Bool = false
     var pastExpandThreshold: Bool = false
-    var pullDownBand: Int = 0
+    var pullDownOverscroll: CGFloat = 0
 }
 
-private struct QuranObservedAutosizingSheetBody<Header: View, Content: View>: View {
+private struct QuranObservedAutosizingSheetBody<Header: View, Content: View, Backdrop: View>: View {
     @ObservedObject var controller: QuranDrawerDismissController
     @Environment(\.quranTheme) private var theme
     @Environment(\.quranAppearance) private var appearance
@@ -1802,10 +1820,12 @@ private struct QuranObservedAutosizingSheetBody<Header: View, Content: View>: Vi
     let prefersFullWhenRich: Bool
     let header: () -> Header
     let content: () -> Content
+    let backdrop: () -> Backdrop
 
     @State private var headerHeight: CGFloat = 62
     @State private var bodyHeight: CGFloat = 0
     @State private var dragOffset: CGFloat = 0
+    @State private var scrollPullOffset: CGFloat = 0
     @State private var isExpandedToFull: Bool
     @State private var didTriggerOpen: Bool = false
     @State private var frozenCloseHeight: CGFloat? = nil
@@ -1819,13 +1839,15 @@ private struct QuranObservedAutosizingSheetBody<Header: View, Content: View>: Vi
         isStandalone: Bool,
         prefersFullWhenRich: Bool,
         header: @escaping () -> Header,
-        content: @escaping () -> Content
+        content: @escaping () -> Content,
+        backdrop: @escaping () -> Backdrop
     ) {
         self.controller = controller
         self.isStandalone = isStandalone
         self.prefersFullWhenRich = prefersFullWhenRich
         self.header = header
         self.content = content
+        self.backdrop = backdrop
         self._isExpandedToFull = State(initialValue: prefersFullWhenRich)
     }
 
@@ -1869,26 +1891,20 @@ private struct QuranObservedAutosizingSheetBody<Header: View, Content: View>: Vi
                 return fullTargetHeight
             }()
 
+            // Keep `frame(height:)` rock-steady on downward pulls (100% GPU `.offset(y:)` transform = 0 layout thrashing at 120Hz!).
+            let combinedDrag = dragOffset + scrollPullOffset
             let dragGeometry: (height: CGFloat, offsetY: CGFloat) = {
                 if canExpandToFull && !isExpandedToFull {
-                    if dragOffset < 0 {
+                    if combinedDrag < 0 {
                         let room = max(0, fullTargetHeight - halfDetentHeight)
-                        let grow = min(room, -dragOffset)
-                        let extra = max(0, -dragOffset - room)
-                        return (halfDetentHeight + grow, -pow(extra, 0.66))
+                        let grow = min(room, -combinedDrag)
+                        let extra = max(0, -combinedDrag - room)
+                        return (halfDetentHeight + grow, -pow(extra, 0.64))
                     }
-                    return (halfDetentHeight, dragOffset)
-                } else if canExpandToFull && isExpandedToFull {
-                    if dragOffset > 0 {
-                        let room = max(0, fullTargetHeight - halfDetentHeight)
-                        let shrink = min(room, dragOffset)
-                        let extra = max(0, dragOffset - room)
-                        return (fullTargetHeight - shrink, extra)
-                    }
-                    return (fullTargetHeight, -pow(abs(dragOffset), 0.66))
+                    return (halfDetentHeight, combinedDrag)
                 } else {
-                    if dragOffset >= 0 { return (baseCardHeight, dragOffset) }
-                    return (baseCardHeight, -pow(abs(dragOffset), 0.66))
+                    if combinedDrag >= 0 { return (baseCardHeight, combinedDrag) }
+                    return (baseCardHeight, -pow(abs(combinedDrag), 0.64))
                 }
             }()
 
@@ -1982,50 +1998,76 @@ private struct QuranObservedAutosizingSheetBody<Header: View, Content: View>: Vi
                     .scrollBounceBehavior(.basedOnSize)
                     .scrollDismissesKeyboard(.interactively)
                     .padding(.bottom, bottomViewportInset)
-                    .onScrollPhaseChange { _, newPhase in
+                    .onScrollPhaseChange { oldPhase, newPhase in
                         scrollPhase = newPhase
+                        // Smooth release when user lifts finger after pulling ScrollView down at top
+                        if (oldPhase == .interacting || oldPhase == .tracking) && newPhase != .interacting && newPhase != .tracking {
+                            if scrollPullOffset > 68 {
+                                if canExpandToFull && isExpandedToFull && scrollPullOffset < 155 {
+                                    QuranHaptics.selection()
+                                    lastDetentChangeDate = Date()
+                                    withAnimation(QuranLiquidSpring.drawerPresent) {
+                                        isExpandedToFull = false
+                                        scrollPullOffset = 0
+                                    }
+                                } else {
+                                    QuranHaptics.light()
+                                    scrollPullOffset = 0
+                                    triggerClose()
+                                }
+                            } else if scrollPullOffset > 0.5 {
+                                withAnimation(.interpolatingSpring(stiffness: 380, damping: 30)) {
+                                    scrollPullOffset = 0
+                                }
+                            }
+                        } else if newPhase == .idle && scrollPullOffset > 0.5 {
+                            withAnimation(.interpolatingSpring(stiffness: 380, damping: 30)) {
+                                scrollPullOffset = 0
+                            }
+                        }
                     }
                     .onScrollGeometryChange(for: QuranDrawerScrollSnapshot.self) { geo in
                         let offsetY = geo.contentOffset.y + geo.contentInsets.top
                         let maxOffset = max(0, geo.contentSize.height - geo.containerSize.height)
                         let remaining = maxOffset - offsetY
-                        let band: Int = offsetY < -76 ? 2 : (offsetY < -64 ? 1 : 0)
+                        let pullOverscroll: CGFloat = offsetY < -1.0 ? round((-offsetY) * 2.0) / 2.0 : 0.0
                         return QuranDrawerScrollSnapshot(
                             isScrolledFromTop: offsetY > 3,
                             hasMoreBelow: remaining > 5,
-                            pastExpandThreshold: offsetY > 10,
-                            pullDownBand: band
+                            pastExpandThreshold: offsetY > 28,
+                            pullDownOverscroll: pullOverscroll
                         )
                     } action: { _, snap in
                         if scrollSnapshot != snap {
                             scrollSnapshot = snap
                         }
+                        if scrollPhase == .interacting || scrollPhase == .tracking {
+                            if snap.pullDownOverscroll > 0 {
+                                scrollPullOffset = snap.pullDownOverscroll * 0.92
+                                if scrollPullOffset > 118 && (!canExpandToFull || !isExpandedToFull) {
+                                    lastDetentChangeDate = Date()
+                                    QuranHaptics.light()
+                                    scrollPullOffset = 0
+                                    triggerClose()
+                                    return
+                                }
+                            } else if scrollPullOffset != 0 {
+                                scrollPullOffset = 0
+                            }
+                        }
                         let now = Date()
-                        guard now.timeIntervalSince(lastDetentChangeDate) > 0.38 else { return }
-                        let moving = (scrollPhase == .interacting || scrollPhase == .decelerating || scrollPhase == .tracking)
+                        guard now.timeIntervalSince(lastDetentChangeDate) > 0.36 else { return }
+                        let moving = (scrollPhase == .interacting || scrollPhase == .tracking)
                         if canExpandToFull && !isExpandedToFull && snap.pastExpandThreshold && moving {
                             lastDetentChangeDate = now
                             QuranHaptics.selection()
                             withAnimation(QuranLiquidSpring.drawerPresent) {
                                 isExpandedToFull = true
                             }
-                        } else if scrollPhase == .interacting {
-                            if canExpandToFull && isExpandedToFull && snap.pullDownBand >= 1 {
-                                lastDetentChangeDate = now
-                                QuranHaptics.selection()
-                                withAnimation(QuranLiquidSpring.drawerPresent) {
-                                    isExpandedToFull = false
-                                }
-                            } else if !isExpandedToFull && snap.pullDownBand >= 2 {
-                                lastDetentChangeDate = now
-                                QuranHaptics.light()
-                                triggerClose()
-                            }
                         }
                     }
                 }
                 .frame(width: cardWidth, height: liveCardHeight, alignment: .top)
-                .animation(QuranLiquidSpring.islandMorph, value: bodyHeight)
                 .animation(QuranLiquidSpring.sheetMorph, value: isKeyboardUp)
                 .background {
                     // Genuine Native iOS 26 / 27 Liquid Glass Drawer Surface (Unobstructed Apple Optical Refraction)
@@ -2042,6 +2084,10 @@ private struct QuranObservedAutosizingSheetBody<Header: View, Content: View>: Vi
                         cardShape
                             .fill(t.elevatedSurface.opacity(isDarkPalette ? 0.42 : 0.52))
                         #endif
+
+                        backdrop()
+                            .allowsHitTesting(false)
+
                         // Swallow unhandled taps inside the card so they never leak to the backdrop dismiss button.
                         Color.clear
                             .contentShape(cardShape)
@@ -3844,8 +3890,8 @@ struct QuranSwipeActionRow<Content: View>: View {
                 .zIndex(settledSide == -1 ? 2 : 0)
             }
 
-            // Row Foreground Content — `.disabled(isSwipeBusy)` cancels any in-flight inner Button press immediately,
-            // and when `onTap` is supplied, tap recognition is strictly gated by `settledSide == 0` + 500ms post-swipe mutex!
+            // Row Foreground Content — Native iOS 18 UIKit direction-gated horizontal pan (`UIGestureRecognizerRepresentable`)
+            // fails immediately on vertical/diagonal touches so `ScrollView` ALWAYS scrolls at 120Hz when touching any card!
             swipeForegroundContent
                 .overlay {
                     if settledSide != 0 {
@@ -3859,140 +3905,122 @@ struct QuranSwipeActionRow<Content: View>: View {
                 .offset(x: offsetX)
                 .zIndex(1)
         }
-        .simultaneousGesture(
-            DragGesture(minimumDistance: 5, coordinateSpace: .local)
-                .onChanged { val in
-                    let dx = abs(val.translation.width)
-                    let dy = abs(val.translation.height)
-                    if dx > 4 {
-                        // Any horizontal movement stamps swipe activity immediately so a flick never opens the row!
-                        stampSwipeActivity()
-                    }
-                    if isHorizontalLock == nil {
-                        if dx > max(5, dy * 0.95) {
-                            isHorizontalLock = true
-                            touchGuardToken &+= 1
-                            suppressContentTouches = true
-                            stampSwipeActivity()
-                        } else if dy > max(12, dx * 1.35) {
-                            isHorizontalLock = false
-                            return
-                        } else {
-                            return
-                        }
-                    }
-                    guard isHorizontalLock == true else { return }
+        .gesture(
+            QuranHorizontalRowSwipePanGesture(
+                onBegan: {
+                    isHorizontalLock = true
+                    touchGuardToken &+= 1
+                    suppressContentTouches = true
                     stampSwipeActivity()
-                    if !suppressContentTouches {
-                        suppressContentTouches = true
-                    }
-
-                    let baseOffset: CGFloat = settledSide == 1 ? revealOffset : (settledSide == -1 ? -revealOffset : 0)
-                    let proposed = baseOffset + val.translation.width
-
-                    if proposed > 0 {
-                        if settledSide == -1 {
-                            // Dragging back right to cancel an open Delete button!
-                            offsetX = min(0, proposed)
-                            return
-                        }
-                        guard leadingAction != nil else { offsetX = 0; return }
-                        if proposed <= revealOffset {
-                            offsetX = proposed
-                        } else {
-                            offsetX = revealOffset + pow(proposed - revealOffset, 0.78)
-                        }
-                        if offsetX >= fullSwipeThreshold && !firedFullSwipe {
-                            firedFullSwipe = true
-                            QuranHaptics.selection()
-                        } else if offsetX < fullSwipeThreshold - 10 && firedFullSwipe {
-                            firedFullSwipe = false
-                        }
-                    } else {
-                        if settledSide == 1 {
-                            // Dragging back left to cancel an open Pin button!
-                            offsetX = max(0, proposed)
-                            return
-                        }
-                        guard trailingAction != nil else { offsetX = 0; return }
-                        let mag = -proposed
-                        if mag <= revealOffset {
-                            offsetX = proposed
-                        } else {
-                            offsetX = -(revealOffset + pow(mag - revealOffset, 0.78))
-                        }
-                        if mag >= fullSwipeThreshold && !firedFullSwipe {
-                            firedFullSwipe = true
-                            QuranHaptics.light()
-                        } else if mag < fullSwipeThreshold - 10 && firedFullSwipe {
-                            firedFullSwipe = false
-                        }
-                    }
+                },
+                onChanged: { dx in
+                    handleHorizontalPanChanged(dx: dx)
+                },
+                onEnded: { dx, vx in
+                    handleHorizontalPanEnded(dx: dx, velocityX: vx)
                 }
-                .onEnded { val in
-                    let wasHorizontal = (isHorizontalLock == true)
-                    let priorSettled = settledSide
-                    isHorizontalLock = nil
-                    firedFullSwipe = false
-                    if abs(val.translation.width) > 5 || abs(val.predictedEndTranslation.width) > 20 || priorSettled != 0 {
-                        stampSwipeActivity()
-                    }
-                    guard wasHorizontal else {
-                        if priorSettled != 0 && abs(val.translation.width) < 4 && abs(val.translation.height) < 4 {
-                            closeSwipe()
-                        }
-                        return
-                    }
-
-                    stampSwipeActivity()
-                    let tokenAtEnd = touchGuardToken
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.50) {
-                        if touchGuardToken == tokenAtEnd {
-                            suppressContentTouches = false
-                        }
-                    }
-
-                    let velX = (val.predictedEndTranslation.width - val.translation.width) / 140.0
-                    let clampedVel = min(10.0, max(-10.0, velX))
-                    let releaseSpring = Animation.interpolatingSpring(stiffness: 380, damping: 32, initialVelocity: clampedVel)
-
-                    // If user was closing an already-open action ("batal hapus" / "batal pin"), settle cleanly back to 0!
-                    if priorSettled == -1 && (offsetX > -revealOffset * 0.65 || velX > 2.2) {
-                        closeSwipe(animation: releaseSpring)
-                        return
-                    }
-                    if priorSettled == 1 && (offsetX < revealOffset * 0.65 || velX < -2.2) {
-                        closeSwipe(animation: releaseSpring)
-                        return
-                    }
-
-                    if offsetX >= fullSwipeThreshold, let leading = leadingAction {
-                        let fn = leading.action
-                        closeSwipe(animation: releaseSpring)
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
-                            fn()
-                        }
-                    } else if -offsetX >= fullSwipeThreshold, let trailing = trailingAction {
-                        let fn = trailing.action
-                        closeSwipe(animation: releaseSpring)
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
-                            fn()
-                        }
-                    } else if (offsetX > revealOffset * 0.38 || (offsetX > 18 && velX > 2.6)) && leadingAction != nil {
-                        withAnimation(releaseSpring) {
-                            offsetX = revealOffset
-                            settledSide = 1
-                        }
-                    } else if (-offsetX > revealOffset * 0.38 || (-offsetX > 18 && velX < -2.6)) && trailingAction != nil {
-                        withAnimation(releaseSpring) {
-                            offsetX = -revealOffset
-                            settledSide = -1
-                        }
-                    } else {
-                        closeSwipe(animation: releaseSpring)
-                    }
-                }
+            )
         )
+    }
+
+    private func handleHorizontalPanChanged(dx: CGFloat) {
+        stampSwipeActivity()
+        if !suppressContentTouches {
+            suppressContentTouches = true
+        }
+
+        let baseOffset: CGFloat = settledSide == 1 ? revealOffset : (settledSide == -1 ? -revealOffset : 0)
+        let proposed = baseOffset + dx
+
+        if proposed > 0 {
+            if settledSide == -1 {
+                offsetX = min(0, proposed)
+                return
+            }
+            guard leadingAction != nil else { offsetX = 0; return }
+            if proposed <= revealOffset {
+                offsetX = proposed
+            } else {
+                offsetX = revealOffset + pow(proposed - revealOffset, 0.78)
+            }
+            if offsetX >= fullSwipeThreshold && !firedFullSwipe {
+                firedFullSwipe = true
+                QuranHaptics.selection()
+            } else if offsetX < fullSwipeThreshold - 10 && firedFullSwipe {
+                firedFullSwipe = false
+            }
+        } else {
+            if settledSide == 1 {
+                offsetX = max(0, proposed)
+                return
+            }
+            guard trailingAction != nil else { offsetX = 0; return }
+            let mag = -proposed
+            if mag <= revealOffset {
+                offsetX = proposed
+            } else {
+                offsetX = -(revealOffset + pow(mag - revealOffset, 0.78))
+            }
+            if mag >= fullSwipeThreshold && !firedFullSwipe {
+                firedFullSwipe = true
+                QuranHaptics.light()
+            } else if mag < fullSwipeThreshold - 10 && firedFullSwipe {
+                firedFullSwipe = false
+            }
+        }
+    }
+
+    private func handleHorizontalPanEnded(dx: CGFloat, velocityX: CGFloat) {
+        let priorSettled = settledSide
+        isHorizontalLock = nil
+        firedFullSwipe = false
+        stampSwipeActivity()
+
+        let tokenAtEnd = touchGuardToken
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.36) {
+            if touchGuardToken == tokenAtEnd {
+                suppressContentTouches = false
+            }
+        }
+
+        let velUnit = velocityX / 360.0
+        let clampedVel = min(10.0, max(-10.0, velUnit))
+        let releaseSpring = Animation.interpolatingSpring(stiffness: 380, damping: 32, initialVelocity: clampedVel)
+
+        if priorSettled == -1 && (offsetX > -revealOffset * 0.65 || velUnit > 2.0) {
+            closeSwipe(animation: releaseSpring)
+            return
+        }
+        if priorSettled == 1 && (offsetX < revealOffset * 0.65 || velUnit < -2.0) {
+            closeSwipe(animation: releaseSpring)
+            return
+        }
+
+        if offsetX >= fullSwipeThreshold, let leading = leadingAction {
+            let fn = leading.action
+            closeSwipe(animation: releaseSpring)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
+                fn()
+            }
+        } else if -offsetX >= fullSwipeThreshold, let trailing = trailingAction {
+            let fn = trailing.action
+            closeSwipe(animation: releaseSpring)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
+                fn()
+            }
+        } else if (offsetX > revealOffset * 0.38 || (offsetX > 18 && velUnit > 2.2)) && leadingAction != nil {
+            withAnimation(releaseSpring) {
+                offsetX = revealOffset
+                settledSide = 1
+            }
+        } else if (-offsetX > revealOffset * 0.38 || (-offsetX > 18 && velUnit < -2.2)) && trailingAction != nil {
+            withAnimation(releaseSpring) {
+                offsetX = -revealOffset
+                settledSide = -1
+            }
+        } else {
+            closeSwipe(animation: releaseSpring)
+        }
     }
 
     @ViewBuilder
@@ -4031,10 +4059,58 @@ struct QuranSwipeActionRow<Content: View>: View {
             offsetX = 0
             settledSide = 0
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.50) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.36) {
             if touchGuardToken == token {
                 suppressContentTouches = false
             }
+        }
+    }
+}
+
+/// Native iOS 18+ UIKit horizontal-only pan recognizer (`UIGestureRecognizerRepresentable`) that fails immediately
+/// on vertical/diagonal drags so parent `UIScrollView` vertical scrolling NEVER stalls when touching any card!
+private struct QuranHorizontalRowSwipePanGesture: UIGestureRecognizerRepresentable {
+    var onBegan: () -> Void
+    var onChanged: (CGFloat) -> Void
+    var onEnded: (CGFloat, CGFloat) -> Void
+
+    func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator {
+        Coordinator()
+    }
+
+    func makeUIGestureRecognizer(context: Context) -> UIPanGestureRecognizer {
+        let pan = UIPanGestureRecognizer()
+        pan.maximumNumberOfTouches = 1
+        pan.delegate = context.coordinator
+        return pan
+    }
+
+    func updateUIGestureRecognizer(_ recognizer: UIPanGestureRecognizer, context: Context) {}
+
+    func handleUIGestureRecognizerAction(_ recognizer: UIPanGestureRecognizer, context: Context) {
+        guard let view = recognizer.view else { return }
+        let dx = recognizer.translation(in: view).x
+        let vx = recognizer.velocity(in: view).x
+        switch recognizer.state {
+        case .began:
+            onBegan()
+            onChanged(dx)
+        case .changed:
+            onChanged(dx)
+        case .ended, .cancelled, .failed:
+            onEnded(dx, vx)
+        default:
+            break
+        }
+    }
+
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+            guard let pan = gestureRecognizer as? UIPanGestureRecognizer,
+                  let view = pan.view else { return false }
+            let vel = pan.velocity(in: view)
+            // Strictly horizontal swipe only! Any vertical or diagonal scroll fails immediately so UIScrollView scrolls at 120Hz.
+            return abs(vel.x) > max(24.0, abs(vel.y) * 1.38)
         }
     }
 }

@@ -3494,6 +3494,7 @@ struct HabitJourneySummaryPageView: View {
         }
 
         let notesCount = store.journalNotes.filter { note in
+            guard !note.isLocked else { return false }
             guard let cutoff = startCutoff else { return true }
             return note.updatedAt >= cutoff
         }.count
