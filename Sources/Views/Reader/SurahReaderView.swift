@@ -3914,13 +3914,15 @@ private struct QuranLiveActiveProgressiveWord: View {
 private final class QuranContinuousArabicStreamCache {
     static let shared = QuranContinuousArabicStreamCache()
 
-    struct MeasuredAyahSegment {
+    struct MeasuredAyahSegment: Sendable {
         let segmentIndex: Int // 0 = Bismillah prelude (on surahs != 1, 9), 1...N = Ayah number
         let surahNumber: Int
         let words: [String]
         let wordStarts: [CGFloat] // Distance from Word 1's right edge moving leftward
         let wordWidths: [CGFloat]
         let wordsTotalWidth: CGFloat
+        let leadingBadgeLabel: String? // Leading `[s:1]` pill when segmentIndex == 1 and no Bismillah prelude
+        let leadingBadgeWidth: CGFloat
         let trailingBadgeLabel: String? // Boundary badge separating this segment from the next ayah (e.g. "1:2")
         let trailingBadgeWidth: CGFloat
         let trailingSealLabel: String? // End-of-surah seal after the final ayah
@@ -3938,7 +3940,7 @@ private final class QuranContinuousArabicStreamCache {
         }
     }
 
-    static func badgePillWidth(for label: String) -> CGFloat {
+    nonisolated static func badgePillWidth(for label: String) -> CGFloat {
         let font = UIFont.monospacedDigitSystemFont(ofSize: 10.2, weight: .bold)
         let textW = ceil((label as NSString).size(withAttributes: [.font: font]).width)
         return max(30.0, textW + 14.0)
@@ -3979,6 +3981,10 @@ private final class QuranContinuousArabicStreamCache {
         }
         let wordsTotal = cursor
 
+        let hasBismillahSeg = (surahNumber != 1 && surahNumber != 9)
+        let leadLabel: String? = (segmentIndex == 1 && !hasBismillahSeg) ? "\(surahNumber):1" : nil
+        let leadW: CGFloat = leadLabel.map { Self.badgePillWidth(for: $0) } ?? 0
+
         let nextAyahNum = segmentIndex + 1
         let hasNextAyah = (nextAyahNum >= 1 && nextAyahNum <= totalAyahs)
         let badgeLabel: String? = hasNextAyah ? "\(surahNumber):\(nextAyahNum)" : nil
@@ -3998,6 +4004,8 @@ private final class QuranContinuousArabicStreamCache {
             wordStarts: starts,
             wordWidths: widths,
             wordsTotalWidth: wordsTotal,
+            leadingBadgeLabel: leadLabel,
+            leadingBadgeWidth: leadW,
             trailingBadgeLabel: badgeLabel,
             trailingBadgeWidth: badgeW,
             trailingSealLabel: sealLabel,
@@ -4171,7 +4179,7 @@ struct QuranLiveWordGlossBar: View {
             if let fatihah1 = repository.ayah(surah: 1, ayah: 1) {
                 let items = wbwService.words(surah: 1, ayah: fatihah1, language: language)
                 if !items.isEmpty { return items.map(\.arabic) }
-                return fatihah1.textUthmani.split(whereSeparator: \.isWhitespace).map(String.init)
+                return fatihah1.arabic.split(whereSeparator: { $0.isWhitespace }).map(String.init)
             }
             return ["بِسْمِ", "ٱللَّهِ", "ٱلرَّحْمَٰنِ", "ٱلرَّحِيمِ"]
         }
@@ -4179,7 +4187,7 @@ struct QuranLiveWordGlossBar: View {
             let a = s.ayahs[segmentIndex - 1]
             let items = wbwService.words(surah: chapterNum, ayah: a, language: language)
             if !items.isEmpty { return items.map(\.arabic) }
-            return a.textUthmani.split(whereSeparator: \.isWhitespace).map(String.init)
+            return a.arabic.split(whereSeparator: { $0.isWhitespace }).map(String.init)
         }
         let fallbackItems = wbwService.words(surah: surahNumber, ayah: ayah, language: language)
         return fallbackItems.map(\.arabic)
@@ -4266,8 +4274,10 @@ struct QuranLiveWordGlossBar: View {
                 TimelineView(.animation(paused: shouldPause)) { timeline in
                     let _ = timeline.date
                     let uptime = ProcessInfo.processInfo.systemUptime
+                    let frameActiveWordPos = resolvedWordPos ?? scrubber.activeWordPosition
+                    let frameSubFill = CGFloat(min(1.0, max(0.08, scrubber.interpolatedActiveWordFill(at: uptime))))
 
-                    Canvas { ctx, size in
+                    let visiblePlacements: [(seg: QuranContinuousArabicStreamCache.MeasuredAyahSegment, rightX: CGFloat)] = {
                         let currentWords = segmentWords(chapterNum: chapterNum, segmentIndex: currentSegIdx, surahObj: surahObj)
                         let activeSeg = cache.measuredSegment(
                             surahNumber: chapterNum,
@@ -4278,10 +4288,9 @@ struct QuranLiveWordGlossBar: View {
                             fontSize: fontSize,
                             wbwRevision: wbwRevision
                         )
-
                         let rawLocalX = computeRawLocalReadingX(
                             segment: activeSeg,
-                            liveWordPos: resolvedWordPos,
+                            liveWordPos: frameActiveWordPos,
                             uptime: uptime
                         )
                         let effectiveLocalX = tapeTracker.step(
@@ -4291,9 +4300,49 @@ struct QuranLiveWordGlossBar: View {
                             segmentAdvance: activeSeg.segmentAdvance,
                             uptime: uptime
                         )
-
-                        // Word 1 right edge of currentSegIdx sits at: `curSegRightX = playheadX + effectiveLocalX`
                         let curSegRightX = playheadX + effectiveLocalX
+                        var list: [(seg: QuranContinuousArabicStreamCache.MeasuredAyahSegment, rightX: CGFloat)] = [(activeSeg, curSegRightX)]
+
+                        var rightCursorX = curSegRightX
+                        var prevIdx = currentSegIdx - 1
+                        while prevIdx >= minSeg && rightCursorX < viewportW + 64 {
+                            let pWords = segmentWords(chapterNum: chapterNum, segmentIndex: prevIdx, surahObj: surahObj)
+                            let pSeg = cache.measuredSegment(
+                                surahNumber: chapterNum,
+                                totalAyahs: totalAyahs,
+                                segmentIndex: prevIdx,
+                                wordStrings: pWords,
+                                fontChoice: fontChoice,
+                                fontSize: fontSize,
+                                wbwRevision: wbwRevision
+                            )
+                            let pSegRightX = rightCursorX + pSeg.segmentAdvance
+                            list.append((pSeg, pSegRightX))
+                            rightCursorX = pSegRightX
+                            prevIdx -= 1
+                        }
+
+                        var leftCursorX = curSegRightX - activeSeg.segmentAdvance
+                        var nextIdx = currentSegIdx + 1
+                        while nextIdx <= totalAyahs && leftCursorX > -64 {
+                            let nWords = segmentWords(chapterNum: chapterNum, segmentIndex: nextIdx, surahObj: surahObj)
+                            let nSeg = cache.measuredSegment(
+                                surahNumber: chapterNum,
+                                totalAyahs: totalAyahs,
+                                segmentIndex: nextIdx,
+                                wordStrings: nWords,
+                                fontChoice: fontChoice,
+                                fontSize: fontSize,
+                                wbwRevision: wbwRevision
+                            )
+                            list.append((nSeg, leftCursorX))
+                            leftCursorX -= nSeg.segmentAdvance
+                            nextIdx += 1
+                        }
+                        return list
+                    }()
+
+                    Canvas { ctx, size in
                         let centerY = size.height * 0.5 + verticalCenterShift
                         let badgeCenterY = size.height * 0.5
 
@@ -4330,32 +4379,27 @@ struct QuranLiveWordGlossBar: View {
                             ctx.draw(labelText, at: CGPoint(x: rect.midX, y: rect.midY), anchor: .center)
                         }
 
-                        func drawSegment(_ seg: QuranContinuousArabicStreamCache.MeasuredAyahSegment, segRightX: CGFloat) {
-                            // 1. If this is the very first ayah (`segmentIndex == 1` when no Bismillah prelude), draw leading `[s:1]` pill to its right!
-                            if seg.segmentIndex == 1 && !hasBismillahSeg {
-                                let leadLabel = "\(chapterNum):1"
-                                let leadW = QuranContinuousArabicStreamCache.badgePillWidth(for: leadLabel)
+                        for item in visiblePlacements {
+                            let seg = item.seg
+                            let segRightX = item.rightX
+
+                            if let leadLabel = seg.leadingBadgeLabel, seg.leadingBadgeWidth > 0 {
                                 drawInlineVerseBoundaryPill(
                                     label: leadLabel,
-                                    pillRightX: segRightX + 10.5 + leadW,
-                                    pillW: leadW,
+                                    pillRightX: segRightX + 10.5 + seg.leadingBadgeWidth,
+                                    pillW: seg.leadingBadgeWidth,
                                     isPassed: true
                                 )
                             }
 
-                            let livePos = (seg.segmentIndex == currentSegIdx)
-                                ? (resolvedWordPos ?? scrubber.activeWordPosition)
-                                : nil
-                            let liveSubFill = (seg.segmentIndex == currentSegIdx)
-                                ? CGFloat(min(1.0, max(0.08, scrubber.interpolatedActiveWordFill(at: uptime))))
-                                : 0.0
+                            let livePos = (seg.segmentIndex == currentSegIdx) ? frameActiveWordPos : nil
+                            let liveSubFill = (seg.segmentIndex == currentSegIdx) ? frameSubFill : 0.0
 
-                            // 2. Draw only the Arabic words intersecting the visible pillbar window `[-48 ... width + 48]`!
                             for i in 0..<seg.words.count {
                                 let wRight = segRightX - seg.wordStarts[i]
                                 let wWidth = seg.wordWidths[i]
                                 let wLeft = wRight - wWidth
-                                if wRight < -48 { break } // Remaining words in this RTL segment are even further left
+                                if wRight < -48 { break }
                                 if wLeft > size.width + 48 { continue }
 
                                 let wordStr = seg.words[i]
@@ -4375,7 +4419,6 @@ struct QuranLiveWordGlossBar: View {
                                         let resolved = ctx.resolve(Text(wordStr).font(wordFont).foregroundStyle(idleInk))
                                         ctx.draw(resolved, at: CGPoint(x: wRight, y: centerY), anchor: .trailing)
                                     } else {
-                                        // Active spoken word: smooth progressive RTL ink fill from right edge -> left edge!
                                         let idleResolved = ctx.resolve(Text(wordStr).font(wordFont).foregroundStyle(idleInk))
                                         ctx.draw(idleResolved, at: CGPoint(x: wRight, y: centerY), anchor: .trailing)
 
@@ -4386,7 +4429,6 @@ struct QuranLiveWordGlossBar: View {
                                         fillCtx.draw(activeResolved, at: CGPoint(x: wRight, y: centerY), anchor: .trailing)
                                     }
                                 } else {
-                                    // Smooth spatial playhead fallback before word timestamps arrive
                                     if wLeft >= playheadX {
                                         let resolved = ctx.resolve(Text(wordStr).font(wordFont).foregroundStyle(vividAccent))
                                         ctx.draw(resolved, at: CGPoint(x: wRight, y: centerY), anchor: .trailing)
@@ -4405,7 +4447,6 @@ struct QuranLiveWordGlossBar: View {
                                 }
                             }
 
-                            // 3. Draw inline `[surah:nextAyah]` boundary pill separating this ayah from the next ayah!
                             if let badge = seg.trailingBadgeLabel, seg.trailingBadgeWidth > 0 {
                                 let pillRightX = segRightX - seg.wordsTotalWidth - 10.5
                                 let pillMidX = pillRightX - seg.trailingBadgeWidth * 0.5
@@ -4426,48 +4467,6 @@ struct QuranLiveWordGlossBar: View {
                                     isPassed: isPassed
                                 )
                             }
-                        }
-
-                        // A. Draw current segment
-                        drawSegment(activeSeg, segRightX: curSegRightX)
-
-                        // B. Walk backward (to the right of curSegRightX) for already-recited preceding ayahs still visible in the right half of the pillbar!
-                        var rightCursorX = curSegRightX
-                        var prevIdx = currentSegIdx - 1
-                        while prevIdx >= minSeg && rightCursorX < size.width + 64 {
-                            let pWords = segmentWords(chapterNum: chapterNum, segmentIndex: prevIdx, surahObj: surahObj)
-                            let pSeg = cache.measuredSegment(
-                                surahNumber: chapterNum,
-                                totalAyahs: totalAyahs,
-                                segmentIndex: prevIdx,
-                                wordStrings: pWords,
-                                fontChoice: fontChoice,
-                                fontSize: fontSize,
-                                wbwRevision: wbwRevision
-                            )
-                            let pSegRightX = rightCursorX + pSeg.segmentAdvance
-                            drawSegment(pSeg, segRightX: pSegRightX)
-                            rightCursorX = pSegRightX
-                            prevIdx -= 1
-                        }
-
-                        // C. Walk forward (to the left of curSegRightX) for upcoming ayahs entering continuously from the left side of the pillbar!
-                        var leftCursorX = curSegRightX - activeSeg.segmentAdvance
-                        var nextIdx = currentSegIdx + 1
-                        while nextIdx <= totalAyahs && leftCursorX > -64 {
-                            let nWords = segmentWords(chapterNum: chapterNum, segmentIndex: nextIdx, surahObj: surahObj)
-                            let nSeg = cache.measuredSegment(
-                                surahNumber: chapterNum,
-                                totalAyahs: totalAyahs,
-                                segmentIndex: nextIdx,
-                                wordStrings: nWords,
-                                fontChoice: fontChoice,
-                                fontSize: fontSize,
-                                wbwRevision: wbwRevision
-                            )
-                            drawSegment(nSeg, segRightX: leftCursorX)
-                            leftCursorX -= nSeg.segmentAdvance
-                            nextIdx += 1
                         }
                     }
                     .frame(width: viewportW, height: viewportH)
