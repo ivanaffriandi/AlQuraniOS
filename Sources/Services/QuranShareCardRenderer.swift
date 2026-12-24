@@ -1079,14 +1079,13 @@ private struct ShareNoteCardView: View {
 
                         let barColor = accent.opacity(0.75)
                         Canvas { ctx, size in
-                            let bars = samples.isEmpty ? Array(repeating: Float(0.35), count: 22) : samples
                             let midY = size.height * 0.5
                             let count = 22
                             let barW: CGFloat = 2.2
-                            let step = (size.width - CGFloat(count) * barW) / CGFloat(max(1, count - 1))
+                            let step = (size.width - CGFloat(count) * barW) / CGFloat(count - 1)
                             for i in 0..<count {
-                                let idx = min(bars.count - 1, Int((Double(i) / Double(count - 1)) * Double(bars.count - 1)))
-                                let h = max(3.0, (size.height - 2.0) * CGFloat(min(1.0, max(0.14, bars[idx]))))
+                                let amp = JournalVoiceNoteStorage.sampledAmplitude(samples, barIndex: i, barCount: count, minFloor: 0.14)
+                                let h = max(3.0, (size.height - 2.0) * amp)
                                 let rect = CGRect(x: CGFloat(i) * (barW + step), y: midY - h * 0.5, width: barW, height: h)
                                 ctx.fill(Path(roundedRect: rect, cornerRadius: 1.1), with: .color(barColor))
                             }

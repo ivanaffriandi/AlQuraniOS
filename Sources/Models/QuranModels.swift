@@ -823,27 +823,39 @@ enum JournalPhotoStorage {
 }
 
 enum JournalVoiceNoteStorage {
-    static var directoryURL: URL {
+    nonisolated static var directoryURL: URL {
         let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
         let dir = docs.appendingPathComponent("JournalVoiceNotes", isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         return dir
     }
 
-    static func fileURL(named fileName: String) -> URL {
+    nonisolated static func makeNewFileName() -> String {
+        "\(UUID().uuidString).m4a"
+    }
+
+    nonisolated static func fileURL(named fileName: String) -> URL {
         directoryURL.appendingPathComponent(fileName)
     }
 
-    static func fileExists(named fileName: String) -> Bool {
+    nonisolated static func fileURL(for fileName: String) -> URL {
+        fileURL(named: fileName)
+    }
+
+    nonisolated static func fileExists(named fileName: String) -> Bool {
         FileManager.default.fileExists(atPath: fileURL(named: fileName).path)
     }
 
-    static func delete(named fileName: String) {
+    nonisolated static func exists(named fileName: String) -> Bool {
+        fileExists(named: fileName)
+    }
+
+    nonisolated static func delete(named fileName: String) {
         guard !fileName.isEmpty else { return }
         try? FileManager.default.removeItem(at: fileURL(named: fileName))
     }
 
-    static func duplicateFile(named fileName: String) -> String? {
+    nonisolated static func duplicateFile(named fileName: String) -> String? {
         let src = fileURL(named: fileName)
         guard FileManager.default.fileExists(atPath: src.path) else { return nil }
         let dstName = "\(UUID().uuidString).m4a"
@@ -856,11 +868,30 @@ enum JournalVoiceNoteStorage {
         }
     }
 
-    static func formattedDuration(_ seconds: Double) -> String {
+    nonisolated static func formattedDuration(_ seconds: Double) -> String {
         let total = max(0, Int(seconds.rounded()))
         let mins = total / 60
         let secs = total % 60
         return String(format: "%d:%02d", mins, secs)
+    }
+
+    nonisolated static func formatDuration(_ seconds: Double) -> String {
+        formattedDuration(seconds)
+    }
+
+    nonisolated static func sampledAmplitude(
+        _ samples: [Float],
+        barIndex: Int,
+        barCount: Int,
+        minFloor: CGFloat = 0.12
+    ) -> CGFloat {
+        guard !samples.isEmpty else { return max(minFloor, 0.32) }
+        let maxIdx = samples.count - 1
+        let denom = max(1, barCount - 1)
+        let frac = Double(barIndex) / Double(denom)
+        let idx = min(maxIdx, max(0, Int(frac * Double(maxIdx))))
+        let raw = CGFloat(samples[idx])
+        return min(1.0, max(minFloor, raw))
     }
 }
 

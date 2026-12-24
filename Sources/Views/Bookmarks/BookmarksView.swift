@@ -752,11 +752,11 @@ private struct JournalVoiceNoteBlockView: View {
                     let spacing = count > 1 ? (size.width - CGFloat(count) * barW) / CGFloat(count - 1) : 2.0
 
                     for i in 0..<count {
-                        let sampleIdx = min(samples.count - 1, Int((Double(i) / Double(max(1, count - 1))) * Double(samples.count - 1)))
-                        let amp = CGFloat(min(1.0, max(0.10, samples[sampleIdx])))
+                        let amp = JournalVoiceNoteStorage.sampledAmplitude(samples, barIndex: i, barCount: count, minFloor: 0.10)
                         let h = max(3.5, maxH * amp)
                         let x = CGFloat(i) * (barW + spacing)
-                        let barFrac = Double(i) / Double(max(1, count - 1))
+                        let denom = Double(max(1, count - 1))
+                        let barFrac = Double(i) / denom
                         let isPlayed = isActive && barFrac <= progress
                         let rect = CGRect(x: x, y: midY - h * 0.5, width: barW, height: h)
                         ctx.fill(
@@ -2409,17 +2409,17 @@ struct BookmarksView: View {
                             .frame(width: 24, height: 24)
                             .background(accent.opacity(isDark ? 0.22 : 0.13), in: Circle())
 
+                        let barTint = accent.opacity(isDark ? 0.72 : 0.58)
                         Canvas { ctx, size in
-                            let bars = samples.isEmpty ? Array(repeating: Float(0.32), count: 24) : samples
                             let midY = size.height * 0.5
                             let count = min(24, max(10, Int(size.width / 4.2)))
                             let barW: CGFloat = 2.2
                             let step = count > 1 ? (size.width - CGFloat(count) * barW) / CGFloat(count - 1) : 2.0
                             for i in 0..<count {
-                                let idx = min(bars.count - 1, Int((Double(i) / Double(max(1, count - 1))) * Double(bars.count - 1)))
-                                let h = max(3.0, (size.height - 2.0) * CGFloat(min(1.0, max(0.12, bars[idx]))))
+                                let amp = JournalVoiceNoteStorage.sampledAmplitude(samples, barIndex: i, barCount: count, minFloor: 0.12)
+                                let h = max(3.0, (size.height - 2.0) * amp)
                                 let rect = CGRect(x: CGFloat(i) * (barW + step), y: midY - h * 0.5, width: barW, height: h)
-                                ctx.fill(Path(roundedRect: rect, cornerRadius: 1.1), with: .color(accent.opacity(isDark ? 0.72 : 0.58)))
+                                ctx.fill(Path(roundedRect: rect, cornerRadius: 1.1), with: .color(barTint))
                             }
                         }
                         .frame(maxWidth: 132)
@@ -4525,13 +4525,27 @@ private struct NativeJournalEditorView: View {
     }
 
     var body: some View {
+        let withObservers = applyEditorLifecycleObservers(to: editorMainWorkspace)
+        return applyEditorModalSheets(to: withObservers)
+    }
+
+    private func isCrossLinkAlreadyEmbedded(_ link: JournalVerseCrossLink) -> Bool {
+        for q in draft.quotedVerses {
+            if q.surahNumber == link.surahNumber && q.ayahNumber == link.startAyah && q.effectiveEndAyah == link.endAyah {
+                return true
+            }
+        }
+        return false
+    }
+
+    private var editorMainWorkspace: some View {
         let t = theme.tokens
         let lang = store.language
         let isDark = isDarkResolved
         let accent = draft.tint != .none ? draft.tint.swatchColor : t.accent
         let pageColor = draft.tint.journalPageColor(isDark: isDark, fallback: t.canvas)
 
-        ZStack(alignment: .top) {
+        return ZStack(alignment: .top) {
             ZStack {
                 if draft.tint == .none {
                     QuranLiquidCanvas(readingFocus: true)
@@ -4809,139 +4823,149 @@ private struct NativeJournalEditorView: View {
             .ignoresSafeArea(.container, edges: .bottom)
             .zIndex(16)
         }
-        .onAppear {
-            store.isEditingJournalNote = true
-            scheduleEditorToolbarIdleMinimize(delayNanoseconds: 3_000_000_000)
-            richCoordinator.currentInkColor = RichTextCodec.resolvedUIColor(t.primaryInk, isDark: isDark)
-            richCoordinator.currentAccentColor = RichTextCodec.resolvedUIColor(accent, isDark: isDark)
-            if richCoordinator.activeBlockID == nil {
-                richCoordinator.activeBlockID = draft.blocks.last(where: \.isText)?.id ?? draft.blocks.first(where: \.isText)?.id
-            }
-            if !isExisting && draft.quotedVerses.isEmpty && draft.title.isEmpty {
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.26) {
-                    focusFirstOrTrailingTextBlock(preferFirst: true)
+    }
+
+    private func applyEditorLifecycleObservers<V: View>(to base: V) -> some View {
+        let t = theme.tokens
+        let isDark = isDarkResolved
+        let accent = draft.tint != .none ? draft.tint.swatchColor : t.accent
+
+        return base
+            .onAppear {
+                store.isEditingJournalNote = true
+                scheduleEditorToolbarIdleMinimize(delayNanoseconds: 3_000_000_000)
+                richCoordinator.currentInkColor = RichTextCodec.resolvedUIColor(t.primaryInk, isDark: isDark)
+                richCoordinator.currentAccentColor = RichTextCodec.resolvedUIColor(accent, isDark: isDark)
+                if richCoordinator.activeBlockID == nil {
+                    richCoordinator.activeBlockID = draft.blocks.last(where: \.isText)?.id ?? draft.blocks.first(where: \.isText)?.id
                 }
-            } else if !isExisting && !draft.quotedVerses.isEmpty {
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.26) {
-                    focusFirstOrTrailingTextBlock(preferFirst: false)
+                if !isExisting && draft.quotedVerses.isEmpty && draft.title.isEmpty {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.26) {
+                        focusFirstOrTrailingTextBlock(preferFirst: true)
+                    }
+                } else if !isExisting && !draft.quotedVerses.isEmpty {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.26) {
+                        focusFirstOrTrailingTextBlock(preferFirst: false)
+                    }
                 }
             }
-        }
-        .onChange(of: draft.tint) { _, nextTint in
-            let nextAccent = nextTint != .none ? nextTint.swatchColor : theme.tokens.accent
-            richCoordinator.currentAccentColor = RichTextCodec.resolvedUIColor(nextAccent, isDark: isDarkResolved)
-        }
-        .onChange(of: isDarkResolved) { _, nextDark in
-            let nextAccent = draft.tint != .none ? draft.tint.swatchColor : theme.tokens.accent
-            richCoordinator.currentInkColor = RichTextCodec.resolvedUIColor(theme.tokens.primaryInk, isDark: nextDark)
-            richCoordinator.currentAccentColor = RichTextCodec.resolvedUIColor(nextAccent, isDark: nextDark)
-        }
-        .onChange(of: theme) { _, nextTheme in
-            let nextAccent = draft.tint != .none ? draft.tint.swatchColor : nextTheme.tokens.accent
-            richCoordinator.currentInkColor = RichTextCodec.resolvedUIColor(nextTheme.tokens.primaryInk, isDark: isDarkResolved)
-            richCoordinator.currentAccentColor = RichTextCodec.resolvedUIColor(nextAccent, isDark: isDarkResolved)
-        }
-        .onChange(of: scenePhase) { _, nextPhase in
-            if nextPhase != .active && !didDelete {
-                autoPersistSilentlyIfNeeded()
+            .onChange(of: draft.tint) { _, nextTint in
+                let nextAccent = nextTint != .none ? nextTint.swatchColor : theme.tokens.accent
+                richCoordinator.currentAccentColor = RichTextCodec.resolvedUIColor(nextAccent, isDark: isDarkResolved)
             }
-        }
-        .onChange(of: pickedPhotoItems) { _, items in
-            guard !items.isEmpty else { return }
-            let batch = items
-            pickedPhotoItems = []
-            richCoordinator.snapshotCursorForInsertion()
-            Task {
-                for item in batch {
-                    if let data = try? await item.loadTransferable(type: Data.self),
-                       let image = UIImage(data: data) {
-                        let savedName = await Task.detached(priority: .userInitiated) {
-                            JournalPhotoStorage.saveJPEG(image)
-                        }.value
-                        if let savedName {
-                            await MainActor.run {
-                                withAnimation(QuranLiquidSpring.viscous) {
-                                    insertBlockAtCursor(.photo(id: UUID(), fileName: savedName, caption: nil))
+            .onChange(of: isDarkResolved) { _, nextDark in
+                let nextAccent = draft.tint != .none ? draft.tint.swatchColor : theme.tokens.accent
+                richCoordinator.currentInkColor = RichTextCodec.resolvedUIColor(theme.tokens.primaryInk, isDark: nextDark)
+                richCoordinator.currentAccentColor = RichTextCodec.resolvedUIColor(nextAccent, isDark: nextDark)
+            }
+            .onChange(of: theme) { _, nextTheme in
+                let nextAccent = draft.tint != .none ? draft.tint.swatchColor : nextTheme.tokens.accent
+                richCoordinator.currentInkColor = RichTextCodec.resolvedUIColor(nextTheme.tokens.primaryInk, isDark: isDarkResolved)
+                richCoordinator.currentAccentColor = RichTextCodec.resolvedUIColor(nextAccent, isDark: isDarkResolved)
+            }
+            .onChange(of: scenePhase) { _, nextPhase in
+                if nextPhase != .active && !didDelete {
+                    autoPersistSilentlyIfNeeded()
+                }
+            }
+            .onChange(of: pickedPhotoItems) { _, items in
+                guard !items.isEmpty else { return }
+                let batch = items
+                pickedPhotoItems = []
+                richCoordinator.snapshotCursorForInsertion()
+                Task {
+                    for item in batch {
+                        if let data = try? await item.loadTransferable(type: Data.self),
+                           let image = UIImage(data: data) {
+                            let savedName = await Task.detached(priority: .userInitiated) {
+                                JournalPhotoStorage.saveJPEG(image)
+                            }.value
+                            if let savedName {
+                                await MainActor.run {
+                                    withAnimation(QuranLiquidSpring.viscous) {
+                                        insertBlockAtCursor(.photo(id: UUID(), fileName: savedName, caption: nil))
+                                    }
                                 }
                             }
                         }
                     }
-                }
-                QuranHaptics.success()
-            }
-        }
-        .onDisappear {
-            toolbarIdleMinimizeTask?.cancel()
-            voiceEngine.stopPlayback()
-            if didDelete {
-                voiceEngine.cancelRecording()
-            } else if voiceEngine.isRecording {
-                finalizeVoiceRecordingIfActive()
-            }
-            if !didDelete && !didSaveExplicitly && hasUnsavedChanges {
-                var clean = draft
-                clean.syncDerivedFields()
-                store.saveJournalNote(clean, silent: true)
-            }
-        }
-        .quranDrawer(isPresented: $showVersePicker) {
-            VerseQuotePickerSheet { quoted in
-                withAnimation(QuranLiquidSpring.viscous) {
-                    insertBlockAtCursor(.quote(id: UUID(), verse: quoted))
+                    QuranHaptics.success()
                 }
             }
-            .environmentObject(repository)
-            .environmentObject(store)
-        }
-        .quranDrawer(item: $previewingEditorCrossLink) { link in
-            let alreadyEmbedded: Bool = {
-                draft.quotedVerses.contains {
-                    $0.surahNumber == link.surahNumber && $0.ayahNumber == link.startAyah && $0.effectiveEndAyah == link.endAyah
+            .onDisappear {
+                toolbarIdleMinimizeTask?.cancel()
+                voiceEngine.stopPlayback()
+                if didDelete {
+                    voiceEngine.cancelRecording()
+                } else if voiceEngine.isRecording {
+                    finalizeVoiceRecordingIfActive()
                 }
-            }()
-            JournalVerseQuickPreviewSheet(
-                link: link,
-                onEmbedQuote: alreadyEmbedded ? nil : { quoted in
+                if !didDelete && !didSaveExplicitly && hasUnsavedChanges {
+                    var clean = draft
+                    clean.syncDerivedFields()
+                    store.saveJournalNote(clean, silent: true)
+                }
+            }
+    }
+
+    private func applyEditorModalSheets<V: View>(to base: V) -> some View {
+        let lang = store.language
+        return base
+            .quranDrawer(isPresented: $showVersePicker) {
+                VerseQuotePickerSheet { quoted in
+                    withAnimation(QuranLiquidSpring.viscous) {
+                        insertBlockAtCursor(.quote(id: UUID(), verse: quoted))
+                    }
+                }
+                .environmentObject(repository)
+                .environmentObject(store)
+            }
+            .quranDrawer(item: $previewingEditorCrossLink) { link in
+                let alreadyEmbedded = isCrossLinkAlreadyEmbedded(link)
+                let embedHandler: ((QuotedVerse) -> Void)? = alreadyEmbedded ? nil : { quoted in
                     richCoordinator.snapshotCursorForInsertion()
                     withAnimation(QuranLiquidSpring.viscous) {
                         insertBlockAtCursor(.quote(id: UUID(), verse: quoted))
                     }
-                },
-                onBeforeJumpToMushaf: {
-                    dismissAllKeyboards()
-                    autoPersistSilentlyIfNeeded()
                 }
-            )
-            .environmentObject(repository)
-            .environmentObject(store)
-            .environmentObject(audio)
-        }
-        .quranDrawer(isPresented: $showEditorVaultPinSetup) {
-            JournalVaultPinManagerSheet {
-                performEditorLockToggle(lang: store.language)
-            }
-            .environmentObject(store)
-        }
-        .quranDrawer(item: $editorShareNotePayload) { targetNote in
-            QuranShareCardStudioSheet(payload: .note(targetNote))
+                JournalVerseQuickPreviewSheet(
+                    link: link,
+                    onEmbedQuote: embedHandler,
+                    onBeforeJumpToMushaf: {
+                        dismissAllKeyboards()
+                        autoPersistSilentlyIfNeeded()
+                    }
+                )
+                .environmentObject(repository)
                 .environmentObject(store)
-        }
-        .fullScreenCover(item: $fullscreenPhoto) { item in
-            FullscreenPhotoPreview(fileName: item.fileName, caption: item.caption)
-        }
-        .confirmationDialog(
-            L.m(lang, en: "Delete this note?", id: "Hapus catatan ini?", nl: "Deze notitie verwijderen?", fr: "Supprimer cette note ?", de: "Diese Notiz löschen?", zh: "确定删除这篇札记？", ja: "このノートを削除しますか？"),
-            isPresented: $showDeleteConfirm,
-            titleVisibility: .visible
-        ) {
-            Button(L.deleteLabel(lang), role: .destructive) {
-                didDelete = true
-                dismissAllKeyboards()
-                store.deleteJournalNote(id: draft.id)
-                onCloseEditor()
+                .environmentObject(audio)
             }
-            Button(L.cancelLabel(lang), role: .cancel) {}
-        }
+            .quranDrawer(isPresented: $showEditorVaultPinSetup) {
+                JournalVaultPinManagerSheet {
+                    performEditorLockToggle(lang: store.language)
+                }
+                .environmentObject(store)
+            }
+            .quranDrawer(item: $editorShareNotePayload) { targetNote in
+                QuranShareCardStudioSheet(payload: .note(targetNote))
+                    .environmentObject(store)
+            }
+            .fullScreenCover(item: $fullscreenPhoto) { item in
+                FullscreenPhotoPreview(fileName: item.fileName, caption: item.caption)
+            }
+            .confirmationDialog(
+                L.m(lang, en: "Delete this note?", id: "Hapus catatan ini?", nl: "Deze notitie verwijderen?", fr: "Supprimer cette note ?", de: "Diese Notiz löschen?", zh: "确定删除这篇札记？", ja: "このノートを削除しますか？"),
+                isPresented: $showDeleteConfirm,
+                titleVisibility: .visible
+            ) {
+                Button(L.deleteLabel(lang), role: .destructive) {
+                    didDelete = true
+                    dismissAllKeyboards()
+                    store.deleteJournalNote(id: draft.id)
+                    onCloseEditor()
+                }
+                Button(L.cancelLabel(lang), role: .cancel) {}
+            }
     }
 
     private func dismissAllKeyboards() {

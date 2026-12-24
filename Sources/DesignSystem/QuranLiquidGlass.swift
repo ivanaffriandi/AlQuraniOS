@@ -172,6 +172,10 @@ enum QuranHaptics {
         softGen.impactOccurred(intensity: 0.85)
     }
 
+    static func medium() {
+        mediumGen.impactOccurred(intensity: 0.88)
+    }
+
     static func selection() {
         selectionGen.selectionChanged()
     }
