@@ -1186,6 +1186,8 @@ struct BookmarksView: View {
                 return .quote(id: UUID(), verse: v)
             case .photo(_, let fileName, let cap):
                 return .photo(id: UUID(), fileName: fileName, caption: cap)
+            case .timestamp(_, let stampDate):
+                return .timestamp(id: UUID(), date: stampDate)
             }
         }
         var duplicated = QuranJournalNote(
@@ -1299,10 +1301,11 @@ struct BookmarksView: View {
         case checklist(id: UUID, title: String, items: [JournalTodoItem], doneCount: Int, totalCount: Int)
         case quote(id: UUID, verse: QuotedVerse)
         case photos(id: UUID, fileNames: [String])
+        case timestamp(id: UUID, date: Date)
 
         var id: UUID {
             switch self {
-            case .text(let id, _, _), .checklist(let id, _, _, _, _), .quote(let id, _), .photos(let id, _):
+            case .text(let id, _, _), .checklist(let id, _, _, _, _), .quote(let id, _), .photos(let id, _), .timestamp(let id, _):
                 return id
             }
         }
@@ -1394,6 +1397,9 @@ struct BookmarksView: View {
             case .photo(let id, let fileName, _):
                 if bufferedPhotos.isEmpty { bufferedPhotoID = id }
                 bufferedPhotos.append(fileName)
+            case .timestamp(let id, let stampDate):
+                flushPhotos()
+                slices.append(.timestamp(id: id, date: stampDate))
             }
         }
         flushPhotos()
@@ -1513,6 +1519,19 @@ struct BookmarksView: View {
 
                 case .quote(_, let quote):
                     quotedSnippetChip(quote, accent: accent, isDark: isDark, tokens: t, lang: lang)
+
+                case .timestamp(_, let stampDate):
+                    HStack(spacing: 4.5) {
+                        Image(systemName: "clock")
+                            .font(.system(size: 9.5, weight: .semibold))
+                            .foregroundStyle(accent)
+                        Text(stampDate.formatted(date: .omitted, time: .shortened))
+                            .font(.system(size: 11, weight: .semibold).monospacedDigit())
+                            .foregroundStyle(t.secondaryInk)
+                    }
+                    .padding(.horizontal, 9)
+                    .frame(height: 22)
+                    .quranGlassCapsule(interactive: false)
 
                 case .photos(_, let fileNames):
                     if fileNames.count == 1,
@@ -2138,6 +2157,103 @@ private final class RichEditorCoordinator: ObservableObject {
         return (num, (prefix as NSString).length)
     }
 
+    /// Detects a bare `"N."` stub (e.g. when a line only contains `"1."` or `"12."`) so Return/Backspace handles it cleanly without duplicating prefixes.
+    static func bareNumberedStubLength(in trimmedLine: String) -> (number: Int, stubUTF16Len: Int)? {
+        let chars = Array(trimmedLine)
+        guard chars.count >= 2, chars.last == "." else { return nil }
+        let digitChars = chars.dropLast()
+        guard digitChars.count <= 4, digitChars.allSatisfy({ $0.isASCII && $0.isNumber }),
+              let num = Int(String(digitChars)) else {
+            return nil
+        }
+        return (num, (trimmedLine as NSString).length)
+    }
+
+    /// Automatically renumbers any contiguous block of numbered lines (`1. `, `2. `, `3. `, ...) surrounding `anchorLocation`,
+    /// adjusting `cursorLocation` by exact UTF-16 delta so the caret never jumps!
+    static func renumberContiguousBlock(
+        in storage: NSTextStorage,
+        around anchorLocation: Int,
+        inkColor: UIColor,
+        adjusting cursorLocation: inout Int
+    ) {
+        let ns0 = storage.string as NSString
+        guard ns0.length > 0 else { return }
+
+        // Gather all paragraph ranges in the text storage
+        var paragraphs: [NSRange] = []
+        var idx = 0
+        while idx < ns0.length {
+            let pRange = ns0.paragraphRange(for: NSRange(location: idx, length: 0))
+            paragraphs.append(pRange)
+            let next = pRange.location + pRange.length
+            if next <= idx { break }
+            idx = next
+        }
+        guard !paragraphs.isEmpty else { return }
+
+        let clampedAnchor = min(max(0, anchorLocation), max(0, ns0.length - 1))
+        guard let anchorParaIdx = paragraphs.firstIndex(where: {
+            clampedAnchor >= $0.location && clampedAnchor <= $0.location + $0.length
+        }) else { return }
+
+        func isNumberedPara(_ pIdx: Int, in str: NSString, list: [NSRange]) -> Bool {
+            guard pIdx >= 0 && pIdx < list.count else { return false }
+            let sub = str.substring(with: list[pIdx])
+            return numberedPrefixLength(in: sub) != nil
+        }
+
+        // Locate contiguous numbered run either containing anchorParaIdx or immediately adjacent to it (e.g. after removing an item)
+        var seedIdx: Int? = nil
+        if isNumberedPara(anchorParaIdx, in: ns0, list: paragraphs) {
+            seedIdx = anchorParaIdx
+        } else if isNumberedPara(anchorParaIdx + 1, in: ns0, list: paragraphs) {
+            seedIdx = anchorParaIdx + 1
+        } else if isNumberedPara(anchorParaIdx - 1, in: ns0, list: paragraphs) {
+            seedIdx = anchorParaIdx - 1
+        }
+        guard let seed = seedIdx else { return }
+
+        var runStart = seed
+        while runStart > 0 && isNumberedPara(runStart - 1, in: ns0, list: paragraphs) {
+            runStart -= 1
+        }
+        var runEnd = seed
+        while runEnd + 1 < paragraphs.count && isNumberedPara(runEnd + 1, in: ns0, list: paragraphs) {
+            runEnd += 1
+        }
+
+        let attrs = RichTextCodec.defaultTypingAttributes(inkColor: inkColor)
+        var cumulativeDelta = 0
+        storage.beginEditing()
+        for step in runStart...runEnd {
+            let expectedNum = (step - runStart) + 1
+            let shiftedLoc = paragraphs[step].location + cumulativeDelta
+            let shiftedLen = paragraphs[step].length
+            let liveNS = storage.string as NSString
+            guard shiftedLoc + shiftedLen <= liveNS.length else { break }
+            let liveLine = liveNS.substring(with: NSRange(location: shiftedLoc, length: shiftedLen))
+            guard let info = numberedPrefixLength(in: liveLine) else { break }
+            if info.number != expectedNum {
+                let replacement = "\(expectedNum). "
+                let newLen = (replacement as NSString).length
+                let oldLen = info.prefixUTF16Len
+                storage.replaceCharacters(
+                    in: NSRange(location: shiftedLoc, length: oldLen),
+                    with: NSAttributedString(string: replacement, attributes: attrs)
+                )
+                let delta = newLen - oldLen
+                if cursorLocation >= shiftedLoc + oldLen {
+                    cursorLocation += delta
+                } else if cursorLocation > shiftedLoc {
+                    cursorLocation = shiftedLoc + newLen
+                }
+                cumulativeDelta += delta
+            }
+        }
+        storage.endEditing()
+    }
+
     func apply(_ command: RichFormatCommand, fallbackBlockID: UUID?) {
         if activeTextView == nil, let fb = activeBlockID ?? fallbackBlockID, let tv = mountedTextViews[fb]?.view {
             activeTextView = tv
@@ -2145,7 +2261,10 @@ private final class RichEditorCoordinator: ObservableObject {
         }
         guard let tv = activeTextView else { return }
         if !tv.isFirstResponder {
+            let docLen = tv.textStorage.length
+            let targetLoc = (activeCursorLocation == 0 && docLen > 0) ? docLen : min(max(0, activeCursorLocation), docLen)
             tv.becomeFirstResponder()
+            tv.selectedRange = NSRange(location: targetLoc, length: 0)
         }
         let range = tv.selectedRange
         let storage = tv.textStorage
@@ -2294,54 +2413,166 @@ private final class RichEditorCoordinator: ObservableObject {
         let paraRange = nsStr.paragraphRange(for: NSRange(location: safeLoc, length: 0))
         let lineText = nsStr.substring(with: paraRange)
         let pLen = (prefix as NSString).length
+        let attrs = RichTextCodec.defaultTypingAttributes(inkColor: currentInkColor)
+        var nextCursor = safeLoc
+
+        // IMPORTANT: Always finish storage.endEditing() BEFORE mutating tv.selectedRange so TextKit never clamps the cursor back to 0!
         storage.beginEditing()
         if lineText.hasPrefix(prefix) {
             storage.replaceCharacters(in: NSRange(location: paraRange.location, length: pLen), with: "")
-            tv.selectedRange = NSRange(location: max(paraRange.location, safeLoc - pLen), length: 0)
+            nextCursor = max(paraRange.location, safeLoc - pLen)
         } else if let numInfo = Self.numberedPrefixLength(in: lineText) {
-            let insert = NSAttributedString(string: prefix, attributes: RichTextCodec.defaultTypingAttributes(inkColor: currentInkColor))
+            let insert = NSAttributedString(string: prefix, attributes: attrs)
             storage.replaceCharacters(in: NSRange(location: paraRange.location, length: numInfo.prefixUTF16Len), with: insert)
-            tv.selectedRange = NSRange(location: max(paraRange.location, safeLoc - numInfo.prefixUTF16Len + pLen), length: 0)
+            nextCursor = max(paraRange.location + pLen, safeLoc - numInfo.prefixUTF16Len + pLen)
         } else {
-            let insert = NSAttributedString(string: prefix, attributes: RichTextCodec.defaultTypingAttributes(inkColor: currentInkColor))
+            let insert = NSAttributedString(string: prefix, attributes: attrs)
             storage.insert(insert, at: paraRange.location)
-            tv.selectedRange = NSRange(location: safeLoc + pLen, length: 0)
+            nextCursor = safeLoc + pLen
         }
         storage.endEditing()
+
+        Self.renumberContiguousBlock(in: storage, around: paraRange.location, inkColor: currentInkColor, adjusting: &nextCursor)
+        let clampedCursor = min(max(0, nextCursor), storage.length)
+        tv.selectedRange = NSRange(location: clampedCursor, length: 0)
+        tv.typingAttributes = attrs
+        activeCursorLocation = clampedCursor
     }
 
     private func toggleNumberedPrefix(on tv: UITextView, storage: NSTextStorage, range: NSRange) {
         let nsStr = storage.string as NSString
         let safeLoc = min(range.location, nsStr.length)
-        let paraRange = nsStr.paragraphRange(for: NSRange(location: safeLoc, length: 0))
-        let lineText = nsStr.substring(with: paraRange)
+        let safeLen = min(range.length, nsStr.length - safeLoc)
+        let attrs = RichTextCodec.defaultTypingAttributes(inkColor: currentInkColor)
 
-        // Infer next number from preceding paragraph if it is already numbered
-        var nextNumber = 1
-        if paraRange.location > 0 {
-            let prevPara = nsStr.paragraphRange(for: NSRange(location: max(0, paraRange.location - 1), length: 0))
-            let prevLine = nsStr.substring(with: prevPara)
-            if let prevNum = Self.numberedPrefixLength(in: prevLine) {
-                nextNumber = prevNum.number + 1
+        // Support both single-line caret AND multi-paragraph text selections!
+        let spanRange = nsStr.paragraphRange(for: NSRange(location: safeLoc, length: safeLen))
+        var targetParagraphs: [NSRange] = []
+        if spanRange.length == 0 {
+            targetParagraphs = [NSRange(location: safeLoc, length: 0)]
+        } else {
+            var pIdx = spanRange.location
+            while pIdx < spanRange.location + spanRange.length {
+                let pRange = nsStr.paragraphRange(for: NSRange(location: pIdx, length: 0))
+                targetParagraphs.append(pRange)
+                let next = pRange.location + pRange.length
+                if next <= pIdx { break }
+                pIdx = next
             }
         }
-        let prefix = "\(nextNumber). "
-        let pLen = (prefix as NSString).length
 
+        let allAlreadyNumbered = !targetParagraphs.isEmpty && targetParagraphs.allSatisfy { pRange in
+            let sub = nsStr.substring(with: pRange)
+            let trimmed = sub.trimmingCharacters(in: .whitespacesAndNewlines)
+            if trimmed.isEmpty && targetParagraphs.count > 1 { return true }
+            return Self.numberedPrefixLength(in: sub) != nil || Self.bareNumberedStubLength(in: trimmed) != nil
+        }
+
+        // Infer starting number from the paragraph immediately preceding spanRange if it is numbered
+        var runningNumber = 1
+        if spanRange.location > 0 {
+            let prevPara = nsStr.paragraphRange(for: NSRange(location: max(0, spanRange.location - 1), length: 0))
+            let prevLine = nsStr.substring(with: prevPara)
+            if let prevNum = Self.numberedPrefixLength(in: prevLine) {
+                runningNumber = prevNum.number + 1
+            }
+        }
+
+        var nextCursor = safeLoc
+        var nextSelLen = safeLen
+        var cumulativeDelta = 0
+
+        // CRITICAL: Complete storage.endEditing() BEFORE assigning tv.selectedRange so TextKit flushes the new length first!
         storage.beginEditing()
-        if let numInfo = Self.numberedPrefixLength(in: lineText) {
-            storage.replaceCharacters(in: NSRange(location: paraRange.location, length: numInfo.prefixUTF16Len), with: "")
-            tv.selectedRange = NSRange(location: max(paraRange.location, safeLoc - numInfo.prefixUTF16Len), length: 0)
-        } else if lineText.hasPrefix("• ") {
-            let insert = NSAttributedString(string: prefix, attributes: RichTextCodec.defaultTypingAttributes(inkColor: currentInkColor))
-            storage.replaceCharacters(in: NSRange(location: paraRange.location, length: 2), with: insert)
-            tv.selectedRange = NSRange(location: max(paraRange.location, safeLoc - 2 + pLen), length: 0)
-        } else {
-            let insert = NSAttributedString(string: prefix, attributes: RichTextCodec.defaultTypingAttributes(inkColor: currentInkColor))
-            storage.insert(insert, at: paraRange.location)
-            tv.selectedRange = NSRange(location: safeLoc + pLen, length: 0)
+        for (idx, origPara) in targetParagraphs.enumerated() {
+            let liveLoc = origPara.location + cumulativeDelta
+            let liveLen = origPara.length
+            let liveNS = storage.string as NSString
+            let lineText = liveLen > 0 ? liveNS.substring(with: NSRange(location: liveLoc, length: liveLen)) : ""
+            let trimmed = lineText.trimmingCharacters(in: .newlines)
+
+            if allAlreadyNumbered {
+                if let numInfo = Self.numberedPrefixLength(in: lineText) {
+                    storage.replaceCharacters(in: NSRange(location: liveLoc, length: numInfo.prefixUTF16Len), with: "")
+                    let removed = numInfo.prefixUTF16Len
+                    cumulativeDelta -= removed
+                    if safeLen == 0 {
+                        nextCursor = max(liveLoc, safeLoc - removed)
+                    } else {
+                        nextSelLen = max(0, nextSelLen - removed)
+                    }
+                } else if let stub = Self.bareNumberedStubLength(in: trimmed) {
+                    storage.replaceCharacters(in: NSRange(location: liveLoc, length: stub.stubUTF16Len), with: "")
+                    cumulativeDelta -= stub.stubUTF16Len
+                    if safeLen == 0 {
+                        nextCursor = liveLoc
+                    } else {
+                        nextSelLen = max(0, nextSelLen - stub.stubUTF16Len)
+                    }
+                }
+            } else {
+                if targetParagraphs.count > 1 && trimmed.isEmpty && idx == targetParagraphs.count - 1 {
+                    continue
+                }
+                let prefix = "\(runningNumber). "
+                let pLen = (prefix as NSString).length
+                runningNumber += 1
+
+                if let numInfo = Self.numberedPrefixLength(in: lineText) {
+                    storage.replaceCharacters(
+                        in: NSRange(location: liveLoc, length: numInfo.prefixUTF16Len),
+                        with: NSAttributedString(string: prefix, attributes: attrs)
+                    )
+                    let delta = pLen - numInfo.prefixUTF16Len
+                    cumulativeDelta += delta
+                    if safeLen == 0 {
+                        nextCursor = max(liveLoc + pLen, safeLoc + delta)
+                    } else {
+                        nextSelLen = max(0, nextSelLen + delta)
+                    }
+                } else if let stub = Self.bareNumberedStubLength(in: trimmed) {
+                    storage.replaceCharacters(
+                        in: NSRange(location: liveLoc, length: stub.stubUTF16Len),
+                        with: NSAttributedString(string: prefix, attributes: attrs)
+                    )
+                    let delta = pLen - stub.stubUTF16Len
+                    cumulativeDelta += delta
+                    if safeLen == 0 {
+                        nextCursor = liveLoc + pLen
+                    } else {
+                        nextSelLen = max(0, nextSelLen + delta)
+                    }
+                } else if lineText.hasPrefix("• ") {
+                    storage.replaceCharacters(
+                        in: NSRange(location: liveLoc, length: 2),
+                        with: NSAttributedString(string: prefix, attributes: attrs)
+                    )
+                    let delta = pLen - 2
+                    cumulativeDelta += delta
+                    if safeLen == 0 {
+                        nextCursor = max(liveLoc + pLen, safeLoc + delta)
+                    } else {
+                        nextSelLen = max(0, nextSelLen + delta)
+                    }
+                } else {
+                    storage.insert(NSAttributedString(string: prefix, attributes: attrs), at: liveLoc)
+                    cumulativeDelta += pLen
+                    if safeLen == 0 {
+                        nextCursor = max(liveLoc + pLen, safeLoc + pLen)
+                    } else {
+                        nextSelLen += pLen
+                    }
+                }
+            }
         }
         storage.endEditing()
+
+        Self.renumberContiguousBlock(in: storage, around: spanRange.location, inkColor: currentInkColor, adjusting: &nextCursor)
+        let clampedLoc = min(max(0, nextCursor), storage.length)
+        let clampedLen = min(max(0, nextSelLen), storage.length - clampedLoc)
+        tv.selectedRange = NSRange(location: clampedLoc, length: safeLen > 0 ? clampedLen : 0)
+        tv.typingAttributes = attrs
+        activeCursorLocation = clampedLoc
     }
 
     private func insertInlineTimestamp(on tv: UITextView, storage: NSTextStorage, range: NSRange) {
@@ -2381,8 +2612,11 @@ private final class RichEditorCoordinator: ObservableObject {
         savedInsertCursorLocation = nil
 
         let clamped = min(max(0, rawLoc), full.length)
-        if clamped >= full.length - 1 {
-            return (full.string, RichTextCodec.encodeRTF(full), "", nil)
+        if clamped >= full.length {
+            let trimmedEnd = full.string.hasSuffix("\n") && full.length > 0
+                ? full.attributedSubstring(from: NSRange(location: 0, length: full.length - 1))
+                : full
+            return (trimmedEnd.string, RichTextCodec.encodeRTF(trimmedEnd), "", nil)
         }
 
         let nsStr = full.string as NSString
@@ -2543,10 +2777,41 @@ private struct RichNoteTextView: UIViewRepresentable {
             let nsStr = storage.string as NSString
             guard range.location <= nsStr.length else { return true }
 
-            // Smart Markdown Auto-Bullet: typing space right after "-" or "*" at line start turns into "• "
+            // 1. Clean Single-Backspace Exit from Numbered ("1. ") or Bullet ("• ") Prefix
+            if text.isEmpty, range.length == 1 {
+                let paraRange = nsStr.paragraphRange(for: NSRange(location: range.location, length: 0))
+                let lineText = nsStr.substring(with: paraRange)
+                if let numInfo = RichEditorCoordinator.numberedPrefixLength(in: lineText),
+                   range.location == paraRange.location + numInfo.prefixUTF16Len - 1 {
+                    let attrs = RichTextCodec.defaultTypingAttributes(inkColor: parent.inkColor)
+                    storage.beginEditing()
+                    storage.replaceCharacters(in: NSRange(location: paraRange.location, length: numInfo.prefixUTF16Len), with: "")
+                    storage.endEditing()
+                    var nextLoc = paraRange.location
+                    RichEditorCoordinator.renumberContiguousBlock(in: storage, around: paraRange.location, inkColor: parent.inkColor, adjusting: &nextLoc)
+                    textView.selectedRange = NSRange(location: min(max(0, nextLoc), storage.length), length: 0)
+                    textView.typingAttributes = attrs
+                    textViewDidChange(textView)
+                    parent.coordinator.refreshActiveFormat(from: textView)
+                    return false
+                } else if lineText.hasPrefix("• "), range.location == paraRange.location + 1 {
+                    let attrs = RichTextCodec.defaultTypingAttributes(inkColor: parent.inkColor)
+                    storage.beginEditing()
+                    storage.replaceCharacters(in: NSRange(location: paraRange.location, length: 2), with: "")
+                    storage.endEditing()
+                    textView.selectedRange = NSRange(location: paraRange.location, length: 0)
+                    textView.typingAttributes = attrs
+                    textViewDidChange(textView)
+                    parent.coordinator.refreshActiveFormat(from: textView)
+                    return false
+                }
+            }
+
+            // 2. Smart Markdown Auto-Bullet ("- " / "* ") & Auto-Numbered ("1. " / "1) ") at line start
             if text == " ", range.length == 0 {
                 let paraRange = nsStr.paragraphRange(for: NSRange(location: range.location, length: 0))
-                if range.location == paraRange.location + 1 {
+                let prefixLen = range.location - paraRange.location
+                if prefixLen == 1 {
                     let firstChar = nsStr.substring(with: NSRange(location: paraRange.location, length: 1))
                     if firstChar == "-" || firstChar == "*" {
                         let attrs = RichTextCodec.defaultTypingAttributes(inkColor: parent.inkColor)
@@ -2556,6 +2821,23 @@ private struct RichNoteTextView: UIViewRepresentable {
                         textView.selectedRange = NSRange(location: paraRange.location + 2, length: 0)
                         textView.typingAttributes = attrs
                         textViewDidChange(textView)
+                        parent.coordinator.refreshActiveFormat(from: textView)
+                        return false
+                    }
+                } else if prefixLen >= 2 && prefixLen <= 5 {
+                    let lead = nsStr.substring(with: NSRange(location: paraRange.location, length: prefixLen))
+                    if (lead.hasSuffix(".") || lead.hasSuffix(")")),
+                       let num = Int(String(lead.dropLast())), num > 0 {
+                        let normalized = "\(num). "
+                        let nLen = (normalized as NSString).length
+                        let attrs = RichTextCodec.defaultTypingAttributes(inkColor: parent.inkColor)
+                        storage.beginEditing()
+                        storage.replaceCharacters(in: NSRange(location: paraRange.location, length: prefixLen), with: NSAttributedString(string: normalized, attributes: attrs))
+                        storage.endEditing()
+                        textView.selectedRange = NSRange(location: paraRange.location + nLen, length: 0)
+                        textView.typingAttributes = attrs
+                        textViewDidChange(textView)
+                        parent.coordinator.refreshActiveFormat(from: textView)
                         return false
                     }
                 }
@@ -2575,6 +2857,7 @@ private struct RichNoteTextView: UIViewRepresentable {
                 textView.selectedRange = NSRange(location: paraRange.location, length: 0)
                 textView.typingAttributes = RichTextCodec.defaultTypingAttributes(inkColor: parent.inkColor)
                 textViewDidChange(textView)
+                parent.coordinator.refreshActiveFormat(from: textView)
                 return false
             } else if lineText.hasPrefix("• ") && range.location >= paraRange.location + 2 {
                 let insertStr = "\n• "
@@ -2585,29 +2868,54 @@ private struct RichNoteTextView: UIViewRepresentable {
                 textView.selectedRange = NSRange(location: range.location + (insertStr as NSString).length, length: 0)
                 textView.typingAttributes = attrs
                 textViewDidChange(textView)
+                parent.coordinator.refreshActiveFormat(from: textView)
                 return false
             }
 
-            // Auto-continue or cleanly exit Numbered Lists ("1. " -> "2. ")
+            // 3. Auto-continue or cleanly exit Numbered Lists ("1. " -> "2. ") + contiguous renumbering of items below!
+            if let stub = RichEditorCoordinator.bareNumberedStubLength(in: trimmedLine) {
+                let removeLen = min(paraRange.length, stub.stubUTF16Len)
+                let attrs = RichTextCodec.defaultTypingAttributes(inkColor: parent.inkColor)
+                storage.beginEditing()
+                storage.replaceCharacters(in: NSRange(location: paraRange.location, length: removeLen), with: "")
+                storage.endEditing()
+                var nextLoc = paraRange.location
+                RichEditorCoordinator.renumberContiguousBlock(in: storage, around: paraRange.location, inkColor: parent.inkColor, adjusting: &nextLoc)
+                textView.selectedRange = NSRange(location: min(max(0, nextLoc), storage.length), length: 0)
+                textView.typingAttributes = attrs
+                textViewDidChange(textView)
+                parent.coordinator.refreshActiveFormat(from: textView)
+                return false
+            }
+
             if let numInfo = RichEditorCoordinator.numberedPrefixLength(in: trimmedLine) {
-                if (trimmedLine as NSString).length <= numInfo.prefixUTF16Len {
+                let contentAfterPrefix = (trimmedLine as NSString).substring(from: numInfo.prefixUTF16Len).trimmingCharacters(in: .whitespaces)
+                if contentAfterPrefix.isEmpty {
                     let removeLen = min(paraRange.length, (trimmedLine as NSString).length)
+                    let attrs = RichTextCodec.defaultTypingAttributes(inkColor: parent.inkColor)
                     storage.beginEditing()
                     storage.replaceCharacters(in: NSRange(location: paraRange.location, length: removeLen), with: "")
                     storage.endEditing()
-                    textView.selectedRange = NSRange(location: paraRange.location, length: 0)
-                    textView.typingAttributes = RichTextCodec.defaultTypingAttributes(inkColor: parent.inkColor)
+                    var nextLoc = paraRange.location
+                    RichEditorCoordinator.renumberContiguousBlock(in: storage, around: paraRange.location, inkColor: parent.inkColor, adjusting: &nextLoc)
+                    textView.selectedRange = NSRange(location: min(max(0, nextLoc), storage.length), length: 0)
+                    textView.typingAttributes = attrs
                     textViewDidChange(textView)
+                    parent.coordinator.refreshActiveFormat(from: textView)
                     return false
-                } else if range.location >= paraRange.location + numInfo.prefixUTF16Len {
+                } else {
+                    let insertPoint = max(range.location, paraRange.location + numInfo.prefixUTF16Len)
                     let insertStr = "\n\(numInfo.number + 1). "
                     let attrs = RichTextCodec.defaultTypingAttributes(inkColor: parent.inkColor)
                     storage.beginEditing()
-                    storage.replaceCharacters(in: range, with: NSAttributedString(string: insertStr, attributes: attrs))
+                    storage.replaceCharacters(in: NSRange(location: insertPoint, length: 0), with: NSAttributedString(string: insertStr, attributes: attrs))
                     storage.endEditing()
-                    textView.selectedRange = NSRange(location: range.location + (insertStr as NSString).length, length: 0)
+                    var nextLoc = insertPoint + (insertStr as NSString).length
+                    RichEditorCoordinator.renumberContiguousBlock(in: storage, around: insertPoint + 1, inkColor: parent.inkColor, adjusting: &nextLoc)
+                    textView.selectedRange = NSRange(location: min(max(0, nextLoc), storage.length), length: 0)
                     textView.typingAttributes = attrs
                     textViewDidChange(textView)
+                    parent.coordinator.refreshActiveFormat(from: textView)
                     return false
                 }
             }
@@ -3081,6 +3389,123 @@ private struct JournalPhotoBlockView: View {
     }
 }
 
+// MARK: - Pitch-Locked Inline Native iOS Liquid Glass Timestamp Pillbar Block
+
+private struct JournalTimestampPillBlockView: View {
+    let date: Date
+    let noteCreatedAt: Date
+    let accent: Color
+    let tokens: QuranThemeTokens
+    let language: AppLanguage
+    let onUpdateDate: (Date) -> Void
+    let onDelete: () -> Void
+
+    @State private var showPickerPopover: Bool = false
+
+    private var formattedStamp: String {
+        let sameDay = Calendar.current.isDate(date, inSameDayAs: noteCreatedAt)
+        if sameDay {
+            return date.formatted(date: .omitted, time: .shortened)
+        }
+        return date.formatted(date: .abbreviated, time: .shortened)
+    }
+
+    var body: some View {
+        HStack(spacing: 10) {
+            LinearGradient(
+                colors: [.clear, tokens.hairline.opacity(0.65)],
+                startPoint: .leading,
+                endPoint: .trailing
+            )
+            .frame(height: 0.7)
+
+            Button {
+                QuranHaptics.selection()
+                showPickerPopover = true
+            } label: {
+                HStack(spacing: 5) {
+                    Image(systemName: "clock")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(accent)
+
+                    Text(formattedStamp)
+                        .font(.system(size: 11.5, weight: .semibold).monospacedDigit())
+                        .foregroundStyle(tokens.primaryInk.opacity(0.86))
+                        .lineLimit(1)
+                }
+                .padding(.horizontal, 11)
+                .frame(height: 23.5)
+                .contentShape(Capsule(style: .continuous))
+                .quranGlassCapsule(interactive: true)
+            }
+            .buttonStyle(.plain)
+            .popover(isPresented: $showPickerPopover, arrowEdge: .top) {
+                VStack(spacing: 10) {
+                    DatePicker(
+                        "",
+                        selection: Binding(
+                            get: { date },
+                            set: { onUpdateDate($0) }
+                        ),
+                        displayedComponents: [.date, .hourAndMinute]
+                    )
+                    .labelsHidden()
+                    .datePickerStyle(.compact)
+
+                    Divider().overlay(tokens.hairline)
+
+                    HStack(spacing: 10) {
+                        Button {
+                            QuranHaptics.selection()
+                            onUpdateDate(Date())
+                            showPickerPopover = false
+                        } label: {
+                            Text(L.m(language, en: "Now", id: "Sekarang", nl: "Nu", fr: "Maintenant", de: "Jetzt", zh: "现在", ja: "現在"))
+                                .font(.system(size: 12.5, weight: .semibold))
+                                .foregroundStyle(accent)
+                                .padding(.horizontal, 12)
+                                .frame(height: 30)
+                                .background(accent.opacity(0.12), in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+
+                        Spacer(minLength: 4)
+
+                        Button(role: .destructive) {
+                            showPickerPopover = false
+                            onDelete()
+                        } label: {
+                            HStack(spacing: 4) {
+                                Image(systemName: "trash")
+                                    .font(.system(size: 11, weight: .semibold))
+                                Text(L.deleteLabel(language))
+                                    .font(.system(size: 12.5, weight: .semibold))
+                            }
+                            .foregroundStyle(Color.red)
+                            .padding(.horizontal, 12)
+                            .frame(height: 30)
+                            .background(Color.red.opacity(0.11), in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(14)
+                .frame(minWidth: 230)
+                .presentationCompactAdaptation(.popover)
+            }
+
+            LinearGradient(
+                colors: [tokens.hairline.opacity(0.65), .clear],
+                startPoint: .leading,
+                endPoint: .trailing
+            )
+            .frame(height: 0.7)
+        }
+        .frame(maxWidth: .infinity)
+        .frame(height: RichTextCodec.linePitch)
+    }
+}
+
 // MARK: - Full-Screen Native iOS 26 / 27 Block-Based Apple Notes Editor
 
 private struct NativeJournalEditorView: View {
@@ -3264,12 +3689,20 @@ private struct NativeJournalEditorView: View {
                     }
                     .frame(height: 0)
 
-                    // Structured Editorial Metadata + Tags + Quick Templates (on Blank Draft)
+                    // Structured Editorial Metadata + Quick Templates (on Blank Draft) — Tags Now Sit Below Last Written Text!
                     VStack(alignment: .leading, spacing: 9) {
                         HStack(spacing: 8) {
-                            Text(draft.updatedAt.formatted(date: .abbreviated, time: .shortened))
-                                .font(.system(size: 12, weight: .medium).monospacedDigit())
-                                .foregroundStyle(t.secondaryInk.opacity(0.85))
+                            HStack(spacing: 5) {
+                                Image(systemName: "clock")
+                                    .font(.system(size: 10, weight: .semibold))
+                                    .foregroundStyle(accent)
+                                Text(draft.updatedAt.formatted(date: .abbreviated, time: .shortened))
+                                    .font(.system(size: 11.5, weight: .semibold).monospacedDigit())
+                                    .foregroundStyle(t.secondaryInk)
+                            }
+                            .padding(.horizontal, 10)
+                            .frame(height: 24)
+                            .quranGlassCapsule(interactive: false)
 
                             let todos = draft.allTodoItems
                             if !todos.isEmpty {
@@ -3281,9 +3714,9 @@ private struct NativeJournalEditorView: View {
                                         .font(.system(size: 11, weight: .semibold).monospacedDigit())
                                 }
                                 .foregroundStyle(done == todos.count ? accent : t.secondaryInk)
-                                .padding(.horizontal, 7)
-                                .frame(height: 20)
-                                .background(t.insetSurface.opacity(0.75), in: Capsule())
+                                .padding(.horizontal, 8.5)
+                                .frame(height: 24)
+                                .quranGlassCapsule(interactive: false)
                             }
 
                             Spacer()
@@ -3297,8 +3730,6 @@ private struct NativeJournalEditorView: View {
                                     .foregroundStyle(t.secondaryInk.opacity(0.68))
                             }
                         }
-
-                        editorInlineTagsRow(accent: accent, tokens: t, lang: lang)
 
                         if isDraftCompletelyBlank {
                             editorQuickTemplateStrip(accent: accent, tokens: t, lang: lang)
@@ -3343,10 +3774,25 @@ private struct NativeJournalEditorView: View {
                                 }
                             }
 
-                            // Tap area below blocks (exact 8 × 28pt = 224pt so stationery lines continue smoothly!)
+                            // Clean breathing space (~1 line pitch = 28pt) directly below the last written line before the Tags row
                             Color.clear
                                 .frame(maxWidth: .infinity)
-                                .frame(height: RichTextCodec.linePitch * 8)
+                                .frame(height: RichTextCodec.linePitch)
+                                .contentShape(Rectangle())
+                                .onTapGesture {
+                                    isTitleEditing = false
+                                    focusedTodoID = nil
+                                    focusedPhotoCaptionID = nil
+                                    focusFirstOrTrailingTextBlock(preferFirst: false)
+                                }
+
+                            editorInlineTagsRow(accent: accent, tokens: t, lang: lang)
+                                .frame(height: RichTextCodec.linePitch)
+
+                            // Remaining blank paper tap area below tags (exact 7 × 28pt = 196pt so stationery lines continue smoothly!)
+                            Color.clear
+                                .frame(maxWidth: .infinity)
+                                .frame(height: RichTextCodec.linePitch * 7)
                                 .contentShape(Rectangle())
                                 .onTapGesture {
                                     isTitleEditing = false
@@ -4017,7 +4463,49 @@ private struct NativeJournalEditorView: View {
                 }
             )
             .padding(.vertical, 6)
+
+        case .timestamp(let id, let stampDate):
+            JournalTimestampPillBlockView(
+                date: stampDate,
+                noteCreatedAt: draft.createdAt,
+                accent: accent,
+                tokens: t,
+                language: lang,
+                onUpdateDate: { updatedDate in
+                    updateTimestampBlock(id: id, date: updatedDate)
+                },
+                onDelete: {
+                    QuranHaptics.light()
+                    withAnimation(QuranLiquidSpring.morph) {
+                        removeBlock(id: id)
+                    }
+                }
+            )
+            .frame(height: RichTextCodec.linePitch)
         }
+    }
+
+    private func insertTimestampPillBlock() {
+        QuranHaptics.selection()
+        richCoordinator.flushActiveTextView { id, plain, rtf in
+            updateTextBlock(id: id, plainText: plain, rtfBase64: rtf)
+        }
+        richCoordinator.snapshotCursorForInsertion()
+        withAnimation(QuranLiquidSpring.islandMorph) {
+            insertBlockAtCursor(.timestamp(id: UUID(), date: Date()))
+        }
+        if let nextTextID = richCoordinator.activeBlockID {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.04) {
+                richCoordinator.focus(blockID: nextTextID, moveCursorToEnd: false)
+            }
+        }
+    }
+
+    private func updateTimestampBlock(id: UUID, date: Date) {
+        guard let idx = draft.blocks.firstIndex(where: { $0.id == id }),
+              case .timestamp(let tid, _) = draft.blocks[idx] else { return }
+        draft.blocks[idx] = .timestamp(id: tid, date: date)
+        draft.syncDerivedFields()
     }
 
     // MARK: - To-Do Checklist Actions
@@ -4578,7 +5066,7 @@ private struct NativeJournalEditorView: View {
                     richCoordinator.apply(.highlight, fallbackBlockID: fallbackID)
                 }
                 formatIconButton("clock", isActive: false, accent: accent, tokens: t) {
-                    richCoordinator.apply(.insertTimestamp, fallbackBlockID: fallbackID)
+                    insertTimestampPillBlock()
                 }
 
                 Divider().frame(height: 18).overlay(t.hairline).padding(.horizontal, 2)

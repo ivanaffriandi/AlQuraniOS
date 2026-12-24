@@ -271,7 +271,10 @@ struct SmartAudioLiquidRow: View {
                                                 language: lang,
                                                 barHeight: barHeight,
                                                 isCompactInline: isCompactInline,
-                                                appliesGlassChrome: false
+                                                appliesGlassChrome: false,
+                                                chapterSurahNumber: sNum,
+                                                currentChapterAyahNumber: aNum,
+                                                isPlayingBismillahPrelude: isBismillah
                                             )
                                         }
                                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
@@ -516,7 +519,10 @@ struct QuranNativeTabBottomAccessoryView: View {
                                         language: lang,
                                         barHeight: capH,
                                         isCompactInline: isInline,
-                                        appliesGlassChrome: false
+                                        appliesGlassChrome: false,
+                                        chapterSurahNumber: sNum,
+                                        currentChapterAyahNumber: aNum,
+                                        isPlayingBismillahPrelude: isBismillah
                                     )
                                 }
                                 // Asymmetric inset: full leading width on the left, clean clearance only before the trailing Play/Pause button!

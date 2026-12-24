@@ -710,6 +710,7 @@ enum JournalContentBlock: Codable, Identifiable, Equatable, Sendable {
     case checklist(id: UUID, items: [JournalTodoItem])
     case quote(id: UUID, verse: QuotedVerse)
     case photo(id: UUID, fileName: String, caption: String?)
+    case timestamp(id: UUID, date: Date)
 
     var id: UUID {
         switch self {
@@ -717,6 +718,7 @@ enum JournalContentBlock: Codable, Identifiable, Equatable, Sendable {
         case .checklist(let id, _): return id
         case .quote(let id, _): return id
         case .photo(let id, _, _): return id
+        case .timestamp(let id, _): return id
         }
     }
 
@@ -1262,6 +1264,8 @@ struct QuranJournalNote: Codable, Identifiable, Equatable, Sendable {
                 if let cap = caption?.trimmingCharacters(in: .whitespacesAndNewlines), !cap.isEmpty {
                     textParts.append(cap)
                 }
+            case .timestamp:
+                break
             }
         }
         self.body = textParts.joined(separator: "\n")
@@ -1298,7 +1302,7 @@ struct QuranJournalNote: Codable, Identifiable, Equatable, Sendable {
                 case .text(_, let t, _): return !t.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                 case .checklist(_, let items):
                     return items.contains { !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
-                case .quote, .photo: return true
+                case .quote, .photo, .timestamp: return true
                 }
             })
     }

@@ -208,6 +208,7 @@ private struct AlQuranRootView: View {
     @EnvironmentObject private var audio: QuranAudioPlayer
     @EnvironmentObject private var qibla: QuranQiblaService
     @Environment(\.scenePhase) private var scenePhase
+    @State private var localCalendarDay: Int = QuranRoundedTabIcon.currentLocalDayOfMonth()
 
     var body: some View {
         let withObservers = applyRootObservers(to: rootCanvasStack)
@@ -453,6 +454,20 @@ private struct AlQuranRootView: View {
                     useTranslatedNames: store.isTranslationOnlyActive
                 )
             }
+            .onChange(of: scenePhase) { _, nextPhase in
+                if nextPhase == .active {
+                    let today = QuranRoundedTabIcon.currentLocalDayOfMonth()
+                    if localCalendarDay != today {
+                        localCalendarDay = today
+                    }
+                }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in
+                localCalendarDay = QuranRoundedTabIcon.currentLocalDayOfMonth()
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .NSSystemTimeZoneDidChange)) { _ in
+                localCalendarDay = QuranRoundedTabIcon.currentLocalDayOfMonth()
+            }
     }
 
     private func applyRootDrawers<Content: View>(to content: Content) -> some View {
@@ -559,7 +574,7 @@ private struct AlQuranRootView: View {
                     Label {
                         Text(L.tabAgenda(lang))
                     } icon: {
-                        Image(uiImage: QuranRoundedTabIcon.image(for: .calendarAgenda))
+                        Image(uiImage: QuranRoundedTabIcon.image(for: .calendarAgenda, dayOfMonth: localCalendarDay))
                             .renderingMode(.template)
                     }
                 }

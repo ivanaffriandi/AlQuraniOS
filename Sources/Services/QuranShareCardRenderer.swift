@@ -524,6 +524,19 @@ private struct ShareNoteCardView: View {
                             }
                             .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                     }
+                case .timestamp(_, let stampDate):
+                    HStack(spacing: 5) {
+                        Image(systemName: "clock")
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(accent)
+                        Text(stampDate.formatted(date: .omitted, time: .shortened))
+                            .font(.system(size: 11, weight: .semibold).monospacedDigit())
+                            .foregroundStyle(t.secondaryInk)
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 4.5)
+                    .background(t.insetSurface.opacity(isDark ? 0.85 : 0.92), in: Capsule())
+                    .overlay(Capsule().strokeBorder(t.hairline, lineWidth: 0.7))
                 }
             }
 
