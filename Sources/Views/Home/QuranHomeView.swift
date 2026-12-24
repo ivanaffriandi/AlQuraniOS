@@ -39,8 +39,7 @@ struct QuranHomeView: View {
     @State private var surahFilter: SurahFilter = .all
     @State private var currentTimeZone: TimeZone = .current
     @State private var isPrayerSlimPill: Bool = false
-    @State private var isHomeScrolling: Bool = false
-    @State private var lastScrollBand: Int = 0
+    @State private var isHeroCardOffscreen: Bool = false
     @State private var dailyTafsirTarget: TafsirSheetTarget? = nil
     @State private var isEditingWidgets: Bool = false
     @State private var jiggleInactivityTask: Task<Void, Never>? = nil
@@ -186,28 +185,25 @@ struct QuranHomeView: View {
                             guard (note.userInfo?["index"] as? Int) == 0,
                                   store.navigationPath.isEmpty else { return }
                             QuranHaptics.selection()
-                            lastScrollBand = 0
                             withAnimation(QuranLiquidSpring.viscous) {
                                 isPrayerSlimPill = false
+                                isHeroCardOffscreen = false
                                 showEmptyCanvasAddWidgetPrompt = false
                                 homeScrollProxy.scrollTo("read-root-top", anchor: .top)
-                            }
-                        }
-                        .onScrollPhaseChange { _, phase in
-                            let moving = (phase != .idle)
-                            if isHomeScrolling != moving {
-                                isHomeScrolling = moving
                             }
                         }
                         .onScrollGeometryChange(for: Int.self) { geo in
                             let y = max(0, geo.contentOffset.y + geo.contentInsets.top)
                             let maxOffset = max(1, geo.contentSize.height - geo.containerSize.height)
                             let clamped = min(y, maxOffset)
-                            return Int((clamped / 10.0).rounded(.down))
-                        } action: { _, nextBand in
-                            let delta = nextBand - lastScrollBand
+                            return Int((clamped / 24.0).rounded(.down))
+                        } action: { oldBand, nextBand in
+                            let offscreen = (nextBand >= 12)
+                            if isHeroCardOffscreen != offscreen {
+                                isHeroCardOffscreen = offscreen
+                            }
+                            let delta = nextBand - oldBand
                             guard delta != 0 else { return }
-                            lastScrollBand = nextBand
 
                             if nextBand <= 1 {
                                 if isPrayerSlimPill {
@@ -1594,7 +1590,7 @@ struct QuranHomeView: View {
                 QuranSurahAtmosphereBackground(
                     surahNumber: surah?.number ?? 1,
                     isDark: isDark,
-                    isPaused: isHomeScrolling || lastScrollBand > 24 || store.selectedTab != .read || !store.navigationPath.isEmpty || isSearchExpanded || store.isInsideSurahReader || QuranChromeOrchestrator.shared.activeDrawerCount > 0,
+                    isPaused: isHeroCardOffscreen || store.selectedTab != .read || !store.navigationPath.isEmpty || isSearchExpanded || store.isInsideSurahReader || QuranChromeOrchestrator.shared.activeDrawerCount > 0,
                     tokens: t
                 )
                 .id("hero-surah-atmo-\(surah?.number ?? 1)")
@@ -3058,8 +3054,9 @@ private struct SurahRowCard: View, Equatable {
                     }
 
                     Text("\(L.pageShort(language)) \(surah.startPage)")
-                        .font(.system(size: 10.5, weight: .medium, design: .serif).monospacedDigit())
-                        .foregroundStyle(t.secondaryInk.opacity(0.72))
+                        .font(.system(size: 11, weight: .medium).monospacedDigit())
+                        .tracking(-0.08)
+                        .foregroundStyle(t.secondaryInk.opacity(0.76))
                 }
             }
             .padding(.horizontal, 14)
@@ -3106,7 +3103,6 @@ private struct HomePrayerHeaderPill: View {
         let t = theme.tokens
         let shouldRunLiveTicker = isVisibleOnScreen
             && chrome.activeDrawerCount == 0
-            && !chrome.isAnyScrollActive
             && scenePhase == .active
 
         Group {
@@ -3128,10 +3124,6 @@ private struct HomePrayerHeaderPill: View {
             deviceTimeZone: timeZone
         )
             let entered = snap.activeJustEnteredPrayer
-            let isSoon = snap.isApproachingSoon
-            let emerald = Color(red: 0.16, green: 0.72, blue: 0.48)
-            let iconTint: Color = (entered != nil) ? emerald : (isSoon ? t.softGold : t.accent)
-
             let primaryName: String = {
                 if let entered {
                     let nowBadge = L.m(
@@ -3150,13 +3142,15 @@ private struct HomePrayerHeaderPill: View {
             }()
 
             let activeIcon: String = entered?.kind.systemIcon ?? snap.nextPrayer.kind.systemIcon
+            let prayerTimeText: String = snap.formattedTime((entered ?? snap.nextPrayer).time)
 
             glassContainer {
                 Button(action: onTap) {
                     HStack(spacing: isSlim ? 6.5 : 8) {
+                        // Matches neighboring top Liquid Glass button icon tint (`t.primaryInk`); only the prayer clock time uses `t.accent`!
                         Image(systemName: activeIcon)
                             .font(.system(size: isSlim ? 11.5 : 12.5, weight: .semibold))
-                            .foregroundStyle(iconTint)
+                            .foregroundStyle(t.primaryInk)
                             .contentTransition(.symbolEffect(.replace))
 
                         if isSlim {
@@ -3169,22 +3163,13 @@ private struct HomePrayerHeaderPill: View {
 
                                 Text("·")
                                     .font(.system(size: 12, weight: .medium))
-                                    .foregroundStyle(t.secondaryInk.opacity(0.45))
+                                    .foregroundStyle(t.primaryInk.opacity(0.40))
 
-                                if let entered {
-                                    Text(snap.formattedTime(entered.time))
-                                        .font(.system(size: 11.5, weight: .semibold).monospacedDigit())
-                                        .foregroundStyle(emerald)
-                                        .matchedGeometryEffect(id: "islandTimer", in: islandMorphNS)
-                                } else {
-                                    Text(snap.formattedCountdown)
-                                        .font(.system(size: 11.5, weight: .semibold).monospacedDigit())
-                                        .foregroundStyle(isSoon ? t.softGold : t.accent)
-                                        .contentTransition(.numericText(countsDown: true))
-                                        .animation(.snappy(duration: 0.25), value: snap.formattedCountdown)
-                                        .lineLimit(1)
-                                        .matchedGeometryEffect(id: "islandTimer", in: islandMorphNS)
-                                }
+                                Text(prayerTimeText)
+                                    .font(.system(size: 11.5, weight: .semibold).monospacedDigit())
+                                    .foregroundStyle(t.accent)
+                                    .lineLimit(1)
+                                    .matchedGeometryEffect(id: "islandTimer", in: islandMorphNS)
                             }
                         } else {
                             HStack(spacing: 6) {
@@ -3195,25 +3180,19 @@ private struct HomePrayerHeaderPill: View {
                                     .lineLimit(1)
                                     .matchedGeometryEffect(id: "islandPrayerName", in: islandMorphNS)
 
-                                if let entered {
-                                    Text(snap.formattedTime(entered.time))
-                                        .font(.system(size: 12.5, weight: .semibold).monospacedDigit())
-                                        .foregroundStyle(emerald)
-                                        .lineLimit(1)
-                                        .matchedGeometryEffect(id: "islandTimer", in: islandMorphNS)
-                                } else {
-                                    Text(snap.formattedTime(snap.nextPrayer.time))
-                                        .font(.system(size: 13, weight: .semibold).monospacedDigit())
-                                        .foregroundStyle(t.accent)
-                                        .lineLimit(1)
+                                Text(prayerTimeText)
+                                    .font(.system(size: 13, weight: .semibold).monospacedDigit())
+                                    .foregroundStyle(t.accent)
+                                    .lineLimit(1)
 
+                                if entered == nil {
                                     Text("·")
                                         .font(.system(size: 12, weight: .medium))
-                                        .foregroundStyle(t.secondaryInk.opacity(0.42))
+                                        .foregroundStyle(t.primaryInk.opacity(0.38))
 
                                     Text("−\(snap.formattedCountdown)")
                                         .font(.system(size: 12, weight: .medium).monospacedDigit())
-                                        .foregroundStyle(isSoon ? t.softGold : t.secondaryInk)
+                                        .foregroundStyle(t.primaryInk.opacity(0.84))
                                         .contentTransition(.numericText(countsDown: true))
                                         .animation(.snappy(duration: 0.25), value: snap.formattedCountdown)
                                         .lineLimit(1)

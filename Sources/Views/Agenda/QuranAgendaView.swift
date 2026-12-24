@@ -47,7 +47,6 @@ struct QuranAgendaView: View {
 
     @State private var isMonthExpanded: Bool = false
     @State private var isAgendaSlimPill: Bool = false
-    @State private var lastScrollBand: Int = 0
     @State private var displayedMonthOffset: Int = 0
     @State private var calendarSlideForward: Bool = true
     @State private var selectedDate: Date = Calendar.current.startOfDay(for: Date())
@@ -185,7 +184,6 @@ struct QuranAgendaView: View {
                         guard (note.userInfo?["index"] as? Int) == 1,
                               store.agendaNavigationPath.isEmpty else { return }
                         QuranHaptics.selection()
-                        lastScrollBand = 0
                         withAnimation(QuranLiquidSpring.viscous) {
                             isAgendaSlimPill = false
                             agendaScrollProxy.scrollTo("agenda-root-top", anchor: .top)
@@ -195,23 +193,22 @@ struct QuranAgendaView: View {
                     let y = max(0, geo.contentOffset.y + geo.contentInsets.top)
                     let maxOffset = max(1, geo.contentSize.height - geo.containerSize.height)
                     let clamped = min(y, maxOffset)
-                    return Int((clamped / 16.0).rounded(.down))
-                } action: { _, nextBand in
-                    let delta = nextBand - lastScrollBand
+                    return Int((clamped / 24.0).rounded(.down))
+                } action: { oldBand, nextBand in
+                    let delta = nextBand - oldBand
                     guard delta != 0 else { return }
-                    lastScrollBand = nextBand
 
-                    if nextBand <= 2 {
+                    if nextBand <= 1 {
                         if isAgendaSlimPill {
                             withAnimation(QuranLiquidSpring.islandMorph) {
                                 isAgendaSlimPill = false
                             }
                         }
-                    } else if delta >= 1 && nextBand >= 3 && !isAgendaSlimPill {
+                    } else if delta >= 1 && nextBand >= 2 && !isAgendaSlimPill {
                         withAnimation(QuranLiquidSpring.islandMorph) {
                             isAgendaSlimPill = true
                         }
-                    } else if delta <= -2 && isAgendaSlimPill {
+                    } else if delta <= -1 && isAgendaSlimPill {
                         withAnimation(QuranLiquidSpring.islandMorph) {
                             isAgendaSlimPill = false
                         }

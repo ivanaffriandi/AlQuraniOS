@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import Combine
 
 // MARK: - Dedicated Full-Screen Native Prayer Page & Dedicated Fasting Page (Strictly Separated!)
 
@@ -12,7 +13,6 @@ struct PrayerTimesPageView: View {
     @EnvironmentObject private var repository: QuranRepository
     @EnvironmentObject private var store: QuranStore
     @EnvironmentObject private var qiblaService: QuranQiblaService
-    @ObservedObject private var chrome = QuranChromeOrchestrator.shared
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.quranTheme) private var theme
     @Environment(\.quranAppearance) private var appearance
@@ -52,93 +52,89 @@ struct PrayerTimesPageView: View {
     @State private var gpsMorphMessage: String? = nil
     @State private var gpsMorphDismissTask: Task<Void, Never>? = nil
     @State private var currentTimeZone: TimeZone = .current
+    @State private var scheduleNow: Date = Date()
 
     var body: some View {
         let t = theme.tokens
         let lang = store.language
+        let now = scheduleNow
+        let snap = QuranPrayerCalculator.snapshot(
+            now: now,
+            presetID: store.prayerCityPresetID,
+            deviceTimeZone: currentTimeZone
+        )
+        let entered = snap.activeJustEnteredPrayer
+        let worship = store.worshipEntry(for: now)
+        let inRamadan = store.isHijriRamadan(date: now)
 
         ZStack(alignment: .top) {
             QuranLiquidCanvas()
 
-            TimelineView(.periodic(from: .now, by: 30.0)) { context in
-                let now = context.date
-                let snap = QuranPrayerCalculator.snapshot(
-                    now: now,
-                    presetID: store.prayerCityPresetID,
-                    deviceTimeZone: currentTimeZone
-                )
-                let entered = snap.activeJustEnteredPrayer
-                let emerald = Color(red: 0.16, green: 0.72, blue: 0.48)
-                let worship = store.worshipEntry(for: now)
-                let inRamadan = store.isHijriRamadan(date: now)
-
-                ScrollView(showsIndicators: false) {
-                    VStack(alignment: .leading, spacing: 16) {
-                        // Top Liquid Glass Switcher: [ Prayer Times | Fasting ] (Strictly Separated Content Inside Each!)
-                        QuranSegmentedPillTrack {
-                            ForEach(PageSection.allCases) { sec in
-                                let selected = (activeSection == sec)
-                                let title: String = {
-                                    switch sec {
-                                    case .prayer:
-                                        return L.prayerTimesTitle(lang)
-                                    case .fasting:
-                                        return L.fastingPageTitle(lang)
-                                    }
-                                }()
-                                let icon: String = (sec == .prayer) ? "sun.max" : "moon.stars"
-
-                                Button {
-                                    QuranHaptics.selection()
-                                    withAnimation(QuranLiquidSpring.islandMorph) {
-                                        activeSection = sec
-                                    }
-                                } label: {
-                                    HStack(spacing: 6) {
-                                        Image(systemName: icon)
-                                            .font(.system(size: 12, weight: .semibold))
-                                        Text(title)
-                                            .font(.system(size: 13, weight: selected ? .semibold : .medium))
-                                            .lineLimit(1)
-                                    }
-                                    .foregroundStyle(selected ? t.primaryInk : t.secondaryInk)
-                                    .frame(maxWidth: .infinity)
-                                    .frame(height: 36)
-                                    .modifier(ActiveGlassPillModifier(isActive: selected, id: "prayerFastingPageSeg", namespace: pageModeNamespace))
+            ScrollView(showsIndicators: false) {
+                VStack(alignment: .leading, spacing: 16) {
+                    // Top Liquid Glass Switcher: [ Prayer Times | Fasting ] (Strictly Separated Content Inside Each!)
+                    QuranSegmentedPillTrack {
+                        ForEach(PageSection.allCases) { sec in
+                            let selected = (activeSection == sec)
+                            let title: String = {
+                                switch sec {
+                                case .prayer:
+                                    return L.prayerTimesTitle(lang)
+                                case .fasting:
+                                    return L.fastingPageTitle(lang)
                                 }
-                                .buttonStyle(.plain)
-                            }
-                        }
+                            }()
+                            let icon: String = (sec == .prayer) ? "sun.max" : "moon.stars"
 
-                        if activeSection == .prayer {
-                            prayerSectionContent(
-                                now: now,
-                                snap: snap,
-                                entered: entered,
-                                emerald: emerald,
-                                worship: worship,
-                                inRamadan: inRamadan,
-                                tokens: t,
-                                lang: lang
-                            )
-                        } else {
-                            fastingSectionContent(
-                                now: now,
-                                snap: snap,
-                                inRamadan: inRamadan,
-                                tokens: t,
-                                lang: lang
-                            )
+                            Button {
+                                QuranHaptics.selection()
+                                withAnimation(QuranLiquidSpring.islandMorph) {
+                                    activeSection = sec
+                                }
+                            } label: {
+                                HStack(spacing: 6) {
+                                    Image(systemName: icon)
+                                        .font(.system(size: 12, weight: .semibold))
+                                    Text(title)
+                                        .font(.system(size: 13, weight: selected ? .semibold : .medium))
+                                        .lineLimit(1)
+                                }
+                                .foregroundStyle(selected ? t.primaryInk : t.secondaryInk)
+                                .frame(maxWidth: .infinity)
+                                .frame(height: 36)
+                                .modifier(ActiveGlassPillModifier(isActive: selected, id: "prayerFastingPageSeg", namespace: pageModeNamespace))
+                            }
+                            .buttonStyle(.plain)
                         }
                     }
-                    .padding(.horizontal, 18)
-                    .quranSmartBottomClearance(hasNavbar: false)
-                    .quranAdaptiveCanvasColumn()
+
+                    if activeSection == .prayer {
+                        prayerSectionContent(
+                            now: now,
+                            snap: snap,
+                            entered: entered,
+                            worship: worship,
+                            inRamadan: inRamadan,
+                            tokens: t,
+                            lang: lang
+                        )
+                    } else {
+                        fastingSectionContent(
+                            now: now,
+                            snap: snap,
+                            inRamadan: inRamadan,
+                            tokens: t,
+                            lang: lang
+                        )
+                    }
                 }
-                .ignoresSafeArea(edges: .bottom)
-                .quranSubpageScrollTopClearance()
-                .quranStatusBarScrollBlur()
+                .padding(.horizontal, 18)
+                .quranSmartBottomClearance(hasNavbar: false)
+                .quranAdaptiveCanvasColumn()
             }
+            .ignoresSafeArea(edges: .bottom)
+            .quranSubpageScrollTopClearance()
+            .quranStatusBarScrollBlur()
 
             // Floating Top Native iOS 26 / 27 Liquid Glass Header
             topHeaderBar(tokens: t, lang: lang)
@@ -147,6 +143,16 @@ struct PrayerTimesPageView: View {
                 .zIndex(20)
         }
         .ignoresSafeArea(edges: .bottom)
+        .onReceive(Timer.publish(every: 30.0, on: .main, in: .common).autoconnect()) { tickDate in
+            guard scenePhase == .active,
+                  !QuranChromeOrchestrator.shared.isUserInteractingWithScrollOrDrawer else { return }
+            scheduleNow = tickDate
+        }
+        .onChange(of: scenePhase) { _, nextPhase in
+            if nextPhase == .active {
+                scheduleNow = Date()
+            }
+        }
         .onAppear {
             if !didSeedInitialSection {
                 didSeedInitialSection = true
@@ -183,20 +189,32 @@ struct PrayerTimesPageView: View {
         now: Date,
         snap: PrayerSnapshot,
         entered: PrayerEntry?,
-        emerald: Color,
         worship: DailyWorshipEntry,
         inRamadan: Bool,
         tokens t: QuranThemeTokens,
         lang: AppLanguage
     ) -> some View {
-        // 1. Live Solar Countdown Hero Card (With Soft Theme- & Light/Dark-Adaptive Animated Interior Backdrop)
-        let activeHeroKind = (entered ?? snap.nextPrayer).kind
+        // 1. Live Solar Countdown Hero Card (Theme-Harmonized Atmosphere & Guaranteed Light/Dark High-Contrast Typography!)
+        let activeHeroEntry = entered ?? snap.nextPrayer
+        let activeHeroKind = activeHeroEntry.kind
         let heroCornerRadius: CGFloat = 22
         let heroShape = RoundedRectangle(cornerRadius: heroCornerRadius, style: .continuous)
+        let isDark = isDarkResolved
 
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .top) {
-                VStack(alignment: .leading, spacing: 5) {
+        VStack(alignment: .leading, spacing: 14) {
+            // Top Status Row: Eyebrow + Frosted Live Countdown Capsule
+            HStack(alignment: .center, spacing: 10) {
+                HStack(spacing: 6) {
+                    if entered != nil {
+                        Circle()
+                            .fill(t.accent)
+                            .frame(width: 6, height: 6)
+                    } else {
+                        Image(systemName: activeHeroKind.systemIcon)
+                            .font(.system(size: 11.5, weight: .semibold))
+                            .foregroundStyle(t.primaryInk.opacity(isDark ? 0.82 : 0.74))
+                    }
+
                     Text(
                         entered != nil
                             ? L.m(
@@ -212,56 +230,82 @@ struct PrayerTimesPageView: View {
                             : L.nextPrayerLabel(lang)
                     )
                     .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(entered != nil ? emerald : t.secondaryInk)
-
-                    Text(activeHeroKind.title(for: lang))
-                        .font(.system(size: 30, weight: .bold))
-                        .tracking(-0.7)
-                        .foregroundStyle(t.primaryInk)
-
-                    Text("\(snap.preset.cityName) · \(snap.timeZoneBadge) · \(store.hijriDateString(date: now))")
-                        .font(.system(size: 12))
-                        .foregroundStyle(t.secondaryInk)
-                        .lineLimit(1)
+                    .foregroundStyle(t.primaryInk.opacity(isDark ? 0.86 : 0.78))
+                    .lineLimit(1)
                 }
 
-                Spacer()
+                Spacer(minLength: 6)
 
-                VStack(alignment: .trailing, spacing: 4) {
-                    Text(snap.formattedTime((entered ?? snap.nextPrayer).time))
-                        .font(.system(size: 28, weight: .bold).monospacedDigit())
-                        .tracking(-0.6)
-                        .foregroundStyle(entered != nil ? emerald : t.accent)
+                // Frosted High-Contrast Countdown Pill (1Hz tick strictly isolated to leaf view!)
+                HStack(spacing: 4.5) {
+                    PrayerHeroLiveCountdownDigits(
+                        targetTime: snap.nextPrayer.time,
+                        accent: t.accent,
+                        isActive: scenePhase == .active
+                    )
+                    Text(L.prayerLeft(lang))
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(t.primaryInk.opacity(isDark ? 0.76 : 0.68))
+                        .lineLimit(1)
+                }
+                .padding(.horizontal, 10)
+                .frame(height: 25)
+                .background(
+                    t.elevatedSurface.opacity(isDark ? 0.64 : 0.78),
+                    in: Capsule(style: .continuous)
+                )
+                .overlay(
+                    Capsule(style: .continuous)
+                        .strokeBorder(t.hairline.opacity(isDark ? 0.85 : 0.90), lineWidth: 0.65)
+                )
+            }
 
-                    HStack(spacing: 4) {
-                        if chrome.activeDrawerCount == 0 && !chrome.isAnyScrollActive && scenePhase == .active {
-                            TimelineView(.periodic(from: .now, by: 1.0)) { tick in
-                                let liveRemaining = max(0, Int(snap.nextPrayer.time.timeIntervalSince(tick.date)))
-                                let hh = liveRemaining / 3600
-                                let mm = (liveRemaining % 3600) / 60
-                                let ss = liveRemaining % 60
-                                Text(String(format: "−%02d:%02d:%02d", hh, mm, ss))
-                                    .font(.system(size: 13.5, weight: .semibold).monospacedDigit())
-                                    .contentTransition(.numericText(countsDown: true))
-                                    .foregroundStyle(t.primaryInk)
-                            }
-                        } else {
-                            let liveRemaining = max(0, Int(snap.nextPrayer.time.timeIntervalSinceNow))
-                            let hh = liveRemaining / 3600
-                            let mm = (liveRemaining % 3600) / 60
-                            let ss = liveRemaining % 60
-                            Text(String(format: "−%02d:%02d:%02d", hh, mm, ss))
-                                .font(.system(size: 13.5, weight: .semibold).monospacedDigit())
-                                .foregroundStyle(t.primaryInk)
-                        }
-                        Text(L.prayerLeft(lang))
-                            .font(.system(size: 12))
-                            .foregroundStyle(t.secondaryInk)
+            // Center Sculptural Prayer Title & Clock Time (Both High-Contrast Primary Ink — Zero Background Color Clash!)
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                Text(activeHeroKind.title(for: lang))
+                    .font(.system(size: 30, weight: .bold))
+                    .tracking(-0.7)
+                    .foregroundStyle(t.primaryInk)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.80)
+
+                Spacer(minLength: 8)
+
+                Text(snap.formattedTime(activeHeroEntry.time))
+                    .font(.system(size: 29, weight: .bold).monospacedDigit())
+                    .tracking(-0.6)
+                    .foregroundStyle(t.primaryInk)
+                    .lineLimit(1)
+            }
+
+            // Bottom Grounded Location & Hijri Metadata Row
+            VStack(spacing: 9) {
+                Rectangle()
+                    .fill(t.hairline.opacity(isDark ? 0.55 : 0.68))
+                    .frame(height: 0.65)
+
+                HStack(spacing: 8) {
+                    HStack(spacing: 4.5) {
+                        Image(systemName: "location.fill")
+                            .font(.system(size: 9.5, weight: .semibold))
+                            .foregroundStyle(t.accent.opacity(0.90))
+                        Text("\(snap.preset.cityName) · \(snap.timeZoneBadge)")
+                            .font(.system(size: 11.8, weight: .medium))
+                            .foregroundStyle(t.primaryInk.opacity(isDark ? 0.82 : 0.75))
+                            .lineLimit(1)
                     }
+
+                    Spacer(minLength: 6)
+
+                    Text(store.hijriDateString(date: now))
+                        .font(.system(size: 11.5, weight: .medium))
+                        .foregroundStyle(t.primaryInk.opacity(isDark ? 0.78 : 0.70))
+                        .lineLimit(1)
                 }
             }
         }
-        .padding(20)
+        .padding(.horizontal, 18)
+        .padding(.vertical, 17)
         .background {
             ZStack {
                 heroShape
@@ -270,7 +314,7 @@ struct PrayerTimesPageView: View {
                 PrayerHeroAmbientBackdrop(
                     prayerKind: activeHeroKind,
                     isEntered: entered != nil,
-                    isDark: isDarkResolved,
+                    isDark: isDark,
                     tokens: t
                 )
                 .id("prayer-hero-atmo-\(activeHeroKind.rawValue)-\(entered != nil)")
@@ -283,19 +327,19 @@ struct PrayerTimesPageView: View {
                 .strokeBorder(
                     LinearGradient(
                         stops: [
-                            .init(color: isDarkResolved ? Color.white.opacity(0.22) : Color.white.opacity(0.84), location: 0.0),
+                            .init(color: isDark ? Color.white.opacity(0.18) : Color.white.opacity(0.82), location: 0.0),
                             .init(color: t.hairline, location: 0.55),
-                            .init(color: t.accent.opacity(isDarkResolved ? 0.24 : 0.16), location: 1.0)
+                            .init(color: t.accent.opacity(isDark ? 0.22 : 0.15), location: 1.0)
                         ],
                         startPoint: .topLeading,
                         endPoint: .bottomTrailing
                     ),
-                    lineWidth: 0.85
+                    lineWidth: 0.8
                 )
         )
         .shadow(
-            color: Color.black.opacity(isDarkResolved ? 0.24 : 0.05),
-            radius: isDarkResolved ? 14 : 10,
+            color: Color.black.opacity(isDark ? 0.22 : 0.045),
+            radius: isDark ? 12 : 9,
             x: 0,
             y: 4
         )
@@ -635,10 +679,10 @@ struct PrayerTimesPageView: View {
                             .font(.system(size: 12.5, weight: .semibold))
                             .lineLimit(1)
                         }
-                        .foregroundStyle(fastedToday ? Color.white : t.accent)
+                        .foregroundStyle(fastedToday ? t.primaryButtonLabel : t.accent)
                         .padding(.horizontal, 13)
                         .frame(height: 33)
-                        .background(fastedToday ? emerald : t.accent.opacity(0.13), in: Capsule())
+                        .background(fastedToday ? t.accent : t.accent.opacity(0.13), in: Capsule())
                     }
                     .buttonStyle(.plain)
                 }
@@ -2426,6 +2470,36 @@ struct PrayerTimesPageView: View {
     }
 }
 
+// MARK: - Isolated 1Hz Countdown Leaf View (Zero Parent Card / ScrollView Re-Renders!)
+
+private struct PrayerHeroLiveCountdownDigits: View {
+    let targetTime: Date
+    let accent: Color
+    let isActive: Bool
+
+    var body: some View {
+        if isActive {
+            TimelineView(.periodic(from: .now, by: 1.0)) { tick in
+                digitsText(now: tick.date)
+            }
+        } else {
+            digitsText(now: Date())
+        }
+    }
+
+    private func digitsText(now: Date) -> some View {
+        let liveRemaining = max(0, Int(targetTime.timeIntervalSince(now)))
+        let hh = liveRemaining / 3600
+        let mm = (liveRemaining % 3600) / 60
+        let ss = liveRemaining % 60
+        return Text(String(format: "−%02d:%02d:%02d", hh, mm, ss))
+            .font(.system(size: 12, weight: .semibold).monospacedDigit())
+            .contentTransition(.numericText(countsDown: true))
+            .foregroundStyle(accent)
+            .lineLimit(1)
+    }
+}
+
 // MARK: - Soft Living Theme- & Light/Dark-Adaptive Interior Backdrop for Next Prayer Hero Card
 
 private struct PrayerHeroAmbientBackdrop: View {
@@ -2434,7 +2508,6 @@ private struct PrayerHeroAmbientBackdrop: View {
     let isDark: Bool
     let tokens: QuranThemeTokens
 
-    @ObservedObject private var chrome = QuranChromeOrchestrator.shared
     @Environment(\.scenePhase) private var scenePhase
     @State private var isThermalResting: Bool = false
     @State private var restTask: Task<Void, Never>? = nil
@@ -2445,81 +2518,95 @@ private struct PrayerHeroAmbientBackdrop: View {
             isThermalResting = false
         }
         restTask = Task { @MainActor in
-            try? await Task.sleep(nanoseconds: 5_500_000_000)
+            try? await Task.sleep(nanoseconds: 5_000_000_000)
             guard !Task.isCancelled else { return }
             isThermalResting = true
         }
     }
 
+    /// Blends subtle time-of-day atmospheric nuance deeply with the active theme's surface, accent, and softGold
+    /// so every theme (including low-chroma Ink / Ivory) & Light/Dark mode stays 100% cohesive with zero clashing colors!
+    private static func mixedThemeColor(
+        _ rawTone: Color,
+        anchor: Color,
+        anchorWeight: CGFloat,
+        isDark: Bool
+    ) -> Color {
+        let traits = UITraitCollection(userInterfaceStyle: isDark ? .dark : .light)
+        let uiRaw = UIColor(rawTone).resolvedColor(with: traits)
+        let uiAnc = UIColor(anchor).resolvedColor(with: traits)
+        var r1: CGFloat = 0, g1: CGFloat = 0, b1: CGFloat = 0, a1: CGFloat = 1
+        var r2: CGFloat = 0, g2: CGFloat = 0, b2: CGFloat = 0, a2: CGFloat = 1
+        uiRaw.getRed(&r1, green: &g1, blue: &b1, alpha: &a1)
+        uiAnc.getRed(&r2, green: &g2, blue: &b2, alpha: &a2)
+        let k = min(1.0, max(0.0, anchorWeight))
+        return Color(
+            red: Double(r1 * (1.0 - k) + r2 * k),
+            green: Double(g1 * (1.0 - k) + g2 * k),
+            blue: Double(b1 * (1.0 - k) + b2 * k)
+        )
+    }
+
     private var atmosphericColors: (skyTint: Color, horizonTint: Color, waveTint: Color, orbYFrac: CGFloat, isNight: Bool) {
         if isEntered {
-            let emerald = Color(red: 0.16, green: 0.72, blue: 0.48)
             return (
-                skyTint: emerald,
-                horizonTint: tokens.softGold,
+                skyTint: Self.mixedThemeColor(tokens.accent, anchor: tokens.elevatedSurface, anchorWeight: isDark ? 0.36 : 0.42, isDark: isDark),
+                horizonTint: Self.mixedThemeColor(tokens.softGold, anchor: tokens.accent, anchorWeight: 0.40, isDark: isDark),
                 waveTint: tokens.accent,
-                orbYFrac: 0.36,
+                orbYFrac: 0.46,
                 isNight: prayerKind == .isha
             )
         }
 
+        let rawSky: Color
+        let rawHorizon: Color
+        let orbY: CGFloat
+        let night: Bool
+
         switch prayerKind {
         case .fajr:
-            return (
-                skyTint: isDark ? Color(red: 0.24, green: 0.30, blue: 0.52) : Color(red: 0.78, green: 0.84, blue: 0.95),
-                horizonTint: isDark ? Color(red: 0.86, green: 0.62, blue: 0.46) : Color(red: 0.98, green: 0.82, blue: 0.68),
-                waveTint: tokens.accent,
-                orbYFrac: 0.54,
-                isNight: false
-            )
+            rawSky = isDark ? Color(red: 0.18, green: 0.24, blue: 0.38) : Color(red: 0.82, green: 0.87, blue: 0.94)
+            rawHorizon = isDark ? Color(red: 0.72, green: 0.56, blue: 0.42) : Color(red: 0.96, green: 0.86, blue: 0.74)
+            orbY = 0.58
+            night = false
         case .sunrise:
-            return (
-                skyTint: tokens.ambientGlow,
-                horizonTint: tokens.softGold,
-                waveTint: tokens.accent,
-                orbYFrac: 0.46,
-                isNight: false
-            )
+            rawSky = tokens.ambientGlow
+            rawHorizon = tokens.softGold
+            orbY = 0.52
+            night = false
         case .dhuhr:
-            return (
-                skyTint: tokens.accent,
-                horizonTint: tokens.softGold,
-                waveTint: tokens.ambientGlow,
-                orbYFrac: 0.26,
-                isNight: false
-            )
+            rawSky = tokens.accent
+            rawHorizon = tokens.softGold
+            orbY = 0.40
+            night = false
         case .asr:
-            return (
-                skyTint: tokens.softGold,
-                horizonTint: isDark ? Color(red: 0.86, green: 0.60, blue: 0.30) : Color(red: 0.97, green: 0.80, blue: 0.50),
-                waveTint: tokens.accent,
-                orbYFrac: 0.38,
-                isNight: false
-            )
+            rawSky = tokens.softGold
+            rawHorizon = isDark ? Color(red: 0.76, green: 0.58, blue: 0.34) : Color(red: 0.95, green: 0.84, blue: 0.62)
+            orbY = 0.48
+            night = false
         case .maghrib:
-            return (
-                skyTint: isDark ? Color(red: 0.42, green: 0.26, blue: 0.44) : Color(red: 0.93, green: 0.80, blue: 0.82),
-                horizonTint: isDark ? Color(red: 0.88, green: 0.52, blue: 0.36) : Color(red: 0.98, green: 0.76, blue: 0.58),
-                waveTint: tokens.softGold,
-                orbYFrac: 0.56,
-                isNight: false
-            )
+            rawSky = isDark ? Color(red: 0.28, green: 0.22, blue: 0.34) : Color(red: 0.92, green: 0.85, blue: 0.84)
+            rawHorizon = isDark ? Color(red: 0.78, green: 0.52, blue: 0.38) : Color(red: 0.96, green: 0.82, blue: 0.68)
+            orbY = 0.60
+            night = false
         case .isha:
-            return (
-                skyTint: isDark ? Color(red: 0.16, green: 0.24, blue: 0.44) : tokens.accent,
-                horizonTint: tokens.softGold,
-                waveTint: tokens.secondaryGlow,
-                orbYFrac: 0.30,
-                isNight: true
-            )
+            rawSky = isDark ? Color(red: 0.14, green: 0.20, blue: 0.34) : tokens.accent
+            rawHorizon = tokens.softGold
+            orbY = 0.42
+            night = true
         }
+
+        return (
+            skyTint: Self.mixedThemeColor(rawSky, anchor: tokens.accent, anchorWeight: isDark ? 0.52 : 0.46, isDark: isDark),
+            horizonTint: Self.mixedThemeColor(rawHorizon, anchor: tokens.softGold, anchorWeight: isDark ? 0.56 : 0.52, isDark: isDark),
+            waveTint: tokens.accent,
+            orbYFrac: orbY,
+            isNight: night
+        )
     }
 
     var body: some View {
-        let isPaused = chrome.isAnyScrollActive
-            || chrome.activeDrawerCount > 0
-            || scenePhase != .active
-            || isThermalResting
+        let isPaused = scenePhase != .active || isThermalResting
         let palette = atmosphericColors
 
         ZStack {
@@ -2531,32 +2618,32 @@ private struct PrayerHeroAmbientBackdrop: View {
                     let h = size.height
                     guard w > 16, h > 16 else { return }
 
-                    // 1. Soft Theme- & Mode-Adaptive Atmospheric Base Wash
+                    // 1. Calm Theme-Harmonized Atmospheric Sky Wash
                     ctx.fill(
                         Path(CGRect(x: 0, y: 0, width: w, height: h)),
                         with: .linearGradient(
                             Gradient(stops: [
-                                .init(color: palette.skyTint.opacity(isDark ? 0.24 : 0.17), location: 0.0),
-                                .init(color: tokens.ambientGlow.opacity(isDark ? 0.18 : 0.24), location: 0.48),
-                                .init(color: palette.horizonTint.opacity(isDark ? 0.22 : 0.20), location: 1.0)
+                                .init(color: palette.skyTint.opacity(isDark ? 0.18 : 0.12), location: 0.0),
+                                .init(color: tokens.ambientGlow.opacity(isDark ? 0.14 : 0.18), location: 0.50),
+                                .init(color: palette.horizonTint.opacity(isDark ? 0.19 : 0.16), location: 1.0)
                             ]),
-                            startPoint: CGPoint(x: w * 0.15, y: 0),
-                            endPoint: CGPoint(x: w * 0.88, y: h)
+                            startPoint: CGPoint(x: w * 0.20, y: 0),
+                            endPoint: CGPoint(x: w * 0.82, y: h)
                         )
                     )
 
-                    // 2. Breathing Celestial Aura & Time-of-Day Sky Element (Sun Aureole or Nocturnal Hilal + Pinpoint Stars)
-                    let orbX = w * CGFloat(0.76 + 0.035 * sin(phase * 0.36))
-                    let orbY = h * (palette.orbYFrac + CGFloat(0.025 * cos(phase * 0.42)))
-                    let breath = CGFloat(1.0 + 0.06 * sin(phase * 0.65))
-                    let auraR = max(w, h) * 0.46 * breath
+                    // 2. Subtle Lower-Horizon Optical Aura (Positioned gently so upper & middle text stay high-contrast!)
+                    let orbX = w * CGFloat(0.62 + 0.025 * sin(phase * 0.34))
+                    let orbY = h * (palette.orbYFrac + CGFloat(0.018 * cos(phase * 0.40)))
+                    let breath = CGFloat(1.0 + 0.04 * sin(phase * 0.60))
+                    let auraR = max(w, h) * 0.44 * breath
 
                     ctx.fill(
-                        Path(ellipseIn: CGRect(x: orbX - auraR, y: orbY - auraR * 0.78, width: auraR * 2, height: auraR * 1.56)),
+                        Path(ellipseIn: CGRect(x: orbX - auraR, y: orbY - auraR * 0.72, width: auraR * 2, height: auraR * 1.44)),
                         with: .radialGradient(
                             Gradient(stops: [
-                                .init(color: palette.horizonTint.opacity(isDark ? 0.30 : 0.32), location: 0.0),
-                                .init(color: tokens.accent.opacity(isDark ? 0.14 : 0.12), location: 0.46),
+                                .init(color: palette.horizonTint.opacity(isDark ? 0.22 : 0.22), location: 0.0),
+                                .init(color: tokens.accent.opacity(isDark ? 0.10 : 0.08), location: 0.48),
                                 .init(color: .clear, location: 1.0)
                             ]),
                             center: CGPoint(x: orbX, y: orbY),
@@ -2572,103 +2659,44 @@ private struct PrayerHeroAmbientBackdrop: View {
                             h: h,
                             seed: 7.3,
                             color: isDark ? Color.white : tokens.accent,
-                            count: 14,
-                            maxYFrac: 0.56,
-                            baseAlpha: isDark ? 0.58 : 0.28,
-                            timePhase: phase * 1.3
-                        )
-                        QuranHorizonOptics.drawAstronomicalHilal(
-                            ctx: &ctx,
-                            center: CGPoint(x: orbX, y: orbY),
-                            radius: min(w, h) * 0.13,
-                            tiltRadians: -0.48,
-                            litColor: isDark ? tokens.softGold.opacity(0.62) : tokens.accent.opacity(0.36),
-                            earthshineOpacity: isDark ? 0.04 : 0.02,
-                            haloOpacity: isDark ? 0.18 : 0.12
-                        )
-                    } else {
-                        if prayerKind == .fajr || prayerKind == .maghrib {
-                            QuranHorizonOptics.drawPinpointStars(
-                                ctx: &ctx,
-                                w: w,
-                                h: h,
-                                seed: 3.9,
-                                color: isDark ? Color.white : tokens.accent,
-                                count: 8,
-                                maxYFrac: 0.38,
-                                baseAlpha: isDark ? 0.34 : 0.14,
-                                timePhase: phase * 1.1
-                            )
-                        }
-                        let sunCoreR = min(w, h) * 0.17 * breath
-                        ctx.fill(
-                            Path(ellipseIn: CGRect(x: orbX - sunCoreR, y: orbY - sunCoreR, width: sunCoreR * 2, height: sunCoreR * 2)),
-                            with: .radialGradient(
-                                Gradient(colors: [
-                                    (isDark ? palette.horizonTint : Color.white).opacity(isDark ? 0.34 : 0.58),
-                                    palette.horizonTint.opacity(isDark ? 0.16 : 0.22),
-                                    .clear
-                                ]),
-                                center: CGPoint(x: orbX, y: orbY),
-                                startRadius: 0.5,
-                                endRadius: sunCoreR
-                            )
+                            count: 10,
+                            maxYFrac: 0.50,
+                            baseAlpha: isDark ? 0.42 : 0.18,
+                            timePhase: phase * 1.2
                         )
                     }
 
-                    // 3. Soft Drifting Air Mist Cloud Veil
-                    for idx in 0..<2 {
-                        let cw = w * CGFloat(0.54 + Double(idx) * 0.14)
-                        let span = Double(w + cw * 1.3)
-                        let rawX = fmod(phase * (6.2 + Double(idx) * 3.1) + Double(idx) * (span * 0.5), span)
-                        let cx = CGFloat(rawX) - cw * 0.65
-                        let cy = h * (0.28 + CGFloat(idx) * 0.20)
-                        let ch = h * 0.26
-                        ctx.fill(
-                            Path(ellipseIn: CGRect(x: cx - cw * 0.5, y: cy - ch * 0.5, width: cw, height: ch)),
-                            with: .radialGradient(
-                                Gradient(colors: [
-                                    (isDark ? tokens.softGold : Color.white).opacity(isDark ? 0.08 : 0.24),
-                                    .clear
-                                ]),
-                                center: CGPoint(x: cx, y: cy),
-                                startRadius: 2,
-                                endRadius: cw * 0.5
-                            )
-                        )
-                    }
-
-                    // 4. Three Gentle Undulating Silk Horizon Waves (Theme-Tinted & Ultra-Calm)
-                    for layerIdx in 0..<3 {
+                    // 3. Two Silky Theme-Tinted Horizon Strata Along Lower Edge (Zero Oval Cloud Blobs!)
+                    for layerIdx in 0..<2 {
                         let lf = CGFloat(layerIdx)
-                        let baseFrac: CGFloat = 0.62 + lf * 0.13
+                        let baseFrac: CGFloat = 0.68 + lf * 0.14
                         let wavePts = QuranHorizonOptics.sampleRidgePoints(
                             w: w,
                             h: h,
                             baseYFrac: baseFrac,
-                            amplitudeFrac: 0.045 - lf * 0.008,
+                            amplitudeFrac: 0.036 - lf * 0.008,
                             seed: 4.2 + Double(layerIdx) * 2.7,
-                            roughness: 0.26,
-                            steps: 48,
-                            uScrollOffset: phase * (0.016 + Double(layerIdx) * 0.009),
-                            waveRippleAmp: 0.018,
-                            wavePhase: phase * (0.78 + Double(layerIdx) * 0.24)
+                            roughness: 0.24,
+                            steps: 44,
+                            uScrollOffset: phase * (0.014 + Double(layerIdx) * 0.008),
+                            waveRippleAmp: 0.012,
+                            wavePhase: phase * (0.72 + Double(layerIdx) * 0.22)
                         )
                         let wavePoly = QuranHorizonOptics.closedTerrainPolygon(from: wavePts, w: w, h: h)
                         let topY = wavePts.map(\.y).min() ?? (h * baseFrac)
-                        let layerColor: Color = (layerIdx == 0) ? palette.horizonTint : (layerIdx == 1 ? palette.waveTint : tokens.accent)
+                        let layerColor: Color = (layerIdx == 0) ? palette.horizonTint : palette.waveTint
                         let fillAlpha: Double = isDark
-                            ? (0.11 + Double(layerIdx) * 0.035)
-                            : (0.09 + Double(layerIdx) * 0.030)
+                            ? (0.10 + Double(layerIdx) * 0.035)
+                            : (0.08 + Double(layerIdx) * 0.025)
 
                         ctx.fill(
                             wavePoly,
                             with: .linearGradient(
                                 Gradient(colors: [
                                     layerColor.opacity(fillAlpha),
-                                    layerColor.opacity(fillAlpha * 0.25)
+                                    layerColor.opacity(fillAlpha * 0.22)
                                 ]),
-                                startPoint: CGPoint(x: w * 0.65, y: topY),
+                                startPoint: CGPoint(x: w * 0.60, y: topY),
                                 endPoint: CGPoint(x: w * 0.5, y: h)
                             )
                         )
@@ -2678,27 +2706,27 @@ private struct PrayerHeroAmbientBackdrop: View {
                             with: .linearGradient(
                                 Gradient(stops: [
                                     .init(color: .clear, location: 0.0),
-                                    .init(color: (isDark ? palette.horizonTint : Color.white).opacity(isDark ? 0.22 : 0.44), location: 0.72),
+                                    .init(color: (isDark ? palette.horizonTint : Color.white).opacity(isDark ? 0.18 : 0.36), location: 0.62),
                                     .init(color: .clear, location: 1.0)
                                 ]),
                                 startPoint: CGPoint(x: 0, y: topY),
                                 endPoint: CGPoint(x: w, y: topY)
                             ),
-                            style: StrokeStyle(lineWidth: 0.75, lineCap: .round)
+                            style: StrokeStyle(lineWidth: 0.65, lineCap: .round)
                         )
                     }
                 }
             }
 
-            // Subtle Left-to-Right Readability Cushion so Primary & Countdown Inks Stay Razor-Crisp
+            // Balanced Top-to-Bottom Readability Cushion Protecting Both Left & Right Typography Columns!
             LinearGradient(
                 stops: [
-                    .init(color: tokens.elevatedSurface.opacity(isDark ? 0.30 : 0.36), location: 0.0),
-                    .init(color: tokens.elevatedSurface.opacity(isDark ? 0.14 : 0.18), location: 0.55),
-                    .init(color: tokens.elevatedSurface.opacity(isDark ? 0.06 : 0.08), location: 1.0)
+                    .init(color: tokens.elevatedSurface.opacity(isDark ? 0.36 : 0.44), location: 0.0),
+                    .init(color: tokens.elevatedSurface.opacity(isDark ? 0.22 : 0.28), location: 0.58),
+                    .init(color: tokens.elevatedSurface.opacity(isDark ? 0.14 : 0.18), location: 1.0)
                 ],
-                startPoint: .leading,
-                endPoint: .trailing
+                startPoint: .top,
+                endPoint: .bottom
             )
         }
         .allowsHitTesting(false)

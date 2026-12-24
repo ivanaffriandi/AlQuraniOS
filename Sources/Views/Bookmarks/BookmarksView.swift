@@ -1335,10 +1335,6 @@ struct BookmarksView: View {
     @State private var sharingNoteStudioTarget: QuranJournalNote? = nil
     @State private var isScrollingJournal: Bool = false
     @State private var scrollHideTask: Task<Void, Never>? = nil
-    @State private var journalScrollProgress: CGFloat = 0
-    @State private var journalScrollOffsetY: CGFloat = 0
-    @State private var journalViewportHeight: CGFloat = 680
-    @State private var noteMidYBox = JournalNoteMidYBox()
     @State private var activeMoodCelebration: MoodCelebrationTrigger? = nil
     @State private var moodCelebrationClearTask: Task<Void, Never>? = nil
     @FocusState private var isSearchFocused: Bool
@@ -1503,8 +1499,6 @@ struct BookmarksView: View {
                             scrollHideTask?.cancel()
                             withAnimation(QuranLiquidSpring.viscous) {
                                 isScrollingJournal = false
-                                journalScrollOffsetY = 0
-                                journalScrollProgress = 0
                                 journalScrollProxy.scrollTo("journal-root-top", anchor: .top)
                             }
                         }
@@ -1528,34 +1522,14 @@ struct BookmarksView: View {
                             scheduleTimelineAutoHide()
                         }
                     }
-                    .onScrollGeometryChange(for: JournalScrollMetrics.self) { geo in
+                    .onScrollGeometryChange(for: Int.self) { geo in
                         let rawY = max(0, geo.contentOffset.y + geo.contentInsets.top)
-                        let quantizedY = rawY <= 3 ? 0 : (rawY / 8.0).rounded() * 8.0
-                        let maxScroll = max(1, geo.contentSize.height - geo.containerSize.height)
-                        let rawProgress = geo.contentSize.height > geo.containerSize.height + 6
-                            ? min(1, max(0, quantizedY / maxScroll))
-                            : min(1, quantizedY / 160.0)
-                        let quantizedProgress = (rawProgress * 200.0).rounded() / 200.0
-                        let quantizedViewportH = (max(320, geo.containerSize.height) / 4.0).rounded() * 4.0
-                        return JournalScrollMetrics(
-                            offsetY: quantizedY,
-                            progress: quantizedProgress,
-                            viewportHeight: quantizedViewportH
-                        )
-                    } action: { oldMetrics, metrics in
-                        if abs(metrics.offsetY - journalScrollOffsetY) >= 8 || (metrics.offsetY <= 3 && journalScrollOffsetY > 3) {
-                            journalScrollOffsetY = metrics.offsetY
-                            journalScrollProgress = metrics.progress
-                        }
-                        if abs(metrics.viewportHeight - journalViewportHeight) >= 4 {
-                            journalViewportHeight = metrics.viewportHeight
-                        }
-                        if !filteredJournalNotes.isEmpty && abs(metrics.offsetY - oldMetrics.offsetY) >= 8 && metrics.offsetY > 4 {
-                            if !isScrollingJournal {
-                                scrollHideTask?.cancel()
-                                withAnimation(QuranLiquidSpring.chromeSync) {
-                                    isScrollingJournal = true
-                                }
+                        return Int((rawY / 24.0).rounded(.down))
+                    } action: { oldBand, nextBand in
+                        if !filteredJournalNotes.isEmpty && nextBand != oldBand && nextBand >= 1 && !isScrollingJournal {
+                            scrollHideTask?.cancel()
+                            withAnimation(QuranLiquidSpring.chromeSync) {
+                                isScrollingJournal = true
                             }
                         }
                     }
@@ -2185,11 +2159,6 @@ struct BookmarksView: View {
                     LazyVStack(spacing: 10) {
                         ForEach(pinned) { note in
                             swipeableNoteRow(note, tokens: t, lang: lang)
-                                .onGeometryChange(for: Int.self) { proxy in
-                                    Int((proxy.frame(in: .named("journalScrollViewport")).midY / 36.0).rounded())
-                                } action: { band in
-                                    noteMidYBox.byID[note.id] = CGFloat(band) * 36.0
-                                }
                         }
                     }
                 }
@@ -2219,47 +2188,6 @@ struct BookmarksView: View {
                 }
             }
         }
-    }
-
-    private struct JournalScrollMetrics: Equatable {
-        let offsetY: CGFloat
-        let progress: CGFloat
-        let viewportHeight: CGFloat
-    }
-
-    private var floatingTimelineTrackY: CGFloat {
-        let minY: CGFloat = 104
-        let maxY: CGFloat = max(minY + 40, journalViewportHeight - 126)
-        return minY + journalScrollProgress * (maxY - minY)
-    }
-
-    private var activeScrollingTimelineDate: Date? {
-        let allVisible = filteredJournalNotes
-        guard !allVisible.isEmpty else { return nil }
-        let pool = allVisible.filter { !$0.isPinned }
-        let candidates = pool.isEmpty ? allVisible : allVisible
-        let targetY = floatingTimelineTrackY
-        var closestNote: QuranJournalNote? = nil
-        var bestDist = CGFloat.greatestFiniteMagnitude
-        for note in candidates {
-            if let midY = noteMidYBox.byID[note.id],
-               midY > -140 && midY < journalViewportHeight + 140 {
-                let dist = abs(midY - targetY)
-                if dist < bestDist {
-                    bestDist = dist
-                    closestNote = note
-                }
-            }
-        }
-        if let closestNote {
-            return closestNote.updatedAt
-        }
-        let fallbackList = pool.isEmpty ? allVisible : pool
-        let fallbackIdx = min(
-            fallbackList.count - 1,
-            max(0, Int((journalScrollProgress * CGFloat(max(0, fallbackList.count - 1))).rounded()))
-        )
-        return fallbackList[fallbackIdx].updatedAt
     }
 
     private func scheduleTimelineAutoHide() {
@@ -2301,7 +2229,6 @@ struct BookmarksView: View {
         lang: AppLanguage
     ) -> some View {
         let cal = Calendar.current
-        let activeDate = activeScrollingTimelineDate
         let solidRailColor = JournalContinuousTimelineCellRail.resolvedSolidRailColor(
             accent: t.accent,
             canvas: t.canvas,
@@ -2316,10 +2243,6 @@ struct BookmarksView: View {
                 }()
                 let isLastItem = (index == notes.count - 1)
                 let dotColor = note.tint != .none ? note.tint.swatchColor : t.accent
-                let isActiveNode: Bool = {
-                    guard let activeDate else { return false }
-                    return abs(note.updatedAt.timeIntervalSince(activeDate)) < 1.0
-                }()
                 let dateTopPad: CGFloat = (index == 0) ? 0 : 6
                 let datePillH: CGFloat = 26
                 let dateBottomPad: CGFloat = 8
@@ -2344,11 +2267,6 @@ struct BookmarksView: View {
                     swipeableNoteRow(note, tokens: t, lang: lang)
                         .padding(.leading, isScrollingJournal ? 18 : 0)
                         .padding(.bottom, isLastItem ? 0 : 10)
-                        .onGeometryChange(for: Int.self) { proxy in
-                            Int((proxy.frame(in: .named("journalScrollViewport")).midY / 36.0).rounded())
-                        } action: { band in
-                            noteMidYBox.byID[note.id] = CGFloat(band) * 36.0
-                        }
                 }
                 .overlay(alignment: .topLeading) {
                     JournalContinuousTimelineCellRail(
@@ -2357,7 +2275,7 @@ struct BookmarksView: View {
                         hasDateHeader: isFirstOfDay,
                         pillCenterY: dateTopPad + (datePillH * 0.5),
                         noteDotY: activeHeaderH + 22.0,
-                        isActiveNode: isActiveNode,
+                        isActiveNode: isFirstOfDay,
                         isFirstOfDay: isFirstOfDay,
                         dotColor: dotColor,
                         solidRailColor: solidRailColor,
@@ -10274,15 +10192,34 @@ private struct JournalMoodCelebrationBackdrop: View {
     let trigger: MoodCelebrationTrigger
     let isDark: Bool
 
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var isFinished: Bool = false
+
     private let totalDuration: Double = 4.80
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 60.0)) { timeline in
+        TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: isFinished || scenePhase != .active)) { timeline in
             let elapsed = max(0.0, timeline.date.timeIntervalSinceReferenceDate - trigger.startTime)
 
             Canvas { ctx, size in
                 guard elapsed < totalDuration, size.width > 20, size.height > 20 else { return }
                 drawAmbientMoodAtmosphere(ctx: &ctx, size: size, elapsed: elapsed)
+            }
+        }
+        .onAppear {
+            scheduleStop()
+        }
+        .onChange(of: trigger.id) { _, _ in
+            isFinished = false
+            scheduleStop()
+        }
+    }
+
+    private func scheduleStop() {
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: UInt64((totalDuration + 0.1) * 1_000_000_000))
+            if Date().timeIntervalSinceReferenceDate - trigger.startTime >= totalDuration {
+                isFinished = true
             }
         }
     }

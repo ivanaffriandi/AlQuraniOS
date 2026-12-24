@@ -4325,7 +4325,7 @@ struct QuranLiveWordGlossBar: View {
         let isDark = isDarkResolved
         let hPad: CGFloat = 7.0
         let shouldPause = !isScrubberAdvancing
-            || chrome.isUserInteractingWithScrollOrDrawer
+            || chrome.activeDrawerCount > 0
             || (isHostedInRootTabAccessory && chrome.isTabBarHidden)
             || scenePhase != .active
         let cache = QuranContinuousArabicStreamCache.shared
@@ -4566,7 +4566,7 @@ struct QuranLiveWordGlossBar: View {
         let wordFont = store.arabicFontChoice.swiftUIFont(size: isCompactInline ? 18.8 : 20.2)
         let baselineShift: CGFloat = (store.arabicFontChoice == .amiriQuran) ? -1.0 : 0.0
         let shouldPauseFill = !isScrubberAdvancing
-            || chrome.isUserInteractingWithScrollOrDrawer
+            || chrome.activeDrawerCount > 0
             || (isHostedInRootTabAccessory && chrome.isTabBarHidden)
             || scenePhase != .active
         let idleWordInk = t.primaryInk.opacity(isDarkResolved ? 0.60 : 0.52)
@@ -4807,7 +4807,6 @@ private struct ReaderDockGlassCapsuleModifier: ViewModifier {
 
 private struct ReaderDockScrollCondenseModifier: ViewModifier {
     @Binding var isCondensed: Bool
-    @State private var lastBand: Int = 0
 
     func body(content: Content) -> some View {
         content
@@ -4818,11 +4817,10 @@ private struct ReaderDockScrollCondenseModifier: ViewModifier {
                 let y = max(0, geo.contentOffset.y + geo.contentInsets.top)
                 let maxOffset = max(1, geo.contentSize.height - geo.containerSize.height)
                 let clamped = min(y, maxOffset)
-                return Int((clamped / 10.0).rounded(.down))
-            } action: { _, nextBand in
-                let delta = nextBand - lastBand
+                return Int((clamped / 24.0).rounded(.down))
+            } action: { oldBand, nextBand in
+                let delta = nextBand - oldBand
                 guard delta != 0 else { return }
-                lastBand = nextBand
 
                 if nextBand <= 1 {
                     if isCondensed {

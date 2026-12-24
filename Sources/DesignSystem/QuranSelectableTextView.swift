@@ -1473,23 +1473,7 @@ private final class AudioRecitationInkOverlayView: UIView {
         }
         guard !lineRects.isEmpty else { return }
 
-        // Clear, crisp active-word focus capsule so the spoken word on the Surah page is unmistakably legible while letting Tajwid colors shine
-        ctx.saveGState()
-        let fillAlpha: CGFloat = preservesTajwidColors ? (isDark ? 0.13 : 0.08) : (isDark ? 0.20 : 0.13)
-        let borderAlpha: CGFloat = preservesTajwidColors ? (isDark ? 0.24 : 0.15) : (isDark ? 0.36 : 0.24)
-        for lr in lineRects {
-            let haloRect = lr.insetBy(dx: -5.0, dy: isPassageRTL ? -2.0 : -1.2)
-            if haloRect.intersects(rect) {
-                let path = UIBezierPath(roundedRect: haloRect, cornerRadius: 8.0)
-                progressiveFillColor.withAlphaComponent(fillAlpha).setFill()
-                path.fill()
-                progressiveFillColor.withAlphaComponent(borderAlpha).setStroke()
-                path.lineWidth = 0.8
-                path.stroke()
-            }
-        }
-        ctx.restoreGState()
-
+        // Pure progressive letter-by-letter ink illumination (zero per-word rectangular highlight box!)
         let effectiveFill = (progressiveWordCharRange != nil)
             ? min(1.0, max(0.06, progressiveWordFill))
             : min(1.0, max(0.08, scrubberProgress))
@@ -1893,7 +1877,7 @@ final class SelectablePassageTextView: UITextView {
             updateAudioSweepDisplayLinkLifecycle()
             return
         }
-        if QuranChromeOrchestrator.shared.isUserInteractingWithScrollOrDrawer {
+        if QuranChromeOrchestrator.shared.activeDrawerCount > 0 {
             return
         }
         let nextFill = CGFloat(scrubber.interpolatedActiveWordFill())

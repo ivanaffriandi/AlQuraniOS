@@ -11,13 +11,13 @@ enum QuranAppVersion {
     static var marketing: String {
         let raw = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String)?
             .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return raw.isEmpty ? "4.9.43" : raw
+        return raw.isEmpty ? "4.9.44" : raw
     }
 
     static var build: String {
         let raw = (Bundle.main.infoDictionary?["CFBundleVersion"] as? String)?
             .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return raw.isEmpty ? "92" : raw
+        return raw.isEmpty ? "93" : raw
     }
 
     static var prefixed: String {
@@ -2051,7 +2051,7 @@ private struct QuranObservedAutosizingSheetBody<Header: View, Content: View, Bac
                             .frame(width: cardWidth, alignment: .leading)
                             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { nextBodyH in
                                 guard !controller.isClosingVisually else { return }
-                                guard bodyHeight == 0 || abs(scrollPullOffset) < 1 else { return }
+                                guard bodyHeight == 0 || (abs(scrollPullOffset) < 1 && abs(dragOffset) < 1) else { return }
                                 if nextBodyH > 1 && abs(nextBodyH - bodyHeight) >= 1.5 {
                                     let isFirstMeasure = (bodyHeight == 0)
                                     withAnimation(isFirstMeasure ? nil : QuranLiquidSpring.sheetMorph) {
@@ -2183,14 +2183,14 @@ private struct QuranObservedAutosizingSheetBody<Header: View, Content: View, Bac
                     #else
                     cardShape
                         .strokeBorder(t.strongHairline.opacity(0.85), lineWidth: 0.9)
+                        .shadow(
+                            color: Color.black.opacity(isDarkPalette ? 0.32 : 0.10),
+                            radius: 16,
+                            x: 0,
+                            y: 8
+                        )
                     #endif
                 }
-                .shadow(
-                    color: Color.black.opacity(isDarkPalette ? 0.32 : 0.10),
-                    radius: 16,
-                    x: 0,
-                    y: 8
-                )
                 .padding(.horizontal, outerGap)
                 .padding(.bottom, bottomGap)
                 .scaleEffect(
@@ -2730,7 +2730,8 @@ final class QuranChromeOrchestrator: ObservableObject {
     @Published private(set) var isKeyboardVisible: Bool = false
     @Published private(set) var activeDrawerCount: Int = 0
     @Published private(set) var isSubpageDockCompact: Bool = false
-    @Published private(set) var isAnyScrollActive: Bool = false
+    // Non-Published so touching/releasing any ScrollView triggers ZERO global SwiftUI view invalidations!
+    private(set) var isAnyScrollActive: Bool = false
 
     private(set) var isRootScrollActive: Bool = false
     private(set) var isSubpageScrollActive: Bool = false
@@ -3690,8 +3691,6 @@ private struct QuranSmartBottomClearanceModifier: ViewModifier {
 }
 
 private struct QuranRootScrollMinimizeBinder: UIViewRepresentable {
-    let rebindTick: Int
-
     func makeUIView(context: Context) -> BinderProbeView {
         let v = BinderProbeView()
         v.isUserInteractionEnabled = false
@@ -3716,6 +3715,9 @@ private struct QuranRootScrollMinimizeBinder: UIViewRepresentable {
 
         func rebindActiveScrollViewIfNeeded() {
             guard window != nil else { return }
+            if let bound = lastBoundScrollView, bound.window != nil, bound.isScrollEnabled {
+                return
+            }
             var responder: UIResponder? = self
             var nearestVC: UIViewController?
             var enclosingNav: UINavigationController?
@@ -3789,7 +3791,6 @@ private struct QuranStatusBarScrollBlurModifier: ViewModifier {
     var extraHeight: CGFloat = 2
     var syncsRootTabBar: Bool = false
     @State private var scrollBlurProgress: CGFloat = 0.0
-    @State private var scrollRebindTick: Int = 0
 
     @ViewBuilder
     private func applyScrollEdgeConfiguration<V: View>(_ view: V) -> some View {
@@ -3813,15 +3814,12 @@ private struct QuranStatusBarScrollBlurModifier: ViewModifier {
         applyScrollEdgeConfiguration(content)
             .background {
                 if syncsRootTabBar {
-                    QuranRootScrollMinimizeBinder(rebindTick: scrollRebindTick)
+                    QuranRootScrollMinimizeBinder()
                         .frame(width: 0, height: 0)
                 }
             }
-            .onScrollPhaseChange { oldPhase, phase in
+            .onScrollPhaseChange { _, phase in
                 if syncsRootTabBar {
-                    if oldPhase == .idle && phase != .idle {
-                        scrollRebindTick &+= 1
-                    }
                     QuranChromeOrchestrator.shared.setRootScrollActive(phase != .idle)
                 } else {
                     QuranChromeOrchestrator.shared.setSubpageScrollActive(phase != .idle)
