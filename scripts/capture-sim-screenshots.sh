@@ -48,9 +48,16 @@ if [ ! -d "$APP_BUNDLE" ]; then
   exit 1
 fi
 
-echo "=== 5. Ensuring Simulator Ready & Installing AlQuran.app ==="
+echo "=== 5. Ensuring Simulator Ready, Installing App & Pre-Granting Permissions ==="
 xcrun simctl bootstatus "$IPHONE_UDID" -b
 xcrun simctl install "$IPHONE_UDID" "$APP_BUNDLE"
+
+# Pre-grant CoreLocation & Microphone permissions so SpringBoard NEVER shows a permission dialog!
+xcrun simctl privacy "$IPHONE_UDID" grant location com.ivanaffriandi.alquran || true
+xcrun simctl privacy "$IPHONE_UDID" grant location-always com.ivanaffriandi.alquran || true
+xcrun simctl privacy "$IPHONE_UDID" grant microphone com.ivanaffriandi.alquran || true
+xcrun simctl location "$IPHONE_UDID" set -6.2088,106.8456 || true
+
 xcrun simctl status_bar "$IPHONE_UDID" override \
   --time "9:41" \
   --dataNetwork wifi \
@@ -61,11 +68,11 @@ xcrun simctl status_bar "$IPHONE_UDID" override \
   --batteryState charged \
   --batteryLevel 100
 
-# Warm up app once so first capture never hits cold launch splash
+# Warm up app once
 SIMCTL_CHILD_QURAN_MOCKUP_SCENE="mist_home_light" xcrun simctl launch "$IPHONE_UDID" com.ivanaffriandi.alquran >/dev/null || true
-sleep 3.5
+sleep 3.2
 xcrun simctl terminate "$IPHONE_UDID" com.ivanaffriandi.alquran 2>/dev/null || true
-sleep 0.6
+sleep 0.5
 
 capture_batch() {
   local appearance="$1"
@@ -86,14 +93,8 @@ capture_batch() {
   done
 }
 
-# Batch A: Mist & Dusk Light Mode — Complete Feature Coverage
+# Batch A: Remaining Mist & Dusk Light Mode Screens (now with pre-granted Location!)
 capture_batch "light" \
-  "mist_home_light" \
-  "dusk_home_audio_light" \
-  "mist_reader_light" \
-  "dusk_mushaf_light" \
-  "mist_prayer_light" \
-  "dusk_fasting_light" \
   "mist_qibla_light" \
   "dusk_tasbih_light" \
   "mist_today_light" \
@@ -107,7 +108,7 @@ capture_batch "light" \
   "mist_audio_qari_light" \
   "mist_habit_light"
 
-# Batch B: Mist & Dusk Dark Mode — Complete Feature Coverage
+# Batch B: All Mist & Dusk Dark Mode Screens (now with pre-granted Location!)
 capture_batch "dark" \
   "dusk_start_dark" \
   "mist_start_dark" \
@@ -129,4 +130,4 @@ capture_batch "dark" \
 xcrun simctl terminate "$IPHONE_UDID" com.ivanaffriandi.alquran 2>/dev/null || true
 xcrun simctl shutdown "$IPHONE_UDID" 2>/dev/null || true
 
-echo "=== All 34 Real Mist & Dusk (Light + Dark) iPhone Pro Screenshots Captured Cleanly! ==="
+echo "=== All Clean Mist & Dusk iPhone Pro Screenshots Captured! ==="
