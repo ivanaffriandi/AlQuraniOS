@@ -10,13 +10,13 @@ enum QuranAppVersion {
     static var marketing: String {
         let raw = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String)?
             .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return raw.isEmpty ? "4.9.37" : raw
+        return raw.isEmpty ? "4.9.38" : raw
     }
 
     static var build: String {
         let raw = (Bundle.main.infoDictionary?["CFBundleVersion"] as? String)?
             .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return raw.isEmpty ? "86" : raw
+        return raw.isEmpty ? "87" : raw
     }
 
     static var prefixed: String {
@@ -2071,6 +2071,7 @@ private struct QuranObservedAutosizingSheetBody<Header: View, Content: View, Bac
                         }
                     }
                 }
+                .coordinateSpace(name: "quranDrawerCardSpace")
                 .frame(width: cardWidth, height: liveCardHeight, alignment: .top)
                 .animation(QuranLiquidSpring.sheetMorph, value: isKeyboardUp)
                 .background {

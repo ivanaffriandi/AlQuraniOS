@@ -1185,35 +1185,29 @@ enum QuranRoundedTabIcon {
                 p.stroke()
 
             case .calendarAgenda:
-                // Minimalist rounded calendar matching exact 1.75pt sibling tab stroke family with live local day-of-month inside
-                let frameRect = UIBezierPath(roundedRect: CGRect(x: 4.1, y: 5.1, width: 15.8, height: 14.9), cornerRadius: 3.6)
-                frameRect.lineWidth = 1.75
+                // Ultra-clean minimalist open squircle calendar matching 1.72pt rounded tab family + live local day-of-month centered inside
+                let frameRect = UIBezierPath(roundedRect: CGRect(x: 4.3, y: 5.1, width: 15.4, height: 14.8), cornerRadius: 4.2)
+                frameRect.lineWidth = 1.72
                 frameRect.lineJoinStyle = .round
                 frameRect.stroke()
 
                 let ringL = UIBezierPath()
-                ringL.move(to: CGPoint(x: 8.4, y: 3.4))
-                ringL.addLine(to: CGPoint(x: 8.4, y: 6.2))
-                ringL.lineWidth = 1.75
+                ringL.move(to: CGPoint(x: 8.6, y: 3.4))
+                ringL.addLine(to: CGPoint(x: 8.6, y: 5.5))
+                ringL.lineWidth = 1.72
                 ringL.lineCapStyle = .round
                 ringL.stroke()
 
                 let ringR = UIBezierPath()
-                ringR.move(to: CGPoint(x: 15.6, y: 3.4))
-                ringR.addLine(to: CGPoint(x: 15.6, y: 6.2))
-                ringL.lineWidth = 1.75
+                ringR.move(to: CGPoint(x: 15.4, y: 3.4))
+                ringR.addLine(to: CGPoint(x: 15.4, y: 5.5))
+                ringR.lineWidth = 1.72
                 ringR.lineCapStyle = .round
                 ringR.stroke()
 
-                let sep = UIBezierPath()
-                sep.move(to: CGPoint(x: 4.4, y: 8.85))
-                sep.addLine(to: CGPoint(x: 19.6, y: 8.85))
-                sep.lineWidth = 1.38
-                sep.stroke()
-
                 let dayString = "\(resolvedDay)" as NSString
-                let fontSize: CGFloat = resolvedDay >= 10 ? 8.35 : 8.95
-                let baseFont = UIFont.systemFont(ofSize: fontSize, weight: .bold)
+                let fontSize: CGFloat = resolvedDay >= 10 ? 8.8 : 9.4
+                let baseFont = UIFont.systemFont(ofSize: fontSize, weight: .semibold)
                 let roundedFont: UIFont = {
                     if let desc = baseFont.fontDescriptor.withDesign(.rounded) {
                         return UIFont(descriptor: desc, size: fontSize)
@@ -1223,12 +1217,12 @@ enum QuranRoundedTabIcon {
                 let attrs: [NSAttributedString.Key: Any] = [
                     .font: roundedFont,
                     .foregroundColor: UIColor.black,
-                    .kern: resolvedDay >= 10 ? -0.25 : 0.0
+                    .kern: resolvedDay >= 10 ? -0.30 : 0.0
                 ]
                 let textSize = dayString.size(withAttributes: attrs)
                 let drawOrigin = CGPoint(
                     x: 12.0 - textSize.width * 0.5,
-                    y: 14.32 - textSize.height * 0.5
+                    y: 12.65 - textSize.height * 0.5
                 )
                 dayString.draw(at: drawOrigin, withAttributes: attrs)
 
@@ -1365,32 +1359,27 @@ struct QuranDynamicCalendarIcon: View {
         Canvas { ctx, sz in
             let s = min(sz.width, sz.height) / 24.0
             let lw = strokeWidth * s
-            let frameRect = CGRect(x: 4.1 * s, y: 5.1 * s, width: 15.8 * s, height: 14.9 * s)
+            let frameRect = CGRect(x: 4.3 * s, y: 5.1 * s, width: 15.4 * s, height: 14.8 * s)
             ctx.stroke(
-                Path(roundedRect: frameRect, cornerRadius: 3.6 * s, style: .continuous),
+                Path(roundedRect: frameRect, cornerRadius: 4.2 * s, style: .continuous),
                 with: .foreground,
                 style: StrokeStyle(lineWidth: lw, lineCap: .round, lineJoin: .round)
             )
 
-            var pinsAndHeader = Path()
-            pinsAndHeader.move(to: CGPoint(x: 8.4 * s, y: 3.4 * s))
-            pinsAndHeader.addLine(to: CGPoint(x: 8.4 * s, y: 6.2 * s))
-            pinsAndHeader.move(to: CGPoint(x: 15.6 * s, y: 3.4 * s))
-            pinsAndHeader.addLine(to: CGPoint(x: 15.6 * s, y: 6.2 * s))
-            ctx.stroke(pinsAndHeader, with: .foreground, style: StrokeStyle(lineWidth: lw, lineCap: .round))
+            var pins = Path()
+            pins.move(to: CGPoint(x: 8.6 * s, y: 3.4 * s))
+            pins.addLine(to: CGPoint(x: 8.6 * s, y: 5.5 * s))
+            pins.move(to: CGPoint(x: 15.4 * s, y: 3.4 * s))
+            pins.addLine(to: CGPoint(x: 15.4 * s, y: 5.5 * s))
+            ctx.stroke(pins, with: .foreground, style: StrokeStyle(lineWidth: lw, lineCap: .round))
 
-            var headerLine = Path()
-            headerLine.move(to: CGPoint(x: 4.4 * s, y: 8.85 * s))
-            headerLine.addLine(to: CGPoint(x: 19.6 * s, y: 8.85 * s))
-            ctx.stroke(headerLine, with: .foreground, style: StrokeStyle(lineWidth: max(1.0, lw * 0.80)))
-
-            let fontPt = (day >= 10 ? 8.35 : 8.95) * s
+            let fontPt = (day >= 10 ? 8.8 : 9.4) * s
             let resolvedText = ctx.resolve(
                 Text("\(day)")
-                    .font(.system(size: fontPt, weight: .bold, design: .rounded))
-                    .kerning(day >= 10 ? -0.25 * s : 0)
+                    .font(.system(size: fontPt, weight: .semibold, design: .rounded))
+                    .kerning(day >= 10 ? -0.30 * s : 0)
             )
-            ctx.draw(resolvedText, at: CGPoint(x: 12.0 * s, y: 14.32 * s), anchor: .center)
+            ctx.draw(resolvedText, at: CGPoint(x: 12.0 * s, y: 12.65 * s), anchor: .center)
         }
         .frame(width: size, height: size)
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in

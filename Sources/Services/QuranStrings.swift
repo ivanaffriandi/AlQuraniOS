@@ -39,7 +39,7 @@ enum L {
         m(l, en: "Read", id: "Baca", nl: "Lezen", fr: "Lire", de: "Lesen", zh: "诵读", ja: "読む")
     }
     static func tabAgenda(_ l: AppLanguage) -> String {
-        m(l, en: "Agenda", id: "Agenda", nl: "Agenda", fr: "Agenda", de: "Kalender", zh: "日程", ja: "予定")
+        m(l, en: "Today", id: "Hari Ini", nl: "Vandaag", fr: "Aujourd’hui", de: "Heute", zh: "今日", ja: "今日")
     }
     static func tabSearch(_ l: AppLanguage) -> String {
         m(l, en: "Search", id: "Cari", nl: "Zoeken", fr: "Recherche", de: "Suche", zh: "搜索", ja: "検索")

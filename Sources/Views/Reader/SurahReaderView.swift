@@ -1043,7 +1043,7 @@ struct SurahReaderView: View {
                         syncLiveReaderSpot()
                         store.showQuickJumpSheet = true
                     } label: {
-                        Group {
+                        ZStack {
                             if hasAudio {
                                 VStack(spacing: 0.5) {
                                     Text(isInSurahTafsirMode ? "\(clampedTafsirVerse)" : "\(visiblePageNumber)")
@@ -1059,6 +1059,12 @@ struct SurahReaderView: View {
                                         .contentTransition(.numericText())
                                 }
                                 .frame(width: rowHeight, height: rowHeight)
+                                .transition(
+                                    .asymmetric(
+                                        insertion: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.80)),
+                                        removal: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.80))
+                                    )
+                                )
                             } else if isInSurahTafsirMode {
                                 HStack(spacing: 6) {
                                     Text("\(L.verse(lang)) \(clampedTafsirVerse)")
@@ -1070,8 +1076,15 @@ struct SurahReaderView: View {
                                         .foregroundStyle(t.secondaryInk)
                                         .contentTransition(.numericText())
                                 }
+                                .fixedSize(horizontal: true, vertical: false)
                                 .padding(.horizontal, 16)
                                 .frame(height: rowHeight)
+                                .transition(
+                                    .asymmetric(
+                                        insertion: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.88, anchor: .leading)),
+                                        removal: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.88, anchor: .leading))
+                                    )
+                                )
                             } else {
                                 HStack(spacing: 6) {
                                     Text("\(L.page(lang)) \(visiblePageNumber)")
@@ -1083,12 +1096,22 @@ struct SurahReaderView: View {
                                         .foregroundStyle(t.secondaryInk)
                                         .contentTransition(.numericText())
                                 }
+                                .fixedSize(horizontal: true, vertical: false)
                                 .padding(.horizontal, 16)
                                 .frame(height: rowHeight)
+                                .transition(
+                                    .asymmetric(
+                                        insertion: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.88, anchor: .leading)),
+                                        removal: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.88, anchor: .leading))
+                                    )
+                                )
                             }
                         }
+                        .clipShape(Capsule(style: .continuous))
                         .contentShape(Capsule(style: .continuous))
                         .modifier(ReaderDockGlassCapsuleModifier(glassID: "reader-page-glass", namespace: readerDockNamespace))
+                        .animation(QuranLiquidSpring.islandMorph, value: hasAudio)
+                        .animation(QuranLiquidSpring.islandMorph, value: isInSurahTafsirMode)
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("\(L.page(lang)) \(visiblePageNumber), Juz \(visibleJuzNumber)")

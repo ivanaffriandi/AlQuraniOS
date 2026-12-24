@@ -597,41 +597,22 @@ struct BookmarksView: View {
                     .transition(QuranTransition.microPop)
                     .accessibilityLabel(L.cancelLabelShort(lang))
                 } else {
-                    let showTimelineHeader = isScrollingJournal && (journalScrollOffsetY > 4 || journalScrollProgress > 0.005)
-                    ZStack {
-                        if showTimelineHeader, let activeDate = activeScrollingTimelineDate {
-                            JournalHeaderTimelinePillContent(
-                                date: activeDate,
-                                language: lang,
-                                tokens: t
+                    Text(L.savedTitle(lang))
+                        .id("journal-header-title")
+                        .font(.system(size: 15.5, weight: .semibold))
+                        .tracking(-0.2)
+                        .foregroundStyle(t.primaryInk)
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
+                        .padding(.horizontal, 16)
+                        .frame(height: 40)
+                        .modifier(JournalHeaderMorphGlassModifier(glassID: "journal-title-pill-glass", namespace: journalHeaderMorphNamespace))
+                        .transition(
+                            .asymmetric(
+                                insertion: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.88, anchor: .leading)),
+                                removal: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.88, anchor: .leading))
                             )
-                            .id("journal-header-timeline")
-                            .transition(
-                                .asymmetric(
-                                    insertion: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.90, anchor: .leading)),
-                                    removal: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.92, anchor: .leading))
-                                )
-                            )
-                        } else {
-                            Text(L.savedTitle(lang))
-                                .id("journal-header-title")
-                                .font(.system(size: 15.5, weight: .semibold))
-                                .tracking(-0.2)
-                                .foregroundStyle(t.primaryInk)
-                                .lineLimit(1)
-                                .transition(
-                                    .asymmetric(
-                                        insertion: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.92, anchor: .leading)),
-                                        removal: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.90, anchor: .leading))
-                                    )
-                                )
-                        }
-                    }
-                    .padding(.horizontal, 15)
-                    .frame(height: 40)
-                    .modifier(JournalHeaderMorphGlassModifier(glassID: "journal-title-pill-glass", namespace: journalHeaderMorphNamespace))
-                    .animation(.spring(response: 0.42, dampingFraction: 0.74), value: showTimelineHeader)
-                    .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .leading)))
+                        )
 
                     Spacer()
 
@@ -648,7 +629,12 @@ struct BookmarksView: View {
                             .quranGlassOrb(interactive: true)
                     }
                     .buttonStyle(.plain)
-                    .transition(.opacity.combined(with: .scale(scale: 0.9, anchor: .trailing)))
+                    .transition(
+                        .asymmetric(
+                            insertion: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.84, anchor: .trailing)),
+                            removal: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.84, anchor: .trailing))
+                        )
+                    )
                     .accessibilityLabel(L.filterAll(lang))
 
                     Button {
@@ -683,10 +669,16 @@ struct BookmarksView: View {
                             .quranGlassOrb(interactive: true)
                     }
                     .buttonStyle(.plain)
-                    .transition(.opacity.combined(with: .scale(scale: 0.9, anchor: .trailing)))
+                    .transition(
+                        .asymmetric(
+                            insertion: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.84, anchor: .trailing)),
+                            removal: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.84, anchor: .trailing))
+                        )
+                    )
                     .accessibilityLabel(L.newNoteTitle(lang))
                 }
             }
+            .animation(QuranLiquidSpring.islandMorph, value: showSearchBar)
         }
     }
 
@@ -1047,14 +1039,26 @@ struct BookmarksView: View {
 
                 VStack(alignment: .leading, spacing: 0) {
                     if isFirstOfDay {
-                        JournalTimelineDateDividerPill(
-                            date: note.updatedAt,
-                            language: lang,
-                            tokens: t,
-                            showsLeadingStem: index > 0
-                        )
-                        .padding(.top, index == 0 ? 2 : 6)
-                        .padding(.bottom, 8)
+                        if index == 0 {
+                            JournalTimelineDateDividerPill(
+                                date: note.updatedAt,
+                                language: lang,
+                                tokens: t,
+                                isVisible: isScrollingJournal
+                            )
+                            .frame(height: isScrollingJournal ? 34 : 0, alignment: .top)
+                            .clipped()
+                            .animation(QuranLiquidSpring.islandMorph, value: isScrollingJournal)
+                        } else {
+                            JournalTimelineDateDividerPill(
+                                date: note.updatedAt,
+                                language: lang,
+                                tokens: t,
+                                isVisible: isScrollingJournal
+                            )
+                            .padding(.top, 4)
+                            .padding(.bottom, 8)
+                        }
                     }
 
                     swipeableNoteRow(note, tokens: t, lang: lang)
@@ -1244,6 +1248,7 @@ struct BookmarksView: View {
         }
         Button {
             if vault.hasConfiguredPin {
+                QuranHaptics.success()
                 withAnimation(QuranLiquidSpring.viscous) {
                     store.setLockJournalNote(id: note.id, locked: true)
                 }
@@ -1251,7 +1256,12 @@ struct BookmarksView: View {
                     L.m(lang, en: "Note locked", id: "Catatan dikunci", nl: "Notitie vergrendeld", fr: "Note verrouillée", de: "Notiz gesperrt", zh: "札记已锁定", ja: "ノートをロックしました")
                 )
             } else {
-                showPinSetupForNoteID = note.id
+                QuranHaptics.selection()
+                let targetID = note.id
+                // Wait briefly for UIKit's UIContextMenu dismissal animation to finish before presenting the 6-digit PIN setup drawer!
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
+                    showPinSetupForNoteID = targetID
+                }
             }
         } label: {
             Label(
@@ -4728,19 +4738,26 @@ private struct NativeJournalEditorView: View {
         dismissAllKeyboards()
         if !QuranJournalVaultSecurity.shared.hasConfiguredPin {
             QuranHaptics.selection()
-            showEditorVaultPinSetup = true
+            // Defer slightly so any active UIMenu or keyboard teardown completes cleanly before presenting the 6-digit PIN creation sheet!
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.10) {
+                showEditorVaultPinSetup = true
+            }
             return
         }
         performEditorLockToggle(lang: lang)
     }
 
     private func performEditorLockToggle(lang: AppLanguage) {
-        QuranHaptics.selection()
         withAnimation(QuranLiquidSpring.dropletPop) {
             draft.isLocked.toggle()
             if draft.isLocked {
                 draft.isPinned = false
             }
+        }
+        if draft.isLocked {
+            QuranHaptics.success()
+        } else {
+            QuranHaptics.selection()
         }
         var clean = draft
         clean.syncDerivedFields()
@@ -4755,10 +4772,16 @@ private struct NativeJournalEditorView: View {
             )
             // When locking a note from the main Journal (outside the Vault session), move it immediately into the Vault!
             if clean.isLocked && !store.isInsideLockedVaultSubpage {
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.16) {
                     onCloseEditor()
                 }
             }
+        } else {
+            store.showToast(
+                clean.isLocked
+                    ? L.m(lang, en: "Will save as locked note", id: "Akan disimpan sebagai catatan terkunci", nl: "Wordt vergrendeld opgeslagen", fr: "Sera enregistrée verrouillée", de: "Wird gesperrt gespeichert", zh: "将保存为加密札记", ja: "ロック付きで保存されます")
+                    : L.m(lang, en: "Note unlocked", id: "Kunci catatan dibuka", nl: "Notitie ontgrendeld", fr: "Note déverrouillée", de: "Notiz entsperrt", zh: "已解除锁定", ja: "ロックを解除しました")
+            )
         }
     }
 
@@ -4875,6 +4898,8 @@ private struct NativeJournalEditorView: View {
                                 Image(systemName: draft.isLocked ? "lock.fill" : "lock")
                                     .font(.system(size: 14.5, weight: draft.isLocked ? .semibold : .medium))
                                     .foregroundStyle(draft.isLocked ? accent : t.primaryInk)
+                                    .contentTransition(.symbolEffect(.replace))
+                                    .symbolEffect(.bounce, value: draft.isLocked)
                                     .frame(width: 40, height: 40)
                                     .contentShape(Rectangle())
                             }
@@ -5362,32 +5387,18 @@ private struct NativeJournalEditorView: View {
         let canSave = draft.isMeaningful
         let hasCustomStationery = (draft.paperStyle != .plain || draft.tint != .none || draft.atmosphere != .none)
         let toolbarHeight: CGFloat = 44
+        let isToolsCollapsed = isEditorToolbarMinimized && !isRelatedToolbarOptionOpen
+        let expandedToolsWidth: CGFloat = 204
+        let liquidMorphSpring = Animation.spring(response: 0.36, dampingFraction: 0.80, blendDuration: 0.06)
 
         return HStack(alignment: .center, spacing: 8) {
-            // Smart Idle- & Scroll-Aware Left Tool Bar (Exact 44pt metric across every sibling button!):
-            // Auto-minimizes into a single circular Liquid Glass orb when idle or scrolling, EXCEPT while a related option panel (Aa / Verse Picker / Paper+Atmosphere) is open!
-            if isEditorToolbarMinimized && !isRelatedToolbarOptionOpen {
-                Button {
-                    QuranHaptics.selection()
-                    withAnimation(QuranLiquidSpring.islandMorph) {
-                        isEditorToolbarMinimized = false
-                    }
-                    scheduleEditorToolbarIdleMinimize(delayNanoseconds: 3_200_000_000)
-                } label: {
-                    Image(systemName: "plus")
-                        .font(.system(size: 15.5, weight: .semibold))
-                        .foregroundStyle(hasCustomStationery ? accent : t.primaryInk)
-                        .frame(width: toolbarHeight, height: toolbarHeight)
-                        .contentShape(Capsule(style: .continuous))
-                        .modifier(QuranMatchedGlassCapsuleModifier(glassID: "journal-tools-glass", namespace: journalAudioDockNS))
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(L.m(lang, en: "Expand writing tools", id: "Buka alat catatan", nl: "Schrijftools tonen", fr: "Afficher les outils", de: "Werkzeuge einblenden", zh: "展开编辑工具", ja: "編集ツールを展開"))
-            } else {
+            // Single Persistent Liquid Glass Shell that stretches continuously between 44×44 (+) Orb and 204×44 5-Tool Pillbar!
+            ZStack {
+                // 1. Expanded 5-Tool Writing Row (Unfurls smoothly inside the stretching glass shell)
                 HStack(spacing: 0) {
                     Button {
                         QuranHaptics.selection()
-                        withAnimation(QuranLiquidSpring.chromeSync) {
+                        withAnimation(liquidMorphSpring) {
                             if showStationeryPopover { showStationeryPopover = false }
                             showFormatBar.toggle()
                         }
@@ -5408,7 +5419,6 @@ private struct NativeJournalEditorView: View {
 
                     Divider().frame(height: 16).overlay(t.hairline)
 
-                    // Insert Native To-Do Checklist Block
                     Button {
                         QuranHaptics.selection()
                         showStationeryPopover = false
@@ -5427,7 +5437,6 @@ private struct NativeJournalEditorView: View {
 
                     Divider().frame(height: 16).overlay(t.hairline)
 
-                    // Pick a Verse (Refined Bespoke Quote-Card Icon!)
                     Button {
                         QuranHaptics.selection()
                         toolbarIdleMinimizeTask?.cancel()
@@ -5447,7 +5456,6 @@ private struct NativeJournalEditorView: View {
 
                     Divider().frame(height: 16).overlay(t.hairline)
 
-                    // Add Gallery Photo
                     PhotosPicker(selection: $pickedPhotoItems, maxSelectionCount: 5, matching: .images) {
                         Image(systemName: "photo")
                             .font(.system(size: 14, weight: .medium))
@@ -5459,10 +5467,9 @@ private struct NativeJournalEditorView: View {
 
                     Divider().frame(height: 16).overlay(t.hairline)
 
-                    // Single Unified Minimalist Paper & Page Colour Bubble Trigger!
                     Button {
                         QuranHaptics.selection()
-                        withAnimation(QuranLiquidSpring.chromeSync) {
+                        withAnimation(liquidMorphSpring) {
                             if showFormatBar { showFormatBar = false }
                             showStationeryPopover.toggle()
                         }
@@ -5485,11 +5492,39 @@ private struct NativeJournalEditorView: View {
                     .buttonStyle(.plain)
                     .accessibilityLabel(L.m(lang, en: "Page Colour & Paper", id: "Warna & Jenis Kertas", nl: "Paginakleur & papier", fr: "Couleur & papier", de: "Seitenfarbe & Papier", zh: "纸张底色与样式", ja: "ページカラーと用紙"))
                 }
-                .padding(.horizontal, 6)
-                .frame(height: toolbarHeight)
-                .contentShape(Capsule(style: .continuous))
-                .modifier(QuranMatchedGlassCapsuleModifier(glassID: "journal-tools-glass", namespace: journalAudioDockNS))
+                .padding(.horizontal, 5)
+                .frame(width: expandedToolsWidth, height: toolbarHeight)
+                .opacity(isToolsCollapsed ? 0.0 : 1.0)
+                .scaleEffect(isToolsCollapsed ? 0.72 : 1.0, anchor: .leading)
+                .blur(radius: isToolsCollapsed ? 5.0 : 0.0)
+                .allowsHitTesting(!isToolsCollapsed)
+
+                // 2. Collapsed (+) Trigger Centered Inside the Exact Same Stretching Liquid Glass Shell
+                Button {
+                    QuranHaptics.selection()
+                    withAnimation(liquidMorphSpring) {
+                        isEditorToolbarMinimized = false
+                    }
+                    scheduleEditorToolbarIdleMinimize(delayNanoseconds: 3_200_000_000)
+                } label: {
+                    Image(systemName: "plus")
+                        .font(.system(size: 15.5, weight: .semibold))
+                        .foregroundStyle(hasCustomStationery ? accent : t.primaryInk)
+                        .rotationEffect(.degrees(isToolsCollapsed ? 0 : 90))
+                        .scaleEffect(isToolsCollapsed ? 1.0 : 0.45)
+                        .frame(width: toolbarHeight, height: toolbarHeight)
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .opacity(isToolsCollapsed ? 1.0 : 0.0)
+                .blur(radius: isToolsCollapsed ? 0.0 : 4.0)
+                .allowsHitTesting(isToolsCollapsed)
+                .accessibilityLabel(L.m(lang, en: "Expand writing tools", id: "Buka alat catatan", nl: "Schrijftools tonen", fr: "Afficher les outils", de: "Werkzeuge einblenden", zh: "展开编辑工具", ja: "編集ツールを展開"))
             }
+            .frame(width: isToolsCollapsed ? toolbarHeight : expandedToolsWidth, height: toolbarHeight)
+            .clipShape(Capsule(style: .continuous))
+            .contentShape(Capsule(style: .continuous))
+            .modifier(QuranMatchedGlassCapsuleModifier(glassID: "journal-tools-glass", namespace: journalAudioDockNS))
 
             if showInlineAudioRow {
                 SmartAudioLiquidRow(
@@ -5553,6 +5588,12 @@ private struct NativeJournalEditorView: View {
                         .modifier(QuranMatchedGlassOrbModifier(glassID: "journal-keyboard-glass", namespace: journalAudioDockNS))
                 }
                 .buttonStyle(.plain)
+                .transition(
+                    .asymmetric(
+                        insertion: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.80, anchor: .trailing)),
+                        removal: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.80, anchor: .trailing))
+                    )
+                )
             }
 
             // Save (Checkmark) Button — Exact 44×44 Orb Sejajar at Bottom-Right!
@@ -5571,7 +5612,8 @@ private struct NativeJournalEditorView: View {
             .accessibilityLabel(L.doneLabel(lang))
         }
         .frame(height: toolbarHeight)
-        .animation(QuranLiquidSpring.morph, value: isAnyKeyboardOpen)
+        .animation(liquidMorphSpring, value: isToolsCollapsed)
+        .animation(QuranLiquidSpring.islandMorph, value: isAnyKeyboardOpen)
     }
 
     private func compactEmbeddedQuoteBlock(
@@ -6954,6 +6996,7 @@ private struct NotesSearchGlassMorphOrbModifier: ViewModifier {
             content
                 .glassEffect(.regular.interactive(), in: .circle)
                 .glassEffectID(glassID, in: namespace)
+                .glassEffectTransition(.matchedGeometry)
         } else {
             content
                 .quranGlassOrb(interactive: true)
@@ -6977,6 +7020,7 @@ private struct NotesSearchGlassMorphCapsuleModifier: ViewModifier {
             content
                 .glassEffect(.regular.interactive(), in: .capsule)
                 .glassEffectID(glassID, in: namespace)
+                .glassEffectTransition(.matchedGeometry)
         } else {
             content
                 .quranGlassCapsule(interactive: true)
@@ -7291,8 +7335,10 @@ private struct DailyMoodLiquidGlassBar: View {
     @State private var isUnlockSuccessMorph: Bool = false
     @State private var rejectShakeOffset: CGFloat = 0
 
+    private let pinDigits = QuranJournalVaultSecurity.pinLength
+
     private var kenyalMoodSpring: Animation {
-        .interpolatingSpring(mass: 0.50, stiffness: 285, damping: 17.8)
+        .spring(response: 0.36, dampingFraction: 0.78, blendDuration: 0.05)
     }
 
     private var crimsonReject: Color {
@@ -7303,40 +7349,28 @@ private struct DailyMoodLiquidGlassBar: View {
         Color(red: 0.16, green: 0.74, blue: 0.48)
     }
 
-    @ViewBuilder
-    private func moodGlassContainer<Content: View>(@ViewBuilder content: () -> Content) -> some View {
-        #if compiler(>=6.2)
-        if #available(iOS 26.0, *) {
-            GlassEffectContainer(spacing: 8) {
-                content()
-            }
-        } else {
-            content()
-        }
-        #else
-        content()
-        #endif
-    }
-
     var body: some View {
         let today = Date()
         let activeMood = store.dailyMood(for: today)
         let cooldownSecs = vault.remainingCooldownSeconds()
+        let barH: CGFloat = 40
 
-        moodGlassContainer {
-            HStack(spacing: 8) {
+        // IMPORTANT: Do NOT wrap the horizontal Mood ScrollView and the Right Lock Orb in a shared GlassEffectContainer!
+        // Keeping them strictly separated with hard horizontal clipping prevents Liquid Glass metaballs from ever merging Mood pills into the Lock button!
+        HStack(spacing: 10) {
+            // 1. LEFT ZONE: Mood Options Strip (or Minimized Single Mood Orb while 6-Digit PIN Pillbar is Open)
+            Group {
                 if isPinEntryExpanded {
-                    // 1. Minimized Far-Left Mood Pill (Tap to Cancel PIN & Restore Mood Strip!)
                     Button {
                         collapsePinBar()
                     } label: {
                         let moodIcon = activeMood.map { "\($0.systemIcon).fill" } ?? "face.smiling"
                         let moodTint = activeMood?.resolvedTint(isDark: isDark) ?? tokens.secondaryInk
                         Image(systemName: moodIcon)
-                            .font(.system(size: 14, weight: .semibold))
+                            .font(.system(size: 14.5, weight: .semibold))
                             .foregroundStyle(moodTint)
                             .symbolRenderingMode(.hierarchical)
-                            .frame(width: 38, height: 38)
+                            .frame(width: barH, height: barH)
                             .contentShape(Circle())
                             .matchedGeometryEffect(
                                 id: activeMood.map { "mood-pill-\($0.rawValue)" } ?? "mood-minimized-pill",
@@ -7351,118 +7385,9 @@ private struct DailyMoodLiquidGlassBar: View {
                             removal: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.80, anchor: .leading))
                         )
                     )
-
-                    // 2. Native Morphing Liquid Glass PIN Pillbar (Transforms Directly From the Right Lock Orb!)
-                    ZStack {
-                        VaultNumericPinHiddenField(
-                            text: $pinInput,
-                            isFocused: $isPinFocused,
-                            maxDigits: 4
-                        )
-                        .frame(width: 1, height: 1)
-                        .opacity(0.01)
-
-                        HStack(spacing: 10) {
-                            Image(systemName: isUnlockSuccessMorph ? "lock.open.fill" : "lock.fill")
-                                .font(.system(size: 13, weight: .semibold))
-                                .foregroundStyle(
-                                    isRejectingPin
-                                        ? crimsonReject
-                                        : (isUnlockSuccessMorph ? emeraldSuccess : tokens.accent)
-                                )
-                                .contentTransition(.symbolEffect(.replace))
-
-                            if cooldownSecs > 0 {
-                                Text(
-                                    L.m(
-                                        lang,
-                                        en: "Wait \(cooldownSecs)s",
-                                        id: "Tunggu \(cooldownSecs)d",
-                                        nl: "Wacht \(cooldownSecs)s",
-                                        fr: "Attendez \(cooldownSecs)s",
-                                        de: "Warte \(cooldownSecs)s",
-                                        zh: "请等待 \(cooldownSecs)秒",
-                                        ja: "\(cooldownSecs)秒待機"
-                                    )
-                                )
-                                .font(.system(size: 12, weight: .semibold).monospacedDigit())
-                                .foregroundStyle(crimsonReject)
-                            } else {
-                                if !vault.hasConfiguredPin {
-                                    Text(
-                                        firstSetupPinDraft == nil
-                                            ? L.m(lang, en: "New PIN", id: "Buat PIN", nl: "Nieuwe PIN", fr: "Nouveau PIN", de: "Neue PIN", zh: "设置密码", ja: "新規PIN")
-                                            : L.m(lang, en: "Confirm", id: "Ulangi PIN", nl: "Bevestig", fr: "Confirmer", de: "Bestätigen", zh: "确认密码", ja: "PIN確認")
-                                    )
-                                    .font(.system(size: 12, weight: .semibold))
-                                    .foregroundStyle(isRejectingPin ? crimsonReject : tokens.secondaryInk)
-                                    .lineLimit(1)
-                                } else {
-                                    Text("PIN")
-                                        .font(.system(size: 11.5, weight: .semibold))
-                                        .foregroundStyle(isRejectingPin ? crimsonReject : tokens.secondaryInk)
-                                }
-
-                                Spacer(minLength: 2)
-
-                                HStack(spacing: 9) {
-                                    ForEach(0..<4, id: \.self) { dotIdx in
-                                        let filled = dotIdx < pinInput.count
-                                        let dotColor: Color = {
-                                            if isRejectingPin { return crimsonReject }
-                                            if isUnlockSuccessMorph { return emeraldSuccess }
-                                            return filled ? tokens.accent : tokens.strongHairline
-                                        }()
-                                        Circle()
-                                            .fill(filled || isRejectingPin ? dotColor : Color.clear)
-                                            .overlay(
-                                                Circle()
-                                                    .strokeBorder(dotColor, lineWidth: filled ? 0 : 1.4)
-                                            )
-                                            .frame(width: 9.5, height: 9.5)
-                                            .scaleEffect(filled ? 1.08 : 1.0)
-                                            .animation(.spring(response: 0.22, dampingFraction: 0.72), value: filled)
-                                    }
-                                }
-                            }
-
-                            Spacer(minLength: 2)
-
-                            Button {
-                                collapsePinBar()
-                            } label: {
-                                Image(systemName: "xmark")
-                                    .font(.system(size: 9.5, weight: .bold))
-                                    .foregroundStyle(tokens.secondaryInk)
-                                    .frame(width: 24, height: 24)
-                                    .background(tokens.insetSurface.opacity(0.85), in: Circle())
-                            }
-                            .buttonStyle(.plain)
-                        }
-                        .padding(.leading, 13)
-                        .padding(.trailing, 8)
-                    }
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 38)
-                    .contentShape(Capsule(style: .continuous))
-                    .onTapGesture {
-                        isPinFocused = true
-                    }
-                    .modifier(NotesSearchGlassMorphCapsuleModifier(glassID: "journal-vault-lock-glass", namespace: moodLiquidNamespace))
-                    .overlay(
-                        Capsule(style: .continuous)
-                            .strokeBorder(
-                                isRejectingPin
-                                    ? crimsonReject.opacity(0.85)
-                                    : (isUnlockSuccessMorph ? emeraldSuccess.opacity(0.75) : Color.clear),
-                                lineWidth: 1.35
-                            )
-                    )
-                    .offset(x: rejectShakeOffset)
-                } else {
-                    // Normal State: Mood Options on the Left + Circular Native Liquid Glass Lock Orb on the Right!
-                    if let selected = activeMood {
-                        let tint = selected.resolvedTint(isDark: isDark)
+                } else if let selected = activeMood {
+                    let tint = selected.resolvedTint(isDark: isDark)
+                    HStack(spacing: 0) {
                         Button {
                             QuranHaptics.selection()
                             withAnimation(kenyalMoodSpring) {
@@ -7481,7 +7406,7 @@ private struct DailyMoodLiquidGlassBar: View {
                                     .lineLimit(1)
                             }
                             .padding(.horizontal, 14)
-                            .frame(height: 38)
+                            .frame(height: barH)
                             .fixedSize(horizontal: true, vertical: false)
                             .contentShape(Capsule(style: .continuous))
                             .matchedGeometryEffect(id: "mood-pill-\(selected.rawValue)", in: moodLiquidNamespace)
@@ -7493,72 +7418,214 @@ private struct DailyMoodLiquidGlassBar: View {
                                 )
                             )
                         }
-                        .quranLiquidPress(intensity: 1.25)
+                        .quranLiquidPress(intensity: 1.2)
 
-                        Spacer(minLength: 6)
-                    } else {
-                        QuranScrollablePillTrack(bleedLeading: 0, bleedTrailing: 4, featherWidth: 18) {
-                            HStack(spacing: 7) {
-                                ForEach(DailyJournalMood.allCases) { mood in
-                                    let tint = mood.resolvedTint(isDark: isDark)
+                        Spacer(minLength: 4)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                } else {
+                    QuranScrollablePillTrack(bleedLeading: 0, bleedTrailing: 0, featherWidth: 20) {
+                        HStack(spacing: 7) {
+                            ForEach(DailyJournalMood.allCases) { mood in
+                                let tint = mood.resolvedTint(isDark: isDark)
 
-                                    Button {
-                                        QuranHaptics.selection()
-                                        onMoodPicked?(mood)
-                                        withAnimation(kenyalMoodSpring) {
-                                            store.toggleDailyMood(mood, for: today)
-                                        }
-                                    } label: {
-                                        HStack(spacing: 5.5) {
-                                            Image(systemName: mood.systemIcon)
-                                                .font(.system(size: 12, weight: .medium))
-                                                .foregroundStyle(tint)
-                                                .symbolRenderingMode(.hierarchical)
-
-                                            Text(mood.title(for: lang))
-                                                .font(.system(size: 12, weight: .medium))
-                                                .foregroundStyle(tokens.primaryInk.opacity(0.90))
-                                                .lineLimit(1)
-                                        }
-                                        .padding(.horizontal, 12.5)
-                                        .frame(height: 38)
-                                        .fixedSize(horizontal: true, vertical: false)
-                                        .contentShape(Capsule(style: .continuous))
-                                        .matchedGeometryEffect(id: "mood-pill-\(mood.rawValue)", in: moodLiquidNamespace)
-                                        .quranGlassCapsule(interactive: true)
+                                Button {
+                                    QuranHaptics.selection()
+                                    onMoodPicked?(mood)
+                                    withAnimation(kenyalMoodSpring) {
+                                        store.toggleDailyMood(mood, for: today)
                                     }
-                                    .quranLiquidPress(intensity: 1.22)
-                                }
-                            }
-                            .padding(.leading, 2)
-                            .padding(.trailing, 4)
-                            .padding(.vertical, 1)
-                        }
-                        .transition(
-                            .asymmetric(
-                                insertion: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.92, anchor: .leading)),
-                                removal: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.88, anchor: .leading))
-                            )
-                        )
-                    }
+                                } label: {
+                                    HStack(spacing: 5.5) {
+                                        Image(systemName: mood.systemIcon)
+                                            .font(.system(size: 12, weight: .medium))
+                                            .foregroundStyle(tint)
+                                            .symbolRenderingMode(.hierarchical)
 
-                    // Circular Native Liquid Glass Icon-Only Lock Vault Trigger on the Right!
-                    Button {
-                        openPinBar()
-                    } label: {
-                        Image(systemName: "lock.fill")
-                            .font(.system(size: 13.5, weight: .semibold))
-                            .foregroundStyle(tokens.primaryInk)
-                            .frame(width: 38, height: 38)
-                            .contentShape(Circle())
-                            .modifier(NotesSearchGlassMorphOrbModifier(glassID: "journal-vault-lock-glass", namespace: moodLiquidNamespace))
+                                        Text(mood.title(for: lang))
+                                            .font(.system(size: 12, weight: .medium))
+                                            .foregroundStyle(tokens.primaryInk.opacity(0.90))
+                                            .lineLimit(1)
+                                    }
+                                    .padding(.horizontal, 12.5)
+                                    .frame(height: barH)
+                                    .fixedSize(horizontal: true, vertical: false)
+                                    .contentShape(Capsule(style: .continuous))
+                                    .matchedGeometryEffect(id: "mood-pill-\(mood.rawValue)", in: moodLiquidNamespace)
+                                    .quranGlassCapsule(interactive: true)
+                                }
+                                .quranLiquidPress(intensity: 1.18)
+                            }
+                        }
+                        .padding(.horizontal, 2)
+                        .padding(.vertical, 2)
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(
-                        L.m(lang, en: "Locked Journal", id: "Jurnal Terkunci", nl: "Vergrendeld dagboek", fr: "Journal verrouillé", de: "Gesperrtes Journal", zh: "加密札记", ja: "ロック済みノート")
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .clipped()
+                    .transition(
+                        .asymmetric(
+                            insertion: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.94, anchor: .leading)),
+                            removal: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.90, anchor: .leading))
+                        )
                     )
                 }
             }
+
+            // 2. RIGHT ZONE: Single Continuous Stretching Liquid Glass Capsule (40×40 Circular Lock Orb <-> Full 6-Digit Interactive PIN Pillbar!)
+            ZStack {
+                if isPinEntryExpanded {
+                    VaultNumericPinHiddenField(
+                        text: $pinInput,
+                        isFocused: $isPinFocused,
+                        maxDigits: pinDigits
+                    )
+                    .frame(width: 1, height: 1)
+                    .opacity(0.01)
+                }
+
+                // Expanded 6-Digit PIN Interior
+                HStack(spacing: 8) {
+                    Image(systemName: isUnlockSuccessMorph ? "lock.open.fill" : "lock.fill")
+                        .font(.system(size: 13.5, weight: .semibold))
+                        .foregroundStyle(
+                            isRejectingPin
+                                ? crimsonReject
+                                : (isUnlockSuccessMorph ? emeraldSuccess : tokens.accent)
+                        )
+                        .contentTransition(.symbolEffect(.replace))
+                        .symbolEffect(.bounce, value: isUnlockSuccessMorph)
+
+                    if cooldownSecs > 0 {
+                        Text(
+                            L.m(
+                                lang,
+                                en: "Wait \(cooldownSecs)s",
+                                id: "Tunggu \(cooldownSecs)d",
+                                nl: "Wacht \(cooldownSecs)s",
+                                fr: "Attendez \(cooldownSecs)s",
+                                de: "Warte \(cooldownSecs)s",
+                                zh: "请等待 \(cooldownSecs)秒",
+                                ja: "\(cooldownSecs)秒待機"
+                            )
+                        )
+                        .font(.system(size: 12, weight: .semibold).monospacedDigit())
+                        .foregroundStyle(crimsonReject)
+                        Spacer(minLength: 2)
+                    } else {
+                        Text(
+                            !vault.hasConfiguredPin
+                                ? (firstSetupPinDraft == nil
+                                    ? L.m(lang, en: "Set PIN", id: "Buat PIN", nl: "Nieuwe PIN", fr: "Créer PIN", de: "Neue PIN", zh: "设密码", ja: "新規PIN")
+                                    : L.m(lang, en: "Confirm", id: "Ulangi", nl: "Bevestig", fr: "Confirmer", de: "Bestätigen", zh: "确认", ja: "確認"))
+                                : "PIN"
+                        )
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .foregroundStyle(isRejectingPin ? crimsonReject : tokens.secondaryInk)
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
+
+                        Spacer(minLength: 2)
+
+                        // 6 Tactile Interactive Liquid PIN Dots
+                        HStack(spacing: 7.5) {
+                            ForEach(0..<pinDigits, id: \.self) { dotIdx in
+                                let filled = dotIdx < pinInput.count
+                                let isLatest = (dotIdx == pinInput.count - 1 && filled)
+                                let dotColor: Color = {
+                                    if isRejectingPin { return crimsonReject }
+                                    if isUnlockSuccessMorph { return emeraldSuccess }
+                                    return filled ? tokens.accent : tokens.strongHairline
+                                }()
+
+                                ZStack {
+                                    if (isLatest || isUnlockSuccessMorph) && !isRejectingPin {
+                                        Circle()
+                                            .fill(dotColor.opacity(0.24))
+                                            .frame(width: 15, height: 15)
+                                            .transition(.scale.combined(with: .opacity))
+                                    }
+
+                                    Circle()
+                                        .fill(filled || isRejectingPin ? dotColor : Color.clear)
+                                        .overlay(
+                                            Circle()
+                                                .strokeBorder(dotColor, lineWidth: filled ? 0 : 1.35)
+                                        )
+                                        .frame(width: 8.8, height: 8.8)
+                                        .scaleEffect(isUnlockSuccessMorph ? 1.18 : (filled ? 1.12 : 1.0))
+                                }
+                                .frame(width: 11, height: 15)
+                                .animation(.spring(response: 0.24, dampingFraction: 0.64), value: filled)
+                                .animation(.spring(response: 0.26, dampingFraction: 0.68), value: isUnlockSuccessMorph)
+                            }
+                        }
+
+                        Spacer(minLength: 2)
+                    }
+
+                    Button {
+                        collapsePinBar()
+                    } label: {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 9.5, weight: .bold))
+                            .foregroundStyle(tokens.secondaryInk)
+                            .frame(width: 24, height: 24)
+                            .background(tokens.insetSurface.opacity(0.88), in: Circle())
+                    }
+                    .buttonStyle(.plain)
+                }
+                .padding(.leading, 13)
+                .padding(.trailing, 8)
+                .opacity(isPinEntryExpanded ? 1.0 : 0.0)
+                .scaleEffect(isPinEntryExpanded ? 1.0 : 0.72, anchor: .trailing)
+                .blur(radius: isPinEntryExpanded ? 0.0 : 4.0)
+                .allowsHitTesting(isPinEntryExpanded)
+
+                // Collapsed Circular Lock Icon Centered Inside the Exact Same Glass Shell
+                Button {
+                    openPinBar()
+                } label: {
+                    Image(systemName: "lock.fill")
+                        .font(.system(size: 13.8, weight: .semibold))
+                        .foregroundStyle(tokens.primaryInk)
+                        .scaleEffect(isPinEntryExpanded ? 0.5 : 1.0)
+                        .frame(width: barH, height: barH)
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .opacity(isPinEntryExpanded ? 0.0 : 1.0)
+                .blur(radius: isPinEntryExpanded ? 4.0 : 0.0)
+                .allowsHitTesting(!isPinEntryExpanded)
+                .accessibilityLabel(
+                    L.m(lang, en: "Locked Journal", id: "Jurnal Terkunci", nl: "Vergrendeld dagboek", fr: "Journal verrouillé", de: "Gesperrtes Journal", zh: "加密札记", ja: "ロック済みノート")
+                )
+            }
+            .frame(width: isPinEntryExpanded ? nil : barH, height: barH)
+            .frame(maxWidth: isPinEntryExpanded ? .infinity : nil)
+            .clipShape(Capsule(style: .continuous))
+            .contentShape(Capsule(style: .continuous))
+            .onTapGesture {
+                if isPinEntryExpanded {
+                    isPinFocused = true
+                }
+            }
+            .quranGlassCapsule(interactive: true)
+            .overlay(
+                Capsule(style: .continuous)
+                    .strokeBorder(
+                        isRejectingPin
+                            ? crimsonReject.opacity(0.88)
+                            : (isUnlockSuccessMorph ? emeraldSuccess.opacity(0.82) : Color.clear),
+                        lineWidth: 1.4
+                    )
+            )
+            .shadow(
+                color: (isUnlockSuccessMorph ? emeraldSuccess : (isRejectingPin ? crimsonReject : .clear)).opacity(0.25),
+                radius: 10,
+                x: 0,
+                y: 3
+            )
+            .offset(x: rejectShakeOffset)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .animation(kenyalMoodSpring, value: activeMood)
@@ -7650,7 +7717,10 @@ private struct DailyMoodLiquidGlassBar: View {
 
     private func handlePinDigitsChanged(_ digits: String) {
         guard isPinEntryExpanded, !isRejectingPin, !isUnlockSuccessMorph else { return }
-        guard digits.count == 4 else { return }
+        if !digits.isEmpty && digits.count < pinDigits {
+            QuranHaptics.light()
+        }
+        guard digits.count == pinDigits else { return }
 
         if vault.remainingCooldownSeconds() > 0 {
             triggerPinRejection()
@@ -7693,7 +7763,7 @@ private struct DailyMoodLiquidGlassBar: View {
 private struct VaultNumericPinHiddenField: UIViewRepresentable {
     @Binding var text: String
     @Binding var isFocused: Bool
-    var maxDigits: Int = 4
+    var maxDigits: Int = QuranJournalVaultSecurity.pinLength
 
     func makeCoordinator() -> Coordinator {
         Coordinator(parent: self)
@@ -7754,61 +7824,82 @@ private struct VaultNumericPinHiddenField: UIViewRepresentable {
     }
 }
 
-// MARK: - Native Liquid Glass Date Boundary Pillbar Along Journal Timeline
+// MARK: - Scroll-Revealed Native Liquid Glass Date Boundary Pillbar Along Journal Timeline (Zero Truncation!)
 
 private struct JournalTimelineDateDividerPill: View {
     let date: Date
     let language: AppLanguage
     let tokens: QuranThemeTokens
-    var showsLeadingStem: Bool = false
+    var isVisible: Bool = true
 
     private static let formatterLock = NSLock()
     private static var fullDateFormatters: [String: DateFormatter] = [:]
+    private static var mediumDateFormatters: [String: DateFormatter] = [:]
 
-    private var formattedFullDate: String {
+    private func formattedDate(compactWeekday: Bool) -> String {
+        let cal = Calendar.current
+        // When Today: ONLY show "Today" ("Hari Ini") inside the Liquid Glass pillbar!
+        if cal.isDateInToday(date) {
+            return L.today(language)
+        }
+
         let locID = language.localeIdentifier
         Self.formatterLock.lock()
         let formatter: DateFormatter = {
-            if let hit = Self.fullDateFormatters[locID] { return hit }
-            let f = DateFormatter()
-            f.locale = Locale(identifier: locID)
-            f.setLocalizedDateFormatFromTemplate("EEEEdMMMyyyy")
-            Self.fullDateFormatters[locID] = f
-            return f
+            if compactWeekday {
+                if let hit = Self.mediumDateFormatters[locID] { return hit }
+                let f = DateFormatter()
+                f.locale = Locale(identifier: locID)
+                f.setLocalizedDateFormatFromTemplate("EEEdMMMyyyy")
+                Self.mediumDateFormatters[locID] = f
+                return f
+            } else {
+                if let hit = Self.fullDateFormatters[locID] { return hit }
+                let f = DateFormatter()
+                f.locale = Locale(identifier: locID)
+                f.setLocalizedDateFormatFromTemplate("EEEEdMMMMyyyy")
+                Self.fullDateFormatters[locID] = f
+                return f
+            }
         }()
         Self.formatterLock.unlock()
 
-        let base = formatter.string(from: date)
-        let cal = Calendar.current
-        if cal.isDateInToday(date) {
-            return "\(L.today(language)) · \(base)"
-        } else if cal.isDateInYesterday(date) {
-            let yest = L.m(language, en: "Yesterday", id: "Kemarin", nl: "Gisteren", fr: "Hier", de: "Gestern", zh: "昨天", ja: "昨日")
-            return "\(yest) · \(base)"
-        }
-        return base
+        return formatter.string(from: date)
+    }
+
+    @ViewBuilder
+    private func pillLabel(_ text: String) -> some View {
+        Text(text)
+            .font(.system(size: 11.5, weight: .semibold))
+            .foregroundStyle(tokens.primaryInk.opacity(0.92))
+            .lineLimit(1)
+            .fixedSize(horizontal: true, vertical: false)
+            .padding(.horizontal, 12.5)
+            .frame(height: 26)
+            .quranGlassCapsule(interactive: false)
     }
 
     var body: some View {
         HStack(spacing: 8) {
-            HStack(spacing: 5.5) {
-                Circle()
-                    .fill(Calendar.current.isDateInToday(date) ? tokens.accent : tokens.softGold)
-                    .frame(width: 5.5, height: 5.5)
-
-                Text(formattedFullDate)
-                    .font(.system(size: 11.2, weight: .semibold))
-                    .foregroundStyle(tokens.primaryInk.opacity(0.90))
-                    .lineLimit(1)
+            if Calendar.current.isDateInToday(date) {
+                pillLabel(L.today(language))
+            } else {
+                ViewThatFits(in: .horizontal) {
+                    pillLabel(formattedDate(compactWeekday: false))
+                    pillLabel(formattedDate(compactWeekday: true))
+                }
             }
-            .padding(.horizontal, 11.5)
-            .frame(height: 26)
-            .quranGlassCapsule(interactive: false)
 
             Rectangle()
-                .fill(tokens.hairline.opacity(0.82))
+                .fill(tokens.hairline.opacity(0.75))
+                .frame(minWidth: 8, maxWidth: .infinity)
                 .frame(height: 0.75)
         }
+        .opacity(isVisible ? 1.0 : 0.0)
+        .scaleEffect(isVisible ? 1.0 : 0.90, anchor: .leading)
+        .blur(radius: isVisible ? 0.0 : 3.5)
+        .animation(QuranLiquidSpring.islandMorph, value: isVisible)
+        .allowsHitTesting(false)
     }
 }
 
@@ -7894,7 +7985,7 @@ private struct LockedJournalVaultSubpageView: View {
                                             date: note.updatedAt,
                                             language: lang,
                                             tokens: t,
-                                            showsLeadingStem: index > 0
+                                            isVisible: true
                                         )
                                         .padding(.top, index == 0 ? 2 : 6)
                                         .padding(.bottom, 8)
@@ -8123,10 +8214,13 @@ struct JournalVaultPinManagerSheet: View {
     @State private var digits: String = ""
     @State private var isFocused: Bool = false
     @State private var isRejecting: Bool = false
+    @State private var isConfirmedSuccess: Bool = false
     @State private var shakeX: CGFloat = 0
     @State private var didSeed: Bool = false
 
+    private let pinDigits = QuranJournalVaultSecurity.pinLength
     private var crimson: Color { Color(red: 0.90, green: 0.24, blue: 0.24) }
+    private var emerald: Color { Color(red: 0.16, green: 0.74, blue: 0.48) }
 
     var body: some View {
         let t = theme.tokens
@@ -8209,14 +8303,35 @@ struct JournalVaultPinManagerSheet: View {
                     .quranEditorialSurface(cornerRadius: 18)
                 } else {
                     ZStack {
-                        VaultNumericPinHiddenField(text: $digits, isFocused: $isFocused, maxDigits: 4)
+                        VaultNumericPinHiddenField(text: $digits, isFocused: $isFocused, maxDigits: pinDigits)
                             .frame(width: 1, height: 1)
                             .opacity(0.01)
 
-                        VStack(spacing: 14) {
+                        VStack(spacing: 16) {
+                            ZStack {
+                                Circle()
+                                    .fill(
+                                        (isRejecting ? crimson : (isConfirmedSuccess ? emerald : t.accent))
+                                            .opacity(0.14)
+                                    )
+                                    .frame(width: 52, height: 52)
+                                    .scaleEffect(isConfirmedSuccess ? 1.12 : (digits.isEmpty ? 1.0 : 1.05))
+
+                                Image(systemName: isConfirmedSuccess ? "checkmark.shield.fill" : (isRejecting ? "exclamationmark.shield.fill" : "lock.shield.fill"))
+                                    .font(.system(size: 22, weight: .semibold))
+                                    .foregroundStyle(isRejecting ? crimson : (isConfirmedSuccess ? emerald : t.accent))
+                                    .contentTransition(.symbolEffect(.replace))
+                                    .symbolEffect(.bounce, value: digits.count)
+                                    .symbolEffect(.bounce, value: isConfirmedSuccess)
+                            }
+                            .animation(.spring(response: 0.28, dampingFraction: 0.68), value: digits.count)
+                            .animation(.spring(response: 0.28, dampingFraction: 0.68), value: isConfirmedSuccess)
+
                             Text(stepPrompt(for: lang))
-                                .font(.system(size: 14, weight: .semibold))
-                                .foregroundStyle(isRejecting ? crimson : t.primaryInk)
+                                .font(.system(size: 14.5, weight: .semibold))
+                                .foregroundStyle(isRejecting ? crimson : (isConfirmedSuccess ? emerald : t.primaryInk))
+                                .id("pin-step-title-\(stepPrompt(for: lang))")
+                                .transition(AnyTransition(.blurReplace))
 
                             if cooldown > 0 {
                                 Text(
@@ -8234,25 +8349,35 @@ struct JournalVaultPinManagerSheet: View {
                                 .font(.system(size: 12.5, weight: .medium).monospacedDigit())
                                 .foregroundStyle(crimson)
                             } else {
-                                HStack(spacing: 14) {
-                                    ForEach(0..<4, id: \.self) { idx in
+                                HStack(spacing: 13) {
+                                    ForEach(0..<pinDigits, id: \.self) { idx in
                                         let filled = idx < digits.count
-                                        let col = isRejecting ? crimson : (filled ? t.accent : t.strongHairline)
-                                        Circle()
-                                            .fill(filled || isRejecting ? col : Color.clear)
-                                            .overlay(Circle().strokeBorder(col, lineWidth: filled ? 0 : 1.5))
-                                            .frame(width: 13, height: 13)
-                                            .scaleEffect(filled ? 1.1 : 1.0)
-                                            .animation(.spring(response: 0.22, dampingFraction: 0.72), value: filled)
+                                        let isLatest = (idx == digits.count - 1 && filled)
+                                        let col: Color = isRejecting ? crimson : (isConfirmedSuccess ? emerald : (filled ? t.accent : t.strongHairline))
+
+                                        ZStack {
+                                            if (isLatest || isConfirmedSuccess) && !isRejecting {
+                                                Circle()
+                                                    .fill(col.opacity(0.22))
+                                                    .frame(width: 22, height: 22)
+                                            }
+                                            Circle()
+                                                .fill(filled || isRejecting ? col : Color.clear)
+                                                .overlay(Circle().strokeBorder(col, lineWidth: filled ? 0 : 1.5))
+                                                .frame(width: 13, height: 13)
+                                                .scaleEffect(isConfirmedSuccess ? 1.16 : (filled ? 1.12 : 1.0))
+                                        }
+                                        .frame(width: 18, height: 22)
+                                        .animation(.spring(response: 0.22, dampingFraction: 0.64), value: filled)
                                     }
                                 }
-                                .padding(.vertical, 6)
+                                .padding(.vertical, 4)
                                 .offset(x: shakeX)
                             }
                         }
                         .frame(maxWidth: .infinity)
-                        .padding(.vertical, 20)
-                        .quranEditorialSurface(cornerRadius: 18)
+                        .padding(.vertical, 22)
+                        .quranEditorialSurface(cornerRadius: 20)
                         .contentShape(Rectangle())
                         .onTapGesture {
                             isFocused = true
@@ -8284,15 +8409,15 @@ struct JournalVaultPinManagerSheet: View {
     private func stepPrompt(for lang: AppLanguage) -> String {
         switch step {
         case .createFirst:
-            return L.m(lang, en: "Create 4-digit PIN", id: "Buat PIN 4 angka", nl: "Maak 4-cijferige PIN", fr: "Créer un code PIN à 4 chiffres", de: "4-stellige PIN erstellen", zh: "设置 4 位数字密码", ja: "4桁のPINを作成")
+            return L.m(lang, en: "Create 6-digit PIN", id: "Buat PIN 6 angka", nl: "Maak 6-cijferige PIN", fr: "Créer un code PIN à 6 chiffres", de: "6-stellige PIN erstellen", zh: "设置 6 位数字密码", ja: "6桁のPINを作成")
         case .confirmFirst:
-            return L.m(lang, en: "Confirm your PIN", id: "Ulangi PIN Anda", nl: "Bevestig je PIN", fr: "Confirmez votre PIN", de: "PIN bestätigen", zh: "再次输入确认密码", ja: "PINを再入力")
+            return L.m(lang, en: "Confirm 6-digit PIN", id: "Ulangi PIN 6 angka", nl: "Bevestig je PIN", fr: "Confirmez votre PIN", de: "PIN bestätigen", zh: "再次输入确认密码", ja: "PINを再入力")
         case .chooseAction:
             return ""
         case .verifyCurrentForChange, .verifyCurrentForDisable:
             return L.m(lang, en: "Enter current PIN", id: "Masukkan PIN saat ini", nl: "Voer huidige PIN in", fr: "Saisissez le PIN actuel", de: "Aktuelle PIN eingeben", zh: "输入当前密码", ja: "現在のPINを入力")
         case .enterNewPin:
-            return L.m(lang, en: "Enter new 4-digit PIN", id: "Masukkan PIN baru 4 angka", nl: "Voer nieuwe 4-cijferige PIN in", fr: "Nouveau PIN à 4 chiffres", de: "Neue 4-stellige PIN eingeben", zh: "输入新 4 位密码", ja: "新しい4桁のPINを入力")
+            return L.m(lang, en: "Enter new 6-digit PIN", id: "Masukkan PIN baru 6 angka", nl: "Voer nieuwe 6-cijferige PIN in", fr: "Nouveau PIN à 6 chiffres", de: "Neue 6-stellige PIN eingeben", zh: "输入新 6 位密码", ja: "新しい6桁のPINを入力")
         case .confirmNewPin:
             return L.m(lang, en: "Confirm new PIN", id: "Ulangi PIN baru", nl: "Bevestig nieuwe PIN", fr: "Confirmez le nouveau PIN", de: "Neue PIN bestätigen", zh: "确认新密码", ja: "新しいPINを再入力")
         }
@@ -8320,7 +8445,10 @@ struct JournalVaultPinManagerSheet: View {
     }
 
     private func handleSheetDigits(_ val: String, lang: AppLanguage) {
-        guard !isRejecting, val.count == 4 else { return }
+        if !isRejecting && !val.isEmpty && val.count < pinDigits {
+            QuranHaptics.light()
+        }
+        guard !isRejecting, !isConfirmedSuccess, val.count == pinDigits else { return }
         if vault.remainingCooldownSeconds() > 0 {
             rejectInSheet()
             return
@@ -8331,7 +8459,7 @@ struct JournalVaultPinManagerSheet: View {
             QuranHaptics.selection()
             let captured = val
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
-                withAnimation(QuranLiquidSpring.morph) {
+                withAnimation(QuranLiquidSpring.islandMorph) {
                     step = .confirmFirst(captured)
                     digits = ""
                 }
@@ -8342,11 +8470,16 @@ struct JournalVaultPinManagerSheet: View {
                 QuranHaptics.success()
                 isFocused = false
                 quranDismissKeyboard()
-                store.showToast(L.m(lang, en: "PIN saved", id: "PIN Kunci Jurnal aktif", nl: "PIN opgeslagen", fr: "PIN enregistré", de: "PIN gespeichert", zh: "密码锁已启用", ja: "PINを設定しました"))
+                withAnimation(.spring(response: 0.26, dampingFraction: 0.72)) {
+                    isConfirmedSuccess = true
+                }
+                store.showToast(L.m(lang, en: "6-digit PIN saved", id: "PIN 6 angka aktif", nl: "PIN opgeslagen", fr: "PIN enregistré", de: "PIN gespeichert", zh: "6位密码锁已启用", ja: "6桁のPINを設定しました"))
                 let cb = onPinConfigured
-                dismiss()
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
-                    cb?()
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.24) {
+                    dismiss()
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.14) {
+                        cb?()
+                    }
                 }
             } else {
                 rejectInSheet(revertTo: .createFirst)

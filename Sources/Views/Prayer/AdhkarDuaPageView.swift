@@ -918,103 +918,136 @@ struct AdhkarDuaPageView: View {
     }
 }
 
-// MARK: - Soft Fluid Water-Wave Drawer Color Wash (Zero Circle Ring Outline, 0% Idle CPU!)
+// MARK: - Radial Water-Wave Ripples Emanating Outward From the Circular Tasbih Counter Button (0% Idle CPU!)
 
-private struct TasbihWaveImpulse: Identifiable, Equatable {
+private struct TasbihWaveImpulse: Identifiable, Equatable, Sendable {
     let id = UUID()
     let startTime: TimeInterval
     let tint: Color
     let phaseSeed: Double
 }
 
-private struct TasbihDrawerWaterWaveBackdrop: View {
+private struct TasbihRadialWaterRippleField: View {
     let impulses: [TasbihWaveImpulse]
+    let origin: CGPoint
+    let buttonRadius: CGFloat
     let isDark: Bool
 
-    private let waveLifetime: Double = 1.65
+    private let waveLifetime: Double = 1.55
+
+    nonisolated private static func buildClosedUndulatingWavePath(
+        center: CGPoint,
+        baseRadius: CGFloat,
+        waveAmp: CGFloat,
+        age: Double,
+        seed: Double,
+        harmonicShift: Double = 0.0
+    ) -> Path {
+        let steps = 72
+        var pts: [CGPoint] = []
+        pts.reserveCapacity(steps)
+        for i in 0..<steps {
+            let theta = (2.0 * Double.pi * Double(i)) / Double(steps)
+            // Multi-harmonic organic liquid wave undulation (never a rigid geometric circle!)
+            let undulation = sin(5.0 * theta + age * 5.2 + seed + harmonicShift)
+                + 0.54 * cos(8.0 * theta - age * 4.3 + seed * 1.37)
+                + 0.28 * sin(11.0 * theta + age * 6.1 - seed * 0.83)
+            let r = max(8.0, baseRadius + CGFloat(undulation) * waveAmp)
+            pts.append(
+                CGPoint(
+                    x: center.x + CGFloat(cos(theta)) * r,
+                    y: center.y + CGFloat(sin(theta)) * r
+                )
+            )
+        }
+
+        var path = Path()
+        guard pts.count >= 3 else { return path }
+        let firstMid = CGPoint(
+            x: (pts[pts.count - 1].x + pts[0].x) * 0.5,
+            y: (pts[pts.count - 1].y + pts[0].y) * 0.5
+        )
+        path.move(to: firstMid)
+        for i in 0..<pts.count {
+            let curr = pts[i]
+            let next = pts[(i + 1) % pts.count]
+            let mid = CGPoint(x: (curr.x + next.x) * 0.5, y: (curr.y + next.y) * 0.5)
+            path.addQuadCurve(to: mid, control: curr)
+        }
+        path.closeSubpath()
+        return path
+    }
 
     var body: some View {
         TimelineView(.animation(paused: impulses.isEmpty)) { timeline in
             let now = timeline.date.timeIntervalSinceReferenceDate
-            Canvas { ctx, size in
-                let w = size.width
-                let h = size.height
-                guard w > 20, h > 20 else { return }
+            let activeImpulses = impulses
+            let startR = max(60, buttonRadius - 4)
+            let dark = isDark
+            let fixedOrigin = origin
 
-                for impulse in impulses {
+            Canvas { ctx, size in
+                let center = (fixedOrigin.x > 1 && fixedOrigin.y > 1)
+                    ? fixedOrigin
+                    : CGPoint(x: size.width * 0.5, y: size.height * 0.58)
+                let maxTravel = max(210.0, hypot(size.width, size.height) * 0.48)
+
+                for impulse in activeImpulses {
                     let age = now - impulse.startTime
                     guard age >= 0 && age < waveLifetime else { continue }
                     let u = age / waveLifetime
-                    // Smooth fluid envelope: soft rise over first 18%, silky water ebb to 0 at 100%
-                    let rise = min(1.0, u / 0.18)
-                    let decay = pow(max(0.0, 1.0 - u), 1.55)
+                    // Fast liquid birth at button rim -> smooth outward radial water dispersion -> gentle dissolve
+                    let rise = min(1.0, u / 0.12)
+                    let decay = pow(max(0.0, 1.0 - u), 1.65)
                     let strength = (rise * rise * (3.0 - 2.0 * rise)) * decay
                     guard strength > 0.004 else { continue }
 
-                    // Undulating water crest travelling smoothly upward & outward across the entire drawer
-                    let crestCenterY = h * CGFloat(0.76 - 0.72 * pow(u, 0.74))
-                    let waveAmp = h * CGFloat(0.036 * (1.0 - 0.45 * u))
-                    let steps = 28
-                    var wavePath = Path()
-                    for i in 0...steps {
-                        let fx = Double(i) / Double(steps)
-                        let x = w * CGFloat(fx)
-                        let undulation = sin(fx * .pi * 2.4 + age * 4.6 + impulse.phaseSeed)
-                            + 0.45 * cos(fx * .pi * 4.1 - age * 3.4 + impulse.phaseSeed * 0.7)
-                        let y = crestCenterY + CGFloat(undulation) * waveAmp
-                        if i == 0 {
-                            wavePath.move(to: CGPoint(x: x, y: y))
-                        } else {
-                            wavePath.addLine(to: CGPoint(x: x, y: y))
-                        }
-                    }
-                    wavePath.addLine(to: CGPoint(x: w, y: h + 10))
-                    wavePath.addLine(to: CGPoint(x: 0, y: h + 10))
-                    wavePath.closeSubpath()
+                    let primaryR = startR + maxTravel * CGFloat(pow(u, 0.72))
+                    let waveAmp = CGFloat(3.8 + 5.6 * sin(min(1.0, u * 1.15) * .pi * 0.75))
 
-                    let peakAlpha = (isDark ? 0.30 : 0.22) * strength
-                    ctx.fill(
-                        wavePath,
-                        with: .linearGradient(
-                            Gradient(stops: [
-                                .init(color: impulse.tint.opacity(peakAlpha * 1.15), location: 0.0),
-                                .init(color: impulse.tint.opacity(peakAlpha * 0.62), location: 0.48),
-                                .init(color: impulse.tint.opacity(peakAlpha * 0.16), location: 1.0)
-                            ]),
-                            startPoint: CGPoint(x: w * 0.5, y: max(0, crestCenterY - waveAmp)),
-                            endPoint: CGPoint(x: w * 0.5, y: h)
-                        )
+                    let primaryWave = Self.buildClosedUndulatingWavePath(
+                        center: center,
+                        baseRadius: primaryR,
+                        waveAmp: waveAmp,
+                        age: age,
+                        seed: impulse.phaseSeed
                     )
 
-                    // Second softer harmonic counter-swell for authentic liquid water depth
-                    var secondWave = Path()
-                    let secondY = crestCenterY + h * 0.08
-                    for i in 0...steps {
-                        let fx = Double(i) / Double(steps)
-                        let x = w * CGFloat(fx)
-                        let undulation = cos(fx * .pi * 3.1 - age * 4.0 + impulse.phaseSeed * 1.3)
-                        let y = secondY + CGFloat(undulation) * (waveAmp * 0.72)
-                        if i == 0 {
-                            secondWave.move(to: CGPoint(x: x, y: y))
-                        } else {
-                            secondWave.addLine(to: CGPoint(x: x, y: y))
-                        }
-                    }
-                    secondWave.addLine(to: CGPoint(x: w, y: h + 10))
-                    secondWave.addLine(to: CGPoint(x: 0, y: h + 10))
-                    secondWave.closeSubpath()
+                    let washAlpha = (dark ? 0.30 : 0.23) * strength
+                    let bandWidth = CGFloat(24.0 + 22.0 * u)
 
-                    ctx.fill(
-                        secondWave,
-                        with: .linearGradient(
-                            Gradient(colors: [
-                                impulse.tint.opacity(peakAlpha * 0.72),
-                                impulse.tint.opacity(peakAlpha * 0.10)
-                            ]),
-                            startPoint: CGPoint(x: w * 0.5, y: secondY),
-                            endPoint: CGPoint(x: w * 0.5, y: h)
-                        )
+                    // 1. Wide soft water-swell color wash band radiating outward from the circular Tasbih button
+                    ctx.stroke(
+                        primaryWave,
+                        with: .color(impulse.tint.opacity(washAlpha * 0.58)),
+                        style: StrokeStyle(lineWidth: bandWidth, lineCap: .round, lineJoin: .round)
                     )
+
+                    // 2. Luminous liquid water-crest highlight riding the undulating wave front
+                    ctx.stroke(
+                        primaryWave,
+                        with: .color(impulse.tint.opacity(washAlpha * 1.12)),
+                        style: StrokeStyle(lineWidth: CGFloat(8.5 + 5.5 * u), lineCap: .round, lineJoin: .round)
+                    )
+
+                    // 3. Secondary trailing water wake swell following naturally behind the main wave
+                    if u > 0.09 {
+                        let wakeU = max(0.0, u - 0.09)
+                        let wakeR = startR + maxTravel * CGFloat(pow(wakeU, 0.72))
+                        let wakeWave = Self.buildClosedUndulatingWavePath(
+                            center: center,
+                            baseRadius: wakeR,
+                            waveAmp: waveAmp * 0.78,
+                            age: age * 0.92,
+                            seed: impulse.phaseSeed + 2.1,
+                            harmonicShift: 1.4
+                        )
+                        ctx.stroke(
+                            wakeWave,
+                            with: .color(impulse.tint.opacity(washAlpha * 0.54)),
+                            style: StrokeStyle(lineWidth: CGFloat(13.0 + 10.0 * wakeU), lineCap: .round, lineJoin: .round)
+                        )
+                    }
                 }
             }
         }
@@ -1034,6 +1067,7 @@ struct TasbihWheelDrawerSheet: View {
     @State private var waveImpulses: [TasbihWaveImpulse] = []
     @State private var wavePruneTask: Task<Void, Never>? = nil
     @State private var domePulse: Bool = false
+    @State private var dialCenterInDrawer: CGPoint = .zero
     @Namespace private var tasbihCycleNamespace
 
     private var isDarkResolved: Bool {
@@ -1181,7 +1215,7 @@ struct TasbihWheelDrawerSheet: View {
                 .padding(.vertical, 8)
                 .quranEditorialSurface(cornerRadius: 22)
 
-                // 2. Tactile 33-Bead Color-Shifting Liquid Glass Subhah Dial (Zero Circle Outline Ring — Pure Drawer Water-Wave Wash!)
+                // 2. Tactile 33-Bead Color-Shifting Liquid Glass Subhah Dial + Outward-Radiating Water-Wave Ripples From Counter Circle!
                 ZStack {
                     Canvas { ctx, sz in
                         let cx = sz.width * 0.5
@@ -1300,6 +1334,14 @@ struct TasbihWheelDrawerSheet: View {
                         .contentShape(Circle())
                     }
                     .buttonStyle(.plain)
+                    .onGeometryChange(for: CGPoint.self) { proxy in
+                        let rect = proxy.frame(in: .named("quranDrawerCardSpace"))
+                        return CGPoint(x: rect.midX, y: rect.midY)
+                    } action: { nextCenter in
+                        if hypot(nextCenter.x - dialCenterInDrawer.x, nextCenter.y - dialCenterInDrawer.y) > 1.0 {
+                            dialCenterInDrawer = nextCenter
+                        }
+                    }
                 }
                 .frame(maxWidth: .infinity)
 
@@ -1324,7 +1366,7 @@ struct TasbihWheelDrawerSheet: View {
                         }
                         .buttonStyle(.plain)
 
-                        ForEach([33, 99, 100], id: \.self) { target in
+                        ForEach([33, 99], id: \.self) { target in
                             let active = (!store.tasbihAutoWiridEnabled && store.tasbihCycle == target)
                             Button {
                                 QuranHaptics.selection()
@@ -1393,7 +1435,12 @@ struct TasbihWheelDrawerSheet: View {
             .padding(.top, 2)
             .padding(.bottom, 16)
         } backdrop: {
-            TasbihDrawerWaterWaveBackdrop(impulses: waveImpulses, isDark: isDark)
+            TasbihRadialWaterRippleField(
+                impulses: waveImpulses,
+                origin: dialCenterInDrawer,
+                buttonRadius: 92,
+                isDark: isDark
+            )
         }
         .onDisappear {
             wavePruneTask?.cancel()
@@ -1446,9 +1493,9 @@ struct TasbihWheelDrawerSheet: View {
             QuranHaptics.soft()
         }
 
-        // Spawn soft fluid water wave across the entire drawer background (auto-pruned after 1.7s -> 0% idle CPU!)
+        // Spawn undulating radial water waves radiating outward from the circular Tasbih counter button (auto-pruned -> 0% idle CPU!)
         let now = Date.timeIntervalSinceReferenceDate
-        waveImpulses.removeAll { (now - $0.startTime) >= 1.65 }
+        waveImpulses.removeAll { (now - $0.startTime) >= 1.55 }
         if waveImpulses.count >= 4 {
             waveImpulses.removeFirst(waveImpulses.count - 3)
         }
@@ -1461,10 +1508,10 @@ struct TasbihWheelDrawerSheet: View {
         )
         wavePruneTask?.cancel()
         wavePruneTask = Task { @MainActor in
-            try? await Task.sleep(nanoseconds: 1_750_000_000)
+            try? await Task.sleep(nanoseconds: 1_650_000_000)
             guard !Task.isCancelled else { return }
             let cutoff = Date.timeIntervalSinceReferenceDate
-            waveImpulses.removeAll { (cutoff - $0.startTime) >= 1.65 }
+            waveImpulses.removeAll { (cutoff - $0.startTime) >= 1.55 }
         }
     }
 }

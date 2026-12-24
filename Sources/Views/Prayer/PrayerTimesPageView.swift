@@ -317,9 +317,10 @@ struct PrayerTimesPageView: View {
             }
             .quranElasticCardPress()
 
+            let recommendedAdhkar = AdhkarCategory.recommendedForCurrentHour(date: now, presetID: store.prayerCityPresetID)
             Button {
                 QuranHaptics.selection()
-                store.openAdhkar(category: .afterPrayer)
+                store.openAdhkar()
             } label: {
                 HStack(spacing: 10) {
                     QuranAdhkarBeadsIcon(size: 15.5, strokeWidth: 1.75)
@@ -328,21 +329,6 @@ struct PrayerTimesPageView: View {
                         .background(t.softGold.opacity(0.14), in: Circle())
 
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(
-                            L.m(
-                                lang,
-                                en: "After-Prayer",
-                                id: "Wirid Sholat",
-                                nl: "Na het gebed",
-                                fr: "Après la prière",
-                                de: "Nach dem Gebet",
-                                zh: "拜后赞词",
-                                ja: "礼拝後のズィクル"
-                            )
-                        )
-                            .font(.system(size: 14, weight: .semibold))
-                            .foregroundStyle(t.primaryInk)
-                            .lineLimit(1)
                         Text(
                             L.m(
                                 lang,
@@ -355,6 +341,10 @@ struct PrayerTimesPageView: View {
                                 ja: "ズィクルとドゥアー"
                             )
                         )
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(t.primaryInk)
+                            .lineLimit(1)
+                        Text(recommendedAdhkar.title(for: lang))
                             .font(.system(size: 11.5))
                             .foregroundStyle(t.secondaryInk)
                             .lineLimit(1)
@@ -2309,39 +2299,15 @@ struct PrayerTimesPageView: View {
 
                 Spacer(minLength: 4)
 
-                if let msg = gpsMorphMessage {
-                    Button {
+                // Single Continuous Stretching Liquid Glass Capsule (40×40 GPS Orb <-> GPS Notification Pillbar!)
+                Button {
+                    if isGpsBannerActive {
                         QuranHaptics.light()
                         gpsMorphDismissTask?.cancel()
                         withAnimation(QuranLiquidSpring.islandMorph) {
                             gpsMorphMessage = nil
                         }
-                    } label: {
-                        applyGpsMorphGlass(
-                            HStack(spacing: 7) {
-                                Image(systemName: "location.fill")
-                                    .font(.system(size: 12.5, weight: .semibold))
-                                    .foregroundStyle(t.accent)
-                                Text(msg)
-                                    .font(.system(size: 13, weight: .semibold))
-                                    .foregroundStyle(t.primaryInk)
-                                    .lineLimit(1)
-                            }
-                            .padding(.horizontal, 14)
-                            .frame(height: 40)
-                            .contentShape(Capsule(style: .continuous)),
-                            isExpandedPill: true
-                        )
-                    }
-                    .buttonStyle(.plain)
-                    .transition(
-                        .asymmetric(
-                            insertion: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.84, anchor: .trailing)),
-                            removal: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.84, anchor: .trailing))
-                        )
-                    )
-                } else {
-                    Button {
+                    } else {
                         QuranHaptics.selection()
                         qiblaService.requestGPSForPrayerTimes { city in
                             store.prayerCityPresetID = PrayerCityPreset.gpsID
@@ -2359,25 +2325,42 @@ struct PrayerTimesPageView: View {
                                 )
                             )
                         }
-                    } label: {
-                        applyGpsMorphGlass(
-                            Group {
-                                if qiblaService.isLocatingGPS {
-                                    ProgressView().controlSize(.mini).tint(t.accent)
-                                } else {
-                                    Image(systemName: store.prayerCityPresetID == PrayerCityPreset.gpsID ? "location.fill" : "location")
-                                        .font(.system(size: 14.5, weight: .semibold))
-                                        .foregroundStyle(t.primaryInk)
-                                }
-                            }
-                            .frame(width: 40, height: 40)
-                            .contentShape(Circle()),
-                            isExpandedPill: false
-                        )
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("GPS")
+                } label: {
+                    HStack(spacing: isGpsBannerActive ? 7 : 0) {
+                        Group {
+                            if qiblaService.isLocatingGPS && !isGpsBannerActive {
+                                ProgressView().controlSize(.mini).tint(t.accent)
+                            } else {
+                                Image(systemName: (isGpsBannerActive || store.prayerCityPresetID == PrayerCityPreset.gpsID) ? "location.fill" : "location")
+                                    .font(.system(size: isGpsBannerActive ? 12.8 : 14.5, weight: .semibold))
+                                    .foregroundStyle(isGpsBannerActive ? t.accent : t.primaryInk)
+                                    .contentTransition(.symbolEffect(.replace))
+                            }
+                        }
+
+                        if let msg = gpsMorphMessage {
+                            Text(msg)
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundStyle(t.primaryInk)
+                                .lineLimit(1)
+                                .fixedSize(horizontal: true, vertical: false)
+                                .transition(
+                                    .asymmetric(
+                                        insertion: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.85, anchor: .trailing)),
+                                        removal: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.85, anchor: .trailing))
+                                    )
+                                )
+                        }
+                    }
+                    .padding(.horizontal, isGpsBannerActive ? 14 : 0)
+                    .frame(minWidth: 40, minHeight: 40, maxHeight: 40)
+                    .clipShape(Capsule(style: .continuous))
+                    .contentShape(Capsule(style: .continuous))
+                    .quranGlassCapsule(interactive: true)
                 }
+                .buttonStyle(.plain)
+                .accessibilityLabel("GPS")
             }
         }
         .animation(QuranLiquidSpring.islandMorph, value: isGpsBannerActive)

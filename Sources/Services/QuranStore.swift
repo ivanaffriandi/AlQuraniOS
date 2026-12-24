@@ -4,11 +4,12 @@ import WidgetKit
 import Security
 import CryptoKit
 
-// MARK: - Keychain-Backed Journal PIN Protection
+// MARK: - Keychain-Backed 6-Digit Journal PIN Protection
 
 @MainActor
 final class QuranJournalVaultSecurity: ObservableObject {
     static let shared = QuranJournalVaultSecurity()
+    static let pinLength: Int = 6
 
     private struct VaultKeychainRecord: Codable {
         var saltHex: String
@@ -18,7 +19,7 @@ final class QuranJournalVaultSecurity: ObservableObject {
     }
 
     private let keychainService = "com.ivanaffriandi.alquran.journalVault.v1"
-    private let keychainAccount = "journalPinRecord"
+    private let keychainAccount = "journalPinRecord.v6"
 
     @Published private(set) var hasConfiguredPin: Bool = false
     @Published private(set) var cooldownUntilDate: Date? = nil
@@ -35,7 +36,7 @@ final class QuranJournalVaultSecurity: ObservableObject {
         }
     }
 
-    static func sanitizeDigits(_ raw: String, maxLength: Int = 4) -> String {
+    static func sanitizeDigits(_ raw: String, maxLength: Int = QuranJournalVaultSecurity.pinLength) -> String {
         let digits = raw.filter { $0.isASCII && $0.isNumber }
         return String(digits.prefix(maxLength))
     }
@@ -59,7 +60,7 @@ final class QuranJournalVaultSecurity: ObservableObject {
     @discardableResult
     func configureInitialPin(_ rawPin: String) -> Bool {
         let pin = Self.sanitizeDigits(rawPin)
-        guard pin.count == 4 else { return false }
+        guard pin.count == Self.pinLength else { return false }
         let salt = Self.generateRandomSaltHex()
         let digest = Self.computeDigestHex(saltHex: salt, pin: pin)
         let record = VaultKeychainRecord(
@@ -79,7 +80,7 @@ final class QuranJournalVaultSecurity: ObservableObject {
     func verifyPin(_ rawPin: String) -> Bool {
         guard remainingCooldownSeconds() == 0 else { return false }
         let pin = Self.sanitizeDigits(rawPin)
-        guard pin.count == 4, var rec = cachedRecord ?? loadRecord() else { return false }
+        guard pin.count == Self.pinLength, var rec = cachedRecord ?? loadRecord() else { return false }
 
         let candidate = Self.computeDigestHex(saltHex: rec.saltHex, pin: pin)
         if Self.constantTimeEquals(candidate, rec.digestHex) {
@@ -108,7 +109,7 @@ final class QuranJournalVaultSecurity: ObservableObject {
 
     func changePin(currentPin: String, newPin: String) -> Bool {
         let cleanNew = Self.sanitizeDigits(newPin)
-        guard cleanNew.count == 4, verifyPin(currentPin) else { return false }
+        guard cleanNew.count == Self.pinLength, verifyPin(currentPin) else { return false }
         return configureInitialPin(cleanNew)
     }
 
@@ -808,7 +809,7 @@ final class QuranStore: ObservableObject {
         }
         self.tasbihCount = ud.integer(forKey: Keys.tasbihCount)
         let savedCycle = ud.integer(forKey: Keys.tasbihCycle)
-        self.tasbihCycle = [33, 99, 100].contains(savedCycle) ? savedCycle : 33
+        self.tasbihCycle = [33, 99].contains(savedCycle) ? savedCycle : (savedCycle == 100 ? 99 : 33)
         self.tasbihPhraseIndex = max(0, min(9, ud.integer(forKey: Keys.tasbihPhraseIndex)))
         self.tasbihAutoWiridEnabled = ud.bool(forKey: Keys.tasbihAutoWiridEnabled)
 

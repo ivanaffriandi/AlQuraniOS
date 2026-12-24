@@ -409,7 +409,12 @@ struct QuranHomeView: View {
                             .quranGlassOrb(interactive: true)
                     }
                     .buttonStyle(.plain)
-                    .transition(QuranTransition.microPop)
+                    .transition(
+                        .asymmetric(
+                            insertion: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.80, anchor: .trailing)),
+                            removal: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.80, anchor: .trailing))
+                        )
+                    )
                     .accessibilityLabel(L.cancelLabelShort(lang))
                 } else {
                     // Normal Header: Dynamic-Island Prayer Pill + Single Unified Smart Search & Verse Jump Orb!
@@ -424,7 +429,12 @@ struct QuranHomeView: View {
                         QuranHaptics.selection()
                         store.openPrayerTimesPage()
                     }
-                    .transition(.opacity.combined(with: .scale(scale: 0.94, anchor: .leading)))
+                    .transition(
+                        .asymmetric(
+                            insertion: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.90, anchor: .leading)),
+                            removal: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.88, anchor: .leading))
+                        )
+                    )
 
                     Spacer(minLength: 2)
 
@@ -440,7 +450,12 @@ struct QuranHomeView: View {
                             .quranGlassOrb(interactive: true)
                     }
                     .buttonStyle(.plain)
-                    .transition(.opacity.combined(with: .scale(scale: 0.9, anchor: .trailing)))
+                    .transition(
+                        .asymmetric(
+                            insertion: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.84, anchor: .trailing)),
+                            removal: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.84, anchor: .trailing))
+                        )
+                    )
                     .accessibilityLabel(
                         L.m(
                             lang,
@@ -469,6 +484,7 @@ struct QuranHomeView: View {
                     .accessibilityLabel(L.smartSearchAndJumpTitle(lang))
                 }
             }
+            .animation(QuranLiquidSpring.islandMorph, value: isSearchExpanded)
         }
         .animation(QuranLiquidSpring.chromeSync, value: isPrayerSlimPill)
     }
@@ -2896,6 +2912,7 @@ private struct SearchGlassMorphOrbModifier: ViewModifier {
             content
                 .glassEffect(.regular.interactive(), in: .circle)
                 .glassEffectID(glassID, in: namespace)
+                .glassEffectTransition(.matchedGeometry)
         } else {
             content
                 .quranGlassOrb(interactive: true)
@@ -2919,6 +2936,7 @@ private struct SearchGlassMorphCapsuleModifier: ViewModifier {
             content
                 .glassEffect(.regular.interactive(), in: .capsule)
                 .glassEffectID(glassID, in: namespace)
+                .glassEffectTransition(.matchedGeometry)
         } else {
             content
                 .quranGlassCapsule(interactive: true)
