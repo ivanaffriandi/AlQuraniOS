@@ -4524,7 +4524,7 @@ private struct JournalPhotoBlockView: View {
                         Image(systemName: "photo")
                         Text(
                             L.m(
-                                store.language,
+                                language,
                                 en: "Photo unavailable",
                                 id: "Foto tidak tersedia",
                                 nl: "Foto niet beschikbaar",
