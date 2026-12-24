@@ -7966,10 +7966,10 @@ private struct JournalMoodCelebrationBackdrop: View {
     ) {
         let maxR = max(radiusX, radiusY)
         guard maxR > 2, alpha > 0.003 else { return }
-        ctx.saveGState()
-        ctx.translateBy(x: centerX, y: centerY)
-        ctx.scaleBy(x: radiusX / maxR, y: radiusY / maxR)
-        ctx.fill(
+        var subCtx = ctx
+        subCtx.translateBy(x: centerX, y: centerY)
+        subCtx.scaleBy(x: radiusX / maxR, y: radiusY / maxR)
+        subCtx.fill(
             Path(ellipseIn: CGRect(x: -maxR, y: -maxR, width: maxR * 2, height: maxR * 2)),
             with: .radialGradient(
                 Gradient(stops: [
@@ -7983,7 +7983,6 @@ private struct JournalMoodCelebrationBackdrop: View {
                 endRadius: maxR
             )
         )
-        ctx.restoreGState()
     }
 
     private func drawAmbientMoodAtmosphere(ctx: inout GraphicsContext, size: CGSize, elapsed: Double) {

@@ -182,6 +182,10 @@ enum QuranHaptics {
     static func warning() {
         notifGen.notificationOccurred(.warning)
     }
+
+    static func error() {
+        notifGen.notificationOccurred(.error)
+    }
 }
 
 // MARK: - Clean Morphing Filter Pill Modifier

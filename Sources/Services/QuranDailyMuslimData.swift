@@ -49,11 +49,15 @@ enum AdhkarCategory: String, CaseIterable, Identifiable, Sendable {
     static func recommendedForCurrentHour(date: Date = Date(), presetID: String? = nil) -> AdhkarCategory {
         if let presetID {
             let snap = QuranPrayerCalculator.snapshot(now: date, presetID: presetID)
-            if date >= snap.fajrTime && date < snap.dhuhrTime {
+            let dhuhrTime = snap.todayEntries.first(where: { $0.kind == .dhuhr })?.time
+            let asrTime = snap.todayEntries.first(where: { $0.kind == .asr })?.time
+            let ishaTime = snap.todayEntries.first(where: { $0.kind == .isha })?.time
+
+            if let dhuhrTime, date >= snap.fajrTime && date < dhuhrTime {
                 return .morning
-            } else if date >= snap.asrTime && date < snap.ishaTime.addingTimeInterval(45 * 60) {
+            } else if let asrTime, let ishaTime, date >= asrTime && date < ishaTime.addingTimeInterval(45 * 60) {
                 return .evening
-            } else {
+            } else if dhuhrTime != nil {
                 return .afterPrayer
             }
         }
