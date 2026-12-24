@@ -249,10 +249,14 @@ struct AlQuranApp: App {
             store.audioLyricBarMode = .wordByWord
             await audio.seedSimulatorShowcasePlayback(repository: repository, surah: 67, ayah: 1, wordPosition: 3, wordFill: 0.66, language: store.language)
             store.isAudioCurrentlyPlaying = true
-        case "dusk_mushaf_light", "mist_mushaf_light":
+        case "dusk_mushaf_light":
             store.lastRead = alKahfPos
             store.selectedTab = .read
             store.openSurah(18, ayah: 1, page: 293, mode: .mushafPage)
+        case "mist_mushaf_light":
+            store.lastRead = alMulkPos
+            store.selectedTab = .read
+            store.openSurah(67, ayah: 1, page: 562, mode: .mushafPage)
         case "mist_mushaf_dark", "dusk_mushaf_dark":
             store.lastRead = alMulkPos
             store.selectedTab = .read
@@ -261,11 +265,11 @@ struct AlQuranApp: App {
             store.lastRead = resolvedDark ? alMulkPos : arRahmanPos
             store.selectedTab = .read
             store.openPrayerTimesPage()
-        case "dusk_fasting_light", "mist_fasting_dark":
+        case "dusk_fasting_light", "dusk_fasting_dark", "mist_fasting_dark":
             store.lastRead = resolvedDark ? alMulkPos : arRahmanPos
             store.selectedTab = .read
             store.openFastingPage()
-        case "mist_qibla_light", "dusk_qibla_dark":
+        case "mist_qibla_light", "mist_qibla_dark", "dusk_qibla_dark":
             store.lastRead = resolvedDark ? alMulkPos : arRahmanPos
             store.selectedTab = .read
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.40) {
@@ -302,7 +306,7 @@ struct AlQuranApp: App {
             store.lastRead = resolvedDark ? alMulkPos : arRahmanPos
             store.selectedTab = .read
             store.openThemePage()
-        case "mist_tajwid_light", "dusk_tajwid_dark":
+        case "mist_tajwid_light", "mist_tajwid_dark", "dusk_tajwid_dark":
             store.lastRead = resolvedDark ? alMulkPos : arRahmanPos
             store.selectedTab = .read
             store.openTajwidGuidePage()
@@ -314,11 +318,11 @@ struct AlQuranApp: App {
             store.lastRead = resolvedDark ? alMulkPos : arRahmanPos
             store.selectedTab = .settings
             store.pendingSettingsSubpageRaw = "audio"
-        case "mist_habit_light", "dusk_habit_dark":
+        case "mist_habit_light", "mist_habit_dark", "dusk_habit_dark":
             store.lastRead = resolvedDark ? alMulkPos : arRahmanPos
             store.selectedTab = .read
             store.openHabitSummaryPage()
-        case "mist_icloud_light", "dusk_icloud_dark":
+        case "mist_icloud_light", "dusk_icloud_light", "dusk_icloud_dark":
             store.lastRead = resolvedDark ? alMulkPos : arRahmanPos
             store.selectedTab = .settings
             store.pendingSettingsSubpageRaw = "iCloudSync"

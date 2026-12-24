@@ -93,39 +93,21 @@ capture_batch() {
   done
 }
 
-# Batch A: Remaining Mist & Dusk Light Mode Screens (now with pre-granted Location!)
+# Batch A: Missing Light Mode Pairs (Pure Light Mist & Dusk)
 capture_batch "light" \
-  "mist_qibla_light" \
-  "dusk_tasbih_light" \
-  "mist_today_light" \
-  "dusk_journal_light" \
-  "mist_editor_light" \
-  "dusk_share_light" \
-  "mist_widgets_light" \
-  "dusk_theme_light" \
-  "mist_tajwid_light" \
-  "dusk_maqam_light" \
-  "mist_audio_qari_light" \
-  "mist_habit_light"
+  "dusk_start_light" \
+  "mist_start_light" \
+  "mist_mushaf_light" \
+  "dusk_icloud_light"
 
-# Batch B: All Mist & Dusk Dark Mode Screens (now with pre-granted Location!)
+# Batch B: Missing Dark Mode Pairs (Pure Dark Mist & Dusk)
 capture_batch "dark" \
-  "dusk_start_dark" \
-  "mist_start_dark" \
-  "mist_home_dark" \
-  "dusk_home_audio_dark" \
-  "dusk_reader_dark" \
-  "mist_mushaf_dark" \
-  "mist_prayer_dark" \
-  "dusk_tasbih_dark" \
-  "mist_today_dark" \
-  "dusk_journal_dark" \
-  "mist_editor_dark" \
-  "dusk_share_dark" \
-  "mist_widgets_dark" \
-  "dusk_theme_dark" \
-  "dusk_maqam_dark" \
-  "dusk_icloud_dark"
+  "dusk_home_dark" \
+  "dusk_fasting_dark" \
+  "mist_qibla_dark" \
+  "mist_tajwid_dark" \
+  "mist_habit_dark" \
+  "mist_audio_qari_dark"
 
 xcrun simctl terminate "$IPHONE_UDID" com.ivanaffriandi.alquran 2>/dev/null || true
 xcrun simctl shutdown "$IPHONE_UDID" 2>/dev/null || true
