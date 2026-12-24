@@ -16,7 +16,17 @@ ROOT_DIR="$(pwd)"
 OUT_DIR="$ROOT_DIR/mockups/raw-screens"
 mkdir -p "$OUT_DIR"
 
-echo "=== 3. Finding iPad Pro & iPad mini (Duo Wide-Canvas) Simulators ==="
+echo "=== 3. Finding iPhone Pro, iPad Pro & Duo Simulators ==="
+IPHONE_LINE=$(xcrun simctl list devices available | grep -E "iPhone 17 Pro \(|iPhone 16 Pro \(|iPhone 15 Pro \(" | head -n 1 || true)
+if [ -z "$IPHONE_LINE" ]; then
+  IPHONE_LINE=$(xcrun simctl list devices available | grep -E "iPhone .*Pro" | grep -v "Max" | head -n 1 || true)
+fi
+if [ -z "$IPHONE_LINE" ]; then
+  IPHONE_LINE=$(xcrun simctl list devices available | grep -E "iPhone" | head -n 1)
+fi
+IPHONE_UDID=$(echo "$IPHONE_LINE" | sed -E 's/.*\(([0-9A-Fa-f-]+)\).*/\1/')
+echo "Using iPhone Pro Simulator: $IPHONE_LINE (UDID=$IPHONE_UDID)"
+
 IPAD_LINE=$(xcrun simctl list devices available | grep -E "iPad Pro 13-inch|iPad Pro 11-inch|iPad Air 13-inch|iPad \(" | head -n 1 || true)
 if [ -z "$IPAD_LINE" ]; then
   IPAD_LINE=$(xcrun simctl list devices available | grep -E "iPad" | head -n 1)
@@ -37,7 +47,7 @@ xcodebuild build \
   -scheme AlQuran \
   -configuration Release \
   -sdk iphonesimulator \
-  -destination "id=$IPAD_UDID" \
+  -destination "id=$IPHONE_UDID" \
   -derivedDataPath "$ROOT_DIR/build/DerivedDataSim" \
   CODE_SIGN_IDENTITY="" \
   CODE_SIGNING_REQUIRED=NO \
@@ -69,35 +79,72 @@ capture_on_device() {
   for pair in "$@"; do
     local scene="${pair%%:*}"
     local appearance="${pair##*:}"
-    echo "--- Capturing ${prefix}_${scene} ($appearance) ---"
+    local out_file
+    if [ -n "$prefix" ]; then
+      out_file="$OUT_DIR/${prefix}_${scene}.png"
+    else
+      out_file="$OUT_DIR/${scene}.png"
+    fi
+    echo "--- Capturing $(basename "$out_file") ($appearance) ---"
     xcrun simctl terminate "$udid" com.ivanaffriandi.alquran 2>/dev/null || true
     xcrun simctl ui "$udid" appearance "$appearance"
-    sleep 0.6
+    sleep 0.35
     SIMCTL_CHILD_QURAN_MOCKUP_SCENE="$scene" xcrun simctl launch "$udid" com.ivanaffriandi.alquran >/dev/null
-    sleep 4.2
-    xcrun simctl io "$udid" screenshot --type=png "$OUT_DIR/${prefix}_${scene}.png"
+    sleep 2.8
+    xcrun simctl io "$udid" screenshot --type=png "$out_file"
     xcrun simctl terminate "$udid" com.ivanaffriandi.alquran 2>/dev/null || true
-    ls -lh "$OUT_DIR/${prefix}_${scene}.png"
+    ls -lh "$out_file"
   done
 
   xcrun simctl shutdown "$udid" 2>/dev/null || true
 }
 
-# Capture real iPad Pro screens
-capture_on_device "$IPAD_UDID" "ipad" \
+# 1. Capture 100% Real iPhone Pro v4.9.44 Screens (Light & Dark across all features)
+capture_on_device "$IPHONE_UDID" "" \
+  "start_light:light" \
+  "start_dark:dark" \
   "home_light:light" \
   "home_madinah:light" \
+  "home_dark:dark" \
+  "home_audio_dark:dark" \
+  "reader_light:light" \
+  "reader_dark:dark" \
+  "mushaf_light:light" \
+  "mushaf_dark:dark" \
+  "prayer_light:light" \
+  "prayer_dark:dark" \
+  "adhkar_light:light" \
+  "tasbih_light:light" \
+  "tasbih_dark:dark" \
+  "today_light:light" \
+  "today_dark:dark" \
+  "agenda_light:light" \
+  "journal_light:light" \
+  "journal_dark:dark" \
+  "journal_editor_light:light" \
+  "journal_editor_dark:dark" \
+  "share_card_light:light" \
+  "share_card_dark:dark" \
+  "theme_light:light" \
+  "theme_dark:dark" \
+  "widgets_light:light" \
+  "widgets_dark:dark" \
+  "tajwid_light:light" \
+  "settings_light:light" \
+  "settings_dark:dark"
+
+# 2. Capture Real iPad Pro v4.9.44 Screens
+capture_on_device "$IPAD_UDID" "ipad" \
+  "home_light:light" \
   "home_dark:dark" \
   "reader_light:light" \
   "reader_dark:dark" \
   "journal_light:light"
 
-# Capture real Duo wide-canvas (compact foldable aspect) screens
+# 3. Capture Real Duo Wide-Canvas v4.9.44 Screens
 capture_on_device "$DUO_UDID" "duo" \
-  "home_light:light" \
   "home_madinah:light" \
   "home_dark:dark" \
-  "reader_light:light" \
-  "reader_dark:dark"
+  "reader_light:light"
 
-echo "=== All real iPad Pro & Duo Wide-Canvas screenshots captured cleanly! ==="
+echo "=== All 100% Real iOS 26 Simulator Screenshots Captured Cleanly! ==="

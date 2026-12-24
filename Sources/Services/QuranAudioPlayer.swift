@@ -228,6 +228,57 @@ final class QuranAudioPlayer: ObservableObject {
         Task { await refreshOfflineInventory() }
     }
 
+    #if targetEnvironment(simulator)
+    func seedSimulatorShowcasePlayback(
+        repository repo: QuranRepository,
+        surah: Int,
+        ayah: Int,
+        wordPosition: Int = 3,
+        wordFill: Double = 0.64,
+        language: AppLanguage = .english
+    ) async {
+        self.repository = repo
+        self.activeLanguage = language
+        guard let aObj = repo.ayah(surah: surah, ayah: ayah) else { return }
+        await QuranWordByWordService.shared.ensureChapterLoaded(surah: surah, language: language)
+        playSetupTask?.cancel()
+        syncCalibrationTask?.cancel()
+        isPlayingBismillahPrelude = false
+        currentSurahNumber = surah
+        currentAyahNumber = ayah
+        isPlaying = true
+        isBuffering = false
+        errorText = nil
+        scrubber.reset()
+
+        let seed = QuranWordSyncEngine.shared.instantTimeline(
+            reciter: reciter,
+            surah: surah,
+            ayah: ayah,
+            arabicText: aObj.arabic
+        )
+        activeTimeline = seed
+        let clampedPos = min(max(1, wordPosition), max(1, seed.segments.count))
+        activeWordPosition = clampedPos
+        scrubber.durationMs = max(1200, seed.durationMs)
+        if let seg = seed.segments.first(where: { $0.position == clampedPos }) {
+            let midMs = seg.startMs + max(40.0, seg.endMs - seg.startMs) * wordFill
+            scrubber.rawTimeMs = midMs
+            scrubber.rawTimeAnchorUptime = ProcessInfo.processInfo.systemUptime
+            scrubber.liveRate = 0
+            scrubber.activeWordStartMs = seg.startMs
+            scrubber.activeWordEndMs = seg.endMs
+            scrubber.currentTimeMs = midMs
+        } else {
+            let midMs = scrubber.durationMs * 0.45
+            scrubber.rawTimeMs = midMs
+            scrubber.currentTimeMs = midMs
+        }
+        scrubber.activeWordPosition = clampedPos
+        scrubber.activeWordFill = wordFill
+    }
+    #endif
+
     func updatePreferences(
         reciter newReciter: QuranReciter,
         autoAdvance: Bool,

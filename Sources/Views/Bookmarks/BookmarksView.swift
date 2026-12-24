@@ -1694,6 +1694,14 @@ struct BookmarksView: View {
                 if case .sharedRoute = $0 { return true }
                 return false
             }
+            #if targetEnvironment(simulator)
+            if let scene = ProcessInfo.processInfo.environment["QURAN_MOCKUP_SCENE"],
+               scene == "share_card_light" || scene == "share_card_dark" {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
+                    sharingNoteStudioTarget = store.journalNotes.first
+                }
+            }
+            #endif
         }
         .onChange(of: notesNavPath) { oldPath, newPath in
             let editing = newPath.contains {

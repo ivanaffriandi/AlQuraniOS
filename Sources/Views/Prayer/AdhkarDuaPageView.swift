@@ -128,6 +128,14 @@ struct AdhkarDuaPageView: View {
             didSeedInitialCategory = true
             category = store.initialAdhkarCategory ?? AdhkarCategory.recommendedForCurrentHour(presetID: store.prayerCityPresetID)
             store.initialAdhkarCategory = nil
+            #if targetEnvironment(simulator)
+            if let scene = ProcessInfo.processInfo.environment["QURAN_MOCKUP_SCENE"],
+               scene == "tasbih_light" || scene == "tasbih_dark" {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                    showTasbihDrawer = true
+                }
+            }
+            #endif
         }
     }
 
