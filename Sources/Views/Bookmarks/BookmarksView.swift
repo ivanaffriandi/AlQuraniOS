@@ -2274,6 +2274,173 @@ struct BookmarksView: View {
         return Array(slices.prefix(4))
     }
 
+    private func unquotedCrossLinks(for note: QuranJournalNote) -> [JournalVerseCrossLink] {
+        var quotedIDs = Set<String>()
+        for q in note.quotedVerses {
+            quotedIDs.insert("\(q.surahNumber):\(q.ayahNumber)-\(q.resolvedEndAyah)")
+        }
+        let detected = JournalVerseCrossLinkDetector.detect(in: note.body, repository: repository, limit: 4)
+        return detected.filter { !quotedIDs.contains($0.id) }
+    }
+
+    @ViewBuilder
+    private func notePreviewSliceRow(
+        _ slice: NotePreviewSlice,
+        accent: Color,
+        isDark: Bool,
+        tokens t: QuranThemeTokens,
+        lang: AppLanguage
+    ) -> some View {
+        switch slice {
+        case .text(_, let content, let rtf):
+            Text(
+                inlinePreviewAttributedText(
+                    content: content,
+                    rtfBase64: rtf,
+                    ink: t.primaryInk.opacity(isDark ? 0.88 : 0.80),
+                    accent: accent,
+                    isDark: isDark
+                )
+            )
+            .font(.system(size: 13))
+            .lineSpacing(3.2)
+            .lineLimit(2)
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+        case .checklist(_, let listTitle, let items, let doneCount, let totalCount):
+            VStack(alignment: .leading, spacing: 5) {
+                if !listTitle.isEmpty {
+                    Text(listTitle)
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(t.primaryInk)
+                        .lineLimit(1)
+                }
+                ForEach(items.prefix(2)) { item in
+                    HStack(spacing: 7) {
+                        Image(systemName: item.isCompleted ? "checkmark.circle.fill" : "circle")
+                            .font(.system(size: 12.5, weight: .medium))
+                            .foregroundStyle(item.isCompleted ? accent : t.secondaryInk.opacity(0.65))
+                        Text(item.text)
+                            .font(.system(size: 12.5))
+                            .strikethrough(item.isCompleted, color: t.secondaryInk.opacity(0.6))
+                            .foregroundStyle(item.isCompleted ? t.secondaryInk.opacity(0.65) : t.primaryInk.opacity(0.88))
+                            .lineLimit(1)
+                    }
+                }
+                if totalCount > 2 {
+                    let extraCount = totalCount - 2
+                    Text("+\(extraCount) · \(doneCount)/\(totalCount)")
+                        .font(.system(size: 10.5, weight: .semibold).monospacedDigit())
+                        .foregroundStyle(t.secondaryInk.opacity(0.72))
+                }
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 8)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(t.insetSurface.opacity(0.55), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+
+        case .quote(_, let quote):
+            quotedSnippetChip(quote, accent: accent, isDark: isDark, tokens: t, lang: lang)
+
+        case .timestamp(_, let stampDate):
+            HStack(spacing: 4.5) {
+                Image(systemName: "clock")
+                    .font(.system(size: 9.5, weight: .semibold))
+                    .foregroundStyle(accent)
+                Text(stampDate.formatted(date: .omitted, time: .shortened))
+                    .font(.system(size: 11, weight: .semibold).monospacedDigit())
+                    .foregroundStyle(t.secondaryInk)
+            }
+            .padding(.horizontal, 9)
+            .frame(height: 22)
+            .quranGlassCapsule(interactive: false)
+
+        case .voiceNote(_, let dur, let samples):
+            HStack(spacing: 8) {
+                Image(systemName: "waveform")
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundStyle(accent)
+                    .frame(width: 24, height: 24)
+                    .background(accent.opacity(isDark ? 0.22 : 0.13), in: Circle())
+
+                let barTint = accent.opacity(isDark ? 0.72 : 0.58)
+                Canvas { ctx, size in
+                    let midY = size.height * 0.5
+                    let count = min(24, max(10, Int(size.width / 4.2)))
+                    let barW: CGFloat = 2.2
+                    let step = count > 1 ? (size.width - CGFloat(count) * barW) / CGFloat(count - 1) : 2.0
+                    for i in 0..<count {
+                        let amp = JournalVoiceNoteStorage.sampledAmplitude(samples, barIndex: i, barCount: count, minFloor: 0.12)
+                        let h = max(3.0, (size.height - 2.0) * amp)
+                        let rect = CGRect(x: CGFloat(i) * (barW + step), y: midY - h * 0.5, width: barW, height: h)
+                        ctx.fill(Path(roundedRect: rect, cornerRadius: 1.1), with: .color(barTint))
+                    }
+                }
+                .frame(maxWidth: 132)
+                .frame(height: 18)
+
+                Text(JournalVoiceNoteStorage.formatDuration(dur))
+                    .font(.system(size: 11, weight: .semibold).monospacedDigit())
+                    .foregroundStyle(t.secondaryInk)
+            }
+            .padding(.leading, 6)
+            .padding(.trailing, 11)
+            .frame(height: 32)
+            .background(t.insetSurface.opacity(isDark ? 0.65 : 0.72), in: Capsule(style: .continuous))
+
+        case .photos(_, let fileNames):
+            if fileNames.count == 1,
+               let thumb = JournalPhotoStorage.loadThumbnail(named: fileNames[0], maxPixelSize: 420) {
+                Color.clear
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 82)
+                    .overlay {
+                        Image(uiImage: thumb)
+                            .resizable()
+                            .scaledToFill()
+                    }
+                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .strokeBorder(t.hairline, lineWidth: 0.7)
+                    )
+            } else if fileNames.count > 1 {
+                HStack(spacing: 7) {
+                    ForEach(Array(fileNames.prefix(3).enumerated()), id: \.offset) { idx, fName in
+                        if let thumb = JournalPhotoStorage.loadThumbnail(named: fName, maxPixelSize: 260) {
+                            ZStack(alignment: .bottomTrailing) {
+                                Color.clear
+                                    .frame(maxWidth: .infinity)
+                                    .frame(height: 72)
+                                    .overlay {
+                                        Image(uiImage: thumb)
+                                            .resizable()
+                                            .scaledToFill()
+                                    }
+                                    .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 11, style: .continuous)
+                                            .strokeBorder(t.hairline, lineWidth: 0.7)
+                                    )
+
+                                if idx == 2 && fileNames.count > 3 {
+                                    let extraPhotos = fileNames.count - 3
+                                    Text("+\(extraPhotos)")
+                                        .font(.system(size: 10, weight: .bold).monospacedDigit())
+                                        .foregroundStyle(.white)
+                                        .padding(.horizontal, 6)
+                                        .padding(.vertical, 2)
+                                        .background(Color.black.opacity(0.62), in: Capsule())
+                                        .padding(5)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     private func noteCardBody(
         _ note: QuranJournalNote,
         accent: Color,
@@ -2338,157 +2505,10 @@ struct BookmarksView: View {
 
             // Exact Block-Order Preview Slices (Matches Order Authored Inside Note — Inline Highlight Strictly on Highlighted Text!)
             ForEach(previewSlices) { slice in
-                switch slice {
-                case .text(_, let content, let rtf):
-                    Text(
-                        inlinePreviewAttributedText(
-                            content: content,
-                            rtfBase64: rtf,
-                            ink: t.primaryInk.opacity(isDark ? 0.88 : 0.80),
-                            accent: accent,
-                            isDark: isDark
-                        )
-                    )
-                    .font(.system(size: 13))
-                    .lineSpacing(3.2)
-                    .lineLimit(2)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-
-                case .checklist(_, let listTitle, let items, let doneCount, let totalCount):
-                    VStack(alignment: .leading, spacing: 5) {
-                        if !listTitle.isEmpty {
-                            Text(listTitle)
-                                .font(.system(size: 12, weight: .semibold))
-                                .foregroundStyle(t.primaryInk)
-                                .lineLimit(1)
-                        }
-                        ForEach(items.prefix(2)) { item in
-                            HStack(spacing: 7) {
-                                Image(systemName: item.isCompleted ? "checkmark.circle.fill" : "circle")
-                                    .font(.system(size: 12.5, weight: .medium))
-                                    .foregroundStyle(item.isCompleted ? accent : t.secondaryInk.opacity(0.65))
-                                Text(item.text)
-                                    .font(.system(size: 12.5))
-                                    .strikethrough(item.isCompleted, color: t.secondaryInk.opacity(0.6))
-                                    .foregroundStyle(item.isCompleted ? t.secondaryInk.opacity(0.65) : t.primaryInk.opacity(0.88))
-                                    .lineLimit(1)
-                            }
-                        }
-                        if totalCount > 2 {
-                            Text("+\(totalCount - 2) · \(doneCount)/\(totalCount)")
-                                .font(.system(size: 10.5, weight: .semibold).monospacedDigit())
-                                .foregroundStyle(t.secondaryInk.opacity(0.72))
-                        }
-                    }
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 8)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(t.insetSurface.opacity(0.55), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
-
-                case .quote(_, let quote):
-                    quotedSnippetChip(quote, accent: accent, isDark: isDark, tokens: t, lang: lang)
-
-                case .timestamp(_, let stampDate):
-                    HStack(spacing: 4.5) {
-                        Image(systemName: "clock")
-                            .font(.system(size: 9.5, weight: .semibold))
-                            .foregroundStyle(accent)
-                        Text(stampDate.formatted(date: .omitted, time: .shortened))
-                            .font(.system(size: 11, weight: .semibold).monospacedDigit())
-                            .foregroundStyle(t.secondaryInk)
-                    }
-                    .padding(.horizontal, 9)
-                    .frame(height: 22)
-                    .quranGlassCapsule(interactive: false)
-
-                case .voiceNote(_, let dur, let samples):
-                    HStack(spacing: 8) {
-                        Image(systemName: "waveform")
-                            .font(.system(size: 11, weight: .bold))
-                            .foregroundStyle(accent)
-                            .frame(width: 24, height: 24)
-                            .background(accent.opacity(isDark ? 0.22 : 0.13), in: Circle())
-
-                        let barTint = accent.opacity(isDark ? 0.72 : 0.58)
-                        Canvas { ctx, size in
-                            let midY = size.height * 0.5
-                            let count = min(24, max(10, Int(size.width / 4.2)))
-                            let barW: CGFloat = 2.2
-                            let step = count > 1 ? (size.width - CGFloat(count) * barW) / CGFloat(count - 1) : 2.0
-                            for i in 0..<count {
-                                let amp = JournalVoiceNoteStorage.sampledAmplitude(samples, barIndex: i, barCount: count, minFloor: 0.12)
-                                let h = max(3.0, (size.height - 2.0) * amp)
-                                let rect = CGRect(x: CGFloat(i) * (barW + step), y: midY - h * 0.5, width: barW, height: h)
-                                ctx.fill(Path(roundedRect: rect, cornerRadius: 1.1), with: .color(barTint))
-                            }
-                        }
-                        .frame(maxWidth: 132)
-                        .frame(height: 18)
-
-                        Text(JournalVoiceNoteStorage.formatDuration(dur))
-                            .font(.system(size: 11, weight: .semibold).monospacedDigit())
-                            .foregroundStyle(t.secondaryInk)
-                    }
-                    .padding(.leading, 6)
-                    .padding(.trailing, 11)
-                    .frame(height: 32)
-                    .background(t.insetSurface.opacity(isDark ? 0.65 : 0.72), in: Capsule(style: .continuous))
-
-                case .photos(_, let fileNames):
-                    if fileNames.count == 1,
-                       let thumb = JournalPhotoStorage.loadThumbnail(named: fileNames[0], maxPixelSize: 420) {
-                        Color.clear
-                            .frame(maxWidth: .infinity)
-                            .frame(height: 82)
-                            .overlay {
-                                Image(uiImage: thumb)
-                                    .resizable()
-                                    .scaledToFill()
-                            }
-                            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                    .strokeBorder(t.hairline, lineWidth: 0.7)
-                            )
-                    } else if fileNames.count > 1 {
-                        HStack(spacing: 7) {
-                            ForEach(Array(fileNames.prefix(3).enumerated()), id: \.offset) { idx, fName in
-                                if let thumb = JournalPhotoStorage.loadThumbnail(named: fName, maxPixelSize: 260) {
-                                    ZStack(alignment: .bottomTrailing) {
-                                        Color.clear
-                                            .frame(maxWidth: .infinity)
-                                            .frame(height: 72)
-                                            .overlay {
-                                                Image(uiImage: thumb)
-                                                    .resizable()
-                                                    .scaledToFill()
-                                            }
-                                            .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
-                                            .overlay(
-                                                RoundedRectangle(cornerRadius: 11, style: .continuous)
-                                                    .strokeBorder(t.hairline, lineWidth: 0.7)
-                                            )
-
-                                        if idx == 2 && fileNames.count > 3 {
-                                            Text("+\(fileNames.count - 3)")
-                                                .font(.system(size: 10, weight: .bold).monospacedDigit())
-                                                .foregroundStyle(.white)
-                                                .padding(.horizontal, 6)
-                                                .padding(.vertical, 2)
-                                                .background(Color.black.opacity(0.62), in: Capsule())
-                                                .padding(5)
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
+                notePreviewSliceRow(slice, accent: accent, isDark: isDark, tokens: t, lang: lang)
             }
 
-            let quotedIDs = Set(note.quotedVerses.map { "\($0.surahNumber):\($0.ayahNumber)-\($0.effectiveEndAyah)" })
-            let cardCrossLinks = JournalVerseCrossLinkDetector.detect(in: note.body, repository: repository, limit: 4)
-                .filter { !quotedIDs.contains($0.id) }
+            let cardCrossLinks = unquotedCrossLinks(for: note)
             if !cardCrossLinks.isEmpty {
                 JournalVerseCrossLinkBadgeStrip(
                     links: cardCrossLinks,
@@ -4531,7 +4551,7 @@ private struct NativeJournalEditorView: View {
 
     private func isCrossLinkAlreadyEmbedded(_ link: JournalVerseCrossLink) -> Bool {
         for q in draft.quotedVerses {
-            if q.surahNumber == link.surahNumber && q.ayahNumber == link.startAyah && q.effectiveEndAyah == link.endAyah {
+            if q.surahNumber == link.surahNumber && q.ayahNumber == link.startAyah && q.resolvedEndAyah == link.endAyah {
                 return true
             }
         }
