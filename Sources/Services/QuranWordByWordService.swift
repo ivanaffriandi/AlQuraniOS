@@ -87,6 +87,46 @@ final class QuranWordByWordService: ObservableObject {
         return builtFallback
     }
 
+    /// Always returns a clean, concise localized meaning for `item` (using cached WBW gloss when present,
+    /// or a proportional phrase slice of the verse translation when offline before chapter cache is downloaded).
+    nonisolated static func resolvedWordMeaning(
+        item: QuranWordItem,
+        wordIndex: Int,
+        totalWords: Int,
+        ayah: Ayah,
+        language: AppLanguage
+    ) -> String {
+        let direct = item.translation.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !direct.isEmpty {
+            return direct
+        }
+        let full = ayah.translation(for: language)
+            .replacingOccurrences(of: "[", with: "")
+            .replacingOccurrences(of: "]", with: "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !full.isEmpty else { return "" }
+
+        if language == .chinese || language == .japanese {
+            let chars = Array(full)
+            guard !chars.isEmpty else { return "" }
+            let count = max(1, totalWords)
+            let start = min(chars.count - 1, Int((Double(wordIndex) / Double(count)) * Double(chars.count)))
+            let end = min(chars.count, max(start + 1, Int((Double(wordIndex + 1) / Double(count)) * Double(chars.count))))
+            return String(chars[start..<end]).trimmingCharacters(in: .punctuationCharacters)
+        }
+
+        let tokens = full
+            .components(separatedBy: .whitespacesAndNewlines)
+            .map { $0.trimmingCharacters(in: CharacterSet(charactersIn: ".,;:!?\"“”()—-")) }
+            .filter { !$0.isEmpty }
+        guard !tokens.isEmpty else { return "" }
+        let count = max(1, totalWords)
+        let start = min(tokens.count - 1, Int((Double(wordIndex) / Double(count)) * Double(tokens.count)))
+        let rawEnd = Int(ceil((Double(wordIndex + 1) / Double(count)) * Double(tokens.count)))
+        let end = min(tokens.count, min(start + 3, max(start + 1, rawEnd)))
+        return tokens[start..<end].joined(separator: " ")
+    }
+
     func ensureChapterLoaded(surah: Int, language: AppLanguage) async {
         let key = chapterKey(surah: surah, language: language)
         if let mem = memoryCache[key], !mem.isEmpty { return }

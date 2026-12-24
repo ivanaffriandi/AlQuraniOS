@@ -10,13 +10,13 @@ enum QuranAppVersion {
     static var marketing: String {
         let raw = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String)?
             .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return raw.isEmpty ? "4.9.34" : raw
+        return raw.isEmpty ? "4.9.35" : raw
     }
 
     static var build: String {
         let raw = (Bundle.main.infoDictionary?["CFBundleVersion"] as? String)?
             .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return raw.isEmpty ? "83" : raw
+        return raw.isEmpty ? "84" : raw
     }
 
     static var prefixed: String {
@@ -3760,7 +3760,7 @@ struct QuranSwipeActionRow<Content: View>: View {
                                 .fill(leading.tint)
 
                             VStack(spacing: 4) {
-                                if leading.systemIcon.hasPrefix("pin") {
+                                if leading.systemIcon.hasPrefix("pin") || leading.systemIcon.hasPrefix("star") {
                                     QuranSymmetricalPinIcon(
                                         size: 16,
                                         filled: true,

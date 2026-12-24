@@ -57,6 +57,7 @@ struct BookmarksView: View {
     @State private var notesNavPath: [JournalNavRoute] = []
     @State private var searchText: String = ""
     @State private var showSearchBar: Bool = false
+    @State private var selectedTagFilter: String? = nil
     @State private var editingHighlight: QuranTextHighlight? = nil
     @State private var fullTafsirTarget: TafsirSheetTarget? = nil
     @State private var isScrollingJournal: Bool = false
@@ -83,12 +84,44 @@ struct BookmarksView: View {
         searchText.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
+    private var allAvailableJournalTags: [String] {
+        var counts: [String: Int] = [:]
+        var displayByLower: [String: String] = [:]
+        for note in store.journalNotes {
+            for rawTag in note.tags {
+                let clean = rawTag.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !clean.isEmpty else { continue }
+                let key = clean.lowercased()
+                counts[key, default: 0] += 1
+                if displayByLower[key] == nil {
+                    displayByLower[key] = clean
+                }
+            }
+        }
+        return counts.keys
+            .sorted { a, b in
+                let ca = counts[a] ?? 0
+                let cb = counts[b] ?? 0
+                if ca != cb { return ca > cb }
+                return a < b
+            }
+            .compactMap { displayByLower[$0] }
+    }
+
     private var filteredJournalNotes: [QuranJournalNote] {
         let q = trimmedSearch.lowercased()
+        let activeTagLower = selectedTagFilter?.lowercased()
         let lang = store.language
         let base = store.journalNotes.filter { note in
+            if let activeTagLower, q.isEmpty {
+                let hasTag = note.tags.contains { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == activeTagLower }
+                if !hasTag { return false }
+            }
             guard !q.isEmpty else { return true }
             if note.title.lowercased().contains(q) || note.body.lowercased().contains(q) { return true }
+            if note.tags.contains(where: { $0.lowercased().contains(q) || "#\($0.lowercased())".contains(q) }) {
+                return true
+            }
             return note.quotedVerses.contains {
                 $0.surahName.lowercased().contains(q)
                     || $0.translation(for: lang).lowercased().contains(q)
@@ -706,7 +739,50 @@ struct BookmarksView: View {
 
     // MARK: Journal Notes List (Pinned Full-Title + Chronological Vertical Timeline)
 
+    private func journalTagFilterStrip(tags: [String], tokens t: QuranThemeTokens, lang: AppLanguage) -> some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 7) {
+                let isAll = (selectedTagFilter == nil)
+                Button {
+                    QuranHaptics.selection()
+                    withAnimation(QuranLiquidSpring.morph) {
+                        selectedTagFilter = nil
+                    }
+                } label: {
+                    Text(L.m(lang, en: "All", id: "Semua", nl: "Alles", fr: "Tout", de: "Alle", zh: "全部", ja: "すべて"))
+                        .font(.system(size: 12, weight: isAll ? .semibold : .medium))
+                        .foregroundStyle(isAll ? t.primaryButtonLabel : t.secondaryInk)
+                        .padding(.horizontal, 12)
+                        .frame(height: 29)
+                        .background(isAll ? t.accent : t.insetSurface.opacity(0.85), in: Capsule())
+                }
+                .buttonStyle(.plain)
+
+                ForEach(tags, id: \.self) { tag in
+                    let isSelected = (selectedTagFilter?.caseInsensitiveCompare(tag) == .orderedSame)
+                    Button {
+                        QuranHaptics.selection()
+                        withAnimation(QuranLiquidSpring.morph) {
+                            selectedTagFilter = isSelected ? nil : tag
+                        }
+                    } label: {
+                        Text("#\(tag)")
+                            .font(.system(size: 12, weight: isSelected ? .semibold : .medium))
+                            .foregroundStyle(isSelected ? t.primaryButtonLabel : t.primaryInk)
+                            .padding(.horizontal, 11.5)
+                            .frame(height: 29)
+                            .background(isSelected ? t.accent : t.insetSurface.opacity(0.85), in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.vertical, 1)
+        }
+        .scrollClipDisabled()
+    }
+
     private func journalNotesSection(tokens t: QuranThemeTokens, lang: AppLanguage) -> some View {
+        let availableTags = allAvailableJournalTags
         let notes = filteredJournalNotes
         let pinned = notes.filter(\.isPinned)
         let others = notes.filter { !$0.isPinned }
@@ -715,6 +791,18 @@ struct BookmarksView: View {
             if notes.isEmpty {
                 if !trimmedSearch.isEmpty {
                     emptySearchCard(tokens: t, lang: lang)
+                } else if selectedTagFilter != nil && !store.journalNotes.isEmpty {
+                    DailyMoodLiquidGlassBar(
+                        tokens: t,
+                        lang: lang,
+                        isDark: isDarkResolved,
+                        onMoodPicked: { pickedMood in
+                            triggerMoodCelebration(pickedMood)
+                        }
+                    )
+                    if !availableTags.isEmpty {
+                        journalTagFilterStrip(tags: availableTags, tokens: t, lang: lang)
+                    }
                 } else {
                     DailyMoodLiquidGlassBar(
                         tokens: t,
@@ -773,6 +861,10 @@ struct BookmarksView: View {
                         }
                     )
                     .padding(.top, pinned.isEmpty ? 0 : 2)
+
+                    if !availableTags.isEmpty {
+                        journalTagFilterStrip(tags: availableTags, tokens: t, lang: lang)
+                    }
                 }
 
                 if !others.isEmpty {
@@ -919,7 +1011,7 @@ struct BookmarksView: View {
             cornerRadius: 18,
             leadingAction: QuranSwipeActionSpec(
                 title: note.isPinned ? L.unpinLabel(lang) : L.pinLabel(lang),
-                systemIcon: note.isPinned ? "pin.slash.fill" : "pin.fill",
+                systemIcon: note.isPinned ? "star.slash.fill" : "star.fill",
                 tint: t.accent,
                 action: {
                     withAnimation(QuranLiquidSpring.viscous) {
@@ -975,6 +1067,71 @@ struct BookmarksView: View {
             }
     }
 
+    private func duplicateJournalNote(_ note: QuranJournalNote, lang: AppLanguage) {
+        QuranHaptics.selection()
+        let copyTitle = note.title.trimmingCharacters(in: .whitespacesAndNewlines)
+        let suffix = L.m(lang, en: "Copy", id: "Salinan", nl: "Kopie", fr: "Copie", de: "Kopie", zh: "副本", ja: "コピー")
+        var blockMap: [String: String] = [:]
+        let clonedBlocks: [JournalContentBlock] = note.blocks.map { block in
+            switch block {
+            case .text(_, let plain, let rtf):
+                return .text(id: UUID(), plainText: plain, rtfBase64: rtf)
+            case .checklist(let oldID, let items):
+                let newID = UUID()
+                if let title = note.checklistTitles[oldID.uuidString] {
+                    blockMap[newID.uuidString] = title
+                }
+                let clonedItems = items.map { JournalTodoItem(id: UUID(), text: $0.text, isCompleted: $0.isCompleted) }
+                return .checklist(id: newID, items: clonedItems)
+            case .quote(_, let v):
+                return .quote(id: UUID(), verse: v)
+            case .photo(_, let fileName, let cap):
+                return .photo(id: UUID(), fileName: fileName, caption: cap)
+            }
+        }
+        var duplicated = QuranJournalNote(
+            title: copyTitle.isEmpty ? "" : "\(copyTitle) (\(suffix))",
+            body: note.body,
+            tags: note.tags,
+            tint: note.tint,
+            paperStyle: note.paperStyle,
+            atmosphere: note.atmosphere,
+            quotedVerses: note.quotedVerses,
+            blocks: clonedBlocks,
+            checklistTitles: blockMap,
+            isPinned: false,
+            createdAt: Date(),
+            updatedAt: Date()
+        )
+        duplicated.syncDerivedFields()
+        withAnimation(QuranLiquidSpring.viscous) {
+            store.saveJournalNote(duplicated, silent: true)
+        }
+        store.showToast(
+            L.m(lang, en: "Note duplicated", id: "Catatan diduplikasi", nl: "Notitie gedupliceerd", fr: "Note dupliquée", de: "Notiz dupliziert", zh: "已复制札记", ja: "ノートを複製しました")
+        )
+    }
+
+    private func copyNotePlainText(_ note: QuranJournalNote, lang: AppLanguage) {
+        QuranHaptics.selection()
+        var parts: [String] = []
+        let cleanTitle = note.title.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !cleanTitle.isEmpty {
+            parts.append(cleanTitle)
+        }
+        let cleanBody = note.body.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !cleanBody.isEmpty {
+            parts.append(cleanBody)
+        }
+        for q in note.quotedVerses {
+            parts.append("QS. \(q.surahName) (\(q.referenceBadge)): \"\(q.translation(for: lang))\"")
+        }
+        UIPasteboard.general.string = parts.joined(separator: "\n\n")
+        store.showToast(
+            L.m(lang, en: "Copied to clipboard", id: "Teks catatan disalin", nl: "Gekopieerd", fr: "Texte copié", de: "Text kopiert", zh: "已复制文本", ja: "テキストをコピーしました")
+        )
+    }
+
     @ViewBuilder
     private func noteContextMenu(_ note: QuranJournalNote, isDark: Bool, lang: AppLanguage) -> some View {
         Button {
@@ -982,7 +1139,23 @@ struct BookmarksView: View {
                 store.togglePinJournalNote(id: note.id)
             }
         } label: {
-            Label(note.isPinned ? L.unpinLabel(lang) : L.pinLabel(lang), systemImage: note.isPinned ? "pin.slash" : "pin")
+            Label(note.isPinned ? L.unpinLabel(lang) : L.pinLabel(lang), systemImage: note.isPinned ? "star.slash" : "star")
+        }
+        Button {
+            copyNotePlainText(note, lang: lang)
+        } label: {
+            Label(
+                L.m(lang, en: "Copy Text", id: "Salin Teks", nl: "Kopieer tekst", fr: "Copier le texte", de: "Text kopieren", zh: "复制文本", ja: "テキストをコピー"),
+                systemImage: "doc.on.doc"
+            )
+        }
+        Button {
+            duplicateJournalNote(note, lang: lang)
+        } label: {
+            Label(
+                L.m(lang, en: "Duplicate", id: "Duplikat Catatan", nl: "Dupliceer", fr: "Dupliquer", de: "Duplizieren", zh: "创建副本", ja: "複製"),
+                systemImage: "plus.square.on.square"
+            )
         }
         Button {
             QuranShareCardRenderer.shareNote(
@@ -995,6 +1168,7 @@ struct BookmarksView: View {
         } label: {
             Label(L.shareCard(lang), systemImage: "square.and.arrow.up")
         }
+        Divider()
         Button(role: .destructive) {
             withAnimation(QuranLiquidSpring.viscous) {
                 store.deleteJournalNote(id: note.id)
@@ -1276,13 +1450,49 @@ struct BookmarksView: View {
                 }
             }
 
-            if !hasExplicitTitle && !note.isPinned {
-                HStack {
+            let cleanTags = note.tags.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+            let todos = note.allTodoItems
+            let showFooterRow = !cleanTags.isEmpty || !todos.isEmpty || (!hasExplicitTitle && !note.isPinned)
+
+            if showFooterRow {
+                HStack(spacing: 6) {
+                    ForEach(Array(cleanTags.prefix(3)), id: \.self) { tag in
+                        Text("#\(tag)")
+                            .font(.system(size: 10.5, weight: .semibold))
+                            .foregroundStyle(accent)
+                            .padding(.horizontal, 7.5)
+                            .frame(height: 20)
+                            .background(accent.opacity(isDark ? 0.18 : 0.11), in: Capsule())
+                    }
+                    if cleanTags.count > 3 {
+                        Text("+\(cleanTags.count - 3)")
+                            .font(.system(size: 10, weight: .semibold).monospacedDigit())
+                            .foregroundStyle(t.secondaryInk)
+                    }
+
+                    if !todos.isEmpty {
+                        let doneTodos = todos.filter(\.isCompleted).count
+                        HStack(spacing: 3.5) {
+                            Image(systemName: doneTodos == todos.count ? "checkmark.circle.fill" : "checklist")
+                                .font(.system(size: 9.5, weight: .semibold))
+                            Text("\(doneTodos)/\(todos.count)")
+                                .font(.system(size: 10, weight: .semibold).monospacedDigit())
+                        }
+                        .foregroundStyle(doneTodos == todos.count ? accent : t.secondaryInk)
+                        .padding(.horizontal, 7)
+                        .frame(height: 20)
+                        .background(t.insetSurface.opacity(isDark ? 0.85 : 0.72), in: Capsule())
+                    }
+
                     Spacer(minLength: 0)
-                    Text(note.updatedAt, style: .date)
-                        .font(.system(size: 10.5).monospacedDigit())
-                        .foregroundStyle(t.secondaryInk.opacity(0.72))
+
+                    if !hasExplicitTitle && !note.isPinned {
+                        Text(note.updatedAt, style: .date)
+                            .font(.system(size: 10.5).monospacedDigit())
+                            .foregroundStyle(t.secondaryInk.opacity(0.72))
+                    }
                 }
+                .padding(.top, 2)
             }
         }
         .padding(14)
@@ -1411,7 +1621,7 @@ struct BookmarksView: View {
                 cornerRadius: 18,
                 leadingAction: QuranSwipeActionSpec(
                     title: h.isPinned ? L.unpinLabel(lang) : L.pinLabel(lang),
-                    systemIcon: h.isPinned ? "pin.slash.fill" : "pin.fill",
+                    systemIcon: h.isPinned ? "star.slash.fill" : "star.fill",
                     tint: t.accent,
                     action: {
                         withAnimation(QuranLiquidSpring.viscous) {
@@ -1472,7 +1682,7 @@ struct BookmarksView: View {
                 cornerRadius: 18,
                 leadingAction: QuranSwipeActionSpec(
                     title: bm.isPinned ? L.unpinLabel(lang) : L.pinLabel(lang),
-                    systemIcon: bm.isPinned ? "pin.slash.fill" : "pin.fill",
+                    systemIcon: bm.isPinned ? "star.slash.fill" : "star.fill",
                     tint: t.accent,
                     action: {
                         withAnimation(QuranLiquidSpring.viscous) {
@@ -1530,19 +1740,25 @@ struct BookmarksView: View {
 // MARK: - Rich Text Commands, Active Style State & RTF Persistence Codec
 
 private enum RichFormatCommand {
+    case undo
+    case redo
     case bold
     case italic
     case underline
     case strikethrough
     case heading
     case bullet
+    case numbered
     case highlight
+    case insertTimestamp
     case alignLeft
     case alignCenter
     case alignRight
 }
 
 private struct RichFormatActiveState: Equatable {
+    var canUndo: Bool = false
+    var canRedo: Bool = false
     var isBold: Bool = false
     var isItalic: Bool = false
     var isUnderline: Bool = false
@@ -1550,6 +1766,7 @@ private struct RichFormatActiveState: Equatable {
     var isHeading: Bool = false
     var isHighlight: Bool = false
     var isBullet: Bool = false
+    var isNumbered: Bool = false
     var alignment: NSTextAlignment = .left
 }
 
@@ -1769,6 +1986,8 @@ private final class RichEditorCoordinator: ObservableObject {
         }()
 
         let nextState = RichFormatActiveState(
+            canUndo: tv.undoManager?.canUndo ?? false,
+            canRedo: tv.undoManager?.canRedo ?? false,
             isBold: traits.contains(.traitBold) && font.pointSize < 20,
             isItalic: traits.contains(.traitItalic),
             isUnderline: underline,
@@ -1776,11 +1995,31 @@ private final class RichEditorCoordinator: ObservableObject {
             isHeading: font.pointSize >= 20,
             isHighlight: highlight,
             isBullet: lineText.hasPrefix("• "),
+            isNumbered: Self.numberedPrefixLength(in: lineText) != nil,
             alignment: para?.alignment ?? .left
         )
         if activeFormat != nextState {
             activeFormat = nextState
         }
+    }
+
+    static func numberedPrefixLength(in line: String) -> (number: Int, prefixUTF16Len: Int)? {
+        let chars = Array(line)
+        var i = 0
+        var digits = ""
+        while i < chars.count && chars[i].isASCII && chars[i].isNumber && digits.count < 4 {
+            digits.append(chars[i])
+            i += 1
+        }
+        guard !digits.isEmpty,
+              let num = Int(digits),
+              i + 1 < chars.count,
+              chars[i] == ".",
+              chars[i + 1] == " " else {
+            return nil
+        }
+        let prefix = "\(digits). "
+        return (num, (prefix as NSString).length)
     }
 
     func apply(_ command: RichFormatCommand, fallbackBlockID: UUID?) {
@@ -1796,6 +2035,14 @@ private final class RichEditorCoordinator: ObservableObject {
         let storage = tv.textStorage
 
         switch command {
+        case .undo:
+            if tv.undoManager?.canUndo == true {
+                tv.undoManager?.undo()
+            }
+        case .redo:
+            if tv.undoManager?.canRedo == true {
+                tv.undoManager?.redo()
+            }
         case .bold:
             toggleTrait(.traitBold, on: tv, range: range)
         case .italic:
@@ -1810,6 +2057,10 @@ private final class RichEditorCoordinator: ObservableObject {
             toggleHeading(on: tv, storage: storage, range: range)
         case .bullet:
             toggleLinePrefix("• ", on: tv, storage: storage, range: range)
+        case .numbered:
+            toggleNumberedPrefix(on: tv, storage: storage, range: range)
+        case .insertTimestamp:
+            insertInlineTimestamp(on: tv, storage: storage, range: range)
         case .alignLeft:
             setAlignment(.left, on: tv, storage: storage, range: range)
         case .alignCenter:
@@ -1931,12 +2182,61 @@ private final class RichEditorCoordinator: ObservableObject {
         if lineText.hasPrefix(prefix) {
             storage.replaceCharacters(in: NSRange(location: paraRange.location, length: pLen), with: "")
             tv.selectedRange = NSRange(location: max(paraRange.location, safeLoc - pLen), length: 0)
+        } else if let numInfo = Self.numberedPrefixLength(in: lineText) {
+            let insert = NSAttributedString(string: prefix, attributes: RichTextCodec.defaultTypingAttributes(inkColor: currentInkColor))
+            storage.replaceCharacters(in: NSRange(location: paraRange.location, length: numInfo.prefixUTF16Len), with: insert)
+            tv.selectedRange = NSRange(location: max(paraRange.location, safeLoc - numInfo.prefixUTF16Len + pLen), length: 0)
         } else {
             let insert = NSAttributedString(string: prefix, attributes: RichTextCodec.defaultTypingAttributes(inkColor: currentInkColor))
             storage.insert(insert, at: paraRange.location)
             tv.selectedRange = NSRange(location: safeLoc + pLen, length: 0)
         }
         storage.endEditing()
+    }
+
+    private func toggleNumberedPrefix(on tv: UITextView, storage: NSTextStorage, range: NSRange) {
+        let nsStr = storage.string as NSString
+        let safeLoc = min(range.location, nsStr.length)
+        let paraRange = nsStr.paragraphRange(for: NSRange(location: safeLoc, length: 0))
+        let lineText = nsStr.substring(with: paraRange)
+
+        // Infer next number from preceding paragraph if it is already numbered
+        var nextNumber = 1
+        if paraRange.location > 0 {
+            let prevPara = nsStr.paragraphRange(for: NSRange(location: max(0, paraRange.location - 1), length: 0))
+            let prevLine = nsStr.substring(with: prevPara)
+            if let prevNum = Self.numberedPrefixLength(in: prevLine) {
+                nextNumber = prevNum.number + 1
+            }
+        }
+        let prefix = "\(nextNumber). "
+        let pLen = (prefix as NSString).length
+
+        storage.beginEditing()
+        if let numInfo = Self.numberedPrefixLength(in: lineText) {
+            storage.replaceCharacters(in: NSRange(location: paraRange.location, length: numInfo.prefixUTF16Len), with: "")
+            tv.selectedRange = NSRange(location: max(paraRange.location, safeLoc - numInfo.prefixUTF16Len), length: 0)
+        } else if lineText.hasPrefix("• ") {
+            let insert = NSAttributedString(string: prefix, attributes: RichTextCodec.defaultTypingAttributes(inkColor: currentInkColor))
+            storage.replaceCharacters(in: NSRange(location: paraRange.location, length: 2), with: insert)
+            tv.selectedRange = NSRange(location: max(paraRange.location, safeLoc - 2 + pLen), length: 0)
+        } else {
+            let insert = NSAttributedString(string: prefix, attributes: RichTextCodec.defaultTypingAttributes(inkColor: currentInkColor))
+            storage.insert(insert, at: paraRange.location)
+            tv.selectedRange = NSRange(location: safeLoc + pLen, length: 0)
+        }
+        storage.endEditing()
+    }
+
+    private func insertInlineTimestamp(on tv: UITextView, storage: NSTextStorage, range: NSRange) {
+        let stamp = Date().formatted(date: .omitted, time: .shortened) + " — "
+        let safeLoc = min(range.location, storage.length)
+        let safeLen = min(range.length, storage.length - safeLoc)
+        let attrs = RichTextCodec.defaultTypingAttributes(inkColor: currentInkColor)
+        storage.beginEditing()
+        storage.replaceCharacters(in: NSRange(location: safeLoc, length: safeLen), with: NSAttributedString(string: stamp, attributes: attrs))
+        storage.endEditing()
+        tv.selectedRange = NSRange(location: safeLoc + (stamp as NSString).length, length: 0)
     }
 
     private func setAlignment(_ alignment: NSTextAlignment, on tv: UITextView, storage: NSTextStorage, range: NSRange) {
@@ -2123,10 +2423,29 @@ private struct RichNoteTextView: UIViewRepresentable {
         }
 
         func textView(_ textView: UITextView, shouldChangeTextIn range: NSRange, replacementText text: String) -> Bool {
-            guard text == "\n", range.length == 0 else { return true }
             let storage = textView.textStorage
             let nsStr = storage.string as NSString
             guard range.location <= nsStr.length else { return true }
+
+            // Smart Markdown Auto-Bullet: typing space right after "-" or "*" at line start turns into "• "
+            if text == " ", range.length == 0 {
+                let paraRange = nsStr.paragraphRange(for: NSRange(location: range.location, length: 0))
+                if range.location == paraRange.location + 1 {
+                    let firstChar = nsStr.substring(with: NSRange(location: paraRange.location, length: 1))
+                    if firstChar == "-" || firstChar == "*" {
+                        let attrs = RichTextCodec.defaultTypingAttributes(inkColor: parent.inkColor)
+                        storage.beginEditing()
+                        storage.replaceCharacters(in: NSRange(location: paraRange.location, length: 1), with: NSAttributedString(string: "• ", attributes: attrs))
+                        storage.endEditing()
+                        textView.selectedRange = NSRange(location: paraRange.location + 2, length: 0)
+                        textView.typingAttributes = attrs
+                        textViewDidChange(textView)
+                        return false
+                    }
+                }
+            }
+
+            guard text == "\n", range.length == 0 else { return true }
 
             let paraRange = nsStr.paragraphRange(for: NSRange(location: range.location, length: 0))
             let lineText = nsStr.substring(with: paraRange)
@@ -2151,6 +2470,30 @@ private struct RichNoteTextView: UIViewRepresentable {
                 textView.typingAttributes = attrs
                 textViewDidChange(textView)
                 return false
+            }
+
+            // Auto-continue or cleanly exit Numbered Lists ("1. " -> "2. ")
+            if let numInfo = RichEditorCoordinator.numberedPrefixLength(in: trimmedLine) {
+                if (trimmedLine as NSString).length <= numInfo.prefixUTF16Len {
+                    let removeLen = min(paraRange.length, (trimmedLine as NSString).length)
+                    storage.beginEditing()
+                    storage.replaceCharacters(in: NSRange(location: paraRange.location, length: removeLen), with: "")
+                    storage.endEditing()
+                    textView.selectedRange = NSRange(location: paraRange.location, length: 0)
+                    textView.typingAttributes = RichTextCodec.defaultTypingAttributes(inkColor: parent.inkColor)
+                    textViewDidChange(textView)
+                    return false
+                } else if range.location >= paraRange.location + numInfo.prefixUTF16Len {
+                    let insertStr = "\n\(numInfo.number + 1). "
+                    let attrs = RichTextCodec.defaultTypingAttributes(inkColor: parent.inkColor)
+                    storage.beginEditing()
+                    storage.replaceCharacters(in: range, with: NSAttributedString(string: insertStr, attributes: attrs))
+                    storage.endEditing()
+                    textView.selectedRange = NSRange(location: range.location + (insertStr as NSString).length, length: 0)
+                    textView.typingAttributes = attrs
+                    textViewDidChange(textView)
+                    return false
+                }
             }
 
             if let currentFont = textView.typingAttributes[.font] as? UIFont, currentFont.pointSize >= 20 {
@@ -2650,6 +2993,8 @@ private struct NativeJournalEditorView: View {
     @State private var didSaveExplicitly: Bool = false
     @State private var didDelete: Bool = false
     @State private var isTitleEditing: Bool = false
+    @State private var isAddingTag: Bool = false
+    @State private var newTagInput: String = ""
     @State private var isEditorToolbarMinimized: Bool = false
     @State private var toolbarIdleMinimizeTask: Task<Void, Never>? = nil
     @State private var lastEditorScrollY: CGFloat = 0
@@ -2658,6 +3003,7 @@ private struct NativeJournalEditorView: View {
     @FocusState private var focusedTodoID: UUID?
     @FocusState private var focusedChecklistTitleID: UUID?
     @FocusState private var focusedPhotoCaptionID: UUID?
+    @FocusState private var isTagInputFocused: Bool
 
     init(initialNote: QuranJournalNote, onCloseEditor: @escaping () -> Void = {}) {
         self.initialNote = initialNote
@@ -2680,7 +3026,20 @@ private struct NativeJournalEditorView: View {
     }
 
     private var isAnyKeyboardOpen: Bool {
-        isTitleEditing || richCoordinator.isKeyboardActive || focusedTodoID != nil || focusedChecklistTitleID != nil || focusedPhotoCaptionID != nil
+        isTitleEditing || isTagInputFocused || richCoordinator.isKeyboardActive || focusedTodoID != nil || focusedChecklistTitleID != nil || focusedPhotoCaptionID != nil
+    }
+
+    private var isDraftCompletelyBlank: Bool {
+        guard !isExisting,
+              draft.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              draft.tags.isEmpty,
+              draft.quotedVerses.isEmpty else { return false }
+        return draft.blocks.allSatisfy { block in
+            if case .text(_, let t, _) = block {
+                return t.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            }
+            return false
+        }
     }
 
     /// True whenever an option drawer/popover directly owned by the 5-tool pillbar (`Aa`, Pick Verse, Stationery/Background) is visible!
@@ -2788,23 +3147,50 @@ private struct NativeJournalEditorView: View {
                     }
                     .frame(height: 0)
 
-                    // Minimal Metadata Margin (Title now lives in the Top Native Liquid Glass Pillbar!)
-                    HStack(spacing: 8) {
-                        Text(draft.updatedAt.formatted(date: .abbreviated, time: .shortened))
-                            .font(.system(size: 12, weight: .medium).monospacedDigit())
-                            .foregroundStyle(t.secondaryInk.opacity(0.85))
+                    // Structured Editorial Metadata + Tags + Quick Templates (on Blank Draft)
+                    VStack(alignment: .leading, spacing: 9) {
+                        HStack(spacing: 8) {
+                            Text(draft.updatedAt.formatted(date: .abbreviated, time: .shortened))
+                                .font(.system(size: 12, weight: .medium).monospacedDigit())
+                                .foregroundStyle(t.secondaryInk.opacity(0.85))
 
-                        Spacer()
+                            let todos = draft.allTodoItems
+                            if !todos.isEmpty {
+                                let done = todos.filter(\.isCompleted).count
+                                HStack(spacing: 3.5) {
+                                    Image(systemName: done == todos.count ? "checkmark.circle.fill" : "checklist")
+                                        .font(.system(size: 10, weight: .semibold))
+                                    Text("\(done)/\(todos.count)")
+                                        .font(.system(size: 11, weight: .semibold).monospacedDigit())
+                                }
+                                .foregroundStyle(done == todos.count ? accent : t.secondaryInk)
+                                .padding(.horizontal, 7)
+                                .frame(height: 20)
+                                .background(t.insetSurface.opacity(0.75), in: Capsule())
+                            }
 
-                        if totalWordCount > 0 {
-                            let wordsWord = L.m(lang, en: "words", id: "kata", nl: "woorden", fr: "mots", de: "Wörter", zh: "词", ja: "語")
-                            Text("\(totalWordCount) \(wordsWord)")
-                                .font(.system(size: 11.5).monospacedDigit())
-                                .foregroundStyle(t.secondaryInk.opacity(0.68))
+                            Spacer()
+
+                            if totalWordCount > 0 {
+                                let wordsWord = L.m(lang, en: "words", id: "kata", nl: "woorden", fr: "mots", de: "Wörter", zh: "词", ja: "語")
+                                let readMins = max(1, Int(ceil(Double(totalWordCount) / 180.0)))
+                                let minUnit = L.m(lang, en: "m", id: "mnt", nl: "m", fr: "min", de: "Min.", zh: "分钟", ja: "分")
+                                Text("\(totalWordCount) \(wordsWord) · \(readMins) \(minUnit)")
+                                    .font(.system(size: 11.5).monospacedDigit())
+                                    .foregroundStyle(t.secondaryInk.opacity(0.68))
+                            }
+                        }
+
+                        editorInlineTagsRow(accent: accent, tokens: t, lang: lang)
+
+                        if isDraftCompletelyBlank {
+                            editorQuickTemplateStrip(accent: accent, tokens: t, lang: lang)
+                                .transition(.opacity.combined(with: .move(edge: .top)))
                         }
                     }
                     .padding(.horizontal, 22)
                     .padding(.bottom, 10)
+                    .animation(QuranLiquidSpring.morph, value: isDraftCompletelyBlank)
 
                     if draft.paperStyle != .plain {
                         VStack(spacing: 2) {
@@ -3059,10 +3445,344 @@ private struct NativeJournalEditorView: View {
 
     private func dismissAllKeyboards() {
         isTitleEditing = false
+        isTagInputFocused = false
+        if newTagInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            isAddingTag = false
+        }
         focusedTodoID = nil
         focusedPhotoCaptionID = nil
         richCoordinator.dismissKeyboard()
         quranDismissKeyboard()
+    }
+
+    private func commitTagInput(_ raw: String) {
+        let cleaned = raw
+            .replacingOccurrences(of: "#", with: "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleaned.isEmpty else {
+            newTagInput = ""
+            isAddingTag = false
+            isTagInputFocused = false
+            return
+        }
+        if !draft.tags.contains(where: { $0.caseInsensitiveCompare(cleaned) == .orderedSame }) {
+            QuranHaptics.selection()
+            withAnimation(QuranLiquidSpring.morph) {
+                draft.tags.append(cleaned)
+            }
+        }
+        newTagInput = ""
+        isAddingTag = false
+        isTagInputFocused = false
+    }
+
+    private func editorInlineTagsRow(accent: Color, tokens t: QuranThemeTokens, lang: AppLanguage) -> some View {
+        let presetTags: [String] = [
+            L.m(lang, en: "Tadabbur", id: "Tadabbur", nl: "Tadabbur", fr: "Tadabbur", de: "Tadabbur", zh: "参悟", ja: "タダッブル"),
+            L.m(lang, en: "Dua", id: "Doa", nl: "Dua", fr: "Doua", de: "Dua", zh: "祈祷", ja: "ドゥアー"),
+            L.m(lang, en: "Gratitude", id: "Syukur", nl: "Dankbaarheid", fr: "Gratitude", de: "Dankbarkeit", zh: "感恩", ja: "感謝"),
+            L.m(lang, en: "Study", id: "Kajian", nl: "Studie", fr: "Étude", de: "Studium", zh: "学习", ja: "学び")
+        ]
+        let unusedPresets = presetTags.filter { candidate in
+            !draft.tags.contains { $0.caseInsensitiveCompare(candidate) == .orderedSame }
+        }
+
+        return ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 6) {
+                ForEach(draft.tags, id: \.self) { tag in
+                    HStack(spacing: 4) {
+                        Text("#\(tag)")
+                            .font(.system(size: 11.5, weight: .semibold))
+                            .foregroundStyle(accent)
+
+                        Button {
+                            QuranHaptics.light()
+                            withAnimation(QuranLiquidSpring.morph) {
+                                draft.tags.removeAll { $0 == tag }
+                            }
+                        } label: {
+                            Image(systemName: "xmark")
+                                .font(.system(size: 8.5, weight: .bold))
+                                .foregroundStyle(accent.opacity(0.75))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    .padding(.horizontal, 9.5)
+                    .frame(height: 25)
+                    .background(accent.opacity(isDarkResolved ? 0.20 : 0.12), in: Capsule())
+                }
+
+                if isAddingTag {
+                    HStack(spacing: 5) {
+                        Text("#")
+                            .font(.system(size: 11.5, weight: .bold))
+                            .foregroundStyle(accent)
+
+                        TextField(
+                            L.m(lang, en: "Tag", id: "Label", nl: "Tag", fr: "Tag", de: "Tag", zh: "标签", ja: "タグ"),
+                            text: $newTagInput
+                        )
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(t.primaryInk)
+                        .focused($isTagInputFocused)
+                        .submitLabel(.done)
+                        .frame(minWidth: 56, maxWidth: 110)
+                        .onSubmit {
+                            commitTagInput(newTagInput)
+                        }
+                        .onChange(of: newTagInput) { _, val in
+                            if val.hasSuffix(",") || val.hasSuffix("\n") {
+                                commitTagInput(String(val.dropLast()))
+                            }
+                        }
+
+                        Button {
+                            commitTagInput(newTagInput)
+                        } label: {
+                            Image(systemName: newTagInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "xmark" : "checkmark")
+                                .font(.system(size: 9.5, weight: .bold))
+                                .foregroundStyle(accent)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    .padding(.horizontal, 10)
+                    .frame(height: 26)
+                    .background(t.insetSurface, in: Capsule())
+                    .overlay(Capsule().strokeBorder(accent.opacity(0.4), lineWidth: 0.8))
+
+                    ForEach(unusedPresets, id: \.self) { preset in
+                        Button {
+                            commitTagInput(preset)
+                        } label: {
+                            Text("+\(preset)")
+                                .font(.system(size: 11, weight: .medium))
+                                .foregroundStyle(t.secondaryInk)
+                                .padding(.horizontal, 8.5)
+                                .frame(height: 25)
+                                .background(t.insetSurface.opacity(0.75), in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                } else {
+                    Button {
+                        QuranHaptics.selection()
+                        withAnimation(QuranLiquidSpring.morph) {
+                            isAddingTag = true
+                        }
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.06) {
+                            isTagInputFocused = true
+                        }
+                    } label: {
+                        HStack(spacing: 3.5) {
+                            Image(systemName: "number")
+                                .font(.system(size: 10, weight: .semibold))
+                            Text(
+                                draft.tags.isEmpty
+                                    ? L.m(lang, en: "Add tag", id: "Label", nl: "Tag", fr: "Étiquette", de: "Tag", zh: "标签", ja: "タグ")
+                                    : "+"
+                            )
+                            .font(.system(size: 11.5, weight: .medium))
+                        }
+                        .foregroundStyle(t.secondaryInk)
+                        .padding(.horizontal, 9)
+                        .frame(height: 25)
+                        .background(t.insetSurface.opacity(0.75), in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.vertical, 1)
+        }
+        .scrollClipDisabled()
+    }
+
+    private func editorQuickTemplateStrip(accent: Color, tokens t: QuranThemeTokens, lang: AppLanguage) -> some View {
+        let ink = RichTextCodec.resolvedUIColor(t.primaryInk, isDark: isDarkResolved)
+        let accentUI = RichTextCodec.resolvedUIColor(accent, isDark: isDarkResolved)
+
+        func makeStyledTextBlock(sections: [(heading: String, body: String)], centeredLead: String? = nil) -> JournalContentBlock {
+            let mut = NSMutableAttributedString()
+            if let lead = centeredLead {
+                let centeredStyle = RichTextCodec.makeParagraphStyle(alignment: .center)
+                mut.append(NSAttributedString(string: "\(lead)\n\n", attributes: [
+                    .font: UIFont.systemFont(ofSize: RichTextCodec.headingFontSize, weight: .bold),
+                    .foregroundColor: ink,
+                    .paragraphStyle: centeredStyle
+                ]))
+            }
+            let leftStyle = RichTextCodec.makeParagraphStyle(alignment: .left)
+            for (idx, sec) in sections.enumerated() {
+                if idx > 0 {
+                    mut.append(NSAttributedString(string: "\n", attributes: [
+                        .font: UIFont.systemFont(ofSize: RichTextCodec.bodyFontSize),
+                        .foregroundColor: ink,
+                        .paragraphStyle: leftStyle
+                    ]))
+                }
+                mut.append(NSAttributedString(string: "\(sec.heading)\n", attributes: [
+                    .font: UIFont.systemFont(ofSize: RichTextCodec.headingFontSize, weight: .bold),
+                    .foregroundColor: ink,
+                    .paragraphStyle: leftStyle
+                ]))
+                mut.append(NSAttributedString(string: sec.body, attributes: [
+                    .font: UIFont.systemFont(ofSize: RichTextCodec.bodyFontSize),
+                    .foregroundColor: ink,
+                    .paragraphStyle: leftStyle
+                ]))
+            }
+            RichTextCodec.normalizeInkAndLineMetrics(mut, to: ink, accentColor: accentUI, isDark: isDarkResolved)
+            let id = UUID()
+            return .text(id: id, plainText: mut.string, rtfBase64: RichTextCodec.encodeRTF(mut))
+        }
+
+        return ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 7) {
+                // 1. Tadabbur Ayat
+                templateChip(
+                    icon: "quote.opening",
+                    title: L.m(lang, en: "Tadabbur", id: "Tadabbur Ayat", nl: "Tadabbur", fr: "Tadabbur", de: "Tadabbur", zh: "经文参悟", ja: "タダッブル"),
+                    accent: accent,
+                    tokens: t
+                ) {
+                    let tadabburTag = L.m(lang, en: "Tadabbur", id: "Tadabbur", nl: "Tadabbur", fr: "Tadabbur", de: "Tadabbur", zh: "参悟", ja: "タダッブル")
+                    let block = makeStyledTextBlock(sections: [
+                        (
+                            L.m(lang, en: "Key Message", id: "Pesan Utama", nl: "Kernboodschap", fr: "Message clé", de: "Kernbotschaft", zh: "核心启示", ja: "主なメッセージ"),
+                            "• \n"
+                        ),
+                        (
+                            L.m(lang, en: "Personal Action", id: "Amalan Hari Ini", nl: "Actiepunt", fr: "Mise en pratique", de: "Umsetzung", zh: "今日践行", ja: "今日の行動"),
+                            "• "
+                        )
+                    ])
+                    withAnimation(QuranLiquidSpring.morph) {
+                        draft.tags = [tadabburTag]
+                        draft.blocks = [block]
+                        draft.syncDerivedFields()
+                    }
+                    richCoordinator.activeBlockID = block.id
+                    showVersePicker = true
+                }
+
+                // 2. Muhasabah & Syukur
+                templateChip(
+                    icon: "heart.text.square",
+                    title: L.m(lang, en: "Gratitude", id: "Syukur & Muhasabah", nl: "Dankbaarheid", fr: "Gratitude", de: "Dankbarkeit", zh: "感恩与自省", ja: "感謝と内省"),
+                    accent: accent,
+                    tokens: t
+                ) {
+                    let gratTag = L.m(lang, en: "Gratitude", id: "Syukur", nl: "Dankbaarheid", fr: "Gratitude", de: "Dankbarkeit", zh: "感恩", ja: "感謝")
+                    let textBlock = makeStyledTextBlock(sections: [
+                        (
+                            L.m(lang, en: "Blessings Today", id: "Nikmat Hari Ini", nl: "Zegeningen vandaag", fr: "Bienfaits du jour", de: "Heutige Segnungen", zh: "今日恩典", ja: "今日の恵み"),
+                            "1. \n2. \n3. "
+                        )
+                    ])
+                    let checkID = UUID()
+                    let checkBlock: JournalContentBlock = .checklist(id: checkID, items: [
+                        JournalTodoItem(text: L.m(lang, en: "Daily Qur'an recitation", id: "Tilawah Al-Qur'an", nl: "Dagelijkse recitatie", fr: "Récitation quotidienne", de: "Tägliche Rezitation", zh: "每日诵读古兰经", ja: "クルアーン朗誦")),
+                        JournalTodoItem(text: L.m(lang, en: "Morning & evening Adhkar", id: "Dzikir pagi & petang", nl: "Ochtend- & avond-adhkar", fr: "Adhkar matin & soir", de: "Morgen- & Abend-Adhkar", zh: "晨昏赞词", ja: "朝夕のズィクル")),
+                        JournalTodoItem(text: "")
+                    ])
+                    withAnimation(QuranLiquidSpring.morph) {
+                        draft.title = L.m(lang, en: "Daily Reflection", id: "Muhasabah Harian", nl: "Dagelijkse reflectie", fr: "Réflexion du jour", de: "Tägliche Reflexion", zh: "每日自省", ja: "日々の振り返り")
+                        draft.tags = [gratTag]
+                        draft.setChecklistTitle(L.m(lang, en: "Daily Sunnah", id: "Target Amalan", nl: "Dagelijkse doelen", fr: "Objectifs du jour", de: "Tagesziele", zh: "今日功修", ja: "今日の目標"), for: checkID)
+                        draft.blocks = [textBlock, checkBlock]
+                        draft.syncDerivedFields()
+                    }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
+                        richCoordinator.focus(blockID: textBlock.id, moveCursorToEnd: false)
+                    }
+                }
+
+                // 3. Catatan Kajian
+                templateChip(
+                    icon: "book.pages",
+                    title: L.m(lang, en: "Study Notes", id: "Catatan Kajian", nl: "Studienotitie", fr: "Notes d’étude", de: "Studiennotiz", zh: "学习笔记", ja: "学習ノート"),
+                    accent: accent,
+                    tokens: t
+                ) {
+                    let studyTag = L.m(lang, en: "Study", id: "Kajian", nl: "Studie", fr: "Étude", de: "Studium", zh: "学习", ja: "学び")
+                    let block = makeStyledTextBlock(sections: [
+                        (
+                            L.m(lang, en: "Topic & Speaker", id: "Tema & Pemateri", nl: "Onderwerp & spreker", fr: "Sujet & intervenant", de: "Thema & Redner", zh: "主题与讲者", ja: "テーマ・講師"),
+                            ""
+                        ),
+                        (
+                            L.m(lang, en: "Key Takeaways", id: "Poin Penting", nl: "Belangrijkste punten", fr: "Points essentiels", de: "Wichtige Punkte", zh: "核心要点", ja: "重要ポイント"),
+                            "• "
+                        )
+                    ])
+                    withAnimation(QuranLiquidSpring.morph) {
+                        draft.tags = [studyTag]
+                        draft.paperStyle = .lined
+                        draft.blocks = [block]
+                        draft.syncDerivedFields()
+                    }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
+                        richCoordinator.focus(blockID: block.id, moveCursorToEnd: true)
+                    }
+                }
+
+                // 4. Doa Pribadi
+                templateChip(
+                    icon: "moon.stars",
+                    title: L.m(lang, en: "Personal Dua", id: "Doa Pribadi", nl: "Persoonlijke dua", fr: "Doua personnelle", de: "Persönliches Dua", zh: "个人祈祷", ja: "個人のドゥアー"),
+                    accent: accent,
+                    tokens: t
+                ) {
+                    let duaTag = L.m(lang, en: "Dua", id: "Doa", nl: "Dua", fr: "Doua", de: "Dua", zh: "祈祷", ja: "ドゥアー")
+                    let block = makeStyledTextBlock(
+                        sections: [
+                            (
+                                L.m(lang, en: "My Supplication", id: "Munajat & Harapan", nl: "Mijn smeekbede", fr: "Ma supplication", de: "Mein Bittgebet", zh: "祈愿", ja: "祈り"),
+                                ""
+                            )
+                        ],
+                        centeredLead: "بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ"
+                    )
+                    withAnimation(QuranLiquidSpring.morph) {
+                        draft.tags = [duaTag]
+                        draft.blocks = [block]
+                        draft.syncDerivedFields()
+                    }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
+                        richCoordinator.focus(blockID: block.id, moveCursorToEnd: true)
+                    }
+                }
+            }
+            .padding(.vertical, 2)
+        }
+        .scrollClipDisabled()
+    }
+
+    private func templateChip(
+        icon: String,
+        title: String,
+        accent: Color,
+        tokens t: QuranThemeTokens,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button {
+            QuranHaptics.selection()
+            action()
+        } label: {
+            HStack(spacing: 5.5) {
+                Image(systemName: icon)
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(accent)
+                Text(title)
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(t.primaryInk)
+                    .lineLimit(1)
+            }
+            .padding(.horizontal, 11)
+            .frame(height: 30)
+            .background(t.elevatedSurface.opacity(0.92), in: Capsule())
+            .overlay(Capsule().strokeBorder(t.hairline, lineWidth: 0.75))
+        }
+        .buttonStyle(.plain)
     }
 
     private func focusFirstOrTrailingTextBlock(preferFirst: Bool) {
@@ -3578,9 +4298,33 @@ private struct NativeJournalEditorView: View {
                             } label: {
                                 Label(
                                     draft.isPinned ? L.unpinLabel(lang) : L.pinLabel(lang),
-                                    systemImage: draft.isPinned ? "pin.slash" : "pin"
+                                    systemImage: draft.isPinned ? "star.slash" : "star"
                                 )
                             }
+
+                            Button {
+                                richCoordinator.flushActiveTextView { id, plain, rtf in
+                                    updateTextBlock(id: id, plainText: plain, rtfBase64: rtf)
+                                }
+                                var snapshot = draft
+                                snapshot.syncDerivedFields()
+                                var parts: [String] = []
+                                let ct = snapshot.title.trimmingCharacters(in: .whitespacesAndNewlines)
+                                if !ct.isEmpty { parts.append(ct) }
+                                let cb = snapshot.body.trimmingCharacters(in: .whitespacesAndNewlines)
+                                if !cb.isEmpty { parts.append(cb) }
+                                UIPasteboard.general.string = parts.joined(separator: "\n\n")
+                                QuranHaptics.selection()
+                                store.showToast(
+                                    L.m(lang, en: "Copied to clipboard", id: "Teks catatan disalin", nl: "Gekopieerd", fr: "Texte copié", de: "Text kopiert", zh: "已复制文本", ja: "テキストをコピーしました")
+                                )
+                            } label: {
+                                Label(
+                                    L.m(lang, en: "Copy Text", id: "Salin Teks", nl: "Kopieer tekst", fr: "Copier le texte", de: "Text kopieren", zh: "复制文本", ja: "テキストをコピー"),
+                                    systemImage: "doc.on.doc"
+                                )
+                            }
+                            .disabled(!canShare)
 
                             Button {
                                 shareNoteAction(lang: lang)
@@ -3642,6 +4386,20 @@ private struct NativeJournalEditorView: View {
 
         return ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 3) {
+                formatIconButton("arrow.uturn.backward", isActive: false, accent: accent, tokens: t) {
+                    richCoordinator.apply(.undo, fallbackBlockID: fallbackID)
+                }
+                .opacity(state.canUndo ? 1.0 : 0.36)
+                .disabled(!state.canUndo)
+
+                formatIconButton("arrow.uturn.forward", isActive: false, accent: accent, tokens: t) {
+                    richCoordinator.apply(.redo, fallbackBlockID: fallbackID)
+                }
+                .opacity(state.canRedo ? 1.0 : 0.36)
+                .disabled(!state.canRedo)
+
+                Divider().frame(height: 18).overlay(t.hairline).padding(.horizontal, 2)
+
                 formatButton("B", weight: .bold, isActive: state.isBold, accent: accent, tokens: t) {
                     richCoordinator.apply(.bold, fallbackBlockID: fallbackID)
                 }
@@ -3663,8 +4421,14 @@ private struct NativeJournalEditorView: View {
                 formatIconButton("list.bullet", isActive: state.isBullet, accent: accent, tokens: t) {
                     richCoordinator.apply(.bullet, fallbackBlockID: fallbackID)
                 }
+                formatIconButton("list.number", isActive: state.isNumbered, accent: accent, tokens: t) {
+                    richCoordinator.apply(.numbered, fallbackBlockID: fallbackID)
+                }
                 formatIconButton("highlighter", isActive: state.isHighlight, accent: accent, tokens: t) {
                     richCoordinator.apply(.highlight, fallbackBlockID: fallbackID)
+                }
+                formatIconButton("clock", isActive: false, accent: accent, tokens: t) {
+                    richCoordinator.apply(.insertTimestamp, fallbackBlockID: fallbackID)
                 }
 
                 Divider().frame(height: 18).overlay(t.hairline).padding(.horizontal, 2)
@@ -5039,7 +5803,7 @@ private struct HighlightsSubpageView: View {
                 cornerRadius: 18,
                 leadingAction: QuranSwipeActionSpec(
                     title: h.isPinned ? L.unpinLabel(lang) : L.pinLabel(lang),
-                    systemIcon: h.isPinned ? "pin.slash.fill" : "pin.fill",
+                    systemIcon: h.isPinned ? "star.slash.fill" : "star.fill",
                     tint: t.accent,
                     action: {
                         withAnimation(QuranLiquidSpring.viscous) {
@@ -5099,7 +5863,7 @@ private struct HighlightsSubpageView: View {
                 cornerRadius: 18,
                 leadingAction: QuranSwipeActionSpec(
                     title: bm.isPinned ? L.unpinLabel(lang) : L.pinLabel(lang),
-                    systemIcon: bm.isPinned ? "pin.slash.fill" : "pin.fill",
+                    systemIcon: bm.isPinned ? "star.slash.fill" : "star.fill",
                     tint: t.accent,
                     action: {
                         withAnimation(QuranLiquidSpring.viscous) {
@@ -5289,7 +6053,7 @@ private struct TextHighlightRowCard: View {
         .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 18, style: .continuous))
         .contextMenu {
             Button(action: onTogglePin) {
-                Label(highlight.isPinned ? L.unpinLabel(language) : L.pinLabel(language), systemImage: highlight.isPinned ? "pin.slash" : "pin")
+                Label(highlight.isPinned ? L.unpinLabel(language) : L.pinLabel(language), systemImage: highlight.isPinned ? "star.slash" : "star")
             }
             Button(action: onEdit) {
                 Label(L.m(language, en: "Edit Note", id: "Edit Catatan", nl: "Notitie bewerken", fr: "Modifier la note", de: "Notiz bearbeiten", zh: "编辑批注", ja: "メモを編集"), systemImage: "pencil.line")
@@ -5527,7 +6291,7 @@ private struct BookmarkRowCard: View {
         .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 18, style: .continuous))
         .contextMenu {
             Button(action: onTogglePin) {
-                Label(bookmark.isPinned ? L.unpinLabel(language) : L.pinLabel(language), systemImage: bookmark.isPinned ? "pin.slash" : "pin")
+                Label(bookmark.isPinned ? L.unpinLabel(language) : L.pinLabel(language), systemImage: bookmark.isPinned ? "star.slash" : "star")
             }
             Button(action: onOpen) {
                 Label(L.openVerse(language), systemImage: "book")

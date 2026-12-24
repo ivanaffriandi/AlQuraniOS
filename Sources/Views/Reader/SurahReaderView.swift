@@ -1980,6 +1980,7 @@ private struct AyahListReaderView: View {
                                             }
                                         },
                                         isAudioActive: isAudioActive,
+                                        hasActiveAudioInSurah: activeAyahInSurah != nil,
                                         wordSyncEnabled: store.audioWordSyncEnabled,
                                         activeWordPosition: liveWordPos,
                                         audioScrubber: (isAudioActive && store.audioWordSyncEnabled) ? audio.scrubber : nil,
@@ -3080,6 +3081,7 @@ private struct AyahRowView: View {
     var onToggleHifzReveal: (() -> Void)? = nil
     var onToggleTransliterationReveal: (() -> Void)? = nil
     let isAudioActive: Bool
+    var hasActiveAudioInSurah: Bool = false
     var wordSyncEnabled: Bool = true
     var activeWordPosition: Int? = nil
     var audioScrubber: QuranAudioScrubberState? = nil
@@ -3242,6 +3244,7 @@ private struct AyahRowView: View {
                         onTapTajwid: { _, rule, snippet in onSelectTajwid(rule, snippet) },
                         onTapAyah: { _ in onSelectAyah() }
                     )
+                    .opacity(hasActiveAudioInSurah && !isAudioActive ? 0.56 : 1.0)
                 }
             }
 
@@ -3330,6 +3333,7 @@ private struct AyahRowView: View {
                         onTapTajwid: nil,
                         onTapAyah: { _ in onSelectAyah() }
                     )
+                    .opacity(hasActiveAudioInSurah && !isAudioActive ? 0.56 : 1.0)
                 }
             }
 
@@ -3368,17 +3372,27 @@ private struct AyahRowView: View {
         }
         .padding(.horizontal, 20)
         .padding(.vertical, 15)
+        .background {
+            if isAudioActive {
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .fill(t.accent.opacity(isDark ? 0.085 : 0.048))
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 3)
+                    .transition(.opacity)
+            }
+        }
         .overlay(alignment: .leading) {
             if isAudioActive {
                 Capsule(style: .continuous)
                     .fill(t.accent)
-                    .frame(width: 2.8)
+                    .frame(width: 3.0)
                     .padding(.vertical, 12)
-                    .padding(.leading, 7)
+                    .padding(.leading, 8)
                     .transition(.opacity.combined(with: .scale(scale: 0.85)))
             }
         }
         .animation(QuranLiquidSpring.viscous, value: isAudioActive)
+        .animation(QuranLiquidSpring.viscous, value: hasActiveAudioInSurah)
     }
 }
 
@@ -3910,12 +3924,13 @@ struct QuranLiveWordGlossBar: View {
     var appliesGlassChrome: Bool = true
 
     @State private var measuredTextWidth: CGFloat = 0
+    @State private var isScrubberAdvancing: Bool = true
 
     var body: some View {
         let t = theme.tokens
         let _ = wbwService.revision
         let words = wbwService.words(surah: surahNumber, ayah: ayah, language: language)
-        let resolvedPos = activeWordPosition ?? 1
+        let resolvedPos = max(1, activeWordPosition ?? 1)
         let vividAccent: Color = (theme == .ink) ? t.softGold : t.accent
 
         Group {
@@ -3924,10 +3939,21 @@ struct QuranLiveWordGlossBar: View {
                     flowingArabicAyahCapsule(words: words, resolvedPos: resolvedPos, vividAccent: vividAccent, tokens: t)
                 }
             } else if mode == .wordByWord {
-                flowingTranslationAyahCapsule(wordCount: words.count, tokens: t)
+                if !words.isEmpty {
+                    perWordAndMeaningCapsule(words: words, resolvedPos: resolvedPos, vividAccent: vividAccent, tokens: t)
+                }
             }
         }
-        .animation(.easeOut(duration: 0.22), value: ayah.globalNumber)
+        .animation(.easeOut(duration: 0.20), value: ayah.globalNumber)
+        .onAppear {
+            isScrubberAdvancing = scrubber.isActivelyAdvancing
+        }
+        .onReceive(scrubber.$isActivelyAdvancing.removeDuplicates()) { advancing in
+            isScrubberAdvancing = advancing
+        }
+        .task(id: "\(surahNumber)-\(language.rawValue)") {
+            await wbwService.ensureChapterLoaded(surah: surahNumber, language: language)
+        }
     }
 
     @ViewBuilder
@@ -3944,18 +3970,18 @@ struct QuranLiveWordGlossBar: View {
             return LinearGradient(colors: [.black, .black], startPoint: .leading, endPoint: .trailing)
         }
         let leftFade: Double = isRTL
-            ? min(1.0, max(0.0, (1.0 - progress) / 0.08))
-            : min(1.0, max(0.0, progress / 0.08))
+            ? min(1.0, max(0.0, (1.0 - progress) / 0.07))
+            : min(1.0, max(0.0, progress / 0.07))
         let rightFade: Double = isRTL
-            ? min(1.0, max(0.0, progress / 0.08))
-            : min(1.0, max(0.0, (1.0 - progress) / 0.08))
+            ? min(1.0, max(0.0, progress / 0.07))
+            : min(1.0, max(0.0, (1.0 - progress) / 0.07))
 
         return LinearGradient(
             stops: [
-                .init(color: .black.opacity(1.0 - 0.96 * leftFade), location: 0.0),
-                .init(color: .black, location: leftFade > 0.02 ? 0.08 : 0.0),
-                .init(color: .black, location: rightFade > 0.02 ? 0.92 : 1.0),
-                .init(color: .black.opacity(1.0 - 0.96 * rightFade), location: 1.0)
+                .init(color: .black.opacity(1.0 - 0.94 * leftFade), location: 0.0),
+                .init(color: .black, location: leftFade > 0.02 ? 0.07 : 0.0),
+                .init(color: .black, location: rightFade > 0.02 ? 0.93 : 1.0),
+                .init(color: .black.opacity(1.0 - 0.94 * rightFade), location: 1.0)
             ],
             startPoint: .leading,
             endPoint: .trailing
@@ -3990,40 +4016,48 @@ struct QuranLiveWordGlossBar: View {
         vividAccent: Color,
         tokens t: QuranThemeTokens
     ) -> some View {
-        // Constant optical font size across expanded & inline placements — zero mid-transition font/kerning jump!
-        let wordFont = store.arabicFontChoice.swiftUIFont(size: 19.5)
+        // Optically balanced 17.5pt font + subtle baseline lift prevents tall Uthmani diacritics/waqf marks from ever clipping vertically!
+        let wordFont = store.arabicFontChoice.swiftUIFont(size: 17.5)
+        let baselineShift: CGFloat = (store.arabicFontChoice == .amiriQuran) ? -1.0 : 0.0
         let globalNum = ayah.globalNumber
-        let hPad: CGFloat = 11.0
+        let hPad: CGFloat = 10.0
         let composedArabic = buildUnifiedArabicAttributedLine(
             words: words,
             resolvedPos: resolvedPos,
             vividAccent: vividAccent,
-            idleInk: t.primaryInk.opacity(0.42)
+            idleInk: t.primaryInk.opacity(0.44)
         )
 
         return maybeWrapGlass(
             GeometryReader { geo in
-                let viewportW = max(36.0, geo.size.width - hPad * 2)
+                let viewportW = max(44.0, geo.size.width - hPad * 2)
                 let overflow = max(0.0, measuredTextWidth - viewportW)
-                let needsFlow = overflow > 1.5
+                let needsFlow = overflow > 1.0
+                // Never pause before measuredTextWidth completes measurement so TimelineView starts gliding from millisecond 0!
+                let shouldPause = !isScrubberAdvancing
+                    || QuranChromeOrchestrator.shared.isUserInteractingWithScrollOrDrawer
+                    || (measuredTextWidth > 1.0 && !needsFlow)
 
-                TimelineView(
-                    .animation(
-                        paused: !needsFlow
-                            || scrubber.liveRate <= 0.01
-                            || QuranChromeOrchestrator.shared.isUserInteractingWithScrollOrDrawer
-                    )
-                ) { timeline in
+                TimelineView(.animation(paused: shouldPause)) { timeline in
                     let _ = timeline.date
-                    let prog = needsFlow
-                        ? scrubber.smoothFlowProgress(isTranslation: false, totalWordCount: words.count)
+                    let u = needsFlow
+                        ? scrubber.arabicReadingPointFraction(totalWordCount: words.count)
                         : 0.0
-                    let shiftX = needsFlow ? (CGFloat(prog) * overflow) : 0.0
+                    let shiftX: CGFloat = {
+                        guard needsFlow else { return 0.0 }
+                        let readingXFromRight = CGFloat(u) * measuredTextWidth
+                        let centeredShift = min(overflow, max(0.0, readingXFromRight - viewportW * 0.44))
+                        let linearShift = CGFloat(u) * overflow
+                        return min(overflow, max(0.0, 0.72 * centeredShift + 0.28 * linearShift))
+                    }()
+                    let maskProg = (needsFlow && overflow > 0.5) ? Double(shiftX / overflow) : 0.0
 
                     Text(composedArabic)
                         .font(wordFont)
+                        .baselineOffset(baselineShift)
                         .lineLimit(1)
                         .environment(\.layoutDirection, .rightToLeft)
+                        .padding(.horizontal, 6.0)
                         .fixedSize(horizontal: true, vertical: false)
                         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { w in
                             if w > 1 && abs(w - measuredTextWidth) > 0.5 {
@@ -4040,8 +4074,8 @@ struct QuranLiveWordGlossBar: View {
                             height: barHeight,
                             alignment: needsFlow ? .trailing : .center
                         )
-                        .clipped()
-                        .mask(horizontalOverflowMask(isRTL: true, progress: prog, hasOverflow: needsFlow))
+                        .clipShape(Path(CGRect(x: 0, y: -10, width: viewportW, height: barHeight + 20)))
+                        .mask(horizontalOverflowMask(isRTL: true, progress: maskProg, hasOverflow: needsFlow))
                         .padding(.horizontal, hPad)
                         .environment(\.layoutDirection, .leftToRight)
                         .transaction { $0.animation = nil }
@@ -4058,72 +4092,72 @@ struct QuranLiveWordGlossBar: View {
         }
     }
 
-    private func flowingTranslationAyahCapsule(
-        wordCount: Int,
+    private func perWordAndMeaningCapsule(
+        words: [QuranWordItem],
+        resolvedPos: Int,
+        vividAccent: Color,
         tokens t: QuranThemeTokens
     ) -> some View {
-        let rawTranslation = ayah.translation(for: language)
-            .replacingOccurrences(of: "\n", with: " ")
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-        let displayTranslation = rawTranslation.isEmpty ? ayah.arabic : rawTranslation
-        let globalNum = ayah.globalNumber
-        let hPad: CGFloat = 12.0
+        let clampedIdx = min(max(0, resolvedPos - 1), words.count - 1)
+        let activeItem = words[clampedIdx]
+        let meaning = QuranWordByWordService.resolvedWordMeaning(
+            item: activeItem,
+            wordIndex: clampedIdx,
+            totalWords: words.count,
+            ayah: ayah,
+            language: language
+        )
+        let wordKey = "\(ayah.globalNumber)-\(activeItem.position)"
+        let wordFont = store.arabicFontChoice.swiftUIFont(size: 17.5)
+        let baselineShift: CGFloat = (store.arabicFontChoice == .amiriQuran) ? -1.0 : 0.0
+        let shouldPauseFill = !isScrubberAdvancing || QuranChromeOrchestrator.shared.isUserInteractingWithScrollOrDrawer
 
         return maybeWrapGlass(
-            GeometryReader { geo in
-                let viewportW = max(36.0, geo.size.width - hPad * 2)
-                let overflow = max(0.0, measuredTextWidth - viewportW)
-                let needsFlow = overflow > 1.5
+            ZStack {
+                HStack(spacing: 7) {
+                    if !meaning.isEmpty {
+                        Text(meaning)
+                            .font(.system(size: 12.8, weight: .semibold))
+                            .foregroundStyle(t.primaryInk)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.75)
+                            .truncationMode(.tail)
 
-                TimelineView(
-                    .animation(
-                        paused: !needsFlow
-                            || scrubber.liveRate <= 0.01
-                            || QuranChromeOrchestrator.shared.isUserInteractingWithScrollOrDrawer
-                    )
-                ) { timeline in
-                    let _ = timeline.date
-                    let prog = needsFlow
-                        ? scrubber.smoothFlowProgress(isTranslation: true, totalWordCount: wordCount)
-                        : 0.0
-                    let shiftX = needsFlow ? (-CGFloat(prog) * overflow) : 0.0
+                        Circle()
+                            .fill(vividAccent.opacity(0.58))
+                            .frame(width: 3.5, height: 3.5)
+                    }
 
-                    Text(displayTranslation)
-                        .font(.system(size: 13.2, weight: .semibold))
-                        .foregroundStyle(t.primaryInk)
-                        .lineLimit(1)
-                        .fixedSize(horizontal: true, vertical: false)
-                        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { w in
-                            if w > 1 && abs(w - measuredTextWidth) > 0.5 {
-                                var tx = Transaction()
-                                tx.disablesAnimations = true
-                                withTransaction(tx) {
-                                    measuredTextWidth = w
-                                }
-                            }
-                        }
-                        .offset(x: shiftX)
-                        .frame(
-                            width: viewportW,
-                            height: barHeight,
-                            alignment: needsFlow ? .leading : .center
+                    TimelineView(.animation(paused: shouldPauseFill)) { timeline in
+                        let _ = timeline.date
+                        let liveFill: Double = (scrubber.activeWordPosition == activeItem.position)
+                            ? min(1.0, max(0.14, scrubber.interpolatedActiveWordFill()))
+                            : 1.0
+                        QuranProgressiveArabicWord(
+                            text: activeItem.arabic,
+                            font: wordFont,
+                            fillFraction: liveFill,
+                            activeColor: vividAccent,
+                            idleColor: t.primaryInk.opacity(0.36)
                         )
-                        .clipped()
-                        .mask(horizontalOverflowMask(isRTL: false, progress: prog, hasOverflow: needsFlow))
-                        .padding(.horizontal, hPad)
-                        .environment(\.layoutDirection, .leftToRight)
-                        .transaction { $0.animation = nil }
+                        .baselineOffset(baselineShift)
+                        .padding(.horizontal, 2)
+                    }
                 }
+                .id("wbw-pair-\(wordKey)")
+                .transition(
+                    .asymmetric(
+                        insertion: AnyTransition(.blurReplace).combined(with: .offset(y: 4)),
+                        removal: AnyTransition(.blurReplace).combined(with: .offset(y: -4))
+                    )
+                )
             }
-            .frame(maxWidth: .infinity)
+            .padding(.horizontal, 11)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
             .frame(height: barHeight)
             .clipShape(Capsule(style: .continuous))
+            .animation(.spring(response: 0.28, dampingFraction: 0.88), value: wordKey)
         )
-        .id("lyric-tr-flow-\(globalNum)-\(language.rawValue)")
-        .transition(.opacity)
-        .onChange(of: globalNum) { _, _ in
-            measuredTextWidth = 0
-        }
     }
 }
 

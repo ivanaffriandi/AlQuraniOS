@@ -1686,7 +1686,7 @@ enum AudioLyricBarMode: String, CaseIterable, Identifiable, Codable, Sendable {
     func shortTitle(for language: AppLanguage) -> String {
         switch self {
         case .wordByWord:
-            return L.m(language, en: "Translation", id: "Terjemahan", nl: "Vertaling", fr: "Traduction", de: "Übersetzung", zh: "译文", ja: "翻訳")
+            return L.m(language, en: "Per Word", id: "Per Kata", nl: "Per woord", fr: "Mot à mot", de: "Wortweise", zh: "逐词释义", ja: "単語ごと")
         case .arabicAyahLine:
             return L.m(language, en: "Arabic", id: "Arab", nl: "Arabisch", fr: "Arabe", de: "Arabisch", zh: "阿文", ja: "アラビア語")
         case .off:
@@ -1699,13 +1699,13 @@ enum AudioLyricBarMode: String, CaseIterable, Identifiable, Codable, Sendable {
         case .wordByWord:
             return L.m(
                 language,
-                en: "Smoothly flowing verse translation synchronized with recitation",
-                id: "Teks terjemahan berjalan mulus mengikuti tempo bacaan",
-                nl: "Vloeiend scrollende vertaling synchroon met de recitatie",
-                fr: "Traduction défilant de façon fluide au rythme de la récitation",
-                de: "Fließend mitlaufende Übersetzung im Takt der Rezitation",
-                zh: "译文随诵读进度平滑连续滚动",
-                ja: "朗誦に合わせて滑らかに流れる翻訳テキスト"
+                en: "Active Arabic word with its meaning synchronized to recitation",
+                id: "Kata Arab beserta arti katanya selaras dengan bacaan",
+                nl: "Actief Arabisch woord met betekenis synchroon met recitatie",
+                fr: "Mot arabe actif et son sens synchronisés avec la récitation",
+                de: "Aktives arabisches Wort samt Bedeutung im Takt der Rezitation",
+                zh: "当前诵读阿文词汇及释义同步显示",
+                ja: "朗誦中のアラビア語単語と意味を同期表示"
             )
         case .arabicAyahLine:
             return L.m(

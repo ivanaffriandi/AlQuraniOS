@@ -447,11 +447,11 @@ enum QuranAttributedPassageBuilder {
                     let uHi = prefixUTF16[hi]
                     wordNS.append(NSRange(location: textStart + uLo, length: max(0, uHi - uLo)))
                 }
-                // Uniform high-contrast ghost silhouette on unrecited words of the active verse so the live letter-by-letter ink sweep pops with crystal clarity!
+                // Readable upcoming words on the active verse while 100%-opaque vivid recitation ink sweeps over spoken letters
                 let fullLocal = NSRange(location: 0, length: rawLen)
                 ayahAttr.addAttribute(
                     .foregroundColor,
-                    value: baseColor.withAlphaComponent(isDark ? 0.18 : 0.16),
+                    value: baseColor.withAlphaComponent(isDark ? 0.44 : 0.38),
                     range: fullLocal
                 )
                 precomputedSpans = ActiveAudioAyahWordSpans(
@@ -606,7 +606,7 @@ enum QuranAttributedPassageBuilder {
             if hasAnyValid {
                 ayahAttr.addAttribute(
                     .foregroundColor,
-                    value: baseColor.withAlphaComponent(isDark ? 0.22 : 0.19),
+                    value: baseColor.withAlphaComponent(isDark ? 0.48 : 0.42),
                     range: NSRange(location: 0, length: rawLen)
                 )
                 precomputedSpans = ActiveAudioAyahWordSpans(
@@ -1159,12 +1159,293 @@ private enum TranslationVerseBadgeCache {
     }
 }
 
+// MARK: - Dedicated Topmost 100%-Opaque Recitation Ink Overlay (Draws Above _UITextContainerView!)
+
+private final class AudioRecitationInkOverlayView: UIView {
+    private let inkStorage = NSTextStorage()
+    private let inkLayoutManager = NSLayoutManager()
+    private let inkContainer = NSTextContainer(size: .zero)
+
+    private var syncedSourceLength: Int = -1
+    private var syncedAyahRange: NSRange = NSRange(location: NSNotFound, length: 0)
+    private var syncedFillColor: UIColor = .clear
+    private var syncedTextVersion: Int = -1
+
+    var textContainerInset: UIEdgeInsets = .zero
+    var liveWordSpans: ActiveAudioAyahWordSpans? = nil
+    var progressiveWordCharRange: NSRange? = nil
+    var progressiveWordFill: CGFloat = 0
+    var scrubberProgress: CGFloat = 0
+    var progressiveFillColor: UIColor = .systemGreen
+    var isPassageRTL: Bool = true
+    var isDark: Bool = false
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        isUserInteractionEnabled = false
+        backgroundColor = .clear
+        isOpaque = false
+        contentMode = .redraw
+
+        inkContainer.lineFragmentPadding = 0
+        inkContainer.widthTracksTextView = false
+        inkContainer.heightTracksTextView = false
+        inkLayoutManager.addTextContainer(inkContainer)
+        inkStorage.addLayoutManager(inkLayoutManager)
+        isHidden = true
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    func syncContainerGeometry(size: CGSize, inset: UIEdgeInsets) {
+        textContainerInset = inset
+        if abs(inkContainer.size.width - size.width) > 0.5 || abs(inkContainer.size.height - size.height) > 0.5 {
+            inkContainer.size = size
+            if !isHidden {
+                setNeedsDisplay()
+            }
+        }
+    }
+
+    func clearOverlay() {
+        guard !isHidden || inkStorage.length > 0 else { return }
+        isHidden = true
+        liveWordSpans = nil
+        progressiveWordCharRange = nil
+        progressiveWordFill = 0
+        if inkStorage.length > 0 {
+            inkStorage.setAttributedString(NSAttributedString())
+        }
+        syncedSourceLength = -1
+        syncedTextVersion = -1
+        syncedAyahRange = NSRange(location: NSNotFound, length: 0)
+    }
+
+    func syncActivePassage(
+        sourceAttributed: NSAttributedString?,
+        textVersion: Int,
+        spans: ActiveAudioAyahWordSpans?,
+        fillColor: UIColor,
+        containerSize: CGSize,
+        inset: UIEdgeInsets,
+        isRTL: Bool,
+        isDark: Bool
+    ) {
+        self.isPassageRTL = isRTL
+        self.isDark = isDark
+        self.progressiveFillColor = fillColor
+        self.liveWordSpans = spans
+        syncContainerGeometry(size: containerSize, inset: inset)
+
+        guard let sourceAttributed,
+              sourceAttributed.length > 0,
+              let spans,
+              spans.ayahTextNSRange.length > 0,
+              NSMaxRange(spans.ayahTextNSRange) <= sourceAttributed.length else {
+            clearOverlay()
+            return
+        }
+
+        if isHidden {
+            isHidden = false
+        }
+
+        let needsStorageRebuild = (syncedTextVersion != textVersion)
+            || (syncedSourceLength != sourceAttributed.length)
+            || (syncedAyahRange != spans.ayahTextNSRange)
+        let colorChanged = !syncedFillColor.isEqual(fillColor)
+
+        if needsStorageRebuild {
+            let copy = NSMutableAttributedString(attributedString: sourceAttributed)
+            let full = NSRange(location: 0, length: copy.length)
+            // Clear background highlights in overlay so underlying highlights are never double-darkened
+            copy.removeAttribute(.backgroundColor, range: full)
+            copy.removeAttribute(.underlineStyle, range: full)
+            // Force 100% solid full-opacity vivid recitation fill color across the entire active verse
+            copy.addAttribute(.foregroundColor, value: fillColor.withAlphaComponent(1.0), range: spans.ayahTextNSRange)
+            inkStorage.setAttributedString(copy)
+            inkLayoutManager.ensureLayout(for: inkContainer)
+            syncedTextVersion = textVersion
+            syncedSourceLength = sourceAttributed.length
+            syncedAyahRange = spans.ayahTextNSRange
+            syncedFillColor = fillColor
+            setNeedsDisplay()
+        } else if colorChanged {
+            if NSMaxRange(spans.ayahTextNSRange) <= inkStorage.length {
+                inkStorage.addAttribute(.foregroundColor, value: fillColor.withAlphaComponent(1.0), range: spans.ayahTextNSRange)
+            }
+            syncedFillColor = fillColor
+            setNeedsDisplay()
+        }
+    }
+
+    func dirtyBoundingRect(for charRange: NSRange) -> CGRect? {
+        guard charRange.length > 0, NSMaxRange(charRange) <= inkStorage.length else { return nil }
+        let gRange = inkLayoutManager.glyphRange(forCharacterRange: charRange, actualCharacterRange: nil)
+        guard gRange.length > 0 else { return nil }
+        let dirty = inkLayoutManager.boundingRect(forGlyphRange: gRange, in: inkContainer)
+            .offsetBy(dx: textContainerInset.left, dy: textContainerInset.top)
+            .insetBy(dx: -8, dy: -12)
+        return (dirty.width > 1 && dirty.height > 1) ? dirty : nil
+    }
+
+    override func draw(_ rect: CGRect) {
+        guard !isHidden,
+              let ctx = UIGraphicsGetCurrentContext(),
+              let spans = liveWordSpans else { return }
+
+        let storageLen = inkStorage.length
+        guard storageLen > 0, NSMaxRange(spans.ayahTextNSRange) <= storageLen else { return }
+
+        let origin = CGPoint(x: textContainerInset.left, y: textContainerInset.top)
+
+        // Resolve active word range (with seamless start/end fallbacks so active verse is NEVER stuck faded!)
+        let resolvedWordRange: NSRange? = {
+            if let r = progressiveWordCharRange, r.length > 0, NSMaxRange(r) <= storageLen {
+                return r
+            }
+            if scrubberProgress > 0.93 {
+                return NSRange(location: NSMaxRange(spans.ayahTextNSRange), length: 0)
+            }
+            return spans.wordNSRanges.first(where: { $0.length > 0 && NSMaxRange($0) <= storageLen })
+        }()
+
+        let trailEndLocation = resolvedWordRange?.location ?? spans.ayahTextNSRange.location
+
+        // 1. 100%-Opaque Already-Recited Trail Words (`ayahStart ..< activeWord.location`)
+        if trailEndLocation > spans.ayahTextNSRange.location {
+            let trailRange = NSRange(
+                location: spans.ayahTextNSRange.location,
+                length: min(storageLen - spans.ayahTextNSRange.location, trailEndLocation - spans.ayahTextNSRange.location)
+            )
+            if trailRange.length > 0 && NSMaxRange(trailRange) <= storageLen {
+                let trailGlyphs = inkLayoutManager.glyphRange(forCharacterRange: trailRange, actualCharacterRange: nil)
+                if trailGlyphs.length > 0 {
+                    let trailBounds = inkLayoutManager.boundingRect(forGlyphRange: trailGlyphs, in: inkContainer)
+                        .offsetBy(dx: origin.x, dy: origin.y)
+                        .insetBy(dx: -6, dy: -12)
+                    if trailBounds.intersects(rect) {
+                        ctx.saveGState()
+                        inkLayoutManager.drawGlyphs(forGlyphRange: trailGlyphs, at: origin)
+                        ctx.restoreGState()
+                    }
+                }
+            }
+        }
+
+        // 2. Active Spoken Word Soft Halo + 100%-Opaque Letter-by-Letter Sweeping Fill!
+        guard let charRange = resolvedWordRange,
+              charRange.length > 0,
+              NSMaxRange(charRange) <= storageLen else { return }
+
+        let glyphRange = inkLayoutManager.glyphRange(forCharacterRange: charRange, actualCharacterRange: nil)
+        guard glyphRange.length > 0 else { return }
+
+        var lineRects: [CGRect] = []
+        inkLayoutManager.enumerateEnclosingRects(
+            forGlyphRange: glyphRange,
+            withinSelectedGlyphRange: NSRange(location: NSNotFound, length: 0),
+            in: inkContainer
+        ) { r, _ in
+            if r.width > 0.5 && r.height > 0.5 {
+                lineRects.append(r.offsetBy(dx: origin.x, dy: origin.y))
+            }
+        }
+        if lineRects.isEmpty {
+            let fallback = inkLayoutManager.boundingRect(forGlyphRange: glyphRange, in: inkContainer)
+                .offsetBy(dx: origin.x, dy: origin.y)
+            if fallback.width > 0.5 { lineRects = [fallback] }
+        }
+        guard !lineRects.isEmpty else { return }
+
+        // Subtle luminous word-focus halo
+        ctx.saveGState()
+        progressiveFillColor.withAlphaComponent(isDark ? 0.16 : 0.11).setFill()
+        for lr in lineRects {
+            let haloRect = lr.insetBy(dx: -4.5, dy: isPassageRTL ? -1.5 : -1.0)
+            if haloRect.intersects(rect) {
+                UIBezierPath(roundedRect: haloRect, cornerRadius: 7.5).fill()
+            }
+        }
+        ctx.restoreGState()
+
+        let effectiveFill = (progressiveWordCharRange != nil)
+            ? min(1.0, max(0.06, progressiveWordFill))
+            : min(1.0, max(0.08, scrubberProgress))
+        let totalWidth = lineRects.reduce(0) { $0 + $1.width }
+        guard totalWidth > 0.5 else { return }
+
+        var remainingFillWidth = totalWidth * effectiveFill
+        let vPad: CGFloat = isPassageRTL ? 12.0 : 5.0
+
+        for lr in lineRects {
+            guard remainingFillWidth > 0.2 else { break }
+            let takeW = min(lr.width, remainingFillWidth)
+            let isPartialSegment = (takeW < lr.width - 0.5)
+            let featherW: CGFloat = isPartialSegment ? min(8.0, max(3.0, lr.width * 0.18)) : 0.0
+            let fullDrawRect = CGRect(
+                x: lr.minX - 2.0,
+                y: lr.minY - vPad,
+                width: lr.width + 4.0,
+                height: lr.height + vPad * 2
+            )
+            remainingFillWidth -= takeW
+            guard fullDrawRect.intersects(rect) else { continue }
+
+            ctx.saveGState()
+            if !isPartialSegment {
+                ctx.clip(to: fullDrawRect)
+                inkLayoutManager.drawGlyphs(forGlyphRange: glyphRange, at: origin)
+            } else {
+                let clipExtent = min(lr.width + 2.0, takeW + featherW)
+                let slice: CGRect = isPassageRTL
+                    ? CGRect(x: lr.maxX - clipExtent, y: lr.minY - vPad, width: clipExtent + 2.0, height: lr.height + vPad * 2)
+                    : CGRect(x: lr.minX - 2.0, y: lr.minY - vPad, width: clipExtent + 2.0, height: lr.height + vPad * 2)
+                ctx.clip(to: slice)
+                ctx.beginTransparencyLayer(in: slice, auxiliaryInfo: nil)
+                inkLayoutManager.drawGlyphs(forGlyphRange: glyphRange, at: origin)
+                ctx.setBlendMode(.destinationIn)
+                let solidFrac = max(0.0, min(1.0, (clipExtent - featherW) / max(1.0, clipExtent)))
+                let cSpace = CGColorSpaceCreateDeviceRGB()
+                let maskColors = [
+                    UIColor.black.cgColor,
+                    UIColor.black.cgColor,
+                    UIColor.black.withAlphaComponent(0.0).cgColor
+                ] as CFArray
+                let locs: [CGFloat] = [0.0, solidFrac, 1.0]
+                if let grad = CGGradient(colorsSpace: cSpace, colors: maskColors, locations: locs) {
+                    let startPt = isPassageRTL
+                        ? CGPoint(x: lr.maxX, y: lr.midY)
+                        : CGPoint(x: lr.minX, y: lr.midY)
+                    let endPt = isPassageRTL
+                        ? CGPoint(x: lr.maxX - clipExtent, y: lr.midY)
+                        : CGPoint(x: lr.minX + clipExtent, y: lr.midY)
+                    ctx.drawLinearGradient(grad, start: startPt, end: endPt, options: [.drawsBeforeStartLocation])
+                }
+                ctx.endTransparencyLayer()
+            }
+            ctx.restoreGState()
+        }
+    }
+}
+
 // MARK: - TextKit 1 UITextView With Native Selection Handles & Suppressed System Edit Menu
 
 final class SelectablePassageTextView: UITextView {
     private let tk1LayoutManager: NSLayoutManager
     private let tk1TextContainer: NSTextContainer
     private let tk1TextStorage: NSTextStorage
+    private let audioInkOverlay = AudioRecitationInkOverlayView(frame: .zero)
+    private var attributedTextVersion: Int = 0
+
+    override var attributedText: NSAttributedString! {
+        didSet {
+            attributedTextVersion &+= 1
+        }
+    }
 
     private var liveAudioWordSpans: ActiveAudioAyahWordSpans? = nil
     private var progressiveWordCharRange: NSRange? = nil
@@ -1232,6 +1513,7 @@ final class SelectablePassageTextView: UITextView {
         showsHorizontalScrollIndicator = false
         contentInsetAdjustmentBehavior = .never
         setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        addSubview(audioInkOverlay)
     }
 
     @available(*, unavailable)
@@ -1327,6 +1609,13 @@ final class SelectablePassageTextView: UITextView {
         if abs(bounds.width - cachedCapsulesWidth) > 0.5 {
             cachedVeiledCapsules = nil
         }
+        if audioInkOverlay.frame != bounds {
+            audioInkOverlay.frame = bounds
+        }
+        if subviews.last !== audioInkOverlay {
+            bringSubviewToFront(audioInkOverlay)
+        }
+        audioInkOverlay.syncContainerGeometry(size: tk1TextContainer.size, inset: textContainerInset)
     }
 
     func invalidateCachedVeiledCapsules() {
@@ -1442,25 +1731,25 @@ final class SelectablePassageTextView: UITextView {
         var h: CGFloat = 0, s: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
         if color.getHue(&h, saturation: &s, brightness: &b, alpha: &a) {
             if s < 0.14 {
-                // Monochrome theme fallback (e.g. Ink): use warm luminous gold so letter sweep is unmistakably vivid!
+                // Monochrome theme fallback (e.g. Ink): warm luminous gold so letter sweep is unmistakably vivid!
                 return isDark
-                    ? UIColor(red: 0.93, green: 0.75, blue: 0.36, alpha: 1.0)
-                    : UIColor(red: 0.74, green: 0.49, blue: 0.10, alpha: 1.0)
+                    ? UIColor(red: 0.95, green: 0.77, blue: 0.36, alpha: 1.0)
+                    : UIColor(red: 0.72, green: 0.46, blue: 0.08, alpha: 1.0)
             }
             return UIColor(
                 hue: h,
-                saturation: min(1.0, s * 1.14),
-                brightness: isDark ? max(0.84, min(1.0, b * 1.06)) : min(0.82, b),
+                saturation: min(1.0, max(s * 1.24, s + 0.14)),
+                brightness: isDark ? max(0.88, min(1.0, b * 1.12)) : min(0.74, max(0.45, b * 0.95)),
                 alpha: 1.0
             )
         }
-        return color
+        return color.withAlphaComponent(1.0)
     }
 
     private func updateAudioSweepDisplayLinkLifecycle() {
         let shouldRun = (window != nil)
             && (observedScrubber != nil)
-            && (progressiveWordCharRange != nil)
+            && (liveAudioWordSpans != nil || progressiveWordCharRange != nil)
             && ((observedScrubber?.liveRate ?? 0) > 0.01)
         if shouldRun {
             if audioSweepDisplayLink == nil {
@@ -1478,8 +1767,7 @@ final class SelectablePassageTextView: UITextView {
 
     private func handleAudioSweepTick() {
         guard window != nil,
-              let scrubber = observedScrubber,
-              let charRange = progressiveWordCharRange else {
+              let scrubber = observedScrubber else {
             updateAudioSweepDisplayLinkLifecycle()
             return
         }
@@ -1491,10 +1779,16 @@ final class SelectablePassageTextView: UITextView {
             return
         }
         let nextFill = CGFloat(scrubber.interpolatedActiveWordFill())
-        if abs(nextFill - progressiveWordFill) >= 0.006 {
+        let nextProg = CGFloat(scrubber.progress)
+        audioInkOverlay.scrubberProgress = nextProg
+        if abs(nextFill - progressiveWordFill) >= 0.005 {
             progressiveWordFill = nextFill
-            if let dirty = dirtyBoundingRect(for: charRange) {
-                setNeedsDisplay(dirty)
+            audioInkOverlay.progressiveWordFill = nextFill
+            let targetRange = progressiveWordCharRange ?? liveAudioWordSpans?.wordNSRanges.first
+            if let targetRange, let dirty = audioInkOverlay.dirtyBoundingRect(for: targetRange) {
+                audioInkOverlay.setNeedsDisplay(dirty)
+            } else {
+                audioInkOverlay.setNeedsDisplay()
             }
         }
     }
@@ -1508,14 +1802,14 @@ final class SelectablePassageTextView: UITextView {
         isRTL: Bool,
         isDark: Bool = false
     ) {
-        progressiveFillColor = Self.vividRecitationFillColor(from: fillColor, isDark: isDark)
+        let vividColor = Self.vividRecitationFillColor(from: fillColor, isDark: isDark)
+        progressiveFillColor = vividColor
         isPassageRTL = isRTL
         self.liveAudioWordSpans = liveWordSpans
 
         let resolvedWordRange = liveWordSpans?.wordRange(forPosition: scrubber?.activeWordPosition) ?? wordRange
 
         guard let scrubber, (liveWordSpans != nil || (resolvedWordRange != nil && resolvedWordRange!.length > 0)) else {
-            let hadPrevious = (progressiveWordCharRange != nil || self.liveAudioWordSpans != nil)
             fillCancellable?.cancel()
             fillCancellable = nil
             wordPosCancellable?.cancel()
@@ -1524,18 +1818,36 @@ final class SelectablePassageTextView: UITextView {
             self.liveAudioWordSpans = nil
             progressiveWordCharRange = nil
             progressiveWordFill = 0
+            audioInkOverlay.clearOverlay()
             updateAudioSweepDisplayLinkLifecycle()
-            if hadPrevious {
-                setNeedsDisplay()
-            }
             return
+        }
+
+        let syntheticSpans = liveWordSpans ?? resolvedWordRange.map {
+            ActiveAudioAyahWordSpans(ayahTextNSRange: $0, wordNSRanges: [$0])
+        }
+        audioInkOverlay.syncActivePassage(
+            sourceAttributed: attributedText,
+            textVersion: attributedTextVersion,
+            spans: syntheticSpans,
+            fillColor: vividColor,
+            containerSize: tk1TextContainer.size,
+            inset: textContainerInset,
+            isRTL: isRTL,
+            isDark: isDark
+        )
+        if subviews.last !== audioInkOverlay {
+            bringSubviewToFront(audioInkOverlay)
         }
 
         let rangeChanged = (progressiveWordCharRange != resolvedWordRange)
         progressiveWordCharRange = resolvedWordRange
         progressiveWordFill = CGFloat(scrubber.interpolatedActiveWordFill())
+        audioInkOverlay.progressiveWordCharRange = resolvedWordRange
+        audioInkOverlay.progressiveWordFill = progressiveWordFill
+        audioInkOverlay.scrubberProgress = CGFloat(scrubber.progress)
         if rangeChanged {
-            setNeedsDisplay()
+            audioInkOverlay.setNeedsDisplay()
         }
         updateAudioSweepDisplayLinkLifecycle()
 
@@ -1558,31 +1870,24 @@ final class SelectablePassageTextView: UITextView {
         }
     }
 
-    private func dirtyBoundingRect(for charRange: NSRange) -> CGRect? {
-        guard charRange.length > 0, NSMaxRange(charRange) <= tk1TextStorage.length else { return nil }
-        let gRange = tk1LayoutManager.glyphRange(forCharacterRange: charRange, actualCharacterRange: nil)
-        guard gRange.length > 0 else { return nil }
-        let dirty = tk1LayoutManager.boundingRect(forGlyphRange: gRange, in: tk1TextContainer)
-            .offsetBy(dx: textContainerInset.left, dy: textContainerInset.top)
-            .insetBy(dx: -6, dy: -10)
-        return (dirty.width > 1 && dirty.height > 1) ? dirty : nil
-    }
-
     private func applyLiveWordPosition(_ nextPos: Int?) {
         guard window != nil, let spans = liveAudioWordSpans else { return }
         let nextRange = spans.wordRange(forPosition: nextPos)
         guard nextRange != progressiveWordCharRange else { return }
-        let oldRect = progressiveWordCharRange.flatMap { dirtyBoundingRect(for: $0) }
+        let oldRect = progressiveWordCharRange.flatMap { audioInkOverlay.dirtyBoundingRect(for: $0) }
         progressiveWordCharRange = nextRange
         progressiveWordFill = CGFloat(observedScrubber?.interpolatedActiveWordFill() ?? 0)
+        audioInkOverlay.progressiveWordCharRange = nextRange
+        audioInkOverlay.progressiveWordFill = progressiveWordFill
+        audioInkOverlay.scrubberProgress = CGFloat(observedScrubber?.progress ?? 0)
         updateAudioSweepDisplayLinkLifecycle()
-        let newRect = nextRange.flatMap { dirtyBoundingRect(for: $0) }
+        let newRect = nextRange.flatMap { audioInkOverlay.dirtyBoundingRect(for: $0) }
         if let oldRect, let newRect {
-            setNeedsDisplay(oldRect.union(newRect))
+            audioInkOverlay.setNeedsDisplay(oldRect.union(newRect))
         } else if let r = newRect ?? oldRect {
-            setNeedsDisplay(r)
+            audioInkOverlay.setNeedsDisplay(r)
         } else {
-            setNeedsDisplay()
+            audioInkOverlay.setNeedsDisplay()
         }
     }
 
@@ -1590,12 +1895,17 @@ final class SelectablePassageTextView: UITextView {
         guard window != nil else { return }
         updateAudioSweepDisplayLinkLifecycle()
         let clamped = min(1.0, max(0.0, nextFill))
-        guard abs(clamped - progressiveWordFill) >= 0.015 else { return }
+        audioInkOverlay.scrubberProgress = CGFloat(observedScrubber?.progress ?? 0)
+        guard abs(clamped - progressiveWordFill) >= 0.012 else { return }
         progressiveWordFill = clamped
+        audioInkOverlay.progressiveWordFill = clamped
 
-        if let charRange = progressiveWordCharRange,
-           let dirty = dirtyBoundingRect(for: charRange) {
-            setNeedsDisplay(dirty)
+        let targetRange = progressiveWordCharRange ?? liveAudioWordSpans?.wordNSRanges.first
+        if let targetRange,
+           let dirty = audioInkOverlay.dirtyBoundingRect(for: targetRange) {
+            audioInkOverlay.setNeedsDisplay(dirty)
+        } else {
+            audioInkOverlay.setNeedsDisplay()
         }
     }
 
@@ -1619,140 +1929,6 @@ final class SelectablePassageTextView: UITextView {
 
         if (hasHifzVeiledWords || !activePopTransitions.isEmpty), let ctx = UIGraphicsGetCurrentContext() {
             drawHifzCleanCapsulesAndPops(in: rect, ctx: ctx)
-        }
-
-        guard let ctx = UIGraphicsGetCurrentContext() else { return }
-        let origin = CGPoint(x: textContainerInset.left, y: textContainerInset.top)
-        let storageLen = tk1TextStorage.length
-
-        // 1. Zero-relayout already-spoken trail words in the active verse (`ayahStart ..< activeWord.location`)
-        if let spans = liveAudioWordSpans,
-           let charRange = progressiveWordCharRange,
-           charRange.location > spans.ayahTextNSRange.location {
-            let trailRange = NSRange(
-                location: spans.ayahTextNSRange.location,
-                length: min(storageLen - spans.ayahTextNSRange.location, charRange.location - spans.ayahTextNSRange.location)
-            )
-            if trailRange.length > 0 && NSMaxRange(trailRange) <= storageLen {
-                let trailGlyphs = tk1LayoutManager.glyphRange(forCharacterRange: trailRange, actualCharacterRange: nil)
-                if trailGlyphs.length > 0 {
-                    let trailBounds = tk1LayoutManager.boundingRect(forGlyphRange: trailGlyphs, in: tk1TextContainer)
-                        .offsetBy(dx: origin.x, dy: origin.y)
-                        .insetBy(dx: -4, dy: -10)
-                    let intersect = trailBounds.intersection(rect)
-                    if !intersect.isNull && intersect.width > 0.5 && intersect.height > 0.5 {
-                        ctx.saveGState()
-                        ctx.clip(to: intersect)
-                        ctx.beginTransparencyLayer(in: intersect, auxiliaryInfo: nil)
-                        tk1LayoutManager.drawGlyphs(forGlyphRange: trailGlyphs, at: origin)
-                        ctx.setBlendMode(.sourceIn)
-                        progressiveFillColor.setFill()
-                        ctx.fill(intersect)
-                        ctx.endTransparencyLayer()
-                        ctx.restoreGState()
-                    }
-                }
-            }
-        }
-
-        // 2. Crisp active-word spotlight halo + smooth letter-by-letter sweeping gradient fill!
-        guard let charRange = progressiveWordCharRange,
-              charRange.length > 0,
-              NSMaxRange(charRange) <= storageLen else { return }
-
-        let glyphRange = tk1LayoutManager.glyphRange(forCharacterRange: charRange, actualCharacterRange: nil)
-        guard glyphRange.length > 0 else { return }
-        var lineRects: [CGRect] = []
-        tk1LayoutManager.enumerateEnclosingRects(
-            forGlyphRange: glyphRange,
-            withinSelectedGlyphRange: NSRange(location: NSNotFound, length: 0),
-            in: tk1TextContainer
-        ) { r, _ in
-            if r.width > 0.5 && r.height > 0.5 {
-                lineRects.append(r.offsetBy(dx: origin.x, dy: origin.y))
-            }
-        }
-        if lineRects.isEmpty {
-            let fallback = tk1LayoutManager.boundingRect(forGlyphRange: glyphRange, in: tk1TextContainer)
-                .offsetBy(dx: origin.x, dy: origin.y)
-            if fallback.width > 0.5 { lineRects = [fallback] }
-        }
-        guard !lineRects.isEmpty else { return }
-
-        // Soft spotlight pill behind the active spoken word so the eye immediately tracks the live word
-        ctx.saveGState()
-        progressiveFillColor.withAlphaComponent(isPassageRTL ? 0.105 : 0.09).setFill()
-        for lr in lineRects {
-            let haloRect = lr.insetBy(dx: -4.0, dy: isPassageRTL ? -1.5 : -1.0)
-            if haloRect.intersects(rect) {
-                UIBezierPath(roundedRect: haloRect, cornerRadius: 7.0).fill()
-            }
-        }
-        ctx.restoreGState()
-
-        let clampedFill = min(1.0, max(0.0, progressiveWordFill))
-        guard clampedFill > 0.004 else { return }
-        let totalWidth = lineRects.reduce(0) { $0 + $1.width }
-        guard totalWidth > 0.5 else { return }
-
-        var remainingFillWidth = totalWidth * clampedFill
-        let vPad: CGFloat = isPassageRTL ? 10.0 : 4.0
-
-        for lr in lineRects {
-            guard remainingFillWidth > 0.2 else { break }
-            let takeW = min(lr.width, remainingFillWidth)
-            let isPartialSegment = (takeW < lr.width - 0.5)
-            let featherW: CGFloat = isPartialSegment ? min(7.0, max(2.5, lr.width * 0.16)) : 0.0
-            let fullDrawRect = CGRect(
-                x: lr.minX - 1.5,
-                y: lr.minY - vPad,
-                width: lr.width + 3.0,
-                height: lr.height + vPad * 2
-            )
-            remainingFillWidth -= takeW
-            guard fullDrawRect.intersects(rect) else { continue }
-
-            ctx.saveGState()
-            if !isPartialSegment {
-                ctx.clip(to: fullDrawRect)
-                ctx.beginTransparencyLayer(in: fullDrawRect, auxiliaryInfo: nil)
-                tk1LayoutManager.drawGlyphs(forGlyphRange: glyphRange, at: origin)
-                ctx.setBlendMode(.sourceIn)
-                progressiveFillColor.setFill()
-                ctx.fill(fullDrawRect)
-                ctx.endTransparencyLayer()
-            } else {
-                let clipExtent = min(lr.width + 2.0, takeW + featherW)
-                let slice: CGRect = isPassageRTL
-                    ? CGRect(x: lr.maxX - clipExtent, y: lr.minY - vPad, width: clipExtent + 1.5, height: lr.height + vPad * 2)
-                    : CGRect(x: lr.minX - 1.5, y: lr.minY - vPad, width: clipExtent + 1.5, height: lr.height + vPad * 2)
-                ctx.clip(to: slice)
-                ctx.beginTransparencyLayer(in: slice, auxiliaryInfo: nil)
-                tk1LayoutManager.drawGlyphs(forGlyphRange: glyphRange, at: origin)
-                ctx.setBlendMode(.sourceIn)
-                let solidFrac = max(0.0, min(1.0, (clipExtent - featherW) / max(1.0, clipExtent)))
-                let cSpace = CGColorSpaceCreateDeviceRGB()
-                let colors = [
-                    progressiveFillColor.cgColor,
-                    progressiveFillColor.cgColor,
-                    progressiveFillColor.withAlphaComponent(0.0).cgColor
-                ] as CFArray
-                let locs: [CGFloat] = [0.0, solidFrac, 1.0]
-                if let grad = CGGradient(colorsSpace: cSpace, colors: colors, locations: locs) {
-                    let startPt = isPassageRTL
-                        ? CGPoint(x: lr.maxX, y: lr.midY)
-                        : CGPoint(x: lr.minX, y: lr.midY)
-                    let endPt = isPassageRTL
-                        ? CGPoint(x: lr.maxX - clipExtent, y: lr.midY)
-                        : CGPoint(x: lr.minX + clipExtent, y: lr.midY)
-                    ctx.drawLinearGradient(grad, start: startPt, end: endPt, options: [.drawsBeforeStartLocation])
-                } else {
-                    progressiveFillColor.setFill()
-                    ctx.fill(slice)
-                }
-                ctx.endTransparencyLayer()
-            }
-            ctx.restoreGState()
         }
     }
 
@@ -2032,7 +2208,8 @@ struct QuranSelectableTextView: UIViewRepresentable {
             liveWordSpans: liveAudioWordSpans,
             wordRange: activeAudioWordRange,
             fillColor: UIColor(selectionTint),
-            isRTL: layer.isArabic
+            isRTL: layer.isArabic,
+            isDark: isDark
         )
 
         let tap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handleTap(_:)))

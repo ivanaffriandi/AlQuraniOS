@@ -642,15 +642,14 @@ struct QuranSymmetricalPinIcon: View {
 
     private var symbolName: String {
         if slashed {
-            return filled ? "pin.slash.fill" : "pin.slash"
+            return filled ? "star.slash.fill" : "star.slash"
         }
-        return filled ? "pin.fill" : "pin"
+        return filled ? "star.fill" : "star"
     }
 
     var body: some View {
         Image(systemName: symbolName)
-            .font(.system(size: size * 0.86, weight: filled ? .semibold : (strokeWidth >= 1.9 ? .semibold : .medium)))
-            .rotationEffect(.degrees(slashed ? 0 : 45))
+            .font(.system(size: size * 0.88, weight: filled ? .semibold : (strokeWidth >= 1.9 ? .semibold : .medium), design: .rounded))
             .frame(width: size, height: size)
     }
 }
