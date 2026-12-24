@@ -130,8 +130,8 @@ struct AdhkarDuaPageView: View {
             store.initialAdhkarCategory = nil
             #if targetEnvironment(simulator)
             if let scene = ProcessInfo.processInfo.environment["QURAN_MOCKUP_SCENE"],
-               scene == "tasbih_light" || scene == "tasbih_dark" {
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+               scene.contains("tasbih") {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.40) {
                     showTasbihDrawer = true
                 }
             }

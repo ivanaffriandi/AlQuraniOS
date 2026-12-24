@@ -1682,6 +1682,14 @@ struct BookmarksView: View {
             }
         }
         .onAppear {
+            if let targetID = store.pendingOpenNoteID {
+                store.pendingOpenNoteID = nil
+                if let targetNote = store.journalNotes.first(where: { $0.id == targetID }),
+                   (!targetNote.isLocked || vault.isSessionUnlocked) {
+                    store.isEditingJournalNote = true
+                    notesNavPath = [.editor(NoteEditorRoute(note: targetNote))]
+                }
+            }
             if !store.showNewNoteEditor && store.pendingQuoteDraft == nil {
                 store.isEditingJournalNote = notesNavPath.contains {
                     if case .editor = $0 { return true }
@@ -1696,8 +1704,8 @@ struct BookmarksView: View {
             }
             #if targetEnvironment(simulator)
             if let scene = ProcessInfo.processInfo.environment["QURAN_MOCKUP_SCENE"],
-               scene == "share_card_light" || scene == "share_card_dark" {
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
+               scene.contains("share") {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.40) {
                     sharingNoteStudioTarget = store.journalNotes.first
                 }
             }

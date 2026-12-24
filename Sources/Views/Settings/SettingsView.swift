@@ -417,6 +417,12 @@ struct SettingsView: View {
             }
         }
         .onAppear {
+            if let raw = store.pendingSettingsSubpageRaw {
+                store.pendingSettingsSubpageRaw = nil
+                if let target = SettingsSubpage(rawValue: raw), settingsPath.last != target {
+                    settingsPath = [target]
+                }
+            }
             store.isInsideSettingsSubpage = !settingsPath.isEmpty
             if store.selectedTab == .settings {
                 QuranTabBarAnimator.syncStoreSubscreenState(!settingsPath.isEmpty, animated: false)

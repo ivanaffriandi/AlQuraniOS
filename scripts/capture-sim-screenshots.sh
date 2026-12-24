@@ -27,7 +27,6 @@ fi
 IPHONE_UDID=$(echo "$IPHONE_LINE" | sed -E 's/.*\(([0-9A-Fa-f-]+)\).*/\1/')
 echo "Using iPhone Pro Simulator: $IPHONE_LINE (UDID=$IPHONE_UDID)"
 
-# Boot simulator in background while xcodebuild compiles in parallel!
 xcrun simctl boot "$IPHONE_UDID" 2>/dev/null || true
 
 echo "=== 4. Building AlQuran (Fast Debug Simulator Build) ==="
@@ -62,62 +61,72 @@ xcrun simctl status_bar "$IPHONE_UDID" override \
   --batteryState charged \
   --batteryLevel 100
 
+# Warm up app once so first capture never hits cold launch splash
+SIMCTL_CHILD_QURAN_MOCKUP_SCENE="mist_home_light" xcrun simctl launch "$IPHONE_UDID" com.ivanaffriandi.alquran >/dev/null || true
+sleep 3.5
+xcrun simctl terminate "$IPHONE_UDID" com.ivanaffriandi.alquran 2>/dev/null || true
+sleep 0.6
+
 capture_batch() {
   local appearance="$1"
   shift
   echo "=== Switching Simulator Appearance to: $appearance ==="
   xcrun simctl ui "$IPHONE_UDID" appearance "$appearance"
-  sleep 0.6
+  sleep 0.8
 
   for scene in "$@"; do
     local out_file="$OUT_DIR/${scene}.png"
     echo "--- Capturing ${scene}.png ($appearance) ---"
     xcrun simctl terminate "$IPHONE_UDID" com.ivanaffriandi.alquran 2>/dev/null || true
+    sleep 0.45
     SIMCTL_CHILD_QURAN_MOCKUP_SCENE="$scene" xcrun simctl launch "$IPHONE_UDID" com.ivanaffriandi.alquran >/dev/null
-    sleep 2.3
+    sleep 3.8
     xcrun simctl io "$IPHONE_UDID" screenshot --type=png "$out_file"
     ls -lh "$out_file"
   done
 }
 
-# Batch A: All Light Mode Real v4.9.44 App Screens (1 appearance switch total!)
+# Batch A: Mist & Dusk Light Mode — Complete Feature Coverage
 capture_batch "light" \
-  "start_light" \
-  "home_light" \
-  "home_madinah" \
-  "reader_light" \
-  "mushaf_light" \
-  "prayer_light" \
-  "adhkar_light" \
-  "tasbih_light" \
-  "today_light" \
-  "agenda_light" \
-  "journal_light" \
-  "journal_editor_light" \
-  "share_card_light" \
-  "theme_light" \
-  "widgets_light" \
-  "tajwid_light" \
-  "settings_light"
+  "mist_home_light" \
+  "dusk_home_audio_light" \
+  "mist_reader_light" \
+  "dusk_mushaf_light" \
+  "mist_prayer_light" \
+  "dusk_fasting_light" \
+  "mist_qibla_light" \
+  "dusk_tasbih_light" \
+  "mist_today_light" \
+  "dusk_journal_light" \
+  "mist_editor_light" \
+  "dusk_share_light" \
+  "mist_widgets_light" \
+  "dusk_theme_light" \
+  "mist_tajwid_light" \
+  "dusk_maqam_light" \
+  "mist_audio_qari_light" \
+  "mist_habit_light"
 
-# Batch B: All Dark Mode Real v4.9.44 App Screens (1 appearance switch total!)
+# Batch B: Mist & Dusk Dark Mode — Complete Feature Coverage
 capture_batch "dark" \
-  "start_dark" \
-  "home_dark" \
-  "home_audio_dark" \
-  "reader_dark" \
-  "mushaf_dark" \
-  "prayer_dark" \
-  "tasbih_dark" \
-  "today_dark" \
-  "journal_dark" \
-  "journal_editor_dark" \
-  "share_card_dark" \
-  "theme_dark" \
-  "widgets_dark" \
-  "settings_dark"
+  "dusk_start_dark" \
+  "mist_start_dark" \
+  "mist_home_dark" \
+  "dusk_home_audio_dark" \
+  "dusk_reader_dark" \
+  "mist_mushaf_dark" \
+  "mist_prayer_dark" \
+  "dusk_tasbih_dark" \
+  "mist_today_dark" \
+  "dusk_journal_dark" \
+  "mist_editor_dark" \
+  "dusk_share_dark" \
+  "mist_widgets_dark" \
+  "dusk_theme_dark" \
+  "dusk_maqam_dark" \
+  "dusk_icloud_dark"
 
 xcrun simctl terminate "$IPHONE_UDID" com.ivanaffriandi.alquran 2>/dev/null || true
 xcrun simctl shutdown "$IPHONE_UDID" 2>/dev/null || true
 
-echo "=== All 31 Real iPhone Pro v4.9.44 iOS 26 Screenshots Captured Cleanly! ==="
+echo "=== All 34 Real Mist & Dusk (Light + Dark) iPhone Pro Screenshots Captured Cleanly! ==="

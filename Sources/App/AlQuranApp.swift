@@ -107,6 +107,15 @@ struct AlQuranApp: App {
         let alKahfPos = QuranReadingPosition(surahNumber: 18, ayahNumber: 10, page: 294, juz: 15, updatedAt: Date())
         let alMulkPos = QuranReadingPosition(surahNumber: 67, ayahNumber: 1, page: 562, juz: 29, updatedAt: Date())
 
+        store.readPagesToday = [531, 532, 533]
+        store.readPagesAllTime = Set(1...48)
+        store.streakDays = 14
+        store.dailyPageGoal = 4
+
+        let isDuskScene = scene.hasPrefix("dusk_")
+        let noteTintPrimary: VerseHighlightColor = isDuskScene ? .lavender : .sky
+        let noteAtmosPrimary: JournalPaperAtmosphere = isDuskScene ? .lavenderDusk : .fajrMist
+
         let voiceWave: [Float] = [
             0.18, 0.34, 0.56, 0.42, 0.78, 0.92, 0.66, 0.38,
             0.52, 0.84, 0.71, 0.44, 0.29, 0.62, 0.88, 0.74,
@@ -122,9 +131,9 @@ struct AlQuranApp: App {
                 title: "Gratitude after Fajr",
                 body: introText,
                 tags: ["fajr", "tadabbur"],
-                tint: .sage,
+                tint: noteTintPrimary,
                 paperStyle: .plain,
-                atmosphere: .rawdahGarden,
+                atmosphere: noteAtmosPrimary,
                 quotedVerses: [q55],
                 blocks: [
                     .text(id: UUID(), plainText: introText, rtfBase64: nil),
@@ -145,9 +154,9 @@ struct AlQuranApp: App {
                     title: "Ease alongside hardship",
                     body: "Ease does not arrive only after difficulty ends — it is already woven right beside it.",
                     tags: ["patience"],
-                    tint: .amber,
+                    tint: isDuskScene ? .sky : .lavender,
                     paperStyle: .plain,
-                    atmosphere: .fajrMist,
+                    atmosphere: isDuskScene ? .moonlitLake : .lavenderDusk,
                     quotedVerses: [QuotedVerse(surah: s94, ayah: a5)],
                     isPinned: false,
                     createdAt: Date().addingTimeInterval(-93600),
@@ -158,7 +167,7 @@ struct AlQuranApp: App {
         store.journalNotes = seededNotes
 
         let todayKey = QuranStore.dateKey(for: Date())
-        store.dailyMoodByDate[todayKey] = .peaceful
+        store.dailyMoodByDate[todayKey] = isDuskScene ? .reflective : .hopeful
         store.agendaTasksByDate[todayKey] = [
             AgendaTaskItem(
                 title: "Fajr & Morning Adhkar",
@@ -186,239 +195,133 @@ struct AlQuranApp: App {
             )
         ]
 
+        // Mist & Dusk Complete Showcase Matrix (Light & Dark)
+        let resolvedTheme: QuranAppTheme = isDuskScene ? .dusk : .mist
+        let resolvedDark: Bool = scene.hasSuffix("_dark")
+        store.selectedTheme = resolvedTheme
+        store.appearanceMode = resolvedDark ? .dark : .light
+        store.hasCompletedOnboarding = true
+        store.navigationPath = []
+        store.agendaNavigationPath = []
+        store.pendingOpenNoteID = nil
+        store.pendingSettingsSubpageRaw = nil
+
         switch scene {
-        case "start_light":
-            store.selectedTheme = .ivory
-            store.appearanceMode = .light
+        case "dusk_start_dark", "mist_start_dark":
             store.hasCompletedOnboarding = false
-        case "start_dark":
-            store.selectedTheme = .madinah
-            store.appearanceMode = .dark
+        case "mist_start_light", "dusk_start_light":
             store.hasCompletedOnboarding = false
-        case "home_light":
+        case "mist_home_light":
             store.lastRead = arRahmanPos
-            store.selectedTheme = .ivory
-            store.appearanceMode = .light
-            store.hasCompletedOnboarding = true
             store.selectedTab = .read
-            store.navigationPath = []
-        case "home_madinah":
-            store.lastRead = alKahfPos
-            store.selectedTheme = .madinah
-            store.appearanceMode = .light
-            store.hasCompletedOnboarding = true
-            store.selectedTab = .read
-            store.navigationPath = []
-            store.audioLyricBarMode = .arabicAyahLine
-            await audio.seedSimulatorShowcasePlayback(repository: repository, surah: 18, ayah: 10, wordPosition: 4, wordFill: 0.62, language: store.language)
-            store.isAudioCurrentlyPlaying = true
-        case "home_dark":
+        case "mist_home_dark":
             store.lastRead = alMulkPos
-            store.selectedTheme = .ivory
-            store.appearanceMode = .dark
-            store.hasCompletedOnboarding = true
             store.selectedTab = .read
-            store.navigationPath = []
-        case "home_audio_dark":
+        case "dusk_home_light":
             store.lastRead = alKahfPos
-            store.selectedTheme = .madinah
-            store.appearanceMode = .dark
-            store.hasCompletedOnboarding = true
             store.selectedTab = .read
-            store.navigationPath = []
+        case "dusk_home_dark":
+            store.lastRead = alMulkPos
+            store.selectedTab = .read
+        case "dusk_home_audio_light", "mist_home_audio_light":
+            store.lastRead = alKahfPos
+            store.selectedTab = .read
             store.audioLyricBarMode = .arabicAyahLine
             await audio.seedSimulatorShowcasePlayback(repository: repository, surah: 18, ayah: 10, wordPosition: 4, wordFill: 0.62, language: store.language)
             store.isAudioCurrentlyPlaying = true
-        case "reader_light":
-            store.lastRead = arRahmanPos
-            store.selectedTheme = .madinah
-            store.appearanceMode = .light
-            store.hasCompletedOnboarding = true
+        case "dusk_home_audio_dark", "mist_home_audio_dark":
+            store.lastRead = alKahfPos
             store.selectedTab = .read
-            store.navigationPath = []
+            store.audioLyricBarMode = .arabicAyahLine
+            await audio.seedSimulatorShowcasePlayback(repository: repository, surah: 18, ayah: 10, wordPosition: 4, wordFill: 0.62, language: store.language)
+            store.isAudioCurrentlyPlaying = true
+        case "mist_reader_light", "dusk_reader_light":
+            store.lastRead = arRahmanPos
+            store.selectedTab = .read
             store.openSurah(55, ayah: 1, page: 531, mode: .ayahList)
             store.audioLyricBarMode = .wordByWord
             await audio.seedSimulatorShowcasePlayback(repository: repository, surah: 55, ayah: 2, wordPosition: 2, wordFill: 0.68, language: store.language)
             store.isAudioCurrentlyPlaying = true
-        case "reader_dark":
+        case "dusk_reader_dark", "mist_reader_dark":
             store.lastRead = alMulkPos
-            store.selectedTheme = .ivory
-            store.appearanceMode = .dark
-            store.hasCompletedOnboarding = true
             store.selectedTab = .read
-            store.navigationPath = []
             store.openSurah(67, ayah: 1, page: 562, mode: .ayahList)
             store.audioLyricBarMode = .wordByWord
             await audio.seedSimulatorShowcasePlayback(repository: repository, surah: 67, ayah: 1, wordPosition: 3, wordFill: 0.66, language: store.language)
             store.isAudioCurrentlyPlaying = true
-        case "mushaf_light":
+        case "dusk_mushaf_light", "mist_mushaf_light":
             store.lastRead = alKahfPos
-            store.selectedTheme = .ivory
-            store.appearanceMode = .light
-            store.hasCompletedOnboarding = true
             store.selectedTab = .read
-            store.navigationPath = []
             store.openSurah(18, ayah: 1, page: 293, mode: .mushafPage)
-        case "mushaf_dark":
+        case "mist_mushaf_dark", "dusk_mushaf_dark":
             store.lastRead = alMulkPos
-            store.selectedTheme = .madinah
-            store.appearanceMode = .dark
-            store.hasCompletedOnboarding = true
             store.selectedTab = .read
-            store.navigationPath = []
             store.openSurah(67, ayah: 1, page: 562, mode: .mushafPage)
-        case "prayer_light":
-            store.lastRead = arRahmanPos
-            store.selectedTheme = .ivory
-            store.appearanceMode = .light
-            store.hasCompletedOnboarding = true
+        case "mist_prayer_light", "dusk_prayer_light", "mist_prayer_dark", "dusk_prayer_dark":
+            store.lastRead = resolvedDark ? alMulkPos : arRahmanPos
             store.selectedTab = .read
-            store.navigationPath = []
             store.openPrayerTimesPage()
-        case "prayer_dark":
-            store.lastRead = alMulkPos
-            store.selectedTheme = .madinah
-            store.appearanceMode = .dark
-            store.hasCompletedOnboarding = true
+        case "dusk_fasting_light", "mist_fasting_dark":
+            store.lastRead = resolvedDark ? alMulkPos : arRahmanPos
             store.selectedTab = .read
-            store.navigationPath = []
-            store.openPrayerTimesPage()
-        case "adhkar_light":
-            store.lastRead = arRahmanPos
-            store.selectedTheme = .ivory
-            store.appearanceMode = .light
-            store.hasCompletedOnboarding = true
+            store.openFastingPage()
+        case "mist_qibla_light", "dusk_qibla_dark":
+            store.lastRead = resolvedDark ? alMulkPos : arRahmanPos
             store.selectedTab = .read
-            store.navigationPath = []
-            store.openAdhkar(category: .morning)
-        case "tasbih_light":
-            store.lastRead = arRahmanPos
-            store.selectedTheme = .madinah
-            store.appearanceMode = .light
-            store.hasCompletedOnboarding = true
-            store.selectedTab = .read
-            store.navigationPath = []
-            store.openAdhkar(category: .morning)
-        case "tasbih_dark":
-            store.lastRead = alMulkPos
-            store.selectedTheme = .madinah
-            store.appearanceMode = .dark
-            store.hasCompletedOnboarding = true
-            store.selectedTab = .read
-            store.navigationPath = []
-            store.openAdhkar(category: .evening)
-        case "agenda_light", "today_light":
-            store.lastRead = arRahmanPos
-            store.selectedTheme = .ivory
-            store.appearanceMode = .light
-            store.hasCompletedOnboarding = true
-            store.selectedTab = .search
-            store.agendaNavigationPath = []
-        case "today_dark":
-            store.lastRead = alMulkPos
-            store.selectedTheme = .madinah
-            store.appearanceMode = .dark
-            store.hasCompletedOnboarding = true
-            store.selectedTab = .search
-            store.agendaNavigationPath = []
-        case "journal_light":
-            store.lastRead = arRahmanPos
-            store.selectedTheme = .madinah
-            store.appearanceMode = .light
-            store.hasCompletedOnboarding = true
-            store.selectedTab = .bookmarks
-        case "journal_dark":
-            store.lastRead = alMulkPos
-            store.selectedTheme = .madinah
-            store.appearanceMode = .dark
-            store.hasCompletedOnboarding = true
-            store.selectedTab = .bookmarks
-        case "journal_editor_light":
-            store.lastRead = arRahmanPos
-            store.selectedTheme = .ivory
-            store.appearanceMode = .light
-            store.hasCompletedOnboarding = true
-            store.selectedTab = .bookmarks
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
-                store.pendingOpenNoteID = primaryNoteID
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.40) {
+                store.showQiblaSheet = true
             }
-        case "journal_editor_dark":
-            store.lastRead = alMulkPos
-            store.selectedTheme = .madinah
-            store.appearanceMode = .dark
-            store.hasCompletedOnboarding = true
-            store.selectedTab = .bookmarks
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
-                store.pendingOpenNoteID = primaryNoteID
-            }
-        case "share_card_light":
-            store.lastRead = arRahmanPos
-            store.selectedTheme = .ivory
-            store.appearanceMode = .light
-            store.hasCompletedOnboarding = true
-            store.selectedTab = .bookmarks
-        case "share_card_dark":
-            store.lastRead = alMulkPos
-            store.selectedTheme = .madinah
-            store.appearanceMode = .dark
-            store.hasCompletedOnboarding = true
-            store.selectedTab = .bookmarks
-        case "theme_light":
-            store.lastRead = arRahmanPos
-            store.selectedTheme = .madinah
-            store.appearanceMode = .light
-            store.hasCompletedOnboarding = true
+        case "dusk_tasbih_light", "dusk_tasbih_dark", "mist_tasbih_dark":
+            store.lastRead = resolvedDark ? alMulkPos : arRahmanPos
             store.selectedTab = .read
-            store.navigationPath = []
-            store.openThemePage()
-        case "theme_dark":
-            store.lastRead = alMulkPos
-            store.selectedTheme = .ramadan
-            store.appearanceMode = .dark
-            store.hasCompletedOnboarding = true
-            store.selectedTab = .read
-            store.navigationPath = []
-            store.openThemePage()
-        case "widgets_light":
+            store.openAdhkar(category: resolvedDark ? .evening : .morning)
+        case "mist_adhkar_light":
             store.lastRead = arRahmanPos
-            store.selectedTheme = .ivory
-            store.appearanceMode = .light
-            store.hasCompletedOnboarding = true
             store.selectedTab = .read
-            store.navigationPath = []
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+            store.openAdhkar(category: .morning)
+        case "mist_today_light", "dusk_today_light", "mist_today_dark", "dusk_today_dark":
+            store.lastRead = resolvedDark ? alMulkPos : arRahmanPos
+            store.selectedTab = .search
+        case "dusk_journal_light", "mist_journal_light", "dusk_journal_dark", "mist_journal_dark":
+            store.lastRead = resolvedDark ? alMulkPos : arRahmanPos
+            store.selectedTab = .bookmarks
+        case "mist_editor_light", "dusk_editor_light", "mist_editor_dark", "dusk_editor_dark":
+            store.lastRead = resolvedDark ? alMulkPos : arRahmanPos
+            store.selectedTab = .bookmarks
+            store.pendingOpenNoteID = primaryNoteID
+        case "dusk_share_light", "mist_share_light", "dusk_share_dark", "mist_share_dark":
+            store.lastRead = resolvedDark ? alMulkPos : arRahmanPos
+            store.selectedTab = .bookmarks
+        case "mist_widgets_light", "dusk_widgets_dark", "mist_widgets_dark":
+            store.lastRead = resolvedDark ? alMulkPos : arRahmanPos
+            store.selectedTab = .read
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.40) {
                 store.showWidgetGuideSheet = true
             }
-        case "widgets_dark":
-            store.lastRead = alMulkPos
-            store.selectedTheme = .madinah
-            store.appearanceMode = .dark
-            store.hasCompletedOnboarding = true
+        case "dusk_theme_light", "mist_theme_light", "dusk_theme_dark", "mist_theme_dark":
+            store.lastRead = resolvedDark ? alMulkPos : arRahmanPos
             store.selectedTab = .read
-            store.navigationPath = []
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
-                store.showWidgetGuideSheet = true
-            }
-        case "tajwid_light":
-            store.lastRead = arRahmanPos
-            store.selectedTheme = .ivory
-            store.appearanceMode = .light
-            store.hasCompletedOnboarding = true
+            store.openThemePage()
+        case "mist_tajwid_light", "dusk_tajwid_dark":
+            store.lastRead = resolvedDark ? alMulkPos : arRahmanPos
             store.selectedTab = .read
-            store.navigationPath = []
             store.openTajwidGuidePage()
-        case "settings_light":
-            store.lastRead = arRahmanPos
-            store.selectedTheme = .ivory
-            store.appearanceMode = .light
-            store.hasCompletedOnboarding = true
+        case "dusk_maqam_light", "dusk_maqam_dark":
+            store.lastRead = resolvedDark ? alMulkPos : arRahmanPos
             store.selectedTab = .settings
-        case "settings_dark":
-            store.lastRead = alMulkPos
-            store.selectedTheme = .madinah
-            store.appearanceMode = .dark
-            store.hasCompletedOnboarding = true
+            store.pendingSettingsSubpageRaw = "prayerTone"
+        case "mist_audio_qari_light", "mist_audio_qari_dark":
+            store.lastRead = resolvedDark ? alMulkPos : arRahmanPos
             store.selectedTab = .settings
+            store.pendingSettingsSubpageRaw = "audio"
+        case "mist_habit_light", "dusk_habit_dark":
+            store.lastRead = resolvedDark ? alMulkPos : arRahmanPos
+            store.selectedTab = .read
+            store.openHabitSummaryPage()
+        case "mist_icloud_light", "dusk_icloud_dark":
+            store.lastRead = resolvedDark ? alMulkPos : arRahmanPos
+            store.selectedTab = .settings
+            store.pendingSettingsSubpageRaw = "iCloudSync"
         default:
             break
         }
