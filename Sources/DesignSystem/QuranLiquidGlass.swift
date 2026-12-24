@@ -11,13 +11,13 @@ enum QuranAppVersion {
     static var marketing: String {
         let raw = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String)?
             .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return raw.isEmpty ? "4.9.42" : raw
+        return raw.isEmpty ? "4.9.43" : raw
     }
 
     static var build: String {
         let raw = (Bundle.main.infoDictionary?["CFBundleVersion"] as? String)?
             .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return raw.isEmpty ? "91" : raw
+        return raw.isEmpty ? "92" : raw
     }
 
     static var prefixed: String {
@@ -3646,20 +3646,46 @@ private struct QuranSmartBottomClearanceModifier: ViewModifier {
     let hasNavbar: Bool
     var extra: CGFloat = 0
 
+    private var usesNativePhoneBottomAccessory: Bool {
+        #if compiler(>=6.2)
+        if #available(iOS 26.1, *), UIDevice.current.userInterfaceIdiom == .phone {
+            return true
+        }
+        return false
+        #else
+        return false
+        #endif
+    }
+
     func body(content: Content) -> some View {
         let effectiveNavbar = hasNavbar && !chrome.isTabBarHidden
-        let dockActive = audio.hasActiveTrack
+        let dockActive = audio.hasActiveTrack && !chrome.isKeyboardVisible && chrome.activeDrawerCount == 0
+        let raw = QuranDeviceMetrics.rawBottomInset
+        let dockOffset = raw > 0 ? max(21, raw - 12) : 12
         let bottomClearance: CGFloat = {
             if effectiveNavbar {
-                return (dockActive ? 150 : 96) + extra
+                if usesNativePhoneBottomAccessory {
+                    // Native iOS 26.1+ TabView + tabViewBottomAccessory automatically updates UIScrollView safeAreaInsets.bottom in lockstep!
+                    return 16 + extra
+                }
+                // Fallback (< iOS 26.1): UITabBar insets for tab bar; add clearance only when GlobalSmartAudioDockOverlay floats above it.
+                return (dockActive ? 64 : 16) + extra
             }
-            return (dockActive ? max(86, QuranDeviceMetrics.rawBottomInset + 56) : max(46, QuranDeviceMetrics.rawBottomInset + 18)) + extra
+            if hasNavbar {
+                // iPad root tabs (top tab bar, ScrollView already receives `raw` safe-area inset):
+                let needed = dockActive ? max(16, (dockOffset + 46 + 14) - raw) : 16
+                return needed + extra
+            }
+            // Pushed subpages (`hasNavbar == false`, ScrollViews use `.ignoresSafeArea(edges: .bottom)`):
+            if dockActive {
+                return (dockOffset + 46 + 14) + extra
+            }
+            return max(18, raw > 0 ? raw - 8 : 18) + extra
         }()
 
         content
             .padding(.bottom, bottomClearance)
-            .animation(QuranLiquidSpring.islandMorph, value: dockActive)
-            .animation(QuranLiquidSpring.islandMorph, value: effectiveNavbar)
+            .animation(QuranLiquidSpring.tabBarLockstep, value: bottomClearance)
     }
 }
 

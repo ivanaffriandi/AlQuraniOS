@@ -836,6 +836,13 @@ struct SurahReaderView: View {
         return raw > 0 ? max(21, raw - 12) : 12
     }
 
+    @MainActor
+    fileprivate static var snugReaderContentBottomPadding: CGFloat {
+        let raw = QuranDeviceMetrics.rawBottomInset
+        let dockOffset = raw > 0 ? max(21, raw - 12) : 12
+        return max(48, (dockOffset + 46 + 14) - raw)
+    }
+
     private func handleInReaderJump(_ jump: InReaderJumpRequest) {
         isHighlightNoteFocused = false
         textSelection.clearSelection()
@@ -2047,7 +2054,7 @@ private struct AyahListReaderView: View {
                     SurahFooterNavigation(surahNumber: surah.number, onOpenSurah: onOpenSurah)
                         .padding(.horizontal, 18)
                         .padding(.top, 22)
-                        .padding(.bottom, audio.hasActiveTrack ? 116 : 68)
+                        .padding(.bottom, SurahReaderView.snugReaderContentBottomPadding)
                 }
                 .quranAdaptiveCanvasColumn(maxWidth: QuranDeviceMetrics.readerColumnMaxWidth)
             }
@@ -2345,7 +2352,7 @@ private struct MushafSurahScrollReaderView: View {
                     SurahFooterNavigation(surahNumber: surah.number, onOpenSurah: onOpenSurah)
                         .padding(.horizontal, 18)
                         .padding(.top, 18)
-                        .padding(.bottom, audio.hasActiveTrack ? 116 : 68)
+                        .padding(.bottom, SurahReaderView.snugReaderContentBottomPadding)
                 }
                 .quranAdaptiveCanvasColumn(maxWidth: QuranDeviceMetrics.readerColumnMaxWidth)
             }
@@ -2636,7 +2643,7 @@ private struct MushafTranslationFlowReaderView: View {
                     )
                     .padding(.horizontal, 18)
                     .padding(.top, 18)
-                    .padding(.bottom, audio.hasActiveTrack ? 116 : 68)
+                    .padding(.bottom, SurahReaderView.snugReaderContentBottomPadding)
                 }
                 .quranAdaptiveCanvasColumn(maxWidth: QuranDeviceMetrics.readerColumnMaxWidth)
             }
@@ -4478,18 +4485,6 @@ struct QuranLiveWordGlossBar: View {
                                         let resolved = ctx.resolve(Text(wordStr).font(wordFont).foregroundStyle(idleInk))
                                         ctx.draw(resolved, at: CGPoint(x: wRight, y: centerY), anchor: .trailing)
                                     } else {
-                                        let focusH = min(size.height - 8.0, 29.0)
-                                        let focusRect = CGRect(
-                                            x: wLeft - 4.5,
-                                            y: badgeCenterY - focusH * 0.5,
-                                            width: wWidth + 9.0,
-                                            height: focusH
-                                        )
-                                        ctx.fill(
-                                            Path(roundedRect: focusRect, cornerRadius: 8.0, style: .continuous),
-                                            with: .color(vividAccent.opacity(isDark ? 0.19 : 0.13))
-                                        )
-
                                         let idleResolved = ctx.resolve(Text(wordStr).font(wordFont).foregroundStyle(idleInk))
                                         ctx.draw(idleResolved, at: CGPoint(x: wRight, y: centerY), anchor: .trailing)
 
@@ -5186,7 +5181,7 @@ private struct SurahTafsirStudyView: View {
                     .quranEditorialSurface(cornerRadius: 22)
                 }
 
-                Color.clear.frame(height: audio.hasActiveTrack ? 168 : 112)
+                Color.clear.frame(height: max(36, SurahReaderView.snugReaderContentBottomPadding - 12))
             }
             .padding(.horizontal, 16)
             .quranAdaptiveCanvasColumn()

@@ -157,6 +157,10 @@ private struct TajwidHitPayload: Equatable {
     let snippet: String
 }
 
+private extension NSAttributedString.Key {
+    static let quranTajwidEnabled = NSAttributedString.Key("quranTajwidEnabled")
+}
+
 struct PassageHifzVeilConfig: Equatable {
     let isEnabled: Bool
     let style: HifzRevealStyle
@@ -362,12 +366,41 @@ enum QuranAttributedPassageBuilder {
                 if uiColor.getRed(&r, green: &g, blue: &b, alpha: &a) {
                     attr.addAttribute(
                         .foregroundColor,
-                        value: UIColor(red: r, green: g, blue: b, alpha: max(0.24, a * alphaFactor)),
+                        value: UIColor(red: r, green: g, blue: b, alpha: max(0.18, a * alphaFactor)),
                         range: subRange
                     )
                 } else {
                     attr.addAttribute(.foregroundColor, value: uiColor.withAlphaComponent(alphaFactor), range: subRange)
                 }
+            }
+        }
+    }
+
+    private static func applyRecitationColorPreservingTajwid(
+        in attr: NSMutableAttributedString,
+        range: NSRange,
+        nonTajwidColor: UIColor,
+        showTajwid: Bool,
+        isDark: Bool
+    ) {
+        guard range.length > 0, NSMaxRange(range) <= attr.length else { return }
+        guard showTajwid else {
+            attr.addAttribute(.foregroundColor, value: nonTajwidColor, range: range)
+            return
+        }
+        attr.enumerateAttribute(.quranTajwidPayload, in: range, options: []) { val, subRange, _ in
+            if let payload = val as? TajwidHitPayload {
+                attr.addAttribute(
+                    .foregroundColor,
+                    value: UIColor(payload.rule.color(isDark: isDark)).withAlphaComponent(1.0),
+                    range: subRange
+                )
+            } else {
+                attr.addAttribute(
+                    .foregroundColor,
+                    value: nonTajwidColor.withAlphaComponent(1.0),
+                    range: subRange
+                )
             }
         }
     }
@@ -405,6 +438,9 @@ enum QuranAttributedPassageBuilder {
 
         let chars = Array(rawText)
         if showTajwid {
+            if rawLen > 0 {
+                ayahAttr.addAttribute(.quranTajwidEnabled, value: true, range: NSRange(location: 0, length: rawLen))
+            }
             let spans = QuranTajwidEngine.analyzeCached(globalNumber: ayah.globalNumber, text: rawText)
             for span in spans {
                 let uStart = charIndexToUTF16Offset(chars, charIndex: span.start)
@@ -447,19 +483,33 @@ enum QuranAttributedPassageBuilder {
                     let uHi = prefixUTF16[hi]
                     wordNS.append(NSRange(location: textStart + uLo, length: max(0, uHi - uLo)))
                 }
-                // Readable upcoming words on the active verse while 100%-opaque vivid recitation ink sweeps over spoken letters
+                // Readable upcoming words on the active verse (preserving Tajwid hues!) while 100%-opaque vivid recitation ink sweeps over spoken letters
                 let fullLocal = NSRange(location: 0, length: rawLen)
-                ayahAttr.addAttribute(
-                    .foregroundColor,
-                    value: baseColor.withAlphaComponent(isDark ? 0.44 : 0.38),
-                    range: fullLocal
-                )
+                if showTajwid {
+                    softenForegroundAlpha(
+                        in: ayahAttr,
+                        range: fullLocal,
+                        alphaFactor: isDark ? 0.30 : 0.26
+                    )
+                } else {
+                    ayahAttr.addAttribute(
+                        .foregroundColor,
+                        value: baseColor.withAlphaComponent(isDark ? 0.44 : 0.38),
+                        range: fullLocal
+                    )
+                }
                 precomputedSpans = ActiveAudioAyahWordSpans(
                     ayahTextNSRange: NSRange(location: textStart, length: rawLen),
                     wordNSRanges: wordNS
                 )
             } else {
-                ayahAttr.addAttribute(.foregroundColor, value: audioAccentColor, range: NSRange(location: 0, length: rawLen))
+                applyRecitationColorPreservingTajwid(
+                    in: ayahAttr,
+                    range: NSRange(location: 0, length: rawLen),
+                    nonTajwidColor: showTajwid ? baseColor : audioAccentColor,
+                    showTajwid: showTajwid,
+                    isDark: isDark
+                )
             }
         } else if let pos = activeWordPosition,
                   let wRange = QuranTajwidEngine.wordCharacterRange(in: rawText, wordPosition: pos) {
@@ -468,10 +518,12 @@ enum QuranAttributedPassageBuilder {
             let len = uEnd - uStart
             if len > 0 && uEnd <= rawLen {
                 if uStart > 0 {
-                    ayahAttr.addAttribute(
-                        .foregroundColor,
-                        value: audioAccentColor,
-                        range: NSRange(location: 0, length: uStart)
+                    applyRecitationColorPreservingTajwid(
+                        in: ayahAttr,
+                        range: NSRange(location: 0, length: uStart),
+                        nonTajwidColor: showTajwid ? baseColor : audioAccentColor,
+                        showTajwid: showTajwid,
+                        isDark: isDark
                     )
                 }
                 softenForegroundAlpha(
@@ -482,7 +534,13 @@ enum QuranAttributedPassageBuilder {
                 activeWordGlobalRange = NSRange(location: textStart + uStart, length: len)
             }
         } else if isAudioActive && rawLen > 0 {
-            ayahAttr.addAttribute(.foregroundColor, value: audioAccentColor, range: NSRange(location: 0, length: rawLen))
+            applyRecitationColorPreservingTajwid(
+                in: ayahAttr,
+                range: NSRange(location: 0, length: rawLen),
+                nonTajwidColor: showTajwid ? baseColor : audioAccentColor,
+                showTajwid: showTajwid,
+                isDark: isDark
+            )
         } else if hasOtherActiveAyahInPassage && rawLen > 0 {
             softenForegroundAlpha(
                 in: ayahAttr,
@@ -1170,6 +1228,7 @@ private final class AudioRecitationInkOverlayView: UIView {
     private var syncedAyahRange: NSRange = NSRange(location: NSNotFound, length: 0)
     private var syncedFillColor: UIColor = .clear
     private var syncedTextVersion: Int = -1
+    private var preservesTajwidColors: Bool = false
 
     var textContainerInset: UIEdgeInsets = .zero
     var liveWordSpans: ActiveAudioAyahWordSpans? = nil
@@ -1258,14 +1317,26 @@ private final class AudioRecitationInkOverlayView: UIView {
             || (syncedAyahRange != spans.ayahTextNSRange)
         let colorChanged = !syncedFillColor.isEqual(fillColor)
 
+        let tajwidEnabled = (sourceAttributed.attribute(
+            .quranTajwidEnabled,
+            at: spans.ayahTextNSRange.location,
+            effectiveRange: nil
+        ) as? Bool) == true
+        self.preservesTajwidColors = tajwidEnabled
+
         if needsStorageRebuild {
             let copy = NSMutableAttributedString(attributedString: sourceAttributed)
             let full = NSRange(location: 0, length: copy.length)
             // Clear background highlights in overlay so underlying highlights are never double-darkened
             copy.removeAttribute(.backgroundColor, range: full)
             copy.removeAttribute(.underlineStyle, range: full)
-            // Force 100% solid full-opacity vivid recitation fill color across the entire active verse
-            copy.addAttribute(.foregroundColor, value: fillColor.withAlphaComponent(1.0), range: spans.ayahTextNSRange)
+            applyOverlayVividRecitationColors(
+                in: copy,
+                range: spans.ayahTextNSRange,
+                fillColor: fillColor,
+                tajwidEnabled: tajwidEnabled,
+                isDark: isDark
+            )
             inkStorage.setAttributedString(copy)
             inkLayoutManager.ensureLayout(for: inkContainer)
             syncedTextVersion = textVersion
@@ -1275,10 +1346,51 @@ private final class AudioRecitationInkOverlayView: UIView {
             setNeedsDisplay()
         } else if colorChanged {
             if NSMaxRange(spans.ayahTextNSRange) <= inkStorage.length {
-                inkStorage.addAttribute(.foregroundColor, value: fillColor.withAlphaComponent(1.0), range: spans.ayahTextNSRange)
+                applyOverlayVividRecitationColors(
+                    in: inkStorage,
+                    range: spans.ayahTextNSRange,
+                    fillColor: fillColor,
+                    tajwidEnabled: tajwidEnabled,
+                    isDark: isDark
+                )
             }
             syncedFillColor = fillColor
             setNeedsDisplay()
+        }
+    }
+
+    private func applyOverlayVividRecitationColors(
+        in storage: NSMutableAttributedString,
+        range: NSRange,
+        fillColor: UIColor,
+        tajwidEnabled: Bool,
+        isDark: Bool
+    ) {
+        guard range.length > 0, NSMaxRange(range) <= storage.length else { return }
+        guard tajwidEnabled else {
+            storage.addAttribute(.foregroundColor, value: fillColor.withAlphaComponent(1.0), range: range)
+            return
+        }
+        storage.enumerateAttributes(in: range, options: []) { attrs, subRange, _ in
+            if let payload = attrs[.quranTajwidPayload] as? TajwidHitPayload {
+                storage.addAttribute(
+                    .foregroundColor,
+                    value: UIColor(payload.rule.color(isDark: isDark)).withAlphaComponent(1.0),
+                    range: subRange
+                )
+            } else if let existing = attrs[.foregroundColor] as? UIColor {
+                storage.addAttribute(
+                    .foregroundColor,
+                    value: existing.withAlphaComponent(1.0),
+                    range: subRange
+                )
+            } else {
+                storage.addAttribute(
+                    .foregroundColor,
+                    value: fillColor.withAlphaComponent(1.0),
+                    range: subRange
+                )
+            }
         }
     }
 
@@ -1361,10 +1473,10 @@ private final class AudioRecitationInkOverlayView: UIView {
         }
         guard !lineRects.isEmpty else { return }
 
-        // Clear, crisp active-word focus capsule so the spoken word on the Surah page is unmistakably legible
+        // Clear, crisp active-word focus capsule so the spoken word on the Surah page is unmistakably legible while letting Tajwid colors shine
         ctx.saveGState()
-        let fillAlpha: CGFloat = isDark ? 0.22 : 0.15
-        let borderAlpha: CGFloat = isDark ? 0.40 : 0.26
+        let fillAlpha: CGFloat = preservesTajwidColors ? (isDark ? 0.13 : 0.08) : (isDark ? 0.20 : 0.13)
+        let borderAlpha: CGFloat = preservesTajwidColors ? (isDark ? 0.24 : 0.15) : (isDark ? 0.36 : 0.24)
         for lr in lineRects {
             let haloRect = lr.insetBy(dx: -5.0, dy: isPassageRTL ? -2.0 : -1.2)
             if haloRect.intersects(rect) {

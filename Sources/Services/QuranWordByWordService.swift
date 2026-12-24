@@ -533,17 +533,27 @@ struct QuranWordByWordAyahView: View {
                 }()
                 let baseWordAlpha: Double = {
                     guard isAyahReciting else { return 1.0 }
-                    return isSpokenWord ? 1.0 : 0.18
+                    return isSpokenWord ? 1.0 : (showTajwid ? 0.26 : 0.20)
                 }()
                 let vividWordAccent: Color = (theme == .ink) ? t.softGold : t.accent
+                let resolvedActiveBaseColor: Color = showTajwid ? t.primaryInk : vividWordAccent
                 let coloredWord = QuranTajwidEngine.attributedSingleWord(
                     surahNumber: surahNumber,
                     ayahNumber: ayah.number,
                     wordText: item.arabic,
                     font: arabicFont,
-                    baseColor: (isAyahReciting && isSpokenWord) ? vividWordAccent : t.primaryInk,
+                    baseColor: (isAyahReciting && isSpokenWord) ? resolvedActiveBaseColor : t.primaryInk,
                     isDark: isDark,
-                    showTajwid: showTajwid && !isAyahReciting
+                    showTajwid: showTajwid
+                )
+                let activeSweepWord = QuranTajwidEngine.attributedSingleWord(
+                    surahNumber: surahNumber,
+                    ayahNumber: ayah.number,
+                    wordText: item.arabic,
+                    font: arabicFont,
+                    baseColor: resolvedActiveBaseColor,
+                    isDark: isDark,
+                    showTajwid: showTajwid
                 )
 
                 VStack(spacing: 3.5) {
@@ -558,9 +568,7 @@ struct QuranWordByWordAyahView: View {
                                     wordPosition: item.position,
                                     isRTL: true
                                 ) {
-                                    Text(item.arabic)
-                                        .font(arabicFont)
-                                        .foregroundStyle(vividWordAccent)
+                                    Text(activeSweepWord)
                                         .multilineTextAlignment(.center)
                                         .environment(\.layoutDirection, .rightToLeft)
                                 }

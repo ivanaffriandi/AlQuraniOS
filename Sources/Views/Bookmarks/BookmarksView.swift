@@ -633,16 +633,27 @@ private final class JournalVoiceNoteEngine: NSObject, ObservableObject {
 }
 
 /// Authentic iOS 8 Siri Fluid Multi-Ribbon Waveform Inside Live Voice Note Pillbar:
-/// Calm razor-straight horizontal line in silence -> smoothly parts into 5 translucent multi-harmonic silk wave ribbons on speech!
+/// Calm razor-straight horizontal line in silence -> smoothly parts into 5 quadratic-Bézier translucent silk ribbons
+/// with curated multi-tone palettes tailored to each of the 11 app themes in both Light & Dark Mode!
 private struct MassiveLiveVoiceWaveformView: View {
     let bars: [Float]
     let instantLevel: Float
     let accent: Color
+    var theme: QuranAppTheme = .ivory
+    var hasCustomTint: Bool = false
     let isDark: Bool
     var isActive: Bool = true
 
+    private struct ThemeSiriWavePalette {
+        let core: Color
+        let ribbonA: Color
+        let ribbonB: Color
+        let ribbonC: Color
+    }
+
     private struct SiriRibbonSpec {
         let ampScale: CGFloat
+        let counterScale: CGFloat
         let freq: Double
         let speed: Double
         let phaseOffset: Double
@@ -652,28 +663,221 @@ private struct MassiveLiveVoiceWaveformView: View {
         let color: Color
     }
 
+    nonisolated private static func resolvePalette(
+        theme: QuranAppTheme,
+        accent: Color,
+        hasCustomTint: Bool,
+        isDark: Bool
+    ) -> ThemeSiriWavePalette {
+        let base: ThemeSiriWavePalette
+        switch theme {
+        case .ivory:
+            base = isDark
+                ? ThemeSiriWavePalette(
+                    core: Color(red: 0.98, green: 0.96, blue: 0.91),
+                    ribbonA: Color(red: 0.90, green: 0.74, blue: 0.44),
+                    ribbonB: Color(red: 0.48, green: 0.68, blue: 0.86),
+                    ribbonC: Color(red: 0.84, green: 0.56, blue: 0.42)
+                )
+                : ThemeSiriWavePalette(
+                    core: Color(red: 0.18, green: 0.15, blue: 0.12),
+                    ribbonA: Color(red: 0.74, green: 0.54, blue: 0.24),
+                    ribbonB: Color(red: 0.36, green: 0.54, blue: 0.48),
+                    ribbonC: Color(red: 0.78, green: 0.44, blue: 0.32)
+                )
+        case .linen:
+            base = isDark
+                ? ThemeSiriWavePalette(
+                    core: Color(red: 0.98, green: 0.94, blue: 0.88),
+                    ribbonA: Color(red: 0.92, green: 0.64, blue: 0.38),
+                    ribbonB: Color(red: 0.86, green: 0.46, blue: 0.42),
+                    ribbonC: Color(red: 0.84, green: 0.74, blue: 0.48)
+                )
+                : ThemeSiriWavePalette(
+                    core: Color(red: 0.24, green: 0.16, blue: 0.12),
+                    ribbonA: Color(red: 0.76, green: 0.44, blue: 0.26),
+                    ribbonB: Color(red: 0.68, green: 0.52, blue: 0.28),
+                    ribbonC: Color(red: 0.72, green: 0.36, blue: 0.34)
+                )
+        case .ink:
+            base = isDark
+                ? ThemeSiriWavePalette(
+                    core: Color.white,
+                    ribbonA: Color(red: 0.82, green: 0.85, blue: 0.90),
+                    ribbonB: Color(red: 0.64, green: 0.70, blue: 0.78),
+                    ribbonC: Color(red: 0.86, green: 0.80, blue: 0.70)
+                )
+                : ThemeSiriWavePalette(
+                    core: Color(red: 0.10, green: 0.11, blue: 0.13),
+                    ribbonA: Color(red: 0.34, green: 0.38, blue: 0.44),
+                    ribbonB: Color(red: 0.52, green: 0.48, blue: 0.42),
+                    ribbonC: Color(red: 0.24, green: 0.28, blue: 0.34)
+                )
+        case .madinah:
+            base = isDark
+                ? ThemeSiriWavePalette(
+                    core: Color(red: 0.95, green: 0.98, blue: 0.95),
+                    ribbonA: Color(red: 0.24, green: 0.82, blue: 0.58),
+                    ribbonB: Color(red: 0.92, green: 0.76, blue: 0.40),
+                    ribbonC: Color(red: 0.28, green: 0.72, blue: 0.70)
+                )
+                : ThemeSiriWavePalette(
+                    core: Color(red: 0.10, green: 0.24, blue: 0.18),
+                    ribbonA: Color(red: 0.12, green: 0.58, blue: 0.40),
+                    ribbonB: Color(red: 0.74, green: 0.56, blue: 0.22),
+                    ribbonC: Color(red: 0.18, green: 0.52, blue: 0.54)
+                )
+        case .mist:
+            base = isDark
+                ? ThemeSiriWavePalette(
+                    core: Color(red: 0.95, green: 0.98, blue: 1.00),
+                    ribbonA: Color(red: 0.34, green: 0.76, blue: 0.96),
+                    ribbonB: Color(red: 0.36, green: 0.86, blue: 0.80),
+                    ribbonC: Color(red: 0.56, green: 0.60, blue: 0.94)
+                )
+                : ThemeSiriWavePalette(
+                    core: Color(red: 0.12, green: 0.20, blue: 0.30),
+                    ribbonA: Color(red: 0.18, green: 0.52, blue: 0.78),
+                    ribbonB: Color(red: 0.20, green: 0.62, blue: 0.64),
+                    ribbonC: Color(red: 0.40, green: 0.46, blue: 0.76)
+                )
+        case .sage:
+            base = isDark
+                ? ThemeSiriWavePalette(
+                    core: Color(red: 0.95, green: 0.98, blue: 0.95),
+                    ribbonA: Color(red: 0.42, green: 0.82, blue: 0.60),
+                    ribbonB: Color(red: 0.84, green: 0.78, blue: 0.48),
+                    ribbonC: Color(red: 0.36, green: 0.72, blue: 0.66)
+                )
+                : ThemeSiriWavePalette(
+                    core: Color(red: 0.14, green: 0.24, blue: 0.18),
+                    ribbonA: Color(red: 0.24, green: 0.58, blue: 0.40),
+                    ribbonB: Color(red: 0.62, green: 0.58, blue: 0.28),
+                    ribbonC: Color(red: 0.26, green: 0.52, blue: 0.48)
+                )
+        case .dusk:
+            base = isDark
+                ? ThemeSiriWavePalette(
+                    core: Color(red: 0.97, green: 0.95, blue: 1.00),
+                    ribbonA: Color(red: 0.68, green: 0.54, blue: 0.96),
+                    ribbonB: Color(red: 0.94, green: 0.52, blue: 0.64),
+                    ribbonC: Color(red: 0.46, green: 0.70, blue: 0.94)
+                )
+                : ThemeSiriWavePalette(
+                    core: Color(red: 0.20, green: 0.15, blue: 0.30),
+                    ribbonA: Color(red: 0.48, green: 0.34, blue: 0.78),
+                    ribbonB: Color(red: 0.78, green: 0.36, blue: 0.48),
+                    ribbonC: Color(red: 0.30, green: 0.50, blue: 0.76)
+                )
+        case .dune:
+            base = isDark
+                ? ThemeSiriWavePalette(
+                    core: Color(red: 0.99, green: 0.95, blue: 0.88),
+                    ribbonA: Color(red: 0.96, green: 0.68, blue: 0.34),
+                    ribbonB: Color(red: 0.90, green: 0.46, blue: 0.34),
+                    ribbonC: Color(red: 0.88, green: 0.78, blue: 0.46)
+                )
+                : ThemeSiriWavePalette(
+                    core: Color(red: 0.24, green: 0.16, blue: 0.10),
+                    ribbonA: Color(red: 0.80, green: 0.48, blue: 0.18),
+                    ribbonB: Color(red: 0.74, green: 0.32, blue: 0.24),
+                    ribbonC: Color(red: 0.68, green: 0.56, blue: 0.26)
+                )
+        case .jumuah:
+            base = isDark
+                ? ThemeSiriWavePalette(
+                    core: Color(red: 0.96, green: 0.98, blue: 0.96),
+                    ribbonA: Color(red: 0.26, green: 0.84, blue: 0.62),
+                    ribbonB: Color(red: 0.94, green: 0.78, blue: 0.38),
+                    ribbonC: Color(red: 0.32, green: 0.76, blue: 0.78)
+                )
+                : ThemeSiriWavePalette(
+                    core: Color(red: 0.10, green: 0.24, blue: 0.18),
+                    ribbonA: Color(red: 0.12, green: 0.60, blue: 0.42),
+                    ribbonB: Color(red: 0.76, green: 0.58, blue: 0.20),
+                    ribbonC: Color(red: 0.16, green: 0.54, blue: 0.58)
+                )
+        case .ramadan:
+            base = isDark
+                ? ThemeSiriWavePalette(
+                    core: Color(red: 0.99, green: 0.96, blue: 0.89),
+                    ribbonA: Color(red: 0.96, green: 0.76, blue: 0.36),
+                    ribbonB: Color(red: 0.40, green: 0.68, blue: 0.92),
+                    ribbonC: Color(red: 0.90, green: 0.52, blue: 0.44)
+                )
+                : ThemeSiriWavePalette(
+                    core: Color(red: 0.16, green: 0.16, blue: 0.26),
+                    ribbonA: Color(red: 0.78, green: 0.56, blue: 0.18),
+                    ribbonB: Color(red: 0.24, green: 0.44, blue: 0.72),
+                    ribbonC: Color(red: 0.74, green: 0.38, blue: 0.32)
+                )
+        case .eid:
+            base = isDark
+                ? ThemeSiriWavePalette(
+                    core: Color(red: 0.97, green: 0.98, blue: 0.96),
+                    ribbonA: Color(red: 0.30, green: 0.84, blue: 0.72),
+                    ribbonB: Color(red: 0.96, green: 0.80, blue: 0.44),
+                    ribbonC: Color(red: 0.92, green: 0.58, blue: 0.62)
+                )
+                : ThemeSiriWavePalette(
+                    core: Color(red: 0.11, green: 0.24, blue: 0.22),
+                    ribbonA: Color(red: 0.14, green: 0.58, blue: 0.50),
+                    ribbonB: Color(red: 0.78, green: 0.58, blue: 0.22),
+                    ribbonC: Color(red: 0.74, green: 0.40, blue: 0.46)
+                )
+        }
+
+        if hasCustomTint {
+            return ThemeSiriWavePalette(
+                core: base.core,
+                ribbonA: accent,
+                ribbonB: base.ribbonB,
+                ribbonC: base.ribbonA
+            )
+        }
+        return base
+    }
+
+    nonisolated private static func smoothQuadBezierPath(from pts: [CGPoint]) -> Path {
+        var path = Path()
+        guard let first = pts.first else { return path }
+        path.move(to: first)
+        if pts.count == 2 {
+            path.addLine(to: pts[1])
+            return path
+        }
+        for i in 1..<(pts.count - 1) {
+            let mid = CGPoint(
+                x: (pts[i].x + pts[i + 1].x) * 0.5,
+                y: (pts[i].y + pts[i + 1].y) * 0.5
+            )
+            path.addQuadCurve(to: mid, control: pts[i])
+        }
+        if let last = pts.last {
+            path.addLine(to: last)
+        }
+        return path
+    }
+
     nonisolated private static func drawSiriFluidWaves(
         ctx: inout GraphicsContext,
         size: CGSize,
         time: TimeInterval,
         level: CGFloat,
-        accent: Color,
+        palette: ThemeSiriWavePalette,
         isDark: Bool
     ) {
         guard size.width > 14, size.height > 10 else { return }
         let w = size.width
         let midY = size.height * 0.5
         let clampedLevel = min(1.0, max(0.0, level))
-        let maxAmp = max(10.0, size.height * 0.46) * min(1.0, clampedLevel * 1.16)
+        // Smooth nonlinear vocal response curve matching Apple SCSiriWaveformView (effortless sensitivity on soft speech, zero hard clipping on peaks)
+        let shapedLevel = pow(clampedLevel, 0.78)
+        let maxAmp = max(10.0, size.height * 0.45) * min(1.0, shapedLevel * 1.12)
 
-        let siriCyan = Color(red: 0.20, green: 0.82, blue: 0.96)
-        let siriRose = Color(red: 0.96, green: 0.28, blue: 0.52)
-        let siriViolet = Color(red: 0.58, green: 0.44, blue: 0.96)
-        let primaryCore = isDark ? Color.white : Color(red: 0.14, green: 0.16, blue: 0.22)
-
-        // 1. Calm Straight Horizontal Center Line (crisp when silent, softens smoothly as ribbons part)
-        let baselineFade = max(0.22, 1.0 - Double(min(1.0, clampedLevel * 2.4)) * 0.68)
-        let baseAlpha = (isDark ? 0.82 : 0.66) * baselineFade
+        // 1. Razor-clean horizontal center filament (crisp in silence, gently yields as silk ribbons bloom)
+        let baselineFade = max(0.18, 1.0 - Double(min(1.0, shapedLevel * 2.5)) * 0.74)
+        let baseAlpha = (isDark ? 0.84 : 0.68) * baselineFade
         var baseLine = Path()
         baseLine.move(to: CGPoint(x: 0, y: midY))
         baseLine.addLine(to: CGPoint(x: w, y: midY))
@@ -682,105 +886,136 @@ private struct MassiveLiveVoiceWaveformView: View {
             with: .linearGradient(
                 Gradient(stops: [
                     .init(color: .clear, location: 0.0),
-                    .init(color: siriCyan.opacity(baseAlpha * 0.65), location: 0.10),
-                    .init(color: primaryCore.opacity(baseAlpha), location: 0.50),
-                    .init(color: siriRose.opacity(baseAlpha * 0.65), location: 0.90),
+                    .init(color: palette.ribbonA.opacity(baseAlpha * 0.62), location: 0.12),
+                    .init(color: palette.core.opacity(baseAlpha), location: 0.50),
+                    .init(color: palette.ribbonB.opacity(baseAlpha * 0.62), location: 0.88),
                     .init(color: .clear, location: 1.0)
                 ]),
                 startPoint: CGPoint(x: 0, y: midY),
                 endPoint: CGPoint(x: w, y: midY)
             ),
-            style: StrokeStyle(lineWidth: 1.4, lineCap: .round)
+            style: StrokeStyle(lineWidth: 1.25, lineCap: .round)
         )
 
-        guard maxAmp > 0.30 else { return }
+        guard maxAmp > 0.25 else { return }
 
-        // 2. Soft ambient Siri vocal luminescence behind center crest when speaking
-        if clampedLevel > 0.05 {
-            let glowAlpha = Double(min(0.38, clampedLevel * (isDark ? 0.42 : 0.26)))
-            let glowR = max(w * 0.48, 52.0)
+        // 2. Soft theme-harmonized ambient vocal bloom behind the wave center
+        if shapedLevel > 0.04 {
+            let glowAlpha = Double(min(0.32, shapedLevel * (isDark ? 0.36 : 0.22)))
+            let glowW = max(w * 0.46, 48.0)
+            let glowH = max(size.height * 0.48, 18.0)
             let center = CGPoint(x: w * 0.5, y: midY)
-            let glowRect = CGRect(x: center.x - glowR, y: center.y - glowR, width: glowR * 2, height: glowR * 2)
+            let glowRect = CGRect(x: center.x - glowW, y: center.y - glowH, width: glowW * 2, height: glowH * 2)
             ctx.fill(
                 Path(ellipseIn: glowRect),
                 with: .radialGradient(
                     Gradient(stops: [
-                        .init(color: siriCyan.opacity(glowAlpha * 0.72), location: 0.0),
-                        .init(color: siriRose.opacity(glowAlpha * 0.52), location: 0.46),
+                        .init(color: palette.ribbonA.opacity(glowAlpha * 0.68), location: 0.0),
+                        .init(color: palette.ribbonB.opacity(glowAlpha * 0.44), location: 0.50),
                         .init(color: .clear, location: 1.0)
                     ]),
                     center: center,
                     startRadius: 2,
-                    endRadius: glowR
+                    endRadius: max(glowW, glowH)
                 )
             )
         }
 
-        // 3. Five Multi-Harmonic Siri Silk Ribbons (anchored cleanly to the straight line at both left & right tips!)
+        // 3. Authentic iOS 8 Siri 5-Wave Harmonic Family:
+        // Pure single-frequency damped sinusoids y(u,t) = A * (1 - u^2)^2 * sin(pi * f * u + speed * t + phase)
+        // rendered as smooth quadratic Bézier silk lenses + luminous carrier filament!
         let ribbons: [SiriRibbonSpec] = [
-            SiriRibbonSpec(ampScale: 0.80, freq: 2.15, speed: -4.1, phaseOffset: 0.7, fillAlpha: isDark ? 0.26 : 0.20, strokeWidth: 1.25, strokeAlpha: 0.72, color: siriCyan),
-            SiriRibbonSpec(ampScale: 0.74, freq: 2.65, speed: 5.2, phaseOffset: 2.1, fillAlpha: isDark ? 0.24 : 0.18, strokeWidth: 1.25, strokeAlpha: 0.70, color: siriRose),
-            SiriRibbonSpec(ampScale: 0.58, freq: 3.25, speed: -4.8, phaseOffset: 3.6, fillAlpha: isDark ? 0.20 : 0.16, strokeWidth: 1.15, strokeAlpha: 0.64, color: accent),
-            SiriRibbonSpec(ampScale: -0.46, freq: 1.85, speed: 3.4, phaseOffset: 4.9, fillAlpha: isDark ? 0.15 : 0.12, strokeWidth: 1.05, strokeAlpha: 0.50, color: siriViolet),
-            SiriRibbonSpec(ampScale: 1.00, freq: 1.55, speed: 4.6, phaseOffset: 0.0, fillAlpha: isDark ? 0.18 : 0.12, strokeWidth: 1.85, strokeAlpha: 0.96, color: primaryCore)
+            SiriRibbonSpec(ampScale: 0.82, counterScale: -0.28, freq: 1.95, speed: -4.4, phaseOffset: 0.65, fillAlpha: isDark ? 0.24 : 0.18, strokeWidth: 1.15, strokeAlpha: 0.72, color: palette.ribbonA),
+            SiriRibbonSpec(ampScale: -0.74, counterScale: 0.25, freq: 2.35, speed: 5.1, phaseOffset: 2.05, fillAlpha: isDark ? 0.22 : 0.17, strokeWidth: 1.15, strokeAlpha: 0.68, color: palette.ribbonB),
+            SiriRibbonSpec(ampScale: 0.56, counterScale: -0.20, freq: 2.95, speed: -5.6, phaseOffset: 3.45, fillAlpha: isDark ? 0.19 : 0.15, strokeWidth: 1.00, strokeAlpha: 0.58, color: palette.ribbonC),
+            SiriRibbonSpec(ampScale: -0.40, counterScale: 0.14, freq: 1.50, speed: 3.7, phaseOffset: 4.80, fillAlpha: isDark ? 0.14 : 0.11, strokeWidth: 0.90, strokeAlpha: 0.44, color: palette.ribbonA),
+            SiriRibbonSpec(ampScale: 1.00, counterScale: 0.0, freq: 1.45, speed: -4.8, phaseOffset: 0.0, fillAlpha: isDark ? 0.13 : 0.09, strokeWidth: 1.80, strokeAlpha: 0.96, color: palette.core)
         ]
 
-        let steps = 56
+        let steps = 76
         let invSteps = 1.0 / Double(steps)
-        let presence = Double(min(1.0, clampedLevel * 3.2))
+        let presence = Double(min(1.0, shapedLevel * 3.4))
 
-        for spec in ribbons {
-            var strokePath = Path()
-            var fillPath = Path()
-            fillPath.move(to: CGPoint(x: 0, y: midY))
+        var ribbonLayerCtx = ctx
+        if isDark {
+            ribbonLayerCtx.blendMode = .plusLighter
+        }
+
+        for (idx, spec) in ribbons.enumerated() {
+            let isPrimaryCore = (idx == ribbons.count - 1)
+            var upperPts: [CGPoint] = []
+            var lowerPts: [CGPoint] = []
+            upperPts.reserveCapacity(steps + 1)
+            lowerPts.reserveCapacity(steps + 1)
 
             for i in 0...steps {
                 let frac = Double(i) * invSteps
                 let x = CGFloat(frac) * w
                 let u = frac * 2.0 - 1.0
-                // (1 - u^2)^2 spatial window pins both tips & tangents smoothly to the straight center line
+                // Classic SCSiriWaveformView parabolic-quartic bell envelope (1 - u^2)^2 pins both tips tangentially to the straight baseline
                 let oneMinusU2 = max(0.0, 1.0 - u * u)
                 let envelope = CGFloat(oneMinusU2 * oneMinusU2)
-                let primary = sin(u * .pi * spec.freq + time * spec.speed + spec.phaseOffset)
-                let harmonic = sin(u * .pi * (spec.freq * 1.65 + 0.55) - time * spec.speed * 0.62 + spec.phaseOffset * 0.7)
-                let wave = CGFloat(primary * 0.78 + harmonic * 0.22)
-                let y = midY + maxAmp * spec.ampScale * envelope * wave
-                let pt = CGPoint(x: x, y: y)
-                if i == 0 {
-                    strokePath.move(to: pt)
-                } else {
-                    strokePath.addLine(to: pt)
-                }
-                fillPath.addLine(to: pt)
+                let sineVal = CGFloat(sin(u * .pi * spec.freq + time * spec.speed + spec.phaseOffset))
+                let disp = maxAmp * spec.ampScale * envelope * sineVal
+                upperPts.append(CGPoint(x: x, y: midY + disp))
+                let counterDisp = maxAmp * spec.counterScale * envelope * sineVal
+                lowerPts.append(CGPoint(x: x, y: midY + counterDisp))
             }
 
-            fillPath.addLine(to: CGPoint(x: w, y: midY))
-            fillPath.closeSubpath()
+            let strokePath = smoothQuadBezierPath(from: upperPts)
+            var lensPath = strokePath
+            for pt in lowerPts.reversed() {
+                lensPath.addLine(to: pt)
+            }
+            lensPath.closeSubpath()
 
-            ctx.fill(fillPath, with: .color(spec.color.opacity(spec.fillAlpha * presence)))
-
-            let sAlpha = spec.strokeAlpha * presence
-            ctx.stroke(
-                strokePath,
-                with: .linearGradient(
-                    Gradient(stops: [
-                        .init(color: .clear, location: 0.0),
-                        .init(color: spec.color.opacity(sAlpha), location: 0.08),
-                        .init(color: spec.color.opacity(sAlpha), location: 0.92),
-                        .init(color: .clear, location: 1.0)
-                    ]),
-                    startPoint: CGPoint(x: 0, y: midY),
-                    endPoint: CGPoint(x: w, y: midY)
-                ),
-                style: StrokeStyle(lineWidth: spec.strokeWidth, lineCap: .round, lineJoin: .round)
-            )
+            if isPrimaryCore {
+                ctx.fill(lensPath, with: .color(spec.color.opacity(spec.fillAlpha * presence)))
+                let sAlpha = spec.strokeAlpha * presence
+                ctx.stroke(
+                    strokePath,
+                    with: .linearGradient(
+                        Gradient(stops: [
+                            .init(color: .clear, location: 0.0),
+                            .init(color: spec.color.opacity(sAlpha * 0.65), location: 0.08),
+                            .init(color: spec.color.opacity(sAlpha), location: 0.50),
+                            .init(color: spec.color.opacity(sAlpha * 0.65), location: 0.92),
+                            .init(color: .clear, location: 1.0)
+                        ]),
+                        startPoint: CGPoint(x: 0, y: midY),
+                        endPoint: CGPoint(x: w, y: midY)
+                    ),
+                    style: StrokeStyle(lineWidth: spec.strokeWidth, lineCap: .round, lineJoin: .round)
+                )
+            } else {
+                ribbonLayerCtx.fill(lensPath, with: .color(spec.color.opacity(spec.fillAlpha * presence)))
+                let sAlpha = spec.strokeAlpha * presence
+                ribbonLayerCtx.stroke(
+                    strokePath,
+                    with: .linearGradient(
+                        Gradient(stops: [
+                            .init(color: .clear, location: 0.0),
+                            .init(color: spec.color.opacity(sAlpha), location: 0.10),
+                            .init(color: spec.color.opacity(sAlpha), location: 0.90),
+                            .init(color: .clear, location: 1.0)
+                        ]),
+                        startPoint: CGPoint(x: 0, y: midY),
+                        endPoint: CGPoint(x: w, y: midY)
+                    ),
+                    style: StrokeStyle(lineWidth: spec.strokeWidth, lineCap: .round, lineJoin: .round)
+                )
+            }
         }
     }
 
     var body: some View {
-        let level = CGFloat(min(1.0, max(0.0, instantLevel)))
+        // 3-sample smoothed vocal envelope eliminates raw meter jitter while keeping 0ms vocal responsiveness
+        let prev1 = bars.last ?? instantLevel
+        let prev2 = bars.dropLast().last ?? prev1
+        let smoothedRaw = instantLevel * 0.56 + prev1 * 0.29 + prev2 * 0.15
+        let level = CGFloat(min(1.0, max(0.0, smoothedRaw)))
+        let palette = Self.resolvePalette(theme: theme, accent: accent, hasCustomTint: hasCustomTint, isDark: isDark)
         let dark = isDark
-        let waveAccent = accent
 
         TimelineView(.animation(minimumInterval: 1.0 / 60.0, paused: !isActive)) { timeline in
             let now = timeline.date.timeIntervalSinceReferenceDate
@@ -790,7 +1025,7 @@ private struct MassiveLiveVoiceWaveformView: View {
                     size: size,
                     time: now,
                     level: level,
-                    accent: waveAccent,
+                    palette: palette,
                     isDark: dark
                 )
             }
@@ -800,7 +1035,7 @@ private struct MassiveLiveVoiceWaveformView: View {
 }
 
 /// Strictly Symmetrical (46pt capsule centered inside 56pt = 2 × 28pt pitch, concentric 6pt bezels & matching 34×34 circles)
-/// & Freely Movable Voice Note Block (Interactive Vertical Drag Handle + Move Up / Move Down / Delete)!
+/// & Freely Movable Voice Note Block via Direct Touch-and-Hold + Drag Up/Down (Zero Sort/Order Arrow Button)!
 private struct JournalVoiceNoteBlockView: View {
     let blockID: UUID
     let fileName: String
@@ -810,8 +1045,6 @@ private struct JournalVoiceNoteBlockView: View {
     let isDark: Bool
     let tokens: QuranThemeTokens
     let language: AppLanguage
-    let canMoveUp: Bool
-    let canMoveDown: Bool
     @ObservedObject var engine: JournalVoiceNoteEngine
     let onPlayToggle: () -> Void
     let onScrub: (Double) -> Void
@@ -821,7 +1054,7 @@ private struct JournalVoiceNoteBlockView: View {
     @State private var isDraggingReorder: Bool = false
     @State private var dragVisualOffsetY: CGFloat = 0
     @State private var consumedStepCount: Int = 0
-    @State private var showActionsPopover: Bool = false
+    @GestureState private var isHoldDragGestureLive: Bool = false
 
     nonisolated private static func drawSymmetricPlaybackBars(
         ctx: inout GraphicsContext,
@@ -869,9 +1102,52 @@ private struct JournalVoiceNoteBlockView: View {
             : durationSeconds
         let samples = waveformSamples.isEmpty ? Array(repeating: Float(0.28), count: 36) : waveformSamples
 
+        let holdAndDragReorder = LongPressGesture(minimumDuration: 0.22, maximumDistance: 18)
+            .sequenced(before: DragGesture(minimumDistance: 0, coordinateSpace: .global))
+            .updating($isHoldDragGestureLive) { value, state, _ in
+                if case .second(true, _) = value {
+                    state = true
+                }
+            }
+            .onChanged { value in
+                guard case .second(true, let dragOpt) = value else { return }
+                if !isDraggingReorder {
+                    QuranHaptics.medium()
+                    withAnimation(QuranLiquidSpring.islandMorph) {
+                        isDraggingReorder = true
+                    }
+                    consumedStepCount = 0
+                }
+                guard let drag = dragOpt else { return }
+                let stepThreshold: CGFloat = 34.0
+                let rawY = drag.translation.height
+                let residual = rawY - CGFloat(consumedStepCount) * stepThreshold
+                if residual <= -stepThreshold {
+                    consumedStepCount -= 1
+                    onMoveStep(-1)
+                    dragVisualOffsetY = (rawY - CGFloat(consumedStepCount) * stepThreshold) * 0.36
+                } else if residual >= stepThreshold {
+                    consumedStepCount += 1
+                    onMoveStep(1)
+                    dragVisualOffsetY = (rawY - CGFloat(consumedStepCount) * stepThreshold) * 0.36
+                } else {
+                    dragVisualOffsetY = residual * 0.36
+                }
+            }
+            .onEnded { _ in
+                if isDraggingReorder {
+                    withAnimation(QuranLiquidSpring.islandMorph) {
+                        isDraggingReorder = false
+                        dragVisualOffsetY = 0
+                        consumedStepCount = 0
+                    }
+                }
+            }
+
         HStack(spacing: 10) {
             // Left 34×34 Concentric Play/Pause Circle (6pt inset from 46pt capsule)
             Button(action: {
+                guard !isDraggingReorder else { return }
                 QuranHaptics.selection()
                 onPlayToggle()
             }) {
@@ -905,10 +1181,16 @@ private struct JournalVoiceNoteBlockView: View {
                     )
                 }
                 .contentShape(Rectangle())
+                .onTapGesture(coordinateSpace: .local) { loc in
+                    guard !isDraggingReorder else { return }
+                    let frac = min(1.0, max(0.0, Double(loc.x / w)))
+                    onScrub(frac)
+                }
                 .gesture(
-                    DragGesture(minimumDistance: 0)
+                    DragGesture(minimumDistance: 10)
                         .onChanged { val in
-                            guard !isDraggingReorder else { return }
+                            guard !isDraggingReorder,
+                                  abs(val.translation.width) > abs(val.translation.height) else { return }
                             let frac = min(1.0, max(0.0, Double(val.location.x / w)))
                             onScrub(frac)
                         }
@@ -925,118 +1207,23 @@ private struct JournalVoiceNoteBlockView: View {
                 .background(tokens.insetSurface.opacity(isDark ? 0.82 : 0.72), in: Capsule(style: .continuous))
                 .fixedSize(horizontal: true, vertical: false)
 
-            // Right 34×34 Concentric Reorder & Options Circle (Mirrors Left 34×34 Circle at Exact 6pt Inset! Drag Up/Down or Tap!)
-            ZStack {
-                Circle()
-                    .fill(isDraggingReorder ? accent.opacity(isDark ? 0.26 : 0.16) : tokens.insetSurface.opacity(0.92))
-                Image(systemName: "arrow.up.arrow.down")
-                    .font(.system(size: 11.5, weight: .bold))
-                    .foregroundStyle(isDraggingReorder ? accent : tokens.secondaryInk)
-            }
-            .frame(width: 34, height: 34)
-            .contentShape(Circle())
-            .onTapGesture {
-                QuranHaptics.selection()
-                showActionsPopover = true
-            }
-            .highPriorityGesture(
-                DragGesture(minimumDistance: 5, coordinateSpace: .global)
-                    .onChanged { val in
-                        if !isDraggingReorder {
-                            QuranHaptics.light()
-                            withAnimation(QuranLiquidSpring.morph) {
-                                isDraggingReorder = true
-                            }
-                            consumedStepCount = 0
-                        }
-                        let stepThreshold: CGFloat = 42.0
-                        let rawY = val.translation.height
-                        let residual = rawY - CGFloat(consumedStepCount) * stepThreshold
-                        if residual <= -stepThreshold {
-                            consumedStepCount -= 1
-                            onMoveStep(-1)
-                            dragVisualOffsetY = (rawY - CGFloat(consumedStepCount) * stepThreshold) * 0.45
-                        } else if residual >= stepThreshold {
-                            consumedStepCount += 1
-                            onMoveStep(1)
-                            dragVisualOffsetY = (rawY - CGFloat(consumedStepCount) * stepThreshold) * 0.45
-                        } else {
-                            dragVisualOffsetY = residual * 0.45
-                        }
-                    }
-                    .onEnded { _ in
-                        withAnimation(QuranLiquidSpring.islandMorph) {
-                            isDraggingReorder = false
-                            dragVisualOffsetY = 0
-                            consumedStepCount = 0
-                        }
-                    }
-            )
-            .popover(isPresented: $showActionsPopover, arrowEdge: .top) {
-                VStack(spacing: 4) {
-                    Button {
-                        showActionsPopover = false
-                        onMoveStep(-1)
-                    } label: {
-                        HStack(spacing: 8) {
-                            Image(systemName: "arrow.up")
-                                .font(.system(size: 12, weight: .semibold))
-                            Text(L.m(language, en: "Move Up", id: "Pindah ke Atas", nl: "Omhoog", fr: "Monter", de: "Nach oben", zh: "上移", ja: "上へ移動"))
-                                .font(.system(size: 13, weight: .medium))
-                            Spacer(minLength: 8)
-                        }
-                        .foregroundStyle(canMoveUp ? tokens.primaryInk : tokens.secondaryInk.opacity(0.4))
-                        .padding(.horizontal, 12)
-                        .frame(height: 34)
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(!canMoveUp)
-
-                    Button {
-                        showActionsPopover = false
-                        onMoveStep(1)
-                    } label: {
-                        HStack(spacing: 8) {
-                            Image(systemName: "arrow.down")
-                                .font(.system(size: 12, weight: .semibold))
-                            Text(L.m(language, en: "Move Down", id: "Pindah ke Bawah", nl: "Omlaag", fr: "Descendre", de: "Nach unten", zh: "下移", ja: "下へ移動"))
-                                .font(.system(size: 13, weight: .medium))
-                            Spacer(minLength: 8)
-                        }
-                        .foregroundStyle(canMoveDown ? tokens.primaryInk : tokens.secondaryInk.opacity(0.4))
-                        .padding(.horizontal, 12)
-                        .frame(height: 34)
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(!canMoveDown)
-
-                    Divider().overlay(tokens.hairline)
-
-                    Button(role: .destructive) {
-                        showActionsPopover = false
-                        onDelete()
-                    } label: {
-                        HStack(spacing: 8) {
-                            Image(systemName: "trash")
-                                .font(.system(size: 12, weight: .semibold))
-                            Text(L.deleteLabel(language))
-                                .font(.system(size: 13, weight: .medium))
-                            Spacer(minLength: 8)
-                        }
-                        .foregroundStyle(Color.red)
-                        .padding(.horizontal, 12)
-                        .frame(height: 34)
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
+            // Right 34×34 Concentric Remove Circle (Mirrors Left 34×34 Circle for 100% Left-Right Symmetry — Zero Sort Button!)
+            Button {
+                guard !isDraggingReorder else { return }
+                onDelete()
+            } label: {
+                ZStack {
+                    Circle()
+                        .fill(tokens.insetSurface.opacity(0.90))
+                    Image(systemName: "xmark")
+                        .font(.system(size: 10.5, weight: .bold))
+                        .foregroundStyle(tokens.secondaryInk.opacity(0.88))
                 }
-                .padding(8)
-                .frame(minWidth: 168)
-                .presentationCompactAdaptation(.popover)
+                .frame(width: 34, height: 34)
+                .contentShape(Circle())
             }
-            .accessibilityLabel(L.m(language, en: "Move or edit voice note", id: "Geser atau atur rekaman suara", nl: "Verplaats spraaknotitie", fr: "Déplacer la note vocale", de: "Sprachnotiz verschieben", zh: "移动或管理语音", ja: "ボイスノートを移動"))
+            .buttonStyle(.plain)
+            .accessibilityLabel(L.deleteLabel(language))
         }
         .padding(.horizontal, 6)
         .frame(maxWidth: .infinity)
@@ -1044,7 +1231,7 @@ private struct JournalVoiceNoteBlockView: View {
         .background(
             ZStack {
                 Capsule(style: .continuous).fill(tokens.elevatedSurface.opacity(isDark ? 0.94 : 0.97))
-                Capsule(style: .continuous).fill(accent.opacity(isDark ? 0.12 : 0.065))
+                Capsule(style: .continuous).fill(accent.opacity(isDraggingReorder ? (isDark ? 0.20 : 0.12) : (isDark ? 0.12 : 0.065)))
             }
         )
         .clipShape(Capsule(style: .continuous))
@@ -1052,57 +1239,29 @@ private struct JournalVoiceNoteBlockView: View {
             Capsule(style: .continuous)
                 .strokeBorder(
                     isDraggingReorder
-                        ? accent.opacity(0.82)
+                        ? accent.opacity(0.88)
                         : (isPlaying ? accent.opacity(0.55) : tokens.hairline),
-                    lineWidth: (isDraggingReorder || isPlaying) ? 1.2 : 0.8
+                    lineWidth: (isDraggingReorder || isPlaying) ? 1.25 : 0.8
                 )
         )
         .shadow(
-            color: Color.black.opacity(isDraggingReorder ? (isDark ? 0.36 : 0.14) : 0.0),
-            radius: isDraggingReorder ? 12 : 0,
+            color: Color.black.opacity(isDraggingReorder ? (isDark ? 0.42 : 0.16) : 0.0),
+            radius: isDraggingReorder ? 14 : 0,
             x: 0,
-            y: isDraggingReorder ? 4 : 0
+            y: isDraggingReorder ? 5 : 0
         )
-        .scaleEffect(isDraggingReorder ? 1.018 : 1.0)
+        .scaleEffect(isDraggingReorder ? 1.024 : 1.0)
         .offset(y: dragVisualOffsetY)
-        .zIndex(isDraggingReorder ? 12 : 0)
-        .contentShape(.contextMenuPreview, Capsule(style: .continuous))
-        .contextMenu {
-            Button {
-                onPlayToggle()
-            } label: {
-                Label(
-                    isPlaying
-                        ? L.m(language, en: "Pause", id: "Jeda", nl: "Pauze", fr: "Pause", de: "Pause", zh: "暂停", ja: "一時停止")
-                        : L.m(language, en: "Play", id: "Putar", nl: "Afspelen", fr: "Lire", de: "Abspielen", zh: "播放", ja: "再生"),
-                    systemImage: isPlaying ? "pause.fill" : "play.fill"
-                )
-            }
-            if canMoveUp {
-                Button {
-                    onMoveStep(-1)
-                } label: {
-                    Label(
-                        L.m(language, en: "Move Up", id: "Pindah ke Atas", nl: "Omhoog", fr: "Monter", de: "Nach oben", zh: "上移", ja: "上へ移動"),
-                        systemImage: "arrow.up"
-                    )
+        .zIndex(isDraggingReorder ? 20 : 0)
+        .contentShape(Capsule(style: .continuous))
+        .simultaneousGesture(holdAndDragReorder)
+        .onChange(of: isHoldDragGestureLive) { _, live in
+            if !live && isDraggingReorder {
+                withAnimation(QuranLiquidSpring.islandMorph) {
+                    isDraggingReorder = false
+                    dragVisualOffsetY = 0
+                    consumedStepCount = 0
                 }
-            }
-            if canMoveDown {
-                Button {
-                    onMoveStep(1)
-                } label: {
-                    Label(
-                        L.m(language, en: "Move Down", id: "Pindah ke Bawah", nl: "Omlaag", fr: "Descendre", de: "Nach unten", zh: "下移", ja: "下へ移動"),
-                        systemImage: "arrow.down"
-                    )
-                }
-            }
-            Divider()
-            Button(role: .destructive) {
-                onDelete()
-            } label: {
-                Label(L.deleteLabel(language), systemImage: "trash")
             }
         }
         .frame(maxWidth: .infinity)
@@ -4741,6 +4900,8 @@ private struct NativeJournalEditorView: View {
     @State private var newTagInput: String = ""
     @State private var isEditorToolbarMinimized: Bool = false
     @State private var toolbarIdleMinimizeTask: Task<Void, Never>? = nil
+    @State private var showInlineSavedPill: Bool = false
+    @State private var inlineSavedResetTask: Task<Void, Never>? = nil
     @State private var lastEditorScrollY: CGFloat = 0
     @Namespace private var journalAudioDockNS
     @Namespace private var editorToolbarMorphNS
@@ -4807,6 +4968,21 @@ private struct NativeJournalEditorView: View {
                 return sum
             }
         }
+    }
+
+    private var editorScrollContentBottomClearance: CGFloat {
+        let isRecordingVoice = voiceEngine.isRecording
+        let shouldTuck = isAnyKeyboardOpen || showFormatBar || showStationeryPopover || showVersePicker || isRecordingVoice
+        let isInlineMinimizedAudio = audio.hasActiveTrack && !shouldTuck && isEditorToolbarMinimized && !isRelatedToolbarOptionOpen
+        let hasTopAudioRow = audio.hasActiveTrack && !shouldTuck && !isInlineMinimizedAudio && !isRecordingVoice
+        let hasFormatRow = showFormatBar && !isRecordingVoice
+        let extraRowsHeight: CGFloat = (hasTopAudioRow ? 54 : 0) + (hasFormatRow ? 52 : 0)
+        if isAnyKeyboardOpen {
+            return 64 + extraRowsHeight
+        }
+        let raw = QuranDeviceMetrics.rawBottomInset
+        let dockOffset = raw > 0 ? max(21, raw - 12) : 12
+        return max(48, (dockOffset + 44 + 14 + extraRowsHeight) - raw)
     }
 
     var body: some View {
@@ -4985,10 +5161,10 @@ private struct NativeJournalEditorView: View {
                             }
                             .frame(height: RichTextCodec.linePitch)
 
-                            // Remaining blank paper tap area below tags (exact 7 × 28pt = 196pt so stationery lines continue smoothly!)
+                            // Compact tap area below tags (exact 2 × 28pt = 56pt so stationery lines sit snugly above the floating toolbar without huge gaps!)
                             Color.clear
                                 .frame(maxWidth: .infinity)
-                                .frame(height: RichTextCodec.linePitch * 7)
+                                .frame(height: RichTextCodec.linePitch * 2)
                                 .contentShape(Rectangle())
                                 .onTapGesture {
                                     isTitleEditing = false
@@ -5001,7 +5177,8 @@ private struct NativeJournalEditorView: View {
                     }
                 }
                 .padding(.top, 68)
-                .padding(.bottom, audio.hasActiveTrack ? 160 : 120)
+                .padding(.bottom, editorScrollContentBottomClearance)
+                .animation(QuranLiquidSpring.tabBarLockstep, value: editorScrollContentBottomClearance)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             .coordinateSpace(name: "editorScrollSpace")
@@ -5179,13 +5356,14 @@ private struct NativeJournalEditorView: View {
             }
             .onDisappear {
                 toolbarIdleMinimizeTask?.cancel()
+                inlineSavedResetTask?.cancel()
                 voiceEngine.stopPlayback()
                 if didDelete {
                     voiceEngine.cancelRecording()
                 } else if voiceEngine.isRecording {
                     finalizeVoiceRecordingIfActive()
                 }
-                if !didDelete && !didSaveExplicitly && hasUnsavedChanges {
+                if !didDelete && hasUnsavedChanges {
                     var clean = draft
                     clean.syncDerivedFields()
                     store.saveJournalNote(clean, silent: true)
@@ -5536,8 +5714,6 @@ private struct NativeJournalEditorView: View {
                 isDark: isDark,
                 tokens: t,
                 language: lang,
-                canMoveUp: canMoveVoiceNote(id: id, direction: -1),
-                canMoveDown: canMoveVoiceNote(id: id, direction: 1),
                 engine: voiceEngine,
                 onPlayToggle: {
                     voiceEngine.togglePlayback(blockID: id, fileName: fileName, pausing: audio)
@@ -5985,6 +6161,7 @@ private struct NativeJournalEditorView: View {
                 }
             }
 
+            coalesceAdjacentTextBlocks()
             normalizeBlocksAroundVoiceNotes()
             draft.syncDerivedFields()
         }
@@ -6748,8 +6925,27 @@ private struct NativeJournalEditorView: View {
         let hasCustomStationery = (draft.paperStyle != .plain || draft.tint != .none || draft.atmosphere != .none)
         let toolbarHeight: CGFloat = 44
         let activeBarHeight: CGFloat = isRecordingVoice ? 48 : toolbarHeight
-        let isToolsCollapsed = isEditorToolbarMinimized && !isRelatedToolbarOptionOpen
+        // Smart left-control adaptation: whenever the right ✓ orb morphs into the "Saved" pillbar,
+        // left writing tools minimize to (+) and any inline audio bar condenses to a compact orb so zero collision ever occurs!
+        let isSavedPillExpanded = showInlineSavedPill && !isRecordingVoice
+        let isToolsCollapsed = isSavedPillExpanded || (isEditorToolbarMinimized && !isRelatedToolbarOptionOpen)
+        let effectiveShowInlineAudioRow = showInlineAudioRow && !isSavedPillExpanded
+        let effectiveShowCompactAudioOrb = showCompactAudioOrb || (showInlineAudioRow && isSavedPillExpanded)
         let expandedToolsWidth: CGFloat = 204
+        let savedLabelText = L.m(
+            lang,
+            en: "Saved",
+            id: "Tersimpan",
+            nl: "Opgeslagen",
+            fr: "Enregistré",
+            de: "Gespeichert",
+            zh: "已保存",
+            ja: "保存済み"
+        )
+        let savedLabelMeasured = ceil((savedLabelText as NSString).size(withAttributes: [
+            .font: UIFont.systemFont(ofSize: 13, weight: .semibold)
+        ]).width)
+        let expandedSavedPillWidth: CGFloat = max(98, savedLabelMeasured + 46)
         let liquidMorphSpring = Animation.spring(response: 0.36, dampingFraction: 0.80, blendDuration: 0.06)
         let liveCoral = Color(red: 0.94, green: 0.25, blue: 0.30)
 
@@ -6886,7 +7082,9 @@ private struct NativeJournalEditorView: View {
                     // 2. Collapsed (+) Trigger Centered Inside the Exact Same Stretching Liquid Glass Shell
                     Button {
                         QuranHaptics.selection()
+                        inlineSavedResetTask?.cancel()
                         withAnimation(liquidMorphSpring) {
+                            showInlineSavedPill = false
                             isEditorToolbarMinimized = false
                         }
                         scheduleEditorToolbarIdleMinimize(delayNanoseconds: 3_200_000_000)
@@ -6910,7 +7108,7 @@ private struct NativeJournalEditorView: View {
                 .contentShape(Capsule(style: .continuous))
                 .modifier(QuranMatchedGlassCapsuleModifier(glassID: "journal-tools-glass", namespace: journalAudioDockNS))
 
-                if showInlineAudioRow {
+                if effectiveShowInlineAudioRow {
                     SmartAudioLiquidRow(
                         namespace: journalAudioDockNS,
                         pillGlassID: "journal-smart-audio-pill",
@@ -6925,7 +7123,7 @@ private struct NativeJournalEditorView: View {
                     Spacer(minLength: 4)
                 }
 
-                if showCompactAudioOrb,
+                if effectiveShowCompactAudioOrb,
                    let sNum = audio.currentSurahNumber,
                    let aNum = audio.currentAyahNumber {
                     let sObj = repository.surah(sNum)
@@ -6980,6 +7178,8 @@ private struct NativeJournalEditorView: View {
                         bars: voiceEngine.liveBars,
                         instantLevel: voiceEngine.instantLevel,
                         accent: accent,
+                        theme: theme,
+                        hasCustomTint: draft.tint != .none,
                         isDark: isDarkResolved,
                         isActive: isRecordingVoice
                     )
@@ -6995,6 +7195,8 @@ private struct NativeJournalEditorView: View {
 
                 // Collapsed 44×44 Circular Voice Note Trigger Centered Inside the Exact Same Shell
                 Button {
+                    inlineSavedResetTask?.cancel()
+                    showInlineSavedPill = false
                     startVoiceNoteRecordingAction(lang: lang)
                 } label: {
                     Image(systemName: "mic.fill")
@@ -7027,7 +7229,7 @@ private struct NativeJournalEditorView: View {
                     )
             )
 
-            // Right Action Orb: Finishes & Inserts Voice Note while recording, or Saves Note normally!
+            // Right Action Shell: 44×44 ✓ Save Orb <-> Stretching Native Liquid Glass "✓ Saved" Pillbar (Stays Inside Journal Page!)
             Button {
                 if isRecordingVoice {
                     finalizeVoiceRecordingIfActive()
@@ -7035,24 +7237,49 @@ private struct NativeJournalEditorView: View {
                     explicitSaveButtonTapped()
                 }
             } label: {
-                Image(systemName: "checkmark")
-                    .font(.system(size: 15, weight: .bold))
-                    .foregroundStyle(
-                        isRecordingVoice
-                            ? accent
-                            : (canSave ? t.accent : t.secondaryInk.opacity(0.45))
-                    )
-                    .frame(width: toolbarHeight, height: toolbarHeight)
-                    .contentShape(Circle())
-                    .modifier(QuranMatchedGlassOrbModifier(glassID: "journal-save-glass", namespace: journalAudioDockNS))
+                ZStack {
+                    // Expanded "✓ Saved" / "✓ Tersimpan" Native Liquid Glass Notification Interior
+                    HStack(spacing: 6) {
+                        Image(systemName: "checkmark.circle.fill")
+                            .font(.system(size: 14.8, weight: .semibold))
+                            .foregroundStyle(t.accent)
+                        Text(savedLabelText)
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(t.primaryInk)
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
+                    }
+                    .padding(.horizontal, 13)
+                    .opacity(isSavedPillExpanded ? 1.0 : 0.0)
+                    .scaleEffect(isSavedPillExpanded ? 1.0 : 0.72, anchor: .trailing)
+                    .blur(radius: isSavedPillExpanded ? 0.0 : 4.0)
+
+                    // Collapsed 44×44 ✓ Checkmark Trigger Inside the Exact Same Stretching Liquid Glass Shell
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 15, weight: .bold))
+                        .foregroundStyle(
+                            isRecordingVoice
+                                ? accent
+                                : ((canSave || isExisting) ? t.accent : t.secondaryInk.opacity(0.45))
+                        )
+                        .scaleEffect(isSavedPillExpanded ? 0.45 : 1.0)
+                        .opacity(isSavedPillExpanded ? 0.0 : 1.0)
+                        .blur(radius: isSavedPillExpanded ? 4.0 : 0.0)
+                        .frame(width: toolbarHeight, height: toolbarHeight)
+                }
+                .frame(width: isSavedPillExpanded ? expandedSavedPillWidth : toolbarHeight, height: toolbarHeight)
+                .clipShape(Capsule(style: .continuous))
+                .contentShape(Capsule(style: .continuous))
+                .modifier(QuranMatchedGlassCapsuleModifier(glassID: "journal-save-glass", namespace: journalAudioDockNS))
             }
             .quranLiquidPress(intensity: 1.18)
             .disabled(!isRecordingVoice && !canSave && !isExisting)
-            .accessibilityLabel(L.doneLabel(lang))
+            .accessibilityLabel(isSavedPillExpanded ? savedLabelText : L.doneLabel(lang))
         }
         .frame(height: activeBarHeight)
         .animation(liquidMorphSpring, value: isToolsCollapsed)
         .animation(liquidMorphSpring, value: isRecordingVoice)
+        .animation(liquidMorphSpring, value: isSavedPillExpanded)
         .animation(QuranLiquidSpring.islandMorph, value: isAnyKeyboardOpen)
     }
 
@@ -7170,13 +7397,27 @@ private struct NativeJournalEditorView: View {
         dismissAllKeyboards()
         var clean = draft
         clean.syncDerivedFields()
-        if clean.isMeaningful {
-            didSaveExplicitly = true
-            store.saveJournalNote(clean, silent: false)
-            lastPersistedSnapshot = clean
-            onCloseEditor()
-        } else {
-            onCloseEditor()
+        guard clean.isMeaningful else { return }
+
+        didSaveExplicitly = true
+        // Save silently so no top-center feedback banner appears; instead morph the ✓ button natively into "✓ Saved"!
+        store.saveJournalNote(clean, silent: true)
+        lastPersistedSnapshot = clean
+        QuranHaptics.success()
+
+        inlineSavedResetTask?.cancel()
+        let morphSpring = Animation.spring(response: 0.36, dampingFraction: 0.80, blendDuration: 0.06)
+        withAnimation(morphSpring) {
+            if showFormatBar { showFormatBar = false }
+            if showStationeryPopover { showStationeryPopover = false }
+            showInlineSavedPill = true
+        }
+        inlineSavedResetTask = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 1_850_000_000)
+            guard !Task.isCancelled else { return }
+            withAnimation(morphSpring) {
+                showInlineSavedPill = false
+            }
         }
     }
 
@@ -7191,7 +7432,7 @@ private struct NativeJournalEditorView: View {
         clean.syncDerivedFields()
         if clean.isMeaningful && hasUnsavedChanges {
             didSaveExplicitly = true
-            store.saveJournalNote(clean, silent: false)
+            store.saveJournalNote(clean, silent: true)
             lastPersistedSnapshot = clean
         }
         onCloseEditor()

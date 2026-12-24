@@ -936,8 +936,8 @@ private struct TasbihRadialWaterRippleField: View {
 
     nonisolated fileprivate static let waveLifetime: Double = 2.05
 
-    /// Blends 78% of the drawer's own surface color with a 22% whisper of the active phrase tint so waves feel like a gentle
-    /// physical undulation of the drawer's own liquid glass surface rather than high-contrast colored rings!
+    /// Synthesizes balanced, natural liquid water crest & shaded refraction trough colors clearly visible in BOTH Light and Dark Mode
+    /// across all 11 app themes — neither harsh neon rings nor faint invisible washes.
     static func makeDrawerHarmonizedColors(
         tint: Color,
         drawerSurface: Color,
@@ -947,23 +947,48 @@ private struct TasbihRadialWaterRippleField: View {
         let traits = UITraitCollection(userInterfaceStyle: isDark ? .dark : .light)
         let uiTint = UIColor(tint).resolvedColor(with: traits)
         let uiSurf = UIColor(drawerSurface).resolvedColor(with: traits)
+        let uiInset = UIColor(drawerInset).resolvedColor(with: traits)
         var tr: CGFloat = 0, tg: CGFloat = 0, tb: CGFloat = 0, ta: CGFloat = 1
         var sr: CGFloat = 0, sg: CGFloat = 0, sb: CGFloat = 0, sa: CGFloat = 1
+        var ir: CGFloat = 0, ig: CGFloat = 0, ib: CGFloat = 0, ia: CGFloat = 1
         uiTint.getRed(&tr, green: &tg, blue: &tb, alpha: &ta)
         uiSurf.getRed(&sr, green: &sg, blue: &sb, alpha: &sa)
+        uiInset.getRed(&ir, green: &ig, blue: &ib, alpha: &ia)
 
-        let tintMix: CGFloat = isDark ? 0.24 : 0.20
-        let lift: CGFloat = isDark ? 0.055 : 0.035
-        let cr = min(1.0, (sr * (1.0 - tintMix) + tr * tintMix) + lift)
-        let cg = min(1.0, (sg * (1.0 - tintMix) + tg * tintMix) + lift)
-        let cb = min(1.0, (sb * (1.0 - tintMix) + tb * tintMix) + lift)
-        return (
-            crest: Color(red: Double(cr), green: Double(cg), blue: Double(cb)),
-            trough: drawerInset
-        )
+        if isDark {
+            // Dark Mode: pearlescent moonlit water crest harmonized with the phrase tint + deep calm water shadow trough
+            let tintMix: CGFloat = 0.56
+            let lift: CGFloat = 0.16
+            let cr = min(1.0, (sr * (1.0 - tintMix) + tr * tintMix) + lift)
+            let cg = min(1.0, (sg * (1.0 - tintMix) + tg * tintMix) + lift)
+            let cb = min(1.0, (sb * (1.0 - tintMix) + tb * tintMix) + lift)
+
+            let trR = max(0.0, (sr * 0.72 + ir * 0.28) * 0.44)
+            let trG = max(0.0, (sg * 0.72 + ig * 0.28) * 0.44)
+            let trB = max(0.0, (sb * 0.72 + ib * 0.28) * 0.48)
+            return (
+                crest: Color(red: Double(cr), green: Double(cg), blue: Double(cb)),
+                trough: Color(red: Double(trR), green: Double(trG), blue: Double(trB))
+            )
+        } else {
+            // Light Mode: translucent sunlit water tint crest (rich enough against ivory/linen/paper) + cool-warm refraction shadow trough
+            let tintMix: CGFloat = 0.60
+            let cr = max(0.0, min(1.0, (sr * (1.0 - tintMix) + tr * tintMix) - 0.035))
+            let cg = max(0.0, min(1.0, (sg * (1.0 - tintMix) + tg * tintMix) - 0.035))
+            let cb = max(0.0, min(1.0, (sb * (1.0 - tintMix) + tb * tintMix) - 0.030))
+
+            let troughMix: CGFloat = 0.28
+            let trR = max(0.0, min(1.0, (ir * (1.0 - troughMix) + tr * troughMix) * 0.80))
+            let trG = max(0.0, min(1.0, (ig * (1.0 - troughMix) + tg * troughMix) * 0.80))
+            let trB = max(0.0, min(1.0, (ib * (1.0 - troughMix) + tb * troughMix) * 0.82))
+            return (
+                crest: Color(red: Double(cr), green: Double(cg), blue: Double(cb)),
+                trough: Color(red: Double(trR), green: Double(trG), blue: Double(trB))
+            )
+        }
     }
 
-    /// Renders a broad, silky, low-contrast Gaussian-like liquid swell (zero harsh black troughs, zero stark white rings!).
+    /// Renders a physical calm-water dipole swell (refraction shadow trough -> rich translucent crest -> delicate specular caustic glint).
     nonisolated private static func drawSoftTonalWaterSwell(
         ctx: inout GraphicsContext,
         center: CGPoint,
@@ -975,8 +1000,8 @@ private struct TasbihRadialWaterRippleField: View {
         isDark: Bool
     ) {
         guard strength > 0.003, halfThickness > 4.0 else { return }
-        let innerR = max(4.0, crestRadius - halfThickness * 1.18)
-        let outerR = crestRadius + halfThickness * 1.28
+        let innerR = max(4.0, crestRadius - halfThickness * 1.15)
+        let outerR = crestRadius + halfThickness * 1.25
         guard outerR > innerR + 4.0 else { return }
 
         let boundRect = CGRect(
@@ -986,11 +1011,13 @@ private struct TasbihRadialWaterRippleField: View {
             height: outerR * 2.0
         )
 
-        // Subtle, whisper-soft tonal luminance shift harmonized with the drawer backdrop
-        let softTroughAlpha = (isDark ? 0.065 : 0.048) * strength
-        let shoulderAlpha = (isDark ? 0.062 : 0.052) * strength
-        let peakCrestAlpha = (isDark ? 0.115 : 0.095) * strength
-        let forwardFeatherAlpha = (isDark ? 0.044 : 0.038) * strength
+        // Calibrated balanced optical contrast: clearly legible in both Light & Dark Mode without feeling heavy or artificial
+        let softTroughAlpha = (isDark ? 0.21 : 0.16) * strength
+        let shoulderAlpha = (isDark ? 0.15 : 0.16) * strength
+        let peakCrestAlpha = (isDark ? 0.28 : 0.29) * strength
+        let specularGlintAlpha = (isDark ? 0.17 : 0.36) * strength
+        let forwardFeatherAlpha = (isDark ? 0.095 : 0.105) * strength
+        let specularColor = Color.white
 
         ctx.fill(
             Path(ellipseIn: boundRect),
@@ -998,10 +1025,11 @@ private struct TasbihRadialWaterRippleField: View {
                 Gradient(stops: [
                     .init(color: .clear, location: 0.0),
                     .init(color: troughColor.opacity(softTroughAlpha), location: 0.24),
-                    .init(color: crestColor.opacity(shoulderAlpha), location: 0.43),
+                    .init(color: crestColor.opacity(shoulderAlpha), location: 0.44),
                     .init(color: crestColor.opacity(peakCrestAlpha), location: 0.56),
-                    .init(color: crestColor.opacity(shoulderAlpha * 0.85), location: 0.70),
-                    .init(color: crestColor.opacity(forwardFeatherAlpha), location: 0.84),
+                    .init(color: specularColor.opacity(specularGlintAlpha), location: 0.63),
+                    .init(color: crestColor.opacity(shoulderAlpha * 0.88), location: 0.72),
+                    .init(color: crestColor.opacity(forwardFeatherAlpha), location: 0.86),
                     .init(color: .clear, location: 1.0)
                 ]),
                 center: center,
@@ -1024,7 +1052,7 @@ private struct TasbihRadialWaterRippleField: View {
                 let center = (fixedOrigin.x > 1 && fixedOrigin.y > 1)
                     ? fixedOrigin
                     : CGPoint(x: size.width * 0.5, y: size.height * 0.56)
-                let maxTravel = max(240.0, hypot(size.width, size.height) * 0.58)
+                let maxTravel = max(248.0, hypot(size.width, size.height) * 0.60)
 
                 for impulse in activeImpulses {
                     let age = now - impulse.startTime
@@ -1032,18 +1060,18 @@ private struct TasbihRadialWaterRippleField: View {
                     let u = age / lifetime
 
                     // Natural calm-water envelope: smooth emergence -> unhurried outward glide -> seamless dissolve
-                    let birth = min(1.0, u / 0.14)
+                    let birth = min(1.0, u / 0.13)
                     let birthSmooth = birth * birth * (3.0 - 2.0 * birth)
-                    let fade = pow(max(0.0, 1.0 - u), 1.75)
+                    let fade = pow(max(0.0, 1.0 - u), 1.65)
                     let strength = birthSmooth * fade
                     guard strength > 0.003 else { continue }
 
                     // 1. Soft sub-surface cushion breath right around the dial rim on initial touch
-                    if u < 0.46 {
-                        let rimProg = u / 0.46
+                    if u < 0.48 {
+                        let rimProg = u / 0.48
                         let rimFade = (1.0 - rimProg) * (1.0 - rimProg)
-                        let rimAlpha = rimFade * (dark ? 0.085 : 0.068) * birthSmooth
-                        let rimOuter = startR + 40.0 + CGFloat(rimProg) * 34.0
+                        let rimAlpha = rimFade * (dark ? 0.18 : 0.17) * birthSmooth
+                        let rimOuter = startR + 42.0 + CGFloat(rimProg) * 38.0
                         let rimInner = max(12.0, startR - 18.0)
                         let rimRect = CGRect(x: center.x - rimOuter, y: center.y - rimOuter, width: rimOuter * 2, height: rimOuter * 2)
                         ctx.fill(
@@ -1061,10 +1089,10 @@ private struct TasbihRadialWaterRippleField: View {
                         )
                     }
 
-                    // 2. Broad, natural primary water swell (wide, soft, tonally blended with drawer)
+                    // 2. Broad, natural primary water swell radiating smoothly across the drawer
                     let primaryDispersion = CGFloat(pow(u, 0.72))
                     let primaryR = startR + maxTravel * primaryDispersion
-                    let primaryHalfW = CGFloat(36.0 + 34.0 * u)
+                    let primaryHalfW = CGFloat(34.0 + 32.0 * u)
                     Self.drawSoftTonalWaterSwell(
                         ctx: &ctx,
                         center: center,
@@ -1076,12 +1104,12 @@ private struct TasbihRadialWaterRippleField: View {
                         isDark: dark
                     )
 
-                    // 3. Gentle secondary trailing wake (softly following behind the primary swell)
-                    if u > 0.14 {
-                        let u2 = (u - 0.14) / 0.86
-                        let wakeFade = pow(max(0.0, 1.0 - u2), 1.85)
-                        let r2 = startR + maxTravel * 0.74 * CGFloat(pow(u2, 0.76))
-                        let halfW2 = CGFloat(26.0 + 26.0 * u2)
+                    // 3. Secondary trailing water wake following naturally behind the primary crest
+                    if u > 0.12 {
+                        let u2 = (u - 0.12) / 0.88
+                        let wakeFade = pow(max(0.0, 1.0 - u2), 1.75)
+                        let r2 = startR + maxTravel * 0.72 * CGFloat(pow(u2, 0.76))
+                        let halfW2 = CGFloat(25.0 + 24.0 * u2)
                         Self.drawSoftTonalWaterSwell(
                             ctx: &ctx,
                             center: center,
@@ -1089,7 +1117,25 @@ private struct TasbihRadialWaterRippleField: View {
                             halfThickness: halfW2,
                             crestColor: impulse.harmonizedColor,
                             troughColor: impulse.troughColor,
-                            strength: birthSmooth * wakeFade * 0.62,
+                            strength: birthSmooth * wakeFade * 0.72,
+                            isDark: dark
+                        )
+                    }
+
+                    // 4. Delicate tertiary inner capillary ripple for lifelike liquid depth
+                    if u > 0.24 {
+                        let u3 = (u - 0.24) / 0.76
+                        let wake3Fade = pow(max(0.0, 1.0 - u3), 1.90)
+                        let r3 = startR + maxTravel * 0.47 * CGFloat(pow(u3, 0.80))
+                        let halfW3 = CGFloat(19.0 + 18.0 * u3)
+                        Self.drawSoftTonalWaterSwell(
+                            ctx: &ctx,
+                            center: center,
+                            crestRadius: r3,
+                            halfThickness: halfW3,
+                            crestColor: impulse.harmonizedColor,
+                            troughColor: impulse.troughColor,
+                            strength: birthSmooth * wake3Fade * 0.46,
                             isDark: dark
                         )
                     }
@@ -1549,8 +1595,8 @@ struct TasbihWheelDrawerSheet: View {
             isDark: isDarkResolved
         )
         waveImpulses.removeAll { (now - $0.startTime) >= lifetime }
-        if waveImpulses.count >= 3 {
-            waveImpulses.removeFirst(waveImpulses.count - 2)
+        if waveImpulses.count >= 4 {
+            waveImpulses.removeFirst(waveImpulses.count - 3)
         }
         waveImpulses.append(
             TasbihWaveImpulse(

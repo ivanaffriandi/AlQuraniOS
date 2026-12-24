@@ -290,48 +290,56 @@ private enum SurahColorHarmonics {
         tokens: QuranThemeTokens
     ) -> SurahHorizonPalette {
         let n = Double(max(1, min(114, surahNumber)))
-        // Low-discrepancy golden-ratio sequence guarantees all 114 Surahs get distinct hue, saturation, and warmth signatures!
+        // Low-discrepancy golden-ratio sequence keeps all 114 Surahs distinct while anchoring deeply to the active theme & Light/Dark mode!
         let phi1 = fmod(n * 0.6180339887, 1.0)
         let phi2 = fmod(n * 0.3819660113 + 0.17, 1.0)
         let phi3 = fmod(n * 0.7548776662 + 0.31, 1.0)
 
-        let hueDelta = (phi1 - 0.5) * 0.22         // ±79° smooth natural chromatic variation across Surahs
-        let glowHueDelta = (phi2 - 0.5) * 0.16     // Independent horizon-light hue nuance
-        let satScale = 0.88 + phi3 * 0.28          // 0.88x ... 1.16x atmospheric richness
-        let brightDelta = (phi2 - 0.5) * (isDark ? 0.045 : 0.055)
+        let hueDelta = (phi1 - 0.5) * 0.14         // Subtle ±50° organic shift so colors stay deeply loyal to the active theme
+        let glowHueDelta = (phi2 - 0.5) * 0.11
+        let brightDelta = (phi2 - 0.5) * (isDark ? 0.038 : 0.045)
 
         let canvasRGB = RGBA.from(tokens.canvas, isDark: isDark)
         let surfaceRGB = RGBA.from(tokens.elevatedSurface, isDark: isDark)
         let accentRGB = RGBA.from(tokens.accent, isDark: isDark)
         let goldRGB = RGBA.from(tokens.softGold, isDark: isDark)
 
+        // Detect low-chroma editorial themes (e.g. Ink / Ivory) so saturation automatically calms down to match the theme's character!
+        let accentMax = max(accentRGB.r, max(accentRGB.g, accentRGB.b))
+        let accentMin = min(accentRGB.r, min(accentRGB.g, accentRGB.b))
+        let accentChroma = accentMax - accentMin
+        let themeSatFactor = (accentChroma < 0.14) ? 0.42 : (0.82 + min(0.28, accentChroma * 0.45))
+        let satScale = (0.88 + phi3 * 0.20) * themeSatFactor
+
         let zenith = RGBA.from(p.skyZenith, isDark: isDark)
             .shiftedHSB(hueDelta: hueDelta, satScale: satScale, brightDelta: brightDelta)
-            .mixed(with: canvasRGB, amount: isDark ? 0.22 : 0.20)
-            .mixed(with: accentRGB, amount: isDark ? 0.11 : 0.08)
+            .mixed(with: canvasRGB, amount: isDark ? 0.38 : 0.36)
+            .mixed(with: accentRGB, amount: isDark ? 0.16 : 0.11)
 
         let mid = RGBA.from(p.skyMid, isDark: isDark)
             .shiftedHSB(hueDelta: hueDelta * 0.85, satScale: satScale, brightDelta: brightDelta * 0.8)
-            .mixed(with: surfaceRGB, amount: isDark ? 0.18 : 0.16)
-            .mixed(with: accentRGB, amount: isDark ? 0.10 : 0.07)
+            .mixed(with: surfaceRGB, amount: isDark ? 0.34 : 0.32)
+            .mixed(with: accentRGB, amount: isDark ? 0.14 : 0.10)
 
         let glow = RGBA.from(p.horizonGlow, isDark: isDark)
-            .shiftedHSB(hueDelta: glowHueDelta, satScale: min(1.22, satScale * 1.05), brightDelta: 0)
-            .mixed(with: goldRGB, amount: isDark ? 0.18 : 0.15)
-            .mixed(with: accentRGB, amount: 0.08)
+            .shiftedHSB(hueDelta: glowHueDelta, satScale: min(1.14, satScale * 1.04), brightDelta: 0)
+            .mixed(with: goldRGB, amount: isDark ? 0.28 : 0.24)
+            .mixed(with: accentRGB, amount: isDark ? 0.14 : 0.12)
 
         let far = RGBA.from(p.farRidge, isDark: isDark)
-            .shiftedHSB(hueDelta: hueDelta * 0.92, satScale: satScale, brightDelta: brightDelta * 0.6)
-            .mixed(with: accentRGB, amount: isDark ? 0.16 : 0.13)
+            .shiftedHSB(hueDelta: hueDelta * 0.90, satScale: satScale, brightDelta: brightDelta * 0.6)
+            .mixed(with: accentRGB, amount: isDark ? 0.24 : 0.20)
+            .mixed(with: surfaceRGB, amount: isDark ? 0.16 : 0.14)
 
         let near = RGBA.from(p.nearRidge, isDark: isDark)
-            .shiftedHSB(hueDelta: hueDelta * 0.88, satScale: satScale, brightDelta: brightDelta * 0.5)
-            .mixed(with: accentRGB, amount: isDark ? 0.15 : 0.12)
-            .mixed(with: canvasRGB, amount: isDark ? 0.10 : 0.05)
+            .shiftedHSB(hueDelta: hueDelta * 0.85, satScale: satScale, brightDelta: brightDelta * 0.5)
+            .mixed(with: accentRGB, amount: isDark ? 0.22 : 0.18)
+            .mixed(with: canvasRGB, amount: isDark ? 0.20 : 0.12)
 
         let water = RGBA.from(p.waterOrMist, isDark: isDark)
             .shiftedHSB(hueDelta: (hueDelta + glowHueDelta) * 0.5, satScale: satScale, brightDelta: brightDelta * 0.5)
-            .mixed(with: accentRGB, amount: isDark ? 0.14 : 0.10)
+            .mixed(with: accentRGB, amount: isDark ? 0.22 : 0.16)
+            .mixed(with: surfaceRGB, amount: isDark ? 0.16 : 0.16)
 
         return SurahHorizonPalette(
             skyZenith: zenith.color,
@@ -1077,6 +1085,7 @@ struct QuranSurahAtmosphereBackground: View {
 
     // MARK: - Photographic Seascape, Stratosphere Air, Solar & Lunar Optical Primitives
 
+    /// Silky continuous atmospheric air-strata ribbon (replaces multi-ellipse vector cloud puffs with real optical mist strata!).
     private func drawMultiCellCloudBank(
         ctx: inout GraphicsContext,
         center: CGPoint,
@@ -1087,52 +1096,193 @@ struct QuranSurahAtmosphereBackground: View {
         alpha: Double,
         seed: Double
     ) {
-        guard alpha > 0.004, width > 8, height > 4 else { return }
-        // Organic 6-lobe cloud formation with sunlit upper puffs and cool atmospheric under-base
-        let cells: [(dx: CGFloat, dy: CGFloat, rw: CGFloat, rh: CGFloat, litWeight: Double)] = [
-            (-0.32, 0.08, 0.44, 0.66, 0.72),
-            (-0.14, -0.10, 0.52, 0.86, 1.00),
-            (0.06, -0.14, 0.58, 0.94, 1.00),
-            (0.24, -0.04, 0.48, 0.76, 0.88),
-            (0.38, 0.10, 0.38, 0.58, 0.68),
-            (0.02, 0.16, 0.72, 0.62, 0.42)
-        ]
+        guard alpha > 0.004, width > 12, height > 4 else { return }
+        let startX = center.x - width * 0.55
+        let endX = center.x + width * 0.55
+        let steps = 28
+        var upperPts: [CGPoint] = []
+        var lowerPts: [CGPoint] = []
+        upperPts.reserveCapacity(steps + 1)
+        lowerPts.reserveCapacity(steps + 1)
 
-        for (idx, cell) in cells.enumerated() {
-            let jitter = CGFloat(sin(seed * 1.7 + Double(idx) * 2.3)) * 0.04
-            let cx = center.x + width * (cell.dx + jitter)
-            let cy = center.y + height * cell.dy
-            let cw = width * cell.rw
-            let ch = height * cell.rh
-            let rect = CGRect(x: cx - cw * 0.5, y: cy - ch * 0.5, width: cw, height: ch)
+        for i in 0...steps {
+            let u = Double(i) / Double(steps)
+            let x = startX + (endX - startX) * CGFloat(u)
+            let taper = sin(u * .pi)
+            let env = CGFloat(taper * taper)
+            let waveTop = CGFloat(QuranHorizonOptics.fbmElevation(u: u * 0.85, seed: seed, roughness: 0.30))
+            let waveBot = CGFloat(QuranHorizonOptics.fbmElevation(u: u * 0.65 + 0.4, seed: seed + 1.9, roughness: 0.24))
+            let yTop = center.y - height * (0.34 + 0.18 * waveTop) * env
+            let yBot = center.y + height * (0.24 + 0.10 * waveBot) * env
+            upperPts.append(CGPoint(x: x, y: yTop))
+            lowerPts.append(CGPoint(x: x, y: yBot))
+        }
 
-            // Under-base atmospheric scatter
+        var stratum = QuranHorizonOptics.smoothOpenContour(from: upperPts)
+        for pt in lowerPts.reversed() {
+            stratum.addLine(to: pt)
+        }
+        stratum.closeSubpath()
+
+        let minY = center.y - height * 0.52
+        let maxY = center.y + height * 0.38
+        ctx.fill(
+            stratum,
+            with: .linearGradient(
+                Gradient(stops: [
+                    .init(color: litColor.opacity(alpha * 0.82), location: 0.0),
+                    .init(color: litColor.opacity(alpha * 0.46), location: 0.48),
+                    .init(color: shadeColor.opacity(alpha * 0.24), location: 0.84),
+                    .init(color: .clear, location: 1.0)
+                ]),
+                startPoint: CGPoint(x: center.x, y: minY),
+                endPoint: CGPoint(x: center.x, y: maxY)
+            )
+        )
+    }
+
+    /// Overhead / Top-Down Aerial Deep Ocean Swells, Translucent Foam Lace & Underwater Sunlight Caustics (`lautan nampak atas`).
+    private func drawTopDownOceanSurface(
+        ctx: inout GraphicsContext,
+        w: CGFloat,
+        h: CGFloat,
+        p: SurahHorizonPalette,
+        sunU: Double,
+        seed: Double,
+        phase: Double,
+        isDark: Bool,
+        isTwinConfluence: Bool
+    ) {
+        // 1. Bathymetric deep ocean -> sunlit turquoise shoal gradient
+        ctx.fill(
+            Path(CGRect(x: 0, y: 0, width: w, height: h)),
+            with: .linearGradient(
+                Gradient(stops: [
+                    .init(color: p.nearRidge.opacity(isDark ? 0.96 : 0.86), location: 0.0),
+                    .init(color: p.farRidge.opacity(isDark ? 0.92 : 0.82), location: 0.46),
+                    .init(color: p.waterOrMist.opacity(isDark ? 0.88 : 0.84), location: 0.82),
+                    .init(color: p.horizonGlow.opacity(isDark ? 0.58 : 0.72), location: 1.0)
+                ]),
+                startPoint: CGPoint(x: w * 0.14, y: 0),
+                endPoint: CGPoint(x: w * 0.88, y: h)
+            )
+        )
+
+        if isTwinConfluence {
+            // Ar-Rahman twin currents viewed from above: cool abyssal jade meeting warm mineral rose-amber current
             ctx.fill(
-                Path(ellipseIn: rect.offsetBy(dx: 0, dy: ch * 0.10)),
-                with: .radialGradient(
-                    Gradient(colors: [
-                        shadeColor.opacity(alpha * 0.52),
-                        .clear
+                Path(CGRect(x: 0, y: 0, width: w, height: h)),
+                with: .linearGradient(
+                    Gradient(stops: [
+                        .init(color: p.farRidge.opacity(isDark ? 0.42 : 0.34), location: 0.0),
+                        .init(color: .clear, location: 0.48),
+                        .init(color: p.horizonGlow.opacity(isDark ? 0.34 : 0.30), location: 1.0)
                     ]),
-                    center: CGPoint(x: cx, y: cy + ch * 0.12),
-                    startRadius: 1,
-                    endRadius: max(cw, ch) * 0.52
+                    startPoint: CGPoint(x: 0, y: h * 0.25),
+                    endPoint: CGPoint(x: w, y: h * 0.78)
+                )
+            )
+        }
+
+        // 2. Sunlight refraction bloom penetrating the upper-right water column
+        let lightPt = CGPoint(x: w * CGFloat(0.60 + 0.22 * (sunU - 0.24)), y: h * 0.26)
+        let bloomR = max(w, h) * 0.58
+        ctx.fill(
+            Path(ellipseIn: CGRect(x: lightPt.x - bloomR, y: lightPt.y - bloomR, width: bloomR * 2, height: bloomR * 2)),
+            with: .radialGradient(
+                Gradient(colors: [
+                    p.horizonGlow.opacity(isDark ? 0.32 : 0.44),
+                    p.waterOrMist.opacity(isDark ? 0.14 : 0.20),
+                    .clear
+                ]),
+                center: lightPt,
+                startRadius: 4,
+                endRadius: bloomR
+            )
+        )
+
+        // 3. Underwater optical sunlight caustic filaments (delicate organic refracted light ribbons)
+        let causticColor = isDark ? p.horizonGlow : Color.white
+        for cIdx in 0..<7 {
+            let fc = Double(cIdx)
+            let baseFrac = CGFloat(0.14 + fc * 0.125)
+            let pts = QuranHorizonOptics.sampleRidgePoints(
+                w: w,
+                h: h,
+                baseYFrac: baseFrac,
+                amplitudeFrac: 0.045,
+                seed: seed + fc * 1.83,
+                roughness: 0.36,
+                steps: 56,
+                uScrollOffset: phase * (0.016 + fc * 0.004),
+                waveRippleAmp: 0.010,
+                wavePhase: phase * 0.92 + fc
+            )
+            ctx.stroke(
+                QuranHorizonOptics.smoothOpenContour(from: pts),
+                with: .linearGradient(
+                    Gradient(stops: [
+                        .init(color: .clear, location: 0.0),
+                        .init(color: causticColor.opacity(isDark ? 0.12 : 0.20), location: 0.35),
+                        .init(color: causticColor.opacity(isDark ? 0.20 : 0.32), location: 0.68),
+                        .init(color: .clear, location: 1.0)
+                    ]),
+                    startPoint: CGPoint(x: 0, y: h * baseFrac),
+                    endPoint: CGPoint(x: w, y: h * baseFrac)
+                ),
+                style: StrokeStyle(lineWidth: 1.15, lineCap: .round)
+            )
+        }
+
+        // 4. Sweeping aerial ocean swell crests with shaded wave troughs & delicate whitewater foam lace
+        let swellBands: [CGFloat] = [0.24, 0.44, 0.64, 0.84]
+        for (sIdx, yFrac) in swellBands.enumerated() {
+            let fs = Double(sIdx)
+            let drift = phase * (0.020 + fs * 0.007)
+            let pts = QuranHorizonOptics.sampleRidgePoints(
+                w: w,
+                h: h,
+                baseYFrac: yFrac,
+                amplitudeFrac: 0.055,
+                seed: seed + 5.1 + fs * 2.7,
+                roughness: 0.32,
+                crease: 0.08,
+                steps: 68,
+                uScrollOffset: drift,
+                waveRippleAmp: 0.009,
+                wavePhase: phase * 1.05 + fs * 1.3
+            )
+            let poly = QuranHorizonOptics.closedTerrainPolygon(from: pts, w: w, h: h)
+            let topY = pts.map(\.y).min() ?? (h * yFrac)
+
+            // Shaded forward trough + translucent water body
+            ctx.fill(
+                poly,
+                with: .linearGradient(
+                    Gradient(stops: [
+                        .init(color: (isDark ? p.horizonGlow : Color.white).opacity(isDark ? 0.14 : 0.24), location: 0.0),
+                        .init(color: p.nearRidge.opacity(isDark ? 0.26 : 0.16), location: 0.22),
+                        .init(color: .clear, location: 0.65)
+                    ]),
+                    startPoint: CGPoint(x: w * 0.5, y: topY),
+                    endPoint: CGPoint(x: w * 0.5, y: min(h + 20, topY + h * 0.32))
                 )
             )
 
-            // Sunlit upper billow
-            ctx.fill(
-                Path(ellipseIn: rect),
-                with: .radialGradient(
-                    Gradient(colors: [
-                        litColor.opacity(alpha * cell.litWeight),
-                        litColor.opacity(alpha * cell.litWeight * 0.34),
-                        .clear
+            // Fine aerial wave-crest foam ribbon
+            let contour = QuranHorizonOptics.smoothOpenContour(from: pts)
+            ctx.stroke(
+                contour,
+                with: .linearGradient(
+                    Gradient(stops: [
+                        .init(color: Color.white.opacity(isDark ? 0.10 : 0.18), location: 0.0),
+                        .init(color: Color.white.opacity(isDark ? 0.36 : 0.54), location: min(0.92, max(0.28, sunU))),
+                        .init(color: Color.white.opacity(isDark ? 0.12 : 0.22), location: 1.0)
                     ]),
-                    center: CGPoint(x: cx - cw * 0.05, y: cy - ch * 0.10),
-                    startRadius: 1,
-                    endRadius: max(cw, ch) * 0.50
-                )
+                    startPoint: CGPoint(x: 0, y: topY),
+                    endPoint: CGPoint(x: w, y: topY)
+                ),
+                style: StrokeStyle(lineWidth: sIdx == 2 ? 1.35 : 0.95, lineCap: .round)
             )
         }
     }
@@ -1829,10 +1979,43 @@ struct QuranSurahAtmosphereBackground: View {
             )
 
         case .amberTerraceHills:
-            // Low Golden-Hour Solar Corona, Cirrostratus Sky & Mirror-Calm Amber Bay
-            drawSkyAndAtmosphericScatter(ctx: &ctx, w: w, h: h, p: p, sunU: sunU, horizonYFrac: 0.53, seed: seed, isDark: isDark, cloudVeilStrength: 0.26, bloomBoost: 1.20, showSolarDisc: true, phase: phase)
-            drawVolumetricRidge(ctx: &ctx, w: w, h: h, baseYFrac: 0.52, amplitudeFrac: 0.048, seed: seed, roughness: 0.56, crease: 0.06, crestColor: p.farRidge.opacity(0.38), baseColor: p.farRidge.opacity(0.16), rimColor: p.horizonGlow, rimAlpha: 0.36, sunU: sunU, mistColor: p.waterOrMist, mistAlpha: isDark ? 0.10 : 0.24, uScrollOffset: dFar)
-            drawCalmWaterPlane(ctx: &ctx, w: w, h: h, horizonYFrac: 0.54, p: p, sunU: sunU, isDark: isDark, phase: phase)
+            // Close-Up Telephoto Golden Solar Corona Through Silky Horizon Mist & Calm Bay (`matahari jarak dekat`)
+            drawSkyAndAtmosphericScatter(ctx: &ctx, w: w, h: h, p: p, sunU: max(0.62, sunU), horizonYFrac: 0.56, seed: seed, isDark: isDark, cloudVeilStrength: 0.22, bloomBoost: 1.32, showSolarDisc: false, phase: phase)
+            let closeSunCenter = CGPoint(
+                x: w * CGFloat(max(0.66, min(0.84, sunU + 0.12))),
+                y: h * 0.36 + CGFloat(sin(phase * 0.36 + seed)) * h * 0.010
+            )
+            let closeSunR = min(w, h) * 0.24
+            // Telephoto solar aureole + soft warm photosphere disc veiled by atmospheric mist
+            ctx.fill(
+                Path(ellipseIn: CGRect(x: closeSunCenter.x - closeSunR * 2.4, y: closeSunCenter.y - closeSunR * 2.4, width: closeSunR * 4.8, height: closeSunR * 4.8)),
+                with: .radialGradient(
+                    Gradient(stops: [
+                        .init(color: p.horizonGlow.opacity(isDark ? 0.46 : 0.58), location: 0.0),
+                        .init(color: p.horizonGlow.opacity(isDark ? 0.18 : 0.24), location: 0.45),
+                        .init(color: .clear, location: 1.0)
+                    ]),
+                    center: closeSunCenter,
+                    startRadius: closeSunR * 0.35,
+                    endRadius: closeSunR * 2.4
+                )
+            )
+            ctx.fill(
+                Path(ellipseIn: CGRect(x: closeSunCenter.x - closeSunR, y: closeSunCenter.y - closeSunR, width: closeSunR * 2, height: closeSunR * 2)),
+                with: .radialGradient(
+                    Gradient(stops: [
+                        .init(color: Color.white.opacity(isDark ? 0.80 : 0.92), location: 0.0),
+                        .init(color: Color(red: 1.0, green: 0.96, blue: 0.86).opacity(isDark ? 0.68 : 0.82), location: 0.68),
+                        .init(color: p.horizonGlow.opacity(isDark ? 0.42 : 0.56), location: 0.94),
+                        .init(color: .clear, location: 1.0)
+                    ]),
+                    center: closeSunCenter,
+                    startRadius: closeSunR * 0.08,
+                    endRadius: closeSunR
+                )
+            )
+            drawVolumetricRidge(ctx: &ctx, w: w, h: h, baseYFrac: 0.55, amplitudeFrac: 0.044, seed: seed, roughness: 0.54, crease: 0.06, crestColor: p.farRidge.opacity(0.40), baseColor: p.farRidge.opacity(0.16), rimColor: p.horizonGlow, rimAlpha: 0.40, sunU: max(0.62, sunU), mistColor: p.waterOrMist, mistAlpha: isDark ? 0.14 : 0.28, uScrollOffset: dFar)
+            drawCalmWaterPlane(ctx: &ctx, w: w, h: h, horizonYFrac: 0.57, p: p, sunU: max(0.66, min(0.84, sunU + 0.12)), isDark: isDark, phase: phase)
 
         case .twilightAlpinePeaks:
             // High-Altitude Twilight Air, Slender Crescent Moon & Alpenglow Cloud Sea Above Distant Peaks
@@ -1897,48 +2080,32 @@ struct QuranSurahAtmosphereBackground: View {
             drawCalmWaterPlane(ctx: &ctx, w: w, h: h, horizonYFrac: 0.54, p: p, sunU: sunU, isDark: isDark, phase: phase)
 
         case .twinSeasConfluence:
-            // Ar-Rahman (55): Photographic Confluence of Turquoise-Jade & Warm Coral-Rose Twin Seas
-            let twinSunU = 0.52 + 0.04 * sin(phase * 0.36 + seed)
-            drawSkyAndAtmosphericScatter(ctx: &ctx, w: w, h: h, p: p, sunU: twinSunU, horizonYFrac: 0.52, seed: seed, isDark: isDark, cloudVeilStrength: 0.28, bloomBoost: 1.10, showSolarDisc: true, phase: phase)
-            let wy = h * 0.52
-            drawCalmWaterPlane(ctx: &ctx, w: w, h: h, horizonYFrac: 0.52, p: p, sunU: twinSunU, isDark: isDark, phase: phase)
-            // Dual-water tonal wash (left jade current meeting right coral-amber current)
-            ctx.fill(
-                Path(CGRect(x: 0, y: wy, width: w, height: h - wy + 2)),
-                with: .linearGradient(
-                    Gradient(stops: [
-                        .init(color: p.farRidge.opacity(isDark ? 0.38 : 0.30), location: 0.0),
-                        .init(color: p.waterOrMist.opacity(0.14), location: 0.50),
-                        .init(color: p.nearRidge.opacity(isDark ? 0.36 : 0.28), location: 1.0)
-                    ]),
-                    startPoint: CGPoint(x: 0, y: h * 0.76),
-                    endPoint: CGPoint(x: w, y: h * 0.76)
-                )
+            // Ar-Rahman (55): Top-Down Aerial Confluence of Twin Ocean Currents & Caustics (`lautan nampak atas`)
+            drawTopDownOceanSurface(
+                ctx: &ctx,
+                w: w,
+                h: h,
+                p: p,
+                sunU: 0.58,
+                seed: seed,
+                phase: phase,
+                isDark: isDark,
+                isTwinConfluence: true
             )
-            // Feathered multi-strand natural ocean current foam & caustic convergence line
-            let seamSway = CGFloat(sin(phase * 0.65)) * w * 0.032
-            for strand in 0..<5 {
-                let sf = CGFloat(strand - 2)
-                var seam = Path()
-                seam.move(to: CGPoint(x: w * 0.52 + seamSway * 0.3 + sf * 1.4, y: wy + 1))
-                seam.addCurve(
-                    to: CGPoint(x: w * 0.45 - seamSway + sf * 5.2, y: h + 4),
-                    control1: CGPoint(x: w * 0.39 + seamSway + sf * 2.5, y: wy + (h - wy) * 0.35),
-                    control2: CGPoint(x: w * 0.60 - seamSway + sf * 3.8, y: wy + (h - wy) * 0.68)
-                )
-                let strandAlpha = (isDark ? 0.16 : 0.26) * (1.0 - Double(abs(strand - 2)) * 0.30)
-                ctx.stroke(
-                    seam,
-                    with: .color(Color.white.opacity(strandAlpha)),
-                    style: StrokeStyle(lineWidth: 2.2 - CGFloat(abs(strand - 2)) * 0.45, lineCap: .round)
-                )
-            }
 
         case .emeraldRiverEstuary:
-            // Luminous Emerald Lagoon, Sunlit Water Mist & Distant Coastal Headlands
-            drawSkyAndAtmosphericScatter(ctx: &ctx, w: w, h: h, p: p, sunU: sunU, horizonYFrac: 0.53, seed: seed, isDark: isDark, cloudVeilStrength: 0.24, bloomBoost: 1.05, showSolarDisc: true, phase: phase)
-            drawVolumetricRidge(ctx: &ctx, w: w, h: h, baseYFrac: 0.52, amplitudeFrac: 0.052, seed: seed, roughness: 0.60, crease: 0.08, crestColor: p.farRidge.opacity(0.38), baseColor: p.farRidge.opacity(0.14), rimColor: p.horizonGlow, rimAlpha: 0.30, sunU: sunU, mistColor: p.horizonGlow, mistAlpha: isDark ? 0.10 : 0.22, uScrollOffset: dFar)
-            drawCalmWaterPlane(ctx: &ctx, w: w, h: h, horizonYFrac: 0.55, p: p, sunU: sunU, isDark: isDark, phase: phase)
+            // Top-Down Aerial Turquoise-Emerald Ocean Swells, Whitewater Lace & Sunlight Caustics (`lautan nampak atas`)
+            drawTopDownOceanSurface(
+                ctx: &ctx,
+                w: w,
+                h: h,
+                p: p,
+                sunU: sunU,
+                seed: seed,
+                phase: phase,
+                isDark: isDark,
+                isTwinConfluence: false
+            )
 
         case .silverRainMistValley:
             // Layered Silver Nimbus Cloud Decks & Calm Slate Sea with Gentle Raindrop Surface Ripples
@@ -1970,13 +2137,15 @@ struct QuranSurahAtmosphereBackground: View {
             drawCalmWaterPlane(ctx: &ctx, w: w, h: h, horizonYFrac: 0.55, p: p, sunU: sunU, isDark: isDark, phase: phase)
 
         case .nocturneMirrorLake:
-            // Telescopic Full Moon / Astronomical Hilal, Celestial Milky Way & Nocturnal Mirror Ocean
-            drawSkyAndAtmosphericScatter(ctx: &ctx, w: w, h: h, p: p, sunU: sunU, horizonYFrac: 0.57, seed: seed, isDark: isDark, cloudVeilStrength: 0.12, bloomBoost: 0.72, showSolarDisc: false, phase: phase)
+            // Close-Up Telephoto Lunar Sphere / Astronomical Hilal, Celestial Milky Way & Nocturnal Mirror Ocean (`bulan jarak dekat`)
+            drawSkyAndAtmosphericScatter(ctx: &ctx, w: w, h: h, p: p, sunU: sunU, horizonYFrac: 0.58, seed: seed, isDark: isDark, cloudVeilStrength: 0.10, bloomBoost: 0.72, showSolarDisc: false, phase: phase)
             drawCelestialMilkyWayBand(ctx: &ctx, w: w, h: h, p: p, isDark: isDark)
-            let moonBob = CGFloat(sin(phase * 0.46 + seed)) * h * 0.012
-            let moonCenter = CGPoint(x: w * CGFloat(sunU), y: h * 0.26 + moonBob)
-            let moonR = min(w, h) * 0.096
-            let usesFullLunarDisc = (surahNumber == 54 || surahNumber == 36 || surahNumber == 67 || surahNumber % 2 == 0)
+            let moonBob = CGFloat(sin(phase * 0.42 + seed)) * h * 0.010
+            let isMacroCloseMoon = (surahNumber == 54 || surahNumber == 36 || surahNumber == 67 || surahNumber == 97 || surahNumber % 3 == 0)
+            let usesFullLunarDisc = isMacroCloseMoon || (surahNumber % 2 == 0)
+            let resolvedMoonX = isMacroCloseMoon ? w * CGFloat(max(0.70, min(0.84, sunU + 0.14))) : w * CGFloat(sunU)
+            let moonCenter = CGPoint(x: resolvedMoonX, y: h * (isMacroCloseMoon ? 0.32 : 0.25) + moonBob)
+            let moonR = min(w, h) * (isMacroCloseMoon ? 0.25 : 0.115)
             drawDetailedTelescopicMoon(
                 ctx: &ctx,
                 center: moonCenter,
@@ -1986,8 +2155,8 @@ struct QuranSurahAtmosphereBackground: View {
                 isDark: isDark,
                 phase: phase
             )
-            drawVolumetricRidge(ctx: &ctx, w: w, h: h, baseYFrac: 0.56, amplitudeFrac: 0.044, seed: seed, roughness: 0.64, crease: 0.16, crestColor: p.farRidge.opacity(isDark ? 0.62 : 0.40), baseColor: p.nearRidge.opacity(isDark ? 0.70 : 0.30), rimColor: p.horizonGlow, rimAlpha: 0.24, sunU: sunU, uScrollOffset: dFar)
-            drawCalmWaterPlane(ctx: &ctx, w: w, h: h, horizonYFrac: 0.58, p: p, sunU: sunU, isDark: isDark, reflectMoon: true, phase: phase)
+            drawVolumetricRidge(ctx: &ctx, w: w, h: h, baseYFrac: 0.57, amplitudeFrac: 0.042, seed: seed, roughness: 0.64, crease: 0.16, crestColor: p.farRidge.opacity(isDark ? 0.62 : 0.40), baseColor: p.nearRidge.opacity(isDark ? 0.70 : 0.30), rimColor: p.horizonGlow, rimAlpha: 0.24, sunU: Double(resolvedMoonX / max(1, w)), uScrollOffset: dFar)
+            drawCalmWaterPlane(ctx: &ctx, w: w, h: h, horizonYFrac: 0.59, p: p, sunU: Double(resolvedMoonX / max(1, w)), isDark: isDark, reflectMoon: true, phase: phase)
         }
     }
 }

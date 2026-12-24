@@ -829,64 +829,154 @@ struct QuranSurahMedallionBadge: View {
     var isHighlighted: Bool = false
     var isPlaying: Bool = false
 
-    @MainActor
-    private static var rosettePathCache: [Int: Path] = [:]
+    private struct MedallionGeometry {
+        let outerShamsa: Path
+        let innerOctagram: Path
+        let cartoucheRing: Path
+        let finials: Path
+    }
 
     @MainActor
-    private static func cachedRosettePath(side: CGFloat) -> Path {
+    private static var geometryCache: [Int: MedallionGeometry] = [:]
+
+    /// Authentic 8-fold Classical Islamic Mushaf `Shamsa` & `Rub el Hizb` (۞) Arabesque medallion geometry (cached O(1) per size).
+    @MainActor
+    private static func cachedGeometry(side: CGFloat) -> MedallionGeometry {
         let key = Int((side * 10).rounded())
-        if let existing = rosettePathCache[key] {
-            return existing
+        if let hit = geometryCache[key] {
+            return hit
         }
+
         let cx = side * 0.5
         let cy = side * 0.5
-        let outerR = side * 0.47
-        let innerR = side * 0.40
-        var rosette = Path()
+
+        // 1. Outer 8-cusp Moorish/Ottoman Ogee Shamsa Scalloped Medallion
+        let tipR = side * 0.485
+        let waistR = side * 0.395
         let lobes = 8
-        let steps = lobes * 2
-        for i in 0..<steps {
-            let angle = (Double(i) * Double.pi / Double(lobes)) - (Double.pi / 2.0)
-            let r = (i % 2 == 0) ? outerR : innerR
-            let pt = CGPoint(x: cx + CGFloat(cos(angle)) * r, y: cy + CGFloat(sin(angle)) * r)
+        var shamsa = Path()
+        for i in 0..<lobes {
+            let a0 = (Double(i) * 2.0 * .pi / Double(lobes)) - (.pi * 0.5)
+            let aMid = a0 + (.pi / Double(lobes))
+            let a1 = a0 + (2.0 * .pi / Double(lobes))
+
+            let pTip0 = CGPoint(x: cx + CGFloat(cos(a0)) * tipR, y: cy + CGFloat(sin(a0)) * tipR)
+            let pWaist = CGPoint(x: cx + CGFloat(cos(aMid)) * waistR, y: cy + CGFloat(sin(aMid)) * waistR)
+            let pTip1 = CGPoint(x: cx + CGFloat(cos(a1)) * tipR, y: cy + CGFloat(sin(a1)) * tipR)
+
+            let cOut1 = CGPoint(
+                x: cx + CGFloat(cos(a0 + .pi / (Double(lobes) * 2.4))) * (tipR * 0.96),
+                y: cy + CGFloat(sin(a0 + .pi / (Double(lobes) * 2.4))) * (tipR * 0.96)
+            )
+            let cIn1 = CGPoint(
+                x: cx + CGFloat(cos(aMid - .pi / (Double(lobes) * 2.8))) * (waistR * 1.03),
+                y: cy + CGFloat(sin(aMid - .pi / (Double(lobes) * 2.8))) * (waistR * 1.03)
+            )
+            let cIn2 = CGPoint(
+                x: cx + CGFloat(cos(aMid + .pi / (Double(lobes) * 2.8))) * (waistR * 1.03),
+                y: cy + CGFloat(sin(aMid + .pi / (Double(lobes) * 2.8))) * (waistR * 1.03)
+            )
+            let cOut2 = CGPoint(
+                x: cx + CGFloat(cos(a1 - .pi / (Double(lobes) * 2.4))) * (tipR * 0.96),
+                y: cy + CGFloat(sin(a1 - .pi / (Double(lobes) * 2.4))) * (tipR * 0.96)
+            )
+
             if i == 0 {
-                rosette.move(to: pt)
-            } else {
-                let prevAngle = (Double(i - 1) * Double.pi / Double(lobes)) - (Double.pi / 2.0)
-                let midAngle = (prevAngle + angle) * 0.5
-                let ctrlR = (i % 2 == 0) ? outerR * 0.99 : outerR * 0.94
-                let ctrl = CGPoint(x: cx + CGFloat(cos(midAngle)) * ctrlR, y: cy + CGFloat(sin(midAngle)) * ctrlR)
-                rosette.addQuadCurve(to: pt, control: ctrl)
+                shamsa.move(to: pTip0)
             }
+            shamsa.addCurve(to: pWaist, control1: cOut1, control2: cIn1)
+            shamsa.addCurve(to: pTip1, control1: cIn2, control2: cOut2)
         }
-        rosette.closeSubpath()
-        rosettePathCache[key] = rosette
-        return rosette
+        shamsa.closeSubpath()
+
+        // 2. Subtle Interlocking Rub el Hizb (۞) 8-Point Filigree Star Frame
+        var octagram = Path()
+        let sqR = side * 0.345
+        for rot in [0.0, .pi / 4.0] {
+            for corner in 0..<4 {
+                let ang = rot + Double(corner) * (.pi * 0.5) - (.pi * 0.25)
+                let pt = CGPoint(x: cx + CGFloat(cos(ang)) * sqR, y: cy + CGFloat(sin(ang)) * sqR)
+                if corner == 0 {
+                    octagram.move(to: pt)
+                } else {
+                    octagram.addLine(to: pt)
+                }
+            }
+            octagram.closeSubpath()
+        }
+
+        // 3. Inner Calligraphic Cartouche Circle
+        let innerR = side * 0.285
+        let cartouche = Path(ellipseIn: CGRect(x: cx - innerR, y: cy - innerR, width: innerR * 2, height: innerR * 2))
+
+        // 4. Four Cardinal Nuqta Jewel Finials (N, E, S, W)
+        var finials = Path()
+        let dotDist = side * 0.432
+        let dotR = max(0.85, side * 0.022)
+        for c in 0..<4 {
+            let ang = Double(c) * (.pi * 0.5) - (.pi * 0.5)
+            let dx = cx + CGFloat(cos(ang)) * dotDist
+            let dy = cy + CGFloat(sin(ang)) * dotDist
+            finials.addEllipse(in: CGRect(x: dx - dotR, y: dy - dotR, width: dotR * 2, height: dotR * 2))
+        }
+
+        let built = MedallionGeometry(
+            outerShamsa: shamsa,
+            innerOctagram: octagram,
+            cartoucheRing: cartouche,
+            finials: finials
+        )
+        geometryCache[key] = built
+        return built
     }
 
     var body: some View {
         let t = theme.tokens
-        let outerTint: Color = isPlaying ? t.accent : (isHighlighted ? t.accent.opacity(0.68) : t.strongHairline.opacity(0.85))
-        let innerFill: Color = isPlaying ? t.accent.opacity(0.14) : (isHighlighted ? t.accent.opacity(0.08) : Color.clear)
-        let rosette = Self.cachedRosettePath(side: size)
+        let active = isPlaying || isHighlighted
+        let outerTint: Color = isPlaying
+            ? t.accent
+            : (isHighlighted ? t.accent.opacity(0.82) : t.softGold.opacity(0.62))
+        let filigreeTint: Color = isPlaying
+            ? t.accent.opacity(0.42)
+            : (isHighlighted ? t.softGold.opacity(0.50) : t.strongHairline.opacity(0.68))
+        let innerFill: Color = isPlaying
+            ? t.accent.opacity(0.14)
+            : (isHighlighted ? t.accent.opacity(0.08) : t.insetSurface.opacity(0.46))
+        let geo = Self.cachedGeometry(side: size)
 
         ZStack {
-            if isPlaying || isHighlighted {
-                rosette.fill(innerFill)
-            }
-            rosette.stroke(outerTint, lineWidth: (isPlaying || isHighlighted) ? 1.15 : 0.85)
+            geo.outerShamsa
+                .fill(innerFill)
 
-            Circle()
-                .strokeBorder(
-                    isPlaying ? t.accent.opacity(0.50) : (isHighlighted ? t.softGold.opacity(0.45) : t.hairline.opacity(0.95)),
-                    lineWidth: 0.65
+            geo.outerShamsa
+                .stroke(outerTint, lineWidth: active ? 1.05 : 0.82)
+
+            geo.innerOctagram
+                .stroke(filigreeTint, lineWidth: 0.55)
+
+            geo.cartoucheRing
+                .fill(t.elevatedSurface.opacity(active ? 0.90 : 0.82))
+
+            geo.cartoucheRing
+                .stroke(
+                    isPlaying ? t.accent.opacity(0.55) : t.softGold.opacity(active ? 0.58 : 0.36),
+                    lineWidth: 0.62
                 )
-                .padding(size * 0.16)
+
+            geo.finials
+                .fill(isPlaying ? t.accent : t.softGold.opacity(0.75))
 
             Text("\(number)")
-                .font(.system(size: number >= 100 ? size * 0.27 : size * 0.31, weight: (isPlaying || isHighlighted) ? .bold : .semibold).monospacedDigit())
-                .foregroundStyle((isPlaying || isHighlighted) ? t.accent : t.primaryInk.opacity(0.86))
-                .minimumScaleFactor(0.75)
+                .font(
+                    .system(
+                        size: number >= 100 ? size * 0.245 : (number >= 10 ? size * 0.275 : size * 0.30),
+                        weight: active ? .bold : .semibold,
+                        design: .serif
+                    )
+                    .monospacedDigit()
+                )
+                .foregroundStyle(active ? t.accent : t.primaryInk.opacity(0.88))
+                .minimumScaleFactor(0.72)
         }
         .frame(width: size, height: size)
     }

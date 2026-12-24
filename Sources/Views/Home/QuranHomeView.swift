@@ -2674,11 +2674,13 @@ struct QuranHomeView: View {
         let activeSurah = audio.isPlaying ? audio.currentSurahNumber : nil
         let lastReadPos = store.lastRead
         let isDark = isDarkResolved
+        let totalCount = displayedSurahs.count
 
-        return LazyVStack(spacing: 9) {
-            ForEach(displayedSurahs) { surah in
+        return LazyVStack(spacing: 0) {
+            ForEach(Array(displayedSurahs.enumerated()), id: \.element.id) { idx, surah in
                 let isPlaying = (activeSurah == surah.number)
                 let isLastRead = (lastReadPos?.surahNumber == surah.number)
+                let showDivider = (idx < totalCount - 1)
 
                 Button {
                     QuranHaptics.light()
@@ -2692,12 +2694,13 @@ struct QuranHomeView: View {
                         isPlaying: isPlaying,
                         isLastRead: isLastRead,
                         lastReadAyah: isLastRead ? lastReadPos?.ayahNumber : nil,
-                        isDark: isDark
+                        isDark: isDark,
+                        showsBottomDivider: showDivider
                     )
                     .equatable()
                 }
-                .quranElasticCardPress()
-                .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 18, style: .continuous))
+                .buttonStyle(.plain)
+                .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 14, style: .continuous))
                 .contextMenu {
                     Button {
                         store.openSurah(surah.number, mode: .ayahList)
@@ -2722,45 +2725,61 @@ struct QuranHomeView: View {
                 }
             }
         }
+        .padding(.vertical, 4)
+        .quranEditorialSurface(cornerRadius: 22)
         .animation(QuranLiquidSpring.morph, value: surahFilter)
     }
 
     private var juzListSection: some View {
         let t = theme.tokens
         let lang = store.language
-        return LazyVStack(spacing: 9) {
-            ForEach(repository.juzSummaries) { info in
+        let summaries = repository.juzSummaries
+        return LazyVStack(spacing: 0) {
+            ForEach(Array(summaries.enumerated()), id: \.element.id) { idx, info in
                 Button {
                     QuranHaptics.light()
                     store.openSurah(info.startSurahNumber, ayah: info.startAyahNumber, page: info.startPage)
                 } label: {
-                    HStack(spacing: 13) {
-                        QuranSurahMedallionBadge(number: info.juz, size: 38)
+                    VStack(spacing: 0) {
+                        HStack(spacing: 13) {
+                            QuranSurahMedallionBadge(number: info.juz, size: 40)
 
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(L.juzNumber(lang, info.juz))
-                                .font(.system(size: 14.5, weight: .semibold))
-                                .foregroundStyle(t.primaryInk)
-                            Text("\(info.startSurahName) · \(L.verse(lang)) \(info.startAyahNumber) · \(L.pageShort(lang)) \(info.startPage)")
-                                .font(.system(size: 11.5).monospacedDigit())
-                                .foregroundStyle(t.secondaryInk)
-                                .lineLimit(1)
+                            VStack(alignment: .leading, spacing: 2.5) {
+                                Text(L.juzNumber(lang, info.juz))
+                                    .font(.system(size: 15, weight: .semibold))
+                                    .tracking(-0.18)
+                                    .foregroundStyle(t.primaryInk)
+                                Text("\(info.startSurahName) · \(L.verse(lang)) \(info.startAyahNumber) · \(L.pageShort(lang)) \(info.startPage)")
+                                    .font(.system(size: 11.5).monospacedDigit())
+                                    .foregroundStyle(t.secondaryInk)
+                                    .lineLimit(1)
+                            }
+
+                            Spacer(minLength: 8)
+
+                            Text(info.startSurahArabic)
+                                .font(store.arabicFontChoice.swiftUIFont(size: 21))
+                                .foregroundStyle(t.accent)
+                                .environment(\.layoutDirection, .rightToLeft)
                         }
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 11.5)
+                        .contentShape(Rectangle())
 
-                        Spacer(minLength: 8)
-
-                        Text(info.startSurahArabic)
-                            .font(store.arabicFontChoice.swiftUIFont(size: 21))
-                            .foregroundStyle(t.accent)
-                            .environment(\.layoutDirection, .rightToLeft)
+                        if idx < summaries.count - 1 {
+                            Rectangle()
+                                .fill(t.hairline.opacity(0.82))
+                                .frame(height: 0.65)
+                                .padding(.leading, 67)
+                                .padding(.trailing, 14)
+                        }
                     }
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 12)
-                    .quranEditorialSurface(cornerRadius: 18)
                 }
-                .quranElasticCardPress()
+                .buttonStyle(.plain)
             }
         }
+        .padding(.vertical, 4)
+        .quranEditorialSurface(cornerRadius: 22)
     }
 }
 
@@ -2968,6 +2987,7 @@ private struct SurahRowCard: View, Equatable {
     let isLastRead: Bool
     var lastReadAyah: Int? = nil
     var isDark: Bool = false
+    var showsBottomDivider: Bool = true
 
     static func == (lhs: SurahRowCard, rhs: SurahRowCard) -> Bool {
         lhs.surah.number == rhs.surah.number
@@ -2977,93 +2997,91 @@ private struct SurahRowCard: View, Equatable {
             && lhs.isLastRead == rhs.isLastRead
             && lhs.lastReadAyah == rhs.lastReadAyah
             && lhs.isDark == rhs.isDark
+            && lhs.showsBottomDivider == rhs.showsBottomDivider
     }
 
     var body: some View {
         let t = theme.tokens
         let active = isPlaying || isLastRead
-        let shape = RoundedRectangle(cornerRadius: 18, style: .continuous)
         let primaryTitle = isTranslationOnly ? surah.meaning(for: language) : surah.name
-        let subLine: String = {
-            if isTranslationOnly {
-                return "\(surah.name) · \(surah.ayahCount) \(L.verses(language)) · \(surah.revelationLabel(for: language))"
-            }
-            return surah.shortMetaLine(for: language)
-        }()
+        let meaningOrLatin = isTranslationOnly ? surah.name : surah.meaning(for: language)
+        let metaLine = "\(surah.revelationLabel(for: language)) · \(surah.ayahCount) \(L.verses(language))"
 
-        HStack(spacing: 13) {
-            QuranSurahMedallionBadge(
-                number: surah.number,
-                size: 40,
-                isHighlighted: isLastRead,
-                isPlaying: isPlaying
-            )
+        VStack(spacing: 0) {
+            HStack(spacing: 13) {
+                QuranSurahMedallionBadge(
+                    number: surah.number,
+                    size: 42,
+                    isHighlighted: isLastRead,
+                    isPlaying: isPlaying
+                )
 
-            VStack(alignment: .leading, spacing: 3) {
-                HStack(spacing: 6.5) {
-                    Text(primaryTitle)
-                        .font(.system(size: 15.5, weight: isLastRead ? .bold : .semibold))
-                        .tracking(-0.2)
-                        .foregroundStyle(t.primaryInk)
+                VStack(alignment: .leading, spacing: 2.5) {
+                    HStack(spacing: 6) {
+                        Text(primaryTitle)
+                            .font(.system(size: 15.5, weight: active ? .semibold : .medium))
+                            .tracking(-0.22)
+                            .foregroundStyle(active ? t.accent : t.primaryInk)
+                            .lineLimit(1)
+
+                        if isPlaying {
+                            AnimatedRecitationEqualizer(isPlaying: true, tint: t.accent)
+                                .scaleEffect(0.72)
+                        } else if isLastRead, let ayah = lastReadAyah {
+                            Text("· \(L.verse(language)) \(ayah)")
+                                .font(.system(size: 11, weight: .semibold).monospacedDigit())
+                                .foregroundStyle(t.accent.opacity(0.90))
+                                .lineLimit(1)
+                                .fixedSize()
+                        }
+                    }
+
+                    Text(meaningOrLatin)
+                        .font(.system(size: 12.2, weight: .regular))
+                        .foregroundStyle(t.primaryInk.opacity(isDark ? 0.72 : 0.66))
                         .lineLimit(1)
 
-                    if isPlaying {
-                        AnimatedRecitationEqualizer(isPlaying: true, tint: t.accent)
-                            .scaleEffect(0.72)
-                    } else if isLastRead, let ayah = lastReadAyah {
-                        Text("\(L.verse(language)) \(ayah)")
-                            .font(.system(size: 9.5, weight: .bold).monospacedDigit())
-                            .foregroundStyle(t.accent)
-                            .padding(.horizontal, 6.5)
-                            .frame(height: 17)
-                            .background(t.accent.opacity(isDark ? 0.16 : 0.10), in: Capsule())
-                            .fixedSize()
+                    Text(metaLine)
+                        .font(.system(size: 10.8, weight: .regular).monospacedDigit())
+                        .foregroundStyle(t.secondaryInk.opacity(0.84))
+                        .lineLimit(1)
+                }
+
+                Spacer(minLength: 8)
+
+                VStack(alignment: .trailing, spacing: 3) {
+                    if !isTranslationOnly {
+                        Text(surah.arabicName)
+                            .font(arabicFont)
+                            .foregroundStyle(active ? t.accent : t.primaryInk.opacity(0.94))
+                            .environment(\.layoutDirection, .rightToLeft)
                     }
-                }
 
-                Text(subLine)
-                    .font(.system(size: 11.5))
-                    .foregroundStyle(isLastRead ? t.primaryInk.opacity(0.68) : t.secondaryInk)
-                    .lineLimit(1)
+                    Text("\(L.pageShort(language)) \(surah.startPage)")
+                        .font(.system(size: 10.5, weight: .medium, design: .serif).monospacedDigit())
+                        .foregroundStyle(t.secondaryInk.opacity(0.72))
+                }
             }
-
-            Spacer(minLength: 8)
-
-            VStack(alignment: .trailing, spacing: 2) {
-                if !isTranslationOnly {
-                    Text(surah.arabicName)
-                        .font(arabicFont)
-                        .foregroundStyle(active ? t.accent : t.primaryInk)
-                        .environment(\.layoutDirection, .rightToLeft)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 11)
+            .background {
+                if active {
+                    RoundedRectangle(cornerRadius: 15, style: .continuous)
+                        .fill(t.accent.opacity(isPlaying ? (isDark ? 0.13 : 0.08) : (isDark ? 0.085 : 0.05)))
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
                 }
-
-                Text("\(L.pageShort(language)) \(surah.startPage)")
-                    .font(.system(size: 10.5).monospacedDigit())
-                    .foregroundStyle(t.secondaryInk.opacity(0.76))
             }
-        }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 12)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background {
-            ZStack {
-                shape.fill(t.elevatedSurface)
-                if isLastRead {
-                    shape.fill(t.accent.opacity(isDark ? 0.085 : 0.052))
-                } else if isPlaying {
-                    shape.fill(t.accent.opacity(isDark ? 0.11 : 0.068))
-                }
+            .contentShape(Rectangle())
+
+            if showsBottomDivider {
+                Rectangle()
+                    .fill(t.hairline.opacity(isDark ? 0.72 : 0.85))
+                    .frame(height: 0.65)
+                    .padding(.leading, 69)
+                    .padding(.trailing, 14)
             }
         }
-        .clipShape(shape)
-        .overlay(
-            shape.strokeBorder(
-                (isLastRead || isPlaying)
-                    ? t.accent.opacity(isDark ? 0.28 : 0.20)
-                    : (isDark ? Color.white.opacity(0.11) : t.hairline),
-                lineWidth: (isLastRead || isPlaying) ? 0.9 : 0.7
-            )
-        )
     }
 }
 
