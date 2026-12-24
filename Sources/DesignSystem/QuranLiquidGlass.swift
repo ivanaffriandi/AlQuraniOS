@@ -11,13 +11,13 @@ enum QuranAppVersion {
     static var marketing: String {
         let raw = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String)?
             .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return raw.isEmpty ? "4.9.40" : raw
+        return raw.isEmpty ? "4.9.41" : raw
     }
 
     static var build: String {
         let raw = (Bundle.main.infoDictionary?["CFBundleVersion"] as? String)?
             .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return raw.isEmpty ? "89" : raw
+        return raw.isEmpty ? "90" : raw
     }
 
     static var prefixed: String {
@@ -164,36 +164,48 @@ enum QuranHaptics {
         notifGen.notificationOccurred(.success)
     }
 
+    private static var isForegroundActive: Bool {
+        UIApplication.shared.applicationState == .active
+    }
+
     static func light() {
+        guard isForegroundActive else { return }
         lightGen.impactOccurred(intensity: 0.72)
     }
 
     static func soft() {
+        guard isForegroundActive else { return }
         softGen.impactOccurred(intensity: 0.85)
     }
 
     static func medium() {
+        guard isForegroundActive else { return }
         mediumGen.impactOccurred(intensity: 0.88)
     }
 
     static func selection() {
+        guard isForegroundActive else { return }
         selectionGen.selectionChanged()
     }
 
     static func success() {
+        guard isForegroundActive else { return }
         notifGen.notificationOccurred(.success)
     }
 
     static func warning() {
+        guard isForegroundActive else { return }
         notifGen.notificationOccurred(.warning)
     }
 
     static func error() {
+        guard isForegroundActive else { return }
         notifGen.notificationOccurred(.error)
     }
 
     /// Physical multi-burst vibration + heavy error haptic shockwave for wrong PIN rejection.
     static func pinRejectionBurst() {
+        guard isForegroundActive else { return }
         let heavyGen = UIImpactFeedbackGenerator(style: .heavy)
         heavyGen.prepare()
         notifGen.prepare()
@@ -209,6 +221,7 @@ enum QuranHaptics {
 
     /// Crisp ascending multi-stage confirmation haptic for successful PIN unlock.
     static func pinUnlockCelebration() {
+        guard isForegroundActive else { return }
         softGen.impactOccurred(intensity: 0.80)
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
             notifGen.notificationOccurred(.success)
@@ -216,6 +229,7 @@ enum QuranHaptics {
     }
     /// Crisp, physical subhah bead click felt distinctly in the fingertips on every Tasbih count.
     static func tasbihBeadClick() {
+        guard isForegroundActive else { return }
         rigidGen.prepare()
         mediumGen.prepare()
         rigidGen.impactOccurred(intensity: 0.96)
@@ -226,6 +240,7 @@ enum QuranHaptics {
 
     /// Unmistakable multi-pulse tactile & vibration milestone when reaching 33 / 66 / 99 / 100 in Tasbih.
     static func tasbihCycleMilestone(isFullHundred: Bool = false) {
+        guard isForegroundActive else { return }
         let heavyGen = UIImpactFeedbackGenerator(style: .heavy)
         heavyGen.prepare()
         rigidGen.prepare()
@@ -2054,6 +2069,7 @@ private struct QuranObservedAutosizingSheetBody<Header: View, Content: View, Bac
                     .scrollClipDisabled(false)
                     .scrollBounceBehavior(.basedOnSize)
                     .scrollDismissesKeyboard(.interactively)
+                    .allowsHitTesting(!isClosing)
                     .padding(.bottom, bottomViewportInset)
                     .onScrollPhaseChange { oldPhase, newPhase in
                         scrollPhase = newPhase
@@ -2170,15 +2186,15 @@ private struct QuranObservedAutosizingSheetBody<Header: View, Content: View, Bac
                     #endif
                 }
                 .shadow(
-                    color: Color.black.opacity(isDarkPalette ? 0.36 : 0.12),
-                    radius: 26,
+                    color: Color.black.opacity(isDarkPalette ? 0.32 : 0.10),
+                    radius: 16,
                     x: 0,
-                    y: 12
+                    y: 8
                 )
                 .padding(.horizontal, outerGap)
                 .padding(.bottom, bottomGap)
                 .scaleEffect(
-                    isVisuallyOpen ? (1.0 - dismissDragProgress * 0.014) : 0.955,
+                    isVisuallyOpen ? (1.0 - dismissDragProgress * 0.014) : 0.965,
                     anchor: .bottom
                 )
                 .offset(y: isVisuallyOpen ? liveTranslationY : (liveCardHeight + bottomGap + 36))
@@ -2222,7 +2238,9 @@ private struct QuranObservedAutosizingSheetBody<Header: View, Content: View, Bac
         }
         .ignoresSafeArea(.container)
         .onAppear {
-            DispatchQueue.main.async {
+            // Fallback ONLY if inner ScrollView content didn't emit a geometry pass within 32ms;
+            // prevents mid-flight card height resize hitches so drawer slide-in is 100% pure GPU offset!
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.032) {
                 if !didTriggerOpen {
                     didTriggerOpen = true
                     controller.animateIn()
@@ -2433,6 +2451,9 @@ private struct QuranDrawerItemPresenter<Item: Identifiable, DrawerContent: View>
 
     func updateUIViewController(_ anchorVC: UIViewController, context: Context) {
         let coordinator = context.coordinator
+        if item == nil && coordinator.presentedHost == nil {
+            return
+        }
         coordinator.latestBindingReset = {
             if self.item != nil { self.item = nil }
         }
@@ -2709,12 +2730,13 @@ final class QuranChromeOrchestrator: ObservableObject {
     @Published private(set) var isKeyboardVisible: Bool = false
     @Published private(set) var activeDrawerCount: Int = 0
     @Published private(set) var isSubpageDockCompact: Bool = false
+    @Published private(set) var isAnyScrollActive: Bool = false
 
     private(set) var isRootScrollActive: Bool = false
     private(set) var isSubpageScrollActive: Bool = false
 
     var isUserInteractingWithScrollOrDrawer: Bool {
-        isRootScrollActive || isSubpageScrollActive || activeDrawerCount > 0
+        isAnyScrollActive || activeDrawerCount > 0
     }
 
     private weak var tabBarController: UITabBarController?
@@ -2773,11 +2795,21 @@ final class QuranChromeOrchestrator: ObservableObject {
     }
 
     func setRootScrollActive(_ active: Bool) {
+        guard isRootScrollActive != active else { return }
         isRootScrollActive = active
+        let nextAny = (isRootScrollActive || isSubpageScrollActive)
+        if isAnyScrollActive != nextAny {
+            isAnyScrollActive = nextAny
+        }
     }
 
     func setSubpageScrollActive(_ active: Bool) {
+        guard isSubpageScrollActive != active else { return }
         isSubpageScrollActive = active
+        let nextAny = (isRootScrollActive || isSubpageScrollActive)
+        if isAnyScrollActive != nextAny {
+            isAnyScrollActive = nextAny
+        }
     }
 
     func drawerDidOpen() {
@@ -2800,8 +2832,12 @@ final class QuranChromeOrchestrator: ObservableObject {
         }
         if hidden {
             isRootScrollActive = false
+            let nextAny = isSubpageScrollActive
+            if isAnyScrollActive != nextAny { isAnyScrollActive = nextAny }
         } else {
             isSubpageScrollActive = false
+            let nextAny = isRootScrollActive
+            if isAnyScrollActive != nextAny { isAnyScrollActive = nextAny }
             if isSubpageDockCompact {
                 isSubpageDockCompact = false
             }
@@ -2826,6 +2862,9 @@ final class QuranChromeOrchestrator: ObservableObject {
     func handleTabSwitched() {
         isRootScrollActive = false
         isSubpageScrollActive = false
+        if isAnyScrollActive {
+            isAnyScrollActive = false
+        }
         if isSubpageDockCompact {
             isSubpageDockCompact = false
         }

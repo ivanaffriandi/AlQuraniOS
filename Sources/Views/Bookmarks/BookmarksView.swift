@@ -639,6 +639,7 @@ private struct MassiveLiveVoiceWaveformView: View {
     let instantLevel: Float
     let accent: Color
     let isDark: Bool
+    var isActive: Bool = true
 
     private struct SiriRibbonSpec {
         let ampScale: CGFloat
@@ -781,7 +782,7 @@ private struct MassiveLiveVoiceWaveformView: View {
         let dark = isDark
         let waveAccent = accent
 
-        TimelineView(.animation) { timeline in
+        TimelineView(.animation(minimumInterval: 1.0 / 60.0, paused: !isActive)) { timeline in
             let now = timeline.date.timeIntervalSinceReferenceDate
             Canvas { ctx, size in
                 Self.drawSiriFluidWaves(
@@ -6968,7 +6969,8 @@ private struct NativeJournalEditorView: View {
                         bars: voiceEngine.liveBars,
                         instantLevel: voiceEngine.instantLevel,
                         accent: accent,
-                        isDark: isDarkResolved
+                        isDark: isDarkResolved,
+                        isActive: isRecordingVoice
                     )
                     .frame(maxWidth: .infinity)
                     .frame(height: 40)

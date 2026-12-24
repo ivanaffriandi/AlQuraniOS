@@ -5,7 +5,6 @@ struct QuranHomeView: View {
     @EnvironmentObject private var store: QuranStore
     @EnvironmentObject private var audio: QuranAudioPlayer
     @EnvironmentObject private var tafsir: QuranTafsirService
-    @EnvironmentObject private var qibla: QuranQiblaService
     @Environment(\.quranTheme) private var theme
     @Environment(\.quranAppearance) private var appearance
     @Environment(\.colorScheme) private var systemScheme
@@ -424,6 +423,7 @@ struct QuranHomeView: View {
                         language: lang,
                         isSlim: isPrayerSlimPill,
                         isRamadanActive: store.isHijriRamadan(),
+                        isVisibleOnScreen: store.selectedTab == .read && store.navigationPath.isEmpty && !store.isInsideSurahReader && !isSearchExpanded,
                         glassNamespace: prayerPillNamespace
                     ) {
                         QuranHaptics.selection()
@@ -3071,6 +3071,8 @@ private struct SurahRowCard: View, Equatable {
 
 private struct HomePrayerHeaderPill: View {
     @Environment(\.quranTheme) private var theme
+    @Environment(\.scenePhase) private var scenePhase
+    @ObservedObject private var chrome = QuranChromeOrchestrator.shared
     @Namespace private var islandMorphNS
 
     let presetID: String
@@ -3078,19 +3080,35 @@ private struct HomePrayerHeaderPill: View {
     let language: AppLanguage
     let isSlim: Bool
     let isRamadanActive: Bool
+    var isVisibleOnScreen: Bool = true
     let glassNamespace: Namespace.ID
     let onTap: () -> Void
 
     var body: some View {
         let t = theme.tokens
+        let shouldRunLiveTicker = isVisibleOnScreen
+            && chrome.activeDrawerCount == 0
+            && !chrome.isAnyScrollActive
+            && scenePhase == .active
 
-        TimelineView(.periodic(from: .now, by: 1.0)) { context in
-            let now = context.date
-            let snap = QuranPrayerCalculator.snapshot(
-                now: now,
-                presetID: presetID,
-                deviceTimeZone: timeZone
-            )
+        Group {
+            if shouldRunLiveTicker {
+                TimelineView(.periodic(from: .now, by: 1.0)) { context in
+                    pillBody(now: context.date, tokens: t)
+                }
+            } else {
+                pillBody(now: Date(), tokens: t)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func pillBody(now: Date, tokens t: QuranThemeTokens) -> some View {
+        let snap = QuranPrayerCalculator.snapshot(
+            now: now,
+            presetID: presetID,
+            deviceTimeZone: timeZone
+        )
             let entered = snap.activeJustEnteredPrayer
             let isSoon = snap.isApproachingSoon
             let emerald = Color(red: 0.16, green: 0.72, blue: 0.48)
@@ -3195,7 +3213,6 @@ private struct HomePrayerHeaderPill: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel("\(primaryName) \(snap.formattedTime(snap.nextPrayer.time)), \(snap.formattedCountdown) \(L.prayerLeft(language))")
             }
-        }
     }
 
     @ViewBuilder
@@ -3238,7 +3255,6 @@ struct QuranSharedHomeRouteDestination: View {
     @EnvironmentObject private var repository: QuranRepository
     @EnvironmentObject private var store: QuranStore
     @EnvironmentObject private var audio: QuranAudioPlayer
-    @EnvironmentObject private var qibla: QuranQiblaService
 
     let route: HomeRoute
 
@@ -3269,7 +3285,7 @@ struct QuranSharedHomeRouteDestination: View {
                 .environmentObject(repository)
                 .environmentObject(store)
                 .environmentObject(audio)
-                .environmentObject(qibla)
+                .environmentObject(QuranQiblaService.shared)
                 .quranEnableNativeSwipeBack()
                 .toolbar(.hidden, for: .navigationBar)
                 .toolbar(.hidden, for: .tabBar)
@@ -3281,7 +3297,7 @@ struct QuranSharedHomeRouteDestination: View {
                 .environmentObject(repository)
                 .environmentObject(store)
                 .environmentObject(audio)
-                .environmentObject(qibla)
+                .environmentObject(QuranQiblaService.shared)
                 .quranEnableNativeSwipeBack()
                 .toolbar(.hidden, for: .navigationBar)
                 .toolbar(.hidden, for: .tabBar)

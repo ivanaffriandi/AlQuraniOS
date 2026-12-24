@@ -468,6 +468,8 @@ struct QuranNativeTabBottomAccessoryView: View {
     @EnvironmentObject private var repository: QuranRepository
     @EnvironmentObject private var store: QuranStore
     @EnvironmentObject private var audio: QuranAudioPlayer
+    @ObservedObject private var chrome = QuranChromeOrchestrator.shared
+    @Environment(\.scenePhase) private var scenePhase
     @Environment(\.quranTheme) private var theme
     @Environment(\.quranAppearance) private var appearance
     @Environment(\.colorScheme) private var systemScheme
@@ -509,7 +511,10 @@ struct QuranNativeTabBottomAccessoryView: View {
                                 let p = repository.ayah(surah: sNum, ayah: aNum)?.page
                                 store.jumpToActiveAudioVerse(surah: sNum, ayah: aNum, page: p)
                             } label: {
-                                ReaderActiveWordSyncScope(wordSync: audio.wordSync, isEnabled: true) { liveWordPos in
+                                let isAccessoryActivelyVisible = !chrome.isTabBarHidden
+                                    && chrome.activeDrawerCount == 0
+                                    && scenePhase == .active
+                                ReaderActiveWordSyncScope(wordSync: audio.wordSync, isEnabled: isAccessoryActivelyVisible) { liveWordPos in
                                     QuranLiveWordGlossBar(
                                         surahNumber: lyricSurahNum,
                                         ayah: lyricAyahObj,
@@ -522,7 +527,8 @@ struct QuranNativeTabBottomAccessoryView: View {
                                         appliesGlassChrome: false,
                                         chapterSurahNumber: sNum,
                                         currentChapterAyahNumber: aNum,
-                                        isPlayingBismillahPrelude: isBismillah
+                                        isPlayingBismillahPrelude: isBismillah,
+                                        isHostedInRootTabAccessory: true
                                     )
                                 }
                                 // Asymmetric inset: full leading width on the left, clean clearance only before the trailing Play/Pause button!
@@ -4166,7 +4172,6 @@ struct TafsirReaderSheet: View {
             loadCurrent(force: false)
         }
         .onChange(of: currentAyahNumber) { _, _ in
-            QuranHaptics.selection()
             loadCurrent(force: false)
         }
     }

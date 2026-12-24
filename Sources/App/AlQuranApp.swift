@@ -7,7 +7,7 @@ struct AlQuranApp: App {
     @StateObject private var store = QuranStore()
     @StateObject private var audio = QuranAudioPlayer()
     @StateObject private var tafsir = QuranTafsirService()
-    @StateObject private var qibla = QuranQiblaService()
+    private let qibla = QuranQiblaService.shared
 
     var body: some Scene {
         WindowGroup {
@@ -209,7 +209,6 @@ private struct AlQuranRootView: View {
     @EnvironmentObject private var repository: QuranRepository
     @EnvironmentObject private var store: QuranStore
     @EnvironmentObject private var audio: QuranAudioPlayer
-    @EnvironmentObject private var qibla: QuranQiblaService
     @Environment(\.scenePhase) private var scenePhase
     @State private var localCalendarDay: Int = QuranRoundedTabIcon.currentLocalDayOfMonth()
 
@@ -308,9 +307,16 @@ private struct AlQuranRootView: View {
             }
             .onChange(of: store.selectedTab) { _, _ in
                 quranDismissKeyboard()
-                QuranHaptics.selection()
+                if scenePhase == .active && store.hasCompletedOnboarding {
+                    QuranHaptics.selection()
+                }
                 QuranChromeOrchestrator.shared.handleTabSwitched()
                 QuranTabBarAnimator.syncStoreSubscreenState(store.isInsideFullSubscreen, animated: true)
+            }
+            .onChange(of: scenePhase) { _, nextPhase in
+                if nextPhase != .active {
+                    QuranQiblaService.shared.stopCompass()
+                }
             }
             .onChange(of: store.isInsideFullSubscreen) { _, insideSubscreen in
                 QuranTabBarAnimator.syncStoreSubscreenState(insideSubscreen, animated: true)
@@ -497,7 +503,7 @@ private struct AlQuranRootView: View {
             .quranDrawer(isPresented: $store.showQiblaSheet) {
                 QiblaCompassSheet()
                     .environmentObject(store)
-                    .environmentObject(qibla)
+                    .environmentObject(QuranQiblaService.shared)
             }
             .quranDrawer(isPresented: $store.showKhatamSheet) {
                 KhatamPlannerSheet()

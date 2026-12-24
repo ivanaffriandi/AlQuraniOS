@@ -4113,6 +4113,8 @@ struct QuranLiveWordGlossBar: View {
     @Environment(\.quranTheme) private var theme
     @Environment(\.quranAppearance) private var appearance
     @Environment(\.colorScheme) private var systemScheme
+    @Environment(\.scenePhase) private var scenePhase
+    @ObservedObject private var chrome = QuranChromeOrchestrator.shared
     @ObservedObject private var wbwService = QuranWordByWordService.shared
 
     let surahNumber: Int
@@ -4127,6 +4129,7 @@ struct QuranLiveWordGlossBar: View {
     var chapterSurahNumber: Int? = nil
     var currentChapterAyahNumber: Int? = nil
     var isPlayingBismillahPrelude: Bool = false
+    var isHostedInRootTabAccessory: Bool = false
 
     @State private var isScrubberAdvancing: Bool = true
     @State private var tapeTracker = ContinuousArabicTapeTracker()
@@ -4139,12 +4142,42 @@ struct QuranLiveWordGlossBar: View {
         chapterSurahNumber ?? surahNumber
     }
 
+    private static func highClarityAudioAccent(
+        accent: Color,
+        softGold: Color,
+        theme: QuranAppTheme,
+        isDark: Bool
+    ) -> Color {
+        let base = (theme == .ink) ? softGold : accent
+        let traits = UITraitCollection(userInterfaceStyle: isDark ? .dark : .light)
+        let ui = UIColor(base).resolvedColor(with: traits)
+        var h: CGFloat = 0, s: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 1
+        if ui.getHue(&h, saturation: &s, brightness: &b, alpha: &a) {
+            if s < 0.14 {
+                return isDark
+                    ? Color(red: 0.97, green: 0.80, blue: 0.38)
+                    : Color(red: 0.68, green: 0.42, blue: 0.06)
+            }
+            let boostedS = min(1.0, max(s * 1.28, s + 0.16))
+            let boostedB = isDark
+                ? max(0.92, min(1.0, b * 1.16))
+                : min(0.68, max(0.40, b * 0.88))
+            return Color(hue: Double(h), saturation: Double(boostedS), brightness: Double(boostedB))
+        }
+        return base
+    }
+
     var body: some View {
         let t = theme.tokens
         let rev = wbwService.revision
         let words = wbwService.words(surah: surahNumber, ayah: ayah, language: language)
         let resolvedPos = max(1, activeWordPosition ?? 1)
-        let vividAccent: Color = (theme == .ink) ? t.softGold : t.accent
+        let vividAccent = Self.highClarityAudioAccent(
+            accent: t.accent,
+            softGold: t.softGold,
+            theme: theme,
+            isDark: isDarkResolved
+        )
         let targetChapterNum = effectiveChapterSurahNumber
 
         Group {
@@ -4187,10 +4220,10 @@ struct QuranLiveWordGlossBar: View {
     private var streamEdgeFadeMask: LinearGradient {
         LinearGradient(
             stops: [
-                .init(color: .black.opacity(0.04), location: 0.0),
-                .init(color: .black, location: 0.085),
-                .init(color: .black, location: 0.915),
-                .init(color: .black.opacity(0.04), location: 1.0)
+                .init(color: .black.opacity(0.05), location: 0.0),
+                .init(color: .black, location: 0.045),
+                .init(color: .black, location: 0.955),
+                .init(color: .black.opacity(0.05), location: 1.0)
             ],
             startPoint: .leading,
             endPoint: .trailing
@@ -4273,7 +4306,7 @@ struct QuranLiveWordGlossBar: View {
         tokens t: QuranThemeTokens
     ) -> some View {
         let fontChoice = store.arabicFontChoice
-        let fontSize: CGFloat = 17.5
+        let fontSize: CGFloat = isCompactInline ? 18.4 : 19.5
         let wordFont = fontChoice.swiftUIFont(size: fontSize)
         let verticalCenterShift: CGFloat = (fontChoice == .amiriQuran) ? -1.2 : 0.0
         let surahObj = repository.surah(chapterNum)
@@ -4281,10 +4314,13 @@ struct QuranLiveWordGlossBar: View {
         let hasBismillahSeg = (chapterNum != 1 && chapterNum != 9)
         let minSeg = hasBismillahSeg ? 0 : 1
         let currentSegIdx = isBismillahPrelude && hasBismillahSeg ? 0 : min(max(1, activeAyahNum), totalAyahs)
-        let idleInk = t.primaryInk.opacity(isDarkResolved ? 0.44 : 0.40)
+        let idleInk = t.primaryInk.opacity(isDarkResolved ? 0.66 : 0.58)
         let isDark = isDarkResolved
-        let hPad: CGFloat = 8.0
-        let shouldPause = !isScrubberAdvancing || QuranChromeOrchestrator.shared.isUserInteractingWithScrollOrDrawer
+        let hPad: CGFloat = 7.0
+        let shouldPause = !isScrubberAdvancing
+            || chrome.isUserInteractingWithScrollOrDrawer
+            || (isHostedInRootTabAccessory && chrome.isTabBarHidden)
+            || scenePhase != .active
         let cache = QuranContinuousArabicStreamCache.shared
 
         return maybeWrapGlass(
@@ -4294,7 +4330,7 @@ struct QuranLiveWordGlossBar: View {
                 // Optical RTL reading playhead (slightly right-of-center so active word + upcoming stream & next verse boundary pill read effortlessly!)
                 let playheadX = viewportW * 0.58
 
-                TimelineView(.animation(paused: shouldPause)) { timeline in
+                TimelineView(.animation(minimumInterval: 1.0 / 60.0, paused: shouldPause)) { timeline in
                     let _ = timeline.date
                     let uptime = ProcessInfo.processInfo.systemUptime
                     let frameActiveWordPos = resolvedWordPos ?? scrubber.activeWordPosition
@@ -4422,8 +4458,8 @@ struct QuranLiveWordGlossBar: View {
                                 let wRight = segRightX - seg.wordStarts[i]
                                 let wWidth = seg.wordWidths[i]
                                 let wLeft = wRight - wWidth
-                                if wRight < -48 { break }
-                                if wLeft > size.width + 48 { continue }
+                                if wRight < -18 { break }
+                                if wLeft > size.width + 18 { continue }
 
                                 let wordStr = seg.words[i]
                                 let wordPos1Based = i + 1
@@ -4442,6 +4478,18 @@ struct QuranLiveWordGlossBar: View {
                                         let resolved = ctx.resolve(Text(wordStr).font(wordFont).foregroundStyle(idleInk))
                                         ctx.draw(resolved, at: CGPoint(x: wRight, y: centerY), anchor: .trailing)
                                     } else {
+                                        let focusH = min(size.height - 8.0, 29.0)
+                                        let focusRect = CGRect(
+                                            x: wLeft - 4.5,
+                                            y: badgeCenterY - focusH * 0.5,
+                                            width: wWidth + 9.0,
+                                            height: focusH
+                                        )
+                                        ctx.fill(
+                                            Path(roundedRect: focusRect, cornerRadius: 8.0, style: .continuous),
+                                            with: .color(vividAccent.opacity(isDark ? 0.19 : 0.13))
+                                        )
+
                                         let idleResolved = ctx.resolve(Text(wordStr).font(wordFont).foregroundStyle(idleInk))
                                         ctx.draw(idleResolved, at: CGPoint(x: wRight, y: centerY), anchor: .trailing)
 
@@ -4520,37 +4568,41 @@ struct QuranLiveWordGlossBar: View {
             language: language
         )
         let wordKey = "\(ayah.globalNumber)-\(activeItem.position)"
-        let wordFont = store.arabicFontChoice.swiftUIFont(size: 17.5)
+        let wordFont = store.arabicFontChoice.swiftUIFont(size: isCompactInline ? 18.8 : 20.2)
         let baselineShift: CGFloat = (store.arabicFontChoice == .amiriQuran) ? -1.0 : 0.0
-        let shouldPauseFill = !isScrubberAdvancing || QuranChromeOrchestrator.shared.isUserInteractingWithScrollOrDrawer
+        let shouldPauseFill = !isScrubberAdvancing
+            || chrome.isUserInteractingWithScrollOrDrawer
+            || (isHostedInRootTabAccessory && chrome.isTabBarHidden)
+            || scenePhase != .active
+        let idleWordInk = t.primaryInk.opacity(isDarkResolved ? 0.60 : 0.52)
 
         return maybeWrapGlass(
             ZStack {
-                HStack(spacing: 7) {
+                HStack(spacing: 7.5) {
                     if !meaning.isEmpty {
                         Text(meaning)
-                            .font(.system(size: 12.8, weight: .semibold))
+                            .font(.system(size: isCompactInline ? 12.8 : 13.6, weight: .semibold))
                             .foregroundStyle(t.primaryInk)
                             .lineLimit(1)
                             .minimumScaleFactor(0.75)
                             .truncationMode(.tail)
 
                         Circle()
-                            .fill(vividAccent.opacity(0.58))
-                            .frame(width: 3.5, height: 3.5)
+                            .fill(vividAccent.opacity(0.75))
+                            .frame(width: 3.8, height: 3.8)
                     }
 
-                    TimelineView(.animation(paused: shouldPauseFill)) { timeline in
+                    TimelineView(.animation(minimumInterval: 1.0 / 60.0, paused: shouldPauseFill)) { timeline in
                         let _ = timeline.date
                         let liveFill: Double = (scrubber.activeWordPosition == activeItem.position)
-                            ? min(1.0, max(0.14, scrubber.interpolatedActiveWordFill()))
+                            ? min(1.0, max(0.16, scrubber.interpolatedActiveWordFill()))
                             : 1.0
                         QuranProgressiveArabicWord(
                             text: activeItem.arabic,
                             font: wordFont,
                             fillFraction: liveFill,
                             activeColor: vividAccent,
-                            idleColor: t.primaryInk.opacity(0.36)
+                            idleColor: idleWordInk
                         )
                         .baselineOffset(baselineShift)
                         .padding(.horizontal, 2)
@@ -5151,7 +5203,6 @@ private struct SurahTafsirStudyView: View {
             loadActiveTafsir(force: false)
         }
         .onChange(of: activeAyahNumber) { _, _ in
-            QuranHaptics.selection()
             loadActiveTafsir(force: false)
         }
         .onChange(of: surah.number) { _, _ in

@@ -1361,13 +1361,19 @@ private final class AudioRecitationInkOverlayView: UIView {
         }
         guard !lineRects.isEmpty else { return }
 
-        // Subtle luminous word-focus halo
+        // Clear, crisp active-word focus capsule so the spoken word on the Surah page is unmistakably legible
         ctx.saveGState()
-        progressiveFillColor.withAlphaComponent(isDark ? 0.16 : 0.11).setFill()
+        let fillAlpha: CGFloat = isDark ? 0.22 : 0.15
+        let borderAlpha: CGFloat = isDark ? 0.40 : 0.26
         for lr in lineRects {
-            let haloRect = lr.insetBy(dx: -4.5, dy: isPassageRTL ? -1.5 : -1.0)
+            let haloRect = lr.insetBy(dx: -5.0, dy: isPassageRTL ? -2.0 : -1.2)
             if haloRect.intersects(rect) {
-                UIBezierPath(roundedRect: haloRect, cornerRadius: 7.5).fill()
+                let path = UIBezierPath(roundedRect: haloRect, cornerRadius: 8.0)
+                progressiveFillColor.withAlphaComponent(fillAlpha).setFill()
+                path.fill()
+                progressiveFillColor.withAlphaComponent(borderAlpha).setStroke()
+                path.lineWidth = 0.8
+                path.stroke()
             }
         }
         ctx.restoreGState()
@@ -1738,8 +1744,8 @@ final class SelectablePassageTextView: UITextView {
             }
             return UIColor(
                 hue: h,
-                saturation: min(1.0, max(s * 1.24, s + 0.14)),
-                brightness: isDark ? max(0.88, min(1.0, b * 1.12)) : min(0.74, max(0.45, b * 0.95)),
+                saturation: min(1.0, max(s * 1.28, s + 0.16)),
+                brightness: isDark ? max(0.92, min(1.0, b * 1.15)) : min(0.70, max(0.42, b * 0.90)),
                 alpha: 1.0
             )
         }
@@ -1755,7 +1761,7 @@ final class SelectablePassageTextView: UITextView {
             if audioSweepDisplayLink == nil {
                 let proxy = AudioSweepDisplayLinkProxy(self)
                 let link = CADisplayLink(target: proxy, selector: #selector(AudioSweepDisplayLinkProxy.tick(_:)))
-                link.preferredFrameRateRange = CAFrameRateRange(minimum: 48, maximum: 120, preferred: 60)
+                link.preferredFrameRateRange = CAFrameRateRange(minimum: 30, maximum: 60, preferred: 60)
                 link.add(to: .main, forMode: .common)
                 audioSweepDisplayLink = link
             }

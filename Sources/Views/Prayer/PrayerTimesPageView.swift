@@ -12,6 +12,8 @@ struct PrayerTimesPageView: View {
     @EnvironmentObject private var repository: QuranRepository
     @EnvironmentObject private var store: QuranStore
     @EnvironmentObject private var qiblaService: QuranQiblaService
+    @ObservedObject private var chrome = QuranChromeOrchestrator.shared
+    @Environment(\.scenePhase) private var scenePhase
     @Environment(\.quranTheme) private var theme
     @Environment(\.quranAppearance) private var appearance
     @Environment(\.colorScheme) private var systemScheme
@@ -232,14 +234,24 @@ struct PrayerTimesPageView: View {
                         .foregroundStyle(entered != nil ? emerald : t.accent)
 
                     HStack(spacing: 4) {
-                        TimelineView(.periodic(from: .now, by: 1.0)) { tick in
-                            let liveRemaining = max(0, Int(snap.nextPrayer.time.timeIntervalSince(tick.date)))
+                        if chrome.activeDrawerCount == 0 && !chrome.isAnyScrollActive && scenePhase == .active {
+                            TimelineView(.periodic(from: .now, by: 1.0)) { tick in
+                                let liveRemaining = max(0, Int(snap.nextPrayer.time.timeIntervalSince(tick.date)))
+                                let hh = liveRemaining / 3600
+                                let mm = (liveRemaining % 3600) / 60
+                                let ss = liveRemaining % 60
+                                Text(String(format: "−%02d:%02d:%02d", hh, mm, ss))
+                                    .font(.system(size: 13.5, weight: .semibold).monospacedDigit())
+                                    .contentTransition(.numericText(countsDown: true))
+                                    .foregroundStyle(t.primaryInk)
+                            }
+                        } else {
+                            let liveRemaining = max(0, Int(snap.nextPrayer.time.timeIntervalSinceNow))
                             let hh = liveRemaining / 3600
                             let mm = (liveRemaining % 3600) / 60
                             let ss = liveRemaining % 60
                             Text(String(format: "−%02d:%02d:%02d", hh, mm, ss))
                                 .font(.system(size: 13.5, weight: .semibold).monospacedDigit())
-                                .contentTransition(.numericText(countsDown: true))
                                 .foregroundStyle(t.primaryInk)
                         }
                         Text(L.prayerLeft(lang))
@@ -2422,6 +2434,23 @@ private struct PrayerHeroAmbientBackdrop: View {
     let isDark: Bool
     let tokens: QuranThemeTokens
 
+    @ObservedObject private var chrome = QuranChromeOrchestrator.shared
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var isThermalResting: Bool = false
+    @State private var restTask: Task<Void, Never>? = nil
+
+    private func wakeAmbientWindow() {
+        restTask?.cancel()
+        if isThermalResting {
+            isThermalResting = false
+        }
+        restTask = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 5_500_000_000)
+            guard !Task.isCancelled else { return }
+            isThermalResting = true
+        }
+    }
+
     private var atmosphericColors: (skyTint: Color, horizonTint: Color, waveTint: Color, orbYFrac: CGFloat, isNight: Bool) {
         if isEntered {
             let emerald = Color(red: 0.16, green: 0.72, blue: 0.48)
@@ -2487,12 +2516,14 @@ private struct PrayerHeroAmbientBackdrop: View {
     }
 
     var body: some View {
-        let orchestrator = QuranChromeOrchestrator.shared
-        let isPaused = orchestrator.isUserInteractingWithScrollOrDrawer || orchestrator.activeDrawerCount > 0
+        let isPaused = chrome.isAnyScrollActive
+            || chrome.activeDrawerCount > 0
+            || scenePhase != .active
+            || isThermalResting
         let palette = atmosphericColors
 
         ZStack {
-            TimelineView(.animation(minimumInterval: 1.0 / 20.0, paused: isPaused)) { timeline in
+            TimelineView(.animation(minimumInterval: 1.0 / 15.0, paused: isPaused)) { timeline in
                 let phase = timeline.date.timeIntervalSinceReferenceDate
 
                 Canvas { ctx, size in
@@ -2672,5 +2703,18 @@ private struct PrayerHeroAmbientBackdrop: View {
         }
         .allowsHitTesting(false)
         .accessibilityHidden(true)
+        .onAppear {
+            wakeAmbientWindow()
+        }
+        .onChange(of: prayerKind) { _, _ in
+            wakeAmbientWindow()
+        }
+        .onChange(of: isDark) { _, _ in
+            wakeAmbientWindow()
+        }
+        .onDisappear {
+            restTask?.cancel()
+            restTask = nil
+        }
     }
 }

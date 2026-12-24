@@ -6,6 +6,8 @@ import SwiftUI
 
 @MainActor
 final class QuranQiblaService: NSObject, ObservableObject {
+    static let shared = QuranQiblaService()
+
     @Published private(set) var authorizationStatus: CLAuthorizationStatus = .notDetermined
     @Published private(set) var currentHeadingDegrees: Double = 0
     /// Unwrapped cumulative heading so rotating across 359° <-> 1° NEVER spins backward 358°!
@@ -19,6 +21,7 @@ final class QuranQiblaService: NSObject, ObservableObject {
 
     private let manager = CLLocationManager()
     private let geocoder = CLGeocoder()
+    private var isCompassSessionActive: Bool = false
     private var lastRawHeading: Double? = nil
     private var targetQiblaDegrees: Double = 295.0
     private var wasAlignedLastTick: Bool = false
@@ -28,16 +31,20 @@ final class QuranQiblaService: NSObject, ObservableObject {
         super.init()
         manager.delegate = self
         manager.desiredAccuracy = kCLLocationAccuracyHundredMeters
-        manager.headingFilter = 0.8
+        manager.headingFilter = 1.2
         authorizationStatus = manager.authorizationStatus
     }
 
     func updateTargetQibla(_ bearing: Double) {
         targetQiblaDegrees = bearing
-        evaluateAlignment()
+        if isCompassSessionActive {
+            evaluateAlignment()
+        }
     }
 
     func startCompass(qiblaBearing: Double) {
+        isCompassSessionActive = true
+        wasAlignedLastTick = false
         targetQiblaDegrees = qiblaBearing
         authorizationStatus = manager.authorizationStatus
         if authorizationStatus == .notDetermined {
@@ -51,6 +58,7 @@ final class QuranQiblaService: NSObject, ObservableObject {
     }
 
     func stopCompass() {
+        isCompassSessionActive = false
         manager.stopUpdatingHeading()
         wasAlignedLastTick = false
     }
@@ -78,8 +86,9 @@ final class QuranQiblaService: NSObject, ObservableObject {
     }
 
     private func evaluateAlignment() {
-        guard hasLiveHeading else {
-            isAlignedToQibla = false
+        guard isCompassSessionActive, hasLiveHeading else {
+            if isAlignedToQibla { isAlignedToQibla = false }
+            wasAlignedLastTick = false
             return
         }
         let absDiff = abs(angularOffsetToQibla)
@@ -88,19 +97,28 @@ final class QuranQiblaService: NSObject, ObservableObject {
         if nextAligned != isAlignedToQibla {
             isAlignedToQibla = nextAligned
         }
-        if nextAligned && !wasAlignedLastTick {
+        if nextAligned && !wasAlignedLastTick && UIApplication.shared.applicationState == .active {
             QuranHaptics.success()
         }
         wasAlignedLastTick = nextAligned
     }
 
     private func ingestHeading(_ newHeading: CLHeading) {
+        // Strictly ignore any magnetometer callbacks whenever Qibla Compass is closed (0% idle CPU & 0 ghost haptics!)
+        guard isCompassSessionActive else {
+            manager.stopUpdatingHeading()
+            return
+        }
         let raw = newHeading.trueHeading >= 0 ? newHeading.trueHeading : newHeading.magneticHeading
         guard raw >= 0 else { return }
 
-        headingAccuracy = newHeading.headingAccuracy
+        if abs(newHeading.headingAccuracy - headingAccuracy) >= 1.0 {
+            headingAccuracy = newHeading.headingAccuracy
+        }
         currentHeadingDegrees = raw
-        hasLiveHeading = true
+        if !hasLiveHeading {
+            hasLiveHeading = true
+        }
 
         if let prev = lastRawHeading {
             var delta = (raw - prev).truncatingRemainder(dividingBy: 360.0)
@@ -133,7 +151,9 @@ final class QuranQiblaService: NSObject, ObservableObject {
                 PrayerCityPreset.saveGPSLocation(latitude: lat, longitude: lon, cityName: city)
                 let newBearing = QuranPrayerCalculator.qiblaBearing(latitude: lat, longitude: lon)
                 self.targetQiblaDegrees = newBearing
-                self.evaluateAlignment()
+                if self.isCompassSessionActive {
+                    self.evaluateAlignment()
+                }
                 if let cb = self.onGPSLocationResolved {
                     self.onGPSLocationResolved = nil
                     cb(city)
@@ -150,8 +170,11 @@ extension QuranQiblaService: CLLocationManagerDelegate {
             guard let self else { return }
             self.authorizationStatus = status
             if status == .authorizedWhenInUse || status == .authorizedAlways {
-                self.manager.requestLocation()
-                if CLLocationManager.headingAvailable() {
+                // ONLY request GPS or start Magnetometer if the user actively opened Qibla Compass or tapped GPS!
+                if self.isLocatingGPS || self.isCompassSessionActive {
+                    self.manager.requestLocation()
+                }
+                if self.isCompassSessionActive && CLLocationManager.headingAvailable() {
                     self.manager.startUpdatingHeading()
                 }
             } else if status == .denied || status == .restricted {

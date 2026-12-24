@@ -625,6 +625,23 @@ struct QuranSurahAtmosphereBackground: View {
     var isStaticSnapshot: Bool = false
     var showReadabilityVeil: Bool = true
 
+    @ObservedObject private var chrome = QuranChromeOrchestrator.shared
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var isThermalResting: Bool = false
+    @State private var restTask: Task<Void, Never>? = nil
+
+    private func wakeAmbientWindow() {
+        restTask?.cancel()
+        if isThermalResting {
+            isThermalResting = false
+        }
+        restTask = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 5_500_000_000)
+            guard !Task.isCancelled else { return }
+            isThermalResting = true
+        }
+    }
+
     var body: some View {
         let clampedNum = max(1, min(114, surahNumber))
         let resolved = SurahHorizonSpec.resolved(for: clampedNum, isDark: isDark, tokens: tokens)
@@ -632,6 +649,11 @@ struct QuranSurahAtmosphereBackground: View {
         let palette = resolved.palette
         let seed = Double(clampedNum) * 1.6180339887
         let sunU = resolved.sunU
+        let effectivePaused = isPaused
+            || chrome.activeDrawerCount > 0
+            || chrome.isAnyScrollActive
+            || scenePhase != .active
+            || isThermalResting
 
         ZStack {
             if isStaticSnapshot {
@@ -663,8 +685,8 @@ struct QuranSurahAtmosphereBackground: View {
                     )
                 }
             } else {
-                // Silky 20fps Living Natural Seascape, Air & Celestial Canvas (Pauses automatically during scrolling, drawers & subpages -> 0% GPU contention!)
-                TimelineView(.animation(minimumInterval: 1.0 / 20.0, paused: isPaused)) { timeline in
+                // Ultra-Light 15fps Living Seascape, Air & Celestial Canvas — Pauses Instantly During Drawers/Scroll & Auto-Rests After 5.5s to 0.0% GPU/CPU!
+                TimelineView(.animation(minimumInterval: 1.0 / 15.0, paused: effectivePaused)) { timeline in
                     let phase = timeline.date.timeIntervalSinceReferenceDate
                     let liveSunU = sunU + 0.045 * sin(phase * 0.34 + seed)
 
@@ -692,6 +714,26 @@ struct QuranSurahAtmosphereBackground: View {
                             isDark: isDark
                         )
                     }
+                }
+                .onAppear {
+                    if !isPaused { wakeAmbientWindow() }
+                }
+                .onChange(of: surahNumber) { _, _ in
+                    if !isPaused { wakeAmbientWindow() }
+                }
+                .onChange(of: isDark) { _, _ in
+                    if !isPaused { wakeAmbientWindow() }
+                }
+                .onChange(of: isPaused) { _, nextPaused in
+                    if nextPaused {
+                        restTask?.cancel()
+                    } else {
+                        wakeAmbientWindow()
+                    }
+                }
+                .onDisappear {
+                    restTask?.cancel()
+                    restTask = nil
                 }
             }
 

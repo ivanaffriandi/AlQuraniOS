@@ -120,7 +120,6 @@ struct SettingsView: View {
     @EnvironmentObject private var repository: QuranRepository
     @EnvironmentObject private var store: QuranStore
     @EnvironmentObject private var audio: QuranAudioPlayer
-    @EnvironmentObject private var qiblaService: QuranQiblaService
     @ObservedObject private var cloudSync = QuranCloudSyncService.shared
     @ObservedObject private var notifier = QuranPrayerNotifier.shared
     @ObservedObject private var vaultSecurity = QuranJournalVaultSecurity.shared
@@ -349,7 +348,7 @@ struct SettingsView: View {
                 .environmentObject(repository)
                 .environmentObject(store)
                 .environmentObject(audio)
-                .environmentObject(qiblaService)
+                .environmentObject(QuranQiblaService.shared)
                 .toolbar(.hidden, for: .navigationBar)
                 .toolbar(.hidden, for: .tabBar)
                 .quranEnableNativeSwipeBack()
