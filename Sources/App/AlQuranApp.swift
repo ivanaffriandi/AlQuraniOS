@@ -24,10 +24,7 @@ struct AlQuranApp: App {
                         case "fasting":
                             store.openFastingPage()
                         case "hilal_ramadan":
-                            store.openFastingPage()
-                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.22) {
-                                store.showHilalSettingsSheet = true
-                            }
+                            store.openHijriCalendarPage()
                         case "kahf":
                             store.openSurah(18, ayah: 1, page: 293)
                         case "mulk":
@@ -481,17 +478,9 @@ private struct AlQuranRootView: View {
 
     private func applyRootDrawers<Content: View>(to content: Content) -> some View {
         let firstBatch = content
-            .quranDrawer(isPresented: $store.showThemeSheet) {
-                ThemeAtelierSheet()
-                    .environmentObject(store)
-            }
             .quranDrawer(isPresented: $store.showQuickJumpSheet) {
                 QuickJumpSheet()
                     .environmentObject(repository)
-                    .environmentObject(store)
-            }
-            .quranDrawer(isPresented: $store.showTajwidGuideSheet) {
-                TajwidGuideSheet()
                     .environmentObject(store)
             }
             .quranDrawer(isPresented: $store.showSourcesSheet) {
@@ -508,10 +497,6 @@ private struct AlQuranRootView: View {
             .quranDrawer(isPresented: $store.showKhatamSheet) {
                 KhatamPlannerSheet()
                     .environmentObject(repository)
-                    .environmentObject(store)
-            }
-            .quranDrawer(isPresented: $store.showHilalSettingsSheet) {
-                HilalSettingsSheet()
                     .environmentObject(store)
             }
             .quranDrawer(isPresented: $store.showStackCustomizerSheet) {
@@ -653,7 +638,7 @@ private struct AlQuranRootView: View {
         case "khatam":
             store.showKhatamSheet = true
         case "tajwid":
-            store.showTajwidGuideSheet = true
+            store.openTajwidGuidePage()
         case "search":
             let q = parts.first ?? ""
             openSmartSearchOrFeature(query: q)
@@ -732,7 +717,7 @@ private struct AlQuranRootView: View {
         case "khatam":
             store.showKhatamSheet = true
         case "tajwid":
-            store.showTajwidGuideSheet = true
+            store.openTajwidGuidePage()
         case "agenda":
             store.selectedTab = .search
             store.navigationPath.removeAll()
@@ -875,13 +860,10 @@ private struct TopNonIntrusiveFeedbackOverlay: View {
         store.isEditingJournalNote
             || chrome.activeDrawerCount > 0
             || chrome.isKeyboardVisible
-            || store.showThemeSheet
             || store.showQuickJumpSheet
-            || store.showTajwidGuideSheet
             || store.showSourcesSheet
             || store.showQiblaSheet
             || store.showKhatamSheet
-            || store.showHilalSettingsSheet
             || store.showStackCustomizerSheet
             || store.showWidgetGuideSheet
             || store.showNewNoteEditor

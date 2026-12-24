@@ -779,6 +779,46 @@ final class QuranPrayerNotifier: NSObject, ObservableObject, UNUserNotificationC
         }
     }
 
+    func sendTestNotification(language: AppLanguage, sound: PrayerAlertSound) {
+        Task {
+            let center = UNUserNotificationCenter.current()
+            var settings = await center.notificationSettings()
+            if settings.authorizationStatus == .notDetermined {
+                _ = await requestPermission()
+                settings = await center.notificationSettings()
+            }
+            guard settings.authorizationStatus == .authorized || settings.authorizationStatus == .provisional else {
+                return
+            }
+            let content = UNMutableNotificationContent()
+            content.title = L.m(
+                language,
+                en: "Al-Qur'an · Test Notification",
+                id: "Al-Qur'an · Uji Notifikasi",
+                nl: "Al-Qur'an · Testmelding",
+                fr: "Al-Qur'an · Notification de test",
+                de: "Al-Qur'an · Testmitteilung",
+                zh: "古兰经 · 测试通知",
+                ja: "クルアーン · テスト通知"
+            )
+            content.body = L.m(
+                language,
+                en: "Tone preview: \(sound.title(for: language))",
+                id: "Pratinjau nada: \(sound.title(for: language))",
+                nl: "Toonvoorbeeld: \(sound.title(for: language))",
+                fr: "Aperçu du son : \(sound.title(for: language))",
+                de: "Tonvorschau: \(sound.title(for: language))",
+                zh: "提示音预览：\(sound.title(for: language))",
+                ja: "通知音プレビュー：\(sound.title(for: language))"
+            )
+            content.sound = sound.notificationSound(for: nil)
+            content.userInfo = ["kind": "prayer"]
+            let trigger = UNTimeIntervalNotificationTrigger(timeInterval: 2.0, repeats: false)
+            let req = UNNotificationRequest(identifier: "alquran.dev.test.\(UUID().uuidString)", content: content, trigger: trigger)
+            try? await center.add(req)
+        }
+    }
+
     nonisolated func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {
         Task { @MainActor in
             self.previewingTone = nil

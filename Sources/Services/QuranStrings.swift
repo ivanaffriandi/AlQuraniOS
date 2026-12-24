@@ -657,6 +657,24 @@ enum L {
     static func tasbihTitle(_ l: AppLanguage) -> String {
         m(l, en: "Tasbih", id: "Tasbih", nl: "Tasbih", fr: "Tasbih", de: "Tasbih", zh: "念珠", ja: "タスビーフ")
     }
+    static func juzNumber(_ l: AppLanguage, _ n: Int) -> String {
+        m(l, en: "Juz \(n)", id: "Juz \(n)", nl: "Juz \(n)", fr: "Juz \(n)", de: "Juz \(n)", zh: "第 \(n) 卷", ja: "ジュズ \(n)")
+    }
+    static func imsakLabel(_ l: AppLanguage) -> String {
+        m(l, en: "Imsak", id: "Imsak", nl: "Imsak", fr: "Imsak", de: "Imsak", zh: "封斋", ja: "イムサック")
+    }
+    static func maghribLabel(_ l: AppLanguage) -> String {
+        m(l, en: "Maghrib", id: "Maghrib", nl: "Maghrib", fr: "Maghrib", de: "Maghrib", zh: "昏礼", ja: "マグリブ")
+    }
+    static func khatamWord(_ l: AppLanguage) -> String {
+        m(l, en: "Khatam", id: "Khatam", nl: "Khatam", fr: "Khatam", de: "Khatam", zh: "通读", ja: "ハタム")
+    }
+    static func qadhaWord(_ l: AppLanguage) -> String {
+        m(l, en: "Qadha", id: "Qadha", nl: "Qadha", fr: "Qadha", de: "Qadha", zh: "补斋", ja: "カダー")
+    }
+    static func hijriYearFormatted(_ l: AppLanguage, _ year: Int) -> String {
+        m(l, en: "\(year) AH", id: "\(year) H", nl: "\(year) H", fr: "\(year) H", de: "\(year) H", zh: "伊历 \(year)", ja: "ヒジュラ暦 \(year)")
+    }
     static func ramadanTitle(_ l: AppLanguage) -> String {
         m(l, en: "Ramadan", id: "Ramadhan", nl: "Ramadan", fr: "Ramadan", de: "Ramadan", zh: "斋月", ja: "ラマダン")
     }
@@ -671,7 +689,7 @@ enum L {
         m(l, en: "Version", id: "Versi", nl: "Versie", fr: "Version", de: "Version", zh: "版本", ja: "バージョン")
     }
     static func createdByLabel(_ l: AppLanguage) -> String {
-        m(l, en: "Created By", id: "Dibuat Oleh", nl: "Gemaakt door", fr: "Créé par", de: "Erstellt von", zh: "开发者", ja: "制作")
+        m(l, en: "By", id: "Oleh", nl: "Door", fr: "Par", de: "Von", zh: "作者", ja: "制作")
     }
     static let copyrightLine = "© 2026 Ivan Affriandi"
     static let authorName = "Ivan Affriandi"

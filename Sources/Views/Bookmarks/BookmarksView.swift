@@ -4522,7 +4522,18 @@ private struct JournalPhotoBlockView: View {
                 } else {
                     HStack(spacing: 8) {
                         Image(systemName: "photo")
-                        Text("Photo unavailable")
+                        Text(
+                            L.m(
+                                store.language,
+                                en: "Photo unavailable",
+                                id: "Foto tidak tersedia",
+                                nl: "Foto niet beschikbaar",
+                                fr: "Photo indisponible",
+                                de: "Foto nicht verfügbar",
+                                zh: "照片不可用",
+                                ja: "写真を表示できません"
+                            )
+                        )
                             .font(.system(size: 12.5))
                     }
                     .foregroundStyle(t.secondaryInk)

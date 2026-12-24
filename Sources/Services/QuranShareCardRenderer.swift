@@ -470,7 +470,7 @@ struct QuranShareCardStudioView: View {
                     HStack(spacing: 5.5) {
                         Image(systemName: "camera.aperture")
                             .font(.system(size: 13, weight: .semibold))
-                        Text("Stories")
+                        Text(L.m(lang, en: "Story", id: "Story", nl: "Story", fr: "Story", de: "Story", zh: "快拍海报", ja: "ストーリー"))
                             .font(.system(size: 13, weight: .semibold))
                     }
                     .foregroundStyle(t.primaryInk)
@@ -830,7 +830,7 @@ private struct ShareVerseCardView: View {
 
                 Spacer(minLength: 8)
 
-                Text("Juz \(ayah.juz) · \(L.page(language)) \(ayah.page)")
+                Text("\(L.juzNumber(language, ayah.juz)) · \(L.page(language)) \(ayah.page)")
                     .font(.system(size: 10.5, weight: .medium).monospacedDigit())
                     .foregroundStyle(t.secondaryInk.opacity(0.72))
             }

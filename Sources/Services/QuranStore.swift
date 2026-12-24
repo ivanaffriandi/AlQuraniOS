@@ -600,9 +600,9 @@ final class QuranStore: ObservableObject {
     @Published var pendingInReaderJump: InReaderJumpRequest? = nil
     @Published var initialPrayerPageFocusFasting: Bool = false
     @Published var toastMessage: String? = nil
-    @Published var showThemeSheet: Bool = false
+    @Published var pendingSettingsSubpageRaw: String? = nil
+    @Published var simulateApproachingRamadanBanner: Bool = false
     @Published var showQuickJumpSheet: Bool = false
-    @Published var showTajwidGuideSheet: Bool = false
     @Published var focusedTajwidRule: TajwidRule? = nil
     @Published var isInsideSurahReader: Bool = false
     @Published var isAudioCurrentlyPlaying: Bool = false
@@ -610,7 +610,6 @@ final class QuranStore: ObservableObject {
     @Published var showQiblaSheet: Bool = false
     @Published var initialAdhkarCategory: AdhkarCategory? = nil
     @Published var showKhatamSheet: Bool = false
-    @Published var showHilalSettingsSheet: Bool = false
     @Published var showStackCustomizerSheet: Bool = false
     @Published var showWidgetGuideSheet: Bool = false
     @Published var showRamadanWelcomeOverlay: Bool = false
@@ -1219,10 +1218,11 @@ final class QuranStore: ObservableObject {
         return results.sorted { $0.date < $1.date }
     }
 
-    /// True during H-3, H-2, H-1 (and eve/morning) before `1 Ramadhan` until the user confirms which day they start fasting.
+    /// True when Ramadan is approaching (H-14..H-0 and early days 1..3 Ramadan) until the user confirms which day they start fasting, or when Developer trial preview is enabled.
     func shouldShowRamadanStartReminder(now: Date = Date()) -> Bool {
+        if simulateApproachingRamadanBanner { return true }
         guard let info = upcomingRamadanStartInfo(from: now) else { return false }
-        return (0...3).contains(info.daysUntil) && confirmedRamadanStartYear != info.hijriYear
+        return (-2...14).contains(info.daysUntil) && confirmedRamadanStartYear != info.hijriYear
     }
 
     func confirmRamadanStart(hijriYear: Int) {
@@ -1654,6 +1654,33 @@ final class QuranStore: ObservableObject {
 
     func openHabitSummaryPage() {
         pushHomeRoute(.habitSummary)
+    }
+
+    func openThemePage() {
+        if selectedTab == .settings {
+            pendingSettingsSubpageRaw = "themeAtelier"
+        } else {
+            pushHomeRoute(.themeAtelier)
+        }
+    }
+
+    func openHijriCalendarPage() {
+        if selectedTab == .settings {
+            pendingSettingsSubpageRaw = "hijriCalendar"
+        } else {
+            pushHomeRoute(.hijriCalendarSettings)
+        }
+    }
+
+    func openTajwidGuidePage(focusedRule: TajwidRule? = nil) {
+        if let focusedRule {
+            focusedTajwidRule = focusedRule
+        }
+        if selectedTab == .settings {
+            pendingSettingsSubpageRaw = "tajwidGuide"
+        } else {
+            pushHomeRoute(.tajwidGuide)
+        }
     }
 
     func incrementAdhkar(id: String, target: Int) {

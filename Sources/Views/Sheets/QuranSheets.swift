@@ -1015,14 +1015,14 @@ struct AudioPillbarContextMenuItems: View {
     }
 }
 
-// MARK: - 2. Theme Atelier Drawer (Native iOS Inset-Grouped Preview-First Picker Matching Ringtone UI)
+// MARK: - 2. Theme Atelier Full Page (Native iOS 26 / 27 Full-Screen Pushed Page with Live Preview Stage)
 
-struct ThemeAtelierSheet: View {
+struct ThemeAtelierPageView: View {
     @EnvironmentObject private var store: QuranStore
     @Environment(\.quranTheme) private var theme
     @Environment(\.quranAppearance) private var appearance
     @Environment(\.colorScheme) private var systemScheme
-    @Environment(\.quranDismiss) private var dismiss
+    @Environment(\.dismiss) private var dismiss
     @Namespace private var modeNamespace
 
     @State private var initialTheme: QuranAppTheme = .ivory
@@ -1044,132 +1044,183 @@ struct ThemeAtelierSheet: View {
         [.jumuah, .ramadan, .eid]
     }
 
+    @ViewBuilder
+    private func headerGlassContainer<Content: View>(@ViewBuilder content: () -> Content) -> some View {
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            GlassEffectContainer(spacing: 8) {
+                content()
+            }
+        } else {
+            content()
+        }
+        #else
+        content()
+        #endif
+    }
+
     var body: some View {
         let t = theme.tokens
         let lang = store.language
         let isDark = isDarkResolved
         let useLabel = L.m(lang, en: "Use", id: "Pilih", nl: "Kies", fr: "Choisir", de: "Wählen", zh: "使用", ja: "設定")
 
-        QuranAutosizingSheet(prefersFullWhenRich: true) {
-            QuranSheetHeader(
-                title: L.sheetThemes(lang),
-                onClose: {
-                    revertIfUncommitted()
-                    dismiss()
-                }
-            ) {
-                Button {
-                    commitSelection()
-                } label: {
-                    Text(useLabel)
-                        .font(.system(size: 13.5, weight: .semibold))
-                        .foregroundStyle(hasUnsavedSelection ? t.primaryButtonLabel : t.accent)
-                        .padding(.horizontal, 14)
-                        .frame(height: 30)
-                        .background(
-                            hasUnsavedSelection ? t.accent : t.accent.opacity(0.14),
-                            in: Capsule(style: .continuous)
-                        )
-                }
-                .buttonStyle(.plain)
-            }
-        } content: {
-            VStack(alignment: .leading, spacing: 14) {
-                // Crystal-Clear Live Theme Preview Stage
-                liveThemePreviewStage(edition: stagedTheme, isDark: isDark, lang: lang)
-                    .padding(.horizontal, 18)
+        ZStack(alignment: .top) {
+            QuranLiquidCanvas()
 
-                // Appearance Mode Segmented Switcher
-                QuranSegmentedPillTrack {
-                    ForEach(AppearanceMode.allCases) { mode in
-                        let selected = store.appearanceMode == mode
-                        Button {
-                            QuranHaptics.selection()
-                            withAnimation(QuranLiquidSpring.morph) {
-                                store.appearanceMode = mode
+            ScrollView(showsIndicators: false) {
+                LazyVStack(alignment: .leading, spacing: 15) {
+                    // Crystal-Clear Live Theme Preview Stage
+                    liveThemePreviewStage(edition: stagedTheme, isDark: isDark, lang: lang)
+
+                    // Appearance Mode Segmented Switcher
+                    QuranSegmentedPillTrack {
+                        ForEach(AppearanceMode.allCases) { mode in
+                            let selected = store.appearanceMode == mode
+                            Button {
+                                QuranHaptics.selection()
+                                withAnimation(QuranLiquidSpring.morph) {
+                                    store.appearanceMode = mode
+                                }
+                            } label: {
+                                HStack(spacing: 5.5) {
+                                    Image(systemName: mode == .light ? "sun.max" : (mode == .dark ? "moon" : "circle.lefthalf.filled"))
+                                        .font(.system(size: 11.5, weight: .medium))
+                                    Text(mode.title(for: lang))
+                                        .font(.system(size: 12.5, weight: selected ? .semibold : .medium))
+                                }
+                                .foregroundStyle(selected ? t.primaryInk : t.secondaryInk)
+                                .frame(maxWidth: .infinity)
+                                .frame(height: 34)
+                                .modifier(ActiveGlassPillModifier(isActive: selected, id: "themeModeSeg", namespace: modeNamespace))
                             }
-                        } label: {
-                            HStack(spacing: 5.5) {
-                                Image(systemName: mode == .light ? "sun.max" : (mode == .dark ? "moon" : "circle.lefthalf.filled"))
-                                    .font(.system(size: 11.5, weight: .medium))
-                                Text(mode.title(for: lang))
-                                    .font(.system(size: 12.5, weight: selected ? .semibold : .medium))
-                            }
-                            .foregroundStyle(selected ? t.primaryInk : t.secondaryInk)
-                            .frame(maxWidth: .infinity)
-                            .frame(height: 33)
-                            .modifier(ActiveGlassPillModifier(isActive: selected, id: "themeModeSeg", namespace: modeNamespace))
+                            .buttonStyle(.plain)
                         }
-                        .buttonStyle(.plain)
+                    }
+
+                    // Horizontal Category Filter Pills
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 7) {
+                            filterPill(
+                                id: "all",
+                                title: L.m(lang, en: "All", id: "Semua", nl: "Alles", fr: "Tout", de: "Alle", zh: "全部", ja: "すべて"),
+                                tokens: t
+                            )
+                            filterPill(
+                                id: "essential",
+                                title: L.secEssential(lang),
+                                tokens: t
+                            )
+                            filterPill(
+                                id: "atmospheric",
+                                title: L.secAtmospheric(lang),
+                                tokens: t
+                            )
+                            filterPill(
+                                id: "special",
+                                title: L.m(lang, en: "Special", id: "Istimewa", nl: "Speciaal", fr: "Spécial", de: "Spezial", zh: "特辑", ja: "特別"),
+                                tokens: t
+                            )
+                        }
+                        .padding(.vertical, 2)
+                    }
+                    .scrollClipDisabled()
+
+                    // Native iOS Inset-Grouped Theme Sections
+                    VStack(alignment: .leading, spacing: 18) {
+                        if categoryFilter == "all" || categoryFilter == "essential" {
+                            groupedThemeSection(
+                                header: L.secEssential(lang),
+                                themes: QuranAppTheme.essentialThemes,
+                                isDark: isDark,
+                                tokens: t,
+                                lang: lang
+                            )
+                        }
+
+                        if categoryFilter == "all" || categoryFilter == "atmospheric" {
+                            groupedThemeSection(
+                                header: L.secAtmospheric(lang),
+                                themes: QuranAppTheme.atmosphericThemes,
+                                isDark: isDark,
+                                tokens: t,
+                                lang: lang
+                            )
+                        }
+
+                        if categoryFilter == "all" || categoryFilter == "special" {
+                            groupedThemeSection(
+                                header: L.m(lang, en: "Special Editions", id: "Edisi Hari Istimewa", nl: "Speciale edities", fr: "Éditions spéciales", de: "Sondereditionen", zh: "节日特辑主题", ja: "特別エディション"),
+                                themes: specialThemes,
+                                isDark: isDark,
+                                tokens: t,
+                                lang: lang
+                            )
+                        }
                     }
                 }
                 .padding(.horizontal, 18)
-
-                // Horizontal Category Filter Pills
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 7) {
-                        filterPill(
-                            id: "all",
-                            title: L.m(lang, en: "All", id: "Semua", nl: "Alles", fr: "Tout", de: "Alle", zh: "全部", ja: "すべて"),
-                            tokens: t
-                        )
-                        filterPill(
-                            id: "essential",
-                            title: L.secEssential(lang),
-                            tokens: t
-                        )
-                        filterPill(
-                            id: "atmospheric",
-                            title: L.secAtmospheric(lang),
-                            tokens: t
-                        )
-                        filterPill(
-                            id: "special",
-                            title: L.m(lang, en: "Special", id: "Istimewa", nl: "Speciaal", fr: "Spécial", de: "Spezial", zh: "特辑", ja: "特別"),
-                            tokens: t
-                        )
-                    }
-                    .padding(.horizontal, 20)
-                }
-                .scrollClipDisabled()
-
-                // Native iOS Inset-Grouped Theme Sections
-                VStack(alignment: .leading, spacing: 18) {
-                    if categoryFilter == "all" || categoryFilter == "essential" {
-                        groupedThemeSection(
-                            header: L.secEssential(lang),
-                            themes: QuranAppTheme.essentialThemes,
-                            isDark: isDark,
-                            tokens: t,
-                            lang: lang
-                        )
-                    }
-
-                    if categoryFilter == "all" || categoryFilter == "atmospheric" {
-                        groupedThemeSection(
-                            header: L.secAtmospheric(lang),
-                            themes: QuranAppTheme.atmosphericThemes,
-                            isDark: isDark,
-                            tokens: t,
-                            lang: lang
-                        )
-                    }
-
-                    if categoryFilter == "all" || categoryFilter == "special" {
-                        groupedThemeSection(
-                            header: L.m(lang, en: "Special Editions", id: "Edisi Hari Istimewa", nl: "Speciale edities", fr: "Éditions spéciales", de: "Sondereditionen", zh: "节日特辑主题", ja: "特別エディション"),
-                            themes: specialThemes,
-                            isDark: isDark,
-                            tokens: t,
-                            lang: lang
-                        )
-                    }
-                }
-                .padding(.horizontal, 18)
-                .padding(.bottom, 18)
+                .quranSmartBottomClearance(hasNavbar: false)
+                .quranAdaptiveCanvasColumn()
             }
-            .padding(.top, 2)
+            .ignoresSafeArea(edges: .bottom)
+            .quranSubpageScrollTopClearance()
+            .quranStatusBarScrollBlur()
+
+            // Floating Native Liquid Glass Back Orb + Title Capsule + Trailing Use Action
+            headerGlassContainer {
+                HStack(spacing: 8) {
+                    Button {
+                        QuranHaptics.light()
+                        revertIfUncommitted()
+                        dismiss()
+                    } label: {
+                        QuranRoundedIcon(glyph: .backArrow, size: 15, strokeWidth: 2.0)
+                            .foregroundStyle(t.primaryInk)
+                            .frame(width: 40, height: 40)
+                            .contentShape(Circle())
+                            .quranGlassOrb(interactive: true)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(L.back(lang))
+
+                    Text(L.sheetThemes(lang))
+                        .font(.system(size: 15.5, weight: .semibold))
+                        .tracking(-0.15)
+                        .foregroundStyle(t.primaryInk)
+                        .lineLimit(1)
+                        .padding(.horizontal, 15)
+                        .frame(height: 40)
+                        .quranGlassCapsule(interactive: false)
+
+                    Spacer(minLength: 6)
+
+                    Button {
+                        commitSelection()
+                    } label: {
+                        Text(useLabel)
+                            .font(.system(size: 13.5, weight: .semibold))
+                            .foregroundStyle(hasUnsavedSelection ? t.primaryButtonLabel : t.accent)
+                            .padding(.horizontal, 16)
+                            .frame(height: 40)
+                            .background {
+                                if hasUnsavedSelection {
+                                    Capsule(style: .continuous).fill(t.accent)
+                                }
+                            }
+                            .quranGlassCapsule(
+                                prominentTint: hasUnsavedSelection ? t.accent : t.accent.opacity(0.14),
+                                interactive: true
+                            )
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .quranSubpageFloatingHeaderAnchor()
+            .quranAdaptiveCanvasColumn()
+            .zIndex(20)
         }
+        .ignoresSafeArea(edges: .bottom)
         .onAppear {
             guard !didSeed else { return }
             didSeed = true
@@ -1750,8 +1801,8 @@ struct ReadingSettingsSheet: View {
                     Button {
                         QuranHaptics.selection()
                         dismiss()
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.26) {
-                            store.showTajwidGuideSheet = true
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) {
+                            store.openTajwidGuidePage()
                         }
                     } label: {
                         HStack(spacing: 7) {
@@ -1776,8 +1827,8 @@ struct ReadingSettingsSheet: View {
                     Button {
                         QuranHaptics.selection()
                         dismiss()
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.26) {
-                            store.showThemeSheet = true
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) {
+                            store.openThemePage()
                         }
                     } label: {
                         HStack(spacing: 7) {
@@ -1988,7 +2039,7 @@ struct AyahActionSheet: View {
                     }
                     .buttonStyle(.plain)
                 } else {
-                    Text("Juz \(target.ayah.juz) · \(L.pageShort(lang)) \(target.ayah.page)")
+                    Text("\(L.juzNumber(lang, target.ayah.juz)) · \(L.pageShort(lang)) \(target.ayah.page)")
                         .font(.system(size: 11, weight: .semibold).monospacedDigit())
                         .foregroundStyle(t.accent)
                         .padding(.horizontal, 9)
@@ -2427,7 +2478,7 @@ struct QuickJumpSheet: View {
                                                         .font(.system(size: 12, weight: .semibold).monospacedDigit())
                                                         .foregroundStyle(t.accent)
                                                     Spacer()
-                                                    Text("Juz \(hit.juz)")
+                                                    Text(L.juzNumber(lang, hit.juz))
                                                         .font(.system(size: 10.5).monospacedDigit())
                                                         .foregroundStyle(t.secondaryInk)
                                                 }
@@ -2534,7 +2585,7 @@ struct QuickJumpSheet: View {
                 HStack(spacing: 10) {
                     QuranSurahMedallionBadge(number: jInfo.juz, size: 32, isHighlighted: true, isPlaying: false)
                     VStack(alignment: .leading, spacing: 1.5) {
-                        Text("Juz \(jInfo.juz)")
+                        Text(L.juzNumber(lang, jInfo.juz))
                             .font(.system(size: 13.5, weight: .semibold).monospacedDigit())
                             .foregroundStyle(t.primaryInk)
                         Text("\(jInfo.startSurahName) · \(L.verse(lang)) \(jInfo.startAyahNumber)")
@@ -2781,7 +2832,7 @@ struct QuickJumpSheet: View {
 
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Juz \(selectedJuz)")
+                    Text(L.juzNumber(lang, selectedJuz))
                         .font(.system(size: 15, weight: .semibold).monospacedDigit())
                         .foregroundStyle(t.primaryInk)
                     if let info {
@@ -3074,12 +3125,12 @@ private struct SheetWordAlignedTranslationText: View {
     }
 }
 
-struct TajwidGuideSheet: View {
+struct TajwidGuidePageView: View {
     @EnvironmentObject private var store: QuranStore
     @Environment(\.quranTheme) private var theme
     @Environment(\.quranAppearance) private var appearance
     @Environment(\.colorScheme) private var systemScheme
-    @Environment(\.quranDismiss) private var dismiss
+    @Environment(\.dismiss) private var dismiss
 
     @Namespace private var tajwidFilterNamespace
     @State private var selectedGroup: TajwidRule.RuleGroup = .all
@@ -3116,110 +3167,147 @@ struct TajwidGuideSheet: View {
         let lang = store.language
         let isDark = isDarkResolved
 
-        QuranAutosizingSheet(prefersFullWhenRich: true) {
-            QuranSheetHeader(
-                title: L.tajwidGuideTitle(lang),
-                onClose: { dismiss() }
-            )
-        } content: {
-            VStack(alignment: .leading, spacing: 14) {
-                // 1. Clean Color-Coded Tajwid Toggle Card
-                QuranToggleRow(
-                    title: L.showTajwid(lang),
-                    subtitle: L.showTajwidSub(lang),
-                    isOn: $store.showTajwid
-                )
-                .padding(15)
-                .quranEditorialSurface(cornerRadius: 18)
+        ZStack(alignment: .top) {
+            QuranLiquidCanvas()
 
-                // 2. Morphing Native Liquid Glass Rule Group Filter Pills (Zero Dots!)
-                tajwidFilterGlassContainer {
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 7) {
-                            ForEach(TajwidRule.RuleGroup.allCases) { grp in
-                                let picked = (selectedGroup == grp)
-                                Button {
-                                    QuranHaptics.selection()
-                                    withAnimation(QuranLiquidSpring.islandMorph) {
-                                        selectedGroup = grp
-                                    }
-                                } label: {
-                                    Text(grp.title(for: lang))
-                                        .font(.system(size: 12.5, weight: picked ? .semibold : .medium))
-                                        .foregroundStyle(picked ? t.primaryButtonLabel : t.primaryInk)
-                                        .padding(.horizontal, 14)
-                                        .frame(height: 33)
-                                        .background {
-                                            if picked {
-                                                Capsule(style: .continuous)
-                                                    .fill(t.accent)
-                                                    .matchedGeometryEffect(id: "tajwidGroupGlassPill", in: tajwidFilterNamespace)
-                                            }
-                                        }
-                                        .quranGlassCapsule(interactive: true)
-                                }
-                                .buttonStyle(.plain)
-                            }
-                        }
-                        .padding(.vertical, 2)
-                    }
-                }
-
-                // 3. Editorial Tajwid Rule Cards (Zero Dots, Zero Pulses, Tap-to-Morph Practice Detail!)
-                VStack(spacing: 10) {
-                    ForEach(visibleRules) { rule in
-                        tajwidRuleCard(rule, tokens: t, lang: lang, isDark: isDark)
-                            .transition(
-                                .asymmetric(
-                                    insertion: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.96)),
-                                    removal: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.96))
-                                )
-                            )
-                    }
-
-                    if selectedGroup == .all || selectedGroup == .nasalAndMerging {
-                        // Reference entry for uncolored Izhar rules (Clean Pill Tag, Zero Circle Dot!)
-                        VStack(alignment: .leading, spacing: 8) {
-                            HStack(alignment: .center, spacing: 8) {
-                                Text(TajwidRule.izharTitle(for: lang))
-                                    .font(.system(size: 14, weight: .semibold))
-                                    .foregroundStyle(t.primaryInk)
-                                Spacer()
-                                Text(L.clearInkLabel(lang))
-                                    .font(.system(size: 11, weight: .semibold))
-                                    .foregroundStyle(t.secondaryInk)
-                                    .padding(.horizontal, 9)
-                                    .frame(height: 23)
-                                    .background(t.insetSurface, in: Capsule())
-                            }
-
-                            Text(TajwidRule.izharDesc(for: lang))
-                                .font(.system(size: 13))
-                                .foregroundStyle(t.secondaryInk)
-                                .lineSpacing(4)
-                        }
+            ScrollViewReader { scrollProxy in
+                ScrollView(showsIndicators: false) {
+                    LazyVStack(alignment: .leading, spacing: 14) {
+                        // 1. Clean Color-Coded Tajwid Toggle Card
+                        QuranToggleRow(
+                            title: L.showTajwid(lang),
+                            subtitle: L.showTajwidSub(lang),
+                            isOn: $store.showTajwid
+                        )
                         .padding(15)
                         .quranEditorialSurface(cornerRadius: 18)
+
+                        // 2. Morphing Native Liquid Glass Rule Group Filter Pills (Zero Dots!)
+                        tajwidFilterGlassContainer {
+                            ScrollView(.horizontal, showsIndicators: false) {
+                                HStack(spacing: 7) {
+                                    ForEach(TajwidRule.RuleGroup.allCases) { grp in
+                                        let picked = (selectedGroup == grp)
+                                        Button {
+                                            QuranHaptics.selection()
+                                            withAnimation(QuranLiquidSpring.islandMorph) {
+                                                selectedGroup = grp
+                                            }
+                                        } label: {
+                                            Text(grp.title(for: lang))
+                                                .font(.system(size: 12.5, weight: picked ? .semibold : .medium))
+                                                .foregroundStyle(picked ? t.primaryButtonLabel : t.primaryInk)
+                                                .padding(.horizontal, 14)
+                                                .frame(height: 33)
+                                                .background {
+                                                    if picked {
+                                                        Capsule(style: .continuous)
+                                                            .fill(t.accent)
+                                                            .matchedGeometryEffect(id: "tajwidGroupGlassPill", in: tajwidFilterNamespace)
+                                                    }
+                                                }
+                                                .quranGlassCapsule(interactive: true)
+                                        }
+                                        .buttonStyle(.plain)
+                                    }
+                                }
+                                .padding(.vertical, 2)
+                            }
+                        }
+
+                        // 3. Editorial Tajwid Rule Cards (Zero Dots, Zero Pulses, Tap-to-Morph Practice Detail!)
+                        LazyVStack(spacing: 10) {
+                            ForEach(visibleRules) { rule in
+                                tajwidRuleCard(rule, tokens: t, lang: lang, isDark: isDark)
+                                    .id("tajwid-rule-\(rule.rawValue)")
+                            }
+
+                            if selectedGroup == .all || selectedGroup == .nasalAndMerging {
+                                // Reference entry for uncolored Izhar rules (Clean Pill Tag, Zero Circle Dot!)
+                                VStack(alignment: .leading, spacing: 8) {
+                                    HStack(alignment: .center, spacing: 8) {
+                                        Text(TajwidRule.izharTitle(for: lang))
+                                            .font(.system(size: 14, weight: .semibold))
+                                            .foregroundStyle(t.primaryInk)
+                                        Spacer()
+                                        Text(L.clearInkLabel(lang))
+                                            .font(.system(size: 11, weight: .semibold))
+                                            .foregroundStyle(t.secondaryInk)
+                                            .padding(.horizontal, 9)
+                                            .frame(height: 23)
+                                            .background(t.insetSurface, in: Capsule())
+                                    }
+
+                                    Text(TajwidRule.izharDesc(for: lang))
+                                        .font(.system(size: 13))
+                                        .foregroundStyle(t.secondaryInk)
+                                        .lineSpacing(4)
+                                }
+                                .padding(15)
+                                .quranEditorialSurface(cornerRadius: 18)
+                            }
+                        }
+
+                        Text(L.tajwidAidNote(lang))
+                            .font(.system(size: 11.5))
+                            .foregroundStyle(t.secondaryInk.opacity(0.85))
+                            .lineSpacing(3)
+                            .padding(.horizontal, 4)
+                            .padding(.top, 2)
+                    }
+                    .padding(.horizontal, 18)
+                    .quranSmartBottomClearance(hasNavbar: false)
+                    .quranAdaptiveCanvasColumn()
+                    .onAppear {
+                        if let target = store.focusedTajwidRule {
+                            expandedRule = target
+                            store.focusedTajwidRule = nil
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
+                                withAnimation(QuranLiquidSpring.morph) {
+                                    scrollProxy.scrollTo("tajwid-rule-\(target.rawValue)", anchor: .center)
+                                }
+                            }
+                        }
                     }
                 }
-
-                Text(L.tajwidAidNote(lang))
-                    .font(.system(size: 11.5))
-                    .foregroundStyle(t.secondaryInk.opacity(0.85))
-                    .lineSpacing(3)
-                    .padding(.horizontal, 4)
-                    .padding(.top, 2)
+                .ignoresSafeArea(edges: .bottom)
+                .quranSubpageScrollTopClearance()
+                .quranStatusBarScrollBlur()
             }
-            .padding(.horizontal, 20)
-            .padding(.top, 4)
-            .padding(.bottom, 16)
-            .onAppear {
-                if let target = store.focusedTajwidRule {
-                    expandedRule = target
-                    store.focusedTajwidRule = nil
+
+            // Floating Native Liquid Glass Back Orb + Title Capsule
+            tajwidFilterGlassContainer {
+                HStack(spacing: 8) {
+                    Button {
+                        QuranHaptics.light()
+                        dismiss()
+                    } label: {
+                        QuranRoundedIcon(glyph: .backArrow, size: 15, strokeWidth: 2.0)
+                            .foregroundStyle(t.primaryInk)
+                            .frame(width: 40, height: 40)
+                            .contentShape(Circle())
+                            .quranGlassOrb(interactive: true)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(L.back(lang))
+
+                    Text(L.tajwidGuideTitle(lang))
+                        .font(.system(size: 15.5, weight: .semibold))
+                        .tracking(-0.15)
+                        .foregroundStyle(t.primaryInk)
+                        .lineLimit(1)
+                        .padding(.horizontal, 15)
+                        .frame(height: 40)
+                        .quranGlassCapsule(interactive: false)
+
+                    Spacer()
                 }
             }
+            .quranSubpageFloatingHeaderAnchor()
+            .quranAdaptiveCanvasColumn()
+            .zIndex(20)
         }
+        .ignoresSafeArea(edges: .bottom)
     }
 
     private func tajwidRuleCard(_ rule: TajwidRule, tokens t: QuranThemeTokens, lang: AppLanguage, isDark: Bool) -> some View {
@@ -3714,7 +3802,7 @@ struct QuranIOSWheelJumpNavigator: View {
                         let startName = store.isTranslationOnlyActive
                             ? (repository.surah(j.startSurahNumber)?.meaning(for: lang) ?? j.startSurahName)
                             : j.startSurahName
-                        Text("Juz \(j.juz)  ·  \(startName) \(j.startSurahNumber):\(j.startAyahNumber)")
+                        Text("\(L.juzNumber(lang, j.juz))  ·  \(startName) \(j.startSurahNumber):\(j.startAyahNumber)")
                             .font(.system(size: 14.5, weight: .semibold).monospacedDigit())
                             .foregroundStyle(t.primaryInk)
                             .lineLimit(1)
@@ -3739,7 +3827,7 @@ struct QuranIOSWheelJumpNavigator: View {
                     QuranSurahMedallionBadge(number: wheelJuz, size: 32, isHighlighted: true, isPlaying: false)
 
                     VStack(alignment: .leading, spacing: 1.5) {
-                        Text("Juz \(wheelJuz)")
+                        Text(L.juzNumber(lang, wheelJuz))
                             .font(.system(size: 14.5, weight: .semibold).monospacedDigit())
                             .foregroundStyle(t.primaryInk)
                         if let info = activeJuzInfo {
@@ -3762,7 +3850,7 @@ struct QuranIOSWheelJumpNavigator: View {
                         }
                     } label: {
                         HStack(spacing: 5.5) {
-                            Text("\(L.openLabel(lang)) Juz \(wheelJuz)")
+                            Text("\(L.openLabel(lang)) \(L.juzNumber(lang, wheelJuz))")
                                 .font(.system(size: 13, weight: .semibold).monospacedDigit())
                                 .lineLimit(1)
                             QuranRoundedIcon(glyph: .chevronRight, size: 10.5, strokeWidth: 2.1)

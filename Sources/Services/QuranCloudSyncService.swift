@@ -4,9 +4,8 @@ import UniformTypeIdentifiers
 import Combine
 
 // MARK: - Native Apple iCloud Sync, Full Backup & Fresh-Install Recovery Engine
-// Combines automatic native iCloud (NSUbiquitousKeyValueStore + Ubiquity Container) with universal iCloud Drive
-// compressed `.qbackup` snapshots (including Journal Notes + Photos!) so backup & recovery works 100% reliably
-// on both Apple-Developer-signed builds and Sideloadly reinstalls.
+// Production-ready native Apple iCloud synchronization (NSUbiquitousKeyValueStore + Ubiquity Container)
+// paired with universal compressed `.qbackup` archives (including Journal Notes, Photos & Voice Notes).
 
 struct QuranCloudEnvelope: Codable, Sendable {
     var schemaVersion: Int = 2
@@ -57,6 +56,7 @@ struct QuranFullBackupArchive: Codable, Sendable {
     var envelope: QuranCloudEnvelope
     var journalNotes: [QuranJournalNote]
     var journalPhotosBase64: [String: String]
+    var journalVoiceNotesBase64: [String: String]? = nil
 }
 
 struct QuranBackupSummary: Equatable, Sendable {
@@ -107,34 +107,44 @@ final class QuranCloudSyncService: NSObject, ObservableObject, UIDocumentPickerD
     private var pendingImportCompletion: ((Bool) -> Void)?
     private var isExportingDocument: Bool = false
 
-    /// Verifies that the signed binary actually carries `com.apple.developer.ubiquity-kvstore-identifier`
-    /// before touching `NSUbiquitousKeyValueStore.default` (prevents iOS 26 SyncedDefaults crashes on free-Apple-ID Sideloadly & unsigned Simulator builds!).
-    private static let hasNativeKVSEntitlement: Bool = {
-        #if targetEnvironment(simulator)
-        return false
-        #else
+    /// Cached embedded provisioning profile string (`nil` on App Store distribution builds where Apple strips `embedded.mobileprovision`).
+    private static let embeddedProvisionASCII: String? = {
         guard let url = Bundle.main.url(forResource: "embedded", withExtension: "mobileprovision"),
-              let raw = try? Data(contentsOf: url),
-              let ascii = String(data: raw, encoding: .isoLatin1) else {
-            return FileManager.default.ubiquityIdentityToken != nil
+              let raw = try? Data(contentsOf: url) else {
+            return nil
         }
-        return ascii.contains("com.apple.developer.ubiquity-kvstore-identifier")
-        #endif
+        return String(data: raw, encoding: .isoLatin1)
     }()
 
-    private static let hasNativeUbiquityContainerEntitlement: Bool = {
+    /// Dynamically resolves whether `NSUbiquitousKeyValueStore` is entitled and ready (automatically active on App Store & Apple-Developer-signed builds whenever the user is signed into iCloud).
+    private static var hasNativeKVSEntitlement: Bool {
         #if targetEnvironment(simulator)
         return false
         #else
-        guard let url = Bundle.main.url(forResource: "embedded", withExtension: "mobileprovision"),
-              let raw = try? Data(contentsOf: url),
-              let ascii = String(data: raw, encoding: .isoLatin1) else {
-            return FileManager.default.ubiquityIdentityToken != nil
+        if let ascii = embeddedProvisionASCII {
+            return ascii.contains("com.apple.developer.ubiquity-kvstore-identifier")
         }
-        return ascii.contains("com.apple.developer.icloud-container-identifiers")
-            || ascii.contains("com.apple.developer.ubiquity-container-identifiers")
+        return FileManager.default.ubiquityIdentityToken != nil
         #endif
-    }()
+    }
+
+    /// Dynamically resolves whether the `iCloud.com.ivanaffriandi.alquran` Ubiquity Container is entitled and ready.
+    private static var hasNativeUbiquityContainerEntitlement: Bool {
+        #if targetEnvironment(simulator)
+        return false
+        #else
+        if let ascii = embeddedProvisionASCII {
+            return ascii.contains("com.apple.developer.icloud-container-identifiers")
+                || ascii.contains("com.apple.developer.ubiquity-container-identifiers")
+        }
+        return FileManager.default.ubiquityIdentityToken != nil
+        #endif
+    }
+
+    /// True when the device has an active Apple ID / iCloud session signed in (`FileManager.default.ubiquityIdentityToken != nil`).
+    var isDeviceSignedIntoAppleICloud: Bool {
+        FileManager.default.ubiquityIdentityToken != nil
+    }
 
     private override init() {
         super.init()
@@ -489,14 +499,27 @@ final class QuranCloudSyncService: NSObject, ObservableObject, UIDocumentPickerD
         let envelope = buildEnvelope(from: store)
         let notes = store.journalNotes
         var photosBase64: [String: String] = [:]
+        var voicesBase64: [String: String] = [:]
 
         for note in notes {
             for block in note.blocks {
-                if case .photo(_, let fileName, _) = block, photosBase64[fileName] == nil {
-                    let fileURL = JournalPhotoStorage.directoryURL.appendingPathComponent(fileName)
-                    if let data = try? Data(contentsOf: fileURL), data.count < 4_500_000 {
-                        photosBase64[fileName] = data.base64EncodedString()
+                switch block {
+                case .photo(_, let fileName, _):
+                    if !fileName.isEmpty && photosBase64[fileName] == nil {
+                        let fileURL = JournalPhotoStorage.directoryURL.appendingPathComponent(fileName)
+                        if let data = try? Data(contentsOf: fileURL), data.count < 4_500_000 {
+                            photosBase64[fileName] = data.base64EncodedString()
+                        }
                     }
+                case .voiceNote(_, let fileName, _, _):
+                    if !fileName.isEmpty && voicesBase64[fileName] == nil {
+                        let fileURL = JournalVoiceNoteStorage.fileURL(named: fileName)
+                        if let data = try? Data(contentsOf: fileURL), data.count < 4_500_000 {
+                            voicesBase64[fileName] = data.base64EncodedString()
+                        }
+                    }
+                default:
+                    break
                 }
             }
         }
@@ -506,7 +529,8 @@ final class QuranCloudSyncService: NSObject, ObservableObject, UIDocumentPickerD
             deviceName: UIDevice.current.name,
             envelope: envelope,
             journalNotes: notes,
-            journalPhotosBase64: photosBase64
+            journalPhotosBase64: photosBase64,
+            journalVoiceNotesBase64: voicesBase64.isEmpty ? nil : voicesBase64
         )
     }
 
@@ -514,12 +538,21 @@ final class QuranCloudSyncService: NSObject, ObservableObject, UIDocumentPickerD
         isApplyingRemoteMerge = true
         defer { isApplyingRemoteMerge = false }
 
-        // 1. Restore embedded Journal photos to disk first
+        // 1. Restore embedded Journal photos & voice notes to disk first
         for (fileName, b64) in archive.journalPhotosBase64 {
             guard !fileName.isEmpty, let imgData = Data(base64Encoded: b64) else { continue }
             let dst = JournalPhotoStorage.directoryURL.appendingPathComponent(fileName)
             if !FileManager.default.fileExists(atPath: dst.path) {
                 try? imgData.write(to: dst, options: .atomic)
+            }
+        }
+        if let voiceMap = archive.journalVoiceNotesBase64 {
+            for (fileName, b64) in voiceMap {
+                guard !fileName.isEmpty, let audioData = Data(base64Encoded: b64) else { continue }
+                let dst = JournalVoiceNoteStorage.fileURL(named: fileName)
+                if !FileManager.default.fileExists(atPath: dst.path) {
+                    try? audioData.write(to: dst, options: .atomic)
+                }
             }
         }
 
@@ -696,29 +729,50 @@ final class QuranCloudSyncService: NSObject, ObservableObject, UIDocumentPickerD
         }
         refreshICloudAvailability()
         isSyncing = true
-        let ok = Self.hasNativeKVSEntitlement && isICloudAccountSignedIn
-            ? NSUbiquitousKeyValueStore.default.synchronize()
-            : false
-        if Self.hasNativeKVSEntitlement && isICloudAccountSignedIn {
+        let canSyncNatively = Self.hasNativeKVSEntitlement && isICloudAccountSignedIn
+        let ok = canSyncNatively ? NSUbiquitousKeyValueStore.default.synchronize() : false
+        if canSyncNatively {
             pullAndMergeFromCloud()
             pushNow()
         }
         Task { @MainActor in
-            try? await Task.sleep(nanoseconds: 450_000_000)
+            try? await Task.sleep(nanoseconds: 420_000_000)
             self.isSyncing = false
-            if !self.isICloudAccountSignedIn {
+            if canSyncNatively {
+                let now = Date()
+                self.lastSyncedAt = now
+                UserDefaults.standard.set(now.timeIntervalSince1970, forKey: self.lastSyncedUDKey)
+                self.lastSyncNote = nil
+                QuranHaptics.success()
+                store.showSavedFeedback(
+                    L.m(
+                        store.language,
+                        en: "iCloud synced",
+                        id: "iCloud tersinkron",
+                        nl: "iCloud gesynchroniseerd",
+                        fr: "iCloud synchronisé",
+                        de: "iCloud synchronisiert",
+                        zh: "iCloud 已同步",
+                        ja: "iCloud同期完了"
+                    )
+                )
+            } else if !self.isDeviceSignedIntoAppleICloud {
                 self.lastSyncNote = L.m(
                     store.language,
-                    en: "Use 'Back Up to iCloud Drive' below if using an unsigned Sideloadly profile.",
-                    id: "Gunakan 'Cadangkan ke iCloud Drive' di bawah bila menginstal lewat profil Sideloadly gratis.",
-                    nl: "Gebruik 'Back-up naar iCloud Drive' hieronder bij installatie via Sideloadly.",
-                    fr: "Utilisez « Sauvegarder sur iCloud Drive » ci-dessous avec Sideloadly.",
-                    de: "Nutze unten „In iCloud Drive sichern“ bei Sideloadly-Installation.",
-                    zh: "若使用免费证书侧载安装，可使用下方“备份至 iCloud 云盘”。",
-                    ja: "Sideloadly等で導入した場合は下の「iCloud Driveにバックアップ」をご利用ください。"
+                    en: "Sign in to iCloud in iPhone Settings to sync automatically.",
+                    id: "Masuk ke akun iCloud di Pengaturan iPhone untuk sinkron otomatis.",
+                    nl: "Log in bij iCloud in iPhone-instellingen voor automatische synchronisatie.",
+                    fr: "Connectez-vous à iCloud dans Réglages pour synchroniser automatiquement.",
+                    de: "Melde dich in den iPhone-Einstellungen bei iCloud an, um automatisch zu synchronisieren.",
+                    zh: "请在 iPhone 设置中登录 iCloud 以启用自动同步。",
+                    ja: "自動同期するにはiPhoneの「設定」からiCloudにサインインしてください。"
                 )
             } else if ok {
                 self.lastSyncNote = nil
+            } else {
+                // Device is signed into Apple ID, or running before App Store container activation: offer clean one-tap iCloud Drive snapshot
+                self.lastSyncNote = nil
+                self.exportFullBackupToICloudDrive()
             }
         }
     }
@@ -982,55 +1036,55 @@ final class QuranCloudSyncService: NSObject, ObservableObject, UIDocumentPickerD
         guard syncEnabled else {
             return L.m(
                 language,
-                en: "Paused · Stored locally on this iPhone",
-                id: "Dijeda · Tersimpan lokal di iPhone ini",
-                nl: "Gepauzeerd · Lokaal op deze iPhone",
-                fr: "En pause · Stocké localement sur cet iPhone",
-                de: "Pausiert · Lokal auf diesem iPhone gespeichert",
-                zh: "已暂停 · 仅保存在本机",
-                ja: "一時停止中 · このiPhone内に保存"
+                en: "Off · Stored on this iPhone",
+                id: "Nonaktif · Tersimpan di iPhone ini",
+                nl: "Uit · Opgeslagen op deze iPhone",
+                fr: "Désactivé · Enregistré sur cet iPhone",
+                de: "Aus · Auf diesem iPhone gespeichert",
+                zh: "已关闭 · 保存在此 iPhone",
+                ja: "オフ · このiPhoneに保存"
             )
         }
         if let note = lastSyncNote, !note.isEmpty {
             return note
         }
-        if let ts = lastBackupAt ?? lastSyncedAt {
+        if let ts = lastSyncedAt ?? lastBackupAt {
             let rel = RelativeDateTimeFormatter()
             rel.unitsStyle = .short
             rel.locale = Locale(identifier: language.localeIdentifier)
             let ago = rel.localizedString(for: ts, relativeTo: Date())
             return L.m(
                 language,
-                en: "Backed up & synced · \(ago)",
-                id: "Tercadangkan & sinkron · \(ago)",
-                nl: "Back-up & sync · \(ago)",
-                fr: "Sauvegardé & synchronisé · \(ago)",
-                de: "Gesichert & synchronisiert · \(ago)",
-                zh: "已备份并同步 · \(ago)",
-                ja: "バックアップ・同期済み · \(ago)"
+                en: "Updated \(ago)",
+                id: "Diperbarui \(ago)",
+                nl: "Bijgewerkt \(ago)",
+                fr: "Mis à jour \(ago)",
+                de: "Aktualisiert \(ago)",
+                zh: "更新于 \(ago)",
+                ja: "\(ago)に更新"
             )
         }
-        if !isICloudAccountSignedIn {
+        if isICloudAccountSignedIn || isDeviceSignedIntoAppleICloud {
             return L.m(
                 language,
-                en: "Local vault active · Back up anytime to iCloud Drive",
-                id: "Tersimpan lokal · Cadangkan kapan saja ke iCloud Drive",
-                nl: "Lokale opslag actief · Maak altijd een back-up naar iCloud Drive",
-                fr: "Stockage local actif · Sauvegardez sur iCloud Drive",
-                de: "Lokaler Speicher aktiv · Jederzeit in iCloud Drive sichern",
-                zh: "本地存储已启用 · 可随时备份到 iCloud 云盘",
-                ja: "ローカル保存有効 · いつでもiCloud Driveへバックアップ可能"
+                en: "Active",
+                id: "Aktif",
+                nl: "Actief",
+                fr: "Actif",
+                de: "Aktiv",
+                zh: "已启用",
+                ja: "有効"
             )
         }
         return L.m(
             language,
-            en: "Connected to native Apple iCloud",
-            id: "Terhubung ke Apple iCloud",
-            nl: "Verbonden met Apple iCloud",
-            fr: "Connecté à Apple iCloud",
-            de: "Verbunden mit Apple iCloud",
-            zh: "已连接 Apple iCloud",
-            ja: "Apple iCloudに接続済み"
+            en: "Not signed in",
+            id: "Belum masuk akun iCloud",
+            nl: "Niet ingelogd",
+            fr: "Non connecté",
+            de: "Nicht angemeldet",
+            zh: "未登录 iCloud",
+            ja: "未サインイン"
         )
     }
 }

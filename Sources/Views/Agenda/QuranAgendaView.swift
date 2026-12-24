@@ -93,63 +93,75 @@ struct QuranAgendaView: View {
                             VStack(alignment: .leading, spacing: 18) {
                                 if store.shouldShowRamadanStartReminder(),
                                    let ramadanInfo = store.upcomingRamadanStartInfo() {
+                                    let projectedDateLabel: String = {
+                                        let df = DateFormatter()
+                                        df.locale = Locale(identifier: lang.localeIdentifier)
+                                        df.dateFormat = "EEEE, d MMM"
+                                        return df.string(from: ramadanInfo.firstDayDate)
+                                    }()
                                     Button {
                                         QuranHaptics.selection()
-                                        store.showHilalSettingsSheet = true
+                                        store.openHijriCalendarPage()
                                     } label: {
-                                        HStack(spacing: 10) {
+                                        HStack(spacing: 11) {
                                             QuranHilalHorizonIcon(size: 18, color: t.softGold)
-                                            VStack(alignment: .leading, spacing: 2) {
+                                                .frame(width: 36, height: 36)
+                                                .background(t.softGold.opacity(0.14), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+
+                                            VStack(alignment: .leading, spacing: 2.5) {
                                                 Text(
-                                                    ramadanInfo.daysUntil <= 0
+                                                    ramadanInfo.daysUntil <= 0 || ramadanInfo.daysUntil > 14
                                                         ? L.m(
                                                             lang,
-                                                            en: "Set 1st of Ramadan Date",
-                                                            id: "Atur Tanggal 1 Ramadhan",
-                                                            nl: "Stel 1 Ramadan in",
-                                                            fr: "Régler le 1er Ramadan",
-                                                            de: "1. Ramadan festlegen",
-                                                            zh: "设置斋月首日",
-                                                            ja: "ラマダン初日を設定"
+                                                            en: "1st of Ramadan · Which Date Do You Follow?",
+                                                            id: "Awal 1 Ramadhan · Ikut Tanggal Mana?",
+                                                            nl: "1 Ramadan · Welke datum volg je?",
+                                                            fr: "1er Ramadan · Quelle date suivez-vous ?",
+                                                            de: "1. Ramadan · Welchem Datum folgst du?",
+                                                            zh: "斋月首日 · 选择跟随哪一天",
+                                                            ja: "ラマダン初日 · 開始日を選択"
                                                         )
                                                         : L.m(
                                                             lang,
-                                                            en: "H-\(ramadanInfo.daysUntil) to Ramadan · Set Fasting Start",
-                                                            id: "H-\(ramadanInfo.daysUntil) Menuju Ramadhan · Atur Mulai Puasa",
-                                                            nl: "Nog \(ramadanInfo.daysUntil)d tot Ramadan · Stel start in",
-                                                            fr: "J-\(ramadanInfo.daysUntil) avant Ramadan · Régler le début",
-                                                            de: "Noch \(ramadanInfo.daysUntil)T bis Ramadan · Start festlegen",
-                                                            zh: "距斋月 \(ramadanInfo.daysUntil) 天 · 设置开斋日期",
-                                                            ja: "ラマダンまであと\(ramadanInfo.daysUntil)日 · 開始日を設定"
+                                                            en: "H-\(ramadanInfo.daysUntil) to Ramadan · Choose 1st Day",
+                                                            id: "H-\(ramadanInfo.daysUntil) Menuju Ramadhan · Ikut Tanggal Mana?",
+                                                            nl: "Nog \(ramadanInfo.daysUntil)d tot Ramadan · Kies startdatum",
+                                                            fr: "J-\(ramadanInfo.daysUntil) avant Ramadan · Choisir la date",
+                                                            de: "Noch \(ramadanInfo.daysUntil)T bis Ramadan · Start wählen",
+                                                            zh: "距斋月 \(ramadanInfo.daysUntil) 天 · 选择开斋首日",
+                                                            ja: "ラマダンまであと\(ramadanInfo.daysUntil)日 · 開始日を選択"
                                                         )
                                                 )
                                                 .font(.system(size: 13, weight: .bold))
                                                 .foregroundStyle(t.primaryInk)
+                                                .lineLimit(1)
+
                                                 Text(
                                                     L.m(
                                                         lang,
-                                                        en: "Choose which date your Ramadan fasting begins",
-                                                        id: "Pilih tanggal kapan kamu mulai puasa 1 Ramadhan",
-                                                        nl: "Kies op welke datum jouw Ramadan-vasten begint",
-                                                        fr: "Choisissez la date de début de votre jeûne du Ramadan",
-                                                        de: "Wähle das Datum, an dem dein Ramadan-Fasten beginnt",
-                                                        zh: "选择您开始斋月斋戒的日期",
-                                                        ja: "ラマダンの断食を開始する日を選択してください"
+                                                        en: "Currently following \(projectedDateLabel) · Tap to adjust",
+                                                        id: "Saat ini mengikuti \(projectedDateLabel) · Ketuk untuk atur",
+                                                        nl: "Volgt nu \(projectedDateLabel) · Tik om aan te passen",
+                                                        fr: "Suit actuellement \(projectedDateLabel) · Toucher pour régler",
+                                                        de: "Folgt aktuell \(projectedDateLabel) · Tippen zum Anpassen",
+                                                        zh: "当前跟随 \(projectedDateLabel) · 点按调整",
+                                                        ja: "現在 \(projectedDateLabel) · タップして変更"
                                                     )
                                                 )
-                                                    .font(.system(size: 11.5))
+                                                    .font(.system(size: 11.5, weight: .medium))
                                                     .foregroundStyle(t.secondaryInk)
+                                                    .lineLimit(1)
                                             }
-                                            Spacer()
-                                            Text(L.m(lang, en: "Set", id: "Atur", nl: "Stel in", fr: "Régler", de: "Festlegen", zh: "设置", ja: "設定"))
+                                            Spacer(minLength: 6)
+                                            Text(L.m(lang, en: "Set", id: "Atur", nl: "Stel in", fr: "Régler", de: "Wählen", zh: "设置", ja: "設定"))
                                                 .font(.system(size: 12, weight: .semibold))
                                                 .foregroundStyle(t.primaryButtonLabel)
                                                 .padding(.horizontal, 12)
-                                                .frame(height: 28)
+                                                .frame(height: 29)
                                                 .background(t.accent, in: Capsule())
                                         }
                                         .padding(13)
-                                        .quranEditorialSurface(cornerRadius: 17)
+                                        .quranEditorialSurface(cornerRadius: 18)
                                     }
                                     .buttonStyle(.plain)
                                 }
@@ -488,44 +500,7 @@ struct QuranAgendaView: View {
                     .transition(QuranTransition.microPop)
                 }
 
-                // 1. Hilal / Ramadan Moon Orb (Uniform t.primaryInk!)
-                Button {
-                    QuranHaptics.selection()
-                    store.showHilalSettingsSheet = true
-                } label: {
-                    ZStack(alignment: .topTrailing) {
-                        QuranHilalHorizonIcon(
-                            size: isAgendaSlimPill ? 15.5 : 16.5,
-                            color: t.primaryInk
-                        )
-                        .frame(width: orbSize, height: orbSize)
-
-                        if store.hijriDayOffset != 0 {
-                            Circle()
-                                .fill(t.accent)
-                                .frame(width: 5, height: 5)
-                                .offset(x: -7, y: 8)
-                        }
-                    }
-                    .frame(width: orbSize, height: orbSize)
-                    .contentShape(Circle())
-                    .quranGlassOrb(interactive: true)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(
-                    L.m(
-                        lang,
-                        en: "Hijri Calendar",
-                        id: "Kalender Hijriah",
-                        nl: "Hijri-kalender",
-                        fr: "Calendrier Hégirien",
-                        de: "Hijri-Kalender",
-                        zh: "伊斯兰历",
-                        ja: "ヒジュラ暦"
-                    )
-                )
-
-                // 2. New Agenda (+) Orb -> Opens Detailed Native Agenda Composer Drawer!
+                // New Agenda (+) Orb -> Opens Detailed Native Agenda Composer Drawer!
                 Button {
                     QuranHaptics.soft()
                     composerTarget = .createNew(for: selectedDate)
@@ -1037,8 +1012,7 @@ struct QuranAgendaView: View {
             guard !Task.isCancelled,
                   isMonthExpanded,
                   !isDraggingCalendarHandle,
-                  composerTarget == nil,
-                  !store.showHilalSettingsSheet else { return }
+                  composerTarget == nil else { return }
             withAnimation(QuranLiquidSpring.islandMorph) {
                 isMonthExpanded = false
             }

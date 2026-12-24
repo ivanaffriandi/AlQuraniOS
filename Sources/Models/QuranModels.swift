@@ -1672,6 +1672,9 @@ enum HomeRoute: Hashable, Identifiable, Sendable {
     case fastingAndQadha
     case adhkarDua
     case habitSummary
+    case themeAtelier
+    case hijriCalendarSettings
+    case tajwidGuide
 
     var id: String {
         switch self {
@@ -1681,6 +1684,9 @@ enum HomeRoute: Hashable, Identifiable, Sendable {
         case .fastingAndQadha: return "fasting-qadha-page"
         case .adhkarDua: return "adhkar-dua-page"
         case .habitSummary: return "habit-summary-page"
+        case .themeAtelier: return "theme-atelier-page"
+        case .hijriCalendarSettings: return "hijri-calendar-settings-page"
+        case .tajwidGuide: return "tajwid-guide-page"
         }
     }
 }

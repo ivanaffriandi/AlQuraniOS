@@ -956,7 +956,7 @@ struct PrayerTimesPageView: View {
 
                         Button {
                             QuranHaptics.selection()
-                            store.showHilalSettingsSheet = true
+                            store.openHijriCalendarPage()
                         } label: {
                             Text(L.m(lang, en: "Set Date", id: "Atur", nl: "Instellen", fr: "Régler", de: "Festlegen", zh: "设置", ja: "設定"))
                                 .font(.system(size: 12, weight: .semibold))

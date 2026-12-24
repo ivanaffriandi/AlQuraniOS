@@ -16,6 +16,10 @@
 	<array>
 		<string>iCloud.com.ivanaffriandi.alquran</string>
 	</array>
+	<key>com.apple.security.application-groups</key>
+	<array>
+		<string>group.com.ivanaffriandi.alquran</string>
+	</array>
 </dict>
 </plist>
 

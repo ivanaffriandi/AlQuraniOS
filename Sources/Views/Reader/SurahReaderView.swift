@@ -614,12 +614,12 @@ struct SurahReaderView: View {
                     info: info,
                     onOpenGuide: {
                         QuranHaptics.selection()
-                        store.focusedTajwidRule = info.rule
+                        let targetRule = info.rule
                         withAnimation(QuranLiquidSpring.islandMorph) {
                             activeTajwidInfo = nil
                         }
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.14) {
-                            store.showTajwidGuideSheet = true
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.10) {
+                            store.openTajwidGuidePage(focusedRule: targetRule)
                         }
                     },
                     onOpenVerse: {
@@ -1071,7 +1071,7 @@ struct SurahReaderView: View {
                                         .font(.system(size: 12.5, weight: .semibold).monospacedDigit())
                                         .foregroundStyle(t.primaryInk)
                                         .contentTransition(.numericText())
-                                    Text("· Juz \(visibleJuzNumber)")
+                                    Text("· \(L.juzNumber(lang, visibleJuzNumber))")
                                         .font(.system(size: 12).monospacedDigit())
                                         .foregroundStyle(t.secondaryInk)
                                         .contentTransition(.numericText())
@@ -1091,7 +1091,7 @@ struct SurahReaderView: View {
                                         .font(.system(size: 12.5, weight: .semibold).monospacedDigit())
                                         .foregroundStyle(t.primaryInk)
                                         .contentTransition(.numericText())
-                                    Text("· Juz \(visibleJuzNumber)")
+                                    Text("· \(L.juzNumber(lang, visibleJuzNumber))")
                                         .font(.system(size: 12).monospacedDigit())
                                         .foregroundStyle(t.secondaryInk)
                                         .contentTransition(.numericText())
@@ -1114,7 +1114,7 @@ struct SurahReaderView: View {
                         .animation(QuranLiquidSpring.islandMorph, value: isInSurahTafsirMode)
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel("\(L.page(lang)) \(visiblePageNumber), Juz \(visibleJuzNumber)")
+                    .accessibilityLabel("\(L.page(lang)) \(visiblePageNumber), \(L.juzNumber(lang, visibleJuzNumber))")
                 }
 
                 // 2. Center Audio Text Pillbar (46pt) + Strictly Separated Right Play/Pause/Hold-Slide-Stop Orb (46×46)
@@ -2156,7 +2156,7 @@ private struct AyahListReaderView: View {
     private func pageDivider(page: Int, juz: Int, tokens t: QuranThemeTokens, lang: AppLanguage) -> some View {
         HStack(spacing: 12) {
             Rectangle().fill(t.hairline).frame(height: 0.75)
-            Text("\(L.page(lang)) \(page) · Juz \(juz)")
+            Text("\(L.page(lang)) \(page) · \(L.juzNumber(lang, juz))")
                 .font(.system(size: 11, weight: .medium).monospacedDigit())
                 .foregroundStyle(t.secondaryInk.opacity(0.75))
                 .fixedSize()
@@ -2261,7 +2261,7 @@ private struct MushafSurahScrollReaderView: View {
                                 if idx > 0 {
                                     HStack(spacing: 12) {
                                         Rectangle().fill(t.hairline).frame(height: 0.75)
-                                        Text("\(L.page(lang)) \(group.page) · Juz \(group.juz)")
+                                        Text("\(L.page(lang)) \(group.page) · \(L.juzNumber(lang, group.juz))")
                                             .font(.system(size: 11, weight: .medium).monospacedDigit())
                                             .foregroundStyle(t.secondaryInk.opacity(0.78))
                                             .fixedSize()
@@ -2549,7 +2549,7 @@ private struct MushafTranslationFlowReaderView: View {
                                 if idx > 0 {
                                     HStack(spacing: 12) {
                                         Rectangle().fill(t.hairline).frame(height: 0.75)
-                                        Text("\(L.page(lang)) \(group.page) · Juz \(group.juz)")
+                                        Text("\(L.page(lang)) \(group.page) · \(L.juzNumber(lang, group.juz))")
                                             .font(.system(size: 11, weight: .medium).monospacedDigit())
                                             .foregroundStyle(t.secondaryInk.opacity(0.78))
                                             .fixedSize()
@@ -2889,7 +2889,7 @@ private struct SurahHeroHeaderBanner: View {
 
                     // Bottom Metadata Strip: Revelation & Verses on Left · Full Unclipped Asbabun Nuzul Link on Right
                     HStack(spacing: 8) {
-                        Text("\(surah.revelationLabel(for: lang)) · \(surah.ayahCount) \(L.verses(lang)) · Juz \(surah.startJuz)")
+                        Text("\(surah.revelationLabel(for: lang)) · \(surah.ayahCount) \(L.verses(lang)) · \(L.juzNumber(lang, surah.startJuz))")
                             .font(.system(size: 11.5, weight: .medium).monospacedDigit())
                             .foregroundStyle(t.secondaryInk)
                             .lineLimit(1)
@@ -3200,7 +3200,7 @@ private struct AyahRowView: View {
                         .contentShape(Capsule(style: .continuous))
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("More verse actions")
+                .accessibilityLabel(L.m(language, en: "Verse actions", id: "Tindakan ayat", nl: "Versacties", fr: "Actions du verset", de: "Versaktionen", zh: "经文操作", ja: "聖句の操作"))
             }
 
             if showArabic {

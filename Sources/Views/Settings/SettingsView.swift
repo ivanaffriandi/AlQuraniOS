@@ -5,13 +5,19 @@ import MessageUI
 
 enum SettingsSubpage: String, Hashable, Identifiable {
     case appearance
+    case themeAtelier
     case reading
+    case tajwidGuide
     case audio
     case prayerAndHijri
+    case prayerTone
+    case reminderTone
+    case hijriCalendar
     case widgetsAndGoals
     case iCloudSync
     case reportIssue
     case about
+    case developerPreview
 
     var id: String { rawValue }
 
@@ -19,12 +25,22 @@ enum SettingsSubpage: String, Hashable, Identifiable {
         switch self {
         case .appearance:
             return L.m(lang, en: "Appearance", id: "Tampilan", nl: "Weergave", fr: "Apparence", de: "Darstellung", zh: "外观", ja: "外観")
+        case .themeAtelier:
+            return L.sheetThemes(lang)
         case .reading:
             return L.m(lang, en: "Reading", id: "Bacaan", nl: "Lezen", fr: "Lecture", de: "Lesen", zh: "阅读", ja: "読書")
+        case .tajwidGuide:
+            return L.tajwidGuideTitle(lang)
         case .audio:
             return L.m(lang, en: "Audio", id: "Audio", nl: "Audio", fr: "Audio", de: "Audio", zh: "音频", ja: "音声")
         case .prayerAndHijri:
             return L.m(lang, en: "Prayer", id: "Sholat", nl: "Gebed", fr: "Prière", de: "Gebet", zh: "礼拜", ja: "礼拝")
+        case .prayerTone:
+            return L.m(lang, en: "Prayer Tone", id: "Nada Sholat", nl: "Gebedstoon", fr: "Son prière", de: "Gebetston", zh: "礼拜音", ja: "礼拝通知音")
+        case .reminderTone:
+            return L.m(lang, en: "Reminder Tone", id: "Nada Pengingat", nl: "Herinneringstoon", fr: "Son rappels", de: "Erinnerungston", zh: "提醒音", ja: "リマインダー音")
+        case .hijriCalendar:
+            return L.m(lang, en: "Hijri Calendar", id: "Kalender Hijriah", nl: "Hijri-kalender", fr: "Calendrier hégirien", de: "Hijri-Kalender", zh: "伊斯兰历", ja: "ヒジュラ暦")
         case .widgetsAndGoals:
             return L.m(lang, en: "Widgets", id: "Widget", nl: "Widgets", fr: "Widgets", de: "Widgets", zh: "小组件", ja: "ウィジェット")
         case .iCloudSync:
@@ -33,6 +49,8 @@ enum SettingsSubpage: String, Hashable, Identifiable {
             return L.m(lang, en: "Feedback", id: "Masukan", nl: "Feedback", fr: "Retours", de: "Feedback", zh: "反馈", ja: "ご意見")
         case .about:
             return L.m(lang, en: "About", id: "Tentang", nl: "Over", fr: "À propos", de: "Über", zh: "关于", ja: "情報")
+        case .developerPreview:
+            return L.m(lang, en: "Developer", id: "Pengembangan", nl: "Ontwikkeling", fr: "Développement", de: "Entwicklung", zh: "开发测试", ja: "開発・試用")
         }
     }
 }
@@ -117,6 +135,9 @@ private struct IssueMailComposeView: UIViewControllerRepresentable {
 // MARK: - Root Settings Screen (Isolated View Graph — Zero Cross-HostingController Namespace, Zero Blank Collapse!)
 
 struct SettingsView: View {
+    // MARK: - PRE-RELEASE TRIAL SWITCH (Ubah ke `false` saat rilis publik App Store untuk menyembunyikan menu Pengembangan!)
+    private static let showDeveloperPreviewMenu: Bool = true
+
     @EnvironmentObject private var repository: QuranRepository
     @EnvironmentObject private var store: QuranStore
     @EnvironmentObject private var audio: QuranAudioPlayer
@@ -227,10 +248,8 @@ struct SettingsView: View {
                                 icon: "icloud",
                                 title: SettingsSubpage.iCloudSync.title(for: lang),
                                 value: store.iCloudSyncEnabled
-                                    ? (cloudSync.isICloudAccountSignedIn
-                                        ? "iCloud"
-                                        : L.m(lang, en: "On", id: "Aktif", nl: "Aan", fr: "Activé", de: "Ein", zh: "已开启", ja: "オン"))
-                                    : L.m(lang, en: "Paused", id: "Dijeda", nl: "Gepauzeerd", fr: "En pause", de: "Pausiert", zh: "已暂停", ja: "一時停止")
+                                    ? L.m(lang, en: "On", id: "Aktif", nl: "Aan", fr: "Activé", de: "Ein", zh: "开启", ja: "オン")
+                                    : L.m(lang, en: "Off", id: "Mati", nl: "Uit", fr: "Désactivé", de: "Aus", zh: "关闭", ja: "オフ")
                             ) {
                                 store.isInsideSettingsSubpage = true
                                 settingsPath = [.iCloudSync]
@@ -282,6 +301,21 @@ struct SettingsView: View {
                             }
                         }
                         .quranEditorialSurface(cornerRadius: 20)
+
+                        // MARK: - PRE-RELEASE DEVELOPER & TRIAL ENTRY (Set showDeveloperPreviewMenu = false for Public Release)
+                        if Self.showDeveloperPreviewMenu {
+                            VStack(spacing: 0) {
+                                settingsNavRow(
+                                    icon: "hammer",
+                                    title: SettingsSubpage.developerPreview.title(for: lang),
+                                    value: L.m(lang, en: "Preview & Trial", id: "Uji Coba", nl: "Proef", fr: "Essais", de: "Vorschau", zh: "预览与测试", ja: "プレビュー")
+                                ) {
+                                    store.isInsideSettingsSubpage = true
+                                    settingsPath = [.developerPreview]
+                                }
+                            }
+                            .quranEditorialSurface(cornerRadius: 20)
+                        }
 
                         Text(L.copyrightLine)
                             .font(.system(size: 11.5, weight: .medium))
@@ -338,13 +372,33 @@ struct SettingsView: View {
             .quranRootTabBarVisibility()
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: SettingsSubpage.self) { subpage in
-                SettingsSubpageHostView(
-                    subpage: subpage,
-                    onResetRootPath: {
-                        settingsPath.removeAll()
-                        store.isInsideSettingsSubpage = false
+                Group {
+                    switch subpage {
+                    case .themeAtelier:
+                        ThemeAtelierPageView()
+                    case .tajwidGuide:
+                        TajwidGuidePageView()
+                    case .hijriCalendar:
+                        HijriCalendarSettingsPageView()
+                    case .prayerTone:
+                        QuranRingtonePickerPageView(kind: .prayerTime)
+                    case .reminderTone:
+                        QuranRingtonePickerPageView(kind: .otherReminders)
+                    default:
+                        SettingsSubpageHostView(
+                            subpage: subpage,
+                            onPushSubpage: { next in
+                                if settingsPath.last != next {
+                                    settingsPath.append(next)
+                                }
+                            },
+                            onResetRootPath: {
+                                settingsPath.removeAll()
+                                store.isInsideSettingsSubpage = false
+                            }
+                        )
                     }
-                )
+                }
                 .environmentObject(repository)
                 .environmentObject(store)
                 .environmentObject(audio)
@@ -352,6 +406,14 @@ struct SettingsView: View {
                 .toolbar(.hidden, for: .navigationBar)
                 .toolbar(.hidden, for: .tabBar)
                 .quranEnableNativeSwipeBack()
+            }
+        }
+        .onChange(of: store.pendingSettingsSubpageRaw) { _, raw in
+            guard let raw else { return }
+            store.pendingSettingsSubpageRaw = nil
+            if let target = SettingsSubpage(rawValue: raw), settingsPath.last != target {
+                store.isInsideSettingsSubpage = true
+                settingsPath.append(target)
             }
         }
         .onAppear {
@@ -465,6 +527,7 @@ private struct SettingsSubpageHostView: View {
     @Namespace private var localAudioTextNS
 
     let subpage: SettingsSubpage
+    let onPushSubpage: (SettingsSubpage) -> Void
     let onResetRootPath: () -> Void
 
     @State private var showResetConfirm: Bool = false
@@ -479,7 +542,6 @@ private struct SettingsSubpageHostView: View {
     @State private var includeDiagnostics: Bool = true
     @State private var savedReports: [SavedIssueReportEntry] = []
     @State private var activeMailPayload: IssueMailPayload? = nil
-    @State private var activeTonePicker: TonePickerKind? = nil
     @FocusState private var isReportFieldFocused: Bool
 
     private var isDarkResolved: Bool {
@@ -514,6 +576,10 @@ private struct SettingsSubpageHostView: View {
                         reportIssueCard(lang: lang)
                     case .about:
                         aboutCard(lang: lang)
+                    case .developerPreview:
+                        developerPreviewCard(lang: lang)
+                    case .themeAtelier, .tajwidGuide, .prayerTone, .reminderTone, .hijriCalendar:
+                        EmptyView()
                     }
                 }
                 .padding(.horizontal, 18)
@@ -602,10 +668,6 @@ private struct SettingsSubpageHostView: View {
             }
             Button(L.cancelLabel(lang), role: .cancel) {}
         }
-        .quranDrawer(item: $activeTonePicker) { kind in
-            QuranRingtonePickerSheet(kind: kind)
-                .environmentObject(store)
-        }
         .sheet(item: $activeMailPayload) { payload in
             IssueMailComposeView(payload: payload) { result in
                 if result == .sent || result == .saved {
@@ -682,7 +744,7 @@ private struct SettingsSubpageHostView: View {
             VStack(spacing: 14) {
                 Button {
                     QuranHaptics.selection()
-                    store.showThemeSheet = true
+                    onPushSubpage(.themeAtelier)
                 } label: {
                     VStack(alignment: .leading, spacing: 12) {
                         themeLiveShowcaseCard(activeTheme, isDark: isDark, lang: lang)
@@ -799,60 +861,6 @@ private struct SettingsSubpageHostView: View {
                         }
                     )
                 )
-
-                Divider().overlay(t.hairline)
-
-                QuranSettingsMenuRow(
-                    title: L.m(
-                        lang,
-                        en: "Welcome Screen",
-                        id: "Layar Sambutan",
-                        nl: "Welkomstscherm",
-                        fr: "Écran d'accueil",
-                        de: "Begrüßung",
-                        zh: "节日迎宾",
-                        ja: "挨拶画面"
-                    ),
-                    subtitle: nil,
-                    icon: "sparkles.tv",
-                    valueText: L.openLabel(lang)
-                ) {
-                    ForEach(Array(IslamicSpecialOccasion.allCases.enumerated()), id: \.element.id) { idx, item in
-                        Button {
-                            QuranHaptics.selection()
-                            store.previewSpecialOccasion(item)
-                        } label: {
-                            HStack(spacing: 12) {
-                                Image(systemName: item.systemIcon)
-                                    .font(.system(size: 13, weight: .semibold))
-                                    .foregroundStyle(t.accent)
-                                    .frame(width: 30, height: 30)
-                                    .background(t.accent.opacity(0.12), in: Circle())
-
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(item.menuTitle(for: lang))
-                                        .font(.system(size: 14.5, weight: .medium))
-                                        .foregroundStyle(t.primaryInk)
-                                        .lineLimit(1)
-                                    Text(item.headline(for: lang))
-                                        .font(.system(size: 11.5))
-                                        .foregroundStyle(t.secondaryInk)
-                                        .lineLimit(1)
-                                }
-
-                                Spacer(minLength: 8)
-
-                                QuranRoundedIcon(glyph: .chevronRight, size: 11.5)
-                                    .foregroundStyle(t.secondaryInk.opacity(0.6))
-                            }
-                        }
-                        if idx < IslamicSpecialOccasion.allCases.count - 1 {
-                            Divider()
-                                .overlay(t.hairline)
-                                .padding(.leading, 44)
-                        }
-                    }
-                }
             }
             .padding(16)
             .quranEditorialSurface(cornerRadius: 18)
@@ -1269,7 +1277,7 @@ private struct SettingsSubpageHostView: View {
 
                 Button {
                     QuranHaptics.selection()
-                    store.showTajwidGuideSheet = true
+                    onPushSubpage(.tajwidGuide)
                 } label: {
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
@@ -1962,7 +1970,16 @@ private struct SettingsSubpageHostView: View {
                 Divider().overlay(t.hairline)
 
                 QuranToggleRow(
-                    title: "Live Activity",
+                    title: L.m(
+                        lang,
+                        en: "Live Activity",
+                        id: "Aktivitas Langsung",
+                        nl: "Live-activiteit",
+                        fr: "Activité en direct",
+                        de: "Live-Aktivität",
+                        zh: "实时活动",
+                        ja: "ライブアクティビティ"
+                    ),
                     subtitle: L.m(
                         lang,
                         en: "Prayer countdown on Dynamic Island & Lock Screen",
@@ -2034,7 +2051,7 @@ private struct SettingsSubpageHostView: View {
                     Button {
                         QuranHaptics.selection()
                         notifier.stopPreview()
-                        activeTonePicker = .prayerTime
+                        onPushSubpage(.prayerTone)
                     } label: {
                         HStack(spacing: 11) {
                             Image(systemName: "bell.and.waves.left.and.right.fill")
@@ -2101,7 +2118,7 @@ private struct SettingsSubpageHostView: View {
                     Button {
                         QuranHaptics.selection()
                         notifier.stopPreview()
-                        activeTonePicker = .otherReminders
+                        onPushSubpage(.reminderTone)
                     } label: {
                         HStack(spacing: 11) {
                             Image(systemName: "bell.badge.fill")
@@ -2188,7 +2205,7 @@ private struct SettingsSubpageHostView: View {
             VStack(spacing: 14) {
                 Button {
                     QuranHaptics.selection()
-                    store.showHilalSettingsSheet = true
+                    onPushSubpage(.hijriCalendar)
                 } label: {
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
@@ -2404,284 +2421,200 @@ private struct SettingsSubpageHostView: View {
         }
     }
 
-    // MARK: - 5B. Native Apple iCloud Sync Subpage
+    // MARK: - 5B. Clean, Minimalist, Public-Release-Ready Apple iCloud Subpage
 
     private func iCloudSyncCard(lang: AppLanguage) -> some View {
         let t = theme.tokens
-        return VStack(alignment: .leading, spacing: 16) {
-            VStack(alignment: .leading, spacing: 14) {
-                HStack(spacing: 13) {
-                    ZStack {
-                        RoundedRectangle(cornerRadius: 12, style: .continuous)
-                            .fill(t.accent.opacity(0.14))
-                            .frame(width: 44, height: 44)
-                        Image(systemName: cloudSync.isICloudAccountSignedIn ? "icloud.fill" : "icloud")
-                            .font(.system(size: 20, weight: .semibold))
-                            .foregroundStyle(t.accent)
-                    }
+        let isCloudActive = store.iCloudSyncEnabled && (cloudSync.isICloudAccountSignedIn || cloudSync.isDeviceSignedIntoAppleICloud)
 
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(
-                            L.m(
-                                store.language,
-                                en: "Native Apple iCloud & Backup",
-                                id: "Apple iCloud & Cadangan",
-                                nl: "Apple iCloud & Back-up",
-                                fr: "Apple iCloud & Sauvegarde",
-                                de: "Apple iCloud & Sicherung",
-                                zh: "Apple iCloud 同步与备份",
-                                ja: "Apple iCloud 同期・バックアップ"
-                            )
-                        )
-                        .font(.system(size: 15.5, weight: .bold))
-                        .foregroundStyle(t.primaryInk)
-                        Text(cloudSync.statusSubtitle(language: store.language, syncEnabled: store.iCloudSyncEnabled))
+        return VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: 14) {
+                HStack(spacing: 12) {
+                    Image(systemName: isCloudActive ? "icloud.fill" : "icloud")
+                        .font(.system(size: 18, weight: .semibold))
+                        .foregroundStyle(t.accent)
+                        .frame(width: 40, height: 40)
+                        .background(t.accent.opacity(0.12), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+
+                    VStack(alignment: .leading, spacing: 2.5) {
+                        Text("iCloud")
+                            .font(.system(size: 15.5, weight: .semibold))
+                            .foregroundStyle(t.primaryInk)
+
+                        Text(cloudSync.statusSubtitle(language: lang, syncEnabled: store.iCloudSyncEnabled))
                             .font(.system(size: 12))
                             .foregroundStyle(t.secondaryInk)
                             .fixedSize(horizontal: false, vertical: true)
                     }
+
+                    Spacer(minLength: 4)
                 }
 
                 Divider().overlay(t.hairline)
 
                 QuranToggleRow(
                     title: L.m(
-                        store.language,
-                        en: "Sync Across Devices",
-                        id: "Sinkronkan Antar Perangkat",
-                        nl: "Synchroniseer tussen apparaten",
-                        fr: "Synchroniser entre appareils",
-                        de: "Geräteübergreifend synchronisieren",
-                        zh: "跨设备自动同步",
-                        ja: "デバイス間で自動同期"
+                        lang,
+                        en: "iCloud Sync",
+                        id: "Sinkronisasi iCloud",
+                        nl: "iCloud-synchronisatie",
+                        fr: "Synchronisation iCloud",
+                        de: "iCloud-Synchronisierung",
+                        zh: "iCloud 同步",
+                        ja: "iCloud同期"
                     ),
                     subtitle: L.m(
-                        store.language,
-                        en: "Keeps Last Read, Khatam progress, Bookmarks, Highlights, Journal Notes, Mood Trail, Fasting & Agenda in sync privately via your Apple ID.",
-                        id: "Menjaga Terakhir Baca, Khatam, Penanda, Sorotan, Catatan Jurnal, Jejak Mood, Puasa & Agenda tetap sinkron secara privat di akun Apple ID kamu.",
-                        nl: "Houdt voortgang, bladwijzers, markeringen, dagboeknotities, vasten en agenda privé gesynchroniseerd via je Apple ID.",
-                        fr: "Synchronise votre lecture, signets, surlignages, journal, jeûne et agenda en privé via votre identifiant Apple.",
-                        de: "Synchronisiert Lesefortschritt, Lesezeichen, Markierungen, Journal, Fasten und Kalender privat über deine Apple-ID.",
-                        zh: "通过您的 Apple ID 私密同步上次阅读、通读进度、书签、高亮、札记、心情、斋戒与日程。",
-                        ja: "Apple IDで読書位置・進捗・ブックマーク・ハイライト・ノート・断食・予定を安全に同期します。"
+                        lang,
+                        en: "Last Read, Khatam, Journal, Fasting & Today",
+                        id: "Terakhir Baca, Khatam, Jurnal, Puasa & Hari Ini",
+                        nl: "Verder lezen, Khatam, Dagboek, Vasten & Vandaag",
+                        fr: "Lecture, Khatam, Journal, Jeûne & Aujourd’hui",
+                        de: "Weiterlesen, Khatam, Journal, Fasten & Heute",
+                        zh: "阅读位置、通读进度、札记、斋戒与今日日程",
+                        ja: "読書位置・ハタム・ジャーナル・断食・予定"
                     ),
                     isOn: $store.iCloudSyncEnabled
                 )
 
                 Divider().overlay(t.hairline)
 
-                VStack(spacing: 9) {
-                    Button {
-                        QuranHaptics.selection()
-                        cloudSync.manualSyncNow()
-                    } label: {
-                        HStack(spacing: 7) {
-                            if cloudSync.isSyncing {
-                                ProgressView().controlSize(.small).tint(t.accent)
-                            } else {
-                                Image(systemName: "arrow.triangle.2.circlepath")
-                                    .font(.system(size: 13, weight: .semibold))
-                            }
-                            Text(
-                                L.m(
-                                    store.language,
-                                    en: "Sync Now",
-                                    id: "Sinkronkan Sekarang",
-                                    nl: "Nu synchroniseren",
-                                    fr: "Synchroniser maintenant",
-                                    de: "Jetzt synchronisieren",
-                                    zh: "立即同步",
-                                    ja: "今すぐ同期"
-                                )
+                Button {
+                    QuranHaptics.selection()
+                    cloudSync.manualSyncNow()
+                } label: {
+                    HStack(spacing: 7) {
+                        if cloudSync.isSyncing {
+                            ProgressView().controlSize(.small).tint(t.accent)
+                        } else {
+                            Image(systemName: "arrow.triangle.2.circlepath")
+                                .font(.system(size: 13, weight: .semibold))
+                        }
+                        Text(
+                            L.m(
+                                lang,
+                                en: "Sync Now",
+                                id: "Sinkronkan Sekarang",
+                                nl: "Nu synchroniseren",
+                                fr: "Synchroniser maintenant",
+                                de: "Jetzt synchronisieren",
+                                zh: "立即同步",
+                                ja: "今すぐ同期"
                             )
-                            .font(.system(size: 13.5, weight: .semibold))
-                        }
-                        .foregroundStyle(t.accent)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 40)
-                        .quranGlassCapsule(prominentTint: t.accent.opacity(0.14), interactive: true)
+                        )
+                        .font(.system(size: 13.5, weight: .semibold))
                     }
-                    .buttonStyle(.plain)
-
-                    HStack(spacing: 8) {
-                        Button {
-                            QuranHaptics.selection()
-                            cloudSync.exportFullBackupToICloudDrive()
-                        } label: {
-                            HStack(spacing: 6) {
-                                Image(systemName: "icloud.and.arrow.up")
-                                    .font(.system(size: 12.5, weight: .semibold))
-                                Text(
-                                    L.m(
-                                        store.language,
-                                        en: "Back Up to iCloud",
-                                        id: "Cadangkan ke iCloud",
-                                        nl: "Back-up naar iCloud",
-                                        fr: "Sauvegarder iCloud",
-                                        de: "In iCloud sichern",
-                                        zh: "备份至 iCloud",
-                                        ja: "iCloudへ保存"
-                                    )
-                                )
-                                .font(.system(size: 12.5, weight: .semibold))
-                                .lineLimit(1)
-                            }
-                            .foregroundStyle(t.primaryInk)
-                            .frame(maxWidth: .infinity)
-                            .frame(height: 38)
-                            .quranGlassCapsule(interactive: true)
-                        }
-                        .buttonStyle(.plain)
-
-                        Button {
-                            QuranHaptics.selection()
-                            cloudSync.probeCloudBackupForRecovery()
-                            if cloudSync.discoveredCloudBackup != nil {
-                                _ = cloudSync.restoreFromNativeICloudBackup()
-                            } else {
-                                cloudSync.presentRestoreFromICloudDrivePicker()
-                            }
-                        } label: {
-                            HStack(spacing: 6) {
-                                Image(systemName: "icloud.and.arrow.down")
-                                    .font(.system(size: 12.5, weight: .semibold))
-                                Text(
-                                    L.m(
-                                        store.language,
-                                        en: "Restore Backup",
-                                        id: "Pulihkan Cadangan",
-                                        nl: "Herstel back-up",
-                                        fr: "Restaurer",
-                                        de: "Wiederherstellen",
-                                        zh: "恢复备份",
-                                        ja: "バックアップ復元"
-                                    )
-                                )
-                                .font(.system(size: 12.5, weight: .semibold))
-                                .lineLimit(1)
-                            }
-                            .foregroundStyle(t.primaryInk)
-                            .frame(maxWidth: .infinity)
-                            .frame(height: 38)
-                            .quranGlassCapsule(interactive: true)
-                        }
-                        .buttonStyle(.plain)
-                    }
-
-                    if cloudSync.discoveredCloudBackup != nil {
-                        Button {
-                            QuranHaptics.selection()
-                            cloudSync.presentRestoreFromICloudDrivePicker()
-                        } label: {
-                            Text(
-                                L.m(
-                                    store.language,
-                                    en: "Or choose backup file from iCloud Drive",
-                                    id: "Atau pilih file cadangan dari iCloud Drive",
-                                    nl: "Of kies back-upbestand uit iCloud Drive",
-                                    fr: "Ou choisir un fichier sur iCloud Drive",
-                                    de: "Oder Sicherungsdatei aus iCloud Drive wählen",
-                                    zh: "或从 iCloud 云盘选择备份文件",
-                                    ja: "またはiCloud Driveからバックアップファイルを選択"
-                                )
-                            )
-                            .font(.system(size: 11.5, weight: .medium))
-                            .foregroundStyle(t.accent)
-                            .padding(.top, 2)
-                        }
-                        .buttonStyle(.plain)
-                    }
+                    .foregroundStyle(t.accent)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 40)
+                    .quranGlassCapsule(prominentTint: t.accent.opacity(0.13), interactive: true)
                 }
+                .buttonStyle(.plain)
             }
             .padding(16)
-            .quranEditorialSurface(cornerRadius: 18)
+            .quranEditorialSurface(cornerRadius: 20)
 
             VStack(alignment: .leading, spacing: 10) {
                 sectionTitle(
                     L.m(
                         lang,
-                        en: "iOS System Integrations",
-                        id: "Integrasi Sistem iPhone",
-                        nl: "iOS-systeemintegraties",
-                        fr: "Intégrations système iOS",
-                        de: "iOS-Systemintegrationen",
-                        zh: "iOS 系统深度集成",
-                        ja: "iOS システム連携"
+                        en: "Backup",
+                        id: "Cadangan",
+                        nl: "Back-up",
+                        fr: "Sauvegarde",
+                        de: "Sicherung",
+                        zh: "备份与恢复",
+                        ja: "バックアップ"
                     )
                 )
 
-                VStack(alignment: .leading, spacing: 12) {
-                    integrationInfoRow(
-                        icon: "magnifyingglass",
-                        title: "iPhone Spotlight",
-                        subtitle: L.m(
-                            lang,
-                            en: "Search any Surah, Ayat Kursi, saved Bookmark, Highlight, or Journal Note directly from your iPhone Home Screen.",
-                            id: "Cari Surah, Ayat Kursi, Penanda, Sorotan, atau Catatan Jurnal langsung dari layar pencarian Spotlight iPhone.",
-                            nl: "Zoek elke Soera, Ayat Kursi, Bladwijzer, Markering of Dagboeknotitie direct vanaf je iPhone-beginscherm.",
-                            fr: "Recherchez toute Sourate, Ayat Kursi, Signet, Surlignage ou Note directement depuis Spotlight sur iPhone.",
-                            de: "Suche jede Sure, Ayat Kursi, Lesezeichen, Markierungen oder Journalnotizen direkt über die iPhone-Spotlight-Suche.",
-                            zh: "直接在 iPhone 主屏幕聚焦搜索（Spotlight）中查找任意章节、宝座经文、书签、高亮或札记。",
-                            ja: "iPhoneのSpotlight検索からスーラ、アーヤ・クルスィー、ブックマーク、ハイライト、ノートを直接検索できます。"
-                        ),
-                        tokens: t
-                    )
-                    Divider().overlay(t.hairline)
-                    integrationInfoRow(
-                        icon: "sparkles",
-                        title: "Siri & Shortcuts",
-                        subtitle: L.m(
-                            lang,
-                            en: "Ready in Apple Shortcuts & Siri: Continue Last Read, Open Surah, Play Murattal & Next Prayer Time.",
-                            id: "Tersedia di Pintasan (Shortcuts) & Siri: Lanjut Ngaji, Buka Surah, Putar Murattal & Jadwal Sholat.",
-                            nl: "Beschikbaar in Opdrachten & Siri: Lees verder, Open Soera, Speel Murattal & Volgende gebedstijd.",
-                            fr: "Disponible dans Raccourcis & Siri : Reprendre la lecture, Ouvrir Sourate, Écouter Murattal & Prochaine prière.",
-                            de: "Bereit in Kurzbefehle & Siri: Weiterlesen, Sure öffnen, Murattal abspielen & Nächstes Gebet.",
-                            zh: "已支持 Siri 与快捷指令：继续阅读、打开章节、播放诵读及下一礼拜时间。",
-                            ja: "Siriとショートカットに対応：続きを読む、スーラを開く、読誦を再生、次の礼拝時刻。"
-                        ),
-                        tokens: t
-                    )
-                    Divider().overlay(t.hairline)
-                    integrationInfoRow(
-                        icon: "capsule.portrait",
-                        title: "Dynamic Island & Live Activity",
-                        subtitle: L.m(
-                            lang,
-                            en: "Displays live Murattal recitation progress and ticking Next Prayer countdown on Dynamic Island & Lock Screen.",
-                            id: "Menampilkan progres ayat Murattal yang sedang diputar serta hitung mundur waktu sholat di Dynamic Island & Layar Kunci.",
-                            nl: "Toont live Murattal-voortgang en aftellen tot het volgende gebed op Dynamic Island & Toegangsscherm.",
-                            fr: "Affiche la récitation en cours et le compte à rebours de la prochaine prière sur Dynamic Island et l'écran verrouillé.",
-                            de: "Zeigt den Live-Rezitationsfortschritt und den Gebets-Countdown auf Dynamic Island & Sperrbildschirm.",
-                            zh: "在灵动岛与锁屏界面实时展示诵读播放进度及下一礼拜倒计时。",
-                            ja: "Dynamic Islandとロック画面に読誦の再生進捗と次の礼拝までのカウントダウンをリアルタイム表示します。"
-                        ),
-                        tokens: t
-                    )
+                HStack(spacing: 9) {
+                    Button {
+                        QuranHaptics.selection()
+                        cloudSync.exportFullBackupToICloudDrive()
+                    } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: "icloud.and.arrow.up")
+                                .font(.system(size: 12.5, weight: .semibold))
+                            Text(
+                                L.m(
+                                    lang,
+                                    en: "Back Up",
+                                    id: "Cadangkan",
+                                    nl: "Back-up",
+                                    fr: "Sauvegarder",
+                                    de: "Sichern",
+                                    zh: "备份",
+                                    ja: "保存"
+                                )
+                            )
+                            .font(.system(size: 13, weight: .semibold))
+                            .lineLimit(1)
+                        }
+                        .foregroundStyle(t.primaryInk)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 42)
+                        .quranEditorialSurface(cornerRadius: 14)
+                    }
+                    .buttonStyle(.plain)
+
+                    Button {
+                        QuranHaptics.selection()
+                        cloudSync.probeCloudBackupForRecovery()
+                        if cloudSync.discoveredCloudBackup != nil {
+                            _ = cloudSync.restoreFromNativeICloudBackup()
+                        } else {
+                            cloudSync.presentRestoreFromICloudDrivePicker()
+                        }
+                    } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: "icloud.and.arrow.down")
+                                .font(.system(size: 12.5, weight: .semibold))
+                            Text(
+                                L.m(
+                                    lang,
+                                    en: "Restore",
+                                    id: "Pulihkan",
+                                    nl: "Herstellen",
+                                    fr: "Restaurer",
+                                    de: "Wiederherstellen",
+                                    zh: "恢复",
+                                    ja: "復元"
+                                )
+                            )
+                            .font(.system(size: 13, weight: .semibold))
+                            .lineLimit(1)
+                        }
+                        .foregroundStyle(t.primaryInk)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 42)
+                        .quranEditorialSurface(cornerRadius: 14)
+                    }
+                    .buttonStyle(.plain)
                 }
-                .padding(16)
-                .quranEditorialSurface(cornerRadius: 18)
-            }
-        }
-    }
 
-    private func integrationInfoRow(icon: String, title: String, subtitle: String, tokens t: QuranThemeTokens) -> some View {
-        HStack(alignment: .top, spacing: 11) {
-            Image(systemName: icon)
-                .font(.system(size: 13.5, weight: .semibold))
-                .foregroundStyle(t.accent)
-                .frame(width: 30, height: 30)
-                .background(t.accent.opacity(0.12), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-
-            VStack(alignment: .leading, spacing: 2.5) {
-                Text(title)
-                    .font(.system(size: 13.5, weight: .semibold))
-                    .foregroundStyle(t.primaryInk)
-                Text(subtitle)
-                    .font(.system(size: 12))
-                    .foregroundStyle(t.secondaryInk)
-                    .lineSpacing(2.5)
-                    .fixedSize(horizontal: false, vertical: true)
+                if cloudSync.discoveredCloudBackup != nil {
+                    Button {
+                        QuranHaptics.selection()
+                        cloudSync.presentRestoreFromICloudDrivePicker()
+                    } label: {
+                        Text(
+                            L.m(
+                                lang,
+                                en: "Choose backup file from iCloud Drive",
+                                id: "Pilih file cadangan dari iCloud Drive",
+                                nl: "Kies back-upbestand uit iCloud Drive",
+                                fr: "Choisir un fichier depuis iCloud Drive",
+                                de: "Sicherungsdatei aus iCloud Drive wählen",
+                                zh: "从 iCloud 云盘选择备份文件",
+                                ja: "iCloud Driveからバックアップを選択"
+                            )
+                        )
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(t.accent)
+                        .padding(.leading, 4)
+                    }
+                    .buttonStyle(.plain)
+                }
             }
         }
     }
@@ -2881,13 +2814,13 @@ private struct SettingsSubpageHostView: View {
                         Text(
                             L.m(
                                 lang,
-                                en: "With deepest gratitude to my parents and my younger sisters for their constant love, patience, and prayers, and to my dear friend Naveena Sadhasivan, who has always stood by me and supported me under every circumstance.",
-                                id: "Terima kasih terdalam untuk kedua orang tuaku dan adik-adik perempuanku atas kasih sayang, kesabaran, serta doa yang tidak pernah putus. Terima kasih juga untuk sahabatku, Naveena Sadhasivan, yang selalu hadir dan mendukungku dalam kondisi apa pun.",
-                                nl: "Met diepe dankbaarheid aan mijn ouders en mijn jongere zussen voor hun onvoorwaardelijke liefde, geduld en gebeden, en aan mijn dierbare vriendin Naveena Sadhasivan, die mij onder alle omstandigheden altijd heeft gesteund.",
-                                fr: "Avec ma plus profonde gratitude envers mes parents et mes petites sœurs pour leur amour, leur patience et leurs prières constantes, ainsi qu’envers mon amie très chère Naveena Sadhasivan, qui m’a toujours soutenu en toutes circonstances.",
-                                de: "In tiefster Dankbarkeit an meine Eltern und meine jüngeren Schwestern für ihre beständige Liebe, Geduld und Gebete sowie an meine geschätzte Freundin Naveena Sadhasivan, die mir unter allen Umständen stets beigestanden hat.",
-                                zh: "谨向我的父母与妹妹们致以最深切的感谢，感谢他们始终如一的关爱、包容与祈祷；也衷心感谢挚友 Naveena Sadhasivan，无论在何种境遇下都一直陪伴并支持着我。",
-                                ja: "変わらぬ愛情と忍耐、そして祈りで支えてくれる両親と妹たちに、またどのような状況にあっても常に寄り添い支えてくれる親友 Naveena Sadhasivan に、心より深く感謝いたします。"
+                                en: "With deepest gratitude to my parents and my younger sisters for their constant love, patience, and prayers, and to my dear best friend Naveena Sadhasivan, who has always stood by me and supported me under every circumstance.",
+                                id: "Terima kasih terdalam untuk kedua orang tuaku dan adik-adik perempuanku atas kasih sayang, kesabaran, serta doa yang tidak pernah putus. Terima kasih juga untuk sahabat terbaikku, Naveena Sadhasivan, yang selalu hadir dan mendukungku dalam kondisi apa pun.",
+                                nl: "Met diepe dankbaarheid aan mijn ouders en mijn jongere zussen voor hun onvoorwaardelijke liefde, geduld en gebeden, en aan mijn dierbare beste vriendin Naveena Sadhasivan, die mij onder alle omstandigheden altijd heeft gesteund.",
+                                fr: "Avec ma plus profonde gratitude envers mes parents et mes petites sœurs pour leur amour, leur patience et leurs prières constantes, ainsi qu’envers ma très chère meilleure amie Naveena Sadhasivan, qui m’a toujours soutenu en toutes circonstances.",
+                                de: "In tiefster Dankbarkeit an meine Eltern und meine jüngeren Schwestern für ihre beständige Liebe, Geduld und Gebete sowie an meine geschätzte beste Freundin Naveena Sadhasivan, die mir unter allen Umständen stets beigestanden hat.",
+                                zh: "谨向我的父母与妹妹们致以最深切的感谢，感谢他们始终如一的关爱、包容与祈祷；也衷心感谢我最珍视的挚友 Naveena Sadhasivan，无论在何种境遇下都一直陪伴并支持着我。",
+                                ja: "変わらぬ愛情と忍耐、そして祈りで支えてくれる両親と妹たちに、またどのような状況にあっても常に寄り添い支えてくれるかけがえのない大親友 Naveena Sadhasivan に、心より深く感謝いたします。"
                             )
                         )
                         .font(.system(size: 12.8))
@@ -2913,26 +2846,6 @@ private struct SettingsSubpageHostView: View {
                         .fixedSize(horizontal: false, vertical: true)
                     }
                     .padding(.vertical, 2)
-
-                    Divider().overlay(t.hairline)
-                    Button {
-                        QuranHaptics.selection()
-                        onResetRootPath()
-                        withAnimation(QuranLiquidSpring.viscous) {
-                            store.hasCompletedOnboarding = false
-                        }
-                    } label: {
-                        HStack {
-                            Text(L.viewWelcome(lang))
-                                .font(.system(size: 14, weight: .medium))
-                                .foregroundStyle(t.primaryInk)
-                            Spacer()
-                            QuranRoundedIcon(glyph: .chevronRight, size: 12)
-                                .foregroundStyle(t.secondaryInk.opacity(0.7))
-                        }
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
                 }
                 .padding(16)
                 .quranEditorialSurface(cornerRadius: 18)
@@ -2991,6 +2904,215 @@ private struct SettingsSubpageHostView: View {
             .font(.system(size: 12, weight: .semibold))
             .foregroundStyle(theme.tokens.secondaryInk)
             .padding(.leading, 4)
+    }
+
+    // MARK: - PRE-RELEASE DEVELOPER & TRIAL MENU (Ubah `SettingsView.showDeveloperPreviewMenu = false` atau hapus blok ini saat Public Release!)
+
+    private func developerPreviewCard(lang: AppLanguage) -> some View {
+        let t = theme.tokens
+
+        return VStack(alignment: .leading, spacing: 18) {
+            VStack(alignment: .leading, spacing: 8) {
+                sectionTitle(
+                    L.m(
+                        lang,
+                        en: "Trial & Feature Verification",
+                        id: "Uji Coba & Pengecekan Fitur",
+                        nl: "Proef & Functiecontrole",
+                        fr: "Essais & Vérification",
+                        de: "Vorschau & Funktionsprüfung",
+                        zh: "功能预览与测试",
+                        ja: "機能テスト・プレビュー"
+                    )
+                )
+
+                VStack(spacing: 14) {
+                    Button {
+                        QuranHaptics.selection()
+                        onResetRootPath()
+                        withAnimation(QuranLiquidSpring.viscous) {
+                            store.hasCompletedOnboarding = false
+                        }
+                    } label: {
+                        HStack(spacing: 11) {
+                            Image(systemName: "hand.wave")
+                                .font(.system(size: 13.5, weight: .semibold))
+                                .foregroundStyle(t.accent)
+                                .frame(width: 31, height: 31)
+                                .background(t.accent.opacity(0.12), in: RoundedRectangle(cornerRadius: 8.5, style: .continuous))
+
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(L.viewWelcome(lang))
+                                    .font(.system(size: 14.5, weight: .medium))
+                                    .foregroundStyle(t.primaryInk)
+                                Text(
+                                    L.m(
+                                        lang,
+                                        en: "Preview initial onboarding flow",
+                                        id: "Lihat ulang layar sambutan awal pertama buka aplikasi",
+                                        nl: "Bekijk het eerste welkomstscherm opnieuw",
+                                        fr: "Prévisualiser l’écran d’accueil initial",
+                                        de: "Ersten Willkommensbildschirm testen",
+                                        zh: "重新预览首次启动欢迎引导页",
+                                        ja: "初回起動時のウェルカム画面を確認"
+                                    )
+                                )
+                                .font(.system(size: 12))
+                                .foregroundStyle(t.secondaryInk)
+                            }
+
+                            Spacer()
+
+                            QuranRoundedIcon(glyph: .chevronRight, size: 11.5)
+                                .foregroundStyle(t.secondaryInk.opacity(0.65))
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+
+                    Divider().overlay(t.hairline)
+
+                    QuranToggleRow(
+                        title: L.m(
+                            lang,
+                            en: "Simulate Approaching-Ramadan Banner",
+                            id: "Simulasi Banner Jelang Ramadhan di Hari Ini",
+                            nl: "Simuleer Ramadan-banner op Vandaag",
+                            fr: "Simuler la bannière pré-Ramadan sur Aujourd’hui",
+                            de: "Ramadan-Banner unter Heute simulieren",
+                            zh: "在今日页模拟临近斋月设置横幅",
+                            ja: "今日タブにラマダン直前バナーを表示"
+                        ),
+                        subtitle: L.m(
+                            lang,
+                            en: "Shows the '1st of Ramadan' date selector card on Today immediately",
+                            id: "Tampilkan kartu pilih tanggal awal 1 Ramadhan di tab Hari Ini sekarang",
+                            nl: "Toont direct de kaart voor 1 Ramadan op het tabblad Vandaag",
+                            fr: "Affiche immédiatement le sélecteur du 1er Ramadan dans Aujourd’hui",
+                            de: "Zeigt sofort die Auswahlkarte für den 1. Ramadan im Tab Heute",
+                            zh: "立即在“今日”标签页展示斋月首日选择入口",
+                            ja: "今日タブにラマダン初日の選択カードを即座に表示します"
+                        ),
+                        isOn: $store.simulateApproachingRamadanBanner
+                    )
+
+                    Divider().overlay(t.hairline)
+
+                    Button {
+                        QuranHaptics.selection()
+                        notifier.sendTestNotification(language: lang, sound: store.prayerAlertSound)
+                        store.showSavedFeedback(
+                            L.m(
+                                lang,
+                                en: "Test alert in 2s",
+                                id: "Notifikasi uji 2 dtk",
+                                nl: "Testmelding over 2s",
+                                fr: "Alerte test dans 2s",
+                                de: "Testalarm in 2s",
+                                zh: "2秒后发送测试通知",
+                                ja: "2秒後にテスト通知"
+                            )
+                        )
+                    } label: {
+                        HStack(spacing: 11) {
+                            Image(systemName: "bell.badge")
+                                .font(.system(size: 13.5, weight: .semibold))
+                                .foregroundStyle(t.accent)
+                                .frame(width: 31, height: 31)
+                                .background(t.accent.opacity(0.12), in: RoundedRectangle(cornerRadius: 8.5, style: .continuous))
+
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(
+                                    L.m(
+                                        lang,
+                                        en: "Send Test Notification",
+                                        id: "Kirim Uji Notifikasi",
+                                        nl: "Stuur testmelding",
+                                        fr: "Envoyer une notification test",
+                                        de: "Testmitteilung senden",
+                                        zh: "发送测试通知",
+                                        ja: "テスト通知を送信"
+                                    )
+                                )
+                                .font(.system(size: 14.5, weight: .medium))
+                                .foregroundStyle(t.primaryInk)
+
+                                Text(store.prayerAlertSound.title(for: lang))
+                                    .font(.system(size: 12))
+                                    .foregroundStyle(t.secondaryInk)
+                                    .lineLimit(1)
+                            }
+
+                            Spacer()
+
+                            QuranRoundedIcon(glyph: .chevronRight, size: 11.5)
+                                .foregroundStyle(t.secondaryInk.opacity(0.65))
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+                .padding(16)
+                .quranEditorialSurface(cornerRadius: 20)
+            }
+
+            VStack(alignment: .leading, spacing: 8) {
+                sectionTitle(
+                    L.m(
+                        lang,
+                        en: "Special-Day Welcome Screens",
+                        id: "Layar Sambutan Hari Besar",
+                        nl: "Feestdagen-welkomstschermen",
+                        fr: "Écrans d’accueil des jours spéciaux",
+                        de: "Feiertags-Willkommensbildschirme",
+                        zh: "伊斯兰节日欢迎画面预览",
+                        ja: "祝祭日ウェルカム画面プレビュー"
+                    )
+                )
+
+                VStack(spacing: 0) {
+                    ForEach(Array(IslamicSpecialOccasion.allCases.enumerated()), id: \.element.id) { idx, item in
+                        Button {
+                            QuranHaptics.selection()
+                            store.previewSpecialOccasion(item)
+                        } label: {
+                            HStack(spacing: 12) {
+                                Image(systemName: item.systemIcon)
+                                    .font(.system(size: 13.5, weight: .semibold))
+                                    .foregroundStyle(t.accent)
+                                    .frame(width: 32, height: 32)
+                                    .background(t.accent.opacity(0.12), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(item.menuTitle(for: lang))
+                                        .font(.system(size: 14.5, weight: .medium))
+                                        .foregroundStyle(t.primaryInk)
+                                        .lineLimit(1)
+                                    Text(item.headline(for: lang))
+                                        .font(.system(size: 11.5))
+                                        .foregroundStyle(t.secondaryInk)
+                                        .lineLimit(1)
+                                }
+
+                                Spacer(minLength: 8)
+
+                                QuranRoundedIcon(glyph: .chevronRight, size: 11.5)
+                                    .foregroundStyle(t.secondaryInk.opacity(0.65))
+                            }
+                            .padding(.horizontal, 15)
+                            .padding(.vertical, 12.5)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+
+                        if idx < IslamicSpecialOccasion.allCases.count - 1 {
+                            Divider().overlay(t.hairline).padding(.leading, 59)
+                        }
+                    }
+                }
+                .quranEditorialSurface(cornerRadius: 20)
+            }
+        }
     }
 
     // MARK: - 7. Report an Issue & Feedback Subpage
@@ -3398,11 +3520,11 @@ private enum TonePickerKind: String, Identifiable {
     var id: String { rawValue }
 }
 
-private struct QuranRingtonePickerSheet: View {
+private struct QuranRingtonePickerPageView: View {
     @EnvironmentObject private var store: QuranStore
     @ObservedObject private var notifier = QuranPrayerNotifier.shared
     @Environment(\.quranTheme) private var theme
-    @Environment(\.quranDismiss) private var dismiss
+    @Environment(\.dismiss) private var dismiss
 
     let kind: TonePickerKind
 
@@ -3432,123 +3554,158 @@ private struct QuranRingtonePickerSheet: View {
         return orderedCategories.filter { $0.rawValue == categoryFilter }
     }
 
+    @ViewBuilder
+    private func headerGlassContainer<Content: View>(@ViewBuilder content: () -> Content) -> some View {
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            GlassEffectContainer(spacing: 8) {
+                content()
+            }
+        } else {
+            content()
+        }
+        #else
+        content()
+        #endif
+    }
+
     var body: some View {
         let t = theme.tokens
         let lang = store.language
-        let sheetTitle: String = kind == .prayerTime
-            ? L.m(
-                lang,
-                en: "Prayer Time Tone",
-                id: "Nada Waktu Sholat",
-                nl: "Gebedstijd-toon",
-                fr: "Son des heures de prière",
-                de: "Gebetszeit-Ton",
-                zh: "礼拜时间提示音",
-                ja: "礼拝時刻の通知音"
-            )
-            : L.m(
-                lang,
-                en: "Other Reminders Tone",
-                id: "Nada Pengingat Lainnya",
-                nl: "Overige herinneringstoon",
-                fr: "Son des autres rappels",
-                de: "Ton für sonstige Erinnerungen",
-                zh: "其他功修提醒音",
-                ja: "その他のリマインダー音"
-            )
+        let pageTitle: String = kind == .prayerTime
+            ? SettingsSubpage.prayerTone.title(for: lang)
+            : SettingsSubpage.reminderTone.title(for: lang)
         let useLabel = L.m(lang, en: "Use", id: "Pilih", nl: "Kies", fr: "Choisir", de: "Wählen", zh: "使用", ja: "設定")
 
-        QuranAutosizingSheet(prefersFullWhenRich: true) {
-            QuranSheetHeader(
-                title: sheetTitle,
-                onClose: {
-                    notifier.stopPreview()
-                    dismiss()
-                }
-            ) {
-                Button {
-                    commitSelection()
-                } label: {
-                    Text(useLabel)
-                        .font(.system(size: 13.5, weight: .semibold))
-                        .foregroundStyle(hasUnsavedSelection ? t.primaryButtonLabel : t.accent)
-                        .padding(.horizontal, 14)
-                        .frame(height: 30)
-                        .background(
-                            hasUnsavedSelection ? t.accent : t.accent.opacity(0.14),
-                            in: Capsule(style: .continuous)
-                        )
-                }
-                .buttonStyle(.plain)
-            }
-        } content: {
-            VStack(alignment: .leading, spacing: 14) {
-                // Horizontal Category Filter Pills
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 7) {
-                        filterPill(
-                            id: "all",
-                            title: L.m(lang, en: "All", id: "Semua", nl: "Alles", fr: "Tout", de: "Alle", zh: "全部", ja: "すべて"),
-                            tokens: t
-                        )
-                        filterPill(
-                            id: PrayerAlertSound.SoundCategory.adhan.rawValue,
-                            title: L.m(lang, en: "Adhan", id: "Adzan", nl: "Adhan", fr: "Adhan", de: "Adhan", zh: "宣礼", ja: "アザーン"),
-                            tokens: t
-                        )
-                        filterPill(
-                            id: PrayerAlertSound.SoundCategory.islamicMaqam.rawValue,
-                            title: "Maqam",
-                            tokens: t
-                        )
-                        filterPill(
-                            id: PrayerAlertSound.SoundCategory.minimalist.rawValue,
-                            title: L.m(lang, en: "Minimalist", id: "Minimalis", nl: "Minimalistisch", fr: "Minimaliste", de: "Minimalistisch", zh: "简约", ja: "ミニマル"),
-                            tokens: t
-                        )
-                    }
-                    .padding(.horizontal, 20)
-                }
-                .scrollClipDisabled()
+        ZStack(alignment: .top) {
+            QuranLiquidCanvas()
 
-                // Native iOS Inset Grouped Sound Sections (Alphabetically Sorted A -> Z)
-                VStack(alignment: .leading, spacing: 18) {
-                    if kind == .otherReminders && categoryFilter == "all" {
-                        VStack(spacing: 0) {
-                            sameAsPrayerRow(tokens: t, lang: lang)
+            ScrollView(showsIndicators: false) {
+                LazyVStack(alignment: .leading, spacing: 16) {
+                    // Horizontal Category Filter Pills
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 7) {
+                            filterPill(
+                                id: "all",
+                                title: L.m(lang, en: "All", id: "Semua", nl: "Alles", fr: "Tout", de: "Alle", zh: "全部", ja: "すべて"),
+                                tokens: t
+                            )
+                            filterPill(
+                                id: PrayerAlertSound.SoundCategory.adhan.rawValue,
+                                title: L.m(lang, en: "Adhan", id: "Adzan", nl: "Adhan", fr: "Adhan", de: "Adhan", zh: "宣礼", ja: "アザーン"),
+                                tokens: t
+                            )
+                            filterPill(
+                                id: PrayerAlertSound.SoundCategory.islamicMaqam.rawValue,
+                                title: L.m(lang, en: "Maqam", id: "Maqam", nl: "Maqam", fr: "Maqâm", de: "Maqam", zh: "木卡姆", ja: "マカーム"),
+                                tokens: t
+                            )
+                            filterPill(
+                                id: PrayerAlertSound.SoundCategory.minimalist.rawValue,
+                                title: L.m(lang, en: "Minimalist", id: "Minimalis", nl: "Minimalistisch", fr: "Minimaliste", de: "Minimalistisch", zh: "简约", ja: "ミニマル"),
+                                tokens: t
+                            )
                         }
-                        .quranEditorialSurface(cornerRadius: 18)
+                        .padding(.vertical, 2)
                     }
+                    .scrollClipDisabled()
 
-                    ForEach(visibleCategories) { category in
-                        let tones = PrayerAlertSound.tones(in: category).sorted {
-                            $0.title(for: lang).localizedCaseInsensitiveCompare($1.title(for: lang)) == .orderedAscending
-                        }
-                        VStack(alignment: .leading, spacing: 7) {
-                            Text(category.title(for: lang))
-                                .font(.system(size: 12, weight: .semibold))
-                                .foregroundStyle(t.secondaryInk)
-                                .padding(.leading, 6)
-
+                    // Native iOS Inset Grouped Sound Sections (Alphabetically Sorted A -> Z)
+                    LazyVStack(alignment: .leading, spacing: 18) {
+                        if kind == .otherReminders && categoryFilter == "all" {
                             VStack(spacing: 0) {
-                                ForEach(Array(tones.enumerated()), id: \.element.id) { idx, tone in
-                                    toneOptionRow(tone: tone, tokens: t, lang: lang)
-                                    if idx < tones.count - 1 {
-                                        Divider()
-                                            .overlay(t.hairline)
-                                            .padding(.leading, 44)
-                                    }
-                                }
+                                sameAsPrayerRow(tokens: t, lang: lang)
                             }
                             .quranEditorialSurface(cornerRadius: 18)
+                        }
+
+                        ForEach(visibleCategories) { category in
+                            let tones = PrayerAlertSound.tones(in: category).sorted {
+                                $0.title(for: lang).localizedCaseInsensitiveCompare($1.title(for: lang)) == .orderedAscending
+                            }
+                            VStack(alignment: .leading, spacing: 7) {
+                                Text(category.title(for: lang))
+                                    .font(.system(size: 12, weight: .semibold))
+                                    .foregroundStyle(t.secondaryInk)
+                                    .padding(.leading, 6)
+
+                                VStack(spacing: 0) {
+                                    ForEach(Array(tones.enumerated()), id: \.element.id) { idx, tone in
+                                        toneOptionRow(tone: tone, tokens: t, lang: lang)
+                                        if idx < tones.count - 1 {
+                                            Divider()
+                                                .overlay(t.hairline)
+                                                .padding(.leading, 44)
+                                        }
+                                    }
+                                }
+                                .quranEditorialSurface(cornerRadius: 18)
+                            }
                         }
                     }
                 }
                 .padding(.horizontal, 18)
-                .padding(.bottom, 18)
+                .quranSmartBottomClearance(hasNavbar: false)
+                .quranAdaptiveCanvasColumn()
             }
-            .padding(.top, 2)
+            .ignoresSafeArea(edges: .bottom)
+            .quranSubpageScrollTopClearance()
+            .quranStatusBarScrollBlur()
+
+            // Floating Native Liquid Glass Back Orb + Title Capsule + Trailing Use Action
+            headerGlassContainer {
+                HStack(spacing: 8) {
+                    Button {
+                        QuranHaptics.light()
+                        notifier.stopPreview()
+                        dismiss()
+                    } label: {
+                        QuranRoundedIcon(glyph: .backArrow, size: 15, strokeWidth: 2.0)
+                            .foregroundStyle(t.primaryInk)
+                            .frame(width: 40, height: 40)
+                            .contentShape(Circle())
+                            .quranGlassOrb(interactive: true)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(L.back(lang))
+
+                    Text(pageTitle)
+                        .font(.system(size: 15.5, weight: .semibold))
+                        .tracking(-0.15)
+                        .foregroundStyle(t.primaryInk)
+                        .lineLimit(1)
+                        .padding(.horizontal, 15)
+                        .frame(height: 40)
+                        .quranGlassCapsule(interactive: false)
+
+                    Spacer(minLength: 6)
+
+                    Button {
+                        commitSelection()
+                    } label: {
+                        Text(useLabel)
+                            .font(.system(size: 13.5, weight: .semibold))
+                            .foregroundStyle(hasUnsavedSelection ? t.primaryButtonLabel : t.accent)
+                            .padding(.horizontal, 16)
+                            .frame(height: 40)
+                            .background {
+                                if hasUnsavedSelection {
+                                    Capsule(style: .continuous).fill(t.accent)
+                                }
+                            }
+                            .quranGlassCapsule(
+                                prominentTint: hasUnsavedSelection ? t.accent : t.accent.opacity(0.14),
+                                interactive: true
+                            )
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .quranSubpageFloatingHeaderAnchor()
+            .quranAdaptiveCanvasColumn()
+            .zIndex(20)
         }
+        .ignoresSafeArea(edges: .bottom)
         .onAppear {
             guard !didSeed else { return }
             didSeed = true

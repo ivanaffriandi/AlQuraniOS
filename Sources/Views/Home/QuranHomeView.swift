@@ -805,7 +805,7 @@ struct QuranHomeView: View {
                                         .background(t.accent.opacity(0.14), in: Capsule())
                                 }
                             }
-                            Text("Juz \(a.juz) · \(s.meaning(for: lang))")
+                            Text("\(L.juzNumber(lang, a.juz)) · \(s.meaning(for: lang))")
                                 .font(.system(size: 11.5))
                                 .foregroundStyle(t.secondaryInk)
                                 .lineLimit(1)
@@ -860,7 +860,7 @@ struct QuranHomeView: View {
                 HStack(spacing: 12) {
                     QuranSurahMedallionBadge(number: jInfo.juz, size: 36, isHighlighted: true, isPlaying: false)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Juz \(jInfo.juz)")
+                        Text(L.juzNumber(lang, jInfo.juz))
                             .font(.system(size: 15, weight: .bold).monospacedDigit())
                             .foregroundStyle(t.primaryInk)
                         Text("\(jInfo.startSurahName) · \(L.verse(lang)) \(jInfo.startAyahNumber)")
@@ -902,7 +902,7 @@ struct QuranHomeView: View {
                         Text(displayTitle)
                             .font(.system(size: 14.5, weight: .bold))
                             .foregroundStyle(t.primaryInk)
-                        Text("\(s.meaning(for: lang)) · \(s.ayahCount) \(L.verses(lang)) · Juz \(s.startJuz)")
+                        Text("\(s.meaning(for: lang)) · \(s.ayahCount) \(L.verses(lang)) · \(L.juzNumber(lang, s.startJuz))")
                             .font(.system(size: 11.5).monospacedDigit())
                             .foregroundStyle(t.secondaryInk)
                             .lineLimit(1)
@@ -1272,7 +1272,7 @@ struct QuranHomeView: View {
 
         return Button {
             QuranHaptics.selection()
-            store.showHilalSettingsSheet = true
+            store.openHijriCalendarPage()
         } label: {
             HStack(spacing: 11) {
                 QuranHilalHorizonIcon(size: 19, color: t.softGold)
@@ -1437,7 +1437,7 @@ struct QuranHomeView: View {
 
                 Spacer(minLength: 6)
 
-                Text("Juz \(targetJuz) · \(L.pageShort(lang)) \(targetPage)")
+                Text("\(L.juzNumber(lang, targetJuz)) · \(L.pageShort(lang)) \(targetPage)")
                     .font(.system(size: 11.5, weight: .medium).monospacedDigit())
                     .foregroundStyle(zone.topMetaInk)
                     .shadow(color: zone.topMetaShadow, radius: 2.5, x: 0, y: 0.5)
@@ -2159,7 +2159,7 @@ struct QuranHomeView: View {
                             .foregroundStyle(t.primaryInk)
                             .lineLimit(1)
 
-                        Text("\(L.adhkarTitle(lang)) · Tasbih \(store.tasbihCount)")
+                        Text("\(L.adhkarTitle(lang)) · \(L.tasbihTitle(lang)) \(store.tasbihCount)")
                             .font(.system(size: 11, weight: .medium).monospacedDigit())
                             .foregroundStyle(t.secondaryInk)
                             .lineLimit(1)
@@ -2284,7 +2284,7 @@ struct QuranHomeView: View {
 
                         Spacer()
 
-                        Text(fasted ? fastingWord : "Imsak \(snap.formattedTime(snap.imsakTime))")
+                        Text(fasted ? fastingWord : "\(L.imsakLabel(lang)) \(snap.formattedTime(snap.imsakTime))")
                             .font(.system(size: 10, weight: .semibold).monospacedDigit())
                             .foregroundStyle(fasted ? t.accent : t.secondaryInk)
                             .padding(.horizontal, 7.5)
@@ -2326,7 +2326,7 @@ struct QuranHomeView: View {
                         .foregroundStyle(t.primaryInk)
                         .lineLimit(1)
 
-                        Text("Maghrib \(snap.formattedTime(snap.maghribTime))")
+                        Text("\(L.maghribLabel(lang)) \(snap.formattedTime(snap.maghribTime))")
                             .font(.system(size: 11.5, weight: .semibold).monospacedDigit())
                             .foregroundStyle(t.accent)
                             .lineLimit(1)
@@ -2348,7 +2348,7 @@ struct QuranHomeView: View {
                                 .foregroundStyle(t.secondaryInk)
                         }
                         Spacer()
-                        Text("Imsak \(snap.formattedTime(snap.imsakTime)) · Maghrib \(snap.formattedTime(snap.maghribTime))")
+                        Text("\(L.imsakLabel(lang)) \(snap.formattedTime(snap.imsakTime)) · \(L.maghribLabel(lang)) \(snap.formattedTime(snap.maghribTime))")
                             .font(.system(size: 11, weight: .semibold).monospacedDigit())
                             .foregroundStyle(t.accent)
                             .lineLimit(1)
@@ -2738,7 +2738,7 @@ struct QuranHomeView: View {
                         QuranSurahMedallionBadge(number: info.juz, size: 38)
 
                         VStack(alignment: .leading, spacing: 3) {
-                            Text("Juz \(info.juz)")
+                            Text(L.juzNumber(lang, info.juz))
                                 .font(.system(size: 14.5, weight: .semibold))
                                 .foregroundStyle(t.primaryInk)
                             Text("\(info.startSurahName) · \(L.verse(lang)) \(info.startAyahNumber) · \(L.pageShort(lang)) \(info.startPage)")
@@ -3324,6 +3324,33 @@ struct QuranSharedHomeRouteDestination: View {
                 .onAppear {
                     quranDismissKeyboard()
                 }
+        case .themeAtelier:
+            ThemeAtelierPageView()
+                .environmentObject(store)
+                .quranEnableNativeSwipeBack()
+                .toolbar(.hidden, for: .navigationBar)
+                .toolbar(.hidden, for: .tabBar)
+                .onAppear {
+                    quranDismissKeyboard()
+                }
+        case .hijriCalendarSettings:
+            HijriCalendarSettingsPageView()
+                .environmentObject(store)
+                .quranEnableNativeSwipeBack()
+                .toolbar(.hidden, for: .navigationBar)
+                .toolbar(.hidden, for: .tabBar)
+                .onAppear {
+                    quranDismissKeyboard()
+                }
+        case .tajwidGuide:
+            TajwidGuidePageView()
+                .environmentObject(store)
+                .quranEnableNativeSwipeBack()
+                .toolbar(.hidden, for: .navigationBar)
+                .toolbar(.hidden, for: .tabBar)
+                .onAppear {
+                    quranDismissKeyboard()
+                }
         }
     }
 }
@@ -3902,7 +3929,7 @@ struct HabitJourneySummaryPageView: View {
                                 store.showKhatamSheet = true
                             } label: {
                                 HStack(spacing: 3.5) {
-                                    Text("Khatam \(store.khatamPercentText)")
+                                    Text("\(L.khatamWord(lang)) \(store.khatamPercentText)")
                                         .font(.system(size: 12, weight: .semibold).monospacedDigit())
                                     Image(systemName: "chevron.right")
                                         .font(.system(size: 8.5, weight: .bold))
@@ -4087,7 +4114,7 @@ struct HabitJourneySummaryPageView: View {
                                     .contentTransition(.numericText())
 
                                 if store.qadhaTargetDays > 0 {
-                                    Text("Qadha \(store.qadhaCompletedDays)/\(store.qadhaTargetDays)")
+                                    Text("\(L.qadhaWord(lang)) \(store.qadhaCompletedDays)/\(store.qadhaTargetDays)")
                                         .font(.system(size: 11.5).monospacedDigit())
                                         .foregroundStyle(t.secondaryInk)
                                         .lineLimit(1)
@@ -4142,7 +4169,7 @@ struct HabitJourneySummaryPageView: View {
                                 .foregroundStyle(t.primaryInk)
                                 .contentTransition(.numericText())
 
-                                Text("Tasbih \(store.tasbihCount)")
+                                Text("\(L.tasbihTitle(lang)) \(store.tasbihCount)")
                                     .font(.system(size: 11.5).monospacedDigit())
                                     .foregroundStyle(t.secondaryInk)
                                     .lineLimit(1)

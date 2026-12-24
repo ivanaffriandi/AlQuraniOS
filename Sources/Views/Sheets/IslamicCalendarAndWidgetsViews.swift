@@ -1,14 +1,29 @@
 import SwiftUI
 
-// MARK: - 1. Clean Native Hijri & Hilal Offset Drawer (Zero Subtitle, Spacious Grouped iOS Layout!)
+// MARK: - 1. Clean Native Hijri Calendar & 1st-of-Ramadan Full Page (Zero Drawer, Editorial iOS 26 / 27 Layout!)
 
-struct HilalSettingsSheet: View {
+struct HijriCalendarSettingsPageView: View {
     @EnvironmentObject private var store: QuranStore
     @Environment(\.quranTheme) private var theme
-    @Environment(\.quranDismiss) private var dismiss
+    @Environment(\.dismiss) private var dismiss
     @Namespace private var offsetNamespace
 
     private let offsets: [Int] = [-2, -1, 0, 1, 2]
+
+    @ViewBuilder
+    private func headerGlassContainer<Content: View>(@ViewBuilder content: () -> Content) -> some View {
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            GlassEffectContainer(spacing: 8) {
+                content()
+            }
+        } else {
+            content()
+        }
+        #else
+        content()
+        #endif
+    }
 
     var body: some View {
         let t = theme.tokens
@@ -17,227 +32,408 @@ struct HilalSettingsSheet: View {
             switch lang {
             case .english: return "AH"
             case .chinese: return "伊历"
+            case .japanese: return "ヒジュラ暦"
             default: return "H"
             }
         }()
+        let pageTitle = L.m(
+            lang,
+            en: "Hijri Calendar",
+            id: "Kalender Hijriah",
+            nl: "Hijri-kalender",
+            fr: "Calendrier hégirien",
+            de: "Hijri-Kalender",
+            zh: "伊斯兰历",
+            ja: "ヒジュラ暦"
+        )
+        let gregorianToday: String = {
+            let df = DateFormatter()
+            df.locale = Locale(identifier: lang.localeIdentifier)
+            df.dateStyle = .full
+            return df.string(from: Date())
+        }()
 
-        QuranAutosizingSheet(prefersFullWhenRich: false) {
-            QuranSheetHeader(
-                title: L.m(lang, en: "Hijri Calendar", id: "Kalender Hijriah", nl: "Hijri-kalender", fr: "Calendrier hégirien", de: "Hijri-Kalender", zh: "伊斯兰历设置", ja: "ヒジュラ暦設定"),
-                onClose: { dismiss() }
-            )
-        } content: {
-            VStack(alignment: .leading, spacing: 16) {
-                // Live Resulting Hijri Date Preview Banner
-                HStack(spacing: 12) {
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(L.m(lang, en: "Active Hijri Date", id: "Tanggal Hijriah Aktif", nl: "Actieve Hijri-datum", fr: "Date hégirienne active", de: "Aktives Hijri-Datum", zh: "当前伊斯兰历日期", ja: "現在のヒジュラ暦日付"))
-                            .font(.system(size: 11.5, weight: .semibold))
-                            .foregroundStyle(t.secondaryInk)
+        ZStack(alignment: .top) {
+            QuranLiquidCanvas()
 
-                        Text(store.hijriDateString())
-                            .id("hilal-preview-\(store.hijriMethod.rawValue)-\(store.hijriDayOffset)")
-                            .font(.system(size: 20, weight: .bold))
-                            .tracking(-0.3)
-                            .foregroundStyle(t.primaryInk)
-                            .transition(.blurReplace)
+            ScrollView(showsIndicators: false) {
+                LazyVStack(alignment: .leading, spacing: 18) {
+                    // 1. Live Resulting Hijri Date Hero Card
+                    VStack(alignment: .leading, spacing: 12) {
+                        HStack(alignment: .top, spacing: 12) {
+                            QuranHilalHorizonIcon(size: 20, color: t.softGold)
+                                .frame(width: 42, height: 42)
+                                .background(t.softGold.opacity(0.14), in: RoundedRectangle(cornerRadius: 13, style: .continuous))
+
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(
+                                    L.m(
+                                        lang,
+                                        en: "Active Hijri Date",
+                                        id: "Tanggal Hijriah Aktif",
+                                        nl: "Actieve Hijri-datum",
+                                        fr: "Date hégirienne active",
+                                        de: "Aktives Hijri-Datum",
+                                        zh: "当前伊斯兰历日期",
+                                        ja: "現在のヒジュラ暦日付"
+                                    )
+                                )
+                                .font(.system(size: 11.5, weight: .semibold))
+                                .foregroundStyle(t.secondaryInk)
+
+                                Text(store.hijriDateString())
+                                    .id("hilal-preview-\(store.hijriMethod.rawValue)-\(store.hijriDayOffset)")
+                                    .font(.system(size: 21, weight: .bold))
+                                    .tracking(-0.3)
+                                    .foregroundStyle(t.primaryInk)
+                                    .transition(.blurReplace)
+
+                                Text(gregorianToday)
+                                    .font(.system(size: 12))
+                                    .foregroundStyle(t.secondaryInk)
+                                    .lineLimit(1)
+                            }
+
+                            Spacer(minLength: 6)
+
+                            Text(
+                                store.hijriDayOffset == 0
+                                    ? "±0 \(L.daysUnit(lang))"
+                                    : (store.hijriDayOffset > 0
+                                        ? "+\(store.hijriDayOffset) \(L.daysUnit(lang))"
+                                        : "\(store.hijriDayOffset) \(L.daysUnit(lang))")
+                            )
+                            .font(.system(size: 12, weight: .semibold).monospacedDigit())
+                            .foregroundStyle(store.hijriDayOffset == 0 ? t.secondaryInk : t.accent)
+                            .padding(.horizontal, 11)
+                            .frame(height: 28)
+                            .background(store.hijriDayOffset == 0 ? t.insetSurface : t.accent.opacity(0.13), in: Capsule())
+                        }
+
+                        if let upcoming = store.upcomingRamadanStartInfo() {
+                            Divider().overlay(t.hairline)
+
+                            HStack(spacing: 8) {
+                                Image(systemName: "calendar")
+                                    .font(.system(size: 11.5, weight: .semibold))
+                                    .foregroundStyle(t.accent)
+
+                                Text(
+                                    upcoming.daysUntil <= 0
+                                        ? L.m(
+                                            lang,
+                                            en: "Ramadan \(upcoming.hijriYear) \(hSuffix) · Started \(ramadanFullDateLabel(for: upcoming.firstDayDate, lang: lang))",
+                                            id: "Ramadhan \(upcoming.hijriYear) \(hSuffix) · Mulai \(ramadanFullDateLabel(for: upcoming.firstDayDate, lang: lang))",
+                                            nl: "Ramadan \(upcoming.hijriYear) \(hSuffix) · Begonnen op \(ramadanFullDateLabel(for: upcoming.firstDayDate, lang: lang))",
+                                            fr: "Ramadan \(upcoming.hijriYear) \(hSuffix) · Débuté le \(ramadanFullDateLabel(for: upcoming.firstDayDate, lang: lang))",
+                                            de: "Ramadan \(upcoming.hijriYear) \(hSuffix) · Begann am \(ramadanFullDateLabel(for: upcoming.firstDayDate, lang: lang))",
+                                            zh: "\(hSuffix) \(upcoming.hijriYear) 斋月 · 始于 \(ramadanFullDateLabel(for: upcoming.firstDayDate, lang: lang))",
+                                            ja: "\(hSuffix) \(upcoming.hijriYear) ラマダン · \(ramadanFullDateLabel(for: upcoming.firstDayDate, lang: lang)) 開始"
+                                        )
+                                        : L.m(
+                                            lang,
+                                            en: "1 Ramadan: \(ramadanFullDateLabel(for: upcoming.firstDayDate, lang: lang)) (\(upcoming.daysUntil) \(L.daysUnit(lang)))",
+                                            id: "1 Ramadhan: \(ramadanFullDateLabel(for: upcoming.firstDayDate, lang: lang)) (\(upcoming.daysUntil) \(L.daysUnit(lang)) lagi)",
+                                            nl: "1 Ramadan: \(ramadanFullDateLabel(for: upcoming.firstDayDate, lang: lang)) (over \(upcoming.daysUntil) \(L.daysUnit(lang)))",
+                                            fr: "1er Ramadan : \(ramadanFullDateLabel(for: upcoming.firstDayDate, lang: lang)) (dans \(upcoming.daysUntil) \(L.daysUnit(lang)))",
+                                            de: "1. Ramadan: \(ramadanFullDateLabel(for: upcoming.firstDayDate, lang: lang)) (in \(upcoming.daysUntil) \(L.daysUnit(lang)))",
+                                            zh: "斋月首日：\(ramadanFullDateLabel(for: upcoming.firstDayDate, lang: lang))（还有 \(upcoming.daysUntil) 天）",
+                                            ja: "ラマダン初日：\(ramadanFullDateLabel(for: upcoming.firstDayDate, lang: lang))（あと\(upcoming.daysUntil)日）"
+                                        )
+                                )
+                                .font(.system(size: 12, weight: .medium).monospacedDigit())
+                                .foregroundStyle(t.secondaryInk)
+                                .lineLimit(1)
+
+                                Spacer(minLength: 0)
+                            }
+                        }
+                    }
+                    .padding(16)
+                    .quranEditorialSurface(cornerRadius: 20)
+
+                    // 2. Direct 1st of Ramadan Start Date Selector ("Awal 1 Ramadhan Ikut Tanggal Mana")
+                    let ramadanOptions = store.ramadanFirstDayOptions()
+                    if !ramadanOptions.isEmpty {
+                        let targetYear = ramadanOptions.first?.hijriYear ?? store.hijriYearNumber()
+                        let isConfirmed = (store.confirmedRamadanStartYear == targetYear)
+
+                        VStack(alignment: .leading, spacing: 8) {
+                            HStack {
+                                Text(
+                                    L.m(
+                                        lang,
+                                        en: "1st of Ramadan Start Date",
+                                        id: "Awal 1 Ramadhan Ikut Tanggal Mana",
+                                        nl: "Startdatum 1 Ramadan",
+                                        fr: "Date du 1er Ramadan",
+                                        de: "Startdatum 1. Ramadan",
+                                        zh: "斋月首日跟随日期",
+                                        ja: "ラマダン初日の開始日"
+                                    )
+                                )
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(t.secondaryInk)
+
+                                Spacer()
+
+                                Text(lang == .chinese || lang == .japanese ? "\(hSuffix) \(targetYear)" : "\(targetYear) \(hSuffix)")
+                                    .font(.system(size: 11.5, weight: .semibold).monospacedDigit())
+                                    .foregroundStyle(t.accent)
+                            }
+                            .padding(.horizontal, 4)
+
+                            VStack(alignment: .leading, spacing: 13) {
+                                ScrollView(.horizontal, showsIndicators: false) {
+                                    HStack(spacing: 8) {
+                                        ForEach(ramadanOptions, id: \.offset) { opt in
+                                            let picked = (store.hijriDayOffset == opt.offset)
+                                            Button {
+                                                QuranHaptics.selection()
+                                                withAnimation(QuranLiquidSpring.islandMorph) {
+                                                    store.hijriDayOffset = opt.offset
+                                                    store.confirmedRamadanStartYear = opt.hijriYear
+                                                    store.hasConfiguredRamadanStartOnce = true
+                                                }
+                                                store.syncPrayerNotifications()
+                                            } label: {
+                                                VStack(alignment: .leading, spacing: 3.5) {
+                                                    Text(ramadanWeekdayLabel(for: opt.date, lang: lang))
+                                                        .font(.system(size: 11, weight: .semibold))
+                                                        .foregroundStyle(picked ? t.primaryButtonLabel.opacity(0.88) : t.secondaryInk)
+                                                    Text(ramadanDayMonthLabel(for: opt.date, lang: lang))
+                                                        .font(.system(size: 14.5, weight: .bold).monospacedDigit())
+                                                        .foregroundStyle(picked ? t.primaryButtonLabel : t.primaryInk)
+                                                }
+                                                .padding(.horizontal, 14)
+                                                .padding(.vertical, 10.5)
+                                                .background(
+                                                    picked ? t.accent : t.insetSurface.opacity(0.75),
+                                                    in: RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                                )
+                                                .overlay(
+                                                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                                        .strokeBorder(picked ? Color.clear : t.hairline, lineWidth: 0.8)
+                                                )
+                                            }
+                                            .buttonStyle(.plain)
+                                        }
+                                    }
+                                    .padding(.vertical, 2)
+                                }
+                                .scrollClipDisabled()
+
+                                Button {
+                                    store.confirmRamadanStart(hijriYear: targetYear)
+                                } label: {
+                                    HStack(spacing: 6) {
+                                        Image(systemName: isConfirmed ? "checkmark.circle.fill" : "calendar.badge.checkmark")
+                                            .font(.system(size: 13.5, weight: .semibold))
+                                        Text(
+                                            isConfirmed
+                                                ? L.m(
+                                                    lang,
+                                                    en: "1 Ramadan Date Saved",
+                                                    id: "Tanggal Awal 1 Ramadhan Tersimpan",
+                                                    nl: "1 Ramadan-datum opgeslagen",
+                                                    fr: "Date du 1er Ramadan enregistrée",
+                                                    de: "Datum für 1. Ramadan gespeichert",
+                                                    zh: "已保存斋月首日日期",
+                                                    ja: "ラマダン初日を保存済み"
+                                                )
+                                                : L.m(
+                                                    lang,
+                                                    en: "Save My 1st of Ramadan Date",
+                                                    id: "Simpan Pilihan Awal 1 Ramadhan",
+                                                    nl: "Sla mijn 1 Ramadan-datum op",
+                                                    fr: "Enregistrer ma date du 1er Ramadan",
+                                                    de: "Mein Datum für 1. Ramadan speichern",
+                                                    zh: "保存所选斋月首日",
+                                                    ja: "ラマダン初日を保存"
+                                                )
+                                        )
+                                        .font(.system(size: 13, weight: .semibold))
+                                    }
+                                    .foregroundStyle(isConfirmed ? t.accent : t.primaryButtonLabel)
+                                    .frame(maxWidth: .infinity)
+                                    .frame(height: 40)
+                                    .background(
+                                        isConfirmed ? t.accent.opacity(0.14) : t.accent,
+                                        in: Capsule()
+                                    )
+                                }
+                                .buttonStyle(.plain)
+                            }
+                            .padding(16)
+                            .quranEditorialSurface(cornerRadius: 20)
+                        }
                     }
 
-                    Spacer()
-
-                    Text(store.hijriDayOffset == 0 ? "±0 \(L.daysUnit(lang))" : (store.hijriDayOffset > 0 ? "+\(store.hijriDayOffset) \(L.daysUnit(lang))" : "\(store.hijriDayOffset) \(L.daysUnit(lang))"))
-                        .font(.system(size: 12.5, weight: .semibold).monospacedDigit())
-                        .foregroundStyle(store.hijriDayOffset == 0 ? t.secondaryInk : t.accent)
-                        .padding(.horizontal, 11)
-                        .frame(height: 28)
-                        .background(store.hijriDayOffset == 0 ? t.insetSurface : t.accent.opacity(0.13), in: Capsule())
-                }
-                .padding(16)
-                .quranEditorialSurface(cornerRadius: 18)
-
-                // Calculation Standard Radio List
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(L.m(lang, en: "Calculation Standard", id: "Metode Rujukan", nl: "Berekeningsstandaard", fr: "Méthode de référence", de: "Berechnungsstandard", zh: "历法标准", ja: "計算基準"))
+                    // 3. Calculation Standard Radio List
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(
+                            L.m(
+                                lang,
+                                en: "Calculation Standard",
+                                id: "Metode Rujukan",
+                                nl: "Berekeningsstandaard",
+                                fr: "Méthode de référence",
+                                de: "Berechnungsstandard",
+                                zh: "历法标准",
+                                ja: "計算基準"
+                            )
+                        )
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(t.secondaryInk)
                         .padding(.leading, 4)
 
-                    VStack(spacing: 0) {
-                        ForEach(Array(HijriCalendarMethod.allCases.enumerated()), id: \.element.id) { idx, method in
-                            let selected = (store.hijriMethod == method)
-                            Button {
-                                QuranHaptics.selection()
-                                withAnimation(QuranLiquidSpring.morph) {
-                                    store.hijriMethod = method
-                                }
-                            } label: {
-                                HStack(spacing: 12) {
-                                    ZStack {
-                                        if selected {
-                                            Image(systemName: "checkmark")
-                                                .font(.system(size: 13.5, weight: .bold))
-                                                .foregroundStyle(t.accent)
-                                                .transition(.scale(scale: 0.7).combined(with: .opacity))
+                        VStack(spacing: 0) {
+                            ForEach(Array(HijriCalendarMethod.allCases.enumerated()), id: \.element.id) { idx, method in
+                                let selected = (store.hijriMethod == method)
+                                Button {
+                                    QuranHaptics.selection()
+                                    withAnimation(QuranLiquidSpring.morph) {
+                                        store.hijriMethod = method
+                                    }
+                                } label: {
+                                    HStack(spacing: 12) {
+                                        ZStack {
+                                            if selected {
+                                                Image(systemName: "checkmark")
+                                                    .font(.system(size: 13.5, weight: .bold))
+                                                    .foregroundStyle(t.accent)
+                                                    .transition(.scale(scale: 0.7).combined(with: .opacity))
+                                            }
                                         }
-                                    }
-                                    .frame(width: 20, height: 20)
+                                        .frame(width: 20, height: 20)
 
-                                    VStack(alignment: .leading, spacing: 2.5) {
-                                        Text(method.shortTitle(for: lang))
-                                            .font(.system(size: 14.5, weight: selected ? .semibold : .medium))
-                                            .foregroundStyle(selected ? t.accent : t.primaryInk)
-                                        Text(methodNote(for: method, lang: lang))
-                                            .font(.system(size: 11.5))
-                                            .foregroundStyle(t.secondaryInk)
-                                    }
+                                        VStack(alignment: .leading, spacing: 2.5) {
+                                            Text(method.shortTitle(for: lang))
+                                                .font(.system(size: 14.5, weight: selected ? .semibold : .medium))
+                                                .foregroundStyle(selected ? t.accent : t.primaryInk)
+                                            Text(methodNote(for: method, lang: lang))
+                                                .font(.system(size: 11.5))
+                                                .foregroundStyle(t.secondaryInk)
+                                        }
 
-                                    Spacer()
+                                        Spacer()
+                                    }
+                                    .padding(.horizontal, 15)
+                                    .padding(.vertical, 13)
+                                    .contentShape(Rectangle())
                                 }
-                                .padding(.horizontal, 14)
-                                .padding(.vertical, 12.5)
-                                .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
+                                .buttonStyle(.plain)
 
-                            if idx < HijriCalendarMethod.allCases.count - 1 {
-                                Divider().overlay(t.hairline).padding(.leading, 44)
+                                if idx < HijriCalendarMethod.allCases.count - 1 {
+                                    Divider().overlay(t.hairline).padding(.leading, 47)
+                                }
                             }
                         }
+                        .quranEditorialSurface(cornerRadius: 20)
                     }
-                    .quranEditorialSurface(cornerRadius: 18)
-                }
 
-                // Direct 1st of Ramadan Start Date Picker ("Ngikut Puasanya Kapan")
-                let ramadanOptions = store.ramadanFirstDayOptions()
-                if !ramadanOptions.isEmpty {
-                    let targetYear = ramadanOptions.first?.hijriYear ?? store.hijriYearNumber()
-                    let isConfirmed = (store.confirmedRamadanStartYear == targetYear)
+                    // 4. Segmented Hilal Day Offset (-2 | -1 | 0 | +1 | +2)
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(
+                            L.m(
+                                lang,
+                                en: "Manual Hilal Adjustment",
+                                id: "Penyesuaian Hari Hilal",
+                                nl: "Handmatige Hilal-correctie",
+                                fr: "Ajustement manuel du croissant",
+                                de: "Manuelle Hilal-Anpassung",
+                                zh: "新月天数微调",
+                                ja: "新月日数の手動補正"
+                            )
+                        )
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(t.secondaryInk)
+                        .padding(.leading, 4)
 
-                    VStack(alignment: .leading, spacing: 9) {
-                        HStack {
-                            Text(L.m(lang, en: "1st of Ramadan Fasting Start", id: "Mulai Puasa 1 Ramadhan", nl: "Startdatum 1 Ramadan", fr: "Début du jeûne du 1er Ramadan", de: "Fastenbeginn 1. Ramadan", zh: "斋月首日开斋日期", ja: "ラマダン初日の断食開始日"))
-                                .font(.system(size: 12, weight: .semibold))
-                                .foregroundStyle(t.secondaryInk)
-                            Spacer()
-                            Text(lang == .chinese ? "\(hSuffix) \(targetYear)" : "\(targetYear) \(hSuffix)")
-                                .font(.system(size: 11.5, weight: .semibold).monospacedDigit())
-                                .foregroundStyle(t.accent)
-                        }
-                        .padding(.horizontal, 4)
-
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            HStack(spacing: 8) {
-                                ForEach(ramadanOptions, id: \.offset) { opt in
-                                    let picked = (store.hijriDayOffset == opt.offset)
+                        VStack(alignment: .leading, spacing: 11) {
+                            QuranSegmentedPillTrack {
+                                ForEach(offsets, id: \.self) { val in
+                                    let selected = (store.hijriDayOffset == val)
+                                    let label = val == 0 ? "0" : (val > 0 ? "+\(val)" : "\(val)")
                                     Button {
                                         QuranHaptics.selection()
-                                        withAnimation(QuranLiquidSpring.islandMorph) {
-                                            store.hijriDayOffset = opt.offset
-                                            store.confirmedRamadanStartYear = opt.hijriYear
+                                        withAnimation(QuranLiquidSpring.morph) {
+                                            store.hijriDayOffset = val
                                             store.hasConfiguredRamadanStartOnce = true
                                         }
-                                        store.syncPrayerNotifications()
                                     } label: {
-                                        VStack(alignment: .leading, spacing: 3) {
-                                            Text(ramadanWeekdayLabel(for: opt.date, lang: lang))
-                                                .font(.system(size: 10.5, weight: .semibold))
-                                                .foregroundStyle(picked ? t.primaryButtonLabel.opacity(0.86) : t.secondaryInk)
-                                            Text(ramadanDayMonthLabel(for: opt.date, lang: lang))
-                                                .font(.system(size: 13.5, weight: .bold).monospacedDigit())
-                                                .foregroundStyle(picked ? t.primaryButtonLabel : t.primaryInk)
-                                        }
-                                        .padding(.horizontal, 13)
-                                        .padding(.vertical, 9)
-                                        .background(
-                                            picked ? t.accent : t.elevatedSurface,
-                                            in: RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                        )
-                                        .overlay(
-                                            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                                .strokeBorder(picked ? Color.clear : t.hairline, lineWidth: 0.8)
-                                        )
+                                        Text("\(label) \(L.daysUnit(lang))")
+                                            .font(.system(size: 12.5, weight: selected ? .semibold : .medium).monospacedDigit())
+                                            .foregroundStyle(selected ? t.primaryInk : t.secondaryInk)
+                                            .frame(maxWidth: .infinity)
+                                            .frame(height: 35)
+                                            .modifier(ActiveGlassPillModifier(isActive: selected, id: "hilalOffsetSeg", namespace: offsetNamespace))
                                     }
                                     .buttonStyle(.plain)
                                 }
                             }
-                            .padding(.vertical, 2)
-                        }
-                        .scrollClipDisabled()
 
-                        Button {
-                            store.confirmRamadanStart(hijriYear: targetYear)
-                            dismiss()
-                        } label: {
-                            HStack(spacing: 6) {
-                                Image(systemName: isConfirmed ? "checkmark.circle.fill" : "calendar.badge.checkmark")
-                                    .font(.system(size: 13, weight: .semibold))
-                                Text(
-                                    isConfirmed
-                                        ? L.m(lang, en: "1 Ramadan Start Confirmed", id: "Jadwal Awal Ramadhan Tersimpan", nl: "Start 1 Ramadan bevestigd", fr: "Début du 1er Ramadan confirmé", de: "Start am 1. Ramadan bestätigt", zh: "已确认斋月起始日期", ja: "ラマダン開始日を保存済み")
-                                        : L.m(lang, en: "Confirm My 1 Ramadan Start Date", id: "Simpan Tanggal Mulai Puasa", nl: "Bevestig mijn 1 Ramadan-start", fr: "Confirmer la date du 1er Ramadan", de: "Startdatum 1. Ramadan bestätigen", zh: "保存斋月首日日期", ja: "断食開始日を確定する")
+                            Text(
+                                L.m(
+                                    lang,
+                                    en: "Shifts the Hijri date by ±1–2 days to match local hilal sighting announcements for Ramadan and Eid.",
+                                    id: "Geser tanggal Hijriah ±1–2 hari mengikuti ketetapan sidang isbat atau pengamatan hilal setempat untuk Ramadhan dan Idul Fitri.",
+                                    nl: "Verschuift de Hijri-datum met ±1–2 dagen volgens lokale maanwaarnemingen voor Ramadan en Eid.",
+                                    fr: "Décale la date hégirienne de ±1–2 jours selon l’observation locale du croissant pour le Ramadan et l’Aïd.",
+                                    de: "Verschiebt das Hijri-Datum um ±1–2 Tage entsprechend der lokalen Mondsichtung für Ramadan und Eid.",
+                                    zh: "根据当地斋月与开斋节新月观测公告，将伊斯兰历微调 ±1–2 天。",
+                                    ja: "現地の新月観測発表に合わせて、ラマダンやイードの日付を ±1〜2 日調整します。"
                                 )
-                                .font(.system(size: 13, weight: .semibold))
-                            }
-                            .foregroundStyle(t.primaryButtonLabel)
-                            .frame(maxWidth: .infinity)
-                            .frame(height: 40)
-                            .background(t.accent, in: Capsule())
+                            )
+                            .font(.system(size: 12))
+                            .foregroundStyle(t.secondaryInk)
+                            .lineSpacing(3.0)
                         }
-                        .buttonStyle(.plain)
+                        .padding(16)
+                        .quranEditorialSurface(cornerRadius: 20)
                     }
                 }
+                .padding(.horizontal, 18)
+                .quranSmartBottomClearance(hasNavbar: false)
+                .quranAdaptiveCanvasColumn()
+            }
+            .ignoresSafeArea(edges: .bottom)
+            .quranSubpageScrollTopClearance()
+            .quranStatusBarScrollBlur()
 
-                // Segmented Ramadan Hilal Day Offset (-2 | -1 | 0 | +1 | +2)
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(L.m(lang, en: "Ramadan Hilal Offset", id: "Penyesuaian Hilal Ramadhan", nl: "Ramadan Hilal-correctie", fr: "Ajustement lunaire du Ramadan", de: "Ramadan-Hilal-Anpassung", zh: "斋月新月微调", ja: "ラマダン新月補正"))
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(t.secondaryInk)
-                        .padding(.leading, 4)
-
-                    QuranSegmentedPillTrack {
-                        ForEach(offsets, id: \.self) { val in
-                            let selected = (store.hijriDayOffset == val)
-                            let label = val == 0 ? "0" : (val > 0 ? "+\(val)" : "\(val)")
-                            Button {
-                                QuranHaptics.selection()
-                                withAnimation(QuranLiquidSpring.morph) {
-                                    store.hijriDayOffset = val
-                                    store.hasConfiguredRamadanStartOnce = true
-                                }
-                            } label: {
-                                Text("\(label)\(L.daysUnit(lang))")
-                                    .font(.system(size: 13, weight: selected ? .semibold : .medium).monospacedDigit())
-                                    .foregroundStyle(selected ? t.primaryInk : t.secondaryInk)
-                                    .frame(maxWidth: .infinity)
-                                    .frame(height: 34)
-                                    .modifier(ActiveGlassPillModifier(isActive: selected, id: "hilalOffsetSeg", namespace: offsetNamespace))
-                            }
-                            .buttonStyle(.plain)
-                        }
+            // Floating Native Liquid Glass Back Orb + Title Capsule
+            headerGlassContainer {
+                HStack(spacing: 8) {
+                    Button {
+                        QuranHaptics.light()
+                        dismiss()
+                    } label: {
+                        QuranRoundedIcon(glyph: .backArrow, size: 15, strokeWidth: 2.0)
+                            .foregroundStyle(t.primaryInk)
+                            .frame(width: 40, height: 40)
+                            .contentShape(Circle())
+                            .quranGlassOrb(interactive: true)
                     }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(L.back(lang))
 
-                    Text(
-                        L.m(
-                            lang,
-                            en: "Adjusts ±1–2 days for Ramadan & Eid hilal determination.",
-                            id: "Geser ±1–2 hari khusus penentuan awal Ramadhan & Syawal.",
-                            nl: "Past ±1–2 dagen aan voor de maanbepaling van Ramadan & Eid.",
-                            fr: "Ajuste ±1–2 jours selon l’observation du croissant pour le Ramadan et l’Aïd.",
-                            de: "Passt ±1–2 Tage für die Mondsichtung zu Ramadan & Eid an.",
-                            zh: "根据当地斋月与开斋节新月观测结果微调 ±1–2 天。",
-                            ja: "ラマダンやイードの新月観測に合わせて ±1〜2 日補正します。"
-                        )
-                    )
-                    .font(.system(size: 11.5))
-                    .foregroundStyle(t.secondaryInk)
-                    .lineSpacing(2.8)
-                    .padding(.horizontal, 4)
-                    .padding(.top, 2)
+                    Text(pageTitle)
+                        .font(.system(size: 15.5, weight: .semibold))
+                        .tracking(-0.15)
+                        .foregroundStyle(t.primaryInk)
+                        .lineLimit(1)
+                        .padding(.horizontal, 15)
+                        .frame(height: 40)
+                        .quranGlassCapsule(interactive: false)
+
+                    Spacer()
                 }
             }
-            .padding(.horizontal, 20)
-            .padding(.bottom, 6)
+            .quranSubpageFloatingHeaderAnchor()
+            .quranAdaptiveCanvasColumn()
+            .zIndex(20)
         }
+        .ignoresSafeArea(edges: .bottom)
     }
 
     private func methodNote(for method: HijriCalendarMethod, lang: AppLanguage) -> String {
@@ -262,6 +458,13 @@ struct HilalSettingsSheet: View {
         let f = DateFormatter()
         f.locale = Locale(identifier: lang.localeIdentifier)
         f.dateFormat = "d MMM"
+        return f.string(from: date)
+    }
+
+    private func ramadanFullDateLabel(for date: Date, lang: AppLanguage) -> String {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: lang.localeIdentifier)
+        f.dateFormat = "EEE, d MMM yyyy"
         return f.string(from: date)
     }
 }
@@ -1033,7 +1236,7 @@ struct HomeStackCustomizerSheet: View {
                 Text(rec.title(for: lang))
                     .font(.system(size: 16, weight: .bold))
                     .foregroundStyle(t.primaryInk)
-                Text("\(L.adhkarTitle(lang)) · Tasbih \(store.tasbihCount)")
+                Text("\(L.adhkarTitle(lang)) · \(L.tasbihTitle(lang)) \(store.tasbihCount)")
                     .font(.system(size: 11).monospacedDigit())
                     .foregroundStyle(t.secondaryInk)
             }
@@ -1045,7 +1248,7 @@ struct HomeStackCustomizerSheet: View {
                         .font(.system(size: 12.5, weight: .semibold))
                         .foregroundStyle(t.softGold)
                     Spacer()
-                    Text("Imsak \(snap.formattedTime(snap.imsakTime))")
+                    Text("\(L.imsakLabel(lang)) \(snap.formattedTime(snap.imsakTime))")
                         .font(.system(size: 10.5, weight: .semibold).monospacedDigit())
                         .foregroundStyle(t.secondaryInk)
                 }
@@ -1053,7 +1256,7 @@ struct HomeStackCustomizerSheet: View {
                 Text(store.isHijriRamadan() ? L.ramadanTitle(lang) : L.m(lang, en: "Sunnah Fast", id: "Puasa Sunnah", nl: "Sunnah-vasten", fr: "Jeûne sounnah", de: "Sunnah-Fasten", zh: "圣行斋戒", ja: "スンナ断食"))
                     .font(.system(size: 16, weight: .bold))
                     .foregroundStyle(t.primaryInk)
-                Text("Maghrib \(snap.formattedTime(snap.maghribTime))")
+                Text("\(L.maghribLabel(lang)) \(snap.formattedTime(snap.maghribTime))")
                     .font(.system(size: 11.5, weight: .semibold).monospacedDigit())
                     .foregroundStyle(t.accent)
             }
@@ -1128,202 +1331,228 @@ struct HomeScreenWidgetsGuideSheet: View {
             )
         } content: {
             VStack(alignment: .leading, spacing: 15) {
-                // Horizontal Interactive Widget Gallery Carousel (All 6 Live Varieties!)
+                // Horizontal Interactive Widget Gallery Carousel (Atmospheric + Pure Minimalist Variations!)
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 12) {
-                        // 1. Small Prayer Countdown Widget
-                        VStack(alignment: .leading, spacing: 5) {
+                        // 1. Atmospheric Prayer Countdown Widget
+                        VStack(alignment: .leading, spacing: 3) {
                             HStack {
-                                Image(systemName: snap.nextPrayer.kind.systemIcon)
-                                    .font(.system(size: 12.5, weight: .semibold))
-                                    .foregroundStyle(t.accent)
+                                Text(snap.preset.cityName)
+                                    .font(.system(size: 10.5, weight: .medium))
+                                    .foregroundStyle(t.secondaryInk)
+                                    .lineLimit(1)
                                 Spacer()
                                 Image(systemName: "circle")
-                                    .font(.system(size: 13, weight: .semibold))
-                                    .foregroundStyle(t.secondaryInk.opacity(0.6))
+                                    .font(.system(size: 12.5, weight: .medium))
+                                    .foregroundStyle(t.secondaryInk.opacity(0.45))
                             }
                             Spacer(minLength: 4)
                             Text(snap.nextPrayer.kind.title(for: lang))
-                                .font(.system(size: 14.5, weight: .semibold))
-                                .foregroundStyle(t.primaryInk)
-                            Text(snap.formattedTime(snap.nextPrayer.time))
-                                .font(.system(size: 24, weight: .bold).monospacedDigit())
-                                .tracking(-0.6)
+                                .font(.system(size: 13.5, weight: .semibold))
                                 .foregroundStyle(t.accent)
+                            Text(snap.formattedTime(snap.nextPrayer.time))
+                                .font(.system(size: 26, weight: .semibold).monospacedDigit())
+                                .tracking(-0.8)
+                                .foregroundStyle(t.primaryInk)
                             Capsule()
-                                .fill(t.accent.opacity(0.22))
-                                .frame(height: 4)
+                                .fill(t.accent.opacity(0.18))
+                                .frame(height: 3.5)
                                 .overlay(alignment: .leading) {
-                                    Capsule().fill(t.accent).frame(width: 64, height: 4)
+                                    Capsule().fill(t.accent).frame(width: 64, height: 3.5)
                                 }
+                                .padding(.top, 3)
+                        }
+                        .padding(15)
+                        .frame(width: 144, height: 144, alignment: .leading)
+                        .background {
+                            ZStack {
+                                RoundedRectangle(cornerRadius: 24, style: .continuous)
+                                    .fill(t.elevatedSurface)
+                                RadialGradient(
+                                    colors: [t.accent.opacity(0.16), .clear],
+                                    center: .topTrailing,
+                                    startRadius: 4,
+                                    endRadius: 120
+                                )
+                                .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+                            }
+                        }
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 24, style: .continuous)
+                                .strokeBorder(t.hairline, lineWidth: 0.75)
+                        )
+
+                        // 2. Pure Minimalist Prayer Variation (Matte Editorial Typography!)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(snap.nextPrayer.kind.title(for: lang))
+                                .font(.system(size: 12.5, weight: .medium))
+                                .foregroundStyle(t.secondaryInk)
+                                .lineLimit(1)
+                            Spacer(minLength: 6)
+                            Text(snap.formattedTime(snap.nextPrayer.time))
+                                .font(.system(size: 31, weight: .light).monospacedDigit())
+                                .tracking(-1.1)
+                                .foregroundStyle(t.primaryInk)
+                            Text(L.m(lang, en: "Minimal", id: "Minimalis", nl: "Minimaal", fr: "Minimal", de: "Minimal", zh: "极简", ja: "ミニマル"))
+                                .font(.system(size: 10.5, weight: .regular))
+                                .foregroundStyle(t.secondaryInk.opacity(0.8))
                         }
                         .padding(15)
                         .frame(width: 144, height: 144, alignment: .leading)
                         .quranEditorialSurface(cornerRadius: 24)
 
-                        // 2. Interactive Tasbih Widget
+                        // 3. Interactive Tasbih Widget
                         VStack(spacing: 5) {
                             HStack {
                                 Text("SubhanAllah")
-                                    .font(.system(size: 10.5, weight: .bold))
-                                    .foregroundStyle(t.accent)
-                                Spacer()
-                                Text("+1")
-                                    .font(.system(size: 10, weight: .bold))
+                                    .font(.system(size: 10.5, weight: .medium))
                                     .foregroundStyle(t.secondaryInk)
+                                Spacer()
+                                Image(systemName: "arrow.counterclockwise")
+                                    .font(.system(size: 9.5, weight: .medium))
+                                    .foregroundStyle(t.secondaryInk.opacity(0.65))
                             }
                             ZStack {
-                                Circle().stroke(t.insetSurface, lineWidth: 4.5)
+                                Circle().stroke(t.hairline, lineWidth: 3)
                                 Circle()
                                     .trim(from: 0, to: 0.42)
-                                    .stroke(t.accent, style: StrokeStyle(lineWidth: 4.5, lineCap: .round))
+                                    .stroke(t.accent, style: StrokeStyle(lineWidth: 3, lineCap: .round))
                                     .rotationEffect(.degrees(-90))
                                 Text("\(store.tasbihCount % 33)")
-                                    .font(.system(size: 24, weight: .bold).monospacedDigit())
+                                    .font(.system(size: 22, weight: .semibold).monospacedDigit())
                                     .foregroundStyle(t.primaryInk)
                             }
-                            .frame(width: 68, height: 68)
+                            .frame(width: 62, height: 62)
                             Text("سُبْحَانَ اللَّهِ")
-                                .font(store.arabicFontChoice.swiftUIFont(size: 13.5))
-                                .foregroundStyle(t.primaryInk.opacity(0.85))
+                                .font(store.arabicFontChoice.swiftUIFont(size: 14))
+                                .foregroundStyle(t.primaryInk.opacity(0.88))
                                 .environment(\.layoutDirection, .rightToLeft)
                         }
                         .padding(14)
                         .frame(width: 144, height: 144)
                         .quranEditorialSurface(cornerRadius: 24)
 
-                        // 3. Small Last Read & Khatam Widget
-                        VStack(alignment: .leading, spacing: 5) {
+                        // 4. Small Last Read & Khatam Widget
+                        VStack(alignment: .leading, spacing: 4) {
                             HStack {
-                                ZStack {
-                                    Circle().stroke(t.insetSurface, lineWidth: 2.2)
-                                    Circle()
-                                        .trim(from: 0, to: max(0.1, min(1.0, Double(store.readPagesToday.count) / Double(max(1, store.dailyPageGoal)))))
-                                        .stroke(t.accent, style: StrokeStyle(lineWidth: 2.2, lineCap: .round))
-                                        .rotationEffect(.degrees(-90))
-                                }
-                                .frame(width: 17, height: 17)
+                                Text(L.lastRead(lang))
+                                    .font(.system(size: 10, weight: .medium))
+                                    .foregroundStyle(t.secondaryInk)
+                                    .lineLimit(1)
                                 Spacer()
                                 Text("+1")
-                                    .font(.system(size: 10, weight: .bold))
+                                    .font(.system(size: 10, weight: .semibold))
                                     .foregroundStyle(t.accent)
-                                    .padding(.horizontal, 7)
-                                    .frame(height: 19)
+                                    .padding(.horizontal, 6.5)
+                                    .frame(height: 18)
                                     .background(t.insetSurface, in: Capsule())
                             }
                             Spacer(minLength: 4)
                             Text(repository.surah(store.lastRead?.surahNumber ?? 1)?.name ?? "Al-Fatihah")
-                                .font(.system(size: 15, weight: .bold))
+                                .font(.system(size: 15.5, weight: .semibold))
                                 .foregroundStyle(t.primaryInk)
                                 .lineLimit(1)
                             Text("\(L.verse(lang)) \(store.lastRead?.ayahNumber ?? 1) · \(L.pageShort(lang)) \(store.lastRead?.page ?? 1)")
-                                .font(.system(size: 11).monospacedDigit())
+                                .font(.system(size: 10.5).monospacedDigit())
                                 .foregroundStyle(t.secondaryInk)
                             Text("\(store.readPagesToday.count)/\(store.dailyPageGoal) · \(store.khatamPercentText)")
-                                .font(.system(size: 10, weight: .semibold).monospacedDigit())
-                                .foregroundStyle(t.softGold)
+                                .font(.system(size: 10, weight: .medium).monospacedDigit())
+                                .foregroundStyle(t.secondaryInk)
                         }
                         .padding(15)
                         .frame(width: 144, height: 144, alignment: .leading)
                         .quranEditorialSurface(cornerRadius: 24)
 
-                        // 4. Medium Daily Worship & Fasting Interactive Widget
+                        // 5. Medium Daily Worship & Fasting Interactive Widget
                         VStack(alignment: .leading, spacing: 10) {
                             HStack {
-                                Text(L.m(lang, en: "Daily Worship", id: "Ibadah Harian", nl: "Dagelijkse aanbidding", fr: "Adoration quotidienne", de: "Täglicher Gottesdienst", zh: "每日功修", ja: "日々の礼拝記録"))
-                                    .font(.system(size: 13, weight: .bold))
+                                Text(L.m(lang, en: "Daily Worship", id: "Ibadah Harian", nl: "Dagelijkse aanbidding", fr: "Adoration quotidienne", de: "Tägliche Gebete", zh: "每日功修", ja: "日々の礼拝"))
+                                    .font(.system(size: 13, weight: .semibold))
                                     .foregroundStyle(t.primaryInk)
                                 Spacer()
                                 Text(L.m(lang, en: "Fasting", id: "Puasa", nl: "Vasten", fr: "Jeûne", de: "Fasten", zh: "斋戒", ja: "断食"))
-                                    .font(.system(size: 10.5, weight: .bold))
-                                    .foregroundStyle(t.softGold)
+                                    .font(.system(size: 10.5, weight: .semibold))
+                                    .foregroundStyle(t.primaryInk)
                                     .padding(.horizontal, 9)
                                     .frame(height: 22)
-                                    .background(t.softGold.opacity(0.16), in: Capsule())
+                                    .background(t.insetSurface, in: Capsule())
                             }
                             HStack(spacing: 6) {
                                 ForEach(obligatoryKinds) { pKind in
                                     let isFirst = (pKind == .fajr)
                                     VStack(spacing: 4) {
                                         Image(systemName: isFirst ? "checkmark.circle.fill" : "circle")
-                                            .font(.system(size: 14, weight: .semibold))
-                                            .foregroundStyle(isFirst ? t.accent : t.secondaryInk.opacity(0.5))
+                                            .font(.system(size: 13.5, weight: .medium))
+                                            .foregroundStyle(isFirst ? t.accent : t.secondaryInk.opacity(0.42))
                                         Text(pKind.shortLabel(for: lang))
-                                            .font(.system(size: 9.5, weight: .semibold))
+                                            .font(.system(size: 9.5, weight: .medium))
                                             .foregroundStyle(t.secondaryInk)
                                             .lineLimit(1)
                                             .minimumScaleFactor(0.75)
                                     }
                                     .frame(maxWidth: .infinity)
-                                    .frame(height: 48)
-                                    .background(t.insetSurface.opacity(0.7), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+                                    .frame(height: 46)
+                                    .background(t.insetSurface.opacity(0.65), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
                                 }
                             }
                             HStack {
-                                Text("Imsak \(snap.formattedTime(snap.imsakTime))")
+                                Text("\(L.imsakLabel(lang)) \(snap.formattedTime(snap.imsakTime))")
                                 Spacer()
-                                Text("Maghrib \(snap.formattedTime(snap.maghribTime))")
+                                Text("\(L.maghribLabel(lang)) \(snap.formattedTime(snap.maghribTime))")
                             }
-                            .font(.system(size: 10, weight: .medium).monospacedDigit())
+                            .font(.system(size: 10, weight: .regular).monospacedDigit())
                             .foregroundStyle(t.secondaryInk)
                         }
                         .padding(14)
                         .frame(width: 268, height: 144, alignment: .leading)
                         .quranEditorialSurface(cornerRadius: 24)
 
-                        // 5. Small Hijri & Moon Phase Widget
+                        // 6. Small Hijri & Moon Phase Widget
                         let hComps = store.hijriComponents(for: Date())
                         let hMonthName = QuranStore.canonicalHijriMonthName(hComps.month ?? 1, short: false, language: lang)
-                        VStack(alignment: .leading, spacing: 5) {
+                        VStack(alignment: .leading, spacing: 4) {
                             HStack {
                                 Circle()
-                                    .fill(t.softGold.opacity(0.85))
-                                    .frame(width: 22, height: 22)
+                                    .fill(t.softGold.opacity(0.82))
+                                    .frame(width: 20, height: 20)
                                 Spacer()
-                                Text("\(hComps.year ?? 1448) AH")
-                                    .font(.system(size: 9.5, weight: .semibold).monospacedDigit())
+                                Text(L.hijriYearFormatted(lang, hComps.year ?? 1448))
+                                    .font(.system(size: 10, weight: .medium).monospacedDigit())
                                     .foregroundStyle(t.secondaryInk)
                             }
                             Spacer(minLength: 4)
                             Text("\(store.hijriDayNumber())")
-                                .font(.system(size: 29, weight: .bold).monospacedDigit())
+                                .font(.system(size: 31, weight: .light).monospacedDigit())
+                                .tracking(-1.0)
                                 .foregroundStyle(t.primaryInk)
                             Text(hMonthName)
-                                .font(.system(size: 12.5, weight: .semibold))
-                                .foregroundStyle(t.softGold)
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundStyle(t.primaryInk.opacity(0.92))
                                 .lineLimit(1)
                         }
                         .padding(15)
                         .frame(width: 144, height: 144, alignment: .leading)
                         .quranEditorialSurface(cornerRadius: 24)
 
-                        // 6. Medium Interactive Daily Verse Widget
+                        // 7. Medium Minimalist Daily Verse Widget
                         if let surah, let ayah {
                             VStack(alignment: .leading, spacing: 6) {
-                                HStack {
-                                    Text(L.dailyVerseTitle(lang))
-                                        .font(.system(size: 10.5, weight: .semibold))
-                                        .foregroundStyle(t.secondaryInk)
-                                    Spacer()
-                                    Text("QS. \(surah.name) · \(surah.number):\(ayah.number)")
-                                        .font(.system(size: 10.5, weight: .semibold).monospacedDigit())
-                                        .foregroundStyle(t.accent)
-                                    Image(systemName: "arrow.triangle.2.circlepath")
-                                        .font(.system(size: 10, weight: .bold))
-                                        .foregroundStyle(t.accent)
-                                }
                                 Spacer(minLength: 0)
                                 QuranArabicText(
                                     text: ayah.arabic,
                                     font: store.arabicFontChoice.swiftUIFont(size: 18.5),
                                     color: t.primaryInk,
-                                    lineSpacing: 4,
+                                    lineSpacing: 3.5,
                                     lineLimit: 2
                                 )
                                 Text(ayah.translation(for: lang))
                                     .font(.system(size: 11))
                                     .foregroundStyle(t.secondaryInk)
                                     .lineLimit(2)
+                                Spacer(minLength: 0)
+                                Text("\(surah.name) · \(surah.number):\(ayah.number)")
+                                    .font(.system(size: 10, weight: .medium).monospacedDigit())
+                                    .foregroundStyle(t.secondaryInk.opacity(0.72))
                             }
                             .padding(15)
                             .frame(width: 268, height: 144, alignment: .leading)

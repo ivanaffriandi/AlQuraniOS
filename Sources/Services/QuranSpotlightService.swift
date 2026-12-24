@@ -328,6 +328,16 @@ final class QuranSpotlightService: @unchecked Sendable {
         userIndexTask?.cancel()
         let domain = userContentDomain
         let thumbData = cachedSpotlightThumbnailData
+        let rawLang = UserDefaults.standard.string(forKey: "quran.language") ?? "id"
+        let lang = AppLanguage(rawValue: rawLang) ?? .indonesian
+        let bmLabel = L.bookmarked(lang)
+        let bmDesc = L.m(lang, en: "Saved verse in Al-Qur'an", id: "Ayat tersimpan di Al-Qur'an", nl: "Opgeslagen vers in Al-Qur'an", fr: "Verset enregistré dans Al-Qur'an", de: "Gespeicherter Vers im Al-Qur'an", zh: "古兰经已收藏经文", ja: "クルアーンの保存済み聖句")
+        let hlLabel = L.filterAll(lang)
+        let noteDefaultTitle = L.tabSaved(lang)
+        let noteDesc = L.m(lang, en: "Al-Qur'an Journal Note", id: "Catatan Jurnal Al-Qur'an", nl: "Al-Qur'an Dagboeknotitie", fr: "Note de journal Al-Qur'an", de: "Al-Qur'an Journalnotiz", zh: "古兰经札记", ja: "クルアーンのジャーナルノート")
+        let agendaLabel = L.tabAgenda(lang)
+        let doneLabel = L.m(lang, en: "Completed", id: "Selesai", nl: "Voltooid", fr: "Terminé", de: "Erledigt", zh: "已完成", ja: "完了")
+        let surahPrefix = L.scopeSurah(lang)
 
         userIndexTask = Task.detached(priority: .utility) { [weak self] in
             guard let self else { return }
@@ -337,11 +347,11 @@ final class QuranSpotlightService: @unchecked Sendable {
             var items: [CSSearchableItem] = []
 
             for bm in bookmarks where bm.isBookmarked {
-                let sName = surahNamesByNumber[bm.surahNumber] ?? "Surah \(bm.surahNumber)"
+                let sName = surahNamesByNumber[bm.surahNumber] ?? "\(surahPrefix) \(bm.surahNumber)"
                 let attr = self.makeAttributeSet(
-                    title: "Bookmark · \(sName) \(bm.surahNumber):\(bm.ayahNumber)",
-                    description: bm.note.isEmpty ? "Ayat tersimpan di Al-Qur'an" : bm.note,
-                    keywords: ["Bookmark", "Penanda", sName, "\(bm.surahNumber):\(bm.ayahNumber)", "Al-Qur'an"] + bm.tags,
+                    title: "\(bmLabel) · \(sName) \(bm.surahNumber):\(bm.ayahNumber)",
+                    description: bm.note.isEmpty ? bmDesc : bm.note,
+                    keywords: [bmLabel, "Bookmark", "Penanda", sName, "\(bm.surahNumber):\(bm.ayahNumber)", "Al-Qur'an"] + bm.tags,
                     thumbData: thumbData
                 )
                 let item = CSSearchableItem(
@@ -354,12 +364,12 @@ final class QuranSpotlightService: @unchecked Sendable {
             }
 
             for hl in highlights.prefix(200) {
-                let sName = surahNamesByNumber[hl.surahNumber] ?? "Surah \(hl.surahNumber)"
+                let sName = surahNamesByNumber[hl.surahNumber] ?? "\(surahPrefix) \(hl.surahNumber)"
                 let snippet = hl.note.isEmpty ? hl.selectedText : "\(hl.note) — \(hl.selectedText)"
                 let attr = self.makeAttributeSet(
-                    title: "\(sName) \(hl.referenceBadge) · Highlight",
+                    title: "\(sName) \(hl.referenceBadge) · \(hlLabel)",
                     description: String(snippet.prefix(220)),
-                    keywords: ["Highlight", "Sorotan", sName, hl.referenceBadge, hl.selectedText, "Al-Qur'an"],
+                    keywords: [hlLabel, "Highlight", "Sorotan", sName, hl.referenceBadge, hl.selectedText, "Al-Qur'an"],
                     thumbData: thumbData
                 )
                 let item = CSSearchableItem(
@@ -379,9 +389,9 @@ final class QuranSpotlightService: @unchecked Sendable {
                     .filter { !$0.isEmpty }
                     .joined(separator: " · ")
                 let attr = self.makeAttributeSet(
-                    title: cleanTitle.isEmpty ? "Journal Reflection" : cleanTitle,
-                    description: desc.isEmpty ? "Catatan Jurnal Al-Qur'an" : desc,
-                    keywords: ["Journal", "Jurnal", "Catatan", cleanTitle, "Al-Qur'an"] + note.tags,
+                    title: cleanTitle.isEmpty ? noteDefaultTitle : cleanTitle,
+                    description: desc.isEmpty ? noteDesc : desc,
+                    keywords: [noteDefaultTitle, "Journal", "Jurnal", "Catatan", cleanTitle, "Al-Qur'an"] + note.tags,
                     thumbData: thumbData
                 )
                 let item = CSSearchableItem(
@@ -399,9 +409,9 @@ final class QuranSpotlightService: @unchecked Sendable {
                     guard taskCounter < 100 else { break }
                     taskCounter += 1
                     let attr = self.makeAttributeSet(
-                        title: "Agenda · \(task.title)",
-                        description: "\(dateKey) · \(task.isCompleted ? "Selesai" : "Agenda Ibadah")",
-                        keywords: ["Agenda", "Jadwal", "Reminder", task.title, dateKey, "Al-Qur'an"],
+                        title: "\(agendaLabel) · \(task.title)",
+                        description: "\(dateKey) · \(task.isCompleted ? doneLabel : agendaLabel)",
+                        keywords: [agendaLabel, "Agenda", "Jadwal", task.title, dateKey, "Al-Qur'an"],
                         thumbData: thumbData
                     )
                     let item = CSSearchableItem(
