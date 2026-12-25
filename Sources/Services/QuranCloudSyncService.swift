@@ -331,32 +331,51 @@ final class QuranCloudSyncService: NSObject, ObservableObject, UIDocumentPickerD
         isSyncing = true
         pushNow()
 
-        let archive = buildFullBackupArchive(from: store)
-        guard let encodedData = Self.encodeBackupArchive(archive) else {
-            isSyncing = false
-            return
-        }
+        let envelope = buildEnvelope(from: store)
+        let notes = store.journalNotes
+        let deviceName = UIDevice.current.name
+        let photosDir = JournalPhotoStorage.directoryURL
+        let voicesDir = JournalVoiceNoteStorage.directoryURL
 
-        let formatter = DateFormatter()
-        formatter.dateFormat = "yyyy-MM-dd"
-        let dateStamp = formatter.string(from: Date())
-        let fileName = "AlQuran-Backup-\(dateStamp).qbackup"
-        let tempURL = FileManager.default.temporaryDirectory.appendingPathComponent(fileName)
+        Task { @MainActor in
+            let tempURL = await Task.detached(priority: .userInitiated) { () -> URL? in
+                let archive = Self.assembleFullBackupArchive(
+                    envelope: envelope,
+                    notes: notes,
+                    deviceName: deviceName,
+                    photosDirURL: photosDir,
+                    voicesDirURL: voicesDir
+                )
+                guard let encodedData = Self.encodeBackupArchive(archive) else { return nil }
+                let formatter = DateFormatter()
+                formatter.locale = Locale(identifier: "en_US_POSIX")
+                formatter.dateFormat = "yyyy-MM-dd"
+                let dateStamp = formatter.string(from: Date())
+                let fileName = "AlQuran-Backup-\(dateStamp).qbackup"
+                let dstURL = FileManager.default.temporaryDirectory.appendingPathComponent(fileName)
+                do {
+                    try encodedData.write(to: dstURL, options: .atomic)
+                    return dstURL
+                } catch {
+                    return nil
+                }
+            }.value
 
-        do {
-            try encodedData.write(to: tempURL, options: .atomic)
+            guard let tempURL else {
+                self.isSyncing = false
+                return
+            }
+
             let now = Date()
-            lastBackupAt = now
-            UserDefaults.standard.set(now.timeIntervalSince1970, forKey: lastBackupUDKey)
-            isSyncing = false
+            self.lastBackupAt = now
+            UserDefaults.standard.set(now.timeIntervalSince1970, forKey: self.lastBackupUDKey)
+            self.isSyncing = false
 
-            isExportingDocument = true
+            self.isExportingDocument = true
             let picker = UIDocumentPickerViewController(forExporting: [tempURL], asCopy: true)
             picker.delegate = self
             picker.shouldShowFileExtensions = true
             Self.presentOnTopController(picker)
-        } catch {
-            isSyncing = false
         }
     }
 
@@ -398,13 +417,16 @@ final class QuranCloudSyncService: NSObject, ObservableObject, UIDocumentPickerD
                 return
             }
 
-            let scoped = url.startAccessingSecurityScopedResource()
-            defer {
-                if scoped { url.stopAccessingSecurityScopedResource() }
-            }
+            let archive = await Task.detached(priority: .userInitiated) { () -> QuranFullBackupArchive? in
+                let scoped = url.startAccessingSecurityScopedResource()
+                defer {
+                    if scoped { url.stopAccessingSecurityScopedResource() }
+                }
+                guard let raw = try? Data(contentsOf: url) else { return nil }
+                return Self.decodeBackupData(raw)
+            }.value
 
-            guard let raw = try? Data(contentsOf: url),
-                  let archive = Self.decodeBackupData(raw) else {
+            guard let archive else {
                 store.showToast(
                     L.m(
                         store.language,
@@ -495,9 +517,13 @@ final class QuranCloudSyncService: NSObject, ObservableObject, UIDocumentPickerD
         return nil
     }
 
-    private func buildFullBackupArchive(from store: QuranStore) -> QuranFullBackupArchive {
-        let envelope = buildEnvelope(from: store)
-        let notes = store.journalNotes
+    nonisolated private static func assembleFullBackupArchive(
+        envelope: QuranCloudEnvelope,
+        notes: [QuranJournalNote],
+        deviceName: String,
+        photosDirURL: URL,
+        voicesDirURL: URL
+    ) -> QuranFullBackupArchive {
         var photosBase64: [String: String] = [:]
         var voicesBase64: [String: String] = [:]
 
@@ -506,14 +532,14 @@ final class QuranCloudSyncService: NSObject, ObservableObject, UIDocumentPickerD
                 switch block {
                 case .photo(_, let fileName, _):
                     if !fileName.isEmpty && photosBase64[fileName] == nil {
-                        let fileURL = JournalPhotoStorage.directoryURL.appendingPathComponent(fileName)
+                        let fileURL = photosDirURL.appendingPathComponent(fileName)
                         if let data = try? Data(contentsOf: fileURL), data.count < 4_500_000 {
                             photosBase64[fileName] = data.base64EncodedString()
                         }
                     }
                 case .voiceNote(_, let fileName, _, _):
                     if !fileName.isEmpty && voicesBase64[fileName] == nil {
-                        let fileURL = JournalVoiceNoteStorage.fileURL(named: fileName)
+                        let fileURL = voicesDirURL.appendingPathComponent(fileName)
                         if let data = try? Data(contentsOf: fileURL), data.count < 4_500_000 {
                             voicesBase64[fileName] = data.base64EncodedString()
                         }
@@ -526,7 +552,7 @@ final class QuranCloudSyncService: NSObject, ObservableObject, UIDocumentPickerD
 
         return QuranFullBackupArchive(
             createdAt: Date(),
-            deviceName: UIDevice.current.name,
+            deviceName: deviceName,
             envelope: envelope,
             journalNotes: notes,
             journalPhotosBase64: photosBase64,
@@ -785,43 +811,69 @@ final class QuranCloudSyncService: NSObject, ObservableObject, UIDocumentPickerD
 
         refreshICloudAvailability()
         guard Self.hasNativeKVSEntitlement, isICloudAccountSignedIn else { return }
-        let kvs = NSUbiquitousKeyValueStore.default
+
+        // Lightweight O(1) value-type snapshot on MainActor; all JSON encoding, photo/audio disk reads,
+        // Base64 conversion, zlib compression, and Ubiquity writes execute off the main thread!
         let envelope = buildEnvelope(from: store)
         let notes = store.journalNotes
+        let deviceName = UIDevice.current.name
+        let photosDir = JournalPhotoStorage.directoryURL
+        let voicesDir = JournalVoiceNoteStorage.directoryURL
+        let envKey = envelopeKVSKey
+        let nKey = notesKVSKey
+        let backupFileName = ubiquityFullBackupFileName
+        let hasUbiquity = Self.hasNativeUbiquityContainerEntitlement
 
-        if let envData = try? JSONEncoder().encode(envelope), envData.count < 700_000 {
-            kvs.set(envData, forKey: envelopeKVSKey)
-        }
+        Task.detached(priority: .utility) {
+            let envData = try? JSONEncoder().encode(envelope)
+            let notesData = try? JSONEncoder().encode(notes)
 
-        let fullArchive = buildFullBackupArchive(from: store)
-        let encodedFullArchive = Self.encodeBackupArchive(fullArchive)
-
-        if let notesData = try? JSONEncoder().encode(notes) {
-            if notesData.count < 240_000 {
-                kvs.set(notesData, forKey: notesKVSKey)
+            var encodedFullArchive: Data? = nil
+            if hasUbiquity && FileManager.default.ubiquityIdentityToken != nil {
+                let fullArchive = Self.assembleFullBackupArchive(
+                    envelope: envelope,
+                    notes: notes,
+                    deviceName: deviceName,
+                    photosDirURL: photosDir,
+                    voicesDirURL: voicesDir
+                )
+                encodedFullArchive = Self.encodeBackupArchive(fullArchive)
             }
-            let backupFileName = ubiquityFullBackupFileName
-            Task.detached(priority: .utility) {
-                guard FileManager.default.ubiquityIdentityToken != nil,
-                      let containerURL = FileManager.default.url(forUbiquityContainerIdentifier: nil) else { return }
+
+            if hasUbiquity,
+               FileManager.default.ubiquityIdentityToken != nil,
+               let containerURL = FileManager.default.url(forUbiquityContainerIdentifier: nil) {
                 let docs = containerURL.appendingPathComponent("Documents", isDirectory: true)
                 try? FileManager.default.createDirectory(at: docs, withIntermediateDirectories: true)
-                let notesFile = docs.appendingPathComponent("QuranJournalNotes_v1.json")
-                try? notesData.write(to: notesFile, options: .atomic)
+                if let notesData {
+                    let notesFile = docs.appendingPathComponent("QuranJournalNotes_v1.json")
+                    try? notesData.write(to: notesFile, options: .atomic)
+                }
                 if let encodedFullArchive {
                     let backupFile = docs.appendingPathComponent(backupFileName)
                     try? encodedFullArchive.write(to: backupFile, options: .atomic)
                 }
             }
-        }
 
-        _ = kvs.synchronize()
-        let now = Date()
-        if isICloudAccountSignedIn {
-            lastSyncedAt = now
-            lastBackupAt = now
-            UserDefaults.standard.set(now.timeIntervalSince1970, forKey: lastSyncedUDKey)
-            UserDefaults.standard.set(now.timeIntervalSince1970, forKey: lastBackupUDKey)
+            await MainActor.run {
+                let svc = QuranCloudSyncService.shared
+                guard !svc.isApplyingRemoteMerge else { return }
+                let kvs = NSUbiquitousKeyValueStore.default
+                if let envData, envData.count < 700_000 {
+                    kvs.set(envData, forKey: envKey)
+                }
+                if let notesData, notesData.count < 240_000 {
+                    kvs.set(notesData, forKey: nKey)
+                }
+                _ = kvs.synchronize()
+                if svc.isICloudAccountSignedIn {
+                    let now = Date()
+                    svc.lastSyncedAt = now
+                    svc.lastBackupAt = now
+                    UserDefaults.standard.set(now.timeIntervalSince1970, forKey: svc.lastSyncedUDKey)
+                    UserDefaults.standard.set(now.timeIntervalSince1970, forKey: svc.lastBackupUDKey)
+                }
+            }
         }
     }
 

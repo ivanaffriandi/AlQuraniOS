@@ -72,9 +72,9 @@ struct QuranHomeView: View {
     private var displayedSurahs: [Surah] {
         switch surahFilter {
         case .all: return repository.surahs
-        case .makkiyah: return repository.surahs.filter(\.isMakkiyah)
-        case .madaniyah: return repository.surahs.filter { !$0.isMakkiyah }
-        case .sajdah: return repository.surahs.filter(\.hasSajda)
+        case .makkiyah: return repository.makkiyahSurahs
+        case .madaniyah: return repository.madaniyahSurahs
+        case .sajdah: return repository.sajdahSurahs
         }
     }
 
@@ -2582,11 +2582,10 @@ struct QuranHomeView: View {
     private var browseAndFilterRow: some View {
         let t = theme.tokens
         let lang = store.language
-        let allSurahs = repository.surahs
-        let totalCount = allSurahs.count
-        let makkiCount = allSurahs.reduce(0) { $0 + ($1.isMakkiyah ? 1 : 0) }
-        let madaniCount = totalCount - makkiCount
-        let sajdahCount = allSurahs.reduce(0) { $0 + ($1.hasSajda ? 1 : 0) }
+        let totalCount = repository.surahs.count
+        let makkiCount = repository.makkiyahSurahs.count
+        let madaniCount = repository.madaniyahSurahs.count
+        let sajdahCount = repository.sajdahSurahs.count
         let visibleModes: [BrowseMode] = [.surah, .juz]
 
         return HStack(spacing: 10) {
@@ -3249,10 +3248,6 @@ private struct NativePrayerCapsuleGlassModifier: ViewModifier {
 // MARK: - Shared Native Destination Builder Across Read, Agenda & Journal Stacks (Smart Back Everywhere!)
 
 struct QuranSharedHomeRouteDestination: View {
-    @EnvironmentObject private var repository: QuranRepository
-    @EnvironmentObject private var store: QuranStore
-    @EnvironmentObject private var audio: QuranAudioPlayer
-
     let route: HomeRoute
 
     var body: some View {
@@ -3268,9 +3263,6 @@ struct QuranSharedHomeRouteDestination: View {
                 }
         case .surahContext(let contextRoute):
             SurahContextPageView(route: contextRoute)
-                .environmentObject(repository)
-                .environmentObject(store)
-                .environmentObject(audio)
                 .quranEnableNativeSwipeBack()
                 .toolbar(.hidden, for: .navigationBar)
                 .toolbar(.hidden, for: .tabBar)
@@ -3279,9 +3271,6 @@ struct QuranSharedHomeRouteDestination: View {
                 }
         case .prayerTimes:
             PrayerTimesPageView(scope: .prayerOnly)
-                .environmentObject(repository)
-                .environmentObject(store)
-                .environmentObject(audio)
                 .environmentObject(QuranQiblaService.shared)
                 .quranEnableNativeSwipeBack()
                 .toolbar(.hidden, for: .navigationBar)
@@ -3291,9 +3280,6 @@ struct QuranSharedHomeRouteDestination: View {
                 }
         case .fastingAndQadha:
             PrayerTimesPageView(scope: .fastingOnly)
-                .environmentObject(repository)
-                .environmentObject(store)
-                .environmentObject(audio)
                 .environmentObject(QuranQiblaService.shared)
                 .quranEnableNativeSwipeBack()
                 .toolbar(.hidden, for: .navigationBar)
@@ -3303,9 +3289,6 @@ struct QuranSharedHomeRouteDestination: View {
                 }
         case .adhkarDua:
             AdhkarDuaPageView()
-                .environmentObject(repository)
-                .environmentObject(store)
-                .environmentObject(audio)
                 .quranEnableNativeSwipeBack()
                 .toolbar(.hidden, for: .navigationBar)
                 .toolbar(.hidden, for: .tabBar)
@@ -3314,7 +3297,6 @@ struct QuranSharedHomeRouteDestination: View {
                 }
         case .habitSummary:
             HabitJourneySummaryPageView()
-                .environmentObject(store)
                 .quranEnableNativeSwipeBack()
                 .toolbar(.hidden, for: .navigationBar)
                 .toolbar(.hidden, for: .tabBar)
@@ -3323,7 +3305,6 @@ struct QuranSharedHomeRouteDestination: View {
                 }
         case .themeAtelier:
             ThemeAtelierPageView()
-                .environmentObject(store)
                 .quranEnableNativeSwipeBack()
                 .toolbar(.hidden, for: .navigationBar)
                 .toolbar(.hidden, for: .tabBar)
@@ -3332,7 +3313,6 @@ struct QuranSharedHomeRouteDestination: View {
                 }
         case .hijriCalendarSettings:
             HijriCalendarSettingsPageView()
-                .environmentObject(store)
                 .quranEnableNativeSwipeBack()
                 .toolbar(.hidden, for: .navigationBar)
                 .toolbar(.hidden, for: .tabBar)
@@ -3341,7 +3321,6 @@ struct QuranSharedHomeRouteDestination: View {
                 }
         case .tajwidGuide:
             TajwidGuidePageView()
-                .environmentObject(store)
                 .quranEnableNativeSwipeBack()
                 .toolbar(.hidden, for: .navigationBar)
                 .toolbar(.hidden, for: .tabBar)

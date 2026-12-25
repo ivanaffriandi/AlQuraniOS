@@ -67,6 +67,7 @@ final class QuranWordSyncEngine: ObservableObject {
     // Key: "{reciterRaw}-{surah}" -> [ayahNumber: [WordTimingSegment]]
     private var memorySegments: [String: [Int: [WordTimingSegment]]] = [:]
     private var memoryAudioURLs: [String: [Int: String]] = [:]
+    private var checkedDiskMisses: Set<String> = []
     private var inFlightPrefetches: [String: Task<Void, Never>] = [:]
     private var envelopeCache: [String: AcousticEnvelope] = [:]
 
@@ -117,11 +118,15 @@ final class QuranWordSyncEngine: ObservableObject {
         if let map = memoryAudioURLs[key], let s = map[ayah], let u = URL(string: s) {
             return u
         }
-        if let bundle = loadBundleFromDisk(key: key) {
-            memorySegments[key] = bundle.segmentsByAyah
-            memoryAudioURLs[key] = bundle.audioURLByAyah
-            if let s = bundle.audioURLByAyah[ayah], let u = URL(string: s) {
-                return u
+        if !checkedDiskMisses.contains(key) {
+            if let bundle = loadBundleFromDisk(key: key) {
+                memorySegments[key] = bundle.segmentsByAyah
+                memoryAudioURLs[key] = bundle.audioURLByAyah
+                if let s = bundle.audioURLByAyah[ayah], let u = URL(string: s) {
+                    return u
+                }
+            } else {
+                checkedDiskMisses.insert(key)
             }
         }
         return reciter.audioURL(surah: surah, ayah: ayah)
@@ -132,10 +137,14 @@ final class QuranWordSyncEngine: ObservableObject {
         if let chapter = memorySegments[key] {
             return chapter[ayah]
         }
-        if let bundle = loadBundleFromDisk(key: key) {
-            memorySegments[key] = bundle.segmentsByAyah
-            memoryAudioURLs[key] = bundle.audioURLByAyah
-            return bundle.segmentsByAyah[ayah]
+        if !checkedDiskMisses.contains(key) {
+            if let bundle = loadBundleFromDisk(key: key) {
+                memorySegments[key] = bundle.segmentsByAyah
+                memoryAudioURLs[key] = bundle.audioURLByAyah
+                return bundle.segmentsByAyah[ayah]
+            } else {
+                checkedDiskMisses.insert(key)
+            }
         }
         return nil
     }
@@ -144,67 +153,83 @@ final class QuranWordSyncEngine: ObservableObject {
         guard let recitationID = Self.quranComRecitationID(for: reciter) else { return }
         let key = cacheKey(reciter: reciter, surah: surah)
         if let mem = memorySegments[key], !mem.isEmpty, memoryAudioURLs[key] != nil { return }
-        if let bundle = loadBundleFromDisk(key: key), !bundle.segmentsByAyah.isEmpty {
-            memorySegments[key] = bundle.segmentsByAyah
-            memoryAudioURLs[key] = bundle.audioURLByAyah
-            revision &+= 1
-            return
+        if !checkedDiskMisses.contains(key) {
+            let diskURL = storageDirectory.appendingPathComponent("seg-v2-\(key).json")
+            let diskBundle = await Task.detached(priority: .utility) { () -> PersistedChapterSyncBundle? in
+                guard let data = try? Data(contentsOf: diskURL) else { return nil }
+                return try? JSONDecoder().decode(PersistedChapterSyncBundle.self, from: data)
+            }.value
+            if let bundle = diskBundle, !bundle.segmentsByAyah.isEmpty {
+                memorySegments[key] = bundle.segmentsByAyah
+                memoryAudioURLs[key] = bundle.audioURLByAyah
+                revision &+= 1
+                return
+            } else {
+                checkedDiskMisses.insert(key)
+            }
         }
         if let existingTask = inFlightPrefetches[key] {
             await existingTask.value
             return
         }
 
+        let targetDiskURL = storageDirectory.appendingPathComponent("seg-v2-\(key).json")
         let task = Task { @MainActor in
             defer { inFlightPrefetches.removeValue(forKey: key) }
-            do {
-                var combinedSegs: [Int: [WordTimingSegment]] = [:]
-                var combinedURLs: [Int: String] = [:]
-                var page = 1
+            let fetched = await Task.detached(priority: .utility) { () -> PersistedChapterSyncBundle? in
+                do {
+                    var combinedSegs: [Int: [WordTimingSegment]] = [:]
+                    var combinedURLs: [Int: String] = [:]
+                    var page = 1
 
-                while page <= 4 {
-                    guard let url = URL(
-                        string: "https://api.quran.com/api/v4/recitations/\(recitationID)/by_chapter/\(surah)?fields=segments&per_page=300&page=\(page)"
-                    ) else { break }
+                    while page <= 4 {
+                        guard let url = URL(
+                            string: "https://api.quran.com/api/v4/recitations/\(recitationID)/by_chapter/\(surah)?fields=segments&per_page=300&page=\(page)"
+                        ) else { break }
 
-                    var req = URLRequest(url: url)
-                    req.timeoutInterval = 4.0
-                    let (data, resp) = try await URLSession.shared.data(for: req)
-                    guard let http = resp as? HTTPURLResponse, (200..<300).contains(http.statusCode) else { break }
-                    let decoded = try JSONDecoder().decode(QuranComRecitationSegmentsResponse.self, from: data)
+                        var req = URLRequest(url: url)
+                        req.timeoutInterval = 4.0
+                        let (data, resp) = try await URLSession.shared.data(for: req)
+                        guard let http = resp as? HTTPURLResponse, (200..<300).contains(http.statusCode) else { break }
+                        let decoded = try JSONDecoder().decode(QuranComRecitationSegmentsResponse.self, from: data)
 
-                    for file in decoded.audio_files {
-                        let parts = file.verse_key.split(separator: ":")
-                        guard parts.count == 2, let aNum = Int(parts[1]) else { continue }
-                        if let resolvedURL = Self.resolveQuranComAudioURL(file.url) {
-                            combinedURLs[aNum] = resolvedURL
-                        }
-                        if let rawSegs = file.segments {
-                            let parsed = Self.normalizeRawSegments(rawSegs)
-                            if !parsed.isEmpty {
-                                combinedSegs[aNum] = parsed
+                        for file in decoded.audio_files {
+                            let parts = file.verse_key.split(separator: ":")
+                            guard parts.count == 2, let aNum = Int(parts[1]) else { continue }
+                            if let resolvedURL = Self.resolveQuranComAudioURL(file.url) {
+                                combinedURLs[aNum] = resolvedURL
+                            }
+                            if let rawSegs = file.segments {
+                                let parsed = Self.normalizeRawSegments(rawSegs)
+                                if !parsed.isEmpty {
+                                    combinedSegs[aNum] = parsed
+                                }
                             }
                         }
+
+                        if let next = decoded.pagination?.next_page, next > page {
+                            page = next
+                        } else {
+                            break
+                        }
                     }
 
-                    if let next = decoded.pagination?.next_page, next > page {
-                        page = next
-                    } else {
-                        break
+                    guard !combinedSegs.isEmpty else { return nil }
+                    let bundle = PersistedChapterSyncBundle(segmentsByAyah: combinedSegs, audioURLByAyah: combinedURLs)
+                    if let encoded = try? JSONEncoder().encode(bundle) {
+                        try? encoded.write(to: targetDiskURL, options: .atomic)
                     }
+                    return bundle
+                } catch {
+                    return nil
                 }
+            }.value
 
-                if !combinedSegs.isEmpty {
-                    memorySegments[key] = combinedSegs
-                    memoryAudioURLs[key] = combinedURLs
-                    saveBundleToDisk(
-                        key: key,
-                        bundle: PersistedChapterSyncBundle(segmentsByAyah: combinedSegs, audioURLByAyah: combinedURLs)
-                    )
-                    revision &+= 1
-                }
-            } catch {
-                // Gracefully falls back to Tier-2 acoustic DSP + Tier-3 Tajwid prosody when offline
+            if let bundle = fetched {
+                checkedDiskMisses.remove(key)
+                memorySegments[key] = bundle.segmentsByAyah
+                memoryAudioURLs[key] = bundle.audioURLByAyah
+                revision &+= 1
             }
         }
         inFlightPrefetches[key] = task

@@ -130,63 +130,79 @@ final class QuranWordByWordService: ObservableObject {
     func ensureChapterLoaded(surah: Int, language: AppLanguage) async {
         let key = chapterKey(surah: surah, language: language)
         if let mem = memoryCache[key], !mem.isEmpty { return }
-        if !checkedDiskMisses.contains(key), let disk = loadDisk(key: key), !disk.isEmpty {
-            memoryCache[key] = disk
-            revision &+= 1
-            return
+        let diskURL = storageDirectory.appendingPathComponent("wbw-\(key).json")
+        if !checkedDiskMisses.contains(key) {
+            let disk = await Task.detached(priority: .utility) { () -> [Int: [QuranWordItem]]? in
+                guard let data = try? Data(contentsOf: diskURL) else { return nil }
+                return try? JSONDecoder().decode([Int: [QuranWordItem]].self, from: data)
+            }.value
+            if let disk, !disk.isEmpty {
+                memoryCache[key] = disk
+                revision &+= 1
+                return
+            }
+            checkedDiskMisses.insert(key)
         }
-        checkedDiskMisses.insert(key)
         guard !loadingChapters.contains(key) else { return }
         loadingChapters.insert(key)
         defer { loadingChapters.remove(key) }
 
-        do {
-            let langParam = language.quranComLanguageCode
-            var combined: [Int: [QuranWordItem]] = [:]
-            var page = 1
+        let langParam = language.quranComLanguageCode
+        let fetched = await Task.detached(priority: .utility) { () -> [Int: [QuranWordItem]]? in
+            do {
+                var combined: [Int: [QuranWordItem]] = [:]
+                var page = 1
 
-            while page <= 3 {
-                guard let url = URL(
-                    string: "https://api.quran.com/api/v4/verses/by_chapter/\(surah)?language=\(langParam)&words=true&word_fields=text_uthmani&per_page=300&page=\(page)"
-                ) else { break }
+                while page <= 3 {
+                    guard let url = URL(
+                        string: "https://api.quran.com/api/v4/verses/by_chapter/\(surah)?language=\(langParam)&words=true&word_fields=text_uthmani&per_page=300&page=\(page)"
+                    ) else { break }
 
-                let (data, resp) = try await URLSession.shared.data(from: url)
-                guard let http = resp as? HTTPURLResponse, (200..<300).contains(http.statusCode) else { break }
-                let decoded = try JSONDecoder().decode(QuranComChapterWordsResponse.self, from: data)
+                    let (data, resp) = try await URLSession.shared.data(from: url)
+                    guard let http = resp as? HTTPURLResponse, (200..<300).contains(http.statusCode) else { break }
+                    let decoded = try JSONDecoder().decode(QuranComChapterWordsResponse.self, from: data)
 
-                for v in decoded.verses {
-                    let wordItems: [QuranWordItem] = v.words.compactMap { w in
-                        guard w.char_type_name != "end" else { return nil }
-                        let arab = (w.text_uthmani ?? w.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-                        guard !arab.isEmpty else { return nil }
-                        let tr = (w.translation?.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-                        let tl = (w.transliteration?.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-                        return QuranWordItem(
-                            position: w.position,
-                            arabic: arab,
-                            translation: tr,
-                            transliteration: tl
-                        )
+                    for v in decoded.verses {
+                        let wordItems: [QuranWordItem] = v.words.compactMap { w in
+                            guard w.char_type_name != "end" else { return nil }
+                            let arab = (w.text_uthmani ?? w.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                            guard !arab.isEmpty else { return nil }
+                            let tr = (w.translation?.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                            let tl = (w.transliteration?.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                            return QuranWordItem(
+                                position: w.position,
+                                arabic: arab,
+                                translation: tr,
+                                transliteration: tl
+                            )
+                        }
+                        if !wordItems.isEmpty {
+                            combined[v.verse_number] = wordItems
+                        }
                     }
-                    if !wordItems.isEmpty {
-                        combined[v.verse_number] = wordItems
+
+                    if let next = decoded.pagination?.next_page, next > page {
+                        page = next
+                    } else {
+                        break
                     }
                 }
 
-                if let next = decoded.pagination?.next_page, next > page {
-                    page = next
-                } else {
-                    break
+                guard !combined.isEmpty else { return nil }
+                if let encoded = try? JSONEncoder().encode(combined) {
+                    try? encoded.write(to: diskURL, options: .atomic)
                 }
+                return combined
+            } catch {
+                // Keeps clean offline tokenized words & built-in glossary when offline
+                return nil
             }
+        }.value
 
-            if !combined.isEmpty {
-                memoryCache[key] = combined
-                saveDisk(key: key, map: combined)
-                revision &+= 1
-            }
-        } catch {
-            // Keeps clean offline tokenized words & built-in glossary when offline
+        if let combined = fetched, !combined.isEmpty {
+            checkedDiskMisses.remove(key)
+            memoryCache[key] = combined
+            revision &+= 1
         }
     }
 

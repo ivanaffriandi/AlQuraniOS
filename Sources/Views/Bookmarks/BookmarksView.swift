@@ -1732,12 +1732,10 @@ struct BookmarksView: View {
             if store.selectedTab == .bookmarks {
                 QuranTabBarAnimator.syncStoreSubscreenState(!newPath.isEmpty, animated: true)
             }
-            withAnimation(QuranLiquidSpring.viscous) {
-                store.isEditingJournalNote = editing
-                store.isInsideHighlightsSubpage = inHighlights
-                store.isInsideLockedVaultSubpage = inVault
-                store.isInsideJournalSharedSubpage = inShared
-            }
+            if store.isEditingJournalNote != editing { store.isEditingJournalNote = editing }
+            if store.isInsideHighlightsSubpage != inHighlights { store.isInsideHighlightsSubpage = inHighlights }
+            if store.isInsideLockedVaultSubpage != inVault { store.isInsideLockedVaultSubpage = inVault }
+            if store.isInsideJournalSharedSubpage != inShared { store.isInsideJournalSharedSubpage = inShared }
             if !oldPath.isEmpty && newPath.isEmpty {
                 store.consumeCrossTabReturnIfNeeded(from: .bookmarks)
             }

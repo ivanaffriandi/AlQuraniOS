@@ -605,7 +605,8 @@ final class QuranStore: ObservableObject {
     @Published var showQuickJumpSheet: Bool = false
     @Published var focusedTajwidRule: TajwidRule? = nil
     @Published var isInsideSurahReader: Bool = false
-    @Published var isAudioCurrentlyPlaying: Bool = false
+    // Non-@Published so Play/Pause/Stop never triggers a redundant full-app QuranStore invalidation wave.
+    var isAudioCurrentlyPlaying: Bool = false
     @Published var showSourcesSheet: Bool = false
     @Published var showQiblaSheet: Bool = false
     @Published var initialAdhkarCategory: AdhkarCategory? = nil
@@ -969,8 +970,7 @@ final class QuranStore: ObservableObject {
     }
 
     var sortedDailyMoodTrail: [(key: String, date: Date, mood: DailyJournalMood)] {
-        let parser = DateFormatter()
-        parser.dateFormat = "yyyy-MM-dd"
+        let parser = Self.sharedISODateFormatter
         return dailyMoodByDate
             .sorted { $0.key > $1.key }
             .compactMap { key, mood in
@@ -1331,10 +1331,7 @@ final class QuranStore: ObservableObject {
     // MARK: - Year-Round Fasting & Islamic Calendar Helpers
 
     static func dateKey(for date: Date) -> String {
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "en_US_POSIX")
-        f.dateFormat = "yyyy-MM-dd"
-        return f.string(from: date)
+        sharedISODateFormatter.string(from: date)
     }
 
     func isDateFasted(_ date: Date) -> Bool {
@@ -1611,10 +1608,7 @@ final class QuranStore: ObservableObject {
         } else if diff < 172800 {
             return L.m(language, en: "Yesterday", id: "Kemarin", nl: "Gisteren", fr: "Hier", de: "Gestern", zh: "昨天", ja: "昨日")
         } else {
-            let f = DateFormatter()
-            f.locale = Locale(identifier: language.localeIdentifier)
-            f.dateFormat = "d MMM"
-            return f.string(from: date)
+            return Self.shortMonthDayString(from: date, language: language)
         }
     }
 
@@ -1966,10 +1960,7 @@ final class QuranStore: ObservableObject {
                 ja: "ラマダン \(hDay) 日目 · 省察ノート"
             )
         } else {
-            let f = DateFormatter()
-            f.locale = Locale(identifier: language.localeIdentifier)
-            f.dateFormat = "d MMM"
-            let dText = f.string(from: date)
+            let dText = Self.shortMonthDayString(from: date, language: language)
             let reflWord = L.m(language, en: "Reflection", id: "Catatan & Tadabbur", nl: "Overdenking", fr: "Réflexion", de: "Reflexion", zh: "读经札记", ja: "省察ノート")
             pendingPrefilledNoteTitle = "\(reflWord) · \(dText)"
         }
@@ -2470,6 +2461,10 @@ final class QuranStore: ObservableObject {
         }
     }
 
+    private static let persistenceQueue = DispatchQueue(
+        label: "com.ivanaffriandi.alquran.store.persistence",
+        qos: .utility
+    )
     private var persistenceDebounceTasks: [String: Task<Void, Never>] = [:]
     private var pendingPersistenceFlushes: [String: () -> Void] = [:]
 
@@ -2480,8 +2475,10 @@ final class QuranStore: ObservableObject {
         persistenceDebounceTasks.removeAll()
         let flushes = Array(pendingPersistenceFlushes.values)
         pendingPersistenceFlushes.removeAll()
-        for flush in flushes {
-            flush()
+        Self.persistenceQueue.sync {
+            for flush in flushes {
+                flush()
+            }
         }
     }
 
@@ -2491,7 +2488,9 @@ final class QuranStore: ObservableObject {
         guard let value else {
             pendingPersistenceFlushes.removeValue(forKey: key)
             persistenceDebounceTasks.removeValue(forKey: key)
-            UserDefaults.standard.removeObject(forKey: key)
+            Self.persistenceQueue.async {
+                UserDefaults.standard.removeObject(forKey: key)
+            }
             return
         }
         pendingPersistenceFlushes[key] = {
@@ -2504,7 +2503,9 @@ final class QuranStore: ObservableObject {
             guard !Task.isCancelled, let self else { return }
             self.persistenceDebounceTasks.removeValue(forKey: key)
             if let flush = self.pendingPersistenceFlushes.removeValue(forKey: key) {
-                flush()
+                Self.persistenceQueue.async {
+                    flush()
+                }
             }
         }
     }
@@ -2512,6 +2513,20 @@ final class QuranStore: ObservableObject {
     private static func loadCodable<T: Decodable>(_ type: T.Type, key: String) -> T? {
         guard let data = UserDefaults.standard.data(forKey: key) else { return nil }
         return try? JSONDecoder().decode(type, from: data)
+    }
+
+    private static var shortMonthDayFormatters: [String: DateFormatter] = [:]
+
+    private static func shortMonthDayString(from date: Date, language: AppLanguage) -> String {
+        let locID = language.localeIdentifier
+        if let cached = shortMonthDayFormatters[locID] {
+            return cached.string(from: date)
+        }
+        let f = DateFormatter()
+        f.locale = Locale(identifier: locID)
+        f.dateFormat = "d MMM"
+        shortMonthDayFormatters[locID] = f
+        return f.string(from: date)
     }
 
     private static let sharedISODateFormatter: DateFormatter = {

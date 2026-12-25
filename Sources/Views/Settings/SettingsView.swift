@@ -427,7 +427,7 @@ struct SettingsView: View {
             if store.selectedTab == .settings {
                 QuranTabBarAnimator.syncStoreSubscreenState(!settingsPath.isEmpty, animated: false)
             }
-            Task { await audio.refreshOfflineInventory() }
+            Task { await audio.refreshOfflineInventoryIfNeeded() }
         }
         .onChange(of: settingsPath) { _, newPath in
             store.isInsideSettingsSubpage = !newPath.isEmpty

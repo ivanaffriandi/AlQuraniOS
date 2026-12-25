@@ -4,7 +4,28 @@ import AVFoundation
 import MediaPlayer
 import Combine
 
-// MARK: - Isolated High-Frequency Scrubber & Word-Sync States (Prevents Full-App & Full-Reader Re-Renders!)
+// MARK: - Isolated High-Frequency Scrubber, Active-Verse & Word-Sync States (Prevents Full-App & Full-Reader Re-Renders!)
+
+@MainActor
+final class QuranActiveVerseState: ObservableObject {
+    @Published private(set) var surahNumber: Int? = nil
+    @Published private(set) var ayahNumber: Int? = nil
+    @Published private(set) var isBismillahPrelude: Bool = false
+    /// Increments strictly when playback advances from one verse to another (track finish or explicit skip),
+    /// never on Play, Pause, Resume, or Stop — locking scroll offset rock-solid when toggling audio.
+    @Published private(set) var autoAdvanceTick: UInt64 = 0
+
+    var hasActiveTrack: Bool {
+        surahNumber != nil && ayahNumber != nil
+    }
+
+    func sync(surah: Int?, ayah: Int?, bismillah: Bool, isAutoAdvance: Bool = false) {
+        if surahNumber != surah { surahNumber = surah }
+        if ayahNumber != ayah { ayahNumber = ayah }
+        if isBismillahPrelude != bismillah { isBismillahPrelude = bismillah }
+        if isAutoAdvance { autoAdvanceTick &+= 1 }
+    }
+}
 
 @MainActor
 final class QuranWordSyncState: ObservableObject {
@@ -139,11 +160,14 @@ final class QuranAudioPlayer: ObservableObject {
     @Published private(set) var repeatMode: AudioRepeatMode = .off
     @Published private(set) var playbackRate: Float = 1.0
     @Published private(set) var sleepTimerOption: SleepTimerOption = .off
-    @Published private(set) var sleepRemainingSeconds: Int = 0
+    private(set) var sleepRemainingSeconds: Int = 0
     @Published private(set) var reciter: QuranReciter = .alafasy
     @Published private(set) var previewingReciter: QuranReciter? = nil
     private var samplePreviewPlayer: AVPlayer? = nil
     private var samplePreviewEndObserver: NSObjectProtocol? = nil
+
+    // Isolated active-verse observer for SurahReaderView lists (zero re-renders on Pause/Resume/Buffering/Downloads!)
+    let activeVerse = QuranActiveVerseState()
 
     // Isolated from QuranAudioPlayer.objectWillChange so scrolling 286 verses never stutters during word sync!
     let wordSync = QuranWordSyncState()
@@ -185,6 +209,28 @@ final class QuranAudioPlayer: ObservableObject {
     private var activeLanguage: AppLanguage = .english
     private var useTranslatedSurahNames: Bool = false
     private var commandsConfigured: Bool = false
+    private var audioSessionObserversConfigured: Bool = false
+    private var isAudioSessionConfiguredAndActive: Bool = false
+    private var hasLoadedOfflineInventory: Bool = false
+    private var isPendingAutoAdvanceTransition: Bool = false
+    private var interruptionObserver: NSObjectProtocol?
+    private var routeChangeObserver: NSObjectProtocol?
+    private var mediaResetObserver: NSObjectProtocol?
+
+    private func setActiveTrackState(surah: Int?, ayah: Int?, bismillah: Bool, isAutoAdvance: Bool = false) {
+        if currentSurahNumber != surah { currentSurahNumber = surah }
+        if currentAyahNumber != ayah { currentAyahNumber = ayah }
+        if isPlayingBismillahPrelude != bismillah { isPlayingBismillahPrelude = bismillah }
+        activeVerse.sync(surah: surah, ayah: ayah, bismillah: bismillah, isAutoAdvance: isAutoAdvance)
+    }
+
+    private func setPlayingState(_ next: Bool) {
+        if isPlaying != next { isPlaying = next }
+    }
+
+    private func setBufferingState(_ next: Bool) {
+        if isBuffering != next { isBuffering = next }
+    }
 
     // Persistent Offline Audio Vault in Application Support (Never silently filled during online streaming; never randomly purged by OS!)
     private let offlineVaultRootURL: URL = {
@@ -243,11 +289,10 @@ final class QuranAudioPlayer: ObservableObject {
         await QuranWordByWordService.shared.ensureChapterLoaded(surah: surah, language: language)
         playSetupTask?.cancel()
         syncCalibrationTask?.cancel()
-        isPlayingBismillahPrelude = false
-        currentSurahNumber = surah
-        currentAyahNumber = ayah
-        isPlaying = true
-        isBuffering = false
+        tearDownPlayer()
+        setActiveTrackState(surah: surah, ayah: ayah, bismillah: false, isAutoAdvance: false)
+        setPlayingState(true)
+        setBufferingState(false)
         errorText = nil
         scrubber.reset()
 
@@ -319,24 +364,29 @@ final class QuranAudioPlayer: ObservableObject {
         // Surah 1 (Al-Fatihah: Ayah 1 is already Bismillah) & Surah 9 (At-Tawbah: no Bismillah) play Ayah 1 directly.
         guard sObj.showHeaderBismillah,
               let bismillahAyah = repo.ayah(surah: 1, ayah: 1) else {
-            isPlayingBismillahPrelude = false
+            if isPlayingBismillahPrelude { isPlayingBismillahPrelude = false }
             play(surah: surah, ayah: 1)
             return
         }
 
+        let isAutoAdv = isPendingAutoAdvanceTransition
+        isPendingAutoAdvanceTransition = false
+
+        stopReciterSamplePreview()
         playSetupTask?.cancel()
+        playSetupTask = nil
         syncCalibrationTask?.cancel()
+        tearDownPlayer()
         playGeneration &+= 1
         let gen = playGeneration
 
         configureAudioSession()
         configureRemoteCommandsIfNeeded()
 
-        isPlayingBismillahPrelude = true
-        currentSurahNumber = surah
-        currentAyahNumber = 1
-        errorText = nil
-        isBuffering = true
+        setActiveTrackState(surah: surah, ayah: 1, bismillah: true, isAutoAdvance: isAutoAdv)
+        if errorText != nil { errorText = nil }
+        setPlayingState(true)
+        setBufferingState(true)
         scrubber.reset()
 
         let seed = QuranWordSyncEngine.shared.instantTimeline(
@@ -360,36 +410,39 @@ final class QuranAudioPlayer: ObservableObject {
         }
 
         let offlineURL = localOfflineURL(reciter: currentReciter, surah: 1, ayah: 1)
-        if FileManager.default.fileExists(atPath: offlineURL.path) {
-            startPlayer(with: offlineURL, surah: sObj, ayah: 1, sourceAudioSurah: 1, sourceAudioAyah: 1)
-            scheduleAcousticCalibration(
-                surah: surah,
-                ayah: 1,
-                sourceAudioSurah: 1,
-                sourceAudioAyah: 1,
-                expectBismillahPrelude: true,
-                arabic: bismillahAyah.arabic,
-                localURL: offlineURL
-            )
-            Task {
-                await QuranWordSyncEngine.shared.prefetchChapterSegments(reciter: currentReciter, surah: 1)
-                guard self.playGeneration == gen,
-                      self.currentSurahNumber == surah,
-                      self.isPlayingBismillahPrelude,
-                      self.reciter == currentReciter else { return }
-                let upgraded = await QuranWordSyncEngine.shared.buildCalibratedTimeline(
-                    reciter: currentReciter,
-                    surah: 1,
+        if isSurahDownloaded(1, for: currentReciter) || FileManager.default.fileExists(atPath: offlineURL.path) {
+            if FileManager.default.fileExists(atPath: offlineURL.path) {
+                startPlayer(with: offlineURL, surah: sObj, ayah: 1, sourceAudioSurah: 1, sourceAudioAyah: 1, generation: gen)
+                scheduleAcousticCalibration(
+                    surah: surah,
                     ayah: 1,
-                    arabicText: bismillahAyah.arabic,
-                    localMP3URL: offlineURL,
-                    fallbackDurationMs: max(1200, self.scrubber.durationMs)
+                    sourceAudioSurah: 1,
+                    sourceAudioAyah: 1,
+                    expectBismillahPrelude: true,
+                    arabic: bismillahAyah.arabic,
+                    localURL: offlineURL,
+                    generation: gen
                 )
-                guard self.playGeneration == gen, self.isPlayingBismillahPrelude else { return }
-                self.activeTimeline = upgraded
-                self.updateActiveWordForCurrentTime(self.scrubber.rawTimeMs)
+                Task {
+                    await QuranWordSyncEngine.shared.prefetchChapterSegments(reciter: currentReciter, surah: 1)
+                    guard self.playGeneration == gen,
+                          self.currentSurahNumber == surah,
+                          self.isPlayingBismillahPrelude,
+                          self.reciter == currentReciter else { return }
+                    let upgraded = await QuranWordSyncEngine.shared.buildCalibratedTimeline(
+                        reciter: currentReciter,
+                        surah: 1,
+                        ayah: 1,
+                        arabicText: bismillahAyah.arabic,
+                        localMP3URL: offlineURL,
+                        fallbackDurationMs: max(1200, self.scrubber.durationMs)
+                    )
+                    guard self.playGeneration == gen, self.isPlayingBismillahPrelude else { return }
+                    self.activeTimeline = upgraded
+                    self.updateActiveWordForCurrentTime(self.scrubber.rawTimeMs)
+                }
+                return
             }
-            return
         }
 
         playSetupTask = Task { @MainActor in
@@ -417,9 +470,9 @@ final class QuranAudioPlayer: ObservableObject {
                 surah: 1,
                 ayah: 1
             ) {
-                self.startPlayer(with: streamURL, surah: sObj, ayah: 1, sourceAudioSurah: 1, sourceAudioAyah: 1)
+                self.startPlayer(with: streamURL, surah: sObj, ayah: 1, sourceAudioSurah: 1, sourceAudioAyah: 1, generation: gen)
             } else {
-                self.isPlayingBismillahPrelude = false
+                self.isPendingAutoAdvanceTransition = isAutoAdv
                 self.play(surah: surah, ayah: 1)
             }
         }
@@ -433,19 +486,24 @@ final class QuranAudioPlayer: ObservableObject {
             return
         }
 
+        let isAutoAdv = isPendingAutoAdvanceTransition
+        isPendingAutoAdvanceTransition = false
+
+        stopReciterSamplePreview()
         playSetupTask?.cancel()
+        playSetupTask = nil
         syncCalibrationTask?.cancel()
+        tearDownPlayer()
         playGeneration &+= 1
         let gen = playGeneration
 
         configureAudioSession()
         configureRemoteCommandsIfNeeded()
 
-        isPlayingBismillahPrelude = false
-        currentSurahNumber = surah
-        currentAyahNumber = ayah
-        errorText = nil
-        isBuffering = true
+        setActiveTrackState(surah: surah, ayah: ayah, bismillah: false, isAutoAdvance: isAutoAdv)
+        if errorText != nil { errorText = nil }
+        setPlayingState(true)
+        setBufferingState(true)
         scrubber.reset()
 
         // Seed immediate timeline (uses cached forced-alignment segments if already fetched, else Tajwid prosody)
@@ -470,8 +528,8 @@ final class QuranAudioPlayer: ObservableObject {
         let offlineURL = localOfflineURL(reciter: currentReciter, surah: surah, ayah: ayah)
         if FileManager.default.fileExists(atPath: offlineURL.path) {
             // 1. Explicitly Downloaded Offline Playback (0 network needed!)
-            startPlayer(with: offlineURL, surah: sObj, ayah: ayah)
-            scheduleAcousticCalibration(surah: surah, ayah: ayah, arabic: aObj.arabic, localURL: offlineURL)
+            startPlayer(with: offlineURL, surah: sObj, ayah: ayah, generation: gen)
+            scheduleAcousticCalibration(surah: surah, ayah: ayah, arabic: aObj.arabic, localURL: offlineURL, generation: gen)
             Task {
                 await QuranWordSyncEngine.shared.prefetchChapterSegments(reciter: currentReciter, surah: surah)
                 guard self.playGeneration == gen,
@@ -520,10 +578,10 @@ final class QuranAudioPlayer: ObservableObject {
                 surah: surah,
                 ayah: ayah
             ) {
-                self.startPlayer(with: streamURL, surah: sObj, ayah: ayah)
+                self.startPlayer(with: streamURL, surah: sObj, ayah: ayah, generation: gen)
             } else {
-                self.isBuffering = false
-                self.isPlaying = false
+                self.setBufferingState(false)
+                self.setPlayingState(false)
                 self.errorText = "Audio stream unavailable."
             }
         }
@@ -556,7 +614,7 @@ final class QuranAudioPlayer: ObservableObject {
 
     func togglePlayPause() {
         guard hasActiveTrack else { return }
-        if isPlaying {
+        if isPlaying || isBuffering {
             pause()
         } else {
             resume()
@@ -565,10 +623,14 @@ final class QuranAudioPlayer: ObservableObject {
 
     func pause() {
         playSetupTask?.cancel()
+        playSetupTask = nil
+        if player == nil {
+            playGeneration &+= 1
+        }
         player?.pause()
         scrubber.liveRate = 0
-        isPlaying = false
-        isBuffering = false
+        setPlayingState(false)
+        setBufferingState(false)
         updateNowPlayingInfo()
     }
 
@@ -587,23 +649,22 @@ final class QuranAudioPlayer: ObservableObject {
         player.playImmediately(atRate: playbackRate)
         scrubber.rawTimeAnchorUptime = ProcessInfo.processInfo.systemUptime
         scrubber.liveRate = Double(playbackRate)
-        isPlaying = true
+        setPlayingState(true)
         updateNowPlayingInfo()
     }
 
     func stop() {
         playSetupTask?.cancel()
         playSetupTask = nil
+        isPendingAutoAdvanceTransition = false
         playGeneration &+= 1
         tearDownPlayer()
-        isPlayingBismillahPrelude = false
-        currentSurahNumber = nil
-        currentAyahNumber = nil
+        setActiveTrackState(surah: nil, ayah: nil, bismillah: false, isAutoAdvance: false)
         activeWordPosition = nil
         activeTimeline = nil
         scrubber.reset()
-        isPlaying = false
-        isBuffering = false
+        setPlayingState(false)
+        setBufferingState(false)
         cancelSleepTimer()
         MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
         QuranLiveActivityManager.shared.endRecitationLiveActivity()
@@ -616,20 +677,23 @@ final class QuranAudioPlayer: ObservableObject {
               let surahObj = repo.surah(s) else { return }
 
         if isPlayingBismillahPrelude {
-            isPlayingBismillahPrelude = false
+            isPendingAutoAdvanceTransition = true
             play(surah: s, ayah: 1)
             return
         }
 
         if a < surahObj.ayahCount {
+            isPendingAutoAdvanceTransition = true
             play(surah: s, ayah: a + 1)
         } else if repeatMode == .surah {
+            isPendingAutoAdvanceTransition = true
             if surahObj.showHeaderBismillah {
                 playFromBismillah(surah: s)
             } else {
                 play(surah: s, ayah: 1)
             }
         } else if autoAdvanceSurah, let next = repo.nextSurah(after: s) {
+            isPendingAutoAdvanceTransition = true
             if next.showHeaderBismillah {
                 playFromBismillah(surah: next.number)
             } else {
@@ -645,6 +709,7 @@ final class QuranAudioPlayer: ObservableObject {
               let s = currentSurahNumber,
               let a = currentAyahNumber else { return }
 
+        isPendingAutoAdvanceTransition = true
         if !isPlayingBismillahPrelude, a == 1, repo.surah(s)?.showHeaderBismillah == true {
             playFromBismillah(surah: s)
         } else if a > 1 {
@@ -714,6 +779,9 @@ final class QuranAudioPlayer: ObservableObject {
         if let set = downloadedSurahsByReciter[r], set.contains(surahNumber) {
             return true
         }
+        if hasLoadedOfflineInventory {
+            return false
+        }
         guard let sObj = repository?.surah(surahNumber), sObj.ayahCount > 0 else { return false }
         let fm = FileManager.default
         let first = localOfflineURL(reciter: r, surah: surahNumber, ayah: 1)
@@ -754,6 +822,14 @@ final class QuranAudioPlayer: ObservableObject {
         return String(format: "%.1f MB", mb)
     }
 
+    private func setSurahDownloadProgress(key: String, value: Double) {
+        surahDownloadProgress[key] = value
+    }
+
+    private func setReciterDownloadState(_ targetReciter: QuranReciter, state: ReciterOfflineDownloadState) {
+        reciterDownloads[targetReciter] = state
+    }
+
     func startSurahDownload(_ surah: Surah, for selectedReciter: QuranReciter? = nil) {
         let targetReciter = selectedReciter ?? reciter
         let key = surahDownloadKey(reciter: targetReciter, surahNumber: surah.number)
@@ -765,8 +841,8 @@ final class QuranAudioPlayer: ObservableObject {
                 surahDownloadTasks.removeValue(forKey: key)
                 surahDownloadProgress.removeValue(forKey: key)
             }
-            let ok = await performSurahDownload(surah: surah, reciter: targetReciter) { prog in
-                self.surahDownloadProgress[key] = prog
+            let ok = await performSurahDownload(surah: surah, reciter: targetReciter, minProgressStep: 0.02) { [weak self] prog in
+                self?.setSurahDownloadProgress(key: key, value: prog)
             }
             if ok {
                 var set = downloadedSurahsByReciter[targetReciter] ?? []
@@ -826,13 +902,19 @@ final class QuranAudioPlayer: ObservableObject {
                     fraction: Double(completedCount) / Double(allSurahs.count)
                 )
 
-                let ok = await performSurahDownload(surah: surah, reciter: targetReciter) { intraProg in
-                    let overall = (Double(completedCount) + intraProg) / Double(allSurahs.count)
-                    self.reciterDownloads[targetReciter] = ReciterOfflineDownloadState(
-                        isDownloading: true,
-                        completedSurahs: completedCount,
-                        currentSurahNumber: surah.number,
-                        fraction: min(1.0, overall)
+                let totalSurahCount = allSurahs.count
+                let completedSnapshot = completedCount
+                let currentSurahNum = surah.number
+                let ok = await performSurahDownload(surah: surah, reciter: targetReciter, minProgressStep: 0.05) { [weak self] intraProg in
+                    let overall = (Double(completedSnapshot) + intraProg) / Double(totalSurahCount)
+                    self?.setReciterDownloadState(
+                        targetReciter,
+                        state: ReciterOfflineDownloadState(
+                            isDownloading: true,
+                            completedSurahs: completedSnapshot,
+                            currentSurahNumber: currentSurahNum,
+                            fraction: min(1.0, overall)
+                        )
                     )
                 }
 
@@ -864,6 +946,7 @@ final class QuranAudioPlayer: ObservableObject {
     private func performSurahDownload(
         surah: Surah,
         reciter targetReciter: QuranReciter,
+        minProgressStep: Double = 0.02,
         onProgress: @escaping @MainActor (Double) -> Void
     ) async -> Bool {
         let total = surah.ayahCount
@@ -900,7 +983,8 @@ final class QuranAudioPlayer: ObservableObject {
         try? fm.createDirectory(at: folderURL, withIntermediateDirectories: true)
 
         var done = alreadyHave
-        onProgress(Double(done) / Double(total))
+        var lastReportedProg = Double(done) / Double(total)
+        onProgress(lastReportedProg)
 
         // Download in clean concurrent batches of 6 verses for fast, polite throughput
         let batchSize = 6
@@ -939,7 +1023,11 @@ final class QuranAudioPlayer: ObservableObject {
                 return false
             }
             done += batchSucceeded
-            onProgress(min(1.0, Double(done) / Double(total)))
+            let nextProg = min(1.0, Double(done) / Double(total))
+            if nextProg >= 0.999 || (nextProg - lastReportedProg) >= minProgressStep {
+                lastReportedProg = nextProg
+                onProgress(nextProg)
+            }
             cursor += batchSize
         }
 
@@ -1048,6 +1136,12 @@ final class QuranAudioPlayer: ObservableObject {
         bytesByReciter = snapshot.byReciterBytes
         downloadedSurahsByReciter = snapshot.byReciterSurahs
         cacheSizeBytes = snapshot.total
+        hasLoadedOfflineInventory = true
+    }
+
+    func refreshOfflineInventoryIfNeeded() async {
+        guard !hasLoadedOfflineInventory else { return }
+        await refreshOfflineInventory()
     }
 
     // MARK: - Internal AVPlayer Setup & High-Precision 60Hz Word Sync
@@ -1057,24 +1151,26 @@ final class QuranAudioPlayer: ObservableObject {
         surah: Surah,
         ayah: Int,
         sourceAudioSurah: Int? = nil,
-        sourceAudioAyah: Int? = nil
+        sourceAudioAyah: Int? = nil,
+        generation: UInt64
     ) {
         tearDownPlayer()
 
         let srcSurah = sourceAudioSurah ?? surah.number
         let srcAyah = sourceAudioAyah ?? ayah
         let item = AVPlayerItem(url: url)
+        item.preferredForwardBufferDuration = 4.0
         let newPlayer = AVPlayer(playerItem: item)
         newPlayer.automaticallyWaitsToMinimizeStalling = true
         self.player = newPlayer
 
         statusObservation = item.observe(\.status, options: [.new]) { [weak self] observed, _ in
-            Task { @MainActor in
-                guard let self else { return }
+            Task { @MainActor [weak self] in
+                guard let self, self.playGeneration == generation, self.player?.currentItem === observed else { return }
                 switch observed.status {
                 case .readyToPlay:
-                    self.isBuffering = false
-                    self.errorText = nil
+                    self.setBufferingState(false)
+                    if self.errorText != nil { self.errorText = nil }
                     let secs = CMTimeGetSeconds(observed.duration)
                     if secs.isFinite && secs > 0.2 {
                         let durMs = secs * 1000.0
@@ -1094,8 +1190,9 @@ final class QuranAudioPlayer: ObservableObject {
                         self.updateNowPlayingInfo(surah: surah, ayah: ayah)
                     }
                 case .failed:
-                    self.isBuffering = false
-                    self.isPlaying = false
+                    self.setBufferingState(false)
+                    self.setPlayingState(false)
+                    self.scrubber.liveRate = 0
                     self.errorText = L.audioError(self.activeLanguage)
                 default:
                     break
@@ -1107,9 +1204,13 @@ final class QuranAudioPlayer: ObservableObject {
             forName: .AVPlayerItemDidPlayToEndTime,
             object: item,
             queue: .main
-        ) { [weak self] _ in
-            Task { @MainActor in
-                self?.handleTrackFinished()
+        ) { [weak self] note in
+            let endedItem = note.object as? AVPlayerItem
+            Task { @MainActor [weak self] in
+                guard let self,
+                      self.playGeneration == generation,
+                      endedItem == nil || self.player?.currentItem === endedItem else { return }
+                self.handleTrackFinished()
             }
         }
 
@@ -1119,11 +1220,14 @@ final class QuranAudioPlayer: ObservableObject {
             let secs = CMTimeGetSeconds(cmTime)
             guard secs.isFinite && secs >= 0 else { return }
             MainActor.assumeIsolated {
-                guard let self else { return }
+                guard let self, self.playGeneration == generation else { return }
                 let ms = secs * 1000.0
                 self.scrubber.rawTimeMs = ms
                 self.scrubber.rawTimeAnchorUptime = ProcessInfo.processInfo.systemUptime
                 self.scrubber.liveRate = Double(self.player?.rate ?? 0)
+                if ms > 40 && self.isBuffering {
+                    self.setBufferingState(false)
+                }
                 guard UIApplication.shared.applicationState != .background else { return }
                 if abs(ms - self.scrubber.currentTimeMs) >= 220 {
                     self.scrubber.currentTimeMs = ms
@@ -1162,7 +1266,7 @@ final class QuranAudioPlayer: ObservableObject {
         newPlayer.playImmediately(atRate: playbackRate)
         scrubber.rawTimeAnchorUptime = ProcessInfo.processInfo.systemUptime
         scrubber.liveRate = Double(playbackRate)
-        isPlaying = true
+        setPlayingState(true)
         updateNowPlayingInfo(surah: surah, ayah: ayah)
     }
 
@@ -1243,7 +1347,8 @@ final class QuranAudioPlayer: ObservableObject {
         sourceAudioAyah: Int? = nil,
         expectBismillahPrelude: Bool = false,
         arabic: String,
-        localURL: URL
+        localURL: URL,
+        generation: UInt64
     ) {
         syncCalibrationTask?.cancel()
         let currentReciter = reciter
@@ -1260,6 +1365,7 @@ final class QuranAudioPlayer: ObservableObject {
                 fallbackDurationMs: fallbackMs
             )
             guard !Task.isCancelled,
+                  self.playGeneration == generation,
                   self.currentSurahNumber == surah,
                   self.currentAyahNumber == ayah,
                   self.isPlayingBismillahPrelude == expectBismillahPrelude,
@@ -1275,7 +1381,7 @@ final class QuranAudioPlayer: ObservableObject {
     private func handleTrackFinished() {
         guard let s = currentSurahNumber, let a = currentAyahNumber else { return }
         if isPlayingBismillahPrelude {
-            isPlayingBismillahPrelude = false
+            isPendingAutoAdvanceTransition = true
             play(surah: s, ayah: 1)
             return
         }
@@ -1316,9 +1422,79 @@ final class QuranAudioPlayer: ObservableObject {
     }
 
     private func configureAudioSession() {
+        configureAudioSessionObserversIfNeeded()
         let session = AVAudioSession.sharedInstance()
+        guard !isAudioSessionConfiguredAndActive
+            || session.category != .playback
+            || session.mode != .spokenAudio
+            || session.categoryOptions.contains(.mixWithOthers) else {
+            return
+        }
         try? session.setCategory(.playback, mode: .spokenAudio, options: [.allowAirPlay, .allowBluetoothA2DP])
         try? session.setActive(true)
+        isAudioSessionConfiguredAndActive = true
+    }
+
+    private func configureAudioSessionObserversIfNeeded() {
+        guard !audioSessionObserversConfigured else { return }
+        audioSessionObserversConfigured = true
+        let nc = NotificationCenter.default
+
+        interruptionObserver = nc.addObserver(
+            forName: AVAudioSession.interruptionNotification,
+            object: AVAudioSession.sharedInstance(),
+            queue: .main
+        ) { [weak self] note in
+            let rawType = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
+            let rawOpts = note.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt
+            MainActor.assumeIsolated {
+                guard let self,
+                      let rawType,
+                      let type = AVAudioSession.InterruptionType(rawValue: rawType) else { return }
+                switch type {
+                case .began:
+                    self.isAudioSessionConfiguredAndActive = false
+                    if self.isPlaying || self.isBuffering {
+                        self.pause()
+                    }
+                case .ended:
+                    self.isAudioSessionConfiguredAndActive = false
+                    if let rawOpts,
+                       AVAudioSession.InterruptionOptions(rawValue: rawOpts).contains(.shouldResume),
+                       self.hasActiveTrack {
+                        self.resume()
+                    }
+                @unknown default:
+                    break
+                }
+            }
+        }
+
+        routeChangeObserver = nc.addObserver(
+            forName: AVAudioSession.routeChangeNotification,
+            object: AVAudioSession.sharedInstance(),
+            queue: .main
+        ) { [weak self] note in
+            let rawReason = note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt
+            MainActor.assumeIsolated {
+                guard let self,
+                      let rawReason,
+                      let reason = AVAudioSession.RouteChangeReason(rawValue: rawReason) else { return }
+                if reason == .oldDeviceUnavailable && (self.isPlaying || self.isBuffering) {
+                    self.pause()
+                }
+            }
+        }
+
+        mediaResetObserver = nc.addObserver(
+            forName: AVAudioSession.mediaServicesWereResetNotification,
+            object: AVAudioSession.sharedInstance(),
+            queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.isAudioSessionConfiguredAndActive = false
+            }
+        }
     }
 
     private func configureRemoteCommandsIfNeeded() {
@@ -1398,11 +1574,12 @@ final class QuranAudioPlayer: ObservableObject {
     }
 }
 
-// MARK: - Bespoke Luxury Editorial Now Playing Cover Artwork (iPhone Control Center, Lock Screen & CarPlay)
+// MARK: - Bespoke Luxury Editorial Now Playing Cover Artwork (Lazy Off-Main-Thread Rendering for Zero Play Tap Stall!)
 
-@MainActor
 private enum QuranNowPlayingArtworkRenderer {
-    private static var cache: [String: MPMediaItemArtwork] = [:]
+    private static let lock = NSLock()
+    private static var artworkCache: [String: MPMediaItemArtwork] = [:]
+    private static var imageCache: [String: UIImage] = [:]
 
     static func artwork(
         surahNumber: Int,
@@ -1414,14 +1591,56 @@ private enum QuranNowPlayingArtworkRenderer {
         languageCode: String = "en"
     ) -> MPMediaItemArtwork {
         let key = "\(surahNumber)-\(reciter.rawValue)-\(languageCode)-\(isTranslatedMode ? "tr" : "ar")"
-        if let existing = cache[key] {
+        lock.lock()
+        if let existing = artworkCache[key] {
+            lock.unlock()
             return existing
         }
-        if cache.count >= 24 {
-            cache.removeAll(keepingCapacity: true)
-        }
+        lock.unlock()
 
         let side: CGFloat = 768
+        let canvasSize = CGSize(width: side, height: side)
+        let reciterDisplayName = reciter.name
+
+        let built = MPMediaItemArtwork(boundsSize: canvasSize) { _ in
+            Self.renderCachedImage(
+                key: key,
+                side: side,
+                surahNumber: surahNumber,
+                surahName: surahName,
+                surahArabic: surahArabic,
+                revelation: revelation,
+                reciterName: reciterDisplayName,
+                isTranslatedMode: isTranslatedMode
+            )
+        }
+
+        lock.lock()
+        if artworkCache.count >= 32 {
+            artworkCache.removeAll(keepingCapacity: true)
+        }
+        artworkCache[key] = built
+        lock.unlock()
+        return built
+    }
+
+    private static func renderCachedImage(
+        key: String,
+        side: CGFloat,
+        surahNumber: Int,
+        surahName: String,
+        surahArabic: String,
+        revelation: String,
+        reciterName: String,
+        isTranslatedMode: Bool
+    ) -> UIImage {
+        lock.lock()
+        if let hit = imageCache[key] {
+            lock.unlock()
+            return hit
+        }
+        lock.unlock()
+
         let canvasSize = CGSize(width: side, height: side)
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1.0
@@ -1480,20 +1699,15 @@ private enum QuranNowPlayingArtworkRenderer {
             innerFrame.stroke()
 
             // 4. Top Thuluth Jali Calligraphy Brand Emblem
-            if let thuluthImg = UIImage(named: "ThuluthCalligraphyMark")?.withRenderingMode(.alwaysTemplate) {
-                cg.saveGState()
+            if let thuluthImg = UIImage(named: "ThuluthCalligraphyMark")?.withTintColor(
+                goldPrimary.withAlphaComponent(0.94),
+                renderingMode: .alwaysOriginal
+            ) {
                 let maxH: CGFloat = 148
                 let aspect = max(0.4, thuluthImg.size.width / max(1, thuluthImg.size.height))
                 let drawW = min(260, maxH * aspect)
                 let drawRect = CGRect(x: (side - drawW) * 0.5, y: 78, width: drawW, height: maxH)
-                UIGraphicsBeginImageContextWithOptions(drawRect.size, false, 1.0)
-                goldPrimary.withAlphaComponent(0.94).setFill()
-                UIRectFill(CGRect(origin: .zero, size: drawRect.size))
-                thuluthImg.draw(in: CGRect(origin: .zero, size: drawRect.size), blendMode: .destinationIn, alpha: 1.0)
-                let tinted = UIGraphicsGetImageFromCurrentImageContext()
-                UIGraphicsEndImageContext()
-                tinted?.draw(in: drawRect)
-                cg.restoreGState()
+                thuluthImg.draw(in: drawRect)
             }
 
             // 5. Fine Gold Filigree Divider with Center Diamond
@@ -1616,14 +1830,18 @@ private enum QuranNowPlayingArtworkRenderer {
                 .foregroundColor: ivoryInk.withAlphaComponent(0.68),
                 .paragraphStyle: centerPara
             ]
-            (reciter.name as NSString).draw(
+            (reciterName as NSString).draw(
                 in: CGRect(x: 68, y: 636, width: side - 136, height: 32),
                 withAttributes: reciterAttrs
             )
         }
 
-        let built = MPMediaItemArtwork(boundsSize: canvasSize) { _ in image }
-        cache[key] = built
-        return built
+        lock.lock()
+        if imageCache.count >= 16 {
+            imageCache.removeAll(keepingCapacity: true)
+        }
+        imageCache[key] = image
+        lock.unlock()
+        return image
     }
 }

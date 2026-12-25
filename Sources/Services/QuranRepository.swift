@@ -24,6 +24,9 @@ private struct SearchIndexEntry: Sendable {
 
 private struct LoadedQuranPayload: Sendable {
     let surahs: [Surah]
+    let makkiyahSurahs: [Surah]
+    let madaniyahSurahs: [Surah]
+    let sajdahSurahs: [Surah]
     let surahsByNumber: [Int: Surah]
     let juzSummaries: [QuranJuzInfo]
     let pagesByNumber: [Int: MushafPageData]
@@ -35,6 +38,9 @@ final class QuranRepository: ObservableObject {
     @Published private(set) var isLoaded: Bool = false
     @Published private(set) var loadError: String? = nil
     @Published private(set) var surahs: [Surah] = []
+    @Published private(set) var makkiyahSurahs: [Surah] = []
+    @Published private(set) var madaniyahSurahs: [Surah] = []
+    @Published private(set) var sajdahSurahs: [Surah] = []
     @Published private(set) var juzSummaries: [QuranJuzInfo] = []
 
     private var surahsByNumber: [Int: Surah] = [:]
@@ -63,6 +69,9 @@ final class QuranRepository: ObservableObject {
             }.value
 
             self.surahs = payload.surahs
+            self.makkiyahSurahs = payload.makkiyahSurahs
+            self.madaniyahSurahs = payload.madaniyahSurahs
+            self.sajdahSurahs = payload.sajdahSurahs
             self.surahsByNumber = payload.surahsByNumber
             self.juzSummaries = payload.juzSummaries
             self.pagesByNumber = payload.pagesByNumber
@@ -762,6 +771,9 @@ final class QuranRepository: ObservableObject {
 
         return LoadedQuranPayload(
             surahs: db.surahs,
+            makkiyahSurahs: db.surahs.filter(\.isMakkiyah),
+            madaniyahSurahs: db.surahs.filter { !$0.isMakkiyah },
+            sajdahSurahs: db.surahs.filter(\.hasSajda),
             surahsByNumber: surahsByNum,
             juzSummaries: juzSummaries,
             pagesByNumber: pagesByNum,

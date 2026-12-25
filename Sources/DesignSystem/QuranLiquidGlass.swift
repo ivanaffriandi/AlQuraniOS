@@ -2822,7 +2822,8 @@ final class QuranChromeOrchestrator: ObservableObject {
     }
 
     func setTabBarHidden(_ hidden: Bool, animated: Bool) {
-        if isTabBarHidden != hidden {
+        let didChange = (isTabBarHidden != hidden)
+        if didChange {
             if animated {
                 withAnimation(QuranLiquidSpring.chromeSync) {
                     isTabBarHidden = hidden
@@ -2842,7 +2843,9 @@ final class QuranChromeOrchestrator: ObservableObject {
             if isSubpageDockCompact {
                 isSubpageDockCompact = false
             }
-            applyEffectiveTabBarTint()
+            if didChange {
+                applyEffectiveTabBarTint()
+            }
         }
     }
 
@@ -3035,8 +3038,7 @@ enum QuranTabBarAnimator {
     private static func applyHidden(_ hidden: Bool, on tbc: UITabBarController, animated: Bool) {
         if #available(iOS 18.0, *) {
             guard tbc.isTabBarHidden != hidden else {
-                QuranChromeOrchestrator.shared.setTabBarHidden(hidden, animated: animated)
-                if !hidden { QuranChromeOrchestrator.shared.refreshNow() }
+                QuranChromeOrchestrator.shared.setTabBarHidden(hidden, animated: false)
                 return
             }
             tbc.setTabBarHidden(hidden, animated: animated)

@@ -803,17 +803,24 @@ enum QuranAttributedPassageBuilder {
         segments: [ComposedAyahSegment],
         activeWordRange: NSRange?,
         liveWordSpans: ActiveAudioAyahWordSpans?,
-        fingerprint: Int
+        fingerprint: Int,
+        layoutFingerprint: Int
     ) {
+        var layoutHasher = Hasher()
+        layoutHasher.combine("ar-layout")
+        layoutHasher.combine(surahNumber)
+        layoutHasher.combine(ayahs.count)
+        layoutHasher.combine(ayahs.first?.number ?? 0)
+        layoutHasher.combine(ayahs.last?.number ?? 0)
+        layoutHasher.combine(font.fontName)
+        layoutHasher.combine(font.pointSize)
+        layoutHasher.combine(markerFont.fontName)
+        layoutHasher.combine(markerFont.pointSize)
+        layoutHasher.combine(lineSpacing)
+        let layoutFP = layoutHasher.finalize()
+
         var hasher = Hasher()
-        hasher.combine("ar")
-        hasher.combine(surahNumber)
-        hasher.combine(ayahs.count)
-        hasher.combine(ayahs.first?.number ?? 0)
-        hasher.combine(ayahs.last?.number ?? 0)
-        hasher.combine(font.fontName)
-        hasher.combine(font.pointSize)
-        hasher.combine(lineSpacing)
+        hasher.combine(layoutFP)
         hasher.combine(isDark)
         hasher.combine(showTajwid)
         hasher.combine(activeAyahNumber)
@@ -847,7 +854,7 @@ enum QuranAttributedPassageBuilder {
         }
         let fp = hasher.finalize()
         if let hit = lookupCache(fp) {
-            return (hit.attributed, hit.segments, hit.activeWordRange, hit.liveWordSpans, fp)
+            return (hit.attributed, hit.segments, hit.activeWordRange, hit.liveWordSpans, fp, layoutFP)
         }
 
         let pStyle = buildParagraphStyle(isRTL: true, lineSpacing: lineSpacing)
@@ -897,7 +904,7 @@ enum QuranAttributedPassageBuilder {
         }
 
         storeCache(fp, entry: CachedPassageEntry(attributed: out, segments: segments, activeWordRange: activeWordRange, liveWordSpans: liveWordSpans))
-        return (out, segments, activeWordRange, liveWordSpans, fp)
+        return (out, segments, activeWordRange, liveWordSpans, fp, layoutFP)
     }
 
     static func buildTranslationPassage(
@@ -924,18 +931,23 @@ enum QuranAttributedPassageBuilder {
         segments: [ComposedAyahSegment],
         activeWordRange: NSRange?,
         liveWordSpans: ActiveAudioAyahWordSpans?,
-        fingerprint: Int
+        fingerprint: Int,
+        layoutFingerprint: Int
     ) {
+        var layoutHasher = Hasher()
+        layoutHasher.combine("tr-layout")
+        layoutHasher.combine(surahNumber)
+        layoutHasher.combine(language.rawValue)
+        layoutHasher.combine(ayahs.count)
+        layoutHasher.combine(ayahs.first?.number ?? 0)
+        layoutHasher.combine(ayahs.last?.number ?? 0)
+        layoutHasher.combine(fontSize)
+        layoutHasher.combine(lineSpacing)
+        layoutHasher.combine(includeInlineMarkers)
+        let layoutFP = layoutHasher.finalize()
+
         var hasher = Hasher()
-        hasher.combine("tr")
-        hasher.combine(surahNumber)
-        hasher.combine(language.rawValue)
-        hasher.combine(ayahs.count)
-        hasher.combine(ayahs.first?.number ?? 0)
-        hasher.combine(ayahs.last?.number ?? 0)
-        hasher.combine(fontSize)
-        hasher.combine(lineSpacing)
-        hasher.combine(includeInlineMarkers)
+        hasher.combine(layoutFP)
         hasher.combine(isDark)
         hasher.combine(activeAyahNumber)
         hasher.combine(liveWordSyncEnabled)
@@ -969,7 +981,7 @@ enum QuranAttributedPassageBuilder {
         }
         let fp = hasher.finalize()
         if let hit = lookupCache(fp) {
-            return (hit.attributed, hit.segments, hit.activeWordRange, hit.liveWordSpans, fp)
+            return (hit.attributed, hit.segments, hit.activeWordRange, hit.liveWordSpans, fp, layoutFP)
         }
 
         let pStyle = buildParagraphStyle(isRTL: false, lineSpacing: lineSpacing)
@@ -1022,7 +1034,7 @@ enum QuranAttributedPassageBuilder {
         }
 
         storeCache(fp, entry: CachedPassageEntry(attributed: out, segments: segments, activeWordRange: activeWordRange, liveWordSpans: liveWordSpans))
-        return (out, segments, activeWordRange, liveWordSpans, fp)
+        return (out, segments, activeWordRange, liveWordSpans, fp, layoutFP)
     }
 }
 
@@ -1645,7 +1657,7 @@ final class SelectablePassageTextView: UITextView {
         return nil
     }
 
-    private func lockParentScrollOffsetIfIdle(around action: () -> Void) {
+    func lockParentScrollOffsetIfIdle(around action: () -> Void) {
         let parentSV = enclosingParentScrollView()
         let isIdle: Bool = {
             guard let sv = parentSV else { return false }
@@ -1972,6 +1984,24 @@ final class SelectablePassageTextView: UITextView {
         }
     }
 
+    @MainActor
+    func tearDownLiveAudioBindings() {
+        fillCancellable?.cancel()
+        fillCancellable = nil
+        wordPosCancellable?.cancel()
+        wordPosCancellable = nil
+        observedScrubber = nil
+        liveAudioWordSpans = nil
+        progressiveWordCharRange = nil
+        progressiveWordFill = 0
+        activePopTransitions.removeAll()
+        hifzDisplayLink?.invalidate()
+        hifzDisplayLink = nil
+        audioSweepDisplayLink?.invalidate()
+        audioSweepDisplayLink = nil
+        audioInkOverlay.clearOverlay()
+    }
+
     private func applyLiveWordPosition(_ nextPos: Int?) {
         guard window != nil, let spans = liveAudioWordSpans else { return }
         let nextRange = spans.wordRange(forPosition: nextPos)
@@ -2279,6 +2309,7 @@ struct QuranSelectableTextView: UIViewRepresentable {
     var liveAudioWordSpans: ActiveAudioAyahWordSpans? = nil
     var audioScrubber: QuranAudioScrubberState? = nil
     let fingerprint: Int
+    var layoutFingerprint: Int? = nil
     let selectionTint: Color
     var isDark: Bool = false
     var hifzVeilActive: Bool = false
@@ -2288,6 +2319,10 @@ struct QuranSelectableTextView: UIViewRepresentable {
     let onTapTajwid: ((Int, TajwidRule, String) -> Void)?
     let onTapAyah: (Int) -> Void
     var onTapEmptyCanvas: (() -> Void)? = nil
+
+    static func dismantleUIView(_ uiView: SelectablePassageTextView, coordinator: Coordinator) {
+        uiView.tearDownLiveAudioBindings()
+    }
 
     func makeCoordinator() -> Coordinator {
         Coordinator(parent: self)
@@ -2301,6 +2336,7 @@ struct QuranSelectableTextView: UIViewRepresentable {
         tv.hasHifzVeiledWords = hifzVeilActive
         context.coordinator.segments = segments
         context.coordinator.lastFingerprint = fingerprint
+        context.coordinator.lastLayoutFingerprint = layoutFingerprint ?? fingerprint
         context.coordinator.lastClearToken = selectionController.clearToken
         context.coordinator.isUpdatingProgrammatically = true
         tv.attributedText = attributedText
@@ -2331,6 +2367,7 @@ struct QuranSelectableTextView: UIViewRepresentable {
         let coord = context.coordinator
         coord.parent = self
         coord.segments = segments
+        let effectiveLayoutFP = layoutFingerprint ?? fingerprint
         uiView.tintColor = UIColor(selectionTint)
         uiView.hifzIsDark = isDark
         if uiView.hasHifzVeiledWords != hifzVeilActive {
@@ -2353,29 +2390,49 @@ struct QuranSelectableTextView: UIViewRepresentable {
         }
 
         // Only replace attributedText when visual fingerprint genuinely changed (preserves active drag handles!)
-        if coord.lastFingerprint != fingerprint {
+        // Wrap in lockParentScrollOffsetIfIdle + performWithoutAnimation so color/audio updates NEVER shift scroll offset!
+        let fingerprintChanged = (coord.lastFingerprint != fingerprint)
+        if fingerprintChanged {
             coord.lastFingerprint = fingerprint
+            let layoutChanged = (coord.lastLayoutFingerprint != effectiveLayoutFP)
+            coord.lastLayoutFingerprint = effectiveLayoutFP
             let previousVeiledSnapshot = uiView.snapshotTrackedVeiledRanges()
             let savedSelection = uiView.selectedRange
-            coord.isUpdatingProgrammatically = true
-            uiView.attributedText = attributedText
-            if savedSelection.length > 0 && NSMaxRange(savedSelection) <= uiView.attributedText.length {
-                uiView.selectedRange = savedSelection
+            uiView.lockParentScrollOffsetIfIdle {
+                UIView.performWithoutAnimation {
+                    coord.isUpdatingProgrammatically = true
+                    uiView.attributedText = attributedText
+                    if savedSelection.length > 0 && NSMaxRange(savedSelection) <= uiView.attributedText.length {
+                        uiView.selectedRange = savedSelection
+                    }
+                    coord.isUpdatingProgrammatically = false
+                }
+                if layoutChanged {
+                    coord.cachedSizeWidth = -1
+                }
+                uiView.syncHifzTransitionBursts(previousRanges: previousVeiledSnapshot)
+                uiView.setNeedsDisplay()
+                uiView.bindAudioProgressiveFill(
+                    scrubber: audioScrubber,
+                    liveWordSpans: liveAudioWordSpans,
+                    wordRange: activeAudioWordRange,
+                    fillColor: UIColor(selectionTint),
+                    isRTL: layer.isArabic,
+                    isDark: isDark
+                )
             }
-            coord.isUpdatingProgrammatically = false
-            coord.cachedSizeWidth = -1
-            uiView.syncHifzTransitionBursts(previousRanges: previousVeiledSnapshot)
-            uiView.setNeedsDisplay()
+        } else {
+            uiView.lockParentScrollOffsetIfIdle {
+                uiView.bindAudioProgressiveFill(
+                    scrubber: audioScrubber,
+                    liveWordSpans: liveAudioWordSpans,
+                    wordRange: activeAudioWordRange,
+                    fillColor: UIColor(selectionTint),
+                    isRTL: layer.isArabic,
+                    isDark: isDark
+                )
+            }
         }
-
-        uiView.bindAudioProgressiveFill(
-            scrubber: audioScrubber,
-            liveWordSpans: liveAudioWordSpans,
-            wordRange: activeAudioWordRange,
-            fillColor: UIColor(selectionTint),
-            isRTL: layer.isArabic,
-            isDark: isDark
-        )
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, uiView: SelectablePassageTextView, context: Context) -> CGSize? {
@@ -2383,8 +2440,9 @@ struct QuranSelectableTextView: UIViewRepresentable {
         guard proposedWidth.isFinite && proposedWidth > 1 else { return nil }
         let roundedW = proposedWidth.rounded(.toNearestOrEven)
         let coord = context.coordinator
+        let effectiveLayoutFP = layoutFingerprint ?? fingerprint
 
-        if coord.cachedSizeFingerprint == fingerprint && abs(coord.cachedSizeWidth - roundedW) < 0.5 {
+        if coord.cachedSizeFingerprint == effectiveLayoutFP && abs(coord.cachedSizeWidth - roundedW) < 0.5 {
             return CGSize(width: proposedWidth, height: coord.cachedSizeHeight)
         }
 
@@ -2395,7 +2453,7 @@ struct QuranSelectableTextView: UIViewRepresentable {
         let used = lm.usedRect(for: tc)
         let measuredH = max(18, ceil(used.height))
 
-        coord.cachedSizeFingerprint = fingerprint
+        coord.cachedSizeFingerprint = effectiveLayoutFP
         coord.cachedSizeWidth = roundedW
         coord.cachedSizeHeight = measuredH
         return CGSize(width: proposedWidth, height: measuredH)
@@ -2405,6 +2463,7 @@ struct QuranSelectableTextView: UIViewRepresentable {
         var parent: QuranSelectableTextView
         var segments: [ComposedAyahSegment] = []
         var lastFingerprint: Int = 0
+        var lastLayoutFingerprint: Int = 0
         var lastClearToken: Int = 0
         var isUpdatingProgrammatically: Bool = false
 
