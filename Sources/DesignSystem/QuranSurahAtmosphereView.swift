@@ -2240,47 +2240,58 @@ struct QuranThemeHorizonPreview: View {
                        Color(red: 0.83, green: 0.71, blue: 0.56), Color(red: 0.94, green: 0.77, blue: 0.53), Color(red: 0.86, green: 0.74, blue: 0.58))
             case .jumuah:
                 return isDark
-                    ? (Color(red: 0.05, green: 0.16, blue: 0.13), Color(red: 0.18, green: 0.33, blue: 0.23),
-                       Color(red: 0.08, green: 0.23, blue: 0.18), Color(red: 0.19, green: 0.38, blue: 0.27), Color(red: 0.46, green: 0.39, blue: 0.18),
-                       Color(red: 0.06, green: 0.17, blue: 0.13), Color(red: 0.34, green: 0.31, blue: 0.16), Color(red: 0.22, green: 0.23, blue: 0.14))
-                    : (Color(red: 0.88, green: 0.95, blue: 0.90), Color(red: 0.96, green: 0.94, blue: 0.82),
-                       Color(red: 0.84, green: 0.93, blue: 0.87), Color(red: 0.97, green: 0.97, blue: 0.90), Color(red: 0.98, green: 0.88, blue: 0.63),
-                       Color(red: 0.75, green: 0.87, blue: 0.80), Color(red: 0.94, green: 0.85, blue: 0.60), Color(red: 0.84, green: 0.86, blue: 0.74))
+                    ? (Color(red: 0.020, green: 0.078, blue: 0.059), Color(red: 0.071, green: 0.216, blue: 0.161),
+                       Color(red: 0.031, green: 0.118, blue: 0.090), Color(red: 0.075, green: 0.243, blue: 0.180), Color(red: 0.165, green: 0.267, blue: 0.173),
+                       Color(red: 0.016, green: 0.067, blue: 0.051), Color(red: 0.047, green: 0.157, blue: 0.118), Color(red: 0.027, green: 0.098, blue: 0.075))
+                    : (Color(red: 0.918, green: 0.965, blue: 0.933), Color(red: 0.973, green: 0.953, blue: 0.871),
+                       Color(red: 0.902, green: 0.957, blue: 0.922), Color(red: 0.984, green: 0.992, blue: 0.969), Color(red: 0.976, green: 0.925, blue: 0.784),
+                       Color(red: 0.847, green: 0.925, blue: 0.878), Color(red: 0.945, green: 0.906, blue: 0.780), Color(red: 0.882, green: 0.925, blue: 0.867))
             case .ramadan:
                 return isDark
-                    ? (Color(red: 0.05, green: 0.09, blue: 0.22), Color(red: 0.16, green: 0.25, blue: 0.48),
-                       Color(red: 0.08, green: 0.15, blue: 0.33), Color(red: 0.22, green: 0.28, blue: 0.48), Color(red: 0.50, green: 0.37, blue: 0.17),
-                       Color(red: 0.07, green: 0.12, blue: 0.26), Color(red: 0.42, green: 0.31, blue: 0.16), Color(red: 0.24, green: 0.20, blue: 0.21))
-                    : (Color(red: 0.91, green: 0.92, blue: 0.95), Color(red: 0.98, green: 0.92, blue: 0.78),
-                       Color(red: 0.92, green: 0.91, blue: 0.88), Color(red: 0.99, green: 0.96, blue: 0.88), Color(red: 0.98, green: 0.85, blue: 0.58),
-                       Color(red: 0.84, green: 0.84, blue: 0.85), Color(red: 0.95, green: 0.81, blue: 0.53), Color(red: 0.89, green: 0.82, blue: 0.68))
+                    ? (Color(red: 0.024, green: 0.047, blue: 0.118), Color(red: 0.075, green: 0.145, blue: 0.325),
+                       Color(red: 0.039, green: 0.082, blue: 0.196), Color(red: 0.094, green: 0.184, blue: 0.400), Color(red: 0.180, green: 0.220, blue: 0.357),
+                       Color(red: 0.024, green: 0.043, blue: 0.110), Color(red: 0.055, green: 0.110, blue: 0.251), Color(red: 0.035, green: 0.067, blue: 0.161))
+                    : (Color(red: 0.969, green: 0.945, blue: 0.890), Color(red: 0.965, green: 0.922, blue: 0.824),
+                       Color(red: 0.976, green: 0.953, blue: 0.898), Color(red: 0.996, green: 0.980, blue: 0.937), Color(red: 0.976, green: 0.902, blue: 0.745),
+                       Color(red: 0.945, green: 0.902, blue: 0.812), Color(red: 0.957, green: 0.886, blue: 0.745), Color(red: 0.933, green: 0.875, blue: 0.761))
             case .eid:
                 return isDark
-                    ? (Color(red: 0.09, green: 0.20, blue: 0.22), Color(red: 0.20, green: 0.35, blue: 0.33),
-                       Color(red: 0.14, green: 0.28, blue: 0.28), Color(red: 0.26, green: 0.42, blue: 0.37), Color(red: 0.38, green: 0.39, blue: 0.28),
-                       Color(red: 0.10, green: 0.19, blue: 0.20), Color(red: 0.36, green: 0.34, blue: 0.24), Color(red: 0.12, green: 0.21, blue: 0.22))
-                    : (Color(red: 0.92, green: 0.95, blue: 0.92), Color(red: 0.95, green: 0.94, blue: 0.87),
-                       Color(red: 0.87, green: 0.93, blue: 0.90), Color(red: 0.98, green: 0.98, blue: 0.94), Color(red: 0.98, green: 0.89, blue: 0.73),
-                       Color(red: 0.78, green: 0.87, blue: 0.84), Color(red: 0.94, green: 0.84, blue: 0.67), Color(red: 0.83, green: 0.87, blue: 0.82))
+                    ? (Color(red: 0.024, green: 0.082, blue: 0.094), Color(red: 0.078, green: 0.227, blue: 0.243),
+                       Color(red: 0.035, green: 0.125, blue: 0.141), Color(red: 0.078, green: 0.251, blue: 0.267), Color(red: 0.173, green: 0.267, blue: 0.251),
+                       Color(red: 0.020, green: 0.071, blue: 0.082), Color(red: 0.047, green: 0.161, blue: 0.173), Color(red: 0.031, green: 0.106, blue: 0.118))
+                    : (Color(red: 0.922, green: 0.969, blue: 0.957), Color(red: 0.976, green: 0.953, blue: 0.882),
+                       Color(red: 0.910, green: 0.961, blue: 0.949), Color(red: 0.992, green: 0.992, blue: 0.976), Color(red: 0.980, green: 0.925, blue: 0.796),
+                       Color(red: 0.855, green: 0.929, blue: 0.914), Color(red: 0.953, green: 0.902, blue: 0.788), Color(red: 0.890, green: 0.929, blue: 0.902))
             }
         }()
 
-        MeshGradient(
-            width: 3,
-            height: 3,
-            points: [
-                SIMD2<Float>(0.0, 0.0), SIMD2<Float>(0.52, 0.0), SIMD2<Float>(1.0, 0.0),
-                SIMD2<Float>(0.0, 0.48), SIMD2<Float>(0.58, 0.44), SIMD2<Float>(1.0, 0.50),
-                SIMD2<Float>(0.0, 1.0), SIMD2<Float>(0.54, 1.0), SIMD2<Float>(1.0, 1.0)
-            ],
-            colors: [
-                palette.topL, rt.canvas, palette.topR,
-                palette.midL, palette.center, palette.midR,
-                palette.botL, palette.botC, palette.botR
-            ],
-            smoothsColors: true,
-            colorSpace: .perceptual
-        )
+        ZStack {
+            MeshGradient(
+                width: 3,
+                height: 3,
+                points: [
+                    SIMD2<Float>(0.0, 0.0), SIMD2<Float>(0.52, 0.0), SIMD2<Float>(1.0, 0.0),
+                    SIMD2<Float>(0.0, 0.48), SIMD2<Float>(0.58, 0.44), SIMD2<Float>(1.0, 0.50),
+                    SIMD2<Float>(0.0, 1.0), SIMD2<Float>(0.54, 1.0), SIMD2<Float>(1.0, 1.0)
+                ],
+                colors: [
+                    palette.topL, rt.canvas, palette.topR,
+                    palette.midL, palette.center, palette.midR,
+                    palette.botL, palette.botC, palette.botR
+                ],
+                smoothsColors: true,
+                colorSpace: .perceptual
+            )
+
+            if edition == .ramadan || edition == .jumuah || edition == .eid {
+                QuranSpecialThemeCornerTazhibOverlay(
+                    edition: edition,
+                    isDark: isDark,
+                    intensity: compact ? 0.95 : 1.05,
+                    compact: !fullScreenBackdrop
+                )
+            }
+        }
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }

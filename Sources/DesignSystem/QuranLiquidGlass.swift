@@ -441,61 +441,77 @@ struct QuranLiquidCanvas: View {
                         case .jumuah:
                             RadialGradient(
                                 colors: [
-                                    t.softGold.opacity(isDark ? 0.20 : 0.16),
-                                    t.softGold.opacity(isDark ? 0.06 : 0.05),
+                                    Color(red: 0.11, green: 0.52, blue: 0.37).opacity(isDark ? 0.28 : 0.16),
                                     Color.clear
                                 ],
-                                center: UnitPoint(x: 0.80, y: 0.09),
-                                startRadius: 10,
-                                endRadius: max(w, h) * 0.62
+                                center: UnitPoint(x: 0.18, y: 0.18),
+                                startRadius: 8,
+                                endRadius: max(w, h) * 0.74
                             )
                             RadialGradient(
                                 colors: [
-                                    t.accent.opacity(isDark ? 0.22 : 0.15),
+                                    t.softGold.opacity(isDark ? 0.23 : 0.18),
+                                    t.softGold.opacity(isDark ? 0.07 : 0.055),
                                     Color.clear
                                 ],
-                                center: UnitPoint(x: 0.16, y: 0.20),
-                                startRadius: 10,
-                                endRadius: skyReach
+                                center: UnitPoint(x: 0.86, y: 0.08),
+                                startRadius: 8,
+                                endRadius: max(w, h) * 0.66
+                            )
+                            QuranSpecialThemeCornerTazhibOverlay(
+                                edition: .jumuah,
+                                isDark: isDark,
+                                intensity: isDark ? 0.42 : 0.46
                             )
                         case .ramadan:
                             RadialGradient(
                                 colors: [
-                                    Color(red: 0.20, green: 0.38, blue: 0.82).opacity(isDark ? 0.22 : 0.10),
+                                    Color(red: 0.16, green: 0.34, blue: 0.78).opacity(isDark ? 0.30 : 0.11),
                                     Color.clear
                                 ],
-                                center: UnitPoint(x: 0.26, y: 0.07),
-                                startRadius: 12,
-                                endRadius: max(w, h) * 0.65
+                                center: UnitPoint(x: 0.50, y: 0.22),
+                                startRadius: 10,
+                                endRadius: max(w, h) * 0.74
                             )
                             RadialGradient(
                                 colors: [
-                                    t.softGold.opacity(isDark ? 0.22 : 0.18),
-                                    t.softGold.opacity(isDark ? 0.06 : 0.04),
+                                    t.softGold.opacity(isDark ? 0.22 : 0.19),
+                                    t.softGold.opacity(isDark ? 0.065 : 0.05),
                                     Color.clear
                                 ],
-                                center: UnitPoint(x: 0.70, y: 0.85),
+                                center: UnitPoint(x: 0.82, y: 0.10),
                                 startRadius: 8,
                                 endRadius: max(w, h) * 0.64
+                            )
+                            QuranSpecialThemeCornerTazhibOverlay(
+                                edition: .ramadan,
+                                isDark: isDark,
+                                intensity: isDark ? 0.40 : 0.46
                             )
                         case .eid:
                             RadialGradient(
                                 colors: [
-                                    t.softGold.opacity(isDark ? 0.19 : 0.15),
+                                    Color(red: 0.13, green: 0.54, blue: 0.54).opacity(isDark ? 0.28 : 0.14),
                                     Color.clear
                                 ],
-                                center: UnitPoint(x: 0.52, y: 0.10),
+                                center: UnitPoint(x: 0.24, y: 0.24),
                                 startRadius: 10,
-                                endRadius: max(w, h) * 0.64
+                                endRadius: max(w, h) * 0.72
                             )
                             RadialGradient(
                                 colors: [
-                                    t.accent.opacity(isDark ? 0.18 : 0.13),
+                                    t.softGold.opacity(isDark ? 0.22 : 0.17),
+                                    t.softGold.opacity(isDark ? 0.065 : 0.05),
                                     Color.clear
                                 ],
-                                center: UnitPoint(x: 0.80, y: 0.78),
-                                startRadius: 10,
-                                endRadius: max(w, h) * 0.62
+                                center: UnitPoint(x: 0.78, y: 0.10),
+                                startRadius: 8,
+                                endRadius: max(w, h) * 0.64
+                            )
+                            QuranSpecialThemeCornerTazhibOverlay(
+                                edition: .eid,
+                                isDark: isDark,
+                                intensity: isDark ? 0.40 : 0.46
                             )
                         }
                     }

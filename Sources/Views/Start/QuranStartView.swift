@@ -116,30 +116,20 @@ struct QuranStartView: View {
                             )
                         )
                     } else {
-                        VStack(spacing: 12) {
-                            Image("ThuluthCalligraphyMark")
-                                .renderingMode(.template)
-                                .resizable()
-                                .scaledToFit()
-                                .frame(height: 176)
-                                .foregroundStyle(calligraphyForegroundGradient(tokens: t, isDark: isDark))
-                                .shadow(color: calligraphyGlowColor(tokens: t, isDark: isDark), radius: 18, x: 0, y: 4)
-                                .padding(.vertical, 6)
-                                .drawingGroup()
-                                .accessibilityLabel("Al-Qur'an al-Karim")
-
-                            if let occasionMark = specialThemeOccasionMark {
-                                QuranOccasionCalligraphyView(
-                                    occasion: occasionMark,
-                                    color: t.softGold,
-                                    gradientColors: isDark
-                                        ? [t.softGold.opacity(0.96), t.primaryInk.opacity(0.90), t.softGold.opacity(0.94)]
-                                        : [t.accent.opacity(0.88), t.softGold.opacity(0.95)]
-                                )
-                                .frame(height: 24)
-                                .opacity(isDark ? 0.88 : 0.82)
-                                .id("occasion-submark-\(store.selectedTheme.rawValue)")
-                                .transition(.opacity.combined(with: .scale(scale: 0.94)))
+                        Group {
+                            if isSpecialOccasionTheme {
+                                specialOccasionIlluminatedCenterpiece(tokens: t, isDark: isDark)
+                            } else {
+                                Image("ThuluthCalligraphyMark")
+                                    .renderingMode(.template)
+                                    .resizable()
+                                    .scaledToFit()
+                                    .frame(height: 176)
+                                    .foregroundStyle(calligraphyForegroundGradient(tokens: t, isDark: isDark))
+                                    .shadow(color: calligraphyGlowColor(tokens: t, isDark: isDark), radius: 18, x: 0, y: 4)
+                                    .padding(.vertical, 6)
+                                    .drawingGroup()
+                                    .accessibilityLabel("Al-Qur'an al-Karim")
                             }
                         }
                         .offset(y: showCalligraphy ? (floatCalligraphy ? -2.8 : 2.8) : 16)
@@ -449,14 +439,177 @@ struct QuranStartView: View {
         }
     }
 
-    private var specialThemeOccasionMark: IslamicSpecialOccasion? {
+    private var isSpecialOccasionTheme: Bool {
+        store.selectedTheme == .ramadan || store.selectedTheme == .jumuah || store.selectedTheme == .eid
+    }
+
+    private var activeEidHolidayOccasion: IslamicSpecialOccasion? {
+        guard let current = store.currentSpecialOccasion() else { return nil }
+        switch current {
+        case .eidAlFitr, .eidAlAdha, .dayOfArafah, .islamicNewYear, .dayOfAshura, .mawlidNabi, .israMiraj:
+            return current
+        case .jumuah, .ramadan, .laylatulQadr, .nuzululQuran:
+            return nil
+        }
+    }
+
+    private var specialThemeFinialAngles: [Double] {
         switch store.selectedTheme {
         case .ramadan:
-            return .ramadan
+            return [0, 180]
         case .jumuah:
-            return .jumuah
+            return [0]
+        case .eid:
+            return [0, 90, 180, 270]
         default:
-            return nil
+            return []
+        }
+    }
+
+    @ViewBuilder
+    private func specialOccasionIlluminatedCenterpiece(tokens t: QuranThemeTokens, isDark: Bool) -> some View {
+        let pal = QuranSpecialTazhibPalette.resolve(for: store.selectedTheme, isDark: isDark)
+        let ringRadius: CGFloat = 109.0
+
+        VStack(spacing: 12) {
+            ZStack {
+                // Authentic 16-Petal DecoType Mishafi Gold Ottoman Rumi Botanical Floral Wreath
+                QuranMushafIlluminationView(
+                    kind: .rumiFloralWreath,
+                    height: 284,
+                    isDark: isDark,
+                    topColor: pal.goldHighlight,
+                    midColor: pal.goldMid,
+                    bottomColor: pal.goldRich
+                )
+                .rotationEffect(.degrees(store.selectedTheme == .jumuah ? 11.25 : 0))
+                .opacity(isDark ? 0.48 : 0.35)
+
+                // Classical Mushaf Double Jadval Gold Compass Rulings
+                Circle()
+                    .strokeBorder(
+                        LinearGradient(
+                            colors: [
+                                pal.goldHighlight.opacity(isDark ? 0.42 : 0.30),
+                                pal.goldMid.opacity(isDark ? 0.20 : 0.16),
+                                pal.goldRich.opacity(isDark ? 0.40 : 0.28)
+                            ],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        ),
+                        lineWidth: 0.8
+                    )
+                    .frame(width: 210, height: 210)
+
+                Circle()
+                    .strokeBorder(pal.goldHighlight.opacity(isDark ? 0.22 : 0.16), lineWidth: 0.45)
+                    .frame(width: 218, height: 218)
+
+                // 1924 Royal Cairo Bulaq 16-Petal Chrysanthemum Jewel Finials
+                ForEach(specialThemeFinialAngles, id: \.self) { deg in
+                    let rad = deg * .pi / 180.0
+                    let dx = CGFloat(sin(rad)) * ringRadius
+                    let dy = -CGFloat(cos(rad)) * ringRadius
+                    QuranMushafIlluminationView(
+                        kind: .bulaqChrysanthemum,
+                        height: 17,
+                        isDark: isDark,
+                        topColor: pal.goldHighlight,
+                        midColor: pal.goldMid,
+                        bottomColor: pal.goldRich
+                    )
+                    .rotationEffect(.degrees(deg))
+                    .opacity(isDark ? 0.72 : 0.60)
+                    .offset(x: dx, y: dy)
+                }
+
+                // Master Thuluth Al-Qur'an al-Karim Emblem
+                Image("ThuluthCalligraphyMark")
+                    .renderingMode(.template)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(height: 146)
+                    .foregroundStyle(calligraphyForegroundGradient(tokens: t, isDark: isDark))
+                    .shadow(color: calligraphyGlowColor(tokens: t, isDark: isDark), radius: 18, x: 0, y: 4)
+            }
+            .frame(width: 288, height: 288)
+            .drawingGroup()
+            .accessibilityLabel("Al-Qur'an al-Karim")
+
+            // Inward-Embracing DecoType Mishafi Gold Swash Cartouche: ﴿ رمضان كريم ﴾ / ﴿ جمعة مباركة ﴾ / ﴿ عيد مبارك ﴾
+            HStack(alignment: .center, spacing: 10) {
+                QuranMushafIlluminationView(
+                    kind: .embracingBracketLeft,
+                    height: 25,
+                    isDark: isDark,
+                    topColor: pal.goldHighlight,
+                    midColor: pal.goldMid,
+                    bottomColor: pal.goldRich
+                )
+                .opacity(isDark ? 0.80 : 0.70)
+
+                specialOccasionCartoucheCalligraphy(palette: pal, isDark: isDark)
+
+                QuranMushafIlluminationView(
+                    kind: .embracingBracketRight,
+                    height: 25,
+                    isDark: isDark,
+                    topColor: pal.goldHighlight,
+                    midColor: pal.goldMid,
+                    bottomColor: pal.goldRich
+                )
+                .opacity(isDark ? 0.80 : 0.70)
+            }
+            .environment(\.layoutDirection, .leftToRight)
+            .id("occasion-cartouche-\(store.selectedTheme.rawValue)")
+        }
+    }
+
+    @ViewBuilder
+    private func specialOccasionCartoucheCalligraphy(palette pal: QuranSpecialTazhibPalette, isDark: Bool) -> some View {
+        let grad = [pal.goldHighlight, pal.goldMid, pal.goldRich]
+        switch store.selectedTheme {
+        case .ramadan:
+            QuranOccasionCalligraphyView(
+                occasion: .ramadan,
+                color: pal.goldMid,
+                gradientColors: grad
+            )
+            .frame(height: 24)
+            .opacity(isDark ? 0.94 : 0.88)
+
+        case .jumuah:
+            QuranOccasionCalligraphyView(
+                occasion: .jumuah,
+                color: pal.goldMid,
+                gradientColors: grad
+            )
+            .frame(height: 24)
+            .opacity(isDark ? 0.94 : 0.88)
+
+        case .eid:
+            if let specificHoliday = activeEidHolidayOccasion {
+                QuranOccasionCalligraphyView(
+                    occasion: specificHoliday,
+                    color: pal.goldMid,
+                    gradientColors: grad
+                )
+                .frame(height: 24)
+                .opacity(isDark ? 0.94 : 0.88)
+            } else {
+                QuranMushafIlluminationView(
+                    kind: .eidMubarakThuluth,
+                    height: 23,
+                    isDark: isDark,
+                    topColor: pal.goldHighlight,
+                    midColor: pal.goldMid,
+                    bottomColor: pal.goldRich
+                )
+                .opacity(isDark ? 0.94 : 0.88)
+            }
+
+        default:
+            EmptyView()
         }
     }
 
@@ -815,62 +968,90 @@ private struct QuranStartSanctuaryMeshBackdrop: View {
                 ]
 
         case .jumuah:
-            // Sacred Friday Nabawi Malachite Emerald + Warm Sunlit Sanctuary Gold Stream
+            // Sacred Masjid an-Nabawi Rawdah Malachite-Emerald + Sunlit Nabawi Marble Ivory & Burnished Gold
             return isDark
                 ? [
-                    c(0.05, 0.16, 0.13), c(0.09, 0.26, 0.20), c(0.18, 0.33, 0.23),
-                    c(0.08, 0.23, 0.18), c(0.19, 0.38, 0.27), c(0.46, 0.39, 0.18),
-                    c(0.06, 0.17, 0.13), c(0.34, 0.31, 0.16), c(0.22, 0.23, 0.14)
+                    c(0.020, 0.078, 0.059), c(0.039, 0.145, 0.110), c(0.071, 0.216, 0.161),
+                    c(0.031, 0.118, 0.090), c(0.067, 0.227, 0.169), c(0.055, 0.184, 0.137),
+                    c(0.016, 0.067, 0.051), c(0.043, 0.149, 0.114), c(0.027, 0.098, 0.075)
                 ]
                 : [
-                    c(0.88, 0.95, 0.90), c(0.82, 0.92, 0.86), c(0.96, 0.94, 0.82),
-                    c(0.84, 0.93, 0.87), c(0.97, 0.97, 0.90), c(0.98, 0.88, 0.63),
-                    c(0.75, 0.87, 0.80), c(0.94, 0.85, 0.60), c(0.84, 0.86, 0.74)
+                    c(0.918, 0.965, 0.933), c(0.945, 0.976, 0.949), c(0.973, 0.953, 0.871),
+                    c(0.902, 0.957, 0.922), c(0.984, 0.992, 0.969), c(0.976, 0.933, 0.808),
+                    c(0.847, 0.925, 0.878), c(0.945, 0.906, 0.780), c(0.882, 0.925, 0.867)
                 ]
 
         case .ramadan:
-            // Iconic Celestial Royal Sapphire-Navy Night + Warm Molten Golden-Amber Hilal Horizon
+            // Royal Lapis Lazuli & Midnight Sapphire + Illuminated Mushaf Vellum & Honey-Gold Parchment
             return isDark
                 ? [
-                    c(0.05, 0.09, 0.22), c(0.09, 0.17, 0.37), c(0.16, 0.25, 0.48),
-                    c(0.08, 0.15, 0.33), c(0.22, 0.28, 0.48), c(0.50, 0.37, 0.17),
-                    c(0.07, 0.12, 0.26), c(0.42, 0.31, 0.16), c(0.24, 0.20, 0.21)
+                    c(0.024, 0.047, 0.118), c(0.047, 0.094, 0.224), c(0.075, 0.145, 0.325),
+                    c(0.039, 0.082, 0.196), c(0.090, 0.176, 0.388), c(0.067, 0.133, 0.298),
+                    c(0.024, 0.043, 0.110), c(0.055, 0.110, 0.251), c(0.035, 0.067, 0.161)
                 ]
                 : [
-                    c(0.91, 0.92, 0.95), c(0.94, 0.92, 0.87), c(0.98, 0.92, 0.78),
-                    c(0.92, 0.91, 0.88), c(0.99, 0.96, 0.88), c(0.98, 0.85, 0.58),
-                    c(0.84, 0.84, 0.85), c(0.95, 0.81, 0.53), c(0.89, 0.82, 0.68)
+                    c(0.969, 0.945, 0.890), c(0.980, 0.957, 0.902), c(0.965, 0.922, 0.824),
+                    c(0.976, 0.953, 0.898), c(0.996, 0.980, 0.937), c(0.973, 0.918, 0.796),
+                    c(0.945, 0.902, 0.812), c(0.957, 0.886, 0.745), c(0.933, 0.875, 0.761)
                 ]
 
         case .eid:
-            // Luminous Turquoise-Emerald Pearl + Festive Champagne Gold
+            // Imperial Topkapi Iznik Turquoise-Teal + Festive Pearl Alabaster & Champagne Gold
             return isDark
                 ? [
-                    c(0.06, 0.17, 0.19), c(0.11, 0.27, 0.28), c(0.20, 0.34, 0.30),
-                    c(0.09, 0.24, 0.25), c(0.20, 0.39, 0.35), c(0.47, 0.40, 0.21),
-                    c(0.07, 0.17, 0.18), c(0.35, 0.32, 0.19), c(0.19, 0.23, 0.19)
+                    c(0.024, 0.082, 0.094), c(0.047, 0.157, 0.173), c(0.078, 0.227, 0.243),
+                    c(0.035, 0.125, 0.141), c(0.075, 0.239, 0.255), c(0.063, 0.196, 0.208),
+                    c(0.020, 0.071, 0.082), c(0.047, 0.161, 0.173), c(0.031, 0.106, 0.118)
                 ]
                 : [
-                    c(0.91, 0.96, 0.94), c(0.86, 0.94, 0.91), c(0.97, 0.94, 0.83),
-                    c(0.87, 0.94, 0.91), c(0.98, 0.98, 0.93), c(0.98, 0.89, 0.67),
-                    c(0.79, 0.89, 0.86), c(0.95, 0.85, 0.63), c(0.85, 0.88, 0.80)
+                    c(0.922, 0.969, 0.957), c(0.957, 0.984, 0.973), c(0.976, 0.953, 0.882),
+                    c(0.910, 0.961, 0.949), c(0.992, 0.992, 0.976), c(0.980, 0.933, 0.820),
+                    c(0.855, 0.929, 0.914), c(0.953, 0.902, 0.788), c(0.890, 0.929, 0.902)
                 ]
         }
     }
 
+    private var isSpecialEdition: Bool {
+        edition == .ramadan || edition == .jumuah || edition == .eid
+    }
+
     var body: some View {
-        MeshGradient(
-            width: 3,
-            height: 3,
-            points: [
-                SIMD2<Float>(0.00, 0.00), SIMD2<Float>(0.50, 0.00), SIMD2<Float>(1.00, 0.00),
-                SIMD2<Float>(0.00, 0.50), SIMD2<Float>(0.54, 0.46), SIMD2<Float>(1.00, 0.50),
-                SIMD2<Float>(0.00, 1.00), SIMD2<Float>(0.52, 1.00), SIMD2<Float>(1.00, 1.00)
-            ],
-            colors: Self.silkColors(for: edition, isDark: isDark),
-            smoothsColors: true,
-            colorSpace: .perceptual
-        )
+        ZStack {
+            MeshGradient(
+                width: 3,
+                height: 3,
+                points: [
+                    SIMD2<Float>(0.00, 0.00), SIMD2<Float>(0.50, 0.00), SIMD2<Float>(1.00, 0.00),
+                    SIMD2<Float>(0.00, 0.50), SIMD2<Float>(0.54, 0.46), SIMD2<Float>(1.00, 0.50),
+                    SIMD2<Float>(0.00, 1.00), SIMD2<Float>(0.52, 1.00), SIMD2<Float>(1.00, 1.00)
+                ],
+                colors: Self.silkColors(for: edition, isDark: isDark),
+                smoothsColors: true,
+                colorSpace: .perceptual
+            )
+
+            if isSpecialEdition {
+                let pal = QuranSpecialTazhibPalette.resolve(for: edition, isDark: isDark)
+
+                RadialGradient(
+                    stops: [
+                        .init(color: pal.auraGlow.opacity(isDark ? 0.16 : 0.14), location: 0.0),
+                        .init(color: pal.auraGlow.opacity(isDark ? 0.055 : 0.045), location: 0.46),
+                        .init(color: Color.clear, location: 1.0)
+                    ],
+                    center: UnitPoint(x: 0.50, y: 0.46),
+                    startRadius: 0,
+                    endRadius: 340
+                )
+
+                QuranSpecialThemeCornerTazhibOverlay(
+                    edition: edition,
+                    isDark: isDark,
+                    intensity: 1.0
+                )
+            }
+        }
+        .drawingGroup(opaque: true)
     }
 }
 
