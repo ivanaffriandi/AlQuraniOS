@@ -102,13 +102,16 @@ struct QuranLiquidButtonStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         let pressed = configuration.isPressed
-        let delta = min(0.055, 0.040 * scaleIntensity)
+        let delta = min(0.050, 0.036 * scaleIntensity)
 
         configuration.label
             .contentShape(Rectangle())
             .scaleEffect(pressed ? (1.0 - delta) : 1.0)
-            .opacity(pressed ? 0.88 : 1.0)
-            .animation(QuranLiquidSpring.jellyPress, value: pressed)
+            .opacity(pressed ? 0.86 : 1.0)
+            .animation(
+                pressed ? .easeOut(duration: 0.08) : .spring(duration: 0.18, bounce: 0.0),
+                value: pressed
+            )
     }
 }
 
@@ -117,13 +120,16 @@ struct QuranElasticCardButtonStyle: ButtonStyle {
         let pressed = configuration.isPressed
         configuration.label
             .contentShape(Rectangle())
-            .scaleEffect(pressed ? 0.976 : 1.0)
-            .opacity(pressed ? 0.92 : 1.0)
-            .animation(QuranLiquidSpring.cardSquish, value: pressed)
+            .scaleEffect(pressed ? 0.986 : 1.0)
+            .opacity(pressed ? 0.93 : 1.0)
+            .animation(
+                pressed ? .easeOut(duration: 0.08) : .spring(duration: 0.19, bounce: 0.0),
+                value: pressed
+            )
     }
 }
 
-// MARK: - Strict @MainActor Tactile Haptics
+// MARK: - Strict @MainActor Tactile Haptics (Pre-Warmed Taptic Engine for 0ms Button Tap Response)
 
 @MainActor
 enum QuranHaptics {
@@ -131,6 +137,7 @@ enum QuranHaptics {
     private static let softGen = UIImpactFeedbackGenerator(style: .soft)
     private static let mediumGen = UIImpactFeedbackGenerator(style: .medium)
     private static let rigidGen = UIImpactFeedbackGenerator(style: .rigid)
+    private static let heavyGen = UIImpactFeedbackGenerator(style: .heavy)
     private static let selectionGen = UISelectionFeedbackGenerator()
     private static let notifGen = UINotificationFeedbackGenerator()
 
@@ -171,42 +178,48 @@ enum QuranHaptics {
     static func light() {
         guard isForegroundActive else { return }
         lightGen.impactOccurred(intensity: 0.72)
+        lightGen.prepare()
     }
 
     static func soft() {
         guard isForegroundActive else { return }
         softGen.impactOccurred(intensity: 0.85)
+        softGen.prepare()
     }
 
     static func medium() {
         guard isForegroundActive else { return }
         mediumGen.impactOccurred(intensity: 0.88)
+        mediumGen.prepare()
     }
 
     static func selection() {
         guard isForegroundActive else { return }
         selectionGen.selectionChanged()
+        selectionGen.prepare()
     }
 
     static func success() {
         guard isForegroundActive else { return }
         notifGen.notificationOccurred(.success)
+        notifGen.prepare()
     }
 
     static func warning() {
         guard isForegroundActive else { return }
         notifGen.notificationOccurred(.warning)
+        notifGen.prepare()
     }
 
     static func error() {
         guard isForegroundActive else { return }
         notifGen.notificationOccurred(.error)
+        notifGen.prepare()
     }
 
     /// Physical multi-burst vibration + heavy error haptic shockwave for wrong PIN rejection.
     static func pinRejectionBurst() {
         guard isForegroundActive else { return }
-        let heavyGen = UIImpactFeedbackGenerator(style: .heavy)
         heavyGen.prepare()
         notifGen.prepare()
         notifGen.notificationOccurred(.error)
@@ -241,7 +254,6 @@ enum QuranHaptics {
     /// Unmistakable multi-pulse tactile & vibration milestone when reaching 33 / 66 / 99 / 100 in Tasbih.
     static func tasbihCycleMilestone(isFullHundred: Bool = false) {
         guard isForegroundActive else { return }
-        let heavyGen = UIImpactFeedbackGenerator(style: .heavy)
         heavyGen.prepare()
         rigidGen.prepare()
         notifGen.prepare()
@@ -503,35 +515,44 @@ private struct QuranEditorialSurfaceModifier: ViewModifier {
     @Environment(\.colorScheme) private var systemScheme
     let cornerRadius: CGFloat
     var expandsHorizontally: Bool = true
+    var clipsContent: Bool = true
 
     func body(content: Content) -> some View {
         let t = theme.tokens
         let isDark = (appearance.preferredColorScheme ?? systemScheme) == .dark
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-        Group {
+        let strokeGrad = LinearGradient(
+            colors: [
+                isDark ? Color.white.opacity(0.045) : Color.white.opacity(0.75),
+                isDark ? Color.clear : t.hairline
+            ],
+            startPoint: .top,
+            endPoint: .bottom
+        )
+        let base = Group {
             if expandsHorizontally {
                 content.frame(maxWidth: .infinity, alignment: .leading)
             } else {
                 content
             }
         }
-        .background {
-            shape.fill(t.elevatedSurface)
+
+        if clipsContent {
+            base
+                .background {
+                    shape.fill(t.elevatedSurface)
+                }
+                .clipShape(shape)
+                .overlay(
+                    shape.strokeBorder(strokeGrad, lineWidth: isDark ? 0.55 : 0.75)
+                )
+        } else {
+            base
+                .background(t.elevatedSurface, in: shape)
+                .overlay(
+                    shape.strokeBorder(strokeGrad, lineWidth: isDark ? 0.55 : 0.75)
+                )
         }
-        .clipShape(shape)
-        .overlay(
-            shape.strokeBorder(
-                LinearGradient(
-                    colors: [
-                        isDark ? Color.white.opacity(0.045) : Color.white.opacity(0.75),
-                        isDark ? Color.clear : t.hairline
-                    ],
-                    startPoint: .top,
-                    endPoint: .bottom
-                ),
-                lineWidth: isDark ? 0.55 : 0.75
-            )
-        )
     }
 }
 
@@ -1248,8 +1269,18 @@ extension View {
         modifier(QuranMinimizedAwareTabTintModifier(expandedTint: expanded, minimizedTint: minimized))
     }
 
-    func quranEditorialSurface(cornerRadius: CGFloat = 20, expandsHorizontally: Bool = true) -> some View {
-        modifier(QuranEditorialSurfaceModifier(cornerRadius: cornerRadius, expandsHorizontally: expandsHorizontally))
+    func quranEditorialSurface(
+        cornerRadius: CGFloat = 20,
+        expandsHorizontally: Bool = true,
+        clipsContent: Bool = true
+    ) -> some View {
+        modifier(
+            QuranEditorialSurfaceModifier(
+                cornerRadius: cornerRadius,
+                expandsHorizontally: expandsHorizontally,
+                clipsContent: clipsContent
+            )
+        )
     }
 
     @ViewBuilder
@@ -2738,23 +2769,36 @@ final class QuranScrollActivitySignal: ObservableObject {
 /// bottom-accessory mounts, hidden `UINavigationController` safe-area passes, or audio state changes can NEVER
 /// inject extra `adjustedContentInset.top` or shift the Surah title card vertically.
 struct QuranDeterministicScrollInsetLocker: UIViewRepresentable {
+    var pinInitialTopOffset: Bool = false
+
     func makeUIView(context: Context) -> ScrollInsetLockProbeView {
         let view = ScrollInsetLockProbeView()
+        view.pinInitialTopOffset = pinInitialTopOffset
         view.isUserInteractionEnabled = false
         view.backgroundColor = .clear
         return view
     }
 
     func updateUIView(_ uiView: ScrollInsetLockProbeView, context: Context) {
+        uiView.pinInitialTopOffset = pinInitialTopOffset
         uiView.enforceZeroAutoInsetsIfNeeded()
     }
 
     final class ScrollInsetLockProbeView: UIView {
+        var pinInitialTopOffset: Bool = false
         private weak var lockedScrollView: UIScrollView?
         private var insetObservation: NSKeyValueObservation?
+        private var offsetObservation: NSKeyValueObservation?
+        private var mountedUptime: TimeInterval = 0
+        private var lastUserTouchUptime: TimeInterval = 0
+        private var hasUserInteracted: Bool = false
+        private var isClampingOffset: Bool = false
 
         override func didMoveToWindow() {
             super.didMoveToWindow()
+            if window != nil && mountedUptime == 0 {
+                mountedUptime = ProcessInfo.processInfo.systemUptime
+            }
             enforceZeroAutoInsetsIfNeeded()
             DispatchQueue.main.async { [weak self] in
                 self?.enforceZeroAutoInsetsIfNeeded()
@@ -2768,18 +2812,57 @@ struct QuranDeterministicScrollInsetLocker: UIViewRepresentable {
 
         deinit {
             insetObservation?.invalidate()
+            offsetObservation?.invalidate()
+        }
+
+        private func sanitizeRestingOffsetIfNeeded(_ sv: UIScrollView) {
+            guard !isClampingOffset else { return }
+            let now = ProcessInfo.processInfo.systemUptime
+            if sv.isTracking || sv.isDragging || sv.isDecelerating {
+                hasUserInteracted = true
+                lastUserTouchUptime = now
+                return
+            }
+            if pinInitialTopOffset && !hasUserInteracted && mountedUptime > 0 && (now - mountedUptime) < 0.36 {
+                if abs(sv.contentOffset.y) > 0.5 {
+                    isClampingOffset = true
+                    sv.contentOffset = CGPoint(x: sv.contentOffset.x, y: 0)
+                    isClampingOffset = false
+                }
+                return
+            }
+            if (now - lastUserTouchUptime) > 0.45 && sv.contentOffset.y < -0.5 {
+                isClampingOffset = true
+                sv.contentOffset = CGPoint(x: sv.contentOffset.x, y: 0)
+                isClampingOffset = false
+            }
         }
 
         func enforceZeroAutoInsetsIfNeeded() {
             guard window != nil else { return }
-            var cursor = superview
             var foundSV: UIScrollView? = nil
+            var cursor = superview
             while let current = cursor {
                 if let sv = current as? UIScrollView {
                     foundSV = sv
                     break
                 }
                 cursor = current.superview
+            }
+            if foundSV == nil, let parent = superview?.superview {
+                for sibling in parent.subviews {
+                    if let sv = sibling as? UIScrollView {
+                        foundSV = sv
+                        break
+                    }
+                    for child in sibling.subviews {
+                        if let sv = child as? UIScrollView {
+                            foundSV = sv
+                            break
+                        }
+                    }
+                    if foundSV != nil { break }
+                }
             }
             guard let sv = foundSV else { return }
             if sv.contentInsetAdjustmentBehavior != .never {
@@ -2788,24 +2871,39 @@ struct QuranDeterministicScrollInsetLocker: UIViewRepresentable {
             if sv.automaticallyAdjustsScrollIndicatorInsets {
                 sv.automaticallyAdjustsScrollIndicatorInsets = false
             }
+            if sv.delaysContentTouches {
+                sv.delaysContentTouches = false
+            }
+            if !sv.canCancelContentTouches {
+                sv.canCancelContentTouches = true
+            }
             if lockedScrollView !== sv {
                 lockedScrollView = sv
                 insetObservation?.invalidate()
-                insetObservation = sv.observe(\.adjustedContentInset, options: [.new]) { [weak sv] _, _ in
+                offsetObservation?.invalidate()
+                insetObservation = sv.observe(\.adjustedContentInset, options: [.new]) { [weak self, weak sv] _, _ in
                     MainActor.assumeIsolated {
-                        guard let sv else { return }
+                        guard let self, let sv else { return }
                         if sv.contentInsetAdjustmentBehavior != .never {
                             sv.contentInsetAdjustmentBehavior = .never
                         }
                         if sv.contentInset.top != 0 || sv.contentInset.bottom != 0 {
                             sv.contentInset = .zero
                         }
+                        self.sanitizeRestingOffsetIfNeeded(sv)
+                    }
+                }
+                offsetObservation = sv.observe(\.contentOffset, options: [.new]) { [weak self, weak sv] _, _ in
+                    MainActor.assumeIsolated {
+                        guard let self, let sv else { return }
+                        self.sanitizeRestingOffsetIfNeeded(sv)
                     }
                 }
             }
             if sv.contentInset.top != 0 || sv.contentInset.bottom != 0 {
                 sv.contentInset = .zero
             }
+            sanitizeRestingOffsetIfNeeded(sv)
         }
     }
 }
@@ -2890,7 +2988,6 @@ final class QuranChromeOrchestrator: ObservableObject {
         let nextAny = (isRootScrollActive || isSubpageScrollActive)
         if isAnyScrollActive != nextAny {
             isAnyScrollActive = nextAny
-            QuranScrollActivitySignal.shared.setScrolling(nextAny)
         }
     }
 
@@ -2900,7 +2997,6 @@ final class QuranChromeOrchestrator: ObservableObject {
         let nextAny = (isRootScrollActive || isSubpageScrollActive)
         if isAnyScrollActive != nextAny {
             isAnyScrollActive = nextAny
-            QuranScrollActivitySignal.shared.setScrolling(nextAny)
         }
     }
 
@@ -2928,14 +3024,12 @@ final class QuranChromeOrchestrator: ObservableObject {
             let nextAny = isSubpageScrollActive
             if isAnyScrollActive != nextAny {
                 isAnyScrollActive = nextAny
-                QuranScrollActivitySignal.shared.setScrolling(nextAny)
             }
         } else {
             isSubpageScrollActive = false
             let nextAny = isRootScrollActive
             if isAnyScrollActive != nextAny {
                 isAnyScrollActive = nextAny
-                QuranScrollActivitySignal.shared.setScrolling(nextAny)
             }
             if isSubpageDockCompact {
                 isSubpageDockCompact = false
@@ -2965,7 +3059,6 @@ final class QuranChromeOrchestrator: ObservableObject {
         isSubpageScrollActive = false
         if isAnyScrollActive {
             isAnyScrollActive = false
-            QuranScrollActivitySignal.shared.setScrolling(false)
         }
         if isSubpageDockCompact {
             isSubpageDockCompact = false
@@ -3866,6 +3959,12 @@ private struct QuranRootScrollMinimizeBinder: UIViewRepresentable {
             scan(rootView, depth: 0)
 
             if let sv = bestSV {
+                if sv.delaysContentTouches {
+                    sv.delaysContentTouches = false
+                }
+                if !sv.canCancelContentTouches {
+                    sv.canCancelContentTouches = true
+                }
                 if #available(iOS 15.0, *) {
                     if hostVC.contentScrollView(for: .bottom) !== sv || lastBoundScrollView !== sv {
                         hostVC.setContentScrollView(sv, for: .bottom)

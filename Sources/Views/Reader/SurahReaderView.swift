@@ -271,29 +271,15 @@ private struct HifzSwipeableTransliterationRow: View {
 
 private extension View {
     /// Rock-solid, invariant top scroll clearance across all iPhone/iPad/Duo safe areas:
-    /// Disables automatic UIKit `UIScrollView` `adjustedContentInset` adjustments (`contentInsetAdjustmentBehavior = .never`)
-    /// and zeroes SwiftUI `.contentMargins` so `UITabBarController` bottom-accessory mounts, hidden `UINavigationController`
-    /// safe-area pulses, or audio playback toggles can NEVER double-count or collapse the top spacing above the Surah title card!
+    /// Combined with `QuranDeterministicScrollInsetLocker` mounted directly INSIDE each `ScrollView`,
+    /// zeroes SwiftUI `.contentMargins` and ignores outer safe-area deltas so `UITabBarController` bottom-accessory mounts,
+    /// hidden `UINavigationController` safe-area pulses, or audio playback toggles can NEVER double-count or collapse
+    /// the top spacing above the Surah title card!
     @MainActor
     func quranReaderScrollTopClearance() -> some View {
         self
             .ignoresSafeArea(.all, edges: [.top, .bottom])
             .contentMargins(.all, 0, for: .scrollContent)
-            .background(QuranDeterministicScrollInsetLocker().frame(width: 0, height: 0))
-    }
-
-    /// Places a zero-size scroll target anchor `readerTopClearanceHeight` above a page or verse block so
-    /// `proxy.scrollTo(id, anchor: .top)` always lands cleanly below the floating 40pt `readerTopBar`.
-    @MainActor
-    func quranReaderScrollTargetAnchor<ID: Hashable>(_ id: ID) -> some View {
-        let clearance = SurahReaderView.readerTopClearanceHeight
-        return self.background(alignment: .top) {
-            Color.clear
-                .frame(width: 1, height: 1)
-                .alignmentGuide(.top) { _ in clearance }
-                .allowsHitTesting(false)
-                .id(id)
-        }
     }
 }
 
@@ -726,6 +712,20 @@ struct SurahReaderView: View {
                 }
 
                 if !isHighlightNoteFocused && textSelection.activeDraft == nil, let audio = audioRef {
+                    let resolvedPage: Int = {
+                        guard !didInitializeRoute, let s = surah else { return visiblePageNumber }
+                        if let tA = activeTargetAyahNumber, let aObj = repository.ayah(surah: s.number, ayah: tA) {
+                            return aObj.page
+                        }
+                        return route.initialPage ?? s.startPage
+                    }()
+                    let resolvedJuz: Int = {
+                        guard !didInitializeRoute, let s = surah else { return visibleJuzNumber }
+                        if let tA = activeTargetAyahNumber, let aObj = repository.ayah(surah: s.number, ayah: tA) {
+                            return aObj.juz
+                        }
+                        return s.startJuz
+                    }()
                     ReaderBottomDockBar(
                         activeVerse: audio.activeVerse,
                         audio: audio,
@@ -733,8 +733,8 @@ struct SurahReaderView: View {
                         displayMode: displayMode,
                         isInSurahTafsirMode: isInSurahTafsirMode,
                         tafsirStudyAyahNumber: tafsirStudyAyahNumber,
-                        visiblePageNumber: visiblePageNumber,
-                        visibleJuzNumber: visibleJuzNumber,
+                        visiblePageNumber: resolvedPage,
+                        visibleJuzNumber: resolvedJuz,
                         revealedHifzPages: revealedHifzPages,
                         revealedHifzAyahs: revealedHifzAyahs,
                         readerDockNamespace: readerDockNamespace,
@@ -1216,7 +1216,21 @@ struct SurahReaderView: View {
                 return "\(L.tafsirTitle(lang)) · \(L.verse(lang)) \(tafsirStudyAyahNumber)/\(surah?.ayahCount ?? 1)"
             }
             if displayMode == .mushafPage || isPureTranslation {
-                return "Juz \(visibleJuzNumber) · \(L.pageShort(lang)) \(visiblePageNumber)"
+                let resolvedJuz: Int = {
+                    guard !didInitializeRoute, let s = surah else { return visibleJuzNumber }
+                    if let tA = activeTargetAyahNumber, let aObj = repository.ayah(surah: s.number, ayah: tA) {
+                        return aObj.juz
+                    }
+                    return s.startJuz
+                }()
+                let resolvedPage: Int = {
+                    guard !didInitializeRoute, let s = surah else { return visiblePageNumber }
+                    if let tA = activeTargetAyahNumber, let aObj = repository.ayah(surah: s.number, ayah: tA) {
+                        return aObj.page
+                    }
+                    return route.initialPage ?? s.startPage
+                }()
+                return "Juz \(resolvedJuz) · \(L.pageShort(lang)) \(resolvedPage)"
             }
             return "Juz \(surah?.startJuz ?? 1) · \(surah?.ayahCount ?? 0) \(L.verses(lang))"
         }()
@@ -1789,6 +1803,11 @@ private struct AyahListReaderView: View {
                 VStack(spacing: 0) {
                     Color.clear
                         .frame(height: SurahReaderView.readerTopClearanceHeight)
+                        .background(
+                            QuranDeterministicScrollInsetLocker(
+                                pinInitialTopOffset: (targetAyahNumber ?? 1) <= 1 && pendingJumpAyahNumber == nil
+                            )
+                        )
                         .id("surah-hero-top")
 
                     SurahHeroHeaderBanner(
@@ -1894,7 +1913,7 @@ private struct AyahListReaderView: View {
                                         }
                                     }
                                 }
-                                .quranReaderScrollTargetAnchor("page-\(group.page)")
+                                .id("page-\(group.page)")
                             }
                         }
                         .padding(.horizontal, 22)
@@ -2014,7 +2033,6 @@ private struct AyahListReaderView: View {
                                     )
                                 }
                                 .id(ayah.number)
-                                .quranReaderScrollTargetAnchor("ayah-top-\(ayah.number)")
                                 .onAppear {
                                     viewportTracker.mountedAyahs.insert(ayah.number)
                                     guard isUserScrolling && isCondensedDock else { return }
@@ -2103,9 +2121,9 @@ private struct AyahListReaderView: View {
                         guard !isUserScrolling else { return }
                         if isContinuousFlow, let aObj = repository.ayah(surah: surah.number, ayah: target) {
                             lastAutoFollowedPage = aObj.page
-                            proxy.scrollTo("page-\(aObj.page)", anchor: .top)
+                            proxy.scrollTo("page-\(aObj.page)", anchor: UnitPoint(x: 0.5, y: 0.14))
                         } else {
-                            proxy.scrollTo("ayah-top-\(target)", anchor: .top)
+                            proxy.scrollTo(target, anchor: UnitPoint(x: 0.5, y: 0.16))
                         }
                     }
                 }
@@ -2123,7 +2141,7 @@ private struct AyahListReaderView: View {
                           aObj.page != lastAutoFollowedPage else { return }
                     lastAutoFollowedPage = aObj.page
                     withAnimation(QuranLiquidSpring.viscous) {
-                        proxy.scrollTo("page-\(aObj.page)", anchor: .top)
+                        proxy.scrollTo("page-\(aObj.page)", anchor: UnitPoint(x: 0.5, y: 0.14))
                     }
                 } else {
                     guard activeAyah != lastAutoFollowedAyah else { return }
@@ -2153,7 +2171,7 @@ private struct AyahListReaderView: View {
                         if aObj.page == surah.startPage && targetAyah <= 4 {
                             proxy.scrollTo("surah-hero-top", anchor: .top)
                         } else {
-                            proxy.scrollTo("page-\(aObj.page)", anchor: .top)
+                            proxy.scrollTo("page-\(aObj.page)", anchor: UnitPoint(x: 0.5, y: 0.14))
                         }
                     } else if targetAyah == 1 {
                         proxy.scrollTo("surah-hero-top", anchor: .top)
@@ -2232,6 +2250,11 @@ private struct MushafSurahScrollReaderView: View {
                 VStack(spacing: 0) {
                     Color.clear
                         .frame(height: SurahReaderView.readerTopClearanceHeight)
+                        .background(
+                            QuranDeterministicScrollInsetLocker(
+                                pinInitialTopOffset: (targetAyahNumber ?? 1) <= 1 && pendingJumpAyahNumber == nil
+                            )
+                        )
                         .id("surah-hero-top")
 
                     SurahHeroHeaderBanner(
@@ -2341,7 +2364,7 @@ private struct MushafSurahScrollReaderView: View {
                                     if visibleJuzNumber != group.juz { visibleJuzNumber = group.juz }
                                 }
                             }
-                            .quranReaderScrollTargetAnchor("mushaf-page-\(group.page)")
+                            .id("mushaf-page-\(group.page)")
                         }
                     }
                     .padding(.horizontal, 22)
@@ -2413,7 +2436,7 @@ private struct MushafSurahScrollReaderView: View {
                     guard aObj.page > surah.startPage || target > 4 else { return }
                     DispatchQueue.main.async {
                         guard !isUserScrolling else { return }
-                        proxy.scrollTo("mushaf-page-\(aObj.page)", anchor: .top)
+                        proxy.scrollTo("mushaf-page-\(aObj.page)", anchor: UnitPoint(x: 0.5, y: 0.14))
                     }
                 }
             }
@@ -2429,7 +2452,7 @@ private struct MushafSurahScrollReaderView: View {
                       aObj.page != lastAutoFollowedPage else { return }
                 lastAutoFollowedPage = aObj.page
                 withAnimation(QuranLiquidSpring.viscous) {
-                    proxy.scrollTo("mushaf-page-\(aObj.page)", anchor: .top)
+                    proxy.scrollTo("mushaf-page-\(aObj.page)", anchor: UnitPoint(x: 0.5, y: 0.14))
                 }
             }
             .onChange(of: surah.number) { _, _ in
@@ -2457,7 +2480,7 @@ private struct MushafSurahScrollReaderView: View {
                     if aObj.page == surah.startPage && targetAyah <= 4 {
                         proxy.scrollTo("surah-hero-top", anchor: .top)
                     } else {
-                        proxy.scrollTo("mushaf-page-\(aObj.page)", anchor: .top)
+                        proxy.scrollTo("mushaf-page-\(aObj.page)", anchor: UnitPoint(x: 0.5, y: 0.14))
                     }
                 }
             }
@@ -2521,6 +2544,11 @@ private struct MushafTranslationFlowReaderView: View {
                 VStack(spacing: 0) {
                     Color.clear
                         .frame(height: SurahReaderView.readerTopClearanceHeight)
+                        .background(
+                            QuranDeterministicScrollInsetLocker(
+                                pinInitialTopOffset: (targetAyahNumber ?? 1) <= 1 && pendingJumpAyahNumber == nil
+                            )
+                        )
                         .id("surah-hero-top")
 
                     SurahHeroHeaderBanner(
@@ -2636,7 +2664,7 @@ private struct MushafTranslationFlowReaderView: View {
                                     }
                                 }
                             }
-                            .quranReaderScrollTargetAnchor("trans-page-\(group.page)")
+                            .id("trans-page-\(group.page)")
                         }
                     }
                     .padding(.horizontal, 24)
@@ -2713,7 +2741,7 @@ private struct MushafTranslationFlowReaderView: View {
                     guard aObj.page > surah.startPage || target > 4 else { return }
                     DispatchQueue.main.async {
                         guard !isUserScrolling else { return }
-                        proxy.scrollTo("trans-page-\(aObj.page)", anchor: .top)
+                        proxy.scrollTo("trans-page-\(aObj.page)", anchor: UnitPoint(x: 0.5, y: 0.14))
                     }
                 }
             }
@@ -2729,7 +2757,7 @@ private struct MushafTranslationFlowReaderView: View {
                       aObj.page != lastAutoFollowedPage else { return }
                 lastAutoFollowedPage = aObj.page
                 withAnimation(QuranLiquidSpring.viscous) {
-                    proxy.scrollTo("trans-page-\(aObj.page)", anchor: .top)
+                    proxy.scrollTo("trans-page-\(aObj.page)", anchor: UnitPoint(x: 0.5, y: 0.14))
                 }
             }
             .onChange(of: surah.number) { _, _ in
@@ -2758,7 +2786,7 @@ private struct MushafTranslationFlowReaderView: View {
                     if aObj.page == surah.startPage && targetAyah <= 4 {
                         proxy.scrollTo("surah-hero-top", anchor: .top)
                     } else {
-                        proxy.scrollTo("trans-page-\(aObj.page)", anchor: .top)
+                        proxy.scrollTo("trans-page-\(aObj.page)", anchor: UnitPoint(x: 0.5, y: 0.14))
                     }
                 }
             }
@@ -2866,7 +2894,7 @@ private struct SurahHeroHeaderBanner: View {
     @EnvironmentObject private var store: QuranStore
     @Environment(\.quranTheme) private var theme
     let surah: Surah
-    @ObservedObject var activeVerse: QuranActiveVerseState
+    let activeVerse: QuranActiveVerseState
     let audioPlayer: QuranAudioPlayer
     var showArabicScript: Bool = true
     let onOpenSurahInfo: () -> Void
@@ -2877,12 +2905,11 @@ private struct SurahHeroHeaderBanner: View {
         let lang = store.language
         let primaryTitle = showArabicScript ? surah.name : surah.meaning(for: lang)
         let secondaryTitle = showArabicScript ? surah.meaning(for: lang) : surah.name
-        let isRecitingBismillahHere = (activeVerse.surahNumber == surah.number && activeVerse.isBismillahPrelude)
 
         VStack(spacing: 10) {
             Button(action: onOpenSurahInfo) {
                 VStack(alignment: .leading, spacing: 10) {
-                    // Top Row: Number Badge + Primary Title (Translated Name in Full Translation Mode!) + Crisp Arabic Name
+                    // Top Row: Number Badge + Primary Title + Unclipped Arabic Surah Calligraphy
                     HStack(alignment: .center, spacing: 11) {
                         Text("\(surah.number)")
                             .font(.system(size: 12, weight: .bold).monospacedDigit())
@@ -2896,20 +2923,23 @@ private struct SurahHeroHeaderBanner: View {
                                 .tracking(-0.25)
                                 .foregroundStyle(t.primaryInk)
                                 .lineLimit(1)
+                                .minimumScaleFactor(0.84)
 
                             Text(secondaryTitle)
                                 .font(.system(size: 12.5))
                                 .foregroundStyle(t.secondaryInk)
                                 .lineLimit(1)
+                                .minimumScaleFactor(0.85)
                         }
 
                         Spacer(minLength: 8)
 
                         if showArabicScript {
                             Text(surah.arabicName)
-                                .font(store.arabicFontChoice.swiftUIFont(size: 25))
+                                .font(store.arabicFontChoice.swiftUIFont(size: 24))
                                 .foregroundStyle(t.primaryInk)
-                                .fixedSize(horizontal: true, vertical: false)
+                                .padding(.vertical, 2)
+                                .fixedSize(horizontal: true, vertical: true)
                                 .environment(\.layoutDirection, .rightToLeft)
                         }
                     }
@@ -2922,6 +2952,7 @@ private struct SurahHeroHeaderBanner: View {
                             .font(.system(size: 11.5, weight: .medium).monospacedDigit())
                             .foregroundStyle(t.secondaryInk)
                             .lineLimit(1)
+                            .minimumScaleFactor(0.78)
 
                         Spacer(minLength: 8)
 
@@ -2951,59 +2982,81 @@ private struct SurahHeroHeaderBanner: View {
                 .padding(.horizontal, 16)
                 .padding(.vertical, 13)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .quranEditorialSurface(cornerRadius: 18)
+                .quranEditorialSurface(cornerRadius: 18, clipsContent: false)
             }
             .quranElasticCardPress()
             .padding(.horizontal, 18)
 
             if surah.showHeaderBismillah {
-                Button {
-                    QuranHaptics.selection()
-                    if isRecitingBismillahHere {
-                        audioPlayer.togglePlayPause()
-                    } else {
-                        audioPlayer.playFromBismillah(surah: surah.number)
-                    }
-                } label: {
-                    if showArabicScript {
-                        let showProgressiveBismillah = isRecitingBismillahHere && store.audioWordSyncEnabled
-                        // Keep the base shaped Bismillah permanently in layout so toggling Bismillah playback produces 0.000pt height shift!
-                        Text(QuranRepository.bismillahArabic)
-                            .font(store.arabicFontChoice.swiftUIFont(size: min(31, store.arabicFontSize)))
-                            .foregroundStyle(isRecitingBismillahHere ? t.accent : t.primaryInk.opacity(0.95))
-                            .opacity(showProgressiveBismillah ? 0.0 : 1.0)
-                            .environment(\.layoutDirection, .rightToLeft)
-                            .overlay {
-                                if showProgressiveBismillah {
-                                    ReaderActiveWordSyncScope(wordSync: audioPlayer.wordSync, isEnabled: true) { liveWordPos in
-                                        SurahBismillahProgressiveArabicLine(
-                                            font: store.arabicFontChoice.swiftUIFont(size: min(31, store.arabicFontSize)),
-                                            activeWordPosition: liveWordPos,
-                                            scrubber: audioPlayer.scrubber,
-                                            activeColor: t.accent,
-                                            idleColor: t.primaryInk.opacity(0.34)
-                                        )
-                                    }
-                                }
-                            }
-                            .padding(.top, 6)
-                            .padding(.bottom, 2)
-                    } else {
-                        // Invariant text width & line wrapping regardless of Bismillah playback state (0.000pt height shift!)
-                        Text(L.startBismillahTranslated(lang))
-                            .font(.system(size: max(13.5, store.translationFontSize - 0.5), weight: .regular))
-                            .italic()
-                            .foregroundStyle(isRecitingBismillahHere ? t.accent : t.secondaryInk)
-                            .multilineTextAlignment(.center)
-                            .padding(.horizontal, 28)
-                            .padding(.top, 4)
-                            .padding(.bottom, 2)
-                    }
-                }
-                .quranLiquidPress(intensity: 1.06)
-                .accessibilityLabel(L.bismillahShortLabel(lang))
+                SurahBismillahHeaderButton(
+                    surahNumber: surah.number,
+                    activeVerse: activeVerse,
+                    audioPlayer: audioPlayer,
+                    showArabicScript: showArabicScript
+                )
             }
         }
+    }
+}
+
+private struct SurahBismillahHeaderButton: View {
+    @EnvironmentObject private var store: QuranStore
+    @Environment(\.quranTheme) private var theme
+    let surahNumber: Int
+    @ObservedObject var activeVerse: QuranActiveVerseState
+    let audioPlayer: QuranAudioPlayer
+    let showArabicScript: Bool
+
+    var body: some View {
+        let t = theme.tokens
+        let lang = store.language
+        let isRecitingBismillahHere = (activeVerse.surahNumber == surahNumber && activeVerse.isBismillahPrelude)
+
+        Button {
+            QuranHaptics.selection()
+            if isRecitingBismillahHere {
+                audioPlayer.togglePlayPause()
+            } else {
+                audioPlayer.playFromBismillah(surah: surahNumber)
+            }
+        } label: {
+            if showArabicScript {
+                let showProgressiveBismillah = isRecitingBismillahHere && store.audioWordSyncEnabled
+                // Keep the base shaped Bismillah permanently in layout so toggling Bismillah playback produces 0.000pt height shift!
+                Text(QuranRepository.bismillahArabic)
+                    .font(store.arabicFontChoice.swiftUIFont(size: min(31, store.arabicFontSize)))
+                    .foregroundStyle(isRecitingBismillahHere ? t.accent : t.primaryInk.opacity(0.95))
+                    .opacity(showProgressiveBismillah ? 0.0 : 1.0)
+                    .environment(\.layoutDirection, .rightToLeft)
+                    .overlay {
+                        if showProgressiveBismillah {
+                            ReaderActiveWordSyncScope(wordSync: audioPlayer.wordSync, isEnabled: true) { liveWordPos in
+                                SurahBismillahProgressiveArabicLine(
+                                    font: store.arabicFontChoice.swiftUIFont(size: min(31, store.arabicFontSize)),
+                                    activeWordPosition: liveWordPos,
+                                    scrubber: audioPlayer.scrubber,
+                                    activeColor: t.accent,
+                                    idleColor: t.primaryInk.opacity(0.34)
+                                )
+                            }
+                        }
+                    }
+                    .padding(.top, 6)
+                    .padding(.bottom, 2)
+            } else {
+                // Invariant text width & line wrapping regardless of Bismillah playback state (0.000pt height shift!)
+                Text(L.startBismillahTranslated(lang))
+                    .font(.system(size: max(13.5, store.translationFontSize - 0.5), weight: .regular))
+                    .italic()
+                    .foregroundStyle(isRecitingBismillahHere ? t.accent : t.secondaryInk)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 28)
+                    .padding(.top, 4)
+                    .padding(.bottom, 2)
+            }
+        }
+        .quranLiquidPress(intensity: 1.06)
+        .accessibilityLabel(L.bismillahShortLabel(lang))
     }
 }
 
@@ -4153,6 +4206,873 @@ private final class ContinuousArabicTapeTracker {
     }
 }
 
+// MARK: - Hardware-Accelerated UIKit CADisplayLink Glyph & Stream Renderers (120Hz Live During Scroll — Zero SwiftUI TimelineView Re-Evaluations!)
+
+@MainActor
+private final class QuranStreamGlyphBitmapCache {
+    static let shared = QuranStreamGlyphBitmapCache()
+
+    let hBleed: CGFloat = 6.0
+    let vPad: CGFloat = 10.0
+
+    private var wordImages: [String: UIImage] = [:]
+    private var pillImages: [String: UIImage] = [:]
+
+    private static func rgbaKey(_ color: UIColor) -> UInt32 {
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        color.getRed(&r, green: &g, blue: &b, alpha: &a)
+        let ri = UInt32(min(255, max(0, Int((r * 255.0).rounded()))))
+        let gi = UInt32(min(255, max(0, Int((g * 255.0).rounded()))))
+        let bi = UInt32(min(255, max(0, Int((b * 255.0).rounded()))))
+        let ai = UInt32(min(255, max(0, Int((a * 255.0).rounded()))))
+        return (ri << 24) | (gi << 16) | (bi << 8) | ai
+    }
+
+    func wordImage(
+        text: String,
+        measuredWidth: CGFloat,
+        fontChoice: ArabicFontChoice,
+        fontSize: CGFloat,
+        color: UIColor,
+        scale: CGFloat
+    ) -> UIImage {
+        let key = "\(fontChoice.rawValue)|\(Int(fontSize * 10))|\(Self.rgbaKey(color))|\(Int(scale * 10))|\(text)"
+        if let hit = wordImages[key] {
+            return hit
+        }
+        if wordImages.count > 1600 {
+            wordImages.removeAll(keepingCapacity: true)
+        }
+        let uiFont = fontChoice.uiFont(size: fontSize)
+        let attrs: [NSAttributedString.Key: Any] = [
+            .font: uiFont,
+            .foregroundColor: color
+        ]
+        let rawSize = (text as NSString).size(withAttributes: attrs)
+        let textH = max(fontSize * 1.35, ceil(rawSize.height))
+        let canvasSize = CGSize(width: ceil(measuredWidth + hBleed * 2.0), height: ceil(textH + vPad * 2.0))
+        let fmt = UIGraphicsImageRendererFormat()
+        fmt.scale = max(2.0, scale)
+        fmt.opaque = false
+        let img = UIGraphicsImageRenderer(size: canvasSize, format: fmt).image { _ in
+            (text as NSString).draw(at: CGPoint(x: hBleed, y: vPad), withAttributes: attrs)
+        }
+        wordImages[key] = img
+        return img
+    }
+
+    func pillImage(
+        label: String,
+        pillWidth: CGFloat,
+        pillHeight: CGFloat,
+        fillColor: UIColor,
+        strokeColor: UIColor,
+        textColor: UIColor,
+        scale: CGFloat
+    ) -> UIImage {
+        let key = "pill|\(label)|\(Int(pillWidth * 10))|\(Self.rgbaKey(fillColor))|\(Self.rgbaKey(textColor))|\(Int(scale * 10))"
+        if let hit = pillImages[key] {
+            return hit
+        }
+        if pillImages.count > 500 {
+            pillImages.removeAll(keepingCapacity: true)
+        }
+        let canvasSize = CGSize(width: ceil(pillWidth + 2.0), height: ceil(pillHeight + 2.0))
+        let fmt = UIGraphicsImageRendererFormat()
+        fmt.scale = max(2.0, scale)
+        fmt.opaque = false
+        let img = UIGraphicsImageRenderer(size: canvasSize, format: fmt).image { _ in
+            let rect = CGRect(x: 1.0, y: 1.0, width: pillWidth, height: pillHeight)
+            let path = UIBezierPath(roundedRect: rect, cornerRadius: pillHeight * 0.5)
+            fillColor.setFill()
+            path.fill()
+            strokeColor.setStroke()
+            path.lineWidth = 0.75
+            path.stroke()
+
+            let font = UIFont.monospacedDigitSystemFont(ofSize: 10.2, weight: .bold)
+            let attrs: [NSAttributedString.Key: Any] = [
+                .font: font,
+                .foregroundColor: textColor
+            ]
+            let textSize = (label as NSString).size(withAttributes: attrs)
+            let drawPt = CGPoint(
+                x: rect.midX - textSize.width * 0.5,
+                y: rect.midY - textSize.height * 0.5
+            )
+            (label as NSString).draw(at: drawPt, withAttributes: attrs)
+        }
+        pillImages[key] = img
+        return img
+    }
+}
+
+private struct QuranHardwareProgressiveWordView: UIViewRepresentable {
+    let text: String
+    let wordPosition: Int
+    let uiFont: UIFont
+    let baselineShift: CGFloat
+    let scrubber: QuranAudioScrubberState
+    let activeColor: UIColor
+    let idleColor: UIColor
+    let isPaused: Bool
+
+    func makeUIView(context: Context) -> HardwareProgressiveArabicWordUIView {
+        let v = HardwareProgressiveArabicWordUIView()
+        v.applyConfiguration(
+            text: text,
+            wordPosition: wordPosition,
+            uiFont: uiFont,
+            baselineShift: baselineShift,
+            scrubber: scrubber,
+            activeColor: activeColor,
+            idleColor: idleColor,
+            isPaused: isPaused
+        )
+        return v
+    }
+
+    func updateUIView(_ uiView: HardwareProgressiveArabicWordUIView, context: Context) {
+        uiView.applyConfiguration(
+            text: text,
+            wordPosition: wordPosition,
+            uiFont: uiFont,
+            baselineShift: baselineShift,
+            scrubber: scrubber,
+            activeColor: activeColor,
+            idleColor: idleColor,
+            isPaused: isPaused
+        )
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView: HardwareProgressiveArabicWordUIView, context: Context) -> CGSize? {
+        uiView.measuredIntrinsicSize()
+    }
+
+    final class HardwareProgressiveArabicWordUIView: UIView {
+        private final class DisplayLinkProxy: NSObject {
+            weak var owner: HardwareProgressiveArabicWordUIView?
+            init(_ owner: HardwareProgressiveArabicWordUIView) {
+                self.owner = owner
+                super.init()
+            }
+            @objc func tick(_ link: CADisplayLink) {
+                owner?.handleDisplayLinkTick()
+            }
+        }
+
+        private let idleLabel = UILabel()
+        private let activeLabel = UILabel()
+        private let idleMask = CAGradientLayer()
+        private let activeMask = CAGradientLayer()
+        private var displayLink: CADisplayLink?
+
+        private var currentText: String = ""
+        private var currentWordPosition: Int = 1
+        private var currentFont: UIFont = .systemFont(ofSize: 19)
+        private var baselineShift: CGFloat = 0
+        private weak var scrubber: QuranAudioScrubberState?
+        private var isPaused: Bool = false
+        private var lastRenderedFill: CGFloat = -1
+        private var cachedTextSize: CGSize = CGSize(width: 24, height: 28)
+        private let hPad: CGFloat = 3.0
+        private let vPad: CGFloat = 2.0
+
+        override init(frame: CGRect) {
+            super.init(frame: frame)
+            backgroundColor = .clear
+            isOpaque = false
+            isUserInteractionEnabled = false
+            clipsToBounds = false
+
+            for lbl in [idleLabel, activeLabel] {
+                lbl.backgroundColor = .clear
+                lbl.isOpaque = false
+                lbl.numberOfLines = 1
+                lbl.textAlignment = .center
+                lbl.clipsToBounds = false
+                addSubview(lbl)
+            }
+
+            idleMask.startPoint = CGPoint(x: 1.0, y: 0.5)
+            idleMask.endPoint = CGPoint(x: 0.0, y: 0.5)
+            idleMask.colors = [
+                UIColor.clear.cgColor,
+                UIColor.clear.cgColor,
+                UIColor.white.cgColor,
+                UIColor.white.cgColor
+            ]
+            idleLabel.layer.mask = idleMask
+
+            activeMask.startPoint = CGPoint(x: 1.0, y: 0.5)
+            activeMask.endPoint = CGPoint(x: 0.0, y: 0.5)
+            activeMask.colors = [
+                UIColor.white.cgColor,
+                UIColor.white.cgColor,
+                UIColor.clear.cgColor,
+                UIColor.clear.cgColor
+            ]
+            activeLabel.layer.mask = activeMask
+
+            setContentHuggingPriority(.required, for: .horizontal)
+            setContentCompressionResistancePriority(.required, for: .horizontal)
+        }
+
+        @available(*, unavailable)
+        required init?(coder: NSCoder) { fatalError() }
+
+        deinit {
+            displayLink?.invalidate()
+        }
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            updateDisplayLinkState()
+        }
+
+        func measuredIntrinsicSize() -> CGSize {
+            CGSize(
+                width: ceil(cachedTextSize.width + hPad * 2.0),
+                height: min(36.0, ceil(cachedTextSize.height + vPad * 2.0))
+            )
+        }
+
+        override var intrinsicContentSize: CGSize {
+            measuredIntrinsicSize()
+        }
+
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            let shifted = bounds.offsetBy(dx: 0, dy: baselineShift)
+            idleLabel.frame = shifted
+            activeLabel.frame = shifted
+            let maskRect = idleLabel.bounds.insetBy(dx: 0, dy: -14)
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            idleMask.frame = maskRect
+            activeMask.frame = maskRect
+            CATransaction.commit()
+        }
+
+        func applyConfiguration(
+            text: String,
+            wordPosition: Int,
+            uiFont: UIFont,
+            baselineShift: CGFloat,
+            scrubber: QuranAudioScrubberState,
+            activeColor: UIColor,
+            idleColor: UIColor,
+            isPaused: Bool
+        ) {
+            self.scrubber = scrubber
+            self.currentWordPosition = wordPosition
+            self.baselineShift = baselineShift
+            self.isPaused = isPaused
+
+            var needsMeasure = false
+            if currentText != text {
+                currentText = text
+                idleLabel.text = text
+                activeLabel.text = text
+                needsMeasure = true
+            }
+            if currentFont.fontName != uiFont.fontName || abs(currentFont.pointSize - uiFont.pointSize) > 0.05 {
+                currentFont = uiFont
+                idleLabel.font = uiFont
+                activeLabel.font = uiFont
+                needsMeasure = true
+            }
+            idleLabel.textColor = idleColor
+            activeLabel.textColor = activeColor
+
+            if needsMeasure {
+                let raw = (text as NSString).size(withAttributes: [.font: uiFont])
+                cachedTextSize = CGSize(width: max(8.0, ceil(raw.width)), height: max(20.0, ceil(raw.height)))
+                invalidateIntrinsicContentSize()
+                setNeedsLayout()
+            }
+
+            lastRenderedFill = -1
+            syncMaskFillImmediate()
+            updateDisplayLinkState()
+        }
+
+        private func updateDisplayLinkState() {
+            let shouldRun = (window != nil) && !isPaused
+            if shouldRun {
+                if displayLink == nil {
+                    let proxy = DisplayLinkProxy(self)
+                    let link = CADisplayLink(target: proxy, selector: #selector(DisplayLinkProxy.tick(_:)))
+                    link.preferredFrameRateRange = CAFrameRateRange(minimum: 60, maximum: 120, preferred: 120)
+                    // RunLoop.Mode.common keeps the progressive word ink gliding smoothly at 60-120fps DURING UIScrollView scrolling!
+                    link.add(to: .main, forMode: .common)
+                    displayLink = link
+                }
+            } else {
+                displayLink?.invalidate()
+                displayLink = nil
+            }
+        }
+
+        private func handleDisplayLinkTick() {
+            guard window != nil else {
+                updateDisplayLinkState()
+                return
+            }
+            syncMaskFillImmediate()
+        }
+
+        private func syncMaskFillImmediate() {
+            let fill: CGFloat
+            if let scrubber, scrubber.activeWordPosition == currentWordPosition {
+                fill = CGFloat(min(1.0, max(0.16, scrubber.interpolatedActiveWordFill())))
+            } else {
+                fill = 1.0
+            }
+            guard abs(fill - lastRenderedFill) >= 0.004 else { return }
+            lastRenderedFill = fill
+
+            let clamped = min(1.0, max(0.0, fill))
+            let locs: [NSNumber]
+            if clamped >= 0.995 {
+                locs = [0.0, 1.0, 1.0, 1.0]
+            } else if clamped <= 0.005 {
+                locs = [0.0, 0.0, 0.0, 1.0]
+            } else {
+                let soft = min(1.0, clamped + 0.04)
+                locs = [
+                    0.0,
+                    NSNumber(value: Double(clamped)),
+                    NSNumber(value: Double(soft)),
+                    1.0
+                ]
+            }
+
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            activeMask.locations = locs
+            idleMask.locations = locs
+            CATransaction.commit()
+        }
+    }
+}
+
+private struct QuranHardwareArabicStreamView: UIViewRepresentable {
+    let repository: QuranRepository
+    let wbwService: QuranWordByWordService
+    let scrubber: QuranAudioScrubberState
+    let tapeTracker: ContinuousArabicTapeTracker
+    let fallbackSurahNumber: Int
+    let fallbackAyah: Ayah
+    let chapterNum: Int
+    let activeAyahNum: Int
+    let isBismillahPrelude: Bool
+    let resolvedWordPos: Int?
+    let wbwRevision: Int
+    let language: AppLanguage
+    let fontChoice: ArabicFontChoice
+    let fontSize: CGFloat
+    let verticalCenterShift: CGFloat
+    let vividAccentUI: UIColor
+    let idleInkUI: UIColor
+    let primaryInkUI: UIColor
+    let secondaryInkUI: UIColor
+    let isDark: Bool
+    let isPaused: Bool
+
+    func makeUIView(context: Context) -> HardwareArabicStreamUIView {
+        let v = HardwareArabicStreamUIView()
+        updateUIView(v, context: context)
+        return v
+    }
+
+    func updateUIView(_ uiView: HardwareArabicStreamUIView, context: Context) {
+        uiView.applyConfiguration(
+            repository: repository,
+            wbwService: wbwService,
+            scrubber: scrubber,
+            tapeTracker: tapeTracker,
+            fallbackSurahNumber: fallbackSurahNumber,
+            fallbackAyah: fallbackAyah,
+            chapterNum: chapterNum,
+            activeAyahNum: activeAyahNum,
+            isBismillahPrelude: isBismillahPrelude,
+            resolvedWordPos: resolvedWordPos,
+            wbwRevision: wbwRevision,
+            language: language,
+            fontChoice: fontChoice,
+            fontSize: fontSize,
+            verticalCenterShift: verticalCenterShift,
+            vividAccentUI: vividAccentUI,
+            idleInkUI: idleInkUI,
+            primaryInkUI: primaryInkUI,
+            secondaryInkUI: secondaryInkUI,
+            isDark: isDark,
+            isPaused: isPaused
+        )
+    }
+
+    final class HardwareArabicStreamUIView: UIView {
+        private final class DisplayLinkProxy: NSObject {
+            weak var owner: HardwareArabicStreamUIView?
+            init(_ owner: HardwareArabicStreamUIView) {
+                self.owner = owner
+                super.init()
+            }
+            @objc func tick(_ link: CADisplayLink) {
+                owner?.handleDisplayLinkTick()
+            }
+        }
+
+        private let edgeFadeMask = CAGradientLayer()
+        private var displayLink: CADisplayLink?
+
+        private weak var repository: QuranRepository?
+        private weak var wbwService: QuranWordByWordService?
+        private weak var scrubber: QuranAudioScrubberState?
+        private var tapeTracker: ContinuousArabicTapeTracker?
+
+        private var fallbackSurahNumber: Int = 1
+        private var fallbackAyah: Ayah?
+        private var chapterNum: Int = 1
+        private var activeAyahNum: Int = 1
+        private var isBismillahPrelude: Bool = false
+        private var resolvedWordPos: Int? = nil
+        private var wbwRevision: Int = 0
+        private var language: AppLanguage = .indonesian
+        private var fontChoice: ArabicFontChoice = .amiriQuran
+        private var fontSize: CGFloat = 18.8
+        private var verticalCenterShift: CGFloat = 0
+        private var vividAccentUI: UIColor = .systemGreen
+        private var idleInkUI: UIColor = .secondaryLabel
+        private var primaryInkUI: UIColor = .label
+        private var secondaryInkUI: UIColor = .secondaryLabel
+        private var isDark: Bool = false
+        private var isPaused: Bool = false
+
+        override init(frame: CGRect) {
+            super.init(frame: frame)
+            backgroundColor = .clear
+            isOpaque = false
+            isUserInteractionEnabled = false
+            contentMode = .redraw
+
+            edgeFadeMask.startPoint = CGPoint(x: 0.0, y: 0.5)
+            edgeFadeMask.endPoint = CGPoint(x: 1.0, y: 0.5)
+            edgeFadeMask.colors = [
+                UIColor.black.withAlphaComponent(0.05).cgColor,
+                UIColor.black.cgColor,
+                UIColor.black.cgColor,
+                UIColor.black.withAlphaComponent(0.05).cgColor
+            ]
+            edgeFadeMask.locations = [0.0, 0.045, 0.955, 1.0]
+            layer.mask = edgeFadeMask
+        }
+
+        @available(*, unavailable)
+        required init?(coder: NSCoder) { fatalError() }
+
+        deinit {
+            displayLink?.invalidate()
+        }
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            updateDisplayLinkState()
+        }
+
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            edgeFadeMask.frame = bounds
+            CATransaction.commit()
+            setNeedsDisplay()
+        }
+
+        func applyConfiguration(
+            repository: QuranRepository,
+            wbwService: QuranWordByWordService,
+            scrubber: QuranAudioScrubberState,
+            tapeTracker: ContinuousArabicTapeTracker,
+            fallbackSurahNumber: Int,
+            fallbackAyah: Ayah,
+            chapterNum: Int,
+            activeAyahNum: Int,
+            isBismillahPrelude: Bool,
+            resolvedWordPos: Int?,
+            wbwRevision: Int,
+            language: AppLanguage,
+            fontChoice: ArabicFontChoice,
+            fontSize: CGFloat,
+            verticalCenterShift: CGFloat,
+            vividAccentUI: UIColor,
+            idleInkUI: UIColor,
+            primaryInkUI: UIColor,
+            secondaryInkUI: UIColor,
+            isDark: Bool,
+            isPaused: Bool
+        ) {
+            self.repository = repository
+            self.wbwService = wbwService
+            self.scrubber = scrubber
+            self.tapeTracker = tapeTracker
+            self.fallbackSurahNumber = fallbackSurahNumber
+            self.fallbackAyah = fallbackAyah
+            self.chapterNum = chapterNum
+            self.activeAyahNum = activeAyahNum
+            self.isBismillahPrelude = isBismillahPrelude
+            self.resolvedWordPos = resolvedWordPos
+            self.wbwRevision = wbwRevision
+            self.language = language
+            self.fontChoice = fontChoice
+            self.fontSize = fontSize
+            self.verticalCenterShift = verticalCenterShift
+            self.vividAccentUI = vividAccentUI
+            self.idleInkUI = idleInkUI
+            self.primaryInkUI = primaryInkUI
+            self.secondaryInkUI = secondaryInkUI
+            self.isDark = isDark
+            self.isPaused = isPaused
+
+            updateDisplayLinkState()
+            setNeedsDisplay()
+        }
+
+        private func updateDisplayLinkState() {
+            let shouldRun = (window != nil) && !isPaused
+            if shouldRun {
+                if displayLink == nil {
+                    let proxy = DisplayLinkProxy(self)
+                    let link = CADisplayLink(target: proxy, selector: #selector(DisplayLinkProxy.tick(_:)))
+                    link.preferredFrameRateRange = CAFrameRateRange(minimum: 60, maximum: 120, preferred: 120)
+                    // RunLoop.Mode.common keeps the Arabic recitation stream moving 100% smoothly while scrolling!
+                    link.add(to: .main, forMode: .common)
+                    displayLink = link
+                }
+            } else {
+                displayLink?.invalidate()
+                displayLink = nil
+            }
+        }
+
+        private func handleDisplayLinkTick() {
+            guard window != nil else {
+                updateDisplayLinkState()
+                return
+            }
+            setNeedsDisplay()
+        }
+
+        private func segmentWords(segmentIndex: Int, surahObj: Surah?) -> [String] {
+            guard let repository, let wbwService else {
+                return ["بِسْمِ", "ٱللَّهِ", "ٱلرَّحْمَٰنِ", "ٱلرَّحِيمِ"]
+            }
+            if segmentIndex == 0 {
+                if let fatihah1 = repository.ayah(surah: 1, ayah: 1) {
+                    let items = wbwService.words(surah: 1, ayah: fatihah1, language: language)
+                    if !items.isEmpty { return items.map(\.arabic) }
+                    return fatihah1.arabic.split(whereSeparator: { $0.isWhitespace }).map(String.init)
+                }
+                return ["بِسْمِ", "ٱللَّهِ", "ٱلرَّحْمَٰنِ", "ٱلرَّحِيمِ"]
+            }
+            if let s = surahObj, segmentIndex >= 1, segmentIndex <= s.ayahs.count {
+                let a = s.ayahs[segmentIndex - 1]
+                let items = wbwService.words(surah: chapterNum, ayah: a, language: language)
+                if !items.isEmpty { return items.map(\.arabic) }
+                return a.arabic.split(whereSeparator: { $0.isWhitespace }).map(String.init)
+            }
+            if let fb = fallbackAyah {
+                let items = wbwService.words(surah: fallbackSurahNumber, ayah: fb, language: language)
+                if !items.isEmpty { return items.map(\.arabic) }
+                return fb.arabic.split(whereSeparator: { $0.isWhitespace }).map(String.init)
+            }
+            return []
+        }
+
+        private func computeRawLocalReadingX(
+            segment: QuranContinuousArabicStreamCache.MeasuredAyahSegment,
+            liveWordPos: Int?,
+            uptime: TimeInterval
+        ) -> CGFloat {
+            guard let scrubber else { return 0 }
+            let wordCount = segment.words.count
+            guard wordCount > 0 else { return 0 }
+            let wordsW = segment.wordsTotalWidth
+            let fullSpan = max(wordsW, segment.segmentAdvance)
+            let hasNextBadge = (segment.trailingBadgeWidth > 0)
+
+            let timeFrac = CGFloat(scrubber.arabicReadingPointFraction(totalWordCount: wordCount, at: uptime))
+            let timeDrivenX = timeFrac * (hasNextBadge ? (wordsW + (fullSpan - wordsW) * 0.72) : wordsW)
+
+            if let pos = liveWordPos ?? scrubber.activeWordPosition {
+                let idx = min(max(0, pos - 1), wordCount - 1)
+                let subFill = CGFloat(min(1.0, max(0.0, scrubber.interpolatedActiveWordFill(at: uptime))))
+                var wordX = segment.wordStarts[idx] + segment.wordWidths[idx] * subFill
+
+                if idx == wordCount - 1 && hasNextBadge {
+                    let tailFrac: CGFloat = {
+                        if scrubber.durationMs > 220 {
+                            let liveMs = scrubber.interpolatedLiveTimeMs(at: uptime)
+                            let tailStart = scrubber.durationMs * 0.86
+                            if liveMs > tailStart {
+                                return CGFloat(min(1.0, max(0.0, (liveMs - tailStart) / max(40.0, scrubber.durationMs - tailStart))))
+                            }
+                        }
+                        return max(0.0, (subFill - 0.82) / 0.18)
+                    }()
+                    wordX += (fullSpan - wordsW) * 0.82 * tailFrac
+                }
+
+                if scrubber.durationMs > 160 {
+                    return min(fullSpan, max(0.0, wordX * 0.82 + timeDrivenX * 0.18))
+                }
+                return min(fullSpan, max(0.0, wordX))
+            }
+
+            return min(fullSpan, max(0.0, timeDrivenX))
+        }
+
+        override func draw(_ rect: CGRect) {
+            let viewportW = bounds.width
+            let viewportH = bounds.height
+            guard viewportW > 8, viewportH > 8,
+                  let repository,
+                  let scrubber,
+                  let tapeTracker,
+                  let cg = UIGraphicsGetCurrentContext() else { return }
+
+            let surahObj = repository.surah(chapterNum)
+            let totalAyahs = max(1, surahObj?.ayahs.count ?? max(1, activeAyahNum))
+            let hasBismillahSeg = (chapterNum != 1 && chapterNum != 9)
+            let minSeg = hasBismillahSeg ? 0 : 1
+            let currentSegIdx = isBismillahPrelude && hasBismillahSeg ? 0 : min(max(1, activeAyahNum), totalAyahs)
+            let playheadX = viewportW * 0.58
+            let uptime = ProcessInfo.processInfo.systemUptime
+            let frameActiveWordPos = resolvedWordPos ?? scrubber.activeWordPosition
+            let frameSubFill = CGFloat(min(1.0, max(0.08, scrubber.interpolatedActiveWordFill(at: uptime))))
+
+            let measureCache = QuranContinuousArabicStreamCache.shared
+            let bitmapCache = QuranStreamGlyphBitmapCache.shared
+            let displayScale = window?.screen.scale ?? UIScreen.main.scale
+
+            let currentWords = segmentWords(segmentIndex: currentSegIdx, surahObj: surahObj)
+            let activeSeg = measureCache.measuredSegment(
+                surahNumber: chapterNum,
+                totalAyahs: totalAyahs,
+                segmentIndex: currentSegIdx,
+                wordStrings: currentWords,
+                fontChoice: fontChoice,
+                fontSize: fontSize,
+                wbwRevision: wbwRevision
+            )
+            let rawLocalX = computeRawLocalReadingX(
+                segment: activeSeg,
+                liveWordPos: frameActiveWordPos,
+                uptime: uptime
+            )
+            let effectiveLocalX = tapeTracker.step(
+                surahNumber: chapterNum,
+                segmentIndex: currentSegIdx,
+                rawLocalX: rawLocalX,
+                segmentAdvance: activeSeg.segmentAdvance,
+                uptime: uptime
+            )
+            let curSegRightX = playheadX + effectiveLocalX
+            var visiblePlacements: [(seg: QuranContinuousArabicStreamCache.MeasuredAyahSegment, rightX: CGFloat)] = [
+                (activeSeg, curSegRightX)
+            ]
+
+            var rightCursorX = curSegRightX
+            var prevIdx = currentSegIdx - 1
+            while prevIdx >= minSeg && rightCursorX < viewportW + 64 {
+                let pWords = segmentWords(segmentIndex: prevIdx, surahObj: surahObj)
+                let pSeg = measureCache.measuredSegment(
+                    surahNumber: chapterNum,
+                    totalAyahs: totalAyahs,
+                    segmentIndex: prevIdx,
+                    wordStrings: pWords,
+                    fontChoice: fontChoice,
+                    fontSize: fontSize,
+                    wbwRevision: wbwRevision
+                )
+                let pSegRightX = rightCursorX + pSeg.segmentAdvance
+                visiblePlacements.append((pSeg, pSegRightX))
+                rightCursorX = pSegRightX
+                prevIdx -= 1
+            }
+
+            var leftCursorX = curSegRightX - activeSeg.segmentAdvance
+            var nextIdx = currentSegIdx + 1
+            while nextIdx <= totalAyahs && leftCursorX > -64 {
+                let nWords = segmentWords(segmentIndex: nextIdx, surahObj: surahObj)
+                let nSeg = measureCache.measuredSegment(
+                    surahNumber: chapterNum,
+                    totalAyahs: totalAyahs,
+                    segmentIndex: nextIdx,
+                    wordStrings: nWords,
+                    fontChoice: fontChoice,
+                    fontSize: fontSize,
+                    wbwRevision: wbwRevision
+                )
+                visiblePlacements.append((nSeg, leftCursorX))
+                leftCursorX -= nSeg.segmentAdvance
+                nextIdx += 1
+            }
+
+            let centerY = viewportH * 0.5 + verticalCenterShift
+            let badgeCenterY = viewportH * 0.5
+            let hBleed = bitmapCache.hBleed
+
+            let passedPillFill = vividAccentUI.withAlphaComponent(isDark ? 0.24 : 0.16)
+            let upcomingPillFill = primaryInkUI.withAlphaComponent(isDark ? 0.10 : 0.065)
+            let passedPillStroke = vividAccentUI.withAlphaComponent(isDark ? 0.48 : 0.34)
+            let upcomingPillStroke = primaryInkUI.withAlphaComponent(isDark ? 0.20 : 0.14)
+
+            func drawBoundaryPill(label: String, pillRightX: CGFloat, pillW: CGFloat, isPassed: Bool) {
+                let pillLeftX = pillRightX - pillW
+                guard pillRightX >= -24 && pillLeftX <= viewportW + 24 else { return }
+                let pillH: CGFloat = 19.5
+                let img = bitmapCache.pillImage(
+                    label: label,
+                    pillWidth: pillW,
+                    pillHeight: pillH,
+                    fillColor: isPassed ? passedPillFill : upcomingPillFill,
+                    strokeColor: isPassed ? passedPillStroke : upcomingPillStroke,
+                    textColor: isPassed ? vividAccentUI : secondaryInkUI,
+                    scale: displayScale
+                )
+                img.draw(at: CGPoint(x: pillLeftX - 1.0, y: badgeCenterY - pillH * 0.5 - 1.0))
+            }
+
+            for item in visiblePlacements {
+                let seg = item.seg
+                let segRightX = item.rightX
+
+                if let leadLabel = seg.leadingBadgeLabel, seg.leadingBadgeWidth > 0 {
+                    drawBoundaryPill(
+                        label: leadLabel,
+                        pillRightX: segRightX + 10.5 + seg.leadingBadgeWidth,
+                        pillW: seg.leadingBadgeWidth,
+                        isPassed: true
+                    )
+                }
+
+                let livePos = (seg.segmentIndex == currentSegIdx) ? frameActiveWordPos : nil
+                let liveSubFill = (seg.segmentIndex == currentSegIdx) ? frameSubFill : 0.0
+
+                for i in 0..<seg.words.count {
+                    let wRight = segRightX - seg.wordStarts[i]
+                    let wWidth = seg.wordWidths[i]
+                    let wLeft = wRight - wWidth
+                    if wRight < -18 { break }
+                    if wLeft > viewportW + 18 { continue }
+
+                    let wordStr = seg.words[i]
+                    let wordPos1Based = i + 1
+
+                    func drawFullWord(color: UIColor) {
+                        let img = bitmapCache.wordImage(
+                            text: wordStr,
+                            measuredWidth: wWidth,
+                            fontChoice: fontChoice,
+                            fontSize: fontSize,
+                            color: color,
+                            scale: displayScale
+                        )
+                        let imgSize = img.size
+                        img.draw(
+                            in: CGRect(
+                                x: wLeft - hBleed,
+                                y: centerY - imgSize.height * 0.5,
+                                width: imgSize.width,
+                                height: imgSize.height
+                            )
+                        )
+                    }
+
+                    func drawSplitWord(activeSpanFromRight: CGFloat) {
+                        let idleImg = bitmapCache.wordImage(
+                            text: wordStr,
+                            measuredWidth: wWidth,
+                            fontChoice: fontChoice,
+                            fontSize: fontSize,
+                            color: idleInkUI,
+                            scale: displayScale
+                        )
+                        let activeImg = bitmapCache.wordImage(
+                            text: wordStr,
+                            measuredWidth: wWidth,
+                            fontChoice: fontChoice,
+                            fontSize: fontSize,
+                            color: vividAccentUI,
+                            scale: displayScale
+                        )
+                        let imgSize = idleImg.size
+                        let targetRect = CGRect(
+                            x: wLeft - hBleed,
+                            y: centerY - imgSize.height * 0.5,
+                            width: imgSize.width,
+                            height: imgSize.height
+                        )
+                        idleImg.draw(in: targetRect)
+
+                        cg.saveGState()
+                        let clipLeft = wRight - activeSpanFromRight
+                        cg.clip(to: CGRect(x: clipLeft, y: -12, width: (wRight + hBleed + 2.0) - clipLeft, height: viewportH + 24))
+                        activeImg.draw(in: targetRect)
+                        cg.restoreGState()
+                    }
+
+                    if seg.segmentIndex < currentSegIdx {
+                        drawFullWord(color: vividAccentUI)
+                    } else if seg.segmentIndex > currentSegIdx {
+                        drawFullWord(color: idleInkUI)
+                    } else if let activeP = livePos {
+                        if wordPos1Based < activeP {
+                            drawFullWord(color: vividAccentUI)
+                        } else if wordPos1Based > activeP {
+                            drawFullWord(color: idleInkUI)
+                        } else {
+                            let span = max(1.0, (wWidth + hBleed) * liveSubFill)
+                            drawSplitWord(activeSpanFromRight: span)
+                        }
+                    } else {
+                        if wLeft >= playheadX {
+                            drawFullWord(color: vividAccentUI)
+                        } else if wRight <= playheadX {
+                            drawFullWord(color: idleInkUI)
+                        } else {
+                            drawSplitWord(activeSpanFromRight: max(1.0, wRight - playheadX))
+                        }
+                    }
+                }
+
+                if let badge = seg.trailingBadgeLabel, seg.trailingBadgeWidth > 0 {
+                    let pillRightX = segRightX - seg.wordsTotalWidth - 10.5
+                    let pillMidX = pillRightX - seg.trailingBadgeWidth * 0.5
+                    let isPassed = (seg.segmentIndex < currentSegIdx) || (pillMidX >= playheadX)
+                    drawBoundaryPill(
+                        label: badge,
+                        pillRightX: pillRightX,
+                        pillW: seg.trailingBadgeWidth,
+                        isPassed: isPassed
+                    )
+                } else if let seal = seg.trailingSealLabel, seg.trailingSealWidth > 0 {
+                    let pillRightX = segRightX - seg.wordsTotalWidth - 10.5
+                    let isPassed = (pillRightX - seg.trailingSealWidth * 0.5) >= playheadX
+                    drawBoundaryPill(
+                        label: seal,
+                        pillRightX: pillRightX,
+                        pillW: seg.trailingSealWidth,
+                        isPassed: isPassed
+                    )
+                }
+            }
+        }
+    }
+}
+
 struct QuranLiveWordGlossBar: View {
     @EnvironmentObject private var repository: QuranRepository
     @EnvironmentObject private var store: QuranStore
@@ -4161,7 +5081,6 @@ struct QuranLiveWordGlossBar: View {
     @Environment(\.colorScheme) private var systemScheme
     @Environment(\.scenePhase) private var scenePhase
     @ObservedObject private var chrome = QuranChromeOrchestrator.shared
-    @ObservedObject private var scrollSignal = QuranScrollActivitySignal.shared
     @ObservedObject private var wbwService = QuranWordByWordService.shared
 
     let surahNumber: Int
@@ -4264,85 +5183,8 @@ struct QuranLiveWordGlossBar: View {
         }
     }
 
-    private var streamEdgeFadeMask: LinearGradient {
-        LinearGradient(
-            stops: [
-                .init(color: .black.opacity(0.05), location: 0.0),
-                .init(color: .black, location: 0.045),
-                .init(color: .black, location: 0.955),
-                .init(color: .black.opacity(0.05), location: 1.0)
-            ],
-            startPoint: .leading,
-            endPoint: .trailing
-        )
-    }
-
-    private func segmentWords(chapterNum: Int, segmentIndex: Int, surahObj: Surah?) -> [String] {
-        if segmentIndex == 0 {
-            if let fatihah1 = repository.ayah(surah: 1, ayah: 1) {
-                let items = wbwService.words(surah: 1, ayah: fatihah1, language: language)
-                if !items.isEmpty { return items.map(\.arabic) }
-                return fatihah1.arabic.split(whereSeparator: { $0.isWhitespace }).map(String.init)
-            }
-            return ["بِسْمِ", "ٱللَّهِ", "ٱلرَّحْمَٰنِ", "ٱلرَّحِيمِ"]
-        }
-        if let s = surahObj, segmentIndex >= 1, segmentIndex <= s.ayahs.count {
-            let a = s.ayahs[segmentIndex - 1]
-            let items = wbwService.words(surah: chapterNum, ayah: a, language: language)
-            if !items.isEmpty { return items.map(\.arabic) }
-            return a.arabic.split(whereSeparator: { $0.isWhitespace }).map(String.init)
-        }
-        let fallbackItems = wbwService.words(surah: surahNumber, ayah: ayah, language: language)
-        return fallbackItems.map(\.arabic)
-    }
-
-    /// Computes the live 120Hz reading point distance `localX` (from Word 1's right edge moving leftward across words + trailing `[s:next]` badge)
-    /// synchronized directly to the reciter's active word timestamps & sub-word audio tempo.
-    private func computeRawLocalReadingX(
-        segment: QuranContinuousArabicStreamCache.MeasuredAyahSegment,
-        liveWordPos: Int?,
-        uptime: TimeInterval
-    ) -> CGFloat {
-        let wordCount = segment.words.count
-        guard wordCount > 0 else { return 0 }
-        let wordsW = segment.wordsTotalWidth
-        let fullSpan = max(wordsW, segment.segmentAdvance)
-        let hasNextBadge = (segment.trailingBadgeWidth > 0)
-
-        let timeFrac = CGFloat(scrubber.arabicReadingPointFraction(totalWordCount: wordCount, at: uptime))
-        let timeDrivenX = timeFrac * (hasNextBadge ? (wordsW + (fullSpan - wordsW) * 0.72) : wordsW)
-
-        if let pos = liveWordPos ?? scrubber.activeWordPosition {
-            let idx = min(max(0, pos - 1), wordCount - 1)
-            let subFill = CGFloat(min(1.0, max(0.0, scrubber.interpolatedActiveWordFill(at: uptime))))
-            var wordX = segment.wordStarts[idx] + segment.wordWidths[idx] * subFill
-
-            // On the final word of an ayah, smoothly traverse into the inline `[surah:nextAyah]` boundary pill during the reciter's breath tail
-            if idx == wordCount - 1 && hasNextBadge {
-                let tailFrac: CGFloat = {
-                    if scrubber.durationMs > 220 {
-                        let liveMs = scrubber.interpolatedLiveTimeMs(at: uptime)
-                        let tailStart = scrubber.durationMs * 0.86
-                        if liveMs > tailStart {
-                            return CGFloat(min(1.0, max(0.0, (liveMs - tailStart) / max(40.0, scrubber.durationMs - tailStart))))
-                        }
-                    }
-                    return max(0.0, (subFill - 0.82) / 0.18)
-                }()
-                wordX += (fullSpan - wordsW) * 0.82 * tailFrac
-            }
-
-            if scrubber.durationMs > 160 {
-                return min(fullSpan, max(0.0, wordX * 0.82 + timeDrivenX * 0.18))
-            }
-            return min(fullSpan, max(0.0, wordX))
-        }
-
-        return min(fullSpan, max(0.0, timeDrivenX))
-    }
-
     /// Continuous, unbroken multi-ayah RTL Arabic running stream spanning from the start of the Surah all the way to the last word of the last Ayah,
-    /// with inline `[surah:ayah]` Liquid Glass boundary pills between verses and real-time progressive letter ink fill at the playhead!
+    /// driven directly by UIKit `CADisplayLink` in `RunLoop.Mode.common` so it keeps gliding smoothly during 120Hz scrolling with ZERO SwiftUI re-renders!
     private func continuousSurahArabicStreamCapsule(
         chapterNum: Int,
         activeAyahNum: Int,
@@ -4354,233 +5196,43 @@ struct QuranLiveWordGlossBar: View {
     ) -> some View {
         let fontChoice = store.arabicFontChoice
         let fontSize: CGFloat = isCompactInline ? 18.4 : 19.5
-        let wordFont = fontChoice.swiftUIFont(size: fontSize)
         let verticalCenterShift: CGFloat = (fontChoice == .amiriQuran) ? -1.2 : 0.0
-        let surahObj = repository.surah(chapterNum)
-        let totalAyahs = max(1, surahObj?.ayahs.count ?? max(1, activeAyahNum))
-        let hasBismillahSeg = (chapterNum != 1 && chapterNum != 9)
-        let minSeg = hasBismillahSeg ? 0 : 1
-        let currentSegIdx = isBismillahPrelude && hasBismillahSeg ? 0 : min(max(1, activeAyahNum), totalAyahs)
-        let idleInk = t.primaryInk.opacity(isDarkResolved ? 0.66 : 0.58)
         let isDark = isDarkResolved
-        let hPad: CGFloat = 7.0
+        let traits = UITraitCollection(userInterfaceStyle: isDark ? .dark : .light)
+        let vividUI = UIColor(vividAccent).resolvedColor(with: traits)
+        let primaryUI = UIColor(t.primaryInk).resolvedColor(with: traits)
+        let secondaryUI = UIColor(t.secondaryInk).resolvedColor(with: traits)
+        let idleUI = primaryUI.withAlphaComponent(isDark ? 0.66 : 0.58)
         let shouldPause = !isScrubberAdvancing
-            || scrollSignal.isScrolling
             || chrome.activeDrawerCount > 0
             || (isHostedInRootTabAccessory && (chrome.isTabBarHidden || store.isInsideSurahReader))
             || scenePhase != .active
-        let cache = QuranContinuousArabicStreamCache.shared
 
         return maybeWrapGlass(
-            GeometryReader { geo in
-                let viewportW = max(48.0, geo.size.width - hPad * 2)
-                let viewportH = max(32.0, barHeight)
-                // Optical RTL reading playhead (slightly right-of-center so active word + upcoming stream & next verse boundary pill read effortlessly!)
-                let playheadX = viewportW * 0.58
-
-                TimelineView(.animation(minimumInterval: 1.0 / 36.0, paused: shouldPause)) { timeline in
-                    let _ = timeline.date
-                    let uptime = ProcessInfo.processInfo.systemUptime
-                    let frameActiveWordPos = resolvedWordPos ?? scrubber.activeWordPosition
-                    let frameSubFill = CGFloat(min(1.0, max(0.08, scrubber.interpolatedActiveWordFill(at: uptime))))
-
-                    let visiblePlacements: [(seg: QuranContinuousArabicStreamCache.MeasuredAyahSegment, rightX: CGFloat)] = {
-                        let currentWords = segmentWords(chapterNum: chapterNum, segmentIndex: currentSegIdx, surahObj: surahObj)
-                        let activeSeg = cache.measuredSegment(
-                            surahNumber: chapterNum,
-                            totalAyahs: totalAyahs,
-                            segmentIndex: currentSegIdx,
-                            wordStrings: currentWords,
-                            fontChoice: fontChoice,
-                            fontSize: fontSize,
-                            wbwRevision: wbwRevision
-                        )
-                        let rawLocalX = computeRawLocalReadingX(
-                            segment: activeSeg,
-                            liveWordPos: frameActiveWordPos,
-                            uptime: uptime
-                        )
-                        let effectiveLocalX = tapeTracker.step(
-                            surahNumber: chapterNum,
-                            segmentIndex: currentSegIdx,
-                            rawLocalX: rawLocalX,
-                            segmentAdvance: activeSeg.segmentAdvance,
-                            uptime: uptime
-                        )
-                        let curSegRightX = playheadX + effectiveLocalX
-                        var list: [(seg: QuranContinuousArabicStreamCache.MeasuredAyahSegment, rightX: CGFloat)] = [(activeSeg, curSegRightX)]
-
-                        var rightCursorX = curSegRightX
-                        var prevIdx = currentSegIdx - 1
-                        while prevIdx >= minSeg && rightCursorX < viewportW + 64 {
-                            let pWords = segmentWords(chapterNum: chapterNum, segmentIndex: prevIdx, surahObj: surahObj)
-                            let pSeg = cache.measuredSegment(
-                                surahNumber: chapterNum,
-                                totalAyahs: totalAyahs,
-                                segmentIndex: prevIdx,
-                                wordStrings: pWords,
-                                fontChoice: fontChoice,
-                                fontSize: fontSize,
-                                wbwRevision: wbwRevision
-                            )
-                            let pSegRightX = rightCursorX + pSeg.segmentAdvance
-                            list.append((pSeg, pSegRightX))
-                            rightCursorX = pSegRightX
-                            prevIdx -= 1
-                        }
-
-                        var leftCursorX = curSegRightX - activeSeg.segmentAdvance
-                        var nextIdx = currentSegIdx + 1
-                        while nextIdx <= totalAyahs && leftCursorX > -64 {
-                            let nWords = segmentWords(chapterNum: chapterNum, segmentIndex: nextIdx, surahObj: surahObj)
-                            let nSeg = cache.measuredSegment(
-                                surahNumber: chapterNum,
-                                totalAyahs: totalAyahs,
-                                segmentIndex: nextIdx,
-                                wordStrings: nWords,
-                                fontChoice: fontChoice,
-                                fontSize: fontSize,
-                                wbwRevision: wbwRevision
-                            )
-                            list.append((nSeg, leftCursorX))
-                            leftCursorX -= nSeg.segmentAdvance
-                            nextIdx += 1
-                        }
-                        return list
-                    }()
-
-                    Canvas { ctx, size in
-                        let centerY = size.height * 0.5 + verticalCenterShift
-                        let badgeCenterY = size.height * 0.5
-
-                        func drawInlineVerseBoundaryPill(label: String, pillRightX: CGFloat, pillW: CGFloat, isPassed: Bool) {
-                            let pillLeftX = pillRightX - pillW
-                            guard pillRightX >= -24 && pillLeftX <= size.width + 24 else { return }
-                            let pillH: CGFloat = 19.5
-                            let rect = CGRect(x: pillLeftX, y: badgeCenterY - pillH * 0.5, width: pillW, height: pillH)
-                            let capsule = Path(roundedRect: rect, cornerRadius: pillH * 0.5, style: .continuous)
-
-                            ctx.fill(
-                                capsule,
-                                with: .color(
-                                    isPassed
-                                        ? vividAccent.opacity(isDark ? 0.24 : 0.16)
-                                        : t.primaryInk.opacity(isDark ? 0.10 : 0.065)
-                                )
-                            )
-                            ctx.stroke(
-                                capsule,
-                                with: .color(
-                                    isPassed
-                                        ? vividAccent.opacity(isDark ? 0.48 : 0.34)
-                                        : t.primaryInk.opacity(isDark ? 0.20 : 0.14)
-                                ),
-                                lineWidth: 0.75
-                            )
-
-                            let labelText = ctx.resolve(
-                                Text(label)
-                                    .font(.system(size: 10.2, weight: .bold).monospacedDigit())
-                                    .foregroundStyle(isPassed ? vividAccent : t.secondaryInk)
-                            )
-                            ctx.draw(labelText, at: CGPoint(x: rect.midX, y: rect.midY), anchor: .center)
-                        }
-
-                        for item in visiblePlacements {
-                            let seg = item.seg
-                            let segRightX = item.rightX
-
-                            if let leadLabel = seg.leadingBadgeLabel, seg.leadingBadgeWidth > 0 {
-                                drawInlineVerseBoundaryPill(
-                                    label: leadLabel,
-                                    pillRightX: segRightX + 10.5 + seg.leadingBadgeWidth,
-                                    pillW: seg.leadingBadgeWidth,
-                                    isPassed: true
-                                )
-                            }
-
-                            let livePos = (seg.segmentIndex == currentSegIdx) ? frameActiveWordPos : nil
-                            let liveSubFill = (seg.segmentIndex == currentSegIdx) ? frameSubFill : 0.0
-
-                            for i in 0..<seg.words.count {
-                                let wRight = segRightX - seg.wordStarts[i]
-                                let wWidth = seg.wordWidths[i]
-                                let wLeft = wRight - wWidth
-                                if wRight < -18 { break }
-                                if wLeft > size.width + 18 { continue }
-
-                                let wordStr = seg.words[i]
-                                let wordPos1Based = i + 1
-
-                                if seg.segmentIndex < currentSegIdx {
-                                    let resolved = ctx.resolve(Text(wordStr).font(wordFont).foregroundStyle(vividAccent))
-                                    ctx.draw(resolved, at: CGPoint(x: wRight, y: centerY), anchor: .trailing)
-                                } else if seg.segmentIndex > currentSegIdx {
-                                    let resolved = ctx.resolve(Text(wordStr).font(wordFont).foregroundStyle(idleInk))
-                                    ctx.draw(resolved, at: CGPoint(x: wRight, y: centerY), anchor: .trailing)
-                                } else if let activeP = livePos {
-                                    if wordPos1Based < activeP {
-                                        let resolved = ctx.resolve(Text(wordStr).font(wordFont).foregroundStyle(vividAccent))
-                                        ctx.draw(resolved, at: CGPoint(x: wRight, y: centerY), anchor: .trailing)
-                                    } else if wordPos1Based > activeP {
-                                        let resolved = ctx.resolve(Text(wordStr).font(wordFont).foregroundStyle(idleInk))
-                                        ctx.draw(resolved, at: CGPoint(x: wRight, y: centerY), anchor: .trailing)
-                                    } else {
-                                        let idleResolved = ctx.resolve(Text(wordStr).font(wordFont).foregroundStyle(idleInk))
-                                        ctx.draw(idleResolved, at: CGPoint(x: wRight, y: centerY), anchor: .trailing)
-
-                                        let fillW = max(1.0, wWidth * liveSubFill + 2.0)
-                                        var fillCtx = ctx
-                                        fillCtx.clip(to: Path(CGRect(x: wRight - fillW, y: -12, width: fillW + 4, height: size.height + 24)))
-                                        let activeResolved = fillCtx.resolve(Text(wordStr).font(wordFont).foregroundStyle(vividAccent))
-                                        fillCtx.draw(activeResolved, at: CGPoint(x: wRight, y: centerY), anchor: .trailing)
-                                    }
-                                } else {
-                                    if wLeft >= playheadX {
-                                        let resolved = ctx.resolve(Text(wordStr).font(wordFont).foregroundStyle(vividAccent))
-                                        ctx.draw(resolved, at: CGPoint(x: wRight, y: centerY), anchor: .trailing)
-                                    } else if wRight <= playheadX {
-                                        let resolved = ctx.resolve(Text(wordStr).font(wordFont).foregroundStyle(idleInk))
-                                        ctx.draw(resolved, at: CGPoint(x: wRight, y: centerY), anchor: .trailing)
-                                    } else {
-                                        let idleResolved = ctx.resolve(Text(wordStr).font(wordFont).foregroundStyle(idleInk))
-                                        ctx.draw(idleResolved, at: CGPoint(x: wRight, y: centerY), anchor: .trailing)
-                                        let fillW = max(1.0, wRight - playheadX)
-                                        var fillCtx = ctx
-                                        fillCtx.clip(to: Path(CGRect(x: playheadX, y: -12, width: fillW + 4, height: size.height + 24)))
-                                        let activeResolved = fillCtx.resolve(Text(wordStr).font(wordFont).foregroundStyle(vividAccent))
-                                        fillCtx.draw(activeResolved, at: CGPoint(x: wRight, y: centerY), anchor: .trailing)
-                                    }
-                                }
-                            }
-
-                            if let badge = seg.trailingBadgeLabel, seg.trailingBadgeWidth > 0 {
-                                let pillRightX = segRightX - seg.wordsTotalWidth - 10.5
-                                let pillMidX = pillRightX - seg.trailingBadgeWidth * 0.5
-                                let isPassed = (seg.segmentIndex < currentSegIdx) || (pillMidX >= playheadX)
-                                drawInlineVerseBoundaryPill(
-                                    label: badge,
-                                    pillRightX: pillRightX,
-                                    pillW: seg.trailingBadgeWidth,
-                                    isPassed: isPassed
-                                )
-                            } else if let seal = seg.trailingSealLabel, seg.trailingSealWidth > 0 {
-                                let pillRightX = segRightX - seg.wordsTotalWidth - 10.5
-                                let isPassed = (pillRightX - seg.trailingSealWidth * 0.5) >= playheadX
-                                drawInlineVerseBoundaryPill(
-                                    label: seal,
-                                    pillRightX: pillRightX,
-                                    pillW: seg.trailingSealWidth,
-                                    isPassed: isPassed
-                                )
-                            }
-                        }
-                    }
-                    .frame(width: viewportW, height: viewportH)
-                    .mask(streamEdgeFadeMask)
-                    .padding(.horizontal, hPad)
-                }
-            }
+            QuranHardwareArabicStreamView(
+                repository: repository,
+                wbwService: wbwService,
+                scrubber: scrubber,
+                tapeTracker: tapeTracker,
+                fallbackSurahNumber: surahNumber,
+                fallbackAyah: ayah,
+                chapterNum: chapterNum,
+                activeAyahNum: activeAyahNum,
+                isBismillahPrelude: isBismillahPrelude,
+                resolvedWordPos: resolvedWordPos,
+                wbwRevision: wbwRevision,
+                language: language,
+                fontChoice: fontChoice,
+                fontSize: fontSize,
+                verticalCenterShift: verticalCenterShift,
+                vividAccentUI: vividUI,
+                idleInkUI: idleUI,
+                primaryInkUI: primaryUI,
+                secondaryInkUI: secondaryUI,
+                isDark: isDark,
+                isPaused: shouldPause
+            )
+            .padding(.horizontal, 7.0)
             .frame(maxWidth: .infinity)
             .frame(height: barHeight)
             .clipShape(Capsule(style: .continuous))
@@ -4604,14 +5256,16 @@ struct QuranLiveWordGlossBar: View {
             language: language
         )
         let wordKey = "\(ayah.globalNumber)-\(activeItem.position)"
-        let wordFont = store.arabicFontChoice.swiftUIFont(size: isCompactInline ? 18.8 : 20.2)
-        let baselineShift: CGFloat = (store.arabicFontChoice == .amiriQuran) ? -1.0 : 0.0
+        let uiFont = store.arabicFontChoice.uiFont(size: isCompactInline ? 18.8 : 20.2)
+        let baselineShift: CGFloat = (store.arabicFontChoice == .amiriQuran) ? 1.0 : 0.0
+        let isDark = isDarkResolved
+        let traits = UITraitCollection(userInterfaceStyle: isDark ? .dark : .light)
+        let vividUI = UIColor(vividAccent).resolvedColor(with: traits)
+        let idleUI = UIColor(t.primaryInk).resolvedColor(with: traits).withAlphaComponent(isDark ? 0.60 : 0.52)
         let shouldPauseFill = !isScrubberAdvancing
-            || scrollSignal.isScrolling
             || chrome.activeDrawerCount > 0
             || (isHostedInRootTabAccessory && (chrome.isTabBarHidden || store.isInsideSurahReader))
             || scenePhase != .active
-        let idleWordInk = t.primaryInk.opacity(isDarkResolved ? 0.60 : 0.52)
 
         return maybeWrapGlass(
             ZStack {
@@ -4629,21 +5283,17 @@ struct QuranLiveWordGlossBar: View {
                             .frame(width: 3.8, height: 3.8)
                     }
 
-                    TimelineView(.animation(minimumInterval: 1.0 / 36.0, paused: shouldPauseFill)) { timeline in
-                        let _ = timeline.date
-                        let liveFill: Double = (scrubber.activeWordPosition == activeItem.position)
-                            ? min(1.0, max(0.16, scrubber.interpolatedActiveWordFill()))
-                            : 1.0
-                        QuranProgressiveArabicWord(
-                            text: activeItem.arabic,
-                            font: wordFont,
-                            fillFraction: liveFill,
-                            activeColor: vividAccent,
-                            idleColor: idleWordInk
-                        )
-                        .baselineOffset(baselineShift)
-                        .padding(.horizontal, 2)
-                    }
+                    QuranHardwareProgressiveWordView(
+                        text: activeItem.arabic,
+                        wordPosition: activeItem.position,
+                        uiFont: uiFont,
+                        baselineShift: baselineShift,
+                        scrubber: scrubber,
+                        activeColor: vividUI,
+                        idleColor: idleUI,
+                        isPaused: shouldPauseFill
+                    )
+                    .fixedSize(horizontal: true, vertical: true)
                 }
                 .id("wbw-pair-\(wordKey)")
                 .transition(
@@ -5119,6 +5769,7 @@ private struct SurahTafsirStudyView: View {
             VStack(alignment: .leading, spacing: 13) {
                 Color.clear
                     .frame(height: max(0, SurahReaderView.readerTopClearanceHeight - 13))
+                    .background(QuranDeterministicScrollInsetLocker())
 
                 // 1A. Full-Bleed Edge-to-Edge Unclipped Horizontal Tafsir Edition Scroller (Zero box guillotine clipping!)
                 ScrollViewReader { edProxy in

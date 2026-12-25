@@ -2700,7 +2700,7 @@ struct QuranHomeView: View {
             }
         }
         .padding(.vertical, 4)
-        .quranEditorialSurface(cornerRadius: 22)
+        .quranEditorialSurface(cornerRadius: 22, clipsContent: false)
     }
 }
 
@@ -2969,7 +2969,7 @@ private struct HomeSurahListSection: View {
 
                 Button {
                     QuranHaptics.light()
-                    store.openSurah(surah.number)
+                    store.openSurah(surah.number, page: surah.startPage)
                 } label: {
                     SurahRowCard(
                         surah: surah,
@@ -2988,7 +2988,7 @@ private struct HomeSurahListSection: View {
                 .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 14, style: .continuous))
                 .contextMenu {
                     Button {
-                        store.openSurah(surah.number, mode: .ayahList)
+                        store.openSurah(surah.number, page: surah.startPage, mode: .ayahList)
                     } label: {
                         Label(ReaderDisplayMode.ayahList.title(for: language), systemImage: "text.alignright")
                     }
@@ -2998,7 +2998,7 @@ private struct HomeSurahListSection: View {
                         Label(ReaderDisplayMode.mushafPage.title(for: language), systemImage: "book.pages")
                     }
                     Button {
-                        store.openSurah(surah.number, mode: .translationOnly)
+                        store.openSurah(surah.number, page: surah.startPage, mode: .translationOnly)
                     } label: {
                         Label(ReaderDisplayMode.translationOnly.title(for: language), systemImage: "text.bubble")
                     }
@@ -3011,7 +3011,7 @@ private struct HomeSurahListSection: View {
             }
         }
         .padding(.vertical, 4)
-        .quranEditorialSurface(cornerRadius: 22)
+        .quranEditorialSurface(cornerRadius: 22, clipsContent: false)
         .animation(QuranLiquidSpring.morph, value: surahFilter)
     }
 }
@@ -3131,7 +3131,6 @@ private struct HomePrayerHeaderPill: View {
     @Environment(\.quranTheme) private var theme
     @Environment(\.scenePhase) private var scenePhase
     @ObservedObject private var chrome = QuranChromeOrchestrator.shared
-    @ObservedObject private var scrollSignal = QuranScrollActivitySignal.shared
     @Namespace private var islandMorphNS
 
     let presetID: String
@@ -3146,7 +3145,6 @@ private struct HomePrayerHeaderPill: View {
     var body: some View {
         let t = theme.tokens
         let shouldRunLiveTicker = isVisibleOnScreen
-            && !scrollSignal.isScrolling
             && chrome.activeDrawerCount == 0
             && scenePhase == .active
 

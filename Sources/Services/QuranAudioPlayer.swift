@@ -1354,11 +1354,7 @@ final class QuranAudioPlayer: ObservableObject {
                     self.setBufferingState(false)
                 }
                 guard UIApplication.shared.applicationState != .background else { return }
-                // Yield 100% of main thread to 120Hz scrolling whenever any ScrollView or Drawer is active!
-                if QuranChromeOrchestrator.shared.isUserInteractingWithScrollOrDrawer {
-                    return
-                }
-                if abs(ms - self.scrubber.currentTimeMs) >= 250 {
+                if abs(ms - self.scrubber.currentTimeMs) >= 260 {
                     self.scrubber.currentTimeMs = ms
                 }
                 if !didResolveItemDuration && self.scrubber.durationMs < 250,
@@ -1451,15 +1447,13 @@ final class QuranAudioPlayer: ObservableObject {
             scrubber.activeWordStartMs = seg.startMs
             scrubber.activeWordEndMs = seg.endMs
         }
-        // While finger is flicking a ScrollView or dragging/viewing a Drawer, suppress @Published scrubber emissions completely so 120Hz scrolling gets 100% main-thread priority!
-        if QuranChromeOrchestrator.shared.isUserInteractingWithScrollOrDrawer {
-            return
-        }
         let wordChanged = (activeWordPosition != nextPos)
         if wordChanged {
             activeWordPosition = nextPos
         }
-        if scrubber.activeWordPosition != nextPos || abs(scrubber.activeWordFill - nextFill) >= 0.032 {
+        // Keep active word position & timing live at all times (even during scroll!) so UIKit CADisplayLink audio text
+        // and verse ink overlays keep gliding seamlessly without freezing; throttle @Published activeWordFill to 0.055 steps.
+        if scrubber.activeWordPosition != nextPos || abs(scrubber.activeWordFill - nextFill) >= 0.055 {
             scrubber.activeWordPosition = nextPos
             scrubber.activeWordFill = nextFill
         }

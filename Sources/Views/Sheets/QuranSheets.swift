@@ -128,7 +128,7 @@ struct QuranHoldSlideToStopPlayOrb: View {
                 .contentShape(Circle())
             )
         }
-        .quranLiquidPress(intensity: 1.12)
+        .buttonStyle(.plain)
         .frame(width: orbSize, height: orbSize)
         .accessibilityLabel(L.playRecitation(language))
 

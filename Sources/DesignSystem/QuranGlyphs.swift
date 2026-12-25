@@ -1052,53 +1052,43 @@ struct QuranSurahMedallionBadge: View {
     }
 }
 
-// MARK: - Animated Liquid Sound Equalizer Bars (Pauses Repeat-Forever Animations Automatically During Scroll!)
+// MARK: - Animated Liquid Sound Equalizer Bars (GPU RenderServer-Driven — Keeps Moving Smoothly During Scroll!)
 
 struct AnimatedRecitationEqualizer: View {
     @Environment(\.quranTheme) private var theme
-    @ObservedObject private var scrollSignal = QuranScrollActivitySignal.shared
     let isPlaying: Bool
     var tint: Color? = nil
     @State private var phase: Bool = false
 
-    private var shouldAnimate: Bool {
-        isPlaying && !scrollSignal.isScrolling
-    }
-
     var body: some View {
         HStack(alignment: .center, spacing: 2.3) {
-            bar(minH: 4, maxH: 12, restFrac: 0.58, delay: 0.0)
-            bar(minH: 5, maxH: 15, restFrac: 0.86, delay: 0.12)
-            bar(minH: 4, maxH: 10, restFrac: 0.52, delay: 0.06)
-            bar(minH: 5, maxH: 13, restFrac: 0.74, delay: 0.18)
+            bar(minH: 4, maxH: 12, delay: 0.0)
+            bar(minH: 5, maxH: 15, delay: 0.12)
+            bar(minH: 4, maxH: 10, delay: 0.06)
+            bar(minH: 5, maxH: 13, delay: 0.18)
         }
         .frame(width: 16, height: 16)
-        .onAppear { if shouldAnimate { startWave() } }
-        .onChange(of: shouldAnimate) { _, active in
+        .onAppear { if isPlaying { startWave() } }
+        .onChange(of: isPlaying) { _, active in
             if active {
                 startWave()
             } else {
-                phase = false
+                withAnimation(.easeOut(duration: 0.18)) { phase = false }
             }
         }
     }
 
-    private func bar(minH: CGFloat, maxH: CGFloat, restFrac: CGFloat, delay: Double) -> some View {
+    private func bar(minH: CGFloat, maxH: CGFloat, delay: Double) -> some View {
         let color = tint ?? theme.tokens.accent
         let minScale = max(0.25, minH / max(1, maxH))
-        let targetScale: CGFloat = {
-            if !isPlaying { return minScale }
-            if scrollSignal.isScrolling { return restFrac }
-            return phase ? 1.0 : minScale
-        }()
         return Capsule()
             .fill(isPlaying ? color : color.opacity(0.45))
             .frame(width: 2.2, height: maxH)
-            .scaleEffect(x: 1.0, y: targetScale, anchor: .center)
+            .scaleEffect(x: 1.0, y: (isPlaying && phase) ? 1.0 : minScale, anchor: .center)
             .animation(
-                shouldAnimate
+                isPlaying
                     ? .easeInOut(duration: 0.40).repeatForever(autoreverses: true).delay(delay)
-                    : .easeOut(duration: 0.16),
+                    : .easeOut(duration: 0.18),
                 value: phase
             )
     }
@@ -1106,7 +1096,7 @@ struct AnimatedRecitationEqualizer: View {
     private func startWave() {
         phase = false
         DispatchQueue.main.async {
-            if shouldAnimate { phase = true }
+            if isPlaying { phase = true }
         }
     }
 }

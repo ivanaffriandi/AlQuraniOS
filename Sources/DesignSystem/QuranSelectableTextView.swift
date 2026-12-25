@@ -1242,6 +1242,25 @@ private final class AudioRecitationInkOverlayView: UIView {
     private var syncedTextVersion: Int = -1
     private var preservesTajwidColors: Bool = false
 
+    // Cached active-word layout geometry so 60Hz CADisplayLink draws continuously during 120Hz scroll with 0 per-frame TextKit queries!
+    private var cachedWordCharRange: NSRange = NSRange(location: NSNotFound, length: 0)
+    private var cachedWordGlyphRange: NSRange = NSRange(location: NSNotFound, length: 0)
+    private var cachedWordLineRects: [CGRect] = []
+    private var cachedWordDirtyRect: CGRect? = nil
+    private var cachedTrailEndLocation: Int = -1
+    private var cachedTrailGlyphRange: NSRange = NSRange(location: NSNotFound, length: 0)
+    private var cachedTrailBounds: CGRect = .null
+
+    private func invalidateCachedWordGeometry() {
+        cachedWordCharRange = NSRange(location: NSNotFound, length: 0)
+        cachedWordGlyphRange = NSRange(location: NSNotFound, length: 0)
+        cachedWordLineRects.removeAll(keepingCapacity: true)
+        cachedWordDirtyRect = nil
+        cachedTrailEndLocation = -1
+        cachedTrailGlyphRange = NSRange(location: NSNotFound, length: 0)
+        cachedTrailBounds = .null
+    }
+
     var textContainerInset: UIEdgeInsets = .zero
     var liveWordSpans: ActiveAudioAyahWordSpans? = nil
     var progressiveWordCharRange: NSRange? = nil
@@ -1272,9 +1291,11 @@ private final class AudioRecitationInkOverlayView: UIView {
     }
 
     func syncContainerGeometry(size: CGSize, inset: UIEdgeInsets) {
+        let insetChanged = (textContainerInset != inset)
         textContainerInset = inset
-        if abs(inkContainer.size.width - size.width) > 0.5 || abs(inkContainer.size.height - size.height) > 0.5 {
+        if insetChanged || abs(inkContainer.size.width - size.width) > 0.5 || abs(inkContainer.size.height - size.height) > 0.5 {
             inkContainer.size = size
+            invalidateCachedWordGeometry()
             if !isHidden {
                 setNeedsDisplay()
             }
@@ -1287,6 +1308,7 @@ private final class AudioRecitationInkOverlayView: UIView {
         liveWordSpans = nil
         progressiveWordCharRange = nil
         progressiveWordFill = 0
+        invalidateCachedWordGeometry()
         if inkStorage.length > 0 {
             inkStorage.setAttributedString(NSAttributedString())
         }
@@ -1351,6 +1373,7 @@ private final class AudioRecitationInkOverlayView: UIView {
             )
             inkStorage.setAttributedString(copy)
             inkLayoutManager.ensureLayout(for: inkContainer)
+            invalidateCachedWordGeometry()
             syncedTextVersion = textVersion
             syncedSourceLength = sourceAttributed.length
             syncedAyahRange = spans.ayahTextNSRange
@@ -1406,14 +1429,44 @@ private final class AudioRecitationInkOverlayView: UIView {
         }
     }
 
-    func dirtyBoundingRect(for charRange: NSRange) -> CGRect? {
-        guard charRange.length > 0, NSMaxRange(charRange) <= inkStorage.length else { return nil }
+    private func ensureCachedWordGeometry(for charRange: NSRange) {
+        if cachedWordCharRange == charRange && cachedWordGlyphRange.length > 0 {
+            return
+        }
+        cachedWordCharRange = charRange
+        cachedWordLineRects.removeAll(keepingCapacity: true)
+        cachedWordDirtyRect = nil
+        guard charRange.length > 0, NSMaxRange(charRange) <= inkStorage.length else {
+            cachedWordGlyphRange = NSRange(location: NSNotFound, length: 0)
+            return
+        }
         let gRange = inkLayoutManager.glyphRange(forCharacterRange: charRange, actualCharacterRange: nil)
-        guard gRange.length > 0 else { return nil }
-        let dirty = inkLayoutManager.boundingRect(forGlyphRange: gRange, in: inkContainer)
-            .offsetBy(dx: textContainerInset.left, dy: textContainerInset.top)
-            .insetBy(dx: -8, dy: -12)
-        return (dirty.width > 1 && dirty.height > 1) ? dirty : nil
+        cachedWordGlyphRange = gRange
+        guard gRange.length > 0 else { return }
+        let origin = CGPoint(x: textContainerInset.left, y: textContainerInset.top)
+        inkLayoutManager.enumerateEnclosingRects(
+            forGlyphRange: gRange,
+            withinSelectedGlyphRange: NSRange(location: NSNotFound, length: 0),
+            in: inkContainer
+        ) { r, _ in
+            if r.width > 0.5 && r.height > 0.5 {
+                self.cachedWordLineRects.append(r.offsetBy(dx: origin.x, dy: origin.y))
+            }
+        }
+        let bound = inkLayoutManager.boundingRect(forGlyphRange: gRange, in: inkContainer)
+            .offsetBy(dx: origin.x, dy: origin.y)
+        if cachedWordLineRects.isEmpty && bound.width > 0.5 {
+            cachedWordLineRects = [bound]
+        }
+        let dirty = bound.insetBy(dx: -8, dy: -12)
+        if dirty.width > 1 && dirty.height > 1 {
+            cachedWordDirtyRect = dirty
+        }
+    }
+
+    func dirtyBoundingRect(for charRange: NSRange) -> CGRect? {
+        ensureCachedWordGeometry(for: charRange)
+        return cachedWordDirtyRect
     }
 
     override func draw(_ rect: CGRect) {
@@ -1426,7 +1479,6 @@ private final class AudioRecitationInkOverlayView: UIView {
 
         let origin = CGPoint(x: textContainerInset.left, y: textContainerInset.top)
 
-        // Resolve active word range (with seamless start/end fallbacks so active verse is NEVER stuck faded!)
         let resolvedWordRange: NSRange? = {
             if let r = progressiveWordCharRange, r.length > 0, NSMaxRange(r) <= storageLen {
                 return r
@@ -1439,51 +1491,43 @@ private final class AudioRecitationInkOverlayView: UIView {
 
         let trailEndLocation = resolvedWordRange?.location ?? spans.ayahTextNSRange.location
 
-        // 1. 100%-Opaque Already-Recited Trail Words (`ayahStart ..< activeWord.location`)
+        // 1. 100%-Opaque Already-Recited Trail Words (`ayahStart ..< activeWord.location`, cached O(1) per word boundary)
         if trailEndLocation > spans.ayahTextNSRange.location {
-            let trailRange = NSRange(
-                location: spans.ayahTextNSRange.location,
-                length: min(storageLen - spans.ayahTextNSRange.location, trailEndLocation - spans.ayahTextNSRange.location)
-            )
-            if trailRange.length > 0 && NSMaxRange(trailRange) <= storageLen {
-                let trailGlyphs = inkLayoutManager.glyphRange(forCharacterRange: trailRange, actualCharacterRange: nil)
-                if trailGlyphs.length > 0 {
-                    let trailBounds = inkLayoutManager.boundingRect(forGlyphRange: trailGlyphs, in: inkContainer)
-                        .offsetBy(dx: origin.x, dy: origin.y)
-                        .insetBy(dx: -6, dy: -12)
-                    if trailBounds.intersects(rect) {
-                        ctx.saveGState()
-                        inkLayoutManager.drawGlyphs(forGlyphRange: trailGlyphs, at: origin)
-                        ctx.restoreGState()
-                    }
+            if cachedTrailEndLocation != trailEndLocation {
+                cachedTrailEndLocation = trailEndLocation
+                let trailRange = NSRange(
+                    location: spans.ayahTextNSRange.location,
+                    length: min(storageLen - spans.ayahTextNSRange.location, trailEndLocation - spans.ayahTextNSRange.location)
+                )
+                if trailRange.length > 0 && NSMaxRange(trailRange) <= storageLen {
+                    let tg = inkLayoutManager.glyphRange(forCharacterRange: trailRange, actualCharacterRange: nil)
+                    cachedTrailGlyphRange = tg
+                    cachedTrailBounds = tg.length > 0
+                        ? inkLayoutManager.boundingRect(forGlyphRange: tg, in: inkContainer)
+                            .offsetBy(dx: origin.x, dy: origin.y)
+                            .insetBy(dx: -6, dy: -12)
+                        : .null
+                } else {
+                    cachedTrailGlyphRange = NSRange(location: NSNotFound, length: 0)
+                    cachedTrailBounds = .null
                 }
+            }
+            if cachedTrailGlyphRange.length > 0 && !cachedTrailBounds.isNull && cachedTrailBounds.intersects(rect) {
+                ctx.saveGState()
+                inkLayoutManager.drawGlyphs(forGlyphRange: cachedTrailGlyphRange, at: origin)
+                ctx.restoreGState()
             }
         }
 
-        // 2. Active Spoken Word Soft Halo + 100%-Opaque Letter-by-Letter Sweeping Fill!
+        // 2. Active Spoken Word 100%-Opaque Letter-by-Letter Sweeping Fill (O(1) cached line rects!)
         guard let charRange = resolvedWordRange,
               charRange.length > 0,
               NSMaxRange(charRange) <= storageLen else { return }
 
-        let glyphRange = inkLayoutManager.glyphRange(forCharacterRange: charRange, actualCharacterRange: nil)
-        guard glyphRange.length > 0 else { return }
-
-        var lineRects: [CGRect] = []
-        inkLayoutManager.enumerateEnclosingRects(
-            forGlyphRange: glyphRange,
-            withinSelectedGlyphRange: NSRange(location: NSNotFound, length: 0),
-            in: inkContainer
-        ) { r, _ in
-            if r.width > 0.5 && r.height > 0.5 {
-                lineRects.append(r.offsetBy(dx: origin.x, dy: origin.y))
-            }
-        }
-        if lineRects.isEmpty {
-            let fallback = inkLayoutManager.boundingRect(forGlyphRange: glyphRange, in: inkContainer)
-                .offsetBy(dx: origin.x, dy: origin.y)
-            if fallback.width > 0.5 { lineRects = [fallback] }
-        }
-        guard !lineRects.isEmpty else { return }
+        ensureCachedWordGeometry(for: charRange)
+        let glyphRange = cachedWordGlyphRange
+        let lineRects = cachedWordLineRects
+        guard glyphRange.length > 0, !lineRects.isEmpty else { return }
 
         // Pure progressive letter-by-letter ink illumination (zero per-word rectangular highlight box!)
         let effectiveFill = (progressiveWordCharRange != nil)
@@ -1875,10 +1919,7 @@ final class SelectablePassageTextView: UITextView {
             updateAudioSweepDisplayLinkLifecycle()
             return
         }
-        if QuranChromeOrchestrator.shared.isUserInteractingWithScrollOrDrawer {
-            return
-        }
-        if let sv = enclosingParentScrollView(), (sv.isTracking || sv.isDragging || sv.isDecelerating) {
+        if QuranChromeOrchestrator.shared.activeDrawerCount > 0 {
             return
         }
         let nextFill = CGFloat(scrubber.interpolatedActiveWordFill())
@@ -1954,21 +1995,16 @@ final class SelectablePassageTextView: UITextView {
         }
         updateAudioSweepDisplayLinkLifecycle()
 
-        if observedScrubber !== scrubber || fillCancellable == nil || wordPosCancellable == nil {
+        if observedScrubber !== scrubber || wordPosCancellable == nil {
             observedScrubber = scrubber
             fillCancellable?.cancel()
+            fillCancellable = nil
             wordPosCancellable?.cancel()
 
             wordPosCancellable = scrubber.$activeWordPosition
                 .receive(on: RunLoop.main)
                 .sink { [weak self] nextPos in
                     self?.applyLiveWordPosition(nextPos)
-                }
-
-            fillCancellable = scrubber.$activeWordFill
-                .receive(on: RunLoop.main)
-                .sink { [weak self] nextFill in
-                    self?.applyLiveFill(CGFloat(nextFill))
                 }
         }
     }
@@ -2423,8 +2459,10 @@ struct QuranSelectableTextView: UIViewRepresentable {
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, uiView: SelectablePassageTextView, context: Context) -> CGSize? {
-        let proposedWidth = proposal.width ?? uiView.bounds.width
-        guard proposedWidth.isFinite && proposedWidth > 1 else { return nil }
+        let fallbackColumnWidth = max(220, min(QuranDeviceMetrics.readerColumnMaxWidth, QuranDeviceMetrics.screenBounds.width) - 40)
+        let rawWidth = proposal.width ?? (uiView.bounds.width > 1 ? uiView.bounds.width : fallbackColumnWidth)
+        guard rawWidth.isFinite && rawWidth > 1 else { return nil }
+        let proposedWidth = rawWidth
         let roundedW = proposedWidth.rounded(.toNearestOrEven)
         let coord = context.coordinator
         let effectiveLayoutFP = layoutFingerprint ?? fingerprint

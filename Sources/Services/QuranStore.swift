@@ -671,6 +671,7 @@ final class QuranStore: ObservableObject {
     private var toastTask: Task<Void, Never>? = nil
     private var savedFeedbackTask: Task<Void, Never>? = nil
     private var widgetSyncTask: Task<Void, Never>? = nil
+    private var liveActivitySyncTask: Task<Void, Never>? = nil
     private static let hijriFormatterCacheLock = NSLock()
     private static var hijriFormatters: [AppLanguage: DateFormatter] = [:]
 
@@ -1730,26 +1731,34 @@ final class QuranStore: ObservableObject {
     }
 
     func syncPrayerLiveActivity() {
-        // Hide Lock Screen Live Activity widgets whenever reading Qur'an or playing audio
-        if isInsideSurahReader || isAudioCurrentlyPlaying {
-            QuranLiveActivityManager.shared.endAllPrayerActivities()
-            QuranLiveActivityManager.shared.endRecitationLiveActivity()
-            return
+        liveActivitySyncTask?.cancel()
+        liveActivitySyncTask = Task { @MainActor [weak self] in
+            // Yield past the active button-tap / navigation-push animation frame so chronod XPC never stalls UI responsiveness!
+            try? await Task.sleep(nanoseconds: 120_000_000)
+            guard !Task.isCancelled, let self else { return }
+            if self.isInsideSurahReader || self.isAudioCurrentlyPlaying {
+                QuranLiveActivityManager.shared.endAllPrayerActivities()
+                QuranLiveActivityManager.shared.endRecitationLiveActivity()
+                return
+            }
+            guard self.prayerLiveActivityEnabled || QuranLiveActivityManager.shared.hasActivePrayerActivity else {
+                return
+            }
+            let now = Date()
+            let worship = self.worshipEntry(for: now)
+            QuranLiveActivityManager.shared.syncPrayerLiveActivity(
+                enabled: self.prayerLiveActivityEnabled,
+                presetID: self.prayerCityPresetID,
+                language: self.language,
+                hijriDateText: self.hijriDateString(date: now),
+                completedPrayers: worship.completedPrayers,
+                readPagesTodayCount: self.readPagesToday.count,
+                dailyPageGoal: self.dailyPageGoal,
+                fastedToday: self.isDateFasted(now),
+                themeRaw: self.effectiveTheme.rawValue,
+                appearanceRaw: self.appearanceMode.rawValue
+            )
         }
-        let now = Date()
-        let worship = worshipEntry(for: now)
-        QuranLiveActivityManager.shared.syncPrayerLiveActivity(
-            enabled: prayerLiveActivityEnabled,
-            presetID: prayerCityPresetID,
-            language: language,
-            hijriDateText: hijriDateString(date: now),
-            completedPrayers: worship.completedPrayers,
-            readPagesTodayCount: readPagesToday.count,
-            dailyPageGoal: dailyPageGoal,
-            fastedToday: isDateFasted(now),
-            themeRaw: effectiveTheme.rawValue,
-            appearanceRaw: appearanceMode.rawValue
-        )
     }
 
     func jumpToActiveAudioVerse(surah: Int, ayah: Int, page: Int? = nil) {

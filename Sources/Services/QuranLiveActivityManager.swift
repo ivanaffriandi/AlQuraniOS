@@ -13,6 +13,8 @@ final class QuranLiveActivityManager: ObservableObject {
 
     private var prayerActivity: Activity<QuranPrayerActivityAttributes>?
     private var recitationActivity: Activity<QuranRecitationActivityAttributes>?
+    private var didSweepOrphanPrayerActivities: Bool = false
+    private var didSweepOrphanRecitationActivities: Bool = false
 
     private init() {
         refreshSystemAuthorization()
@@ -131,6 +133,8 @@ final class QuranLiveActivityManager: ObservableObject {
     }
 
     func endAllPrayerActivities() {
+        guard prayerActivity != nil || hasActivePrayerActivity || !didSweepOrphanPrayerActivities else { return }
+        didSweepOrphanPrayerActivities = true
         let running = Activity<QuranPrayerActivityAttributes>.activities
         prayerActivity = nil
         hasActivePrayerActivity = false
@@ -212,6 +216,8 @@ final class QuranLiveActivityManager: ObservableObject {
     }
 
     func endRecitationLiveActivity() {
+        guard recitationActivity != nil || hasActiveRecitationActivity || !didSweepOrphanRecitationActivities else { return }
+        didSweepOrphanRecitationActivities = true
         let running = Activity<QuranRecitationActivityAttributes>.activities
         recitationActivity = nil
         hasActiveRecitationActivity = false
