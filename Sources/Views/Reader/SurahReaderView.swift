@@ -1273,10 +1273,12 @@ struct SurahReaderView: View {
                             .font(.system(size: 13.5, weight: .semibold))
                             .foregroundStyle(t.primaryInk)
                             .lineLimit(1)
+                            .minimumScaleFactor(0.80)
                         Text(headerSubtitle)
                             .font(.system(size: 10.5).monospacedDigit())
                             .foregroundStyle(t.secondaryInk)
                             .lineLimit(1)
+                            .minimumScaleFactor(0.85)
                             .contentTransition(.numericText())
                     }
                     .padding(.horizontal, 13)
@@ -2924,13 +2926,14 @@ private struct SurahHeroHeaderBanner: View {
                                 .tracking(-0.25)
                                 .foregroundStyle(t.primaryInk)
                                 .lineLimit(1)
-                                .minimumScaleFactor(0.84)
+                                .minimumScaleFactor(0.80)
+                                .layoutPriority(2)
 
                             Text(secondaryTitle)
                                 .font(.system(size: 12.5))
                                 .foregroundStyle(t.secondaryInk)
                                 .lineLimit(1)
-                                .minimumScaleFactor(0.85)
+                                .minimumScaleFactor(0.82)
                         }
 
                         Spacer(minLength: 8)
@@ -3144,6 +3147,7 @@ private struct SurahFooterNavigation: View {
                     .font(.system(size: 13.5, weight: .semibold))
                     .foregroundStyle(t.primaryInk)
                     .lineLimit(1)
+                    .minimumScaleFactor(0.80)
 
                 if !isLeadingNext {
                     QuranRoundedIcon(glyph: .chevronRight, size: 12, strokeWidth: 2.0)

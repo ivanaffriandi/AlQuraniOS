@@ -1563,7 +1563,7 @@ struct BookmarksView: View {
         }
         return base.sorted { a, b in
             if a.isPinned != b.isPinned { return a.isPinned && !b.isPinned }
-            return a.updatedAt > b.updatedAt
+            return a.createdAt > b.createdAt
         }
     }
 
@@ -2339,11 +2339,11 @@ struct BookmarksView: View {
             ForEach(Array(notes.enumerated()), id: \.element.id) { index, note in
                 let isFirstOfDay: Bool = {
                     guard index > 0 else { return true }
-                    return !cal.isDate(notes[index - 1].updatedAt, inSameDayAs: note.updatedAt)
+                    return !cal.isDate(notes[index - 1].createdAt, inSameDayAs: note.createdAt)
                 }()
                 let isLastItem = (index == notes.count - 1)
                 let dotColor = note.tint != .none ? note.tint.swatchColor : t.accent
-                let dateTopPad: CGFloat = (index == 0) ? 0 : 6
+                let dateTopPad: CGFloat = (index == 0) ? 0 : 8
                 let datePillH: CGFloat = 26
                 let dateBottomPad: CGFloat = 8
                 let expandedHeaderH: CGFloat = dateTopPad + datePillH + dateBottomPad
@@ -2351,29 +2351,32 @@ struct BookmarksView: View {
 
                 VStack(alignment: .leading, spacing: 0) {
                     if isFirstOfDay {
+                        // Flush-left with the Mood Slider Pillbar above (`leading = 0`), directly straddling the vertical timeline rail!
                         JournalTimelineDateDividerPill(
-                            date: note.updatedAt,
+                            date: note.createdAt,
                             language: lang,
                             tokens: t,
                             isVisible: isScrollingJournal
                         )
-                        .padding(.leading, isScrollingJournal ? 18 : 0)
                         .padding(.top, dateTopPad)
                         .padding(.bottom, dateBottomPad)
                         .frame(height: activeHeaderH, alignment: .top)
+                        .opacity(isScrollingJournal ? 1.0 : 0.0)
                         .clipped()
+                        .zIndex(2)
                     }
 
                     swipeableNoteRow(note, tokens: t, lang: lang)
                         .padding(.leading, isScrollingJournal ? 18 : 0)
                         .padding(.bottom, isLastItem ? 0 : 10)
                 }
-                .overlay(alignment: .topLeading) {
+                .background(alignment: .topLeading) {
                     JournalContinuousTimelineCellRail(
                         isFirstCell: index == 0,
                         isLastCell: isLastItem,
                         hasDateHeader: isFirstOfDay,
-                        pillCenterY: dateTopPad + (datePillH * 0.5),
+                        pillTopY: dateTopPad,
+                        pillBottomY: dateTopPad + datePillH,
                         noteDotY: activeHeaderH + 22.0,
                         isActiveNode: isFirstOfDay,
                         isFirstOfDay: isFirstOfDay,
@@ -2911,7 +2914,7 @@ struct BookmarksView: View {
 
                     Spacer(minLength: 4)
 
-                    Text(note.updatedAt, style: .date)
+                    Text(note.createdAt, style: .date)
                         .font(.system(size: 11).monospacedDigit())
                         .foregroundStyle(t.secondaryInk.opacity(0.82))
                         .padding(.top, note.isPinned ? 2 : 0)
@@ -2928,7 +2931,7 @@ struct BookmarksView: View {
 
                     Spacer(minLength: 4)
 
-                    Text(note.updatedAt, style: .date)
+                    Text(note.createdAt, style: .date)
                         .font(.system(size: 11).monospacedDigit())
                         .foregroundStyle(t.secondaryInk.opacity(0.78))
                 }
@@ -2972,7 +2975,7 @@ struct BookmarksView: View {
                     Spacer(minLength: 0)
 
                     if !hasExplicitTitle && !note.isPinned {
-                        Text(note.updatedAt, style: .date)
+                        Text(note.createdAt, style: .date)
                             .font(.system(size: 10.5).monospacedDigit())
                             .foregroundStyle(t.secondaryInk.opacity(0.72))
                     }
@@ -4893,6 +4896,7 @@ private struct NativeJournalEditorView: View {
     @State private var showStationeryPopover: Bool = false
     @State private var showDeleteConfirm: Bool = false
     @State private var showEditorVaultPinSetup: Bool = false
+    @State private var showNoteDatePicker: Bool = false
     @State private var pickedPhotoItems: [PhotosPickerItem] = []
     @State private var fullscreenPhoto: FullscreenPhotoItem? = nil
     @State private var expandedQuoteBlockIDs: Set<UUID> = []
@@ -5147,15 +5151,32 @@ private struct NativeJournalEditorView: View {
                                     focusFirstOrTrailingTextBlock(preferFirst: false)
                                 }
 
-                            // Calm Minimalist Note Timestamp Aligned Cleanly on the Stationery Pitch
+                            // Editable Journal Entry Date (`draft.createdAt`) Aligned Cleanly on the Stationery Pitch
                             HStack(alignment: .center, spacing: 10) {
                                 Spacer(minLength: 6)
 
-                                Text(draft.updatedAt.formatted(date: .abbreviated, time: .shortened))
-                                    .font(.system(size: 11.5, weight: .medium).monospacedDigit())
-                                    .foregroundStyle(t.secondaryInk.opacity(0.76))
-                                    .lineLimit(1)
-                                    .fixedSize(horizontal: true, vertical: false)
+                                Button {
+                                    QuranHaptics.selection()
+                                    dismissAllKeyboards()
+                                    showNoteDatePicker = true
+                                } label: {
+                                    HStack(spacing: 5) {
+                                        Image(systemName: "calendar")
+                                            .font(.system(size: 11, weight: .medium))
+                                        Text(draft.createdAt.formatted(date: .abbreviated, time: .shortened))
+                                            .font(.system(size: 11.5, weight: .medium).monospacedDigit())
+                                            .lineLimit(1)
+                                            .fixedSize(horizontal: true, vertical: false)
+                                    }
+                                    .foregroundStyle(t.secondaryInk.opacity(0.84))
+                                    .padding(.horizontal, 8)
+                                    .frame(height: 24)
+                                    .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel(
+                                    L.m(lang, en: "Change Note Date", id: "Atur Tanggal Jurnal", nl: "Wijzig notitiedatum", fr: "Modifier la date", de: "Notizdatum ändern", zh: "修改札记日期", ja: "ノートの作成日を変更")
+                                )
                             }
                             .frame(height: RichTextCodec.linePitch)
 
@@ -5406,6 +5427,34 @@ private struct NativeJournalEditorView: View {
                     performEditorLockToggle(lang: store.language)
                 }
                 .environmentObject(store)
+            }
+            .quranDrawer(isPresented: $showNoteDatePicker) {
+                QuranAutosizingSheet(prefersFullWhenRich: false) {
+                    QuranSheetHeader(
+                        title: L.m(lang, en: "Journal Date", id: "Tanggal Jurnal", nl: "Notitiedatum", fr: "Date du journal", de: "Journaldatum", zh: "札记日期", ja: "ノートの日付"),
+                        trailingActionTitle: L.today(lang),
+                        onTrailingAction: {
+                            QuranHaptics.selection()
+                            draft.createdAt = Date()
+                        },
+                        onClose: {
+                            showNoteDatePicker = false
+                        }
+                    )
+                } content: {
+                    VStack(spacing: 8) {
+                        DatePicker(
+                            "",
+                            selection: $draft.createdAt,
+                            displayedComponents: [.date, .hourAndMinute]
+                        )
+                        .datePickerStyle(.graphical)
+                        .labelsHidden()
+                        .tint(theme.tokens.accent)
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 12)
+                }
             }
             .quranDrawer(item: $editorShareNotePayload) { targetNote in
                 QuranShareCardStudioSheet(payload: .note(targetNote))
@@ -6262,13 +6311,14 @@ private struct NativeJournalEditorView: View {
                             Button {
                                 toggleLockAction(lang: lang)
                             } label: {
-                                Image(systemName: draft.isLocked ? "lock.fill" : "lock")
-                                    .font(.system(size: 14.5, weight: draft.isLocked ? .semibold : .medium))
-                                    .foregroundStyle(draft.isLocked ? accent : t.primaryInk)
-                                    .contentTransition(.symbolEffect(.replace))
-                                    .symbolEffect(.bounce, value: draft.isLocked)
-                                    .frame(width: 40, height: 40)
-                                    .contentShape(Rectangle())
+                                QuranPadlockOutlineIcon(
+                                    size: 15.5,
+                                    isUnlocked: !draft.isLocked,
+                                    strokeWidth: 1.75
+                                )
+                                .foregroundStyle(draft.isLocked ? accent : t.primaryInk)
+                                .frame(width: 40, height: 40)
+                                .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
                             .accessibilityLabel(
@@ -8874,12 +8924,13 @@ private struct MoodChipLiquidGlassModifier: ViewModifier {
     }
 }
 
-/// Seamless, Unbroken Vertical Timeline Rail Spanning Full Cell Height (Zero Gap Across Date Dividers & Inter-Card Gaps!)
+/// Seamless, Unbroken Vertical Timeline Rail Spanning Full Cell Height (Directly Intersecting Left Edge of Date Pillbar!)
 private struct JournalContinuousTimelineCellRail: View {
     let isFirstCell: Bool
     let isLastCell: Bool
     let hasDateHeader: Bool
-    let pillCenterY: CGFloat
+    let pillTopY: CGFloat
+    let pillBottomY: CGFloat
     let noteDotY: CGFloat
     let isActiveNode: Bool
     let isFirstOfDay: Bool
@@ -8909,7 +8960,8 @@ private struct JournalContinuousTimelineCellRail: View {
         let first = isFirstCell
         let last = isLastCell
         let showHeader = hasDateHeader
-        let pY = pillCenterY
+        let pTop = pillTopY
+        let pBot = pillBottomY
         let dY = noteDotY
         let active = isActiveNode
         let dayStart = isFirstOfDay
@@ -8919,36 +8971,45 @@ private struct JournalContinuousTimelineCellRail: View {
 
         Canvas { ctx, size in
             guard size.height > 2 else { return }
-            let railX: CGFloat = 5.5
-            // Solid opaque rail overlaps cell boundaries by 1.2pt so adjacent LazyVStack rows NEVER show a subpixel seam!
-            let startY: CGFloat = first ? (showHeader ? pY : dY) : -1.2
+            let railX: CGFloat = 8.0
             let endY: CGFloat = last ? dY : (size.height + 1.2)
 
-            if endY > startY {
-                var rail = Path()
-                rail.move(to: CGPoint(x: railX, y: startY))
-                rail.addLine(to: CGPoint(x: railX, y: endY))
-                ctx.stroke(
-                    rail,
-                    with: .color(railTint),
-                    style: StrokeStyle(lineWidth: 1.35, lineCap: .round)
-                )
-            }
-
-            // Date Divider Branch Connector (connects the Liquid Glass date pillbar directly onto the continuous rail!)
             if showHeader {
-                var branch = Path()
-                branch.move(to: CGPoint(x: railX, y: pY))
-                branch.addLine(to: CGPoint(x: 15.5, y: pY))
-                ctx.stroke(
-                    branch,
-                    with: .color(railTint),
-                    style: StrokeStyle(lineWidth: 1.15, lineCap: .round)
-                )
-
-                let jointR: CGFloat = 2.15
-                let jointRect = CGRect(x: railX - jointR, y: pY - jointR, width: jointR * 2, height: jointR * 2)
-                ctx.fill(Path(ellipseIn: jointRect), with: .color(railTint))
+                // Upper incoming segment from previous day cell directly into the top of the flush-left date pillbar
+                if !first && pTop > 0 {
+                    var upperRail = Path()
+                    upperRail.move(to: CGPoint(x: railX, y: -1.2))
+                    upperRail.addLine(to: CGPoint(x: railX, y: pTop + 1.5))
+                    ctx.stroke(
+                        upperRail,
+                        with: .color(railTint),
+                        style: StrokeStyle(lineWidth: 1.35, lineCap: .round)
+                    )
+                }
+                // Lower segment emerging directly from the bottom-left of the date pillbar down through note nodes
+                let lowerStart = pBot - 1.0
+                if endY > lowerStart {
+                    var lowerRail = Path()
+                    lowerRail.move(to: CGPoint(x: railX, y: lowerStart))
+                    lowerRail.addLine(to: CGPoint(x: railX, y: endY))
+                    ctx.stroke(
+                        lowerRail,
+                        with: .color(railTint),
+                        style: StrokeStyle(lineWidth: 1.35, lineCap: .round)
+                    )
+                }
+            } else {
+                let startY: CGFloat = first ? dY : -1.2
+                if endY > startY {
+                    var rail = Path()
+                    rail.move(to: CGPoint(x: railX, y: startY))
+                    rail.addLine(to: CGPoint(x: railX, y: endY))
+                    ctx.stroke(
+                        rail,
+                        with: .color(railTint),
+                        style: StrokeStyle(lineWidth: 1.35, lineCap: .round)
+                    )
+                }
             }
 
             // Note Card Node Dot (opaque backing cleanly masks the rail behind hollow rings!)
@@ -9061,6 +9122,8 @@ private struct DailyMoodLiquidGlassBar: View {
     @Namespace private var moodLiquidNamespace
 
     @State private var isDraggingMood: Bool = false
+    @State private var dragVelocityStretch: CGFloat = 0
+    @State private var lastDragSampleX: CGFloat = 0
     @State private var lastThumbTapTimestamp: TimeInterval = 0
     @State private var crossedNeutralDuringDrag: Bool = false
 
@@ -9075,7 +9138,7 @@ private struct DailyMoodLiquidGlassBar: View {
     private let pinDigits = QuranJournalVaultSecurity.pinLength
 
     private var kenyalMoodSpring: Animation {
-        .spring(response: 0.36, dampingFraction: 0.78, blendDuration: 0.05)
+        .interpolatingSpring(mass: 0.44, stiffness: 285, damping: 15.0)
     }
 
     private var crimsonReject: Color {
@@ -9173,29 +9236,29 @@ private struct DailyMoodLiquidGlassBar: View {
                                 .position(x: midCenterX, y: barH * 0.5)
                                 .allowsHitTesting(false)
 
-                            // Subtle Horizon End-Cap Cues (Quiet Cloud on Left, Warm Radiance on Right — Yield Smoothly Under Thumb)
+                            // Crisp, High-Visibility Horizon End-Cap Icons (Cloud on Left, Sun on Right — Yield Smoothly Under Thumb)
                             HStack {
                                 Image(systemName: "cloud")
-                                    .font(.system(size: 11, weight: .medium))
+                                    .font(.system(size: 13.5, weight: .semibold))
                                     .foregroundStyle(
-                                        clampedVal < -0.10
+                                        clampedVal < -0.08
                                             ? spectrum.accent
-                                            : tokens.secondaryInk.opacity(0.55)
+                                            : tokens.primaryInk.opacity(isDark ? 0.78 : 0.68)
                                     )
-                                    .opacity(clampedVal < -0.68 ? 0.0 : 0.85)
+                                    .opacity(clampedVal < -0.66 ? 0.0 : 1.0)
 
                                 Spacer()
 
                                 Image(systemName: "sun.max")
-                                    .font(.system(size: 11.5, weight: .medium))
+                                    .font(.system(size: 14, weight: .semibold))
                                     .foregroundStyle(
-                                        clampedVal > 0.10
+                                        clampedVal > 0.08
                                             ? spectrum.accent
-                                            : tokens.secondaryInk.opacity(0.55)
+                                            : tokens.primaryInk.opacity(isDark ? 0.80 : 0.70)
                                     )
-                                    .opacity(clampedVal > 0.68 ? 0.0 : 0.85)
+                                    .opacity(clampedVal > 0.66 ? 0.0 : 1.0)
                             }
-                            .padding(.horizontal, 14)
+                            .padding(.horizontal, 13.5)
                             .allowsHitTesting(false)
 
                             // Empathetic Understated Nuance Label on the Open Opposite Half (Zero Collision With Thumb)
@@ -9204,30 +9267,30 @@ private struct DailyMoodLiquidGlassBar: View {
                                     if clampedVal > 0 {
                                         Text(nuanceText)
                                             .font(.system(size: 11.5, weight: .semibold))
-                                            .foregroundStyle(tokens.primaryInk.opacity(0.86))
+                                            .foregroundStyle(tokens.primaryInk.opacity(0.88))
                                             .lineLimit(1)
-                                            .padding(.leading, 32)
+                                            .padding(.leading, 36)
                                         Spacer(minLength: 0)
                                     } else {
                                         Spacer(minLength: 0)
                                         Text(nuanceText)
                                             .font(.system(size: 11.5, weight: .semibold))
-                                            .foregroundStyle(tokens.primaryInk.opacity(0.86))
+                                            .foregroundStyle(tokens.primaryInk.opacity(0.88))
                                             .lineLimit(1)
-                                            .padding(.trailing, 32)
+                                            .padding(.trailing, 36)
                                     }
                                 }
                                 .opacity(labelOpacity)
                                 .allowsHitTesting(false)
                             }
 
-                            // Free-Sliding Circular Liquid Glass + Satin Mood Thumb
+                            // Free-Sliding Kenyal Liquid Glass + Satin Circular Mood Thumb
                             ZStack {
                                 Circle()
-                                    .fill(isDark ? Color.white.opacity(0.94) : Color.white)
+                                    .fill(isDark ? Color.white.opacity(0.95) : Color.white)
                                     .shadow(
-                                        color: (isNeutral ? Color.black : spectrum.mid).opacity(isDark ? 0.34 : 0.18),
-                                        radius: isDraggingMood ? 7 : 4.5,
+                                        color: (isNeutral ? Color.black : spectrum.mid).opacity(isDark ? 0.36 : 0.20),
+                                        radius: isDraggingMood ? 8 : 4.5,
                                         x: 0,
                                         y: 2
                                     )
@@ -9237,8 +9300,8 @@ private struct DailyMoodLiquidGlassBar: View {
                                         isNeutral
                                             ? LinearGradient(
                                                 colors: [
-                                                    tokens.secondaryInk.opacity(isDark ? 0.45 : 0.32),
-                                                    tokens.secondaryInk.opacity(isDark ? 0.25 : 0.18)
+                                                    tokens.secondaryInk.opacity(isDark ? 0.50 : 0.36),
+                                                    tokens.secondaryInk.opacity(isDark ? 0.28 : 0.20)
                                                 ],
                                                 startPoint: .topLeading,
                                                 endPoint: .bottomTrailing
@@ -9249,19 +9312,24 @@ private struct DailyMoodLiquidGlassBar: View {
                                                 endPoint: .bottomTrailing
                                             )
                                     )
-                                    .frame(width: 16, height: 16)
+                                    .frame(width: 16.5, height: 16.5)
                                     .overlay(
                                         Circle()
                                             .strokeBorder(
-                                                isDark ? Color.white.opacity(0.36) : Color.black.opacity(0.08),
+                                                isDark ? Color.white.opacity(0.38) : Color.black.opacity(0.09),
                                                 lineWidth: 0.75
                                             )
                                     )
                             }
                             .frame(width: knobSize, height: knobSize)
-                            .scaleEffect(isDraggingMood ? 1.08 : 1.0)
-                            .animation(QuranLiquidSpring.jellyPress, value: isDraggingMood)
+                            .scaleEffect(
+                                x: isDraggingMood ? (1.12 + dragVelocityStretch) : 1.0,
+                                y: isDraggingMood ? (1.03 - dragVelocityStretch * 0.38) : 1.0
+                            )
+                            .animation(kenyalMoodSpring, value: isDraggingMood)
+                            .animation(kenyalMoodSpring, value: dragVelocityStretch)
                             .position(x: knobCenterX, y: barH * 0.5)
+                            .animation(kenyalMoodSpring, value: clampedVal)
                             .allowsHitTesting(false)
                         }
                         .frame(width: pillW, height: barH)
@@ -9275,8 +9343,13 @@ private struct DailyMoodLiquidGlassBar: View {
                                     if !isDraggingMood {
                                         isDraggingMood = true
                                         crossedNeutralDuringDrag = false
+                                        lastDragSampleX = value.location.x
                                         QuranHaptics.prepareSlider()
                                     }
+                                    let dx = abs(value.location.x - lastDragSampleX)
+                                    lastDragSampleX = value.location.x
+                                    dragVelocityStretch = min(0.15, dx * 0.012)
+
                                     if (prevVal < -0.02 && nextVal >= -0.02) || (prevVal > 0.02 && nextVal <= 0.02) {
                                         if !crossedNeutralDuringDrag {
                                             crossedNeutralDuringDrag = true
@@ -9285,16 +9358,20 @@ private struct DailyMoodLiquidGlassBar: View {
                                     } else if abs(nextVal) > 0.06 {
                                         crossedNeutralDuringDrag = false
                                     }
-                                    liveValenceScrub = nextVal
+                                    withAnimation(kenyalMoodSpring) {
+                                        liveValenceScrub = nextVal
+                                    }
                                 }
                                 .onEnded { value in
                                     let travel = hypot(value.translation.width, value.translation.height)
                                     let nowTs = Date().timeIntervalSinceReferenceDate
                                     let startedNearKnob = abs(value.startLocation.x - knobCenterX) <= knobSize * 0.75
-                                    isDraggingMood = false
+                                    withAnimation(kenyalMoodSpring) {
+                                        isDraggingMood = false
+                                        dragVelocityStretch = 0
+                                    }
 
                                     if travel < 4.0 && startedNearKnob && (nowTs - lastThumbTapTimestamp) < 0.36 {
-                                        // Quick double-tap on the thumb glides smoothly back to exact 0.0 Neutral center
                                         lastThumbTapTimestamp = 0
                                         QuranHaptics.selection()
                                         withAnimation(kenyalMoodSpring) {
@@ -9309,11 +9386,12 @@ private struct DailyMoodLiquidGlassBar: View {
                                         }
                                         let rawFinal = Double((value.location.x - midCenterX) / halfTravel)
                                         let clampedFinal = min(1.0, max(-1.0, rawFinal))
-                                        // Gentle magnetic rest only within hair-thin ±0.028 of exact center tick; 100% free everywhere else!
                                         let finalVal = abs(clampedFinal) < 0.028 ? 0.0 : clampedFinal
                                         QuranHaptics.soft()
-                                        store.setDailyMoodValence(finalVal, for: today)
-                                        liveValenceScrub = nil
+                                        withAnimation(kenyalMoodSpring) {
+                                            store.setDailyMoodValence(finalVal, for: today)
+                                            liveValenceScrub = nil
+                                        }
                                     }
                                 }
                         )
@@ -9335,12 +9413,14 @@ private struct DailyMoodLiquidGlassBar: View {
                     .opacity(0.01)
                 }
 
-                // Expanded 6-Digit PIN Interior (Clean Native iOS Passcode Feedback)
+                // Expanded 6-Digit PIN Interior (Clean Native iOS Passcode Feedback + Monoline Outline Padlock)
                 HStack(spacing: 8) {
-                    Image(systemName: isUnlockSuccessMorph ? "lock.open.fill" : "lock.fill")
-                        .font(.system(size: 13.5, weight: .semibold))
-                        .foregroundStyle(isRejectingPin ? crimsonReject : tokens.accent)
-                        .contentTransition(.symbolEffect(.replace))
+                    QuranPadlockOutlineIcon(
+                        size: 15,
+                        isUnlocked: isUnlockSuccessMorph,
+                        strokeWidth: 1.75
+                    )
+                    .foregroundStyle(isRejectingPin ? crimsonReject : tokens.accent)
 
                     if cooldownSecs > 0 {
                         Text(
@@ -9414,16 +9494,19 @@ private struct DailyMoodLiquidGlassBar: View {
                 .blur(radius: isPinEntryExpanded ? 0.0 : 4.0)
                 .allowsHitTesting(isPinEntryExpanded)
 
-                // Collapsed Circular Lock Icon Centered Inside the Exact Same Native Liquid Glass Shell
+                // Collapsed Circular Outline Lock Icon Centered Inside the Exact Same Native Liquid Glass Shell
                 Button {
                     openPinBar()
                 } label: {
-                    Image(systemName: "lock.fill")
-                        .font(.system(size: 13.8, weight: .semibold))
-                        .foregroundStyle(tokens.primaryInk)
-                        .scaleEffect(isPinEntryExpanded ? 0.5 : 1.0)
-                        .frame(width: barH, height: barH)
-                        .contentShape(Circle())
+                    QuranPadlockOutlineIcon(
+                        size: 15.5,
+                        isUnlocked: false,
+                        strokeWidth: 1.75
+                    )
+                    .foregroundStyle(tokens.primaryInk)
+                    .scaleEffect(isPinEntryExpanded ? 0.5 : 1.0)
+                    .frame(width: barH, height: barH)
+                    .contentShape(Circle())
                 }
                 .quranLiquidPress(intensity: 1.18)
                 .opacity(isPinEntryExpanded ? 0.0 : 1.0)
@@ -9575,7 +9658,7 @@ private struct DailyMoodLiquidGlassBar: View {
 
 // MARK: - Hidden UIKit NumberPad Input Field for Instant 4-Digit PIN Typing
 
-private struct VaultNumericPinHiddenField: UIViewRepresentable {
+struct VaultNumericPinHiddenField: UIViewRepresentable {
     @Binding var text: String
     @Binding var isFocused: Bool
     var maxDigits: Int = QuranJournalVaultSecurity.pinLength
@@ -9735,7 +9818,7 @@ private struct LockedJournalVaultSubpageView: View {
     private var lockedNotes: [QuranJournalNote] {
         store.journalNotes
             .filter(\.isLocked)
-            .sorted { $0.updatedAt > $1.updatedAt }
+            .sorted { $0.createdAt > $1.createdAt }
     }
 
     var body: some View {
@@ -9786,14 +9869,14 @@ private struct LockedJournalVaultSubpageView: View {
                             ForEach(Array(notes.enumerated()), id: \.element.id) { index, note in
                                 let isFirstOfDay: Bool = {
                                     guard index > 0 else { return true }
-                                    return !cal.isDate(notes[index - 1].updatedAt, inSameDayAs: note.updatedAt)
+                                    return !cal.isDate(notes[index - 1].createdAt, inSameDayAs: note.createdAt)
                                 }()
                                 let isLast = (index == notes.count - 1)
 
                                 VStack(alignment: .leading, spacing: 0) {
                                     if isFirstOfDay {
                                         JournalTimelineDateDividerPill(
-                                            date: note.updatedAt,
+                                            date: note.createdAt,
                                             language: lang,
                                             tokens: t,
                                             isVisible: true
@@ -9806,7 +9889,7 @@ private struct LockedJournalVaultSubpageView: View {
                                         cornerRadius: 18,
                                         leadingAction: QuranSwipeActionSpec(
                                             title: L.m(lang, en: "Unlock", id: "Buka Kunci", nl: "Ontgrendel", fr: "Déverrouiller", de: "Entsperren", zh: "解锁", ja: "解除"),
-                                            systemIcon: "lock.open.fill",
+                                            systemIcon: "lock.open",
                                             tint: t.accent,
                                             action: {
                                                 withAnimation(QuranLiquidSpring.viscous) {
@@ -9863,8 +9946,7 @@ private struct LockedJournalVaultSubpageView: View {
                 .buttonStyle(.plain)
 
                 HStack(spacing: 6) {
-                    Image(systemName: "lock.fill")
-                        .font(.system(size: 12, weight: .semibold))
+                    QuranPadlockOutlineIcon(size: 13.5, isUnlocked: false, strokeWidth: 1.75)
                         .foregroundStyle(t.accent)
                     Text(
                         L.m(
@@ -9916,8 +9998,7 @@ private struct LockedJournalVaultSubpageView: View {
 
         return VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 7) {
-                Image(systemName: "lock.fill")
-                    .font(.system(size: 11, weight: .semibold))
+                QuranPadlockOutlineIcon(size: 12, isUnlocked: false, strokeWidth: 1.65)
                     .foregroundStyle(accent)
                     .frame(width: 22, height: 22)
                     .background(accent.opacity(isDark ? 0.22 : 0.13), in: Circle())
@@ -9931,7 +10012,7 @@ private struct LockedJournalVaultSubpageView: View {
 
                 Spacer(minLength: 4)
 
-                Text(note.updatedAt, style: .time)
+                Text(note.createdAt, style: .date)
                     .font(.system(size: 11).monospacedDigit())
                     .foregroundStyle(t.secondaryInk.opacity(0.80))
             }
@@ -10109,10 +10190,12 @@ struct JournalVaultPinManagerSheet: View {
                                     .fill((isRejecting ? crimson : t.accent).opacity(0.13))
                                     .frame(width: 52, height: 52)
 
-                                Image(systemName: isConfirmedSuccess ? "lock.open.fill" : "lock.fill")
-                                    .font(.system(size: 21, weight: .semibold))
-                                    .foregroundStyle(isRejecting ? crimson : t.accent)
-                                    .contentTransition(.symbolEffect(.replace))
+                                QuranPadlockOutlineIcon(
+                                    size: 22,
+                                    isUnlocked: isConfirmedSuccess,
+                                    strokeWidth: 1.85
+                                )
+                                .foregroundStyle(isRejecting ? crimson : t.accent)
                             }
 
                             Text(isRejecting ? L.m(lang, en: "PIN didn't match", id: "PIN tidak sesuai", nl: "PIN komt niet overeen", fr: "Code PIN incorrect", de: "PIN stimmt nicht", zh: "密码不匹配", ja: "PINが一致しません") : stepPrompt(for: lang))

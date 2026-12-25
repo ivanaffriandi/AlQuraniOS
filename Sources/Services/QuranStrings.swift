@@ -47,6 +47,9 @@ enum L {
     static func tabSaved(_ l: AppLanguage) -> String {
         m(l, en: "Journal", id: "Jurnal", nl: "Dagboek", fr: "Journal", de: "Journal", zh: "札记", ja: "ジャーナル")
     }
+    static func tabMe(_ l: AppLanguage) -> String {
+        m(l, en: "Me", id: "Saya", nl: "Ik", fr: "Moi", de: "Ich", zh: "我的", ja: "マイ")
+    }
     static func tabSettings(_ l: AppLanguage) -> String {
         m(l, en: "Settings", id: "Atur", nl: "Instellingen", fr: "Réglages", de: "Einstellungen", zh: "设置", ja: "設定")
     }

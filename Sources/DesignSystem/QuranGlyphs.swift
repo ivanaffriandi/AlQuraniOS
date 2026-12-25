@@ -41,6 +41,7 @@ enum QuranGlyph: Hashable, Sendable {
     case hifzVeil
     case hifzVeilActive
     case readerStudioCluster
+    case profileMe
 
     var systemName: String {
         switch self {
@@ -81,6 +82,7 @@ enum QuranGlyph: Hashable, Sendable {
         case .hifzVeil: return "rectangle.portrait.on.rectangle.portrait"
         case .hifzVeilActive: return "rectangle.portrait.on.rectangle.portrait.fill"
         case .readerStudioCluster: return "circle.grid.2x2"
+        case .profileMe: return "person"
         }
     }
 
@@ -1483,6 +1485,24 @@ enum QuranRoundedTabIcon {
                 hub.lineWidth = 1.70
                 hub.stroke()
 
+            case .profileMe:
+                // Clean Native iOS Monoline Profile Silhouette in exact 1.72pt rounded tab family
+                let head = UIBezierPath(ovalIn: CGRect(x: 8.35, y: 4.15, width: 7.30, height: 7.30))
+                head.lineWidth = 1.72
+                head.stroke()
+
+                let shoulders = UIBezierPath()
+                shoulders.move(to: CGPoint(x: 4.95, y: 19.35))
+                shoulders.addCurve(
+                    to: CGPoint(x: 19.05, y: 19.35),
+                    controlPoint1: CGPoint(x: 5.95, y: 13.65),
+                    controlPoint2: CGPoint(x: 18.05, y: 13.65)
+                )
+                shoulders.lineWidth = 1.74
+                shoulders.lineCapStyle = .round
+                shoulders.lineJoinStyle = .round
+                shoulders.stroke()
+
             default:
                 let tl = UIBezierPath(roundedRect: CGRect(x: 4.1, y: 4.1, width: 6.6, height: 6.6), cornerRadius: 2.3)
                 tl.lineWidth = 1.75
@@ -1505,6 +1525,69 @@ enum QuranRoundedTabIcon {
             cache[tab] = rendered
         }
         return rendered
+    }
+}
+
+/// Crisp 1.72pt Monoline Outline Padlock Icon (Pure Stroke Line Art — Zero Solid Filled Blob!)
+struct QuranPadlockOutlineIcon: View {
+    var size: CGFloat = 15.5
+    var isUnlocked: Bool = false
+    var strokeWidth: CGFloat = 1.72
+
+    var body: some View {
+        Canvas { ctx, sz in
+            let dim = min(sz.width, sz.height)
+            let s = dim / 24.0
+            let lw = strokeWidth * s
+
+            let bodyRect = CGRect(x: 5.3 * s, y: 10.7 * s, width: 13.4 * s, height: 9.7 * s)
+            let bodyPath = Path(roundedRect: bodyRect, cornerRadius: 3.3 * s)
+            ctx.stroke(
+                bodyPath,
+                with: .foreground,
+                style: StrokeStyle(lineWidth: lw, lineCap: .round, lineJoin: .round)
+            )
+
+            var shackle = Path()
+            if isUnlocked {
+                shackle.move(to: CGPoint(x: 8.35 * s, y: 10.7 * s))
+                shackle.addLine(to: CGPoint(x: 8.35 * s, y: 6.75 * s))
+                shackle.addArc(
+                    center: CGPoint(x: 12.0 * s, y: 6.75 * s),
+                    radius: 3.65 * s,
+                    startAngle: .degrees(180),
+                    endAngle: .degrees(0),
+                    clockwise: false
+                )
+                shackle.addLine(to: CGPoint(x: 15.65 * s, y: 7.85 * s))
+            } else {
+                shackle.move(to: CGPoint(x: 8.35 * s, y: 10.7 * s))
+                shackle.addLine(to: CGPoint(x: 8.35 * s, y: 7.65 * s))
+                shackle.addArc(
+                    center: CGPoint(x: 12.0 * s, y: 7.65 * s),
+                    radius: 3.65 * s,
+                    startAngle: .degrees(180),
+                    endAngle: .degrees(0),
+                    clockwise: false
+                )
+                shackle.addLine(to: CGPoint(x: 15.65 * s, y: 10.7 * s))
+            }
+            ctx.stroke(
+                shackle,
+                with: .foreground,
+                style: StrokeStyle(lineWidth: lw, lineCap: .round, lineJoin: .round)
+            )
+
+            var keyhole = Path()
+            keyhole.move(to: CGPoint(x: 12.0 * s, y: 14.3 * s))
+            keyhole.addLine(to: CGPoint(x: 12.0 * s, y: 16.8 * s))
+            ctx.stroke(
+                keyhole,
+                with: .foreground,
+                style: StrokeStyle(lineWidth: lw * 0.95, lineCap: .round)
+            )
+        }
+        .frame(width: size, height: size)
     }
 }
 

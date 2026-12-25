@@ -4,6 +4,8 @@ import PhotosUI
 import MessageUI
 
 enum SettingsSubpage: String, Hashable, Identifiable {
+    case allSettings
+    case journalLock
     case appearance
     case themeAtelier
     case reading
@@ -23,6 +25,10 @@ enum SettingsSubpage: String, Hashable, Identifiable {
 
     func title(for lang: AppLanguage) -> String {
         switch self {
+        case .allSettings:
+            return L.settingsTitle(lang)
+        case .journalLock:
+            return L.m(lang, en: "Journal Lock", id: "Kunci Jurnal", nl: "Dagboekslot", fr: "Verrou du journal", de: "Journal-Sperre", zh: "札记密码锁", ja: "ジャーナルロック")
         case .appearance:
             return L.m(lang, en: "Appearance", id: "Tampilan", nl: "Weergave", fr: "Apparence", de: "Darstellung", zh: "外观", ja: "外観")
         case .themeAtelier:
@@ -136,223 +142,348 @@ private struct IssueMailComposeView: UIViewControllerRepresentable {
 
 struct SettingsView: View {
     // MARK: - PRE-RELEASE TRIAL SWITCH (Ubah ke `false` saat rilis publik App Store untuk menyembunyikan menu Pengembangan!)
-    private static let showDeveloperPreviewMenu: Bool = true
+    fileprivate static let showDeveloperPreviewMenu: Bool = true
 
     @EnvironmentObject private var repository: QuranRepository
     @EnvironmentObject private var store: QuranStore
     @EnvironmentObject private var audio: QuranAudioPlayer
-    @ObservedObject private var cloudSync = QuranCloudSyncService.shared
-    @ObservedObject private var notifier = QuranPrayerNotifier.shared
-    @ObservedObject private var vaultSecurity = QuranJournalVaultSecurity.shared
     @Environment(\.quranTheme) private var theme
 
     @State private var settingsPath: [SettingsSubpage] = []
-    @State private var showVaultPinSheet: Bool = false
+    @State private var isEditingProfileName: Bool = false
+    @State private var profileNameDraft: String = ""
+    @FocusState private var isProfileNameFocused: Bool
+
+    private func openAllSettings() {
+        if isEditingProfileName {
+            commitProfileNameEdit()
+        }
+        store.isInsideSettingsSubpage = true
+        settingsPath = [.allSettings]
+    }
+
+    private func beginProfileNameEdit() {
+        QuranHaptics.selection()
+        profileNameDraft = store.userDisplayName
+        withAnimation(QuranLiquidSpring.morph) {
+            isEditingProfileName = true
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.06) {
+            isProfileNameFocused = true
+        }
+    }
+
+    private func commitProfileNameEdit() {
+        let cleaned = profileNameDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+        isProfileNameFocused = false
+        quranDismissKeyboard()
+        store.userDisplayName = cleaned
+        if !cleaned.isEmpty {
+            store.hasCompletedStartNamePrompt = true
+        }
+        QuranHaptics.success()
+        withAnimation(QuranLiquidSpring.morph) {
+            isEditingProfileName = false
+        }
+    }
+
+    private func cancelProfileNameEdit() {
+        isProfileNameFocused = false
+        quranDismissKeyboard()
+        withAnimation(QuranLiquidSpring.morph) {
+            isEditingProfileName = false
+        }
+    }
+
+    private func greetingSalutation(for lang: AppLanguage) -> String {
+        let hour = Calendar.current.component(.hour, from: Date())
+        if hour >= 4 && hour < 11 {
+            return L.m(lang, en: "Good Morning", id: "Selamat Pagi", nl: "Goedemorgen", fr: "Bonjour", de: "Guten Morgen", zh: "早上好", ja: "おはようございます")
+        } else if hour >= 11 && hour < 15 {
+            return L.m(lang, en: "Good Afternoon", id: "Selamat Siang", nl: "Goedemiddag", fr: "Bon après-midi", de: "Guten Tag", zh: "下午好", ja: "こんにちは")
+        } else if hour >= 15 && hour < 19 {
+            return L.m(lang, en: "Good Evening", id: "Selamat Sore", nl: "Goedenavond", fr: "Bonsoir", de: "Guten Abend", zh: "傍晚好", ja: "こんばんは")
+        } else {
+            return L.m(lang, en: "Peaceful Night", id: "Selamat Malam", nl: "Goedenacht", fr: "Bonne soirée", de: "Gute Nacht", zh: "晚上好", ja: "こんばんは")
+        }
+    }
 
     var body: some View {
         let t = theme.tokens
         let lang = store.language
-        let resolvedCity = PrayerCityPreset.resolve(presetID: store.prayerCityPresetID)
-        let offlineLabel = L.m(lang, en: "Offline", id: "Offline", nl: "Offline", fr: "Hors ligne", de: "Offline", zh: "离线", ja: "オフライン")
-        let offlineReciterSummary: String = {
-            let count = audio.downloadedSurahCount(for: store.selectedReciter)
-            if count == 114 {
-                return "\(store.selectedReciter.shortName) · \(offlineLabel)"
-            } else if count > 0 {
-                return "\(store.selectedReciter.shortName) · \(count)/114"
+        let trimmedName = store.userDisplayName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let lastReadSurahObj = store.lastRead.flatMap { repository.surah($0.surahNumber) }
+        let lastReadPrimary: String = {
+            guard let s = lastReadSurahObj else {
+                return L.m(lang, en: "Al-Fatihah", id: "Al-Fatihah", nl: "Al-Fatihah", fr: "Al-Fatihah", de: "Al-Fatihah", zh: "开端章", ja: "アル・ファーティハ")
             }
-            return store.selectedReciter.shortName
+            return store.isTranslationOnlyActive ? s.meaning(for: lang) : s.name
+        }()
+        let lastReadSub: String = {
+            if let pos = store.lastRead {
+                return "\(L.verse(lang)) \(pos.ayahNumber)"
+            }
+            return L.m(lang, en: "Start reading", id: "Mulai baca", nl: "Begin lezen", fr: "Commencer", de: "Lesen starten", zh: "开始诵读", ja: "読み始める")
         }()
 
         NavigationStack(path: $settingsPath) {
             ZStack(alignment: .top) {
                 QuranLiquidCanvas()
 
-                ScrollViewReader { settingsScrollProxy in
+                ScrollViewReader { meScrollProxy in
                     ScrollView(showsIndicators: false) {
                         VStack(spacing: 0) {
                             Color.clear
-                                .frame(height: 68)
+                                .frame(height: 62)
                                 .id("settings-root-top")
 
-                            VStack(alignment: .leading, spacing: 18) {
-                            // Group 1: Visual, Reading & Audio
-                        VStack(spacing: 0) {
-                            settingsNavRow(
-                                icon: "swatchpalette",
-                                title: SettingsSubpage.appearance.title(for: lang),
-                                value: store.effectiveTheme.title(for: lang)
-                            ) {
-                                store.isInsideSettingsSubpage = true
-                                settingsPath = [.appearance]
-                            }
+                            VStack(alignment: .leading, spacing: 16) {
+                                // 1. Clean Minimalist Native iOS Typographic Profile Card (Zero Profile Photo!)
+                                VStack(alignment: .leading, spacing: 14) {
+                                    VStack(alignment: .leading, spacing: 5) {
+                                        Text("\(greetingSalutation(for: lang)) · \(store.hijriDateString(date: Date()))")
+                                            .font(.system(size: 12, weight: .medium))
+                                            .foregroundStyle(t.secondaryInk)
+                                            .lineLimit(1)
+                                            .minimumScaleFactor(0.85)
 
-                            rowDivider
+                                        if isEditingProfileName {
+                                            HStack(spacing: 8) {
+                                                TextField(
+                                                    L.m(
+                                                        lang,
+                                                        en: "Your name",
+                                                        id: "Nama panggilanmu",
+                                                        nl: "Jouw naam",
+                                                        fr: "Votre prénom",
+                                                        de: "Dein Name",
+                                                        zh: "你的称呼",
+                                                        ja: "お名前"
+                                                    ),
+                                                    text: $profileNameDraft
+                                                )
+                                                .font(.system(size: 18, weight: .semibold))
+                                                .foregroundStyle(t.primaryInk)
+                                                .focused($isProfileNameFocused)
+                                                .submitLabel(.done)
+                                                .autocorrectionDisabled()
+                                                .onSubmit {
+                                                    commitProfileNameEdit()
+                                                }
 
-                            settingsNavRow(
-                                icon: "textformat.size",
-                                title: SettingsSubpage.reading.title(for: lang),
-                                value: "\(Int(store.arabicFontSize))pt · \(store.readerDisplayMode.title(for: lang))"
-                            ) {
-                                store.isInsideSettingsSubpage = true
-                                settingsPath = [.reading]
-                            }
+                                                if !profileNameDraft.isEmpty {
+                                                    Button {
+                                                        QuranHaptics.light()
+                                                        profileNameDraft = ""
+                                                    } label: {
+                                                        Image(systemName: "xmark.circle.fill")
+                                                            .font(.system(size: 15))
+                                                            .foregroundStyle(t.secondaryInk.opacity(0.6))
+                                                    }
+                                                    .buttonStyle(.plain)
+                                                }
 
-                            rowDivider
+                                                Button {
+                                                    cancelProfileNameEdit()
+                                                } label: {
+                                                    Text(L.cancelLabel(lang))
+                                                        .font(.system(size: 12.5, weight: .medium))
+                                                        .foregroundStyle(t.secondaryInk)
+                                                        .padding(.horizontal, 8)
+                                                        .frame(height: 30)
+                                                }
+                                                .buttonStyle(.plain)
 
-                            settingsNavRow(
-                                icon: "waveform",
-                                title: SettingsSubpage.audio.title(for: lang),
-                                value: offlineReciterSummary
-                            ) {
-                                store.isInsideSettingsSubpage = true
-                                settingsPath = [.audio]
-                            }
-                        }
-                        .quranEditorialSurface(cornerRadius: 20)
+                                                Button {
+                                                    commitProfileNameEdit()
+                                                } label: {
+                                                    Image(systemName: "checkmark")
+                                                        .font(.system(size: 12.5, weight: .bold))
+                                                        .foregroundStyle(t.primaryButtonLabel)
+                                                        .frame(width: 30, height: 30)
+                                                        .background(t.accent, in: Circle())
+                                                }
+                                                .buttonStyle(.plain)
+                                            }
+                                            .padding(.leading, 12)
+                                            .padding(.trailing, 6)
+                                            .frame(height: 42)
+                                            .background(t.insetSurface, in: Capsule(style: .continuous))
+                                            .overlay(
+                                                Capsule(style: .continuous)
+                                                    .strokeBorder(t.accent.opacity(0.42), lineWidth: 0.9)
+                                            )
+                                        } else {
+                                            Button {
+                                                beginProfileNameEdit()
+                                            } label: {
+                                                HStack(alignment: .center, spacing: 8) {
+                                                    Text(
+                                                        trimmedName.isEmpty
+                                                            ? L.m(
+                                                                lang,
+                                                                en: "Set Your Name",
+                                                                id: "Atur Nama",
+                                                                nl: "Stel je naam in",
+                                                                fr: "Définir votre nom",
+                                                                de: "Namen festlegen",
+                                                                zh: "设置称呼",
+                                                                ja: "名前を設定"
+                                                            )
+                                                            : trimmedName
+                                                    )
+                                                    .font(.system(size: 22, weight: .semibold))
+                                                    .tracking(-0.35)
+                                                    .foregroundStyle(trimmedName.isEmpty ? t.secondaryInk : t.primaryInk)
+                                                    .lineLimit(1)
+                                                    .minimumScaleFactor(0.80)
 
-                        // Group 2: Prayer, Alerts, Hijri & Widgets
-                        VStack(spacing: 0) {
-                            settingsNavRow(
-                                icon: "bell",
-                                title: SettingsSubpage.prayerAndHijri.title(for: lang),
-                                value: resolvedCity.cityName
-                            ) {
-                                store.isInsideSettingsSubpage = true
-                                settingsPath = [.prayerAndHijri]
-                            }
+                                                    Spacer(minLength: 8)
 
-                            rowDivider
+                                                    HStack(spacing: 4) {
+                                                        Image(systemName: "pencil")
+                                                            .font(.system(size: 11, weight: .semibold))
+                                                        Text(L.editLabel(lang))
+                                                            .font(.system(size: 11.5, weight: .medium))
+                                                    }
+                                                    .foregroundStyle(t.secondaryInk)
+                                                    .padding(.horizontal, 10)
+                                                    .frame(height: 27)
+                                                    .background(t.insetSurface, in: Capsule(style: .continuous))
+                                                }
+                                                .contentShape(Rectangle())
+                                            }
+                                            .buttonStyle(.plain)
+                                        }
+                                    }
 
-                            settingsNavRow(
-                                icon: "square.grid.2x2",
-                                title: SettingsSubpage.widgetsAndGoals.title(for: lang),
-                                value: L.m(
-                                    lang,
-                                    en: "\(store.dailyPageGoal) p/day",
-                                    id: "\(store.dailyPageGoal) hal/hr",
-                                    nl: "\(store.dailyPageGoal) p/dag",
-                                    fr: "\(store.dailyPageGoal) p/j",
-                                    de: "\(store.dailyPageGoal) S./Tag",
-                                    zh: "每日 \(store.dailyPageGoal) 页",
-                                    ja: "\(store.dailyPageGoal)頁/日"
-                                )
-                            ) {
-                                store.isInsideSettingsSubpage = true
-                                settingsPath = [.widgetsAndGoals]
-                            }
+                                    Divider()
+                                        .overlay(t.hairline)
 
-                            rowDivider
+                                    // Clean 3-Column Interactive Quick Overview Strip
+                                    HStack(spacing: 0) {
+                                        Button {
+                                            QuranHaptics.selection()
+                                            store.selectedTab = .search
+                                        } label: {
+                                            VStack(alignment: .leading, spacing: 2) {
+                                                Text(L.m(lang, en: "Streak", id: "Beruntun", nl: "Reeks", fr: "Série", de: "Serie", zh: "连续活跃", ja: "連続記録"))
+                                                    .font(.system(size: 11, weight: .regular))
+                                                    .foregroundStyle(t.secondaryInk)
+                                                    .lineLimit(1)
+                                                Text("\(store.streakDays) \(L.daysUnit(lang).lowercased())")
+                                                    .font(.system(size: 14, weight: .semibold).monospacedDigit())
+                                                    .foregroundStyle(t.primaryInk)
+                                                    .lineLimit(1)
+                                                    .minimumScaleFactor(0.82)
+                                            }
+                                            .frame(maxWidth: .infinity, alignment: .leading)
+                                            .contentShape(Rectangle())
+                                        }
+                                        .buttonStyle(.plain)
 
-                            settingsNavRow(
-                                icon: "icloud",
-                                title: SettingsSubpage.iCloudSync.title(for: lang),
-                                value: store.iCloudSyncEnabled
-                                    ? L.m(lang, en: "On", id: "Aktif", nl: "Aan", fr: "Activé", de: "Ein", zh: "开启", ja: "オン")
-                                    : L.m(lang, en: "Off", id: "Mati", nl: "Uit", fr: "Désactivé", de: "Aus", zh: "关闭", ja: "オフ")
-                            ) {
-                                store.isInsideSettingsSubpage = true
-                                settingsPath = [.iCloudSync]
-                            }
+                                        Rectangle()
+                                            .fill(t.hairline)
+                                            .frame(width: 0.75, height: 28)
+                                            .padding(.horizontal, 10)
 
-                            rowDivider
+                                        Button {
+                                            QuranHaptics.selection()
+                                            store.openLastRead()
+                                        } label: {
+                                            VStack(alignment: .leading, spacing: 2) {
+                                                Text(lastReadSub)
+                                                    .font(.system(size: 11, weight: .regular).monospacedDigit())
+                                                    .foregroundStyle(t.secondaryInk)
+                                                    .lineLimit(1)
+                                                Text(lastReadPrimary)
+                                                    .font(.system(size: 14, weight: .semibold))
+                                                    .foregroundStyle(t.primaryInk)
+                                                    .lineLimit(1)
+                                                    .minimumScaleFactor(0.80)
+                                            }
+                                            .frame(maxWidth: .infinity, alignment: .leading)
+                                            .contentShape(Rectangle())
+                                        }
+                                        .buttonStyle(.plain)
 
-                            settingsNavRow(
-                                icon: "lock",
-                                title: L.m(lang, en: "Journal Lock", id: "Kunci Jurnal", nl: "Dagboekslot", fr: "Verrou du journal", de: "Journal-Sperre", zh: "札记密码锁", ja: "ジャーナルロック"),
-                                value: vaultSecurity.hasConfiguredPin
-                                    ? L.m(lang, en: "PIN On", id: "PIN Aktif", nl: "PIN Aan", fr: "PIN Activé", de: "PIN Ein", zh: "已设密码", ja: "PIN有効")
-                                    : L.m(lang, en: "Off", id: "Mati", nl: "Uit", fr: "Désactivé", de: "Aus", zh: "未开启", ja: "オフ")
-                            ) {
-                                showVaultPinSheet = true
-                            }
-                        }
-                        .quranEditorialSurface(cornerRadius: 20)
+                                        Rectangle()
+                                            .fill(t.hairline)
+                                            .frame(width: 0.75, height: 28)
+                                            .padding(.horizontal, 10)
 
-                        // Group 3: Support, Report & About
-                        VStack(spacing: 0) {
-                            settingsNavRow(
-                                icon: "exclamationmark.bubble",
-                                title: SettingsSubpage.reportIssue.title(for: lang),
-                                value: L.m(
-                                    lang,
-                                    en: "Bug & Feedback",
-                                    id: "Bug & Masukan",
-                                    nl: "Bug & Feedback",
-                                    fr: "Bug & Retours",
-                                    de: "Bug & Feedback",
-                                    zh: "问题与建议",
-                                    ja: "不具合・ご意見"
-                                )
-                            ) {
-                                store.isInsideSettingsSubpage = true
-                                settingsPath = [.reportIssue]
-                            }
-
-                            rowDivider
-
-                            settingsNavRow(
-                                icon: "info.circle",
-                                title: SettingsSubpage.about.title(for: lang),
-                                value: QuranAppVersion.prefixed
-                            ) {
-                                store.isInsideSettingsSubpage = true
-                                settingsPath = [.about]
-                            }
-                        }
-                        .quranEditorialSurface(cornerRadius: 20)
-
-                        // MARK: - PRE-RELEASE DEVELOPER & TRIAL ENTRY (Set showDeveloperPreviewMenu = false for Public Release)
-                        if Self.showDeveloperPreviewMenu {
-                            VStack(spacing: 0) {
-                                settingsNavRow(
-                                    icon: "hammer",
-                                    title: SettingsSubpage.developerPreview.title(for: lang),
-                                    value: L.m(lang, en: "Preview & Trial", id: "Uji Coba", nl: "Proef", fr: "Essais", de: "Vorschau", zh: "预览与测试", ja: "プレビュー")
-                                ) {
-                                    store.isInsideSettingsSubpage = true
-                                    settingsPath = [.developerPreview]
+                                        Button {
+                                            QuranHaptics.selection()
+                                            store.showKhatamSheet = true
+                                        } label: {
+                                            VStack(alignment: .leading, spacing: 2) {
+                                                Text(L.m(lang, en: "Daily Goal", id: "Target Harian", nl: "Dagdoel", fr: "Objectif", de: "Tagesziel", zh: "每日目标", ja: "今日の目標"))
+                                                    .font(.system(size: 11, weight: .regular))
+                                                    .foregroundStyle(t.secondaryInk)
+                                                    .lineLimit(1)
+                                                Text("\(store.readPagesToday.count)/\(store.dailyPageGoal) \(L.pagesFull(lang).lowercased())")
+                                                    .font(.system(size: 14, weight: .semibold).monospacedDigit())
+                                                    .foregroundStyle(t.accent)
+                                                    .lineLimit(1)
+                                                    .minimumScaleFactor(0.82)
+                                            }
+                                            .frame(maxWidth: .infinity, alignment: .leading)
+                                            .contentShape(Rectangle())
+                                        }
+                                        .buttonStyle(.plain)
+                                    }
                                 }
+                                .padding(16)
+                                .quranEditorialSurface(cornerRadius: 20)
+
+                                // 2. Inline Interactive Native iOS Habit Summary (SwiftCharts + Prayer Progress + Highlights)
+                                HabitJourneySummaryPageView(isInlineEmbedded: true)
+
+                                // 3. Clean Native iOS Settings Entry Row Inside Me
+                                VStack(spacing: 0) {
+                                    settingsNavRow(
+                                        icon: "gearshape",
+                                        title: L.settingsTitle(lang),
+                                        value: store.effectiveTheme.title(for: lang)
+                                    ) {
+                                        openAllSettings()
+                                    }
+                                }
+                                .quranEditorialSurface(cornerRadius: 20)
+
+                                Text(L.copyrightLine)
+                                    .font(.system(size: 11.5, weight: .medium))
+                                    .foregroundStyle(t.secondaryInk.opacity(0.72))
+                                    .frame(maxWidth: .infinity, alignment: .center)
+                                    .padding(.top, 2)
                             }
-                            .quranEditorialSurface(cornerRadius: 20)
-                        }
-
-                        Text(L.copyrightLine)
-                            .font(.system(size: 11.5, weight: .medium))
-                            .foregroundStyle(t.secondaryInk.opacity(0.72))
-                            .frame(maxWidth: .infinity, alignment: .center)
-                            .padding(.top, 4)
-                    }
-                    .padding(.horizontal, 18)
-                    .quranSmartBottomClearance(hasNavbar: true)
-                    .quranAdaptiveCanvasColumn()
-                        }
-                }
-                .quranDrawer(isPresented: $showVaultPinSheet) {
-                    JournalVaultPinManagerSheet()
-                        .environmentObject(store)
-                }
-                .onReceive(NotificationCenter.default.publisher(for: .quranActiveTabReselected)) { note in
-                    guard (note.userInfo?["index"] as? Int) == 3 else { return }
-                    QuranHaptics.selection()
-                    if !settingsPath.isEmpty {
-                        withAnimation(QuranLiquidSpring.viscous) {
-                            settingsPath.removeAll()
-                            store.isInsideSettingsSubpage = false
-                        }
-                    } else {
-                        withAnimation(QuranLiquidSpring.viscous) {
-                            settingsScrollProxy.scrollTo("settings-root-top", anchor: .top)
+                            .padding(.horizontal, 18)
+                            .quranSmartBottomClearance(hasNavbar: true)
+                            .quranAdaptiveCanvasColumn()
                         }
                     }
-                }
-                .quranStatusBarScrollBlur(syncsRootTabBar: true)
+                    .scrollDismissesKeyboard(.interactively)
+                    .onReceive(NotificationCenter.default.publisher(for: .quranActiveTabReselected)) { note in
+                        guard (note.userInfo?["index"] as? Int) == 3 else { return }
+                        QuranHaptics.selection()
+                        if !settingsPath.isEmpty {
+                            withAnimation(QuranLiquidSpring.viscous) {
+                                settingsPath.removeAll()
+                                store.isInsideSettingsSubpage = false
+                            }
+                        } else {
+                            withAnimation(QuranLiquidSpring.viscous) {
+                                meScrollProxy.scrollTo("settings-root-top", anchor: .top)
+                            }
+                        }
+                    }
+                    .quranStatusBarScrollBlur(syncsRootTabBar: true)
                 }
 
-                // Floating Top-Corner Native iOS 26 / 27 Liquid Glass Title Bar
+                // Floating Top-Corner Native iOS 26 / 27 Liquid Glass Title Bar + Settings Orb
                 settingsRootGlassContainer {
                     HStack(spacing: 10) {
-                        Text(L.settingsTitle(lang))
+                        Text(L.tabMe(lang))
                             .font(.system(size: 15.5, weight: .semibold))
                             .tracking(-0.2)
                             .foregroundStyle(t.primaryInk)
@@ -362,6 +493,20 @@ struct SettingsView: View {
                             .quranGlassCapsule(interactive: false)
 
                         Spacer()
+
+                        Button {
+                            QuranHaptics.selection()
+                            openAllSettings()
+                        } label: {
+                            Image(systemName: "gearshape")
+                                .font(.system(size: 16.5, weight: .medium))
+                                .foregroundStyle(t.primaryInk)
+                                .frame(width: 40, height: 40)
+                                .contentShape(Circle())
+                                .quranGlassOrb(interactive: true)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(L.settingsTitle(lang))
                     }
                 }
                 .padding(.horizontal, 18)
@@ -374,6 +519,8 @@ struct SettingsView: View {
             .navigationDestination(for: SettingsSubpage.self) { subpage in
                 Group {
                     switch subpage {
+                    case .journalLock:
+                        JournalLockSettingsPageView()
                     case .themeAtelier:
                         ThemeAtelierPageView()
                     case .tajwidGuide:
@@ -520,6 +667,7 @@ private struct SettingsSubpageHostView: View {
     @EnvironmentObject private var qiblaService: QuranQiblaService
     @ObservedObject private var cloudSync = QuranCloudSyncService.shared
     @ObservedObject private var notifier = QuranPrayerNotifier.shared
+    @ObservedObject private var vaultSecurity = QuranJournalVaultSecurity.shared
     @Environment(\.quranTheme) private var theme
     @Environment(\.quranAppearance) private var appearance
     @Environment(\.colorScheme) private var systemScheme
@@ -564,6 +712,8 @@ private struct SettingsSubpageHostView: View {
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 18) {
                     switch subpage {
+                    case .allSettings:
+                        allSettingsDirectoryContent(lang: lang)
                     case .appearance:
                         appearanceCard(lang: lang)
                         languageCard
@@ -584,7 +734,7 @@ private struct SettingsSubpageHostView: View {
                         aboutCard(lang: lang)
                     case .developerPreview:
                         developerPreviewCard(lang: lang)
-                    case .themeAtelier, .tajwidGuide, .prayerTone, .reminderTone, .hijriCalendar:
+                    case .journalLock, .themeAtelier, .tajwidGuide, .prayerTone, .reminderTone, .hijriCalendar:
                         EmptyView()
                     }
                 }
@@ -638,7 +788,7 @@ private struct SettingsSubpageHostView: View {
             if subpage == .reportIssue {
                 loadSavedIssueReports()
             }
-            if subpage == .audio {
+            if subpage == .audio || subpage == .allSettings {
                 Task { await audio.refreshOfflineInventory() }
             }
         }
@@ -3886,5 +4036,760 @@ private struct QuranRingtonePickerPageView: View {
         notifier.stopPreview()
         QuranHaptics.success()
         dismiss()
+    }
+}
+
+// MARK: - All Settings Directory Extension on SettingsSubpageHostView
+
+extension SettingsSubpageHostView {
+    @ViewBuilder
+    fileprivate func allSettingsDirectoryContent(lang: AppLanguage) -> some View {
+        let t = theme.tokens
+        let resolvedCity = PrayerCityPreset.resolve(presetID: store.prayerCityPresetID)
+        let offlineLabel = L.m(lang, en: "Offline", id: "Offline", nl: "Offline", fr: "Hors ligne", de: "Offline", zh: "离线", ja: "オフライン")
+        let offlineReciterSummary: String = {
+            let count = audio.downloadedSurahCount(for: store.selectedReciter)
+            if count == 114 {
+                return "\(store.selectedReciter.shortName) · \(offlineLabel)"
+            } else if count > 0 {
+                return "\(store.selectedReciter.shortName) · \(count)/114"
+            }
+            return store.selectedReciter.shortName
+        }()
+
+        // Group 1: Visual, Reading & Audio
+        VStack(spacing: 0) {
+            subpageDirectoryRow(
+                icon: "swatchpalette",
+                title: SettingsSubpage.appearance.title(for: lang),
+                value: store.effectiveTheme.title(for: lang)
+            ) {
+                onPushSubpage(.appearance)
+            }
+
+            subpageRowDivider
+
+            subpageDirectoryRow(
+                icon: "textformat.size",
+                title: SettingsSubpage.reading.title(for: lang),
+                value: "\(Int(store.arabicFontSize))pt · \(store.readerDisplayMode.title(for: lang))"
+            ) {
+                onPushSubpage(.reading)
+            }
+
+            subpageRowDivider
+
+            subpageDirectoryRow(
+                icon: "waveform",
+                title: SettingsSubpage.audio.title(for: lang),
+                value: offlineReciterSummary
+            ) {
+                onPushSubpage(.audio)
+            }
+        }
+        .quranEditorialSurface(cornerRadius: 20)
+
+        // Group 2: Prayer, Widgets, iCloud & Full-Page Journal Lock
+        VStack(spacing: 0) {
+            subpageDirectoryRow(
+                icon: "bell",
+                title: SettingsSubpage.prayerAndHijri.title(for: lang),
+                value: resolvedCity.cityName
+            ) {
+                onPushSubpage(.prayerAndHijri)
+            }
+
+            subpageRowDivider
+
+            subpageDirectoryRow(
+                icon: "square.grid.2x2",
+                title: SettingsSubpage.widgetsAndGoals.title(for: lang),
+                value: L.m(
+                    lang,
+                    en: "\(store.dailyPageGoal) p/day",
+                    id: "\(store.dailyPageGoal) hal/hr",
+                    nl: "\(store.dailyPageGoal) p/dag",
+                    fr: "\(store.dailyPageGoal) p/j",
+                    de: "\(store.dailyPageGoal) S./Tag",
+                    zh: "每日 \(store.dailyPageGoal) 页",
+                    ja: "\(store.dailyPageGoal)頁/日"
+                )
+            ) {
+                onPushSubpage(.widgetsAndGoals)
+            }
+
+            subpageRowDivider
+
+            subpageDirectoryRow(
+                icon: "icloud",
+                title: SettingsSubpage.iCloudSync.title(for: lang),
+                value: store.iCloudSyncEnabled
+                    ? L.m(lang, en: "On", id: "Aktif", nl: "Aan", fr: "Activé", de: "Ein", zh: "开启", ja: "オン")
+                    : L.m(lang, en: "Off", id: "Mati", nl: "Uit", fr: "Désactivé", de: "Aus", zh: "关闭", ja: "オフ")
+            ) {
+                onPushSubpage(.iCloudSync)
+            }
+
+            subpageRowDivider
+
+            Button {
+                QuranHaptics.selection()
+                onPushSubpage(.journalLock)
+            } label: {
+                HStack(spacing: 12) {
+                    QuranPadlockOutlineIcon(
+                        size: 15,
+                        isUnlocked: !vaultSecurity.hasConfiguredPin,
+                        strokeWidth: 1.72
+                    )
+                    .foregroundStyle(t.primaryInk.opacity(0.86))
+                    .frame(width: 32, height: 32)
+                    .background(t.insetSurface, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 9, style: .continuous)
+                            .strokeBorder(t.hairline, lineWidth: 0.75)
+                    )
+
+                    Text(SettingsSubpage.journalLock.title(for: lang))
+                        .font(.system(size: 14.5, weight: .medium))
+                        .foregroundStyle(t.primaryInk)
+                        .lineLimit(1)
+
+                    Spacer(minLength: 8)
+
+                    Text(
+                        vaultSecurity.hasConfiguredPin
+                            ? L.m(lang, en: "PIN On", id: "PIN Aktif", nl: "PIN Aan", fr: "PIN Activé", de: "PIN Ein", zh: "已设密码", ja: "PIN有効")
+                            : L.m(lang, en: "Off", id: "Mati", nl: "Uit", fr: "Désactivé", de: "Aus", zh: "未开启", ja: "オフ")
+                    )
+                    .font(.system(size: 13, weight: .regular))
+                    .foregroundStyle(t.secondaryInk)
+                    .lineLimit(1)
+
+                    QuranRoundedIcon(glyph: .chevronRight, size: 11.5)
+                        .foregroundStyle(t.secondaryInk.opacity(0.65))
+                }
+                .padding(.horizontal, 15)
+                .padding(.vertical, 13)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+        }
+        .quranEditorialSurface(cornerRadius: 20)
+
+        // Group 3: Support, Report & About
+        VStack(spacing: 0) {
+            subpageDirectoryRow(
+                icon: "exclamationmark.bubble",
+                title: SettingsSubpage.reportIssue.title(for: lang),
+                value: L.m(
+                    lang,
+                    en: "Bug & Feedback",
+                    id: "Bug & Masukan",
+                    nl: "Bug & Feedback",
+                    fr: "Bug & Retours",
+                    de: "Bug & Feedback",
+                    zh: "问题与建议",
+                    ja: "不具合・ご意見"
+                )
+            ) {
+                onPushSubpage(.reportIssue)
+            }
+
+            subpageRowDivider
+
+            subpageDirectoryRow(
+                icon: "info.circle",
+                title: SettingsSubpage.about.title(for: lang),
+                value: QuranAppVersion.prefixed
+            ) {
+                onPushSubpage(.about)
+            }
+        }
+        .quranEditorialSurface(cornerRadius: 20)
+
+        if SettingsView.showDeveloperPreviewMenu {
+            VStack(spacing: 0) {
+                subpageDirectoryRow(
+                    icon: "hammer",
+                    title: SettingsSubpage.developerPreview.title(for: lang),
+                    value: L.m(lang, en: "Preview & Trial", id: "Uji Coba", nl: "Proef", fr: "Essais", de: "Vorschau", zh: "预览与测试", ja: "プレビュー")
+                ) {
+                    onPushSubpage(.developerPreview)
+                }
+            }
+            .quranEditorialSurface(cornerRadius: 20)
+        }
+
+        Text(L.copyrightLine)
+            .font(.system(size: 11.5, weight: .medium))
+            .foregroundStyle(t.secondaryInk.opacity(0.72))
+            .frame(maxWidth: .infinity, alignment: .center)
+            .padding(.top, 4)
+    }
+
+    fileprivate var subpageRowDivider: some View {
+        Divider()
+            .overlay(theme.tokens.hairline)
+            .padding(.leading, 59)
+    }
+
+    fileprivate func subpageDirectoryRow(
+        icon: String,
+        title: String,
+        value: String,
+        action: @escaping () -> Void
+    ) -> some View {
+        let t = theme.tokens
+        return Button {
+            QuranHaptics.selection()
+            action()
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: icon)
+                    .font(.system(size: 14.5, weight: .medium))
+                    .symbolRenderingMode(.monochrome)
+                    .foregroundStyle(t.primaryInk.opacity(0.86))
+                    .frame(width: 32, height: 32)
+                    .background(t.insetSurface, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 9, style: .continuous)
+                            .strokeBorder(t.hairline, lineWidth: 0.75)
+                    )
+
+                Text(title)
+                    .font(.system(size: 14.5, weight: .medium))
+                    .foregroundStyle(t.primaryInk)
+                    .lineLimit(1)
+
+                Spacer(minLength: 8)
+
+                Text(value)
+                    .font(.system(size: 13, weight: .regular))
+                    .foregroundStyle(t.secondaryInk)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+
+                QuranRoundedIcon(glyph: .chevronRight, size: 11.5)
+                    .foregroundStyle(t.secondaryInk.opacity(0.65))
+            }
+            .padding(.horizontal, 15)
+            .padding(.vertical, 13)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+// MARK: - Dedicated Full-Page Native iOS Journal Lock Subpage (Clean Outline Padlock, Zero Modal Sheet!)
+
+struct JournalLockSettingsPageView: View {
+    @EnvironmentObject private var store: QuranStore
+    @ObservedObject private var vault = QuranJournalVaultSecurity.shared
+    @Environment(\.quranTheme) private var theme
+    @Environment(\.dismiss) private var dismiss
+
+    private enum FlowStep: Equatable {
+        case idle
+        case createFirst
+        case confirmFirst(String)
+        case verifyCurrentForChange
+        case enterNewPin(String)
+        case confirmNewPin(current: String, next: String)
+        case verifyCurrentForDisable
+    }
+
+    @State private var step: FlowStep = .idle
+    @State private var digits: String = ""
+    @State private var isFocused: Bool = false
+    @State private var isRejecting: Bool = false
+    @State private var isConfirmedSuccess: Bool = false
+    @State private var shakeX: CGFloat = 0
+
+    private let pinDigits = QuranJournalVaultSecurity.pinLength
+    private var crimson: Color { Color(red: 0.90, green: 0.24, blue: 0.24) }
+
+    var body: some View {
+        let t = theme.tokens
+        let lang = store.language
+        let lockedNotesCount = store.journalNotes.filter(\.isLocked).count
+        let cooldown = vault.remainingCooldownSeconds()
+
+        ZStack(alignment: .top) {
+            QuranLiquidCanvas()
+
+            ScrollView(showsIndicators: false) {
+                VStack(alignment: .leading, spacing: 16) {
+                    // 1. Minimalist Native iOS Status Card with Crisp Outline Padlock
+                    HStack(alignment: .top, spacing: 14) {
+                        ZStack {
+                            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                .fill(vault.hasConfiguredPin ? t.accent.opacity(0.13) : t.insetSurface)
+                                .frame(width: 44, height: 44)
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                        .strokeBorder(vault.hasConfiguredPin ? t.accent.opacity(0.26) : t.hairline, lineWidth: 0.8)
+                                )
+
+                            QuranPadlockOutlineIcon(
+                                size: 19,
+                                isUnlocked: !vault.hasConfiguredPin,
+                                strokeWidth: 1.80
+                            )
+                            .foregroundStyle(vault.hasConfiguredPin ? t.accent : t.secondaryInk)
+                        }
+
+                        VStack(alignment: .leading, spacing: 4) {
+                            HStack(spacing: 8) {
+                                Text(
+                                    vault.hasConfiguredPin
+                                        ? L.m(lang, en: "6-Digit PIN Active", id: "PIN 6 Angka Aktif", nl: "6-cijferige PIN actief", fr: "PIN à 6 chiffres actif", de: "6-stellige PIN aktiv", zh: "6 位密码锁已开启", ja: "6桁PINロック有効")
+                                        : L.m(lang, en: "Journal Lock Off", id: "Kunci Jurnal Nonaktif", nl: "Dagboekslot uit", fr: "Verrou désactivé", de: "Journal-Sperre aus", zh: "札记密码锁未开启", ja: "ジャーナルロックオフ")
+                                )
+                                .font(.system(size: 15.5, weight: .semibold))
+                                .foregroundStyle(t.primaryInk)
+
+                                Spacer()
+
+                                if vault.hasConfiguredPin {
+                                    Text(
+                                        L.m(
+                                            lang,
+                                            en: "\(lockedNotesCount) locked",
+                                            id: "\(lockedNotesCount) terkunci",
+                                            nl: "\(lockedNotesCount) vergrendeld",
+                                            fr: "\(lockedNotesCount) verrouillées",
+                                            de: "\(lockedNotesCount) gesperrt",
+                                            zh: "\(lockedNotesCount) 篇已锁",
+                                            ja: "\(lockedNotesCount)件ロック中"
+                                        )
+                                    )
+                                    .font(.system(size: 11.5, weight: .medium).monospacedDigit())
+                                    .foregroundStyle(t.accent)
+                                    .padding(.horizontal, 9)
+                                    .frame(height: 23)
+                                    .background(t.accent.opacity(0.12), in: Capsule(style: .continuous))
+                                }
+                            }
+
+                            Text(
+                                L.m(
+                                    lang,
+                                    en: "Locked journal entries stay hidden from your main timeline and require your 6-digit PIN whenever accessed.",
+                                    id: "Catatan jurnal yang dikunci disembunyikan dari linimasa utama dan hanya dapat dibuka menggunakan PIN 6 angka.",
+                                    nl: "Vergrendelde notities blijven verborgen op je tijdlijn en vereisen je 6-cijferige PIN.",
+                                    fr: "Les notes verrouillées restent masquées de la chronologie principale et exigent votre code PIN à 6 chiffres.",
+                                    de: "Gesperrte Einträge bleiben in der Hauptansicht ausgeblendet und erfordern deine 6-stellige PIN.",
+                                    zh: "加锁札记将从主时间线隐藏，每次查看均需验证 6 位数字密码。",
+                                    ja: "ロックされたノートはメインのタイムラインから非表示になり、閲覧時に6桁のPINが必要です。"
+                                )
+                            )
+                            .font(.system(size: 12.5, weight: .regular))
+                            .foregroundStyle(t.secondaryInk)
+                            .lineSpacing(2.5)
+                            .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                    .padding(16)
+                    .quranEditorialSurface(cornerRadius: 20)
+
+                    // 2. Inline Native iOS Action Group or Active 6-Digit PIN Pad Card
+                    if step == .idle {
+                        if vault.hasConfiguredPin {
+                            VStack(spacing: 0) {
+                                Button {
+                                    startStep(.verifyCurrentForChange)
+                                } label: {
+                                    HStack(spacing: 12) {
+                                        Image(systemName: "key")
+                                            .font(.system(size: 14.5, weight: .medium))
+                                            .foregroundStyle(t.accent)
+                                            .frame(width: 32, height: 32)
+                                            .background(t.accent.opacity(0.12), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+
+                                        Text(L.m(lang, en: "Change 6-Digit PIN", id: "Ubah PIN 6 Angka", nl: "Wijzig 6-cijferige PIN", fr: "Modifier le code PIN", de: "6-stellige PIN ändern", zh: "更改 6 位密码", ja: "6桁のPINを変更"))
+                                            .font(.system(size: 14.5, weight: .medium))
+                                            .foregroundStyle(t.primaryInk)
+
+                                        Spacer()
+
+                                        QuranRoundedIcon(glyph: .chevronRight, size: 11.5)
+                                            .foregroundStyle(t.secondaryInk.opacity(0.65))
+                                    }
+                                    .padding(.horizontal, 15)
+                                    .padding(.vertical, 13.5)
+                                    .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+
+                                Divider()
+                                    .overlay(t.hairline)
+                                    .padding(.leading, 59)
+
+                                Button {
+                                    startStep(.verifyCurrentForDisable)
+                                } label: {
+                                    HStack(spacing: 12) {
+                                        QuranPadlockOutlineIcon(size: 15, isUnlocked: true, strokeWidth: 1.75)
+                                            .foregroundStyle(crimson)
+                                            .frame(width: 32, height: 32)
+                                            .background(crimson.opacity(0.12), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+
+                                        Text(L.m(lang, en: "Turn Off PIN Lock", id: "Matikan Kunci PIN", nl: "PIN-slot uitschakelen", fr: "Désactiver le code PIN", de: "PIN-Sperre deaktivieren", zh: "关闭密码锁", ja: "PINロックをオフ"))
+                                            .font(.system(size: 14.5, weight: .medium))
+                                            .foregroundStyle(crimson)
+
+                                        Spacer()
+
+                                        QuranRoundedIcon(glyph: .chevronRight, size: 11.5)
+                                            .foregroundStyle(t.secondaryInk.opacity(0.65))
+                                    }
+                                    .padding(.horizontal, 15)
+                                    .padding(.vertical, 13.5)
+                                    .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                            }
+                            .quranEditorialSurface(cornerRadius: 20)
+                        } else {
+                            VStack(spacing: 0) {
+                                Button {
+                                    startStep(.createFirst)
+                                } label: {
+                                    HStack(spacing: 12) {
+                                        QuranPadlockOutlineIcon(size: 15, isUnlocked: false, strokeWidth: 1.75)
+                                            .foregroundStyle(t.accent)
+                                            .frame(width: 32, height: 32)
+                                            .background(t.accent.opacity(0.12), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+
+                                        Text(L.m(lang, en: "Set Up 6-Digit PIN", id: "Aktifkan PIN 6 Angka", nl: "6-cijferige PIN instellen", fr: "Configurer un PIN à 6 chiffres", de: "6-stellige PIN einrichten", zh: "设置 6 位密码锁", ja: "6桁のPINを設定"))
+                                            .font(.system(size: 14.5, weight: .semibold))
+                                            .foregroundStyle(t.accent)
+
+                                        Spacer()
+
+                                        QuranRoundedIcon(glyph: .chevronRight, size: 11.5)
+                                            .foregroundStyle(t.accent.opacity(0.75))
+                                    }
+                                    .padding(.horizontal, 15)
+                                    .padding(.vertical, 13.5)
+                                    .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                            }
+                            .quranEditorialSurface(cornerRadius: 20)
+                        }
+                    } else {
+                        ZStack {
+                            VaultNumericPinHiddenField(text: $digits, isFocused: $isFocused, maxDigits: pinDigits)
+                                .frame(width: 1, height: 1)
+                                .opacity(0.01)
+
+                            VStack(spacing: 16) {
+                                ZStack {
+                                    Circle()
+                                        .fill((isRejecting ? crimson : t.accent).opacity(0.12))
+                                        .frame(width: 50, height: 50)
+
+                                    QuranPadlockOutlineIcon(
+                                        size: 21,
+                                        isUnlocked: isConfirmedSuccess || step == .verifyCurrentForDisable,
+                                        strokeWidth: 1.85
+                                    )
+                                    .foregroundStyle(isRejecting ? crimson : t.accent)
+                                }
+
+                                VStack(spacing: 4) {
+                                    Text(
+                                        isRejecting
+                                            ? L.m(lang, en: "PIN didn't match", id: "PIN tidak sesuai", nl: "PIN komt niet overeen", fr: "Code PIN incorrect", de: "PIN stimmt nicht", zh: "密码不匹配", ja: "PINが一致しません")
+                                            : stepPrompt(for: lang)
+                                    )
+                                    .font(.system(size: 15, weight: .semibold))
+                                    .foregroundStyle(isRejecting ? crimson : t.primaryInk)
+
+                                    Text(stepSubprompt(for: lang))
+                                        .font(.system(size: 12, weight: .regular))
+                                        .foregroundStyle(t.secondaryInk)
+                                }
+
+                                if cooldown > 0 {
+                                    Text(
+                                        L.m(
+                                            lang,
+                                            en: "Try again in \(cooldown)s",
+                                            id: "Coba lagi dalam \(cooldown) detik",
+                                            nl: "Probeer opnieuw over \(cooldown)s",
+                                            fr: "Réessayez dans \(cooldown)s",
+                                            de: "Erneut versuchen in \(cooldown)s",
+                                            zh: "请在 \(cooldown) 秒后重试",
+                                            ja: "\(cooldown)秒後に再試行してください"
+                                        )
+                                    )
+                                    .font(.system(size: 12.5, weight: .medium).monospacedDigit())
+                                    .foregroundStyle(crimson)
+                                } else {
+                                    HStack(spacing: 14) {
+                                        ForEach(0..<pinDigits, id: \.self) { idx in
+                                            let filled = idx < digits.count || isConfirmedSuccess
+                                            let col: Color = isRejecting ? crimson : (filled ? t.primaryInk : t.strongHairline)
+
+                                            Circle()
+                                                .fill(filled || isRejecting ? col : Color.clear)
+                                                .overlay(Circle().strokeBorder(col, lineWidth: (filled || isRejecting) ? 0 : 1.4))
+                                                .frame(width: 13, height: 13)
+                                                .animation(.easeOut(duration: 0.14), value: filled)
+                                        }
+                                    }
+                                    .padding(.vertical, 6)
+                                    .offset(x: shakeX)
+                                }
+
+                                Button {
+                                    cancelActiveFlow()
+                                } label: {
+                                    Text(L.cancelLabel(lang))
+                                        .font(.system(size: 13, weight: .medium))
+                                        .foregroundStyle(t.secondaryInk)
+                                        .padding(.horizontal, 16)
+                                        .frame(height: 32)
+                                        .background(t.insetSurface, in: Capsule(style: .continuous))
+                                }
+                                .buttonStyle(.plain)
+                                .padding(.top, 2)
+                            }
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 24)
+                            .padding(.horizontal, 16)
+                            .quranEditorialSurface(cornerRadius: 20)
+                            .contentShape(Rectangle())
+                            .onTapGesture {
+                                isFocused = true
+                            }
+                        }
+                    }
+                }
+                .padding(.horizontal, 18)
+                .quranSmartBottomClearance(hasNavbar: false)
+                .quranAdaptiveCanvasColumn()
+            }
+            .scrollDismissesKeyboard(.interactively)
+            .ignoresSafeArea(edges: .bottom)
+            .quranSubpageScrollTopClearance()
+            .quranStatusBarScrollBlur()
+
+            // Floating Native Liquid Glass Back Orb + Title Capsule
+            HStack(spacing: 8) {
+                Button {
+                    QuranHaptics.light()
+                    isFocused = false
+                    quranDismissKeyboard()
+                    dismiss()
+                } label: {
+                    QuranRoundedIcon(glyph: .backArrow, size: 15, strokeWidth: 2.0)
+                        .foregroundStyle(t.primaryInk)
+                        .frame(width: 40, height: 40)
+                        .contentShape(Circle())
+                        .quranGlassOrb(interactive: true)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(L.back(lang))
+
+                Text(SettingsSubpage.journalLock.title(for: lang))
+                    .font(.system(size: 15.5, weight: .semibold))
+                    .tracking(-0.15)
+                    .foregroundStyle(t.primaryInk)
+                    .lineLimit(1)
+                    .padding(.horizontal, 15)
+                    .frame(height: 40)
+                    .quranGlassCapsule(interactive: false)
+
+                Spacer()
+            }
+            .quranSubpageFloatingHeaderAnchor()
+            .quranAdaptiveCanvasColumn()
+            .zIndex(20)
+        }
+        .ignoresSafeArea(edges: .bottom)
+        .onChange(of: digits) { _, val in
+            handlePageDigits(val, lang: lang)
+        }
+        .onDisappear {
+            isFocused = false
+            quranDismissKeyboard()
+        }
+    }
+
+    private func startStep(_ target: FlowStep) {
+        QuranHaptics.selection()
+        digits = ""
+        isRejecting = false
+        isConfirmedSuccess = false
+        withAnimation(QuranLiquidSpring.morph) {
+            step = target
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
+            isFocused = true
+        }
+    }
+
+    private func cancelActiveFlow() {
+        QuranHaptics.light()
+        isFocused = false
+        quranDismissKeyboard()
+        digits = ""
+        isRejecting = false
+        isConfirmedSuccess = false
+        withAnimation(QuranLiquidSpring.morph) {
+            step = .idle
+        }
+    }
+
+    private func stepPrompt(for lang: AppLanguage) -> String {
+        switch step {
+        case .idle:
+            return ""
+        case .createFirst:
+            return L.m(lang, en: "Create 6-digit PIN", id: "Buat PIN 6 angka", nl: "Maak 6-cijferige PIN", fr: "Créer un code PIN à 6 chiffres", de: "6-stellige PIN erstellen", zh: "设置 6 位数字密码", ja: "6桁のPINを作成")
+        case .confirmFirst:
+            return L.m(lang, en: "Confirm 6-digit PIN", id: "Ulangi PIN 6 angka", nl: "Bevestig je PIN", fr: "Confirmez votre PIN", de: "PIN bestätigen", zh: "再次输入确认密码", ja: "PINを再入力")
+        case .verifyCurrentForChange, .verifyCurrentForDisable:
+            return L.m(lang, en: "Enter current PIN", id: "Masukkan PIN saat ini", nl: "Voer huidige PIN in", fr: "Saisissez le PIN actuel", de: "Aktuelle PIN eingeben", zh: "输入当前密码", ja: "現在のPINを入力")
+        case .enterNewPin:
+            return L.m(lang, en: "Enter new 6-digit PIN", id: "Masukkan PIN baru 6 angka", nl: "Voer nieuwe 6-cijferige PIN in", fr: "Nouveau PIN à 6 chiffres", de: "Neue 6-stellige PIN eingeben", zh: "输入新 6 位密码", ja: "新しい6桁のPINを入力")
+        case .confirmNewPin:
+            return L.m(lang, en: "Confirm new PIN", id: "Ulangi PIN baru", nl: "Bevestig nieuwe PIN", fr: "Confirmez le nouveau PIN", de: "Neue PIN bestätigen", zh: "确认新密码", ja: "新しいPINを再入力")
+        }
+    }
+
+    private func stepSubprompt(for lang: AppLanguage) -> String {
+        switch step {
+        case .verifyCurrentForDisable:
+            return L.m(lang, en: "All locked notes will return to your main timeline", id: "Semua catatan terkunci akan kembali tampil di linimasa", nl: "Vergrendelde notities keren terug naar de tijdlijn", fr: "Les notes verrouillées reviendront dans la chronologie", de: "Gesperrte Einträge kehren in die Zeitleiste zurück", zh: "关闭后所有加锁札记将恢复显示", ja: "すべてのロック中ノートが通常のタイムラインに戻ります")
+        default:
+            return L.m(lang, en: "Tap digits area if keyboard is hidden", id: "Ketuk area titik PIN bila papan ketik tertutup", nl: "Tik hier om het toetsenbord te openen", fr: "Touchez pour ouvrir le clavier", de: "Tippen, um die Tastatur zu öffnen", zh: "点按圆点区域可唤起数字键盘", ja: "タップしてテンキーを表示")
+        }
+    }
+
+    private func rejectOnPage(revertTo fallback: FlowStep? = nil) {
+        QuranHaptics.error()
+        isRejecting = true
+        let shakeSteps: [(Double, CGFloat)] = [
+            (0.00, -11),
+            (0.05,  10),
+            (0.10,  -7),
+            (0.15,   5),
+            (0.20,  -2),
+            (0.25,   0)
+        ]
+        for s in shakeSteps {
+            DispatchQueue.main.asyncAfter(deadline: .now() + s.0) {
+                withAnimation(.easeInOut(duration: 0.05)) {
+                    shakeX = s.1
+                }
+            }
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.36) {
+            withAnimation(.easeOut(duration: 0.16)) {
+                if let fallback { step = fallback }
+                digits = ""
+                isRejecting = false
+            }
+            isFocused = true
+        }
+    }
+
+    private func finishFlowWithSuccess(toast: String) {
+        QuranHaptics.success()
+        isFocused = false
+        quranDismissKeyboard()
+        withAnimation(.easeOut(duration: 0.16)) {
+            isConfirmedSuccess = true
+        }
+        store.showToast(toast)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.24) {
+            withAnimation(QuranLiquidSpring.morph) {
+                digits = ""
+                isConfirmedSuccess = false
+                step = .idle
+            }
+        }
+    }
+
+    private func handlePageDigits(_ val: String, lang: AppLanguage) {
+        if !isRejecting && !val.isEmpty && val.count < pinDigits {
+            QuranHaptics.light()
+        }
+        guard !isRejecting, !isConfirmedSuccess, val.count == pinDigits else { return }
+        if vault.remainingCooldownSeconds() > 0 {
+            rejectOnPage()
+            return
+        }
+
+        switch step {
+        case .idle:
+            break
+
+        case .createFirst:
+            QuranHaptics.selection()
+            let captured = val
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
+                withAnimation(QuranLiquidSpring.islandMorph) {
+                    step = .confirmFirst(captured)
+                    digits = ""
+                }
+            }
+
+        case .confirmFirst(let first):
+            if val == first, vault.configureInitialPin(val) {
+                finishFlowWithSuccess(
+                    toast: L.m(lang, en: "6-digit PIN saved", id: "PIN 6 angka aktif", nl: "PIN opgeslagen", fr: "PIN enregistré", de: "PIN gespeichert", zh: "6位密码锁已启用", ja: "6桁のPINを設定しました")
+                )
+            } else {
+                rejectOnPage(revertTo: .createFirst)
+            }
+
+        case .verifyCurrentForChange:
+            if vault.verifyPin(val) {
+                QuranHaptics.selection()
+                let cur = val
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
+                    withAnimation(QuranLiquidSpring.morph) {
+                        step = .enterNewPin(cur)
+                        digits = ""
+                    }
+                }
+            } else {
+                rejectOnPage()
+            }
+
+        case .enterNewPin(let cur):
+            QuranHaptics.selection()
+            let next = val
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
+                withAnimation(QuranLiquidSpring.morph) {
+                    step = .confirmNewPin(current: cur, next: next)
+                    digits = ""
+                }
+            }
+
+        case .confirmNewPin(let cur, let next):
+            if val == next, vault.changePin(currentPin: cur, newPin: val) {
+                finishFlowWithSuccess(
+                    toast: L.m(lang, en: "PIN updated", id: "PIN berhasil diubah", nl: "PIN bijgewerkt", fr: "PIN mis à jour", de: "PIN aktualisiert", zh: "密码已更新", ja: "PINを変更しました")
+                )
+            } else {
+                rejectOnPage(revertTo: .enterNewPin(cur))
+            }
+
+        case .verifyCurrentForDisable:
+            if vault.disablePin(currentPin: val, store: store) {
+                finishFlowWithSuccess(
+                    toast: L.m(lang, en: "Journal Lock turned off", id: "Kunci PIN dimatikan", nl: "PIN-slot uitgeschakeld", fr: "Verrou désactivé", de: "PIN-Sperre deaktiviert", zh: "已关闭密码锁", ja: "PINロックをオフにしました")
+                )
+            } else {
+                rejectOnPage()
+            }
+        }
     }
 }

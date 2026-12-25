@@ -435,37 +435,6 @@ struct QuranHomeView: View {
 
                     Spacer(minLength: 2)
 
-                    // Circular Native Liquid Glass Habit & Worship Summary Orb (Pushes Full Habit Summary Page!)
-                    Button {
-                        QuranHaptics.selection()
-                        store.openHabitSummaryPage()
-                    } label: {
-                        QuranHabitOrbitIcon(size: iconSz, strokeWidth: 1.8)
-                            .foregroundStyle(t.primaryInk)
-                            .frame(width: orbSize, height: orbSize)
-                            .contentShape(Circle())
-                            .quranGlassOrb(interactive: true)
-                    }
-                    .buttonStyle(.plain)
-                    .transition(
-                        .asymmetric(
-                            insertion: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.84, anchor: .trailing)),
-                            removal: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.84, anchor: .trailing))
-                        )
-                    )
-                    .accessibilityLabel(
-                        L.m(
-                            lang,
-                            en: "Habit Summary",
-                            id: "Ringkasan Habit",
-                            nl: "Gewoonte-overzicht",
-                            fr: "Résumé des habitudes",
-                            de: "Gewohnheitsübersicht",
-                            zh: "日常功修概览",
-                            ja: "習慣サマリー"
-                        )
-                    )
-
                     // Unified Smart Search & Specific Verse Jump Orb (Expands fluidly into the full top Liquid Glass Search Bar!)
                     Button {
                         openInlineSearch()
@@ -899,10 +868,13 @@ struct QuranHomeView: View {
                         Text(displayTitle)
                             .font(.system(size: 14.5, weight: .bold))
                             .foregroundStyle(t.primaryInk)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.80)
                         Text("\(s.meaning(for: lang)) · \(s.ayahCount) \(L.verses(lang)) · \(L.juzNumber(lang, s.startJuz))")
                             .font(.system(size: 11.5).monospacedDigit())
                             .foregroundStyle(t.secondaryInk)
                             .lineLimit(1)
+                            .minimumScaleFactor(0.84)
                     }
                     Spacer()
                     HStack(spacing: 4) {
@@ -953,10 +925,13 @@ struct QuranHomeView: View {
                                 .font(.system(size: 14, weight: .semibold))
                                 .foregroundStyle(t.primaryInk)
                                 .lineLimit(1)
+                                .minimumScaleFactor(0.80)
+                                .layoutPriority(2)
                             Text(s.shortMetaLine(for: lang))
                                 .font(.system(size: 11.5))
                                 .foregroundStyle(t.secondaryInk)
                                 .lineLimit(1)
+                                .minimumScaleFactor(0.84)
                         }
                         Spacer(minLength: 4)
                         if !store.isTranslationOnlyActive {
@@ -965,6 +940,7 @@ struct QuranHomeView: View {
                                 .foregroundStyle(t.accent)
                                 .environment(\.layoutDirection, .rightToLeft)
                                 .lineLimit(1)
+                                .fixedSize(horizontal: true, vertical: false)
                         }
                     }
                     .contentShape(Rectangle())
@@ -1482,7 +1458,8 @@ struct QuranHomeView: View {
                             .foregroundStyle(zone.titleInk)
                             .shadow(color: zone.midLeftShadow, radius: 3, x: 0, y: 0.5)
                             .lineLimit(1)
-                            .minimumScaleFactor(0.85)
+                            .minimumScaleFactor(0.80)
+                            .layoutPriority(2)
 
                         Text(verseProgressSubtitle)
                             .font(.system(size: 13, weight: .medium).monospacedDigit())
@@ -3048,7 +3025,7 @@ private struct SurahRowCard: View, Equatable {
         let metaLine = "\(surah.revelationLabel(for: language)) · \(surah.ayahCount) \(L.verses(language))"
 
         VStack(spacing: 0) {
-            HStack(spacing: 13) {
+            HStack(spacing: 11) {
                 QuranSurahMedallionBadge(
                     number: surah.number,
                     size: 42,
@@ -3057,22 +3034,18 @@ private struct SurahRowCard: View, Equatable {
                 )
 
                 VStack(alignment: .leading, spacing: 2.5) {
-                    HStack(spacing: 6) {
+                    HStack(spacing: 5) {
                         Text(primaryTitle)
                             .font(.system(size: 15.5, weight: active ? .semibold : .medium))
                             .tracking(-0.22)
                             .foregroundStyle(active ? t.accent : t.primaryInk)
                             .lineLimit(1)
+                            .minimumScaleFactor(0.80)
+                            .layoutPriority(2)
 
                         if isPlaying {
                             AnimatedRecitationEqualizer(isPlaying: true, tint: t.accent)
                                 .scaleEffect(0.72)
-                        } else if isLastRead, let ayah = lastReadAyah {
-                            Text("· \(L.verse(language)) \(ayah)")
-                                .font(.system(size: 11, weight: .semibold).monospacedDigit())
-                                .foregroundStyle(t.accent.opacity(0.90))
-                                .lineLimit(1)
-                                .fixedSize()
                         }
                     }
 
@@ -3080,20 +3053,36 @@ private struct SurahRowCard: View, Equatable {
                         .font(.system(size: 12.2, weight: .regular))
                         .foregroundStyle(t.primaryInk.opacity(isDark ? 0.72 : 0.66))
                         .lineLimit(1)
+                        .minimumScaleFactor(0.82)
+                        .layoutPriority(1)
 
-                    Text(metaLine)
-                        .font(.system(size: 10.8, weight: .regular).monospacedDigit())
-                        .foregroundStyle(t.secondaryInk.opacity(0.84))
-                        .lineLimit(1)
+                    HStack(spacing: 4) {
+                        Text(metaLine)
+                            .font(.system(size: 10.8, weight: .regular).monospacedDigit())
+                            .foregroundStyle(t.secondaryInk.opacity(0.84))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.85)
+
+                        if isLastRead && !isPlaying, let ayah = lastReadAyah {
+                            Text("· \(L.verse(language)) \(ayah)")
+                                .font(.system(size: 10.8, weight: .semibold).monospacedDigit())
+                                .foregroundStyle(t.accent.opacity(0.92))
+                                .lineLimit(1)
+                                .fixedSize(horizontal: true, vertical: false)
+                        }
+                    }
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
 
-                Spacer(minLength: 8)
+                Spacer(minLength: 6)
 
                 VStack(alignment: .trailing, spacing: 3) {
                     if !isTranslationOnly {
                         Text(surah.arabicName)
                             .font(arabicFont)
                             .foregroundStyle(active ? t.accent : t.primaryInk.opacity(0.94))
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
                             .environment(\.layoutDirection, .rightToLeft)
                     }
 
@@ -3101,6 +3090,8 @@ private struct SurahRowCard: View, Equatable {
                         .font(.system(size: 11, weight: .medium).monospacedDigit())
                         .tracking(-0.08)
                         .foregroundStyle(t.secondaryInk.opacity(0.76))
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
                 }
             }
             .padding(.horizontal, 14)
@@ -3379,6 +3370,8 @@ struct QuranSharedHomeRouteDestination: View {
 // MARK: - Minimalist Native iOS Habit Summary (Apple Health & SwiftCharts Grammar — Clean, Spacious, Interactive!)
 
 struct HabitJourneySummaryPageView: View {
+    var isInlineEmbedded: Bool = false
+
     @EnvironmentObject private var repository: QuranRepository
     @EnvironmentObject private var store: QuranStore
     @Environment(\.quranTheme) private var theme
@@ -3804,97 +3797,113 @@ struct HabitJourneySummaryPageView: View {
         )
     }
 
+    @ViewBuilder
+    private func summaryContentSections(
+        snap: HabitPeriodSnapshot,
+        tokens t: QuranThemeTokens,
+        lang: AppLanguage,
+        isDark: Bool
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            // 1. Clean Native Segmented Period Control
+            QuranSegmentedPillTrack {
+                ForEach(SummaryPeriod.allCases) { p in
+                    let active = (selectedPeriod == p)
+                    Button {
+                        guard selectedPeriod != p else { return }
+                        QuranHaptics.selection()
+                        withAnimation(QuranLiquidSpring.islandMorph) {
+                            selectedPeriod = p
+                            selectedSlotIndex = nil
+                        }
+                    } label: {
+                        Text(p.title(for: lang))
+                            .font(.system(size: 12.5, weight: active ? .semibold : .medium))
+                            .foregroundStyle(active ? t.primaryInk : t.secondaryInk)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 34)
+                            .modifier(ActiveGlassPillModifier(isActive: active, id: "habitSummaryPeriodPill", namespace: periodSegNamespace))
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+
+            // 2. Native iOS Interactive Chart Card (Apple Health / Screen Time Style via SwiftCharts)
+            nativeHealthChartCard(snap: snap, tokens: t, lang: lang, isDark: isDark)
+
+            // 3. Clean Minimalist 5-Time Prayer Progress Card
+            minimalistPrayerBreakdownCard(snap: snap, tokens: t, lang: lang)
+
+            // 4. Native iOS Inset-Grouped Highlights Card (Zero Duplicate Input Forms!)
+            nativeHighlightsGroupedCard(snap: snap, tokens: t, lang: lang, isDark: isDark)
+        }
+    }
+
     var body: some View {
         let t = theme.tokens
         let lang = store.language
         let isDark = isDarkResolved
         let snap = computeSnapshot(for: selectedPeriod, lang: lang)
 
-        ZStack(alignment: .top) {
-            QuranLiquidCanvas()
+        Group {
+            if isInlineEmbedded {
+                summaryContentSections(snap: snap, tokens: t, lang: lang, isDark: isDark)
+            } else {
+                ZStack(alignment: .top) {
+                    QuranLiquidCanvas()
 
-            ScrollView(showsIndicators: false) {
-                VStack(alignment: .leading, spacing: 16) {
-                    // 1. Clean Native Segmented Period Control
-                    QuranSegmentedPillTrack {
-                        ForEach(SummaryPeriod.allCases) { p in
-                            let active = (selectedPeriod == p)
-                            Button {
-                                guard selectedPeriod != p else { return }
-                                QuranHaptics.selection()
-                                withAnimation(QuranLiquidSpring.islandMorph) {
-                                    selectedPeriod = p
-                                    selectedSlotIndex = nil
-                                }
-                            } label: {
-                                Text(p.title(for: lang))
-                                    .font(.system(size: 12.5, weight: active ? .semibold : .medium))
-                                    .foregroundStyle(active ? t.primaryInk : t.secondaryInk)
-                                    .frame(maxWidth: .infinity)
-                                    .frame(height: 34)
-                                    .modifier(ActiveGlassPillModifier(isActive: active, id: "habitSummaryPeriodPill", namespace: periodSegNamespace))
-                            }
-                            .buttonStyle(.plain)
-                        }
+                    ScrollView(showsIndicators: false) {
+                        summaryContentSections(snap: snap, tokens: t, lang: lang, isDark: isDark)
+                            .padding(.horizontal, 18)
+                            .quranSmartBottomClearance(hasNavbar: false)
+                            .quranAdaptiveCanvasColumn()
                     }
+                    .ignoresSafeArea(edges: .bottom)
+                    .quranSubpageScrollTopClearance()
+                    .quranStatusBarScrollBlur()
 
-                    // 2. Native iOS Interactive Chart Card (Apple Health / Screen Time Style via SwiftCharts)
-                    nativeHealthChartCard(snap: snap, tokens: t, lang: lang, isDark: isDark)
+                    // Floating Native iOS 26 / 27 Liquid Glass Page Header
+                    HStack(spacing: 8) {
+                        Button {
+                            QuranHaptics.light()
+                            dismiss()
+                        } label: {
+                            QuranRoundedIcon(glyph: .backArrow, size: 15, strokeWidth: 2.0)
+                                .foregroundStyle(t.primaryInk)
+                                .frame(width: 40, height: 40)
+                                .contentShape(Circle())
+                                .quranGlassOrb(interactive: true)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(L.m(lang, en: "Back", id: "Kembali", nl: "Terug", fr: "Retour", de: "Zurück", zh: "返回", ja: "戻る"))
 
-                    // 3. Clean Minimalist 5-Time Prayer Progress Card
-                    minimalistPrayerBreakdownCard(snap: snap, tokens: t, lang: lang)
-
-                    // 4. Native iOS Inset-Grouped Highlights Card (Zero Duplicate Input Forms!)
-                    nativeHighlightsGroupedCard(snap: snap, tokens: t, lang: lang, isDark: isDark)
-                }
-                .padding(.horizontal, 18)
-                .quranSmartBottomClearance(hasNavbar: false)
-                .quranAdaptiveCanvasColumn()
-            }
-            .ignoresSafeArea(edges: .bottom)
-            .quranSubpageScrollTopClearance()
-            .quranStatusBarScrollBlur()
-
-            // Floating Native iOS 26 / 27 Liquid Glass Page Header
-            HStack(spacing: 8) {
-                Button {
-                    QuranHaptics.light()
-                    dismiss()
-                } label: {
-                    QuranRoundedIcon(glyph: .backArrow, size: 15, strokeWidth: 2.0)
+                        Text(
+                            L.m(
+                                lang,
+                                en: "Habit Summary",
+                                id: "Ringkasan Habit",
+                                nl: "Gewoonte-overzicht",
+                                fr: "Résumé des habitudes",
+                                de: "Gewohnheitsübersicht",
+                                zh: "日常功修概览",
+                                ja: "習慣サマリー"
+                            )
+                        )
+                        .font(.system(size: 15, weight: .semibold))
+                        .tracking(-0.15)
                         .foregroundStyle(t.primaryInk)
-                        .frame(width: 40, height: 40)
-                        .contentShape(Circle())
-                        .quranGlassOrb(interactive: true)
+                        .lineLimit(1)
+                        .padding(.horizontal, 16)
+                        .frame(height: 40)
+                        .quranGlassCapsule(interactive: false)
+
+                        Spacer(minLength: 4)
+                    }
+                    .quranSubpageFloatingHeaderAnchor()
+                    .quranAdaptiveCanvasColumn()
+                    .zIndex(15)
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel(L.m(lang, en: "Back", id: "Kembali", nl: "Terug", fr: "Retour", de: "Zurück", zh: "返回", ja: "戻る"))
-
-                Text(
-                    L.m(
-                        lang,
-                        en: "Habit Summary",
-                        id: "Ringkasan Habit",
-                        nl: "Gewoonte-overzicht",
-                        fr: "Résumé des habitudes",
-                        de: "Gewohnheitsübersicht",
-                        zh: "日常功修概览",
-                        ja: "習慣サマリー"
-                    )
-                )
-                .font(.system(size: 15, weight: .semibold))
-                .tracking(-0.15)
-                .foregroundStyle(t.primaryInk)
-                .lineLimit(1)
-                .padding(.horizontal, 16)
-                .frame(height: 40)
-                .quranGlassCapsule(interactive: false)
-
-                Spacer(minLength: 4)
             }
-            .quranSubpageFloatingHeaderAnchor()
-            .quranAdaptiveCanvasColumn()
-            .zIndex(15)
         }
         .onChange(of: selectedSlotIndex) { oldVal, newVal in
             if newVal != nil && newVal != oldVal {
@@ -4411,8 +4420,10 @@ struct HabitJourneySummaryPageView: View {
                 isDark: isDark
             ) {
                 QuranHaptics.selection()
-                dismiss()
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
+                if !isInlineEmbedded {
+                    dismiss()
+                }
+                DispatchQueue.main.asyncAfter(deadline: .now() + (isInlineEmbedded ? 0.02 : 0.12)) {
                     store.selectedTab = .bookmarks
                 }
             }

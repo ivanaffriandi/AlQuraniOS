@@ -11,6 +11,7 @@ struct QuranStartView: View {
     @Environment(\.colorScheme) private var systemScheme
 
     @Namespace private var themeRingNamespace
+    @Namespace private var startBottomPillNamespace
 
     @State private var showTopBar: Bool = false
     @State private var showCalligraphy: Bool = false
@@ -22,6 +23,11 @@ struct QuranStartView: View {
     @State private var isDraggingThemeSlider: Bool = false
     @State private var themeSliderDragX: CGFloat = 0
     @State private var themeSliderIdleTask: Task<Void, Never>? = nil
+    @State private var startNameDraft: String = ""
+    @State private var hasCompletedStartNameStep: Bool = false
+    @State private var didSeedStartNameState: Bool = false
+    @State private var nameMorphBounceScale: CGFloat = 1.0
+    @FocusState private var isStartNameFocused: Bool
 
     let onContinue: () -> Void
 
@@ -57,6 +63,10 @@ struct QuranStartView: View {
                 Spacer(minLength: 32)
                     .contentShape(Rectangle())
                     .onTapGesture {
+                        if isStartNameFocused {
+                            isStartNameFocused = false
+                            quranDismissKeyboard()
+                        }
                         if isThemeSliderExpanded {
                             QuranHaptics.light()
                             withAnimation(QuranLiquidSpring.islandMorph) {
@@ -80,13 +90,13 @@ struct QuranStartView: View {
                             .foregroundStyle(
                                 LinearGradient(
                                     colors: isDark
-                                        ? [t.primaryInk, t.softGold.opacity(0.92), t.primaryInk]
+                                        ? [Color.white, t.primaryInk, t.softGold.opacity(0.95)]
                                         : [t.primaryInk, t.primaryInk.opacity(0.88)],
                                     startPoint: .topLeading,
                                     endPoint: .bottomTrailing
                                 )
                             )
-                            .shadow(color: t.softGold.opacity(isDark ? 0.18 : 0.08), radius: 16, x: 0, y: 4)
+                            .shadow(color: t.softGold.opacity(isDark ? 0.28 : 0.09), radius: 22, x: 0, y: 4)
                             .padding(.vertical, 6)
                             .accessibilityLabel("Al-Qur'an al-Karim")
                     }
@@ -98,6 +108,10 @@ struct QuranStartView: View {
                 .frame(maxWidth: .infinity)
                 .contentShape(Rectangle())
                 .onTapGesture {
+                    if isStartNameFocused {
+                        isStartNameFocused = false
+                        quranDismissKeyboard()
+                    }
                     if isThemeSliderExpanded {
                         QuranHaptics.light()
                         withAnimation(QuranLiquidSpring.islandMorph) {
@@ -110,6 +124,10 @@ struct QuranStartView: View {
                 Spacer(minLength: 32)
                     .contentShape(Rectangle())
                     .onTapGesture {
+                        if isStartNameFocused {
+                            isStartNameFocused = false
+                            quranDismissKeyboard()
+                        }
                         if isThemeSliderExpanded {
                             QuranHaptics.light()
                             withAnimation(QuranLiquidSpring.islandMorph) {
@@ -151,7 +169,27 @@ struct QuranStartView: View {
         }
         .onAppear {
             AppearanceMode.applyWindowInterfaceStyle(.system)
+            if !didSeedStartNameState {
+                didSeedStartNameState = true
+                let existingName = store.userDisplayName.trimmingCharacters(in: .whitespacesAndNewlines)
+                startNameDraft = existingName
+                #if targetEnvironment(simulator)
+                let isAutomatedMockup = (ProcessInfo.processInfo.environment["QURAN_MOCKUP_SCENE"] != nil)
+                #else
+                let isAutomatedMockup = false
+                #endif
+                // Never auto-focus keyboard on appear!
+                hasCompletedStartNameStep = isAutomatedMockup || store.hasCompletedStartNamePrompt || !existingName.isEmpty
+            }
             runEntranceChoreography()
+        }
+        .onChange(of: store.userDisplayName) { _, updated in
+            let cleaned = updated.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !cleaned.isEmpty && !hasCompletedStartNameStep {
+                withAnimation(.interpolatingSpring(mass: 0.48, stiffness: 255, damping: 14.2)) {
+                    hasCompletedStartNameStep = true
+                }
+            }
         }
         .onChange(of: isThemeSliderExpanded) { _, expanded in
             if !expanded {
@@ -364,25 +402,163 @@ struct QuranStartView: View {
         }
     }
 
-    private func bottomControlsSection(tokens t: QuranThemeTokens, isDark: Bool, lang: AppLanguage) -> some View {
-        VStack(spacing: 14) {
-            // Full Liquid Glass Track + Tactile Progressive Haptic Liquid Glass Droplet Arrow Thumb
-            QuranLiquidSlideControl(
-                title: L.slideToRead(lang),
-                labelColor: t.secondaryInk.opacity(0.88),
-                shimmerColor: t.primaryInk.opacity(isDark ? 0.88 : 0.76),
-                knobFill: isDark ? Color.white.opacity(0.95) : Color.white,
-                knobIconColor: isDark ? Color(white: 0.10) : t.primaryInk,
-                progressFill: t.primaryInk.opacity(isDark ? 0.11 : 0.06)
-            ) {
-                isThemeSliderExpanded = false
-                triggerBismillahLaunch()
+    private func completeStartNameOnboarding() {
+        let cleaned = startNameDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+        isStartNameFocused = false
+        quranDismissKeyboard()
+        if !cleaned.isEmpty {
+            store.userDisplayName = cleaned
+        }
+        store.hasCompletedStartNamePrompt = true
+        QuranHaptics.success()
+
+        // Elastic kenyal pre-squeeze followed by single-body Liquid Glass morph into Slide to Read!
+        withAnimation(.interpolatingSpring(mass: 0.36, stiffness: 360, damping: 13.0)) {
+            nameMorphBounceScale = 1.045
+        }
+        withAnimation(.interpolatingSpring(mass: 0.48, stiffness: 250, damping: 13.8)) {
+            hasCompletedStartNameStep = true
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.16) {
+            withAnimation(.interpolatingSpring(mass: 0.46, stiffness: 245, damping: 14.5)) {
+                nameMorphBounceScale = 1.0
             }
+        }
+    }
+
+    private func bottomControlsSection(tokens t: QuranThemeTokens, isDark: Bool, lang: AppLanguage) -> some View {
+        let trimmedDraft = startNameDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+        let hasTypedName = !trimmedDraft.isEmpty
+
+        return VStack(spacing: 14) {
+            ZStack {
+                if hasCompletedStartNameStep {
+                    // Full Liquid Glass Track + Tactile Progressive Haptic Liquid Glass Droplet Arrow Thumb
+                    QuranLiquidSlideControl(
+                        title: L.slideToRead(lang),
+                        labelColor: t.secondaryInk.opacity(isDark ? 0.92 : 0.88),
+                        shimmerColor: isDark ? Color.white.opacity(0.95) : t.primaryInk.opacity(0.78),
+                        knobFill: isDark ? Color.white.opacity(0.96) : Color.white,
+                        knobIconColor: isDark ? Color(white: 0.10) : t.primaryInk,
+                        progressFill: t.primaryInk.opacity(isDark ? 0.13 : 0.06),
+                        morphNamespace: startBottomPillNamespace,
+                        trackMorphID: "startBottomLiquidTrack",
+                        knobMorphID: "startBottomLiquidKnob"
+                    ) {
+                        isThemeSliderExpanded = false
+                        triggerBismillahLaunch()
+                    }
+                    .transition(.identity)
+                } else {
+                    // First-Install Native Liquid Glass Name Input Pillbar (Zero Auto-Keyboard; Kenyal Morphs Into Slider on Checkmark!)
+                    HStack(spacing: 10) {
+                        Image(systemName: "person")
+                            .font(.system(size: 14.5, weight: .semibold))
+                            .foregroundStyle(isStartNameFocused || hasTypedName ? t.primaryInk.opacity(0.88) : t.secondaryInk.opacity(0.76))
+                            .padding(.leading, 14)
+
+                        TextField(
+                            L.m(
+                                lang,
+                                en: "Your name",
+                                id: "Nama panggilanmu",
+                                nl: "Jouw naam",
+                                fr: "Votre prénom",
+                                de: "Dein Name",
+                                zh: "你的称呼",
+                                ja: "お名前"
+                            ),
+                            text: $startNameDraft
+                        )
+                        .font(.system(size: 15, weight: .medium))
+                        .foregroundStyle(t.primaryInk)
+                        .tint(t.accent)
+                        .focused($isStartNameFocused)
+                        .submitLabel(.done)
+                        .autocorrectionDisabled()
+                        .onSubmit {
+                            completeStartNameOnboarding()
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+
+                        Button {
+                            completeStartNameOnboarding()
+                        } label: {
+                            ZStack {
+                                Circle()
+                                    .fill(
+                                        hasTypedName
+                                            ? (isDark ? Color.white.opacity(0.96) : Color.white)
+                                            : (isDark ? Color.white.opacity(0.84) : Color.white.opacity(0.92))
+                                    )
+                                    .overlay(
+                                        Circle()
+                                            .fill(
+                                                RadialGradient(
+                                                    colors: [
+                                                        Color.white.opacity(0.65),
+                                                        Color.white.opacity(0.0)
+                                                    ],
+                                                    center: UnitPoint(x: 0.30, y: 0.24),
+                                                    startRadius: 1,
+                                                    endRadius: 24
+                                                )
+                                            )
+                                    )
+                                    .overlay(
+                                        Circle()
+                                            .strokeBorder(
+                                                LinearGradient(
+                                                    colors: [
+                                                        Color.white.opacity(0.95),
+                                                        Color.black.opacity(0.08)
+                                                    ],
+                                                    startPoint: .topLeading,
+                                                    endPoint: .bottomTrailing
+                                                ),
+                                                lineWidth: 0.8
+                                            )
+                                    )
+                                    .shadow(color: Color.black.opacity(isDark ? 0.26 : 0.14), radius: 8, x: 0, y: 3)
+
+                                Image(systemName: "checkmark")
+                                    .font(.system(size: 15.5, weight: .bold))
+                                    .foregroundStyle(
+                                        hasTypedName
+                                            ? (isDark ? Color(white: 0.10) : t.primaryInk)
+                                            : (isDark ? Color(white: 0.18).opacity(0.75) : t.primaryInk.opacity(0.65))
+                                    )
+                                    .scaleEffect(hasTypedName ? 1.04 : 0.94)
+                                    .animation(QuranLiquidSpring.jellyPress, value: hasTypedName)
+                            }
+                            .frame(width: 48, height: 48)
+                            .matchedGeometryEffect(id: "startBottomLiquidKnob", in: startBottomPillNamespace)
+                            .contentShape(Circle())
+                        }
+                        .buttonStyle(.plain)
+                        .padding(.trailing, 4)
+                        .accessibilityLabel(L.continueButton(lang))
+                    }
+                    .frame(maxWidth: 296)
+                    .frame(height: 56)
+                    .contentShape(Capsule(style: .continuous))
+                    .onTapGesture {
+                        if !isStartNameFocused {
+                            QuranHaptics.selection()
+                            isStartNameFocused = true
+                        }
+                    }
+                    .quranGlassCapsule(interactive: true)
+                    .matchedGeometryEffect(id: "startBottomLiquidTrack", in: startBottomPillNamespace)
+                    .transition(.identity)
+                }
+            }
+            .scaleEffect(x: nameMorphBounceScale, y: 2.0 - nameMorphBounceScale)
 
             Text(L.copyrightLine)
                 .font(.system(size: 10.5, weight: .medium))
                 .tracking(0.15)
-                .foregroundStyle(t.secondaryInk.opacity(0.56))
+                .foregroundStyle(t.secondaryInk.opacity(isDark ? 0.68 : 0.56))
         }
     }
 
@@ -494,13 +670,13 @@ private struct QuranStartSanctuaryMeshBackdrop: View {
             return isDark
                 ? ThemeMeshMatrix(
                     colors: [
-                        c(0.05, 0.06, 0.09), c(0.07, 0.09, 0.14), c(0.11, 0.13, 0.20), c(0.06, 0.08, 0.12),
-                        c(0.06, 0.08, 0.12), c(0.13, 0.16, 0.24), c(0.18, 0.18, 0.24), c(0.08, 0.10, 0.15),
-                        c(0.07, 0.08, 0.11), c(0.16, 0.15, 0.18), c(0.22, 0.19, 0.17), c(0.09, 0.09, 0.12),
-                        c(0.05, 0.05, 0.07), c(0.10, 0.09, 0.11), c(0.13, 0.11, 0.11), c(0.05, 0.06, 0.08)
+                        c(0.12, 0.15, 0.25), c(0.16, 0.20, 0.34), c(0.22, 0.26, 0.40), c(0.14, 0.18, 0.29),
+                        c(0.15, 0.18, 0.29), c(0.25, 0.29, 0.44), c(0.32, 0.31, 0.42), c(0.18, 0.22, 0.34),
+                        c(0.17, 0.19, 0.28), c(0.30, 0.27, 0.33), c(0.38, 0.32, 0.28), c(0.21, 0.21, 0.28),
+                        c(0.13, 0.14, 0.21), c(0.22, 0.20, 0.25), c(0.26, 0.23, 0.23), c(0.14, 0.15, 0.22)
                     ],
-                    causticPrimary: c(0.76, 0.68, 0.52),
-                    causticSecondary: c(0.42, 0.54, 0.78),
+                    causticPrimary: c(0.94, 0.84, 0.64),
+                    causticSecondary: c(0.52, 0.66, 0.94),
                     beamAngleDegrees: -24,
                     beamOriginX: 0.74
                 )
@@ -521,13 +697,13 @@ private struct QuranStartSanctuaryMeshBackdrop: View {
             return isDark
                 ? ThemeMeshMatrix(
                     colors: [
-                        c(0.08, 0.06, 0.05), c(0.14, 0.09, 0.07), c(0.11, 0.07, 0.06), c(0.07, 0.05, 0.05),
-                        c(0.12, 0.08, 0.06), c(0.24, 0.14, 0.10), c(0.18, 0.11, 0.09), c(0.10, 0.07, 0.06),
-                        c(0.10, 0.07, 0.06), c(0.22, 0.14, 0.10), c(0.28, 0.17, 0.11), c(0.11, 0.08, 0.06),
-                        c(0.07, 0.05, 0.04), c(0.13, 0.09, 0.07), c(0.15, 0.10, 0.07), c(0.07, 0.05, 0.04)
+                        c(0.18, 0.13, 0.12), c(0.26, 0.18, 0.15), c(0.23, 0.16, 0.14), c(0.17, 0.12, 0.11),
+                        c(0.23, 0.16, 0.13), c(0.39, 0.25, 0.18), c(0.33, 0.21, 0.17), c(0.21, 0.15, 0.13),
+                        c(0.21, 0.15, 0.12), c(0.37, 0.24, 0.18), c(0.45, 0.29, 0.20), c(0.23, 0.16, 0.14),
+                        c(0.16, 0.11, 0.10), c(0.25, 0.17, 0.14), c(0.29, 0.20, 0.15), c(0.16, 0.12, 0.11)
                     ],
-                    causticPrimary: c(0.90, 0.60, 0.38),
-                    causticSecondary: c(0.72, 0.42, 0.30),
+                    causticPrimary: c(0.98, 0.72, 0.48),
+                    causticSecondary: c(0.84, 0.52, 0.38),
                     beamAngleDegrees: 21,
                     beamOriginX: 0.28
                 )
@@ -548,13 +724,13 @@ private struct QuranStartSanctuaryMeshBackdrop: View {
             return isDark
                 ? ThemeMeshMatrix(
                     colors: [
-                        c(0.03, 0.03, 0.04), c(0.06, 0.07, 0.08), c(0.08, 0.08, 0.10), c(0.04, 0.04, 0.05),
-                        c(0.05, 0.05, 0.06), c(0.11, 0.12, 0.14), c(0.13, 0.13, 0.15), c(0.06, 0.06, 0.07),
-                        c(0.05, 0.05, 0.06), c(0.10, 0.10, 0.12), c(0.14, 0.13, 0.13), c(0.06, 0.06, 0.07),
-                        c(0.03, 0.03, 0.04), c(0.06, 0.06, 0.07), c(0.07, 0.07, 0.08), c(0.03, 0.03, 0.04)
+                        c(0.11, 0.13, 0.18), c(0.16, 0.19, 0.26), c(0.20, 0.23, 0.31), c(0.13, 0.15, 0.21),
+                        c(0.14, 0.17, 0.23), c(0.24, 0.28, 0.37), c(0.28, 0.31, 0.40), c(0.16, 0.19, 0.26),
+                        c(0.14, 0.16, 0.22), c(0.22, 0.25, 0.33), c(0.29, 0.29, 0.35), c(0.16, 0.18, 0.24),
+                        c(0.10, 0.12, 0.17), c(0.17, 0.19, 0.25), c(0.20, 0.21, 0.27), c(0.11, 0.13, 0.18)
                     ],
-                    causticPrimary: c(0.82, 0.84, 0.88),
-                    causticSecondary: c(0.64, 0.62, 0.58),
+                    causticPrimary: c(0.90, 0.93, 0.99),
+                    causticSecondary: c(0.66, 0.74, 0.90),
                     beamAngleDegrees: -18,
                     beamOriginX: 0.66
                 )
@@ -575,13 +751,13 @@ private struct QuranStartSanctuaryMeshBackdrop: View {
             return isDark
                 ? ThemeMeshMatrix(
                     colors: [
-                        c(0.04, 0.09, 0.07), c(0.06, 0.14, 0.11), c(0.10, 0.18, 0.14), c(0.05, 0.10, 0.08),
-                        c(0.05, 0.13, 0.10), c(0.10, 0.24, 0.18), c(0.18, 0.24, 0.16), c(0.07, 0.14, 0.11),
-                        c(0.06, 0.12, 0.09), c(0.16, 0.22, 0.15), c(0.26, 0.23, 0.13), c(0.08, 0.14, 0.10),
-                        c(0.04, 0.08, 0.06), c(0.09, 0.14, 0.10), c(0.13, 0.14, 0.09), c(0.04, 0.08, 0.06)
+                        c(0.09, 0.19, 0.15), c(0.13, 0.27, 0.22), c(0.19, 0.33, 0.26), c(0.11, 0.21, 0.17),
+                        c(0.12, 0.25, 0.20), c(0.19, 0.39, 0.30), c(0.30, 0.39, 0.27), c(0.15, 0.27, 0.21),
+                        c(0.13, 0.24, 0.19), c(0.28, 0.37, 0.26), c(0.42, 0.37, 0.22), c(0.17, 0.27, 0.20),
+                        c(0.09, 0.18, 0.14), c(0.18, 0.27, 0.20), c(0.25, 0.27, 0.18), c(0.10, 0.19, 0.15)
                     ],
-                    causticPrimary: c(0.88, 0.72, 0.38),
-                    causticSecondary: c(0.22, 0.68, 0.48),
+                    causticPrimary: c(0.96, 0.82, 0.46),
+                    causticSecondary: c(0.32, 0.82, 0.60),
                     beamAngleDegrees: -25,
                     beamOriginX: 0.74
                 )
@@ -602,13 +778,13 @@ private struct QuranStartSanctuaryMeshBackdrop: View {
             return isDark
                 ? ThemeMeshMatrix(
                     colors: [
-                        c(0.04, 0.08, 0.15), c(0.07, 0.14, 0.24), c(0.10, 0.19, 0.31), c(0.05, 0.10, 0.18),
-                        c(0.06, 0.13, 0.22), c(0.12, 0.25, 0.39), c(0.16, 0.30, 0.44), c(0.08, 0.15, 0.26),
-                        c(0.07, 0.14, 0.24), c(0.15, 0.28, 0.42), c(0.22, 0.34, 0.46), c(0.09, 0.17, 0.28),
-                        c(0.04, 0.09, 0.16), c(0.09, 0.17, 0.28), c(0.12, 0.20, 0.31), c(0.05, 0.09, 0.17)
+                        c(0.09, 0.17, 0.30), c(0.14, 0.26, 0.43), c(0.19, 0.34, 0.52), c(0.11, 0.20, 0.35),
+                        c(0.12, 0.24, 0.40), c(0.21, 0.40, 0.60), c(0.27, 0.46, 0.66), c(0.16, 0.28, 0.45),
+                        c(0.14, 0.26, 0.42), c(0.25, 0.44, 0.63), c(0.35, 0.51, 0.68), c(0.18, 0.31, 0.48),
+                        c(0.10, 0.18, 0.32), c(0.18, 0.31, 0.48), c(0.23, 0.36, 0.52), c(0.11, 0.20, 0.34)
                     ],
-                    causticPrimary: c(0.56, 0.80, 0.98),
-                    causticSecondary: c(0.34, 0.72, 0.82),
+                    causticPrimary: c(0.66, 0.88, 1.00),
+                    causticSecondary: c(0.42, 0.82, 0.92),
                     beamAngleDegrees: -20,
                     beamOriginX: 0.66
                 )
@@ -629,13 +805,13 @@ private struct QuranStartSanctuaryMeshBackdrop: View {
             return isDark
                 ? ThemeMeshMatrix(
                     colors: [
-                        c(0.05, 0.10, 0.08), c(0.08, 0.16, 0.13), c(0.11, 0.20, 0.16), c(0.06, 0.11, 0.09),
-                        c(0.07, 0.14, 0.11), c(0.14, 0.26, 0.20), c(0.17, 0.28, 0.22), c(0.08, 0.15, 0.12),
-                        c(0.07, 0.13, 0.11), c(0.16, 0.26, 0.20), c(0.21, 0.28, 0.20), c(0.09, 0.15, 0.12),
-                        c(0.04, 0.08, 0.07), c(0.09, 0.15, 0.12), c(0.11, 0.17, 0.13), c(0.05, 0.09, 0.07)
+                        c(0.10, 0.19, 0.16), c(0.15, 0.28, 0.23), c(0.20, 0.34, 0.28), c(0.12, 0.22, 0.18),
+                        c(0.14, 0.26, 0.21), c(0.23, 0.41, 0.33), c(0.28, 0.44, 0.35), c(0.16, 0.28, 0.23),
+                        c(0.14, 0.25, 0.21), c(0.26, 0.41, 0.33), c(0.34, 0.44, 0.33), c(0.18, 0.29, 0.23),
+                        c(0.10, 0.18, 0.15), c(0.18, 0.28, 0.23), c(0.21, 0.31, 0.25), c(0.11, 0.19, 0.16)
                     ],
-                    causticPrimary: c(0.56, 0.84, 0.66),
-                    causticSecondary: c(0.82, 0.78, 0.52),
+                    causticPrimary: c(0.66, 0.92, 0.76),
+                    causticSecondary: c(0.90, 0.86, 0.60),
                     beamAngleDegrees: -22,
                     beamOriginX: 0.70
                 )
@@ -656,13 +832,13 @@ private struct QuranStartSanctuaryMeshBackdrop: View {
             return isDark
                 ? ThemeMeshMatrix(
                     colors: [
-                        c(0.06, 0.05, 0.13), c(0.11, 0.09, 0.22), c(0.15, 0.11, 0.26), c(0.07, 0.06, 0.15),
-                        c(0.09, 0.08, 0.19), c(0.20, 0.15, 0.34), c(0.26, 0.17, 0.32), c(0.11, 0.09, 0.20),
-                        c(0.10, 0.08, 0.18), c(0.24, 0.16, 0.29), c(0.35, 0.21, 0.28), c(0.13, 0.10, 0.19),
-                        c(0.06, 0.05, 0.11), c(0.13, 0.09, 0.18), c(0.17, 0.11, 0.18), c(0.06, 0.05, 0.12)
+                        c(0.14, 0.12, 0.27), c(0.21, 0.18, 0.39), c(0.27, 0.21, 0.45), c(0.16, 0.14, 0.30),
+                        c(0.18, 0.16, 0.34), c(0.33, 0.25, 0.53), c(0.41, 0.28, 0.49), c(0.21, 0.18, 0.36),
+                        c(0.20, 0.17, 0.33), c(0.38, 0.27, 0.46), c(0.51, 0.33, 0.43), c(0.24, 0.19, 0.34),
+                        c(0.14, 0.12, 0.24), c(0.24, 0.18, 0.33), c(0.30, 0.21, 0.33), c(0.15, 0.13, 0.26)
                     ],
-                    causticPrimary: c(0.86, 0.56, 0.62),
-                    causticSecondary: c(0.56, 0.48, 0.92),
+                    causticPrimary: c(0.96, 0.68, 0.74),
+                    causticSecondary: c(0.68, 0.60, 0.98),
                     beamAngleDegrees: -26,
                     beamOriginX: 0.72
                 )
@@ -683,13 +859,13 @@ private struct QuranStartSanctuaryMeshBackdrop: View {
             return isDark
                 ? ThemeMeshMatrix(
                     colors: [
-                        c(0.09, 0.06, 0.06), c(0.16, 0.10, 0.08), c(0.20, 0.13, 0.09), c(0.10, 0.07, 0.06),
-                        c(0.13, 0.09, 0.07), c(0.28, 0.17, 0.10), c(0.35, 0.21, 0.12), c(0.15, 0.10, 0.07),
-                        c(0.12, 0.08, 0.06), c(0.26, 0.16, 0.10), c(0.38, 0.23, 0.12), c(0.16, 0.10, 0.07),
-                        c(0.07, 0.05, 0.04), c(0.15, 0.09, 0.06), c(0.19, 0.12, 0.07), c(0.08, 0.05, 0.04)
+                        c(0.18, 0.13, 0.13), c(0.28, 0.19, 0.16), c(0.34, 0.23, 0.17), c(0.20, 0.14, 0.13),
+                        c(0.24, 0.17, 0.14), c(0.43, 0.28, 0.18), c(0.51, 0.33, 0.20), c(0.27, 0.19, 0.15),
+                        c(0.23, 0.16, 0.13), c(0.41, 0.27, 0.18), c(0.55, 0.35, 0.20), c(0.28, 0.19, 0.15),
+                        c(0.16, 0.12, 0.11), c(0.27, 0.18, 0.14), c(0.33, 0.22, 0.15), c(0.17, 0.12, 0.11)
                     ],
-                    causticPrimary: c(0.95, 0.64, 0.30),
-                    causticSecondary: c(0.82, 0.42, 0.26),
+                    causticPrimary: c(1.00, 0.74, 0.40),
+                    causticSecondary: c(0.90, 0.52, 0.34),
                     beamAngleDegrees: -27,
                     beamOriginX: 0.76
                 )
@@ -710,13 +886,13 @@ private struct QuranStartSanctuaryMeshBackdrop: View {
             return isDark
                 ? ThemeMeshMatrix(
                     colors: [
-                        c(0.04, 0.09, 0.08), c(0.07, 0.16, 0.13), c(0.11, 0.20, 0.15), c(0.05, 0.10, 0.09),
-                        c(0.06, 0.14, 0.11), c(0.12, 0.26, 0.20), c(0.20, 0.26, 0.17), c(0.08, 0.15, 0.12),
-                        c(0.06, 0.13, 0.10), c(0.17, 0.24, 0.16), c(0.28, 0.25, 0.14), c(0.09, 0.15, 0.11),
-                        c(0.04, 0.08, 0.06), c(0.09, 0.15, 0.11), c(0.14, 0.15, 0.09), c(0.04, 0.08, 0.07)
+                        c(0.09, 0.20, 0.17), c(0.14, 0.29, 0.24), c(0.20, 0.35, 0.27), c(0.11, 0.22, 0.19),
+                        c(0.13, 0.27, 0.22), c(0.21, 0.42, 0.33), c(0.32, 0.42, 0.29), c(0.16, 0.28, 0.23),
+                        c(0.13, 0.25, 0.20), c(0.29, 0.39, 0.28), c(0.44, 0.40, 0.23), c(0.18, 0.28, 0.22),
+                        c(0.09, 0.18, 0.15), c(0.19, 0.28, 0.22), c(0.26, 0.28, 0.19), c(0.10, 0.19, 0.16)
                     ],
-                    causticPrimary: c(0.92, 0.76, 0.38),
-                    causticSecondary: c(0.22, 0.76, 0.56),
+                    causticPrimary: c(0.98, 0.84, 0.46),
+                    causticSecondary: c(0.32, 0.86, 0.66),
                     beamAngleDegrees: -24,
                     beamOriginX: 0.75
                 )
@@ -737,13 +913,13 @@ private struct QuranStartSanctuaryMeshBackdrop: View {
             return isDark
                 ? ThemeMeshMatrix(
                     colors: [
-                        c(0.03, 0.05, 0.12), c(0.06, 0.10, 0.22), c(0.09, 0.13, 0.26), c(0.04, 0.06, 0.14),
-                        c(0.05, 0.09, 0.19), c(0.11, 0.17, 0.32), c(0.19, 0.19, 0.29), c(0.07, 0.10, 0.20),
-                        c(0.06, 0.09, 0.18), c(0.16, 0.17, 0.26), c(0.28, 0.22, 0.16), c(0.09, 0.11, 0.19),
-                        c(0.03, 0.05, 0.11), c(0.09, 0.10, 0.17), c(0.14, 0.12, 0.13), c(0.04, 0.06, 0.11)
+                        c(0.09, 0.14, 0.28), c(0.14, 0.21, 0.40), c(0.19, 0.26, 0.46), c(0.11, 0.16, 0.31),
+                        c(0.12, 0.19, 0.36), c(0.21, 0.31, 0.53), c(0.32, 0.32, 0.47), c(0.16, 0.22, 0.38),
+                        c(0.14, 0.20, 0.35), c(0.28, 0.30, 0.43), c(0.45, 0.36, 0.26), c(0.19, 0.23, 0.36),
+                        c(0.09, 0.14, 0.26), c(0.19, 0.21, 0.33), c(0.27, 0.24, 0.25), c(0.11, 0.15, 0.27)
                     ],
-                    causticPrimary: c(0.94, 0.74, 0.36),
-                    causticSecondary: c(0.36, 0.58, 0.92),
+                    causticPrimary: c(0.98, 0.82, 0.44),
+                    causticSecondary: c(0.46, 0.70, 0.98),
                     beamAngleDegrees: -25,
                     beamOriginX: 0.76
                 )
@@ -764,13 +940,13 @@ private struct QuranStartSanctuaryMeshBackdrop: View {
             return isDark
                 ? ThemeMeshMatrix(
                     colors: [
-                        c(0.04, 0.09, 0.10), c(0.07, 0.16, 0.16), c(0.11, 0.20, 0.18), c(0.05, 0.10, 0.11),
-                        c(0.06, 0.14, 0.14), c(0.12, 0.26, 0.24), c(0.20, 0.26, 0.19), c(0.08, 0.15, 0.15),
-                        c(0.06, 0.13, 0.13), c(0.17, 0.25, 0.20), c(0.28, 0.25, 0.16), c(0.09, 0.15, 0.14),
-                        c(0.04, 0.08, 0.08), c(0.09, 0.14, 0.13), c(0.14, 0.15, 0.11), c(0.04, 0.08, 0.08)
+                        c(0.09, 0.20, 0.22), c(0.14, 0.29, 0.30), c(0.20, 0.35, 0.33), c(0.11, 0.22, 0.24),
+                        c(0.13, 0.27, 0.27), c(0.21, 0.42, 0.39), c(0.33, 0.42, 0.32), c(0.16, 0.29, 0.29),
+                        c(0.13, 0.25, 0.25), c(0.29, 0.41, 0.34), c(0.44, 0.40, 0.27), c(0.18, 0.29, 0.27),
+                        c(0.09, 0.18, 0.19), c(0.19, 0.28, 0.26), c(0.26, 0.28, 0.22), c(0.10, 0.19, 0.20)
                     ],
-                    causticPrimary: c(0.95, 0.80, 0.46),
-                    causticSecondary: c(0.30, 0.82, 0.72),
+                    causticPrimary: c(1.00, 0.86, 0.54),
+                    causticSecondary: c(0.38, 0.90, 0.80),
                     beamAngleDegrees: -22,
                     beamOriginX: 0.66
                 )
@@ -827,45 +1003,61 @@ private struct QuranStartSanctuaryMeshBackdrop: View {
                 let diag = hypot(w, h)
 
                 ZStack {
-                    // Anamorphic Sanctuary Light Shaft (Diffused Indirect Window Light)
+                    // Anamorphic Sanctuary Light Shaft (Diffused Indirect Window Light — Luminous in Both Light & Dark Mode)
                     Ellipse()
                         .fill(
                             RadialGradient(
                                 colors: [
-                                    m.causticPrimary.opacity(isDark ? 0.16 : 0.24),
-                                    m.causticSecondary.opacity(isDark ? 0.07 : 0.10),
+                                    m.causticPrimary.opacity(isDark ? 0.30 : 0.24),
+                                    m.causticSecondary.opacity(isDark ? 0.16 : 0.10),
                                     Color.clear
                                 ],
                                 center: .center,
                                 startRadius: 8,
-                                endRadius: diag * 0.52
+                                endRadius: diag * 0.56
                             )
                         )
-                        .frame(width: diag * 0.96, height: w * 0.72)
+                        .frame(width: diag * 1.02, height: w * 0.78)
                         .rotationEffect(.degrees(m.beamAngleDegrees))
-                        .position(x: w * m.beamOriginX, y: h * 0.24)
+                        .position(x: w * m.beamOriginX, y: h * 0.22)
                         .blendMode(isDark ? .plusLighter : .normal)
 
-                    // Subtle Optical Cradle Behind Centerpiece Thuluth Calligraphy
+                    // Luminous Optical Cradle Behind Centerpiece Thuluth Calligraphy
                     RadialGradient(
                         colors: [
-                            m.causticPrimary.opacity(isDark ? 0.11 : 0.18),
+                            m.causticPrimary.opacity(isDark ? 0.22 : 0.18),
+                            m.causticSecondary.opacity(isDark ? 0.10 : 0.0),
                             Color.clear
                         ],
-                        center: UnitPoint(x: 0.5, y: 0.48),
-                        startRadius: 4,
-                        endRadius: max(w * 0.68, 220)
+                        center: UnitPoint(x: 0.5, y: 0.47),
+                        startRadius: 6,
+                        endRadius: max(w * 0.76, 260)
                     )
+                    .blendMode(isDark ? .plusLighter : .normal)
 
-                    // Calm Lower Threshold Vignette Framing the Liquid Glass Slide Control
-                    LinearGradient(
-                        colors: [
-                            Color.clear,
-                            tokens.canvas.opacity(isDark ? 0.28 : 0.16)
-                        ],
-                        startPoint: UnitPoint(x: 0.5, y: 0.72),
-                        endPoint: UnitPoint(x: 0.5, y: 1.0)
-                    )
+                    // Soft Horizon Uplight (Dark Mode) / Subtle Lower Depth (Light Mode) Behind Liquid Glass Pillbar
+                    if isDark {
+                        RadialGradient(
+                            colors: [
+                                m.causticSecondary.opacity(0.18),
+                                m.causticPrimary.opacity(0.09),
+                                Color.clear
+                            ],
+                            center: UnitPoint(x: 0.5, y: 0.92),
+                            startRadius: 8,
+                            endRadius: max(w * 0.82, 280)
+                        )
+                        .blendMode(.plusLighter)
+                    } else {
+                        LinearGradient(
+                            colors: [
+                                Color.clear,
+                                tokens.canvas.opacity(0.14)
+                            ],
+                            startPoint: UnitPoint(x: 0.5, y: 0.74),
+                            endPoint: UnitPoint(x: 0.5, y: 1.0)
+                        )
+                    }
                 }
             }
 

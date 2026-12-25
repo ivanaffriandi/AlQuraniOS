@@ -718,9 +718,9 @@ private struct AlQuranRootView: View {
             SettingsView()
                 .tabItem {
                     Label {
-                        Text(L.tabSettings(lang))
+                        Text(L.tabMe(lang))
                     } icon: {
-                        Image(uiImage: QuranRoundedTabIcon.image(for: .settingsSliders))
+                        Image(uiImage: QuranRoundedTabIcon.image(for: .profileMe))
                             .renderingMode(.template)
                     }
                 }

@@ -1432,6 +1432,9 @@ struct QuranLiquidSlideControl: View {
     var progressFill: Color
     var maxWidth: CGFloat = 296
     var trackHeight: CGFloat = 56
+    var morphNamespace: Namespace.ID? = nil
+    var trackMorphID: String = "startBottomLiquidTrack"
+    var knobMorphID: String = "startBottomLiquidKnob"
     let onUnlocked: () -> Void
 
     private let inset: CGFloat = 4
@@ -1451,9 +1454,18 @@ struct QuranLiquidSlideControl: View {
 
             ZStack(alignment: .leading) {
                 // 1. Native iOS 26 Interactive Liquid Glass Capsule Track
-                Capsule(style: .continuous)
-                    .fill(Color.clear)
-                    .quranGlassCapsule(prominentTint: trackTint, interactive: true)
+                Group {
+                    if let ns = morphNamespace {
+                        Capsule(style: .continuous)
+                            .fill(Color.clear)
+                            .quranGlassCapsule(prominentTint: trackTint, interactive: true)
+                            .matchedGeometryEffect(id: trackMorphID, in: ns)
+                    } else {
+                        Capsule(style: .continuous)
+                            .fill(Color.clear)
+                            .quranGlassCapsule(prominentTint: trackTint, interactive: true)
+                    }
+                }
 
                 // 2. Viscous Liquid Progress Trail Following Thumb
                 if clampedX > 2 {
@@ -1495,19 +1507,13 @@ struct QuranLiquidSlideControl: View {
                 .allowsHitTesting(false)
 
                 // 4. Tactile Liquid Glass / Luminous Circular Knob
-                ZStack {
-                    Circle()
-                        .fill(knobFill)
-                        .shadow(color: Color.black.opacity(0.20), radius: 7, x: 0, y: 2)
-                        .overlay(
-                            Circle()
-                                .strokeBorder(Color.white.opacity(0.32), lineWidth: 0.7)
-                        )
-
-                    Image(systemName: didComplete ? "checkmark" : "arrow.right")
-                        .font(.system(size: 15, weight: .bold))
-                        .foregroundStyle(knobIconColor)
-                        .contentTransition(.symbolEffect(.replace))
+                Group {
+                    if let ns = morphNamespace {
+                        knobCircleBody
+                            .matchedGeometryEffect(id: knobMorphID, in: ns)
+                    } else {
+                        knobCircleBody
+                    }
                 }
                 .frame(width: thumbSize, height: thumbSize)
                 .scaleEffect(isDragging ? 0.96 : 1.0)
@@ -1571,6 +1577,23 @@ struct QuranLiquidSlideControl: View {
         .accessibilityAddTraits(.isButton)
         .accessibilityAction {
             completeSlide(maxTravel: maxWidth - thumbSize - inset * 2)
+        }
+    }
+
+    private var knobCircleBody: some View {
+        ZStack {
+            Circle()
+                .fill(knobFill)
+                .shadow(color: Color.black.opacity(0.20), radius: 7, x: 0, y: 2)
+                .overlay(
+                    Circle()
+                        .strokeBorder(Color.white.opacity(0.32), lineWidth: 0.7)
+                )
+
+            Image(systemName: didComplete ? "checkmark" : "arrow.right")
+                .font(.system(size: 15, weight: .bold))
+                .foregroundStyle(knobIconColor)
+                .contentTransition(.symbolEffect(.replace))
         }
     }
 

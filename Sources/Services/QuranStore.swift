@@ -670,6 +670,12 @@ final class QuranStore: ObservableObject {
     @Published var dailyMoodValenceByDate: [String: Double] {
         didSet { persistCodable(dailyMoodValenceByDate, key: Keys.dailyMoodValenceByDate) }
     }
+    @Published var userDisplayName: String {
+        didSet { UserDefaults.standard.set(userDisplayName, forKey: Keys.userDisplayName) }
+    }
+    @Published var hasCompletedStartNamePrompt: Bool {
+        didSet { UserDefaults.standard.set(hasCompletedStartNamePrompt, forKey: Keys.hasCompletedStartNamePrompt) }
+    }
 
     private var toastTask: Task<Void, Never>? = nil
     private var savedFeedbackTask: Task<Void, Never>? = nil
@@ -713,6 +719,8 @@ final class QuranStore: ObservableObject {
         static let journalNotes = "alquran.journalNotes"
         static let dailyMoodByDate = "alquran.dailyMoodByDate"
         static let dailyMoodValenceByDate = "alquran.dailyMoodValenceByDate"
+        static let userDisplayName = "alquran.userDisplayName"
+        static let hasCompletedStartNamePrompt = "alquran.hasCompletedStartNamePrompt"
         static let prayerNotifEnabled = "alquran.prayerNotifEnabled"
         static let notifyPrayerTimes = "alquran.notifyPrayerTimes"
         static let notifyDailyReadingAndAdhkar = "alquran.notifyDailyReadingAndAdhkar"
@@ -769,6 +777,8 @@ final class QuranStore: ObservableObject {
         self.journalNotes = Self.loadCodable([QuranJournalNote].self, key: Keys.journalNotes) ?? []
         self.dailyMoodByDate = Self.loadCodable([String: DailyJournalMood].self, key: Keys.dailyMoodByDate) ?? [:]
         self.dailyMoodValenceByDate = Self.loadCodable([String: Double].self, key: Keys.dailyMoodValenceByDate) ?? [:]
+        self.userDisplayName = ud.string(forKey: Keys.userDisplayName) ?? ""
+        self.hasCompletedStartNamePrompt = ud.bool(forKey: Keys.hasCompletedStartNamePrompt)
 
         if let savedLang = ud.string(forKey: Keys.language),
            let parsedLang = AppLanguage(rawValue: savedLang) {
@@ -1689,7 +1699,9 @@ final class QuranStore: ObservableObject {
     }
 
     func openHabitSummaryPage() {
-        pushHomeRoute(.habitSummary)
+        pendingSettingsSubpageRaw = nil
+        isInsideSettingsSubpage = false
+        selectedTab = .settings
     }
 
     func openThemePage() {
