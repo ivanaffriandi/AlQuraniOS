@@ -632,14 +632,29 @@ private final class JournalVoiceNoteEngine: NSObject, ObservableObject {
     }
 }
 
-/// Ultra-Detailed Hardware-Accelerated 60-120Hz CoreGraphics iOS 8 Siri (`SUICFlamesView`) Multi-Filament Waveform:
-/// Razor-thin crystal horizon line in silence -> smoothly parts into 5 iridescent prismatic gossamer light curtains
-/// + brilliant specular core filament with true additive `.plusLighter` optical intersections and dual-stage vocal physics.
+/// Hardware-Accelerated 60-120Hz CoreGraphics iOS 8 Siri Multi-Filament Waveform:
+/// Adapts harmoniously to all 11 app themes + custom note tints in both Light & Dark Mode,
+/// with uniform delicate hairline filaments (zero thick outlier wave) and dual-stage vocal physics.
+private struct SiriWaveRGB: Equatable {
+    let r: CGFloat
+    let g: CGFloat
+    let b: CGFloat
+
+    func uiColor(alpha: CGFloat) -> UIColor {
+        UIColor(red: r, green: g, blue: b, alpha: alpha)
+    }
+}
+
+private struct SiriThemeAdaptivePalette: Equatable {
+    let core: SiriWaveRGB
+    let strandA: SiriWaveRGB
+    let strandB: SiriWaveRGB
+    let strandC: SiriWaveRGB
+}
+
 private final class SiriIOS8AcousticWaveUIView: UIView {
-    private struct PrismaticStrandSpec {
-        let r: CGFloat
-        let g: CGFloat
-        let b: CGFloat
+    private struct HarmonicStrandKinematics {
+        let colorIndex: Int // 0 = strandA, 1 = strandB, 2 = strandC, 3 = strandA/B blend, 4 = core
         let ampGain: CGFloat
         let freq1: Double
         let freq2: Double
@@ -654,41 +669,46 @@ private final class SiriIOS8AcousticWaveUIView: UIView {
 
     private static let rgbSpace = CGColorSpaceCreateDeviceRGB()
 
-    // Authentic iOS 8 Siri (`SUICFlamesView`) 5-strand prismatic light spectrum
-    private static let chromaticStrands: [PrismaticStrandSpec] = [
-        // 1. Deep Cerulean-Indigo harmonic carrier
-        PrismaticStrandSpec(
-            r: 0.24, g: 0.50, b: 0.98,
-            ampGain: 0.86, freq1: 1.65, freq2: 2.85, dir1: 1.00, dir2: 0.85, phaseSeed: 0.40,
-            curtainAlphaDark: 0.30, curtainAlphaLight: 0.22, strokeWidth: 1.20, strokeAlpha: 0.80
+    // Uniform delicate hairline stroke widths (0.95pt - 1.08pt) across all 5 strands — zero thick outlier main line
+    private static let strands: [HarmonicStrandKinematics] = [
+        HarmonicStrandKinematics(
+            colorIndex: 0,
+            ampGain: 0.88, freq1: 1.68, freq2: 2.85, dir1: 1.00, dir2: 0.84, phaseSeed: 0.45,
+            curtainAlphaDark: 0.25, curtainAlphaLight: 0.19, strokeWidth: 1.05, strokeAlpha: 0.78
         ),
-        // 2. Luminous Rose-Magenta counter-harmonic
-        PrismaticStrandSpec(
-            r: 0.97, g: 0.26, b: 0.60,
-            ampGain: -0.80, freq1: 2.05, freq2: 3.30, dir1: -1.12, dir2: 0.95, phaseSeed: 1.85,
-            curtainAlphaDark: 0.28, curtainAlphaLight: 0.21, strokeWidth: 1.15, strokeAlpha: 0.78
+        HarmonicStrandKinematics(
+            colorIndex: 1,
+            ampGain: -0.80, freq1: 2.08, freq2: 3.30, dir1: -1.10, dir2: 0.94, phaseSeed: 1.90,
+            curtainAlphaDark: 0.23, curtainAlphaLight: 0.18, strokeWidth: 1.02, strokeAlpha: 0.76
         ),
-        // 3. Emerald-Seafoam acoustic overtone
-        PrismaticStrandSpec(
-            r: 0.16, g: 0.91, b: 0.68,
-            ampGain: 0.68, freq1: 2.45, freq2: 3.90, dir1: 1.24, dir2: -1.05, phaseSeed: 3.10,
-            curtainAlphaDark: 0.26, curtainAlphaLight: 0.19, strokeWidth: 1.10, strokeAlpha: 0.74
+        HarmonicStrandKinematics(
+            colorIndex: 2,
+            ampGain: 0.66, freq1: 2.48, freq2: 3.85, dir1: 1.22, dir2: -1.02, phaseSeed: 3.20,
+            curtainAlphaDark: 0.21, curtainAlphaLight: 0.16, strokeWidth: 0.98, strokeAlpha: 0.70
         ),
-        // 4. Soft Amethyst-Violet sub-harmonic swell
-        PrismaticStrandSpec(
-            r: 0.62, g: 0.36, b: 0.98,
-            ampGain: -0.54, freq1: 1.38, freq2: 2.50, dir1: -0.88, dir2: -0.78, phaseSeed: 4.55,
-            curtainAlphaDark: 0.23, curtainAlphaLight: 0.17, strokeWidth: 1.00, strokeAlpha: 0.66
+        HarmonicStrandKinematics(
+            colorIndex: 3,
+            ampGain: -0.52, freq1: 1.40, freq2: 2.52, dir1: -0.88, dir2: -0.76, phaseSeed: 4.60,
+            curtainAlphaDark: 0.17, curtainAlphaLight: 0.13, strokeWidth: 0.95, strokeAlpha: 0.62
         ),
-        // 5. Electric Cyan-Aqua high-clarity filament
-        PrismaticStrandSpec(
-            r: 0.18, g: 0.88, b: 1.00,
-            ampGain: 0.94, freq1: 1.82, freq2: 3.10, dir1: -1.04, dir2: 1.12, phaseSeed: 5.75,
-            curtainAlphaDark: 0.32, curtainAlphaLight: 0.23, strokeWidth: 1.25, strokeAlpha: 0.88
+        HarmonicStrandKinematics(
+            colorIndex: 4,
+            ampGain: 0.96, freq1: 1.52, freq2: 2.70, dir1: -1.04, dir2: 0.80, phaseSeed: 0.0,
+            curtainAlphaDark: 0.16, curtainAlphaLight: 0.12, strokeWidth: 1.08, strokeAlpha: 0.86
         )
     ]
 
     var targetRawLevel: CGFloat = 0
+    var palette: SiriThemeAdaptivePalette = SiriThemeAdaptivePalette(
+        core: SiriWaveRGB(r: 0.98, g: 0.96, b: 0.91),
+        strandA: SiriWaveRGB(r: 0.90, g: 0.74, b: 0.44),
+        strandB: SiriWaveRGB(r: 0.48, g: 0.68, b: 0.86),
+        strandC: SiriWaveRGB(r: 0.84, g: 0.56, b: 0.42)
+    ) {
+        didSet {
+            if oldValue != palette { setNeedsDisplay() }
+        }
+    }
     var isDark: Bool = true {
         didSet {
             if oldValue != isDark { setNeedsDisplay() }
@@ -771,23 +791,15 @@ private final class SiriIOS8AcousticWaveUIView: UIView {
 
     @objc private func handleDisplayTick(_ link: CADisplayLink) {
         let now = link.targetTimestamp
-        let dt: Double
-        if lastTimestamp > 0 {
-            dt = min(0.05, max(0.001, now - lastTimestamp))
-        } else {
-            dt = 1.0 / 60.0
-        }
+        let dt: Double = (lastTimestamp > 0) ? min(0.05, max(0.001, now - lastTimestamp)) : (1.0 / 60.0)
         lastTimestamp = now
 
-        // Clean noise-floor gate + natural vocal compression curve
         let clamped = min(1.0, max(0.0, targetRawLevel))
         let gated = max(0.0, clamped - 0.012) / 0.988
-        let vocalDrive = pow(gated, 0.72)
-        // Micro-living idle listening breath (like iOS 8 Siri waiting for speech)
-        let idleShimmer: CGFloat = isActive ? (0.016 + 0.006 * CGFloat(sin(primaryPhase * 0.7))) : 0.0
+        let vocalDrive = pow(gated, 0.74)
+        let idleShimmer: CGFloat = isActive ? (0.014 + 0.005 * CGFloat(sin(primaryPhase * 0.7))) : 0.0
         let desired = max(idleShimmer, min(1.0, vocalDrive))
 
-        // Fast consonant attack (~35ms) + silky vowel release (~130ms)
         let coeff: CGFloat = (desired > primaryLevel)
             ? CGFloat(1.0 - exp(-dt * 28.0))
             : CGFloat(1.0 - exp(-dt * 7.6))
@@ -796,13 +808,28 @@ private final class SiriIOS8AcousticWaveUIView: UIView {
         let tailCoeff = CGFloat(1.0 - exp(-dt * 4.4))
         secondaryResonance += (primaryLevel - secondaryResonance) * tailCoeff
 
-        // Smooth continuous phase integration (accelerates organically with voice energy, zero phase jumps)
-        primaryPhase += dt * (2.75 + Double(primaryLevel) * 4.10)
-        secondaryPhase += dt * (1.95 + Double(secondaryResonance) * 2.85)
+        primaryPhase += dt * (2.70 + Double(primaryLevel) * 4.00)
+        secondaryPhase += dt * (1.92 + Double(secondaryResonance) * 2.80)
         if primaryPhase > 10_000 { primaryPhase -= 10_000 }
         if secondaryPhase > 10_000 { secondaryPhase -= 10_000 }
 
         setNeedsDisplay()
+    }
+
+    private func resolveStrandColor(index: Int) -> SiriWaveRGB {
+        switch index {
+        case 0: return palette.strandA
+        case 1: return palette.strandB
+        case 2: return palette.strandC
+        case 3:
+            return SiriWaveRGB(
+                r: (palette.strandA.r + palette.strandB.r) * 0.5,
+                g: (palette.strandA.g + palette.strandB.g) * 0.5,
+                b: (palette.strandA.b + palette.strandB.b) * 0.5
+            )
+        default:
+            return palette.core
+        }
     }
 
     private func buildSmoothWavePath(count: Int) -> CGPath {
@@ -833,19 +860,17 @@ private final class SiriIOS8AcousticWaveUIView: UIView {
         let dark = isDark
         let level = min(1.0, max(0.0, primaryLevel))
         let resonance = min(1.0, max(0.0, secondaryResonance))
-        let maxAmp = max(9.0, h * 0.46) * min(1.0, level * 1.08)
+        let maxAmp = max(9.0, h * 0.45) * min(1.0, level * 1.08)
 
-        // 1. Horizontal edge-tapered crystal horizon filament (always crisp in silence, yields subtly at high vocal peaks)
-        let horizonYield = max(0.24, 1.0 - Double(min(1.0, level * 2.2)) * 0.62)
-        let horizonCoreAlpha = CGFloat((dark ? 0.90 : 0.68) * horizonYield)
+        // 1. Horizontal edge-tapered horizon filament harmonized to active theme
+        let horizonYield = max(0.22, 1.0 - Double(min(1.0, level * 2.3)) * 0.66)
+        let horizonCoreAlpha = CGFloat((dark ? 0.84 : 0.66) * horizonYield)
         let horizonColors: [CGColor] = [
-            UIColor(red: 0.18, green: 0.88, blue: 1.00, alpha: 0.0).cgColor,
-            UIColor(red: 0.18, green: 0.88, blue: 1.00, alpha: horizonCoreAlpha * 0.52).cgColor,
-            (dark
-                ? UIColor(white: 1.0, alpha: horizonCoreAlpha)
-                : UIColor(red: 0.14, green: 0.24, blue: 0.42, alpha: horizonCoreAlpha)).cgColor,
-            UIColor(red: 0.97, green: 0.26, blue: 0.60, alpha: horizonCoreAlpha * 0.52).cgColor,
-            UIColor(red: 0.97, green: 0.26, blue: 0.60, alpha: 0.0).cgColor
+            palette.strandA.uiColor(alpha: 0.0).cgColor,
+            palette.strandA.uiColor(alpha: horizonCoreAlpha * 0.58).cgColor,
+            palette.core.uiColor(alpha: horizonCoreAlpha).cgColor,
+            palette.strandB.uiColor(alpha: horizonCoreAlpha * 0.58).cgColor,
+            palette.strandB.uiColor(alpha: 0.0).cgColor
         ]
         let horizonLocs: [CGFloat] = [0.0, 0.14, 0.50, 0.86, 1.0]
         if let hGrad = CGGradient(colorsSpace: Self.rgbSpace, colors: horizonColors as CFArray, locations: horizonLocs) {
@@ -853,7 +878,7 @@ private final class SiriIOS8AcousticWaveUIView: UIView {
             cg.beginPath()
             cg.move(to: CGPoint(x: 0, y: midY))
             cg.addLine(to: CGPoint(x: w, y: midY))
-            cg.setLineWidth(dark ? 0.95 : 1.05)
+            cg.setLineWidth(1.0)
             cg.setLineCap(.round)
             cg.replacePathWithStrokedPath()
             cg.clip()
@@ -863,20 +888,20 @@ private final class SiriIOS8AcousticWaveUIView: UIView {
 
         guard maxAmp > 0.18 else { return }
 
-        // 2. Subtle acoustic center bloom behind the intersecting strands
-        if level > 0.025 {
-            let bloomAlpha = min(0.26, level * (dark ? 0.28 : 0.16))
+        // 2. Soft theme-harmonized ambient center bloom
+        if level > 0.03 {
+            let bloomAlpha = min(0.28, level * (dark ? 0.30 : 0.18))
             let bloomColors: [CGColor] = [
-                UIColor(red: 0.22, green: 0.78, blue: 1.00, alpha: bloomAlpha).cgColor,
-                UIColor(red: 0.72, green: 0.32, blue: 0.92, alpha: bloomAlpha * 0.45).cgColor,
-                UIColor(red: 0.22, green: 0.78, blue: 1.00, alpha: 0.0).cgColor
+                palette.strandA.uiColor(alpha: bloomAlpha * 0.72).cgColor,
+                palette.strandB.uiColor(alpha: bloomAlpha * 0.42).cgColor,
+                palette.strandA.uiColor(alpha: 0.0).cgColor
             ]
             let bloomLocs: [CGFloat] = [0.0, 0.52, 1.0]
             if let bGrad = CGGradient(colorsSpace: Self.rgbSpace, colors: bloomColors as CFArray, locations: bloomLocs) {
                 cg.saveGState()
                 if dark { cg.setBlendMode(.plusLighter) }
                 let cx = w * 0.5
-                let rx = max(36.0, w * 0.44)
+                let rx = max(36.0, w * 0.45)
                 let ry = max(12.0, h * 0.48)
                 cg.translateBy(x: cx, y: midY)
                 cg.scaleBy(x: 1.0, y: ry / rx)
@@ -894,16 +919,13 @@ private final class SiriIOS8AcousticWaveUIView: UIView {
 
         let steps = sampleSteps
         let invSteps = 1.0 / Double(steps)
-        let presence = min(1.0, max(0.18, level * 3.6))
+        let presence = min(1.0, max(0.18, level * 3.5))
 
-        // 3. Five Iridescent Prismatic Gossamer Curtains + Sub-Pixel Crest Filaments
-        cg.saveGState()
-        if dark {
-            cg.setBlendMode(.plusLighter)
-        }
-
-        for (idx, spec) in Self.chromaticStrands.enumerated() {
-            let strandEnergy: CGFloat = (idx % 2 == 0) ? maxAmp : (maxAmp * 0.62 + max(9.0, h * 0.46) * resonance * 0.42)
+        // 3. Five Cohesive Theme-Harmonized Gossamer Strands (Uniform ~1.0pt Hairline Filaments)
+        for (idx, spec) in Self.strands.enumerated() {
+            let isCore = (idx == Self.strands.count - 1)
+            let rgb = resolveStrandColor(index: spec.colorIndex)
+            let strandEnergy: CGFloat = (idx % 2 == 0) ? maxAmp : (maxAmp * 0.64 + max(9.0, h * 0.45) * resonance * 0.40)
             var peakDist: CGFloat = 1.0
 
             for i in 0...steps {
@@ -911,12 +933,10 @@ private final class SiriIOS8AcousticWaveUIView: UIView {
                 let x = CGFloat(frac) * w
                 let u = frac * 2.0 - 1.0
                 let u2 = u * u
-                // Exact tangential pinning at u = ±1 + Siri quartic Cauchy-Gaussian central vocal lobe
                 let edgePin = pow(max(0.0, 1.0 - u2), 1.25)
-                let cauchyBell = pow(4.0 / (4.0 + pow(abs(u) * 2.16, 3.8)), 2.35)
+                let cauchyBell = pow(4.0 / (4.0 + pow(abs(u) * 2.14, 3.8)), 2.30)
                 let spatialEnv = edgePin * cauchyBell
 
-                // Multi-harmonic standing + traveling acoustic wave packet
                 let h1 = sin(.pi * spec.freq1 * u + primaryPhase * spec.dir1 + spec.phaseSeed)
                 let h2 = sin(.pi * spec.freq2 * u - secondaryPhase * spec.dir2 + spec.phaseSeed * 1.65)
                 let h3 = cos(.pi * (spec.freq1 * 1.90) * u + primaryPhase * 0.62 * spec.dir1)
@@ -929,7 +949,6 @@ private final class SiriIOS8AcousticWaveUIView: UIView {
 
             let waveCurve = buildSmoothWavePath(count: steps + 1)
 
-            // 3a. Gossamer vertical gradient curtain between wave crest and center horizon `midY`
             let curtainPath = CGMutablePath()
             curtainPath.addPath(waveCurve)
             curtainPath.addLine(to: CGPoint(x: w, y: midY))
@@ -937,9 +956,14 @@ private final class SiriIOS8AcousticWaveUIView: UIView {
             curtainPath.closeSubpath()
 
             let peakAlpha = (dark ? spec.curtainAlphaDark : spec.curtainAlphaLight) * presence
-            let cTop = UIColor(red: spec.r, green: spec.g, blue: spec.b, alpha: peakAlpha).cgColor
-            let cHorizon = UIColor(red: spec.r, green: spec.g, blue: spec.b, alpha: peakAlpha * 0.05).cgColor
+            let cTop = rgb.uiColor(alpha: peakAlpha).cgColor
+            let cHorizon = rgb.uiColor(alpha: peakAlpha * 0.04).cgColor
             let cLocs: [CGFloat] = [0.0, 0.50, 1.0]
+
+            cg.saveGState()
+            if dark && !isCore {
+                cg.setBlendMode(.plusLighter)
+            }
             if let curtainGrad = CGGradient(
                 colorsSpace: Self.rgbSpace,
                 colors: [cTop, cHorizon, cTop] as CFArray,
@@ -957,79 +981,27 @@ private final class SiriIOS8AcousticWaveUIView: UIView {
                 cg.restoreGState()
             }
 
-            // 3b. Soft outer acoustic halo stroke
-            let haloAlpha = spec.strokeAlpha * presence * (dark ? 0.24 : 0.16)
-            cg.setStrokeColor(UIColor(red: spec.r, green: spec.g, blue: spec.b, alpha: haloAlpha).cgColor)
-            cg.setLineWidth(spec.strokeWidth * 2.4)
-            cg.setLineCap(.round)
-            cg.setLineJoin(.round)
-            cg.addPath(waveCurve)
-            cg.strokePath()
-
-            // 3c. Crisp sub-pixel filament crest stroke
+            // Uniform delicate edge-tapered hairline filament stroke (no thick outlier core!)
             let edgeAlpha = spec.strokeAlpha * presence * (dark ? 1.0 : 0.92)
-            cg.setStrokeColor(UIColor(red: spec.r, green: spec.g, blue: spec.b, alpha: edgeAlpha).cgColor)
-            cg.setLineWidth(spec.strokeWidth)
-            cg.addPath(waveCurve)
-            cg.strokePath()
+            let edgeColors: [CGColor] = [
+                rgb.uiColor(alpha: 0.0).cgColor,
+                rgb.uiColor(alpha: edgeAlpha * 0.72).cgColor,
+                rgb.uiColor(alpha: edgeAlpha).cgColor,
+                rgb.uiColor(alpha: edgeAlpha * 0.72).cgColor,
+                rgb.uiColor(alpha: 0.0).cgColor
+            ]
+            let edgeLocs: [CGFloat] = [0.0, 0.10, 0.50, 0.90, 1.0]
+            if let sGrad = CGGradient(colorsSpace: Self.rgbSpace, colors: edgeColors as CFArray, locations: edgeLocs) {
+                cg.addPath(waveCurve)
+                cg.setLineWidth(spec.strokeWidth)
+                cg.setLineCap(.round)
+                cg.setLineJoin(.round)
+                cg.replacePathWithStrokedPath()
+                cg.clip()
+                cg.drawLinearGradient(sGrad, start: CGPoint(x: 0, y: midY), end: CGPoint(x: w, y: midY), options: [])
+            }
+            cg.restoreGState()
         }
-        cg.restoreGState()
-
-        // 4. Primary Brilliant Specular Core Filament (Pins the prismatic spectrum with razor-sharp clarity)
-        for i in 0...steps {
-            let frac = Double(i) * invSteps
-            let x = CGFloat(frac) * w
-            let u = frac * 2.0 - 1.0
-            let u2 = u * u
-            let edgePin = pow(max(0.0, 1.0 - u2), 1.30)
-            let cauchyBell = pow(4.0 / (4.0 + pow(abs(u) * 2.05, 3.8)), 2.25)
-            let spatialEnv = edgePin * cauchyBell
-
-            let h1 = sin(.pi * 1.48 * u - primaryPhase * 1.08)
-            let h2 = sin(.pi * 2.65 * u + secondaryPhase * 0.76 + 0.9)
-            let wave = 0.76 * h1 + 0.24 * h2
-            let disp = maxAmp * 1.02 * CGFloat(spatialEnv * wave)
-            pointBuffer[i] = CGPoint(x: x, y: midY + disp)
-        }
-
-        let coreCurve = buildSmoothWavePath(count: steps + 1)
-        let coreAlpha = min(1.0, presence * 1.05)
-        let coreColor: UIColor = dark
-            ? UIColor(white: 1.0, alpha: 0.96 * coreAlpha)
-            : UIColor(red: 0.10, green: 0.18, blue: 0.34, alpha: 0.88 * coreAlpha)
-        let coreGlow: UIColor = dark
-            ? UIColor(red: 0.72, green: 0.94, blue: 1.0, alpha: 0.34 * coreAlpha)
-            : UIColor(white: 1.0, alpha: 0.65 * coreAlpha)
-
-        cg.saveGState()
-        if dark { cg.setBlendMode(.plusLighter) }
-        cg.setStrokeColor(coreGlow.cgColor)
-        cg.setLineWidth(3.1)
-        cg.setLineCap(.round)
-        cg.setLineJoin(.round)
-        cg.addPath(coreCurve)
-        cg.strokePath()
-        cg.restoreGState()
-
-        cg.saveGState()
-        let coreEdgeColors: [CGColor] = [
-            coreColor.withAlphaComponent(0.0).cgColor,
-            coreColor.withAlphaComponent(coreColor.cgColor.alpha * 0.72).cgColor,
-            coreColor.cgColor,
-            coreColor.withAlphaComponent(coreColor.cgColor.alpha * 0.72).cgColor,
-            coreColor.withAlphaComponent(0.0).cgColor
-        ]
-        let coreLocs: [CGFloat] = [0.0, 0.09, 0.50, 0.91, 1.0]
-        if let coreGrad = CGGradient(colorsSpace: Self.rgbSpace, colors: coreEdgeColors as CFArray, locations: coreLocs) {
-            cg.addPath(coreCurve)
-            cg.setLineWidth(1.50)
-            cg.setLineCap(.round)
-            cg.setLineJoin(.round)
-            cg.replacePathWithStrokedPath()
-            cg.clip()
-            cg.drawLinearGradient(coreGrad, start: CGPoint(x: 0, y: midY), end: CGPoint(x: w, y: midY), options: [])
-        }
-        cg.restoreGState()
     }
 }
 
@@ -1042,9 +1014,198 @@ private struct MassiveLiveVoiceWaveformView: UIViewRepresentable {
     let isDark: Bool
     var isActive: Bool = true
 
+    nonisolated private static func extractRGB(from color: Color, fallback: SiriWaveRGB) -> SiriWaveRGB {
+        let ui = UIColor(color)
+        var r: CGFloat = 0
+        var g: CGFloat = 0
+        var b: CGFloat = 0
+        var a: CGFloat = 0
+        if ui.getRed(&r, green: &g, blue: &b, alpha: &a) {
+            return SiriWaveRGB(r: r, g: g, b: b)
+        }
+        return fallback
+    }
+
+    nonisolated private static func resolvePalette(
+        theme: QuranAppTheme,
+        accent: Color,
+        hasCustomTint: Bool,
+        isDark: Bool
+    ) -> SiriThemeAdaptivePalette {
+        let base: SiriThemeAdaptivePalette
+        switch theme {
+        case .ivory:
+            base = isDark
+                ? SiriThemeAdaptivePalette(
+                    core: SiriWaveRGB(r: 0.98, g: 0.96, b: 0.91),
+                    strandA: SiriWaveRGB(r: 0.90, g: 0.74, b: 0.44),
+                    strandB: SiriWaveRGB(r: 0.48, g: 0.68, b: 0.86),
+                    strandC: SiriWaveRGB(r: 0.84, g: 0.56, b: 0.42)
+                )
+                : SiriThemeAdaptivePalette(
+                    core: SiriWaveRGB(r: 0.18, g: 0.15, b: 0.12),
+                    strandA: SiriWaveRGB(r: 0.74, g: 0.54, b: 0.24),
+                    strandB: SiriWaveRGB(r: 0.36, g: 0.54, b: 0.48),
+                    strandC: SiriWaveRGB(r: 0.78, g: 0.44, b: 0.32)
+                )
+        case .linen:
+            base = isDark
+                ? SiriThemeAdaptivePalette(
+                    core: SiriWaveRGB(r: 0.98, g: 0.94, b: 0.88),
+                    strandA: SiriWaveRGB(r: 0.92, g: 0.64, b: 0.38),
+                    strandB: SiriWaveRGB(r: 0.86, g: 0.46, b: 0.42),
+                    strandC: SiriWaveRGB(r: 0.84, g: 0.74, b: 0.48)
+                )
+                : SiriThemeAdaptivePalette(
+                    core: SiriWaveRGB(r: 0.24, g: 0.16, b: 0.12),
+                    strandA: SiriWaveRGB(r: 0.76, g: 0.44, b: 0.26),
+                    strandB: SiriWaveRGB(r: 0.68, g: 0.52, b: 0.28),
+                    strandC: SiriWaveRGB(r: 0.72, g: 0.36, b: 0.34)
+                )
+        case .ink:
+            base = isDark
+                ? SiriThemeAdaptivePalette(
+                    core: SiriWaveRGB(r: 1.00, g: 1.00, b: 1.00),
+                    strandA: SiriWaveRGB(r: 0.82, g: 0.85, b: 0.90),
+                    strandB: SiriWaveRGB(r: 0.64, g: 0.70, b: 0.78),
+                    strandC: SiriWaveRGB(r: 0.86, g: 0.80, b: 0.70)
+                )
+                : SiriThemeAdaptivePalette(
+                    core: SiriWaveRGB(r: 0.10, g: 0.11, b: 0.13),
+                    strandA: SiriWaveRGB(r: 0.34, g: 0.38, b: 0.44),
+                    strandB: SiriWaveRGB(r: 0.52, g: 0.48, b: 0.42),
+                    strandC: SiriWaveRGB(r: 0.24, g: 0.28, b: 0.34)
+                )
+        case .madinah:
+            base = isDark
+                ? SiriThemeAdaptivePalette(
+                    core: SiriWaveRGB(r: 0.95, g: 0.98, b: 0.95),
+                    strandA: SiriWaveRGB(r: 0.24, g: 0.82, b: 0.58),
+                    strandB: SiriWaveRGB(r: 0.92, g: 0.76, b: 0.40),
+                    strandC: SiriWaveRGB(r: 0.28, g: 0.72, b: 0.70)
+                )
+                : SiriThemeAdaptivePalette(
+                    core: SiriWaveRGB(r: 0.10, g: 0.24, b: 0.18),
+                    strandA: SiriWaveRGB(r: 0.12, g: 0.58, b: 0.40),
+                    strandB: SiriWaveRGB(r: 0.74, g: 0.56, b: 0.22),
+                    strandC: SiriWaveRGB(r: 0.18, g: 0.52, b: 0.54)
+                )
+        case .mist:
+            base = isDark
+                ? SiriThemeAdaptivePalette(
+                    core: SiriWaveRGB(r: 0.95, g: 0.98, b: 1.00),
+                    strandA: SiriWaveRGB(r: 0.34, g: 0.76, b: 0.96),
+                    strandB: SiriWaveRGB(r: 0.36, g: 0.86, b: 0.80),
+                    strandC: SiriWaveRGB(r: 0.56, g: 0.60, b: 0.94)
+                )
+                : SiriThemeAdaptivePalette(
+                    core: SiriWaveRGB(r: 0.12, g: 0.20, b: 0.30),
+                    strandA: SiriWaveRGB(r: 0.18, g: 0.52, b: 0.78),
+                    strandB: SiriWaveRGB(r: 0.20, g: 0.62, b: 0.64),
+                    strandC: SiriWaveRGB(r: 0.40, g: 0.46, b: 0.76)
+                )
+        case .sage:
+            base = isDark
+                ? SiriThemeAdaptivePalette(
+                    core: SiriWaveRGB(r: 0.95, g: 0.98, b: 0.95),
+                    strandA: SiriWaveRGB(r: 0.42, g: 0.82, b: 0.60),
+                    strandB: SiriWaveRGB(r: 0.84, g: 0.78, b: 0.48),
+                    strandC: SiriWaveRGB(r: 0.36, g: 0.72, b: 0.66)
+                )
+                : SiriThemeAdaptivePalette(
+                    core: SiriWaveRGB(r: 0.14, g: 0.24, b: 0.18),
+                    strandA: SiriWaveRGB(r: 0.24, g: 0.58, b: 0.40),
+                    strandB: SiriWaveRGB(r: 0.62, g: 0.58, b: 0.28),
+                    strandC: SiriWaveRGB(r: 0.26, g: 0.52, b: 0.48)
+                )
+        case .dusk:
+            base = isDark
+                ? SiriThemeAdaptivePalette(
+                    core: SiriWaveRGB(r: 0.97, g: 0.95, b: 1.00),
+                    strandA: SiriWaveRGB(r: 0.68, g: 0.54, b: 0.96),
+                    strandB: SiriWaveRGB(r: 0.94, g: 0.52, b: 0.64),
+                    strandC: SiriWaveRGB(r: 0.46, g: 0.70, b: 0.94)
+                )
+                : SiriThemeAdaptivePalette(
+                    core: SiriWaveRGB(r: 0.20, g: 0.15, b: 0.30),
+                    strandA: SiriWaveRGB(r: 0.48, g: 0.34, b: 0.78),
+                    strandB: SiriWaveRGB(r: 0.78, g: 0.36, b: 0.48),
+                    strandC: SiriWaveRGB(r: 0.30, g: 0.50, b: 0.76)
+                )
+        case .dune:
+            base = isDark
+                ? SiriThemeAdaptivePalette(
+                    core: SiriWaveRGB(r: 0.99, g: 0.95, b: 0.88),
+                    strandA: SiriWaveRGB(r: 0.96, g: 0.68, b: 0.34),
+                    strandB: SiriWaveRGB(r: 0.90, g: 0.46, b: 0.34),
+                    strandC: SiriWaveRGB(r: 0.88, g: 0.78, b: 0.46)
+                )
+                : SiriThemeAdaptivePalette(
+                    core: SiriWaveRGB(r: 0.24, g: 0.16, b: 0.10),
+                    strandA: SiriWaveRGB(r: 0.80, g: 0.48, b: 0.18),
+                    strandB: SiriWaveRGB(r: 0.74, g: 0.32, b: 0.24),
+                    strandC: SiriWaveRGB(r: 0.68, g: 0.56, b: 0.26)
+                )
+        case .jumuah:
+            base = isDark
+                ? SiriThemeAdaptivePalette(
+                    core: SiriWaveRGB(r: 0.96, g: 0.98, b: 0.96),
+                    strandA: SiriWaveRGB(r: 0.26, g: 0.84, b: 0.62),
+                    strandB: SiriWaveRGB(r: 0.94, g: 0.78, b: 0.38),
+                    strandC: SiriWaveRGB(r: 0.32, g: 0.76, b: 0.78)
+                )
+                : SiriThemeAdaptivePalette(
+                    core: SiriWaveRGB(r: 0.10, g: 0.24, b: 0.18),
+                    strandA: SiriWaveRGB(r: 0.12, g: 0.60, b: 0.42),
+                    strandB: SiriWaveRGB(r: 0.76, g: 0.58, b: 0.20),
+                    strandC: SiriWaveRGB(r: 0.16, g: 0.54, b: 0.58)
+                )
+        case .ramadan:
+            base = isDark
+                ? SiriThemeAdaptivePalette(
+                    core: SiriWaveRGB(r: 0.99, g: 0.96, b: 0.89),
+                    strandA: SiriWaveRGB(r: 0.96, g: 0.76, b: 0.36),
+                    strandB: SiriWaveRGB(r: 0.40, g: 0.68, b: 0.92),
+                    strandC: SiriWaveRGB(r: 0.90, g: 0.52, b: 0.44)
+                )
+                : SiriThemeAdaptivePalette(
+                    core: SiriWaveRGB(r: 0.16, g: 0.16, b: 0.26),
+                    strandA: SiriWaveRGB(r: 0.78, g: 0.56, b: 0.18),
+                    strandB: SiriWaveRGB(r: 0.24, g: 0.44, b: 0.72),
+                    strandC: SiriWaveRGB(r: 0.74, g: 0.38, b: 0.32)
+                )
+        case .eid:
+            base = isDark
+                ? SiriThemeAdaptivePalette(
+                    core: SiriWaveRGB(r: 0.97, g: 0.98, b: 0.96),
+                    strandA: SiriWaveRGB(r: 0.30, g: 0.84, b: 0.72),
+                    strandB: SiriWaveRGB(r: 0.96, g: 0.80, b: 0.44),
+                    strandC: SiriWaveRGB(r: 0.92, g: 0.58, b: 0.62)
+                )
+                : SiriThemeAdaptivePalette(
+                    core: SiriWaveRGB(r: 0.11, g: 0.24, b: 0.22),
+                    strandA: SiriWaveRGB(r: 0.14, g: 0.58, b: 0.50),
+                    strandB: SiriWaveRGB(r: 0.78, g: 0.58, b: 0.22),
+                    strandC: SiriWaveRGB(r: 0.74, g: 0.40, b: 0.46)
+                )
+        }
+
+        if hasCustomTint {
+            let customRGB = extractRGB(from: accent, fallback: base.strandA)
+            return SiriThemeAdaptivePalette(
+                core: base.core,
+                strandA: customRGB,
+                strandB: base.strandB,
+                strandC: base.strandA
+            )
+        }
+        return base
+    }
+
     func makeUIView(context: Context) -> SiriIOS8AcousticWaveUIView {
         let v = SiriIOS8AcousticWaveUIView()
         v.isDark = isDark
+        v.palette = Self.resolvePalette(theme: theme, accent: accent, hasCustomTint: hasCustomTint, isDark: isDark)
         v.targetRawLevel = smoothedInputLevel()
         v.isActive = isActive
         return v
@@ -1052,6 +1213,7 @@ private struct MassiveLiveVoiceWaveformView: UIViewRepresentable {
 
     func updateUIView(_ uiView: SiriIOS8AcousticWaveUIView, context: Context) {
         uiView.isDark = isDark
+        uiView.palette = Self.resolvePalette(theme: theme, accent: accent, hasCustomTint: hasCustomTint, isDark: isDark)
         uiView.targetRawLevel = smoothedInputLevel()
         uiView.isActive = isActive
     }
@@ -1368,8 +1530,7 @@ struct BookmarksView: View {
     @State private var sharingNoteStudioTarget: QuranJournalNote? = nil
     @State private var isScrollingJournal: Bool = false
     @State private var scrollHideTask: Task<Void, Never>? = nil
-    @State private var activeMoodCelebration: MoodCelebrationTrigger? = nil
-    @State private var moodCelebrationClearTask: Task<Void, Never>? = nil
+    @State private var liveMoodValenceScrub: Double? = nil
     @FocusState private var isSearchFocused: Bool
 
     private static let previewAttrCache: NSCache<NSString, CachedPreviewAttributedBox> = {
@@ -1455,16 +1616,19 @@ struct BookmarksView: View {
     var body: some View {
         let t = theme.tokens
         let lang = store.language
+        let currentMoodValence = liveMoodValenceScrub ?? store.dailyMoodValence(for: Date())
 
         NavigationStack(path: $notesNavPath) {
             ZStack(alignment: .top) {
                 QuranLiquidCanvas()
 
-                if let burst = activeMoodCelebration {
-                    JournalMoodCelebrationBackdrop(trigger: burst, isDark: isDarkResolved)
-                        .id(burst.id)
-                        .ignoresSafeArea()
-                        .allowsHitTesting(false)
+                if abs(currentMoodValence) > 0.015 {
+                    JournalContinuousMoodAtmosphereBackdrop(
+                        valence: currentMoodValence,
+                        isDark: isDarkResolved
+                    )
+                    .ignoresSafeArea()
+                    .allowsHitTesting(false)
                 }
 
                 if showSearchBar {
@@ -2079,9 +2243,7 @@ struct BookmarksView: View {
                         tokens: t,
                         lang: lang,
                         isDark: isDarkResolved,
-                        onMoodPicked: { pickedMood in
-                            triggerMoodCelebration(pickedMood)
-                        },
+                        liveValenceScrub: $liveMoodValenceScrub,
                         onUnlockVault: {
                             openLockedVaultPage()
                         }
@@ -2119,15 +2281,13 @@ struct BookmarksView: View {
                     }
                 }
 
-                // Left Mood Options + Right Morphing Non-Glass Lock Vault Orb
+                // Left Continuous Liquid Glass Mood Slider Pillbar + Right Morphing Lock Vault Orb
                 if trimmedSearch.isEmpty {
                     DailyMoodLiquidGlassBar(
                         tokens: t,
                         lang: lang,
                         isDark: isDarkResolved,
-                        onMoodPicked: { pickedMood in
-                            triggerMoodCelebration(pickedMood)
-                        },
+                        liveValenceScrub: $liveMoodValenceScrub,
                         onUnlockVault: {
                             openLockedVaultPage()
                         }
@@ -2150,18 +2310,6 @@ struct BookmarksView: View {
             withAnimation(.spring(response: 0.44, dampingFraction: 0.76)) {
                 isScrollingJournal = false
             }
-        }
-    }
-
-    private func triggerMoodCelebration(_ mood: DailyJournalMood) {
-        moodCelebrationClearTask?.cancel()
-        let nextTrigger = MoodCelebrationTrigger(mood: mood, startTime: Date().timeIntervalSinceReferenceDate)
-        activeMoodCelebration = nextTrigger
-        QuranHaptics.soft()
-        moodCelebrationClearTask = Task { @MainActor in
-            try? await Task.sleep(nanoseconds: 5_300_000_000)
-            guard !Task.isCancelled, activeMoodCelebration?.id == nextTrigger.id else { return }
-            activeMoodCelebration = nil
         }
     }
 
@@ -8825,16 +8973,96 @@ private struct JournalContinuousTimelineCellRail: View {
     }
 }
 
+// MARK: - Continuous Multi-Anchor Mood Spectrum (Center = 0.0 Neutral, Free-Sliding -1.0 ... +1.0, Rich Pekat Depth)
+
+private struct ContinuousMoodSpectrumSample {
+    let zenith: Color
+    let mid: Color
+    let glow: Color
+    let accent: Color
+    let intensity: Double
+}
+
+private enum ContinuousMoodSpectrum {
+    private struct RGBStop {
+        let pos: Double
+        let zr: Double, zg: Double, zb: Double
+        let mr: Double, mg: Double, mb: Double
+        let gr: Double, gg: Double, gb: Double
+        let ar: Double, ag: Double, ab: Double
+    }
+
+    private static let darkStops: [RGBStop] = [
+        // -1.0: Deep Pekat Midnight Dusk Indigo-Plum
+        RGBStop(pos: -1.0, zr: 0.12, zg: 0.13, zb: 0.38, mr: 0.24, mg: 0.17, mb: 0.46, gr: 0.46, gg: 0.32, gb: 0.68, ar: 0.68, ag: 0.56, ab: 0.94),
+        // -0.5: Deep Pekat Rain-Washed Fjord Cobalt & Slate
+        RGBStop(pos: -0.5, zr: 0.09, zg: 0.23, zb: 0.44, mr: 0.16, mg: 0.35, mb: 0.58, gr: 0.32, gg: 0.56, gb: 0.80, ar: 0.54, ag: 0.76, ab: 0.96),
+        //  0.0: Center Equilibrium
+        RGBStop(pos:  0.0, zr: 0.10, zg: 0.26, zb: 0.34, mr: 0.16, mg: 0.38, mb: 0.46, gr: 0.30, gg: 0.60, gb: 0.68, ar: 0.54, ag: 0.76, ab: 0.82),
+        // +0.5: Deep Pekat Sanctuary Emerald-Teal & Celadon
+        RGBStop(pos:  0.5, zr: 0.06, zg: 0.34, zb: 0.27, mr: 0.12, mg: 0.50, mb: 0.40, gr: 0.24, gg: 0.76, gb: 0.60, ar: 0.38, ag: 0.86, ab: 0.68),
+        // +1.0: Deep Pekat Golden-Hour Amber & Warm Rose-Apricot Radiance
+        RGBStop(pos:  1.0, zr: 0.40, zg: 0.22, zb: 0.08, mr: 0.64, mg: 0.35, mb: 0.16, gr: 0.96, gg: 0.66, gb: 0.24, ar: 0.98, ag: 0.76, ab: 0.36)
+    ]
+
+    private static let lightStops: [RGBStop] = [
+        // -1.0: Rich Pekat Dusk Indigo-Slate & Soft Amethyst Mist
+        RGBStop(pos: -1.0, zr: 0.34, zg: 0.38, zb: 0.66, mr: 0.50, mg: 0.44, mb: 0.68, gr: 0.64, gg: 0.54, gb: 0.78, ar: 0.38, ag: 0.36, ab: 0.68),
+        // -0.5: Rich Pekat Fjord Blue-Slate & Overcast Mist
+        RGBStop(pos: -0.5, zr: 0.34, zg: 0.52, zb: 0.74, mr: 0.50, mg: 0.66, mb: 0.84, gr: 0.66, gg: 0.80, gb: 0.92, ar: 0.26, ag: 0.48, ab: 0.72),
+        //  0.0: Center Equilibrium
+        RGBStop(pos:  0.0, zr: 0.34, zg: 0.56, zb: 0.66, mr: 0.48, mg: 0.70, mb: 0.76, gr: 0.64, gg: 0.82, gb: 0.84, ar: 0.26, ag: 0.52, ab: 0.60),
+        // +0.5: Rich Pekat Botanical Emerald-Seafoam
+        RGBStop(pos:  0.5, zr: 0.22, zg: 0.60, zb: 0.50, mr: 0.40, mg: 0.75, mb: 0.64, gr: 0.64, gg: 0.88, gb: 0.76, ar: 0.16, ag: 0.56, ab: 0.45),
+        // +1.0: Rich Pekat Golden-Hour Amber & Warm Apricot Sun
+        RGBStop(pos:  1.0, zr: 0.88, zg: 0.56, zb: 0.20, mr: 0.94, mg: 0.67, mb: 0.36, gr: 0.99, gg: 0.80, gb: 0.44, ar: 0.78, ag: 0.46, ab: 0.14)
+    ]
+
+    static func sample(valence rawValence: Double, isDark: Bool) -> ContinuousMoodSpectrumSample {
+        let v = min(1.0, max(-1.0, rawValence))
+        let stops = isDark ? darkStops : lightStops
+        var lower = stops[0]
+        var upper = stops[stops.count - 1]
+        for i in 0..<(stops.count - 1) {
+            if v >= stops[i].pos && v <= stops[i + 1].pos {
+                lower = stops[i]
+                upper = stops[i + 1]
+                break
+            }
+        }
+        let span = max(0.0001, upper.pos - lower.pos)
+        let rawT = min(1.0, max(0.0, (v - lower.pos) / span))
+        // Smooth Hermite interpolation so hue transitions have zero piecewise corners
+        let t = rawT * rawT * (3.0 - 2.0 * rawT)
+        func lerp(_ a: Double, _ b: Double) -> Double { a + (b - a) * t }
+
+        let mag = abs(v)
+        let pekatIntensity = mag < 0.015 ? 0.0 : min(1.0, pow(mag, 0.64))
+
+        return ContinuousMoodSpectrumSample(
+            zenith: Color(red: lerp(lower.zr, upper.zr), green: lerp(lower.zg, upper.zg), blue: lerp(lower.zb, upper.zb)),
+            mid: Color(red: lerp(lower.mr, upper.mr), green: lerp(lower.mg, upper.mg), blue: lerp(lower.mb, upper.mb)),
+            glow: Color(red: lerp(lower.gr, upper.gr), green: lerp(lower.gg, upper.gg), blue: lerp(lower.gb, upper.gb)),
+            accent: Color(red: lerp(lower.ar, upper.ar), green: lerp(lower.ag, upper.ag), blue: lerp(lower.ab, upper.ab)),
+            intensity: pekatIntensity
+        )
+    }
+}
+
 private struct DailyMoodLiquidGlassBar: View {
     @EnvironmentObject private var store: QuranStore
     @ObservedObject private var vault = QuranJournalVaultSecurity.shared
     let tokens: QuranThemeTokens
     let lang: AppLanguage
     let isDark: Bool
-    var onMoodPicked: ((DailyJournalMood) -> Void)? = nil
+    @Binding var liveValenceScrub: Double?
     var onUnlockVault: (() -> Void)? = nil
 
     @Namespace private var moodLiquidNamespace
+
+    @State private var isDraggingMood: Bool = false
+    @State private var lastThumbTapTimestamp: TimeInterval = 0
+    @State private var crossedNeutralDuringDrag: Bool = false
 
     @State private var isPinEntryExpanded: Bool = false
     @State private var pinInput: String = ""
@@ -8856,31 +9084,37 @@ private struct DailyMoodLiquidGlassBar: View {
 
     var body: some View {
         let today = Date()
-        let activeMood = store.dailyMood(for: today)
+        let persistedValence = store.dailyMoodValence(for: today)
+        let activeValence = liveValenceScrub ?? persistedValence
+        let spectrum = ContinuousMoodSpectrum.sample(valence: activeValence, isDark: isDark)
+        let isNeutral = abs(activeValence) < 0.045
         let cooldownSecs = vault.remainingCooldownSeconds()
         let barH: CGFloat = 40
 
-        // Native iOS 26/27 Liquid Glass on Mood Chips, Lock Orb & 6-Digit PIN Pillbar (Kept Outside Shared GlassEffectContainer So They Never Fuse!)
         HStack(spacing: 10) {
-            // 1. LEFT ZONE: Native Liquid Glass Mood Strip (or Minimized Single Mood Liquid Glass Orb while 6-Digit PIN Pillbar is Open)
+            // 1. LEFT ZONE: Continuous Native Liquid Glass Mood Slider Pillbar (Center = Neutral, Free-Sliding Left <-> Right)
             Group {
                 if isPinEntryExpanded {
                     Button {
                         collapsePinBar()
                     } label: {
-                        let moodIcon = activeMood.map { "\($0.systemIcon).fill" } ?? "face.smiling"
-                        let moodTint = activeMood?.resolvedTint(isDark: isDark) ?? tokens.secondaryInk
-                        Image(systemName: moodIcon)
-                            .font(.system(size: 14.5, weight: .semibold))
-                            .foregroundStyle(moodTint)
-                            .symbolRenderingMode(.hierarchical)
-                            .frame(width: barH, height: barH)
-                            .contentShape(Circle())
-                            .quranGlassOrb(interactive: true)
-                            .matchedGeometryEffect(
-                                id: activeMood.map { "mood-pill-\($0.rawValue)" } ?? "mood-minimized-pill",
-                                in: moodLiquidNamespace
-                            )
+                        ZStack {
+                            Circle()
+                                .fill(Color.clear)
+                                .frame(width: barH, height: barH)
+                                .quranGlassOrb(interactive: true)
+
+                            Circle()
+                                .fill(
+                                    isNeutral
+                                        ? LinearGradient(colors: [tokens.secondaryInk.opacity(0.42), tokens.secondaryInk.opacity(0.24)], startPoint: .topLeading, endPoint: .bottomTrailing)
+                                        : LinearGradient(colors: [spectrum.glow, spectrum.mid], startPoint: .topLeading, endPoint: .bottomTrailing)
+                                )
+                                .frame(width: 15, height: 15)
+                        }
+                        .frame(width: barH, height: barH)
+                        .contentShape(Circle())
+                        .matchedGeometryEffect(id: "mood-continuous-shell", in: moodLiquidNamespace)
                     }
                     .quranLiquidPress(intensity: 1.18)
                     .transition(
@@ -8889,83 +9123,203 @@ private struct DailyMoodLiquidGlassBar: View {
                             removal: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.80, anchor: .leading))
                         )
                     )
-                } else if let selected = activeMood {
-                    let tint = selected.resolvedTint(isDark: isDark)
-                    HStack(spacing: 0) {
-                        Button {
-                            QuranHaptics.selection()
-                            withAnimation(kenyalMoodSpring) {
-                                store.toggleDailyMood(selected, for: today)
-                            }
-                        } label: {
-                            HStack(spacing: 6) {
-                                Image(systemName: "\(selected.systemIcon).fill")
-                                    .font(.system(size: 12.5, weight: .semibold))
-                                    .foregroundStyle(tint)
-                                    .symbolRenderingMode(.hierarchical)
+                } else {
+                    GeometryReader { geo in
+                        let pillW = max(120, geo.size.width)
+                        let inset: CGFloat = 4
+                        let knobSize: CGFloat = 32
+                        let minCenterX = inset + knobSize * 0.5
+                        let maxCenterX = max(minCenterX + 1, pillW - inset - knobSize * 0.5)
+                        let midCenterX = (minCenterX + maxCenterX) * 0.5
+                        let halfTravel = max(1, (maxCenterX - minCenterX) * 0.5)
+                        let clampedVal = min(1.0, max(-1.0, activeValence))
+                        let knobCenterX = midCenterX + CGFloat(clampedVal) * halfTravel
+                        let ribbonLeft = min(midCenterX, knobCenterX)
+                        let ribbonWidth = abs(knobCenterX - midCenterX)
+                        let glassTint: Color? = spectrum.intensity > 0.04
+                            ? spectrum.mid.opacity((isDark ? 0.36 : 0.26) * spectrum.intensity)
+                            : nil
+                        let labelOpacity = min(1.0, max(0.0, (abs(clampedVal) - 0.08) / 0.14))
+                        let nuanceText = DailyJournalMood.gentleNuanceLabel(for: clampedVal, lang: lang)
 
-                                Text(selected.title(for: lang))
-                                    .font(.system(size: 12.5, weight: .semibold))
-                                    .foregroundStyle(tokens.primaryInk)
-                                    .lineLimit(1)
+                        ZStack(alignment: .leading) {
+                            // Native iOS 26/27 Liquid Glass Pillbar Shell
+                            Capsule(style: .continuous)
+                                .fill(Color.clear)
+                                .modifier(MoodChipLiquidGlassModifier(prominentTint: glassTint))
+                                .matchedGeometryEffect(id: "mood-continuous-shell", in: moodLiquidNamespace)
+
+                            // Continuous Pekat Liquid Ribbon from Center Equilibrium -> Active Thumb
+                            if ribbonWidth > 1.5 {
+                                Capsule(style: .continuous)
+                                    .fill(
+                                        LinearGradient(
+                                            colors: clampedVal >= 0
+                                                ? [spectrum.mid.opacity(0.10), spectrum.glow.opacity(isDark ? 0.44 : 0.34)]
+                                                : [spectrum.glow.opacity(isDark ? 0.44 : 0.34), spectrum.mid.opacity(0.10)],
+                                            startPoint: .leading,
+                                            endPoint: .trailing
+                                        )
+                                    )
+                                    .frame(width: ribbonWidth + knobSize * 0.45, height: knobSize)
+                                    .offset(x: ribbonLeft - (clampedVal < 0 ? 0 : knobSize * 0.22))
+                                    .allowsHitTesting(false)
+                            }
+
+                            // Center Equilibrium Hairline Marker
+                            Capsule(style: .continuous)
+                                .fill(tokens.primaryInk.opacity(isNeutral ? 0.24 : 0.18))
+                                .frame(width: 1.5, height: 11)
+                                .position(x: midCenterX, y: barH * 0.5)
+                                .allowsHitTesting(false)
+
+                            // Subtle Horizon End-Cap Cues (Quiet Cloud on Left, Warm Radiance on Right — Yield Smoothly Under Thumb)
+                            HStack {
+                                Image(systemName: "cloud")
+                                    .font(.system(size: 11, weight: .medium))
+                                    .foregroundStyle(
+                                        clampedVal < -0.10
+                                            ? spectrum.accent
+                                            : tokens.secondaryInk.opacity(0.55)
+                                    )
+                                    .opacity(clampedVal < -0.68 ? 0.0 : 0.85)
+
+                                Spacer()
+
+                                Image(systemName: "sun.max")
+                                    .font(.system(size: 11.5, weight: .medium))
+                                    .foregroundStyle(
+                                        clampedVal > 0.10
+                                            ? spectrum.accent
+                                            : tokens.secondaryInk.opacity(0.55)
+                                    )
+                                    .opacity(clampedVal > 0.68 ? 0.0 : 0.85)
                             }
                             .padding(.horizontal, 14)
-                            .frame(height: barH)
-                            .fixedSize(horizontal: true, vertical: false)
-                            .contentShape(Capsule(style: .continuous))
-                            .modifier(MoodChipLiquidGlassModifier(prominentTint: tint.opacity(isDark ? 0.28 : 0.20)))
-                            .matchedGeometryEffect(id: "mood-pill-\(selected.rawValue)", in: moodLiquidNamespace)
-                        }
-                        .quranLiquidPress(intensity: 1.2)
+                            .allowsHitTesting(false)
 
-                        Spacer(minLength: 4)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                } else {
-                    QuranScrollablePillTrack(bleedLeading: 0, bleedTrailing: 0, featherWidth: 20) {
-                        HStack(spacing: 7) {
-                            ForEach(DailyJournalMood.allCases) { mood in
-                                let tint = mood.resolvedTint(isDark: isDark)
-
-                                Button {
-                                    QuranHaptics.selection()
-                                    onMoodPicked?(mood)
-                                    withAnimation(kenyalMoodSpring) {
-                                        store.toggleDailyMood(mood, for: today)
-                                    }
-                                } label: {
-                                    HStack(spacing: 5.5) {
-                                        Image(systemName: mood.systemIcon)
-                                            .font(.system(size: 12, weight: .medium))
-                                            .foregroundStyle(tint)
-                                            .symbolRenderingMode(.hierarchical)
-
-                                        Text(mood.title(for: lang))
-                                            .font(.system(size: 12, weight: .medium))
-                                            .foregroundStyle(tokens.primaryInk.opacity(0.92))
+                            // Empathetic Understated Nuance Label on the Open Opposite Half (Zero Collision With Thumb)
+                            if labelOpacity > 0.01 {
+                                HStack {
+                                    if clampedVal > 0 {
+                                        Text(nuanceText)
+                                            .font(.system(size: 11.5, weight: .semibold))
+                                            .foregroundStyle(tokens.primaryInk.opacity(0.86))
                                             .lineLimit(1)
+                                            .padding(.leading, 32)
+                                        Spacer(minLength: 0)
+                                    } else {
+                                        Spacer(minLength: 0)
+                                        Text(nuanceText)
+                                            .font(.system(size: 11.5, weight: .semibold))
+                                            .foregroundStyle(tokens.primaryInk.opacity(0.86))
+                                            .lineLimit(1)
+                                            .padding(.trailing, 32)
                                     }
-                                    .padding(.horizontal, 12.5)
-                                    .frame(height: barH)
-                                    .fixedSize(horizontal: true, vertical: false)
-                                    .contentShape(Capsule(style: .continuous))
-                                    .modifier(MoodChipLiquidGlassModifier(prominentTint: nil))
-                                    .matchedGeometryEffect(id: "mood-pill-\(mood.rawValue)", in: moodLiquidNamespace)
                                 }
-                                .quranLiquidPress(intensity: 1.18)
+                                .opacity(labelOpacity)
+                                .allowsHitTesting(false)
                             }
+
+                            // Free-Sliding Circular Liquid Glass + Satin Mood Thumb
+                            ZStack {
+                                Circle()
+                                    .fill(isDark ? Color.white.opacity(0.94) : Color.white)
+                                    .shadow(
+                                        color: (isNeutral ? Color.black : spectrum.mid).opacity(isDark ? 0.34 : 0.18),
+                                        radius: isDraggingMood ? 7 : 4.5,
+                                        x: 0,
+                                        y: 2
+                                    )
+
+                                Circle()
+                                    .fill(
+                                        isNeutral
+                                            ? LinearGradient(
+                                                colors: [
+                                                    tokens.secondaryInk.opacity(isDark ? 0.45 : 0.32),
+                                                    tokens.secondaryInk.opacity(isDark ? 0.25 : 0.18)
+                                                ],
+                                                startPoint: .topLeading,
+                                                endPoint: .bottomTrailing
+                                            )
+                                            : LinearGradient(
+                                                colors: [spectrum.glow, spectrum.mid],
+                                                startPoint: .topLeading,
+                                                endPoint: .bottomTrailing
+                                            )
+                                    )
+                                    .frame(width: 16, height: 16)
+                                    .overlay(
+                                        Circle()
+                                            .strokeBorder(
+                                                isDark ? Color.white.opacity(0.36) : Color.black.opacity(0.08),
+                                                lineWidth: 0.75
+                                            )
+                                    )
+                            }
+                            .frame(width: knobSize, height: knobSize)
+                            .scaleEffect(isDraggingMood ? 1.08 : 1.0)
+                            .animation(QuranLiquidSpring.jellyPress, value: isDraggingMood)
+                            .position(x: knobCenterX, y: barH * 0.5)
+                            .allowsHitTesting(false)
                         }
-                        .padding(.horizontal, 2)
-                        .padding(.vertical, 2)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .clipped()
-                    .transition(
-                        .asymmetric(
-                            insertion: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.94, anchor: .leading)),
-                            removal: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.90, anchor: .leading))
+                        .frame(width: pillW, height: barH)
+                        .contentShape(Capsule(style: .continuous))
+                        .gesture(
+                            DragGesture(minimumDistance: 0)
+                                .onChanged { value in
+                                    let prevVal = liveValenceScrub ?? persistedValence
+                                    let rawVal = Double((value.location.x - midCenterX) / halfTravel)
+                                    let nextVal = min(1.0, max(-1.0, rawVal))
+                                    if !isDraggingMood {
+                                        isDraggingMood = true
+                                        crossedNeutralDuringDrag = false
+                                        QuranHaptics.prepareSlider()
+                                    }
+                                    if (prevVal < -0.02 && nextVal >= -0.02) || (prevVal > 0.02 && nextVal <= 0.02) {
+                                        if !crossedNeutralDuringDrag {
+                                            crossedNeutralDuringDrag = true
+                                            QuranHaptics.selection()
+                                        }
+                                    } else if abs(nextVal) > 0.06 {
+                                        crossedNeutralDuringDrag = false
+                                    }
+                                    liveValenceScrub = nextVal
+                                }
+                                .onEnded { value in
+                                    let travel = hypot(value.translation.width, value.translation.height)
+                                    let nowTs = Date().timeIntervalSinceReferenceDate
+                                    let startedNearKnob = abs(value.startLocation.x - knobCenterX) <= knobSize * 0.75
+                                    isDraggingMood = false
+
+                                    if travel < 4.0 && startedNearKnob && (nowTs - lastThumbTapTimestamp) < 0.36 {
+                                        // Quick double-tap on the thumb glides smoothly back to exact 0.0 Neutral center
+                                        lastThumbTapTimestamp = 0
+                                        QuranHaptics.selection()
+                                        withAnimation(kenyalMoodSpring) {
+                                            liveValenceScrub = nil
+                                            store.setDailyMoodValence(0.0, for: today)
+                                        }
+                                    } else {
+                                        if travel < 4.0 && startedNearKnob {
+                                            lastThumbTapTimestamp = nowTs
+                                        } else {
+                                            lastThumbTapTimestamp = 0
+                                        }
+                                        let rawFinal = Double((value.location.x - midCenterX) / halfTravel)
+                                        let clampedFinal = min(1.0, max(-1.0, rawFinal))
+                                        // Gentle magnetic rest only within hair-thin ±0.028 of exact center tick; 100% free everywhere else!
+                                        let finalVal = abs(clampedFinal) < 0.028 ? 0.0 : clampedFinal
+                                        QuranHaptics.soft()
+                                        store.setDailyMoodValence(finalVal, for: today)
+                                        liveValenceScrub = nil
+                                    }
+                                }
                         )
-                    )
+                    }
+                    .frame(maxWidth: .infinity)
+                    .frame(height: barH)
                 }
             }
 
@@ -9091,7 +9445,6 @@ private struct DailyMoodLiquidGlassBar: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .animation(kenyalMoodSpring, value: activeMood)
         .animation(kenyalMoodSpring, value: isPinEntryExpanded)
         .onChange(of: pinInput) { _, nextVal in
             handlePinDigitsChanged(nextVal)
@@ -9977,334 +10330,61 @@ struct JournalVaultPinManagerSheet: View {
     }
 }
 
-// MARK: - Serene Full-Page Optical Natural Horizon & Atmospheric Mood Phenomena (Slow 5.0s, 30fps -> 0% Idle CPU!)
+// MARK: - Rich ("Pekat") Full-Page Continuous Perceptual Mood Atmosphere (Gradual Across -1.0 ... +1.0, 0.0% Idle CPU!)
 
-private struct MoodCelebrationTrigger: Identifiable, Equatable {
-    let id = UUID()
-    let mood: DailyJournalMood
-    let startTime: TimeInterval
-}
-
-private struct JournalMoodCelebrationBackdrop: View {
-    let trigger: MoodCelebrationTrigger
+private struct JournalContinuousMoodAtmosphereBackdrop: View {
+    let valence: Double
     let isDark: Bool
 
-    @Environment(\.scenePhase) private var scenePhase
-    @State private var isFinished: Bool = false
-
-    private let totalDuration: Double = 4.80
-
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: isFinished || scenePhase != .active)) { timeline in
-            let elapsed = max(0.0, timeline.date.timeIntervalSinceReferenceDate - trigger.startTime)
+        let s = ContinuousMoodSpectrum.sample(valence: valence, isDark: isDark)
+        let depth = s.intensity
+        let clamped = min(1.0, max(-1.0, valence))
+        let glowX = Float(0.50 + clamped * 0.34)
+        let glowY = Float(0.18 - abs(clamped) * 0.05)
 
-            Canvas { ctx, size in
-                guard elapsed < totalDuration, size.width > 20, size.height > 20 else { return }
-                drawAmbientMoodAtmosphere(ctx: &ctx, size: size, elapsed: elapsed)
+        ZStack {
+            // 1. Perceptual 3x3 Metal MeshGradient Wash (Deep Pekat Saturation Proportional to Continuous Valence)
+            MeshGradient(
+                width: 3,
+                height: 3,
+                points: [
+                    SIMD2<Float>(0.0, 0.0), SIMD2<Float>(0.5, 0.0), SIMD2<Float>(1.0, 0.0),
+                    SIMD2<Float>(0.0, 0.45), SIMD2<Float>(glowX, glowY + 0.24), SIMD2<Float>(1.0, 0.45),
+                    SIMD2<Float>(0.0, 1.0), SIMD2<Float>(0.5, 1.0), SIMD2<Float>(1.0, 1.0)
+                ],
+                colors: [
+                    s.zenith.opacity((isDark ? 0.80 : 0.64) * depth),
+                    s.glow.opacity((isDark ? 0.72 : 0.58) * depth),
+                    s.zenith.opacity((isDark ? 0.76 : 0.60) * depth),
+
+                    s.mid.opacity((isDark ? 0.58 : 0.44) * depth),
+                    s.glow.opacity((isDark ? 0.54 : 0.42) * depth),
+                    s.mid.opacity((isDark ? 0.58 : 0.44) * depth),
+
+                    s.zenith.opacity((isDark ? 0.28 : 0.18) * depth),
+                    Color.clear,
+                    s.mid.opacity((isDark ? 0.26 : 0.18) * depth)
+                ],
+                smoothsColors: true,
+                colorSpace: .perceptual
+            )
+
+            // 2. Deep Upper-Horizon Optical Light Fall for Rich Pekat Presence
+            GeometryReader { geo in
+                let w = geo.size.width
+                let h = geo.size.height
+                RadialGradient(
+                    colors: [
+                        s.glow.opacity((isDark ? 0.48 : 0.40) * depth),
+                        s.mid.opacity((isDark ? 0.24 : 0.20) * depth),
+                        Color.clear
+                    ],
+                    center: UnitPoint(x: Double(glowX), y: 0.08),
+                    startRadius: 4,
+                    endRadius: max(w, h) * 0.76
+                )
             }
-        }
-        .onAppear {
-            scheduleStop()
-        }
-        .onChange(of: trigger.id) { _, _ in
-            isFinished = false
-            scheduleStop()
-        }
-    }
-
-    private func scheduleStop() {
-        Task { @MainActor in
-            try? await Task.sleep(nanoseconds: UInt64((totalDuration + 0.1) * 1_000_000_000))
-            if Date().timeIntervalSinceReferenceDate - trigger.startTime >= totalDuration {
-                isFinished = true
-            }
-        }
-    }
-
-    /// Crisp 0..0.75s rise -> 0.75..3.30s vivid bloom -> 3.30..4.80s silky dissolve.
-    private func envelopeAlpha(at t: Double) -> Double {
-        if t < 0.75 {
-            let p = max(0.0, t / 0.75)
-            return p * p * (3.0 - 2.0 * p)
-        } else if t > 3.30 {
-            let p = max(0.0, min(1.0, (t - 3.30) / (totalDuration - 3.30)))
-            let inv = 1.0 - p
-            return inv * inv * (3.0 - 2.0 * inv)
-        }
-        return 1.0
-    }
-
-    /// Pure GPU soft multi-stop radial bloom (ZERO CoreImage blur allocations = locked 120Hz & vivid clarity!).
-    private func drawOpticalGlowVeil(
-        ctx: inout GraphicsContext,
-        centerX: CGFloat,
-        centerY: CGFloat,
-        radiusX: CGFloat,
-        radiusY: CGFloat,
-        color: Color,
-        alpha: Double
-    ) {
-        let maxR = max(radiusX, radiusY)
-        guard maxR > 2, alpha > 0.003 else { return }
-        var subCtx = ctx
-        subCtx.translateBy(x: centerX, y: centerY)
-        subCtx.scaleBy(x: radiusX / maxR, y: radiusY / maxR)
-        subCtx.fill(
-            Path(ellipseIn: CGRect(x: -maxR, y: -maxR, width: maxR * 2, height: maxR * 2)),
-            with: .radialGradient(
-                Gradient(stops: [
-                    .init(color: color.opacity(alpha), location: 0.0),
-                    .init(color: color.opacity(alpha * 0.56), location: 0.36),
-                    .init(color: color.opacity(alpha * 0.18), location: 0.72),
-                    .init(color: .clear, location: 1.0)
-                ]),
-                center: .zero,
-                startRadius: 1,
-                endRadius: maxR
-            )
-        )
-    }
-
-    private func drawAmbientMoodAtmosphere(ctx: inout GraphicsContext, size: CGSize, elapsed: Double) {
-        let w = size.width
-        let h = size.height
-        let env = envelopeAlpha(at: elapsed)
-        guard env > 0.005 else { return }
-
-        let norm = min(1.0, elapsed / totalDuration)
-        let drift = sin(norm * .pi)
-        let mood = trigger.mood
-        let gain: Double = isDark ? 1.12 : 0.92
-
-        // Pure optical Apple Weather-grade atmospheric sky diffusion (ZERO stroked sine ribbons, ZERO polka-dot circles, ZERO clip-art moons/stars!)
-        switch mood {
-        case .peaceful:
-            // Coastal morning sea-glass mist & celadon airglow diffusing across the upper horizon
-            let seafoam = Color(red: 0.24, green: 0.72, blue: 0.60)
-            let celadon = Color(red: 0.44, green: 0.84, blue: 0.78)
-            let morningDew = Color(red: 0.90, green: 0.95, blue: 0.84)
-
-            ctx.fill(
-                Path(CGRect(x: 0, y: 0, width: w, height: h * 0.70)),
-                with: .linearGradient(
-                    Gradient(stops: [
-                        .init(color: seafoam.opacity(0.26 * env * gain), location: 0.0),
-                        .init(color: celadon.opacity(0.16 * env * gain), location: 0.42),
-                        .init(color: morningDew.opacity(0.06 * env * gain), location: 0.76),
-                        .init(color: .clear, location: 1.0)
-                    ]),
-                    startPoint: CGPoint(x: w * 0.5, y: 0),
-                    endPoint: CGPoint(x: w * 0.5, y: h * 0.70)
-                )
-            )
-            drawOpticalGlowVeil(
-                ctx: &ctx,
-                centerX: w * CGFloat(0.24 + norm * 0.28),
-                centerY: h * CGFloat(0.12 + drift * 0.04),
-                radiusX: w * 0.98,
-                radiusY: h * 0.34,
-                color: celadon,
-                alpha: 0.24 * env * gain
-            )
-            drawOpticalGlowVeil(
-                ctx: &ctx,
-                centerX: w * CGFloat(0.76 - norm * 0.24),
-                centerY: h * 0.24,
-                radiusX: w * 0.92,
-                radiusY: h * 0.28,
-                color: seafoam,
-                alpha: 0.19 * env * gain
-            )
-
-        case .grateful:
-            // Golden-hour solar amber & warm rose-apricot sunlight pouring diagonally from upper sky
-            let solarAmber = Color(red: 0.97, green: 0.73, blue: 0.32)
-            let warmApricot = Color(red: 0.94, green: 0.55, blue: 0.44)
-            let champagne = Color(red: 1.00, green: 0.90, blue: 0.70)
-
-            ctx.fill(
-                Path(CGRect(x: 0, y: 0, width: w, height: h * 0.72)),
-                with: .linearGradient(
-                    Gradient(stops: [
-                        .init(color: solarAmber.opacity(0.26 * env * gain), location: 0.0),
-                        .init(color: warmApricot.opacity(0.16 * env * gain), location: 0.44),
-                        .init(color: champagne.opacity(0.07 * env * gain), location: 0.78),
-                        .init(color: .clear, location: 1.0)
-                    ]),
-                    startPoint: CGPoint(x: w * 0.82, y: 0),
-                    endPoint: CGPoint(x: w * 0.24, y: h * 0.72)
-                )
-            )
-            drawOpticalGlowVeil(
-                ctx: &ctx,
-                centerX: w * CGFloat(0.78 - norm * 0.12),
-                centerY: h * CGFloat(0.08 + norm * 0.08),
-                radiusX: w * 1.15,
-                radiusY: h * 0.46,
-                color: solarAmber,
-                alpha: 0.32 * env * gain
-            )
-            drawOpticalGlowVeil(
-                ctx: &ctx,
-                centerX: w * CGFloat(0.30 + norm * 0.16),
-                centerY: h * 0.22,
-                radiusX: w * 0.88,
-                radiusY: h * 0.30,
-                color: warmApricot,
-                alpha: 0.20 * env * gain
-            )
-
-        case .hopeful:
-            // Crisp Fajr first-light horizon: cool zenith sky blue opening into rising peach-gold dawn warmth
-            let zenithBlue = Color(red: 0.28, green: 0.58, blue: 0.88)
-            let dawnPeach = Color(red: 0.97, green: 0.60, blue: 0.42)
-            let firstLight = Color(red: 1.00, green: 0.82, blue: 0.44)
-            let horizonY = h * CGFloat(0.30 - norm * 0.10)
-
-            ctx.fill(
-                Path(CGRect(x: 0, y: 0, width: w, height: h * 0.72)),
-                with: .linearGradient(
-                    Gradient(stops: [
-                        .init(color: zenithBlue.opacity(0.24 * env * gain), location: 0.0),
-                        .init(color: dawnPeach.opacity(0.18 * env * gain), location: 0.46),
-                        .init(color: firstLight.opacity(0.14 * env * gain), location: 0.72),
-                        .init(color: .clear, location: 1.0)
-                    ]),
-                    startPoint: CGPoint(x: w * 0.5, y: 0),
-                    endPoint: CGPoint(x: w * 0.5, y: h * 0.72)
-                )
-            )
-            drawOpticalGlowVeil(
-                ctx: &ctx,
-                centerX: w * 0.52,
-                centerY: horizonY,
-                radiusX: w * 1.24,
-                radiusY: h * 0.28,
-                color: firstLight,
-                alpha: 0.34 * env * gain
-            )
-            drawOpticalGlowVeil(
-                ctx: &ctx,
-                centerX: w * CGFloat(0.46 + norm * 0.12),
-                centerY: horizonY + h * 0.04,
-                radiusX: w * 0.78,
-                radiusY: h * 0.18,
-                color: dawnPeach,
-                alpha: 0.22 * env * gain
-            )
-
-        case .reflective:
-            // Serene deep blue-hour twilight airglow (twilight sapphire -> periwinkle -> soft dusk violet, zero vector stars/moon)
-            let sapphire = Color(red: 0.24, green: 0.34, blue: 0.74)
-            let periwinkle = Color(red: 0.48, green: 0.52, blue: 0.88)
-            let duskRose = Color(red: 0.72, green: 0.56, blue: 0.82)
-
-            ctx.fill(
-                Path(CGRect(x: 0, y: 0, width: w, height: h * 0.68)),
-                with: .linearGradient(
-                    Gradient(stops: [
-                        .init(color: sapphire.opacity(0.28 * env * gain), location: 0.0),
-                        .init(color: periwinkle.opacity(0.18 * env * gain), location: 0.48),
-                        .init(color: duskRose.opacity(0.08 * env * gain), location: 0.80),
-                        .init(color: .clear, location: 1.0)
-                    ]),
-                    startPoint: CGPoint(x: w * 0.5, y: 0),
-                    endPoint: CGPoint(x: w * 0.5, y: h * 0.68)
-                )
-            )
-            drawOpticalGlowVeil(
-                ctx: &ctx,
-                centerX: w * CGFloat(0.68 - norm * 0.22),
-                centerY: h * 0.15,
-                radiusX: w * 0.96,
-                radiusY: h * 0.32,
-                color: periwinkle,
-                alpha: 0.26 * env * gain
-            )
-            drawOpticalGlowVeil(
-                ctx: &ctx,
-                centerX: w * CGFloat(0.28 + norm * 0.18),
-                centerY: h * 0.26,
-                radiusX: w * 0.84,
-                radiusY: h * 0.24,
-                color: duskRose,
-                alpha: 0.18 * env * gain
-            )
-
-        case .tired:
-            // Restful, rain-washed silver-glacier evening mist with a slow calm breathing cadence
-            let glacier = Color(red: 0.38, green: 0.60, blue: 0.80)
-            let coolMist = Color(red: 0.68, green: 0.80, blue: 0.92)
-            let breath = 0.5 + 0.5 * sin(elapsed * 1.30 - .pi * 0.5)
-
-            ctx.fill(
-                Path(CGRect(x: 0, y: 0, width: w, height: h * 0.64)),
-                with: .linearGradient(
-                    Gradient(stops: [
-                        .init(color: glacier.opacity((0.20 + 0.08 * breath) * env * gain), location: 0.0),
-                        .init(color: coolMist.opacity(0.14 * env * gain), location: 0.52),
-                        .init(color: .clear, location: 1.0)
-                    ]),
-                    startPoint: CGPoint(x: w * 0.5, y: 0),
-                    endPoint: CGPoint(x: w * 0.5, y: h * 0.64)
-                )
-            )
-            drawOpticalGlowVeil(
-                ctx: &ctx,
-                centerX: w * CGFloat(0.36 + norm * 0.24),
-                centerY: h * 0.16,
-                radiusX: w * 1.10,
-                radiusY: h * 0.30,
-                color: coolMist,
-                alpha: (0.20 + 0.06 * breath) * env * gain
-            )
-
-        case .heavy:
-            // Quiet parting overcast slate mist gently opening to a comforting, warm sunlit clearing
-            let overcastSlate = Color(red: 0.42, green: 0.53, blue: 0.67)
-            let softDusk = Color(red: 0.62, green: 0.54, blue: 0.68)
-            let warmClearing = Color(red: 0.97, green: 0.80, blue: 0.48)
-            let partProg = min(1.0, max(0.0, (norm - 0.06) / 0.72))
-
-            ctx.fill(
-                Path(CGRect(x: 0, y: 0, width: w, height: h * 0.66)),
-                with: .linearGradient(
-                    Gradient(stops: [
-                        .init(color: overcastSlate.opacity(0.24 * (1.0 - 0.42 * partProg) * env * gain), location: 0.0),
-                        .init(color: softDusk.opacity(0.14 * env * gain), location: 0.48),
-                        .init(color: .clear, location: 1.0)
-                    ]),
-                    startPoint: CGPoint(x: w * 0.5, y: 0),
-                    endPoint: CGPoint(x: w * 0.5, y: h * 0.66)
-                )
-            )
-            drawOpticalGlowVeil(
-                ctx: &ctx,
-                centerX: w * CGFloat(0.18 - partProg * 0.22),
-                centerY: h * 0.15,
-                radiusX: w * 0.78,
-                radiusY: h * 0.26,
-                color: overcastSlate,
-                alpha: 0.26 * env * gain
-            )
-            drawOpticalGlowVeil(
-                ctx: &ctx,
-                centerX: w * CGFloat(0.82 + partProg * 0.22),
-                centerY: h * 0.18,
-                radiusX: w * 0.78,
-                radiusY: h * 0.26,
-                color: softDusk,
-                alpha: 0.24 * env * gain
-            )
-            drawOpticalGlowVeil(
-                ctx: &ctx,
-                centerX: w * 0.50,
-                centerY: h * 0.18,
-                radiusX: w * CGFloat(0.55 + 0.55 * partProg),
-                radiusY: h * 0.32,
-                color: warmClearing,
-                alpha: 0.34 * partProg * env * gain
-            )
         }
     }
 }

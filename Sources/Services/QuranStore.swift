@@ -667,6 +667,9 @@ final class QuranStore: ObservableObject {
     @Published var dailyMoodByDate: [String: DailyJournalMood] {
         didSet { persistCodable(dailyMoodByDate, key: Keys.dailyMoodByDate) }
     }
+    @Published var dailyMoodValenceByDate: [String: Double] {
+        didSet { persistCodable(dailyMoodValenceByDate, key: Keys.dailyMoodValenceByDate) }
+    }
 
     private var toastTask: Task<Void, Never>? = nil
     private var savedFeedbackTask: Task<Void, Never>? = nil
@@ -709,6 +712,7 @@ final class QuranStore: ObservableObject {
         static let lastStreakDate = "alquran.lastStreakDate"
         static let journalNotes = "alquran.journalNotes"
         static let dailyMoodByDate = "alquran.dailyMoodByDate"
+        static let dailyMoodValenceByDate = "alquran.dailyMoodValenceByDate"
         static let prayerNotifEnabled = "alquran.prayerNotifEnabled"
         static let notifyPrayerTimes = "alquran.notifyPrayerTimes"
         static let notifyDailyReadingAndAdhkar = "alquran.notifyDailyReadingAndAdhkar"
@@ -764,6 +768,7 @@ final class QuranStore: ObservableObject {
         self.recentSearchQueries = Self.loadCodable([String].self, key: Keys.recentSearches) ?? []
         self.journalNotes = Self.loadCodable([QuranJournalNote].self, key: Keys.journalNotes) ?? []
         self.dailyMoodByDate = Self.loadCodable([String: DailyJournalMood].self, key: Keys.dailyMoodByDate) ?? [:]
+        self.dailyMoodValenceByDate = Self.loadCodable([String: Double].self, key: Keys.dailyMoodValenceByDate) ?? [:]
 
         if let savedLang = ud.string(forKey: Keys.language),
            let parsedLang = AppLanguage(rawValue: savedLang) {
@@ -953,19 +958,55 @@ final class QuranStore: ObservableObject {
         recentSearchQueries = []
     }
 
-    // MARK: - Daily Journal Mood & Mood Trail Helpers
+    // MARK: - Daily Journal Mood & Continuous Valence Spectrum Helpers
 
     func dailyMood(for date: Date = Date()) -> DailyJournalMood? {
-        dailyMoodByDate[Self.dateKey(for: date)]
+        let key = Self.dateKey(for: date)
+        if let explicitValence = dailyMoodValenceByDate[key] {
+            return DailyJournalMood.from(valence: explicitValence)
+        }
+        return dailyMoodByDate[key]
+    }
+
+    func dailyMoodValence(for date: Date = Date()) -> Double {
+        let key = Self.dateKey(for: date)
+        if let exact = dailyMoodValenceByDate[key] {
+            return min(1.0, max(-1.0, exact))
+        }
+        if let legacy = dailyMoodByDate[key] {
+            return legacy.defaultValence
+        }
+        return 0.0
+    }
+
+    func setDailyMoodValence(_ valence: Double, for date: Date = Date()) {
+        let clamped = min(1.0, max(-1.0, valence))
+        let key = Self.dateKey(for: date)
+        if abs(clamped) < 0.035 {
+            if dailyMoodValenceByDate[key] != nil {
+                dailyMoodValenceByDate.removeValue(forKey: key)
+            }
+            if dailyMoodByDate[key] != nil {
+                dailyMoodByDate.removeValue(forKey: key)
+            }
+        } else {
+            dailyMoodValenceByDate[key] = clamped
+            if let mapped = DailyJournalMood.from(valence: clamped),
+               dailyMoodByDate[key] != mapped {
+                dailyMoodByDate[key] = mapped
+            }
+        }
     }
 
     func toggleDailyMood(_ mood: DailyJournalMood, for date: Date = Date()) {
         let key = Self.dateKey(for: date)
         if dailyMoodByDate[key] == mood {
             dailyMoodByDate.removeValue(forKey: key)
+            dailyMoodValenceByDate.removeValue(forKey: key)
             QuranHaptics.light()
         } else {
             dailyMoodByDate[key] = mood
+            dailyMoodValenceByDate[key] = mood.defaultValence
             QuranHaptics.selection()
         }
     }

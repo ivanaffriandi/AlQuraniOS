@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 // MARK: - Pure Animated Minimalist Start Page (7 Official Languages, Device Locale Auto-Select, Official Basmalah & iCloud Recovery!)
 
@@ -17,7 +18,6 @@ struct QuranStartView: View {
     @State private var isLaunching: Bool = false
     @State private var showBismillahInterlude: Bool = false
     @State private var fadeOutBismillah: Bool = false
-    @State private var breatheStartHorizon: Bool = false
     @State private var isThemeSliderExpanded: Bool = false
     @State private var isDraggingThemeSlider: Bool = false
     @State private var themeSliderDragX: CGFloat = 0
@@ -35,45 +35,17 @@ struct QuranStartView: View {
         let lang = store.language
 
         ZStack {
-            QuranLiquidCanvas(readingFocus: false)
-                .animation(.easeInOut(duration: 0.45), value: store.selectedTheme)
-                .animation(.easeInOut(duration: 0.36), value: isDark)
-
-            // Unified Optical Natural Horizon Backdrop for ALL 11 Themes (0.0% Continuous CPU!)
-            ZStack {
-                QuranThemeHorizonPreview(
-                    edition: store.selectedTheme,
-                    isDark: isDark,
-                    fullScreenBackdrop: true
-                )
-                .id("start-horizon-\(store.selectedTheme.rawValue)-\(isDark)")
-                .transition(.opacity)
-
-                GeometryReader { geo in
-                    let r = max(geo.size.width * 0.86, geo.size.height * 0.46)
-                    Circle()
-                        .fill(
-                            RadialGradient(
-                                colors: [
-                                    t.softGold.opacity(isDark ? 0.10 : 0.08),
-                                    t.accent.opacity(isDark ? 0.04 : 0.03),
-                                    Color.clear
-                                ],
-                                center: .center,
-                                startRadius: 8,
-                                endRadius: r * 0.5
-                            )
-                        )
-                        .frame(width: r, height: r)
-                        .position(x: geo.size.width * 0.5, y: geo.size.height * 0.86)
-                        .scaleEffect(breatheStartHorizon ? 1.07 : 0.94)
-                        .opacity(breatheStartHorizon ? 0.90 : 0.50)
-                }
-            }
+            // High-Definition 4x4 Perceptual Metal MeshGradient + Multi-Order Optical Refraction + Physical Archival Micro-Grain
+            QuranStartSanctuaryMeshBackdrop(
+                edition: store.selectedTheme,
+                tokens: t,
+                isDark: isDark,
+                isPaused: isLaunching
+            )
             .ignoresSafeArea()
             .allowsHitTesting(false)
-            .animation(.easeInOut(duration: 0.42), value: store.selectedTheme)
-            .animation(.easeInOut(duration: 0.36), value: isDark)
+            .animation(.easeInOut(duration: 0.48), value: store.selectedTheme)
+            .animation(.easeInOut(duration: 0.38), value: isDark)
 
             VStack(spacing: 0) {
                 // Symmetrical Minimal Top Bar: [ Top-Left Liquid Glass Theme Orb <-> Morphing Slider Pillbar ] · Spacer · [ 7-Language Picker Orb ]
@@ -436,9 +408,6 @@ struct QuranStartView: View {
     }
 
     private func runEntranceChoreography() {
-        withAnimation(.easeInOut(duration: 8.2).repeatForever(autoreverses: true)) {
-            breatheStartHorizon = true
-        }
         withAnimation(QuranLiquidSpring.startReveal.delay(0.04)) {
             showTopBar = true
         }
@@ -447,6 +416,464 @@ struct QuranStartView: View {
         }
         withAnimation(QuranLiquidSpring.startReveal.delay(0.32)) {
             showBottomControls = true
+        }
+    }
+}
+
+// MARK: - 16-Node Perceptual Metal MeshGradient + Architectural Light Refraction & Fine Archival Micro-Grain Backdrop
+
+private struct QuranStartSanctuaryMeshBackdrop: View {
+    let edition: QuranAppTheme
+    let tokens: QuranThemeTokens
+    let isDark: Bool
+    var isPaused: Bool = false
+
+    @Environment(\.scenePhase) private var scenePhase
+
+    struct ThemeMeshMatrix {
+        let colors: [Color] // 16 nodes (4x4)
+        let causticPrimary: Color
+        let causticSecondary: Color
+        let beamAngleDegrees: Double
+        let beamOriginX: CGFloat
+    }
+
+    /// Pre-rendered 128x128 physical Gaussian film/parchment micro-grain tile (0.0% per-frame CPU, eliminates all 8-bit OLED gradient banding).
+    static let archivalGrainTile: UIImage = {
+        let dim = 128
+        let total = dim * dim
+        var pixels = [UInt8](repeating: 0, count: total * 4)
+        var state: UInt64 = 0x9E37_79B9_7F4A_7C15
+        func nextUnit() -> Double {
+            state &+= 0x9E37_79B9_7F4A_7C15
+            var z = state
+            z = (z ^ (z >> 30)) &* 0xBF58_476D_1CE4_E5B9
+            z = (z ^ (z >> 27)) &* 0x94D0_49BB_1331_11EB
+            z = z ^ (z >> 31)
+            return Double(z & 0xFFFF_FFFF) / Double(UInt32.max)
+        }
+        for i in 0..<total {
+            let u1 = max(1e-6, nextUnit())
+            let u2 = nextUnit()
+            let gauss = sqrt(-2.0 * log(u1)) * cos(2.0 * .pi * u2)
+            let centered = min(255.0, max(0.0, 128.0 + gauss * 38.0))
+            let lum = UInt8(centered)
+            let base = i * 4
+            pixels[base] = lum
+            pixels[base + 1] = lum
+            pixels[base + 2] = lum
+            pixels[base + 3] = 255
+        }
+        let colorSpace = CGColorSpaceCreateDeviceRGB()
+        let bitmapInfo = CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue)
+        guard let provider = CGDataProvider(data: Data(pixels) as CFData),
+              let cgImg = CGImage(
+                  width: dim,
+                  height: dim,
+                  bitsPerComponent: 8,
+                  bitsPerPixel: 32,
+                  bytesPerRow: dim * 4,
+                  space: colorSpace,
+                  bitmapInfo: bitmapInfo,
+                  provider: provider,
+                  decode: nil,
+                  shouldInterpolate: false,
+                  intent: .defaultIntent
+              ) else {
+            return UIImage()
+        }
+        return UIImage(cgImage: cgImg, scale: 2.0, orientation: .up)
+    }()
+
+    static func matrix(for edition: QuranAppTheme, isDark: Bool) -> ThemeMeshMatrix {
+        func c(_ r: Double, _ g: Double, _ b: Double) -> Color {
+            Color(red: r, green: g, blue: b)
+        }
+        switch edition {
+        case .ivory:
+            return isDark
+                ? ThemeMeshMatrix(
+                    colors: [
+                        c(0.05, 0.06, 0.09), c(0.07, 0.09, 0.14), c(0.11, 0.13, 0.20), c(0.06, 0.08, 0.12),
+                        c(0.06, 0.08, 0.12), c(0.13, 0.16, 0.24), c(0.18, 0.18, 0.24), c(0.08, 0.10, 0.15),
+                        c(0.07, 0.08, 0.11), c(0.16, 0.15, 0.18), c(0.22, 0.19, 0.17), c(0.09, 0.09, 0.12),
+                        c(0.05, 0.05, 0.07), c(0.10, 0.09, 0.11), c(0.13, 0.11, 0.11), c(0.05, 0.06, 0.08)
+                    ],
+                    causticPrimary: c(0.76, 0.68, 0.52),
+                    causticSecondary: c(0.42, 0.54, 0.78),
+                    beamAngleDegrees: -24,
+                    beamOriginX: 0.74
+                )
+                : ThemeMeshMatrix(
+                    colors: [
+                        c(0.97, 0.96, 0.93), c(0.95, 0.94, 0.90), c(0.93, 0.93, 0.91), c(0.96, 0.95, 0.92),
+                        c(0.96, 0.94, 0.90), c(0.99, 0.97, 0.93), c(0.92, 0.93, 0.92), c(0.95, 0.94, 0.90),
+                        c(0.94, 0.91, 0.85), c(0.97, 0.93, 0.86), c(0.95, 0.90, 0.82), c(0.93, 0.90, 0.85),
+                        c(0.91, 0.88, 0.82), c(0.94, 0.89, 0.81), c(0.92, 0.87, 0.79), c(0.90, 0.87, 0.81)
+                    ],
+                    causticPrimary: c(1.00, 0.96, 0.86),
+                    causticSecondary: c(0.84, 0.76, 0.60),
+                    beamAngleDegrees: -22,
+                    beamOriginX: 0.72
+                )
+
+        case .linen:
+            return isDark
+                ? ThemeMeshMatrix(
+                    colors: [
+                        c(0.08, 0.06, 0.05), c(0.14, 0.09, 0.07), c(0.11, 0.07, 0.06), c(0.07, 0.05, 0.05),
+                        c(0.12, 0.08, 0.06), c(0.24, 0.14, 0.10), c(0.18, 0.11, 0.09), c(0.10, 0.07, 0.06),
+                        c(0.10, 0.07, 0.06), c(0.22, 0.14, 0.10), c(0.28, 0.17, 0.11), c(0.11, 0.08, 0.06),
+                        c(0.07, 0.05, 0.04), c(0.13, 0.09, 0.07), c(0.15, 0.10, 0.07), c(0.07, 0.05, 0.04)
+                    ],
+                    causticPrimary: c(0.90, 0.60, 0.38),
+                    causticSecondary: c(0.72, 0.42, 0.30),
+                    beamAngleDegrees: 21,
+                    beamOriginX: 0.28
+                )
+                : ThemeMeshMatrix(
+                    colors: [
+                        c(0.96, 0.93, 0.89), c(0.94, 0.89, 0.84), c(0.96, 0.92, 0.88), c(0.95, 0.91, 0.87),
+                        c(0.94, 0.88, 0.82), c(0.98, 0.94, 0.89), c(0.93, 0.87, 0.81), c(0.95, 0.90, 0.85),
+                        c(0.92, 0.85, 0.78), c(0.95, 0.88, 0.80), c(0.96, 0.90, 0.83), c(0.91, 0.84, 0.77),
+                        c(0.89, 0.81, 0.73), c(0.92, 0.84, 0.76), c(0.90, 0.82, 0.74), c(0.88, 0.80, 0.73)
+                    ],
+                    causticPrimary: c(1.00, 0.94, 0.86),
+                    causticSecondary: c(0.86, 0.64, 0.48),
+                    beamAngleDegrees: 20,
+                    beamOriginX: 0.28
+                )
+
+        case .ink:
+            return isDark
+                ? ThemeMeshMatrix(
+                    colors: [
+                        c(0.03, 0.03, 0.04), c(0.06, 0.07, 0.08), c(0.08, 0.08, 0.10), c(0.04, 0.04, 0.05),
+                        c(0.05, 0.05, 0.06), c(0.11, 0.12, 0.14), c(0.13, 0.13, 0.15), c(0.06, 0.06, 0.07),
+                        c(0.05, 0.05, 0.06), c(0.10, 0.10, 0.12), c(0.14, 0.13, 0.13), c(0.06, 0.06, 0.07),
+                        c(0.03, 0.03, 0.04), c(0.06, 0.06, 0.07), c(0.07, 0.07, 0.08), c(0.03, 0.03, 0.04)
+                    ],
+                    causticPrimary: c(0.82, 0.84, 0.88),
+                    causticSecondary: c(0.64, 0.62, 0.58),
+                    beamAngleDegrees: -18,
+                    beamOriginX: 0.66
+                )
+                : ThemeMeshMatrix(
+                    colors: [
+                        c(0.96, 0.96, 0.97), c(0.93, 0.94, 0.95), c(0.95, 0.95, 0.96), c(0.96, 0.96, 0.97),
+                        c(0.94, 0.94, 0.95), c(0.98, 0.98, 0.99), c(0.91, 0.92, 0.93), c(0.95, 0.95, 0.96),
+                        c(0.92, 0.92, 0.93), c(0.95, 0.95, 0.96), c(0.93, 0.93, 0.94), c(0.90, 0.91, 0.92),
+                        c(0.88, 0.89, 0.90), c(0.91, 0.91, 0.92), c(0.89, 0.90, 0.91), c(0.87, 0.88, 0.89)
+                    ],
+                    causticPrimary: c(1.00, 1.00, 1.00),
+                    causticSecondary: c(0.76, 0.78, 0.82),
+                    beamAngleDegrees: -18,
+                    beamOriginX: 0.66
+                )
+
+        case .madinah:
+            return isDark
+                ? ThemeMeshMatrix(
+                    colors: [
+                        c(0.04, 0.09, 0.07), c(0.06, 0.14, 0.11), c(0.10, 0.18, 0.14), c(0.05, 0.10, 0.08),
+                        c(0.05, 0.13, 0.10), c(0.10, 0.24, 0.18), c(0.18, 0.24, 0.16), c(0.07, 0.14, 0.11),
+                        c(0.06, 0.12, 0.09), c(0.16, 0.22, 0.15), c(0.26, 0.23, 0.13), c(0.08, 0.14, 0.10),
+                        c(0.04, 0.08, 0.06), c(0.09, 0.14, 0.10), c(0.13, 0.14, 0.09), c(0.04, 0.08, 0.06)
+                    ],
+                    causticPrimary: c(0.88, 0.72, 0.38),
+                    causticSecondary: c(0.22, 0.68, 0.48),
+                    beamAngleDegrees: -25,
+                    beamOriginX: 0.74
+                )
+                : ThemeMeshMatrix(
+                    colors: [
+                        c(0.92, 0.94, 0.90), c(0.87, 0.92, 0.87), c(0.93, 0.93, 0.86), c(0.94, 0.93, 0.88),
+                        c(0.88, 0.93, 0.88), c(0.96, 0.97, 0.92), c(0.95, 0.91, 0.80), c(0.91, 0.92, 0.86),
+                        c(0.84, 0.90, 0.84), c(0.94, 0.92, 0.82), c(0.96, 0.88, 0.72), c(0.88, 0.90, 0.83),
+                        c(0.79, 0.87, 0.80), c(0.89, 0.88, 0.77), c(0.92, 0.84, 0.68), c(0.82, 0.86, 0.78)
+                    ],
+                    causticPrimary: c(0.99, 0.94, 0.78),
+                    causticSecondary: c(0.36, 0.68, 0.52),
+                    beamAngleDegrees: -24,
+                    beamOriginX: 0.74
+                )
+
+        case .mist:
+            return isDark
+                ? ThemeMeshMatrix(
+                    colors: [
+                        c(0.04, 0.08, 0.15), c(0.07, 0.14, 0.24), c(0.10, 0.19, 0.31), c(0.05, 0.10, 0.18),
+                        c(0.06, 0.13, 0.22), c(0.12, 0.25, 0.39), c(0.16, 0.30, 0.44), c(0.08, 0.15, 0.26),
+                        c(0.07, 0.14, 0.24), c(0.15, 0.28, 0.42), c(0.22, 0.34, 0.46), c(0.09, 0.17, 0.28),
+                        c(0.04, 0.09, 0.16), c(0.09, 0.17, 0.28), c(0.12, 0.20, 0.31), c(0.05, 0.09, 0.17)
+                    ],
+                    causticPrimary: c(0.56, 0.80, 0.98),
+                    causticSecondary: c(0.34, 0.72, 0.82),
+                    beamAngleDegrees: -20,
+                    beamOriginX: 0.66
+                )
+                : ThemeMeshMatrix(
+                    colors: [
+                        c(0.85, 0.91, 0.97), c(0.80, 0.88, 0.96), c(0.88, 0.93, 0.98), c(0.86, 0.92, 0.97),
+                        c(0.82, 0.89, 0.96), c(0.94, 0.97, 0.99), c(0.86, 0.92, 0.97), c(0.89, 0.93, 0.97),
+                        c(0.78, 0.87, 0.95), c(0.89, 0.93, 0.96), c(0.95, 0.93, 0.88), c(0.84, 0.90, 0.95),
+                        c(0.73, 0.83, 0.92), c(0.83, 0.89, 0.94), c(0.90, 0.90, 0.87), c(0.77, 0.85, 0.92)
+                    ],
+                    causticPrimary: c(1.00, 0.99, 0.95),
+                    causticSecondary: c(0.48, 0.72, 0.90),
+                    beamAngleDegrees: -20,
+                    beamOriginX: 0.66
+                )
+
+        case .sage:
+            return isDark
+                ? ThemeMeshMatrix(
+                    colors: [
+                        c(0.05, 0.10, 0.08), c(0.08, 0.16, 0.13), c(0.11, 0.20, 0.16), c(0.06, 0.11, 0.09),
+                        c(0.07, 0.14, 0.11), c(0.14, 0.26, 0.20), c(0.17, 0.28, 0.22), c(0.08, 0.15, 0.12),
+                        c(0.07, 0.13, 0.11), c(0.16, 0.26, 0.20), c(0.21, 0.28, 0.20), c(0.09, 0.15, 0.12),
+                        c(0.04, 0.08, 0.07), c(0.09, 0.15, 0.12), c(0.11, 0.17, 0.13), c(0.05, 0.09, 0.07)
+                    ],
+                    causticPrimary: c(0.56, 0.84, 0.66),
+                    causticSecondary: c(0.82, 0.78, 0.52),
+                    beamAngleDegrees: -22,
+                    beamOriginX: 0.70
+                )
+                : ThemeMeshMatrix(
+                    colors: [
+                        c(0.86, 0.92, 0.88), c(0.82, 0.89, 0.84), c(0.89, 0.93, 0.89), c(0.87, 0.92, 0.88),
+                        c(0.83, 0.90, 0.85), c(0.94, 0.97, 0.93), c(0.88, 0.93, 0.87), c(0.86, 0.91, 0.87),
+                        c(0.79, 0.87, 0.82), c(0.89, 0.93, 0.86), c(0.94, 0.92, 0.83), c(0.83, 0.89, 0.84),
+                        c(0.74, 0.83, 0.77), c(0.83, 0.88, 0.82), c(0.88, 0.88, 0.80), c(0.77, 0.84, 0.79)
+                    ],
+                    causticPrimary: c(0.98, 0.98, 0.90),
+                    causticSecondary: c(0.46, 0.68, 0.54),
+                    beamAngleDegrees: -22,
+                    beamOriginX: 0.70
+                )
+
+        case .dusk:
+            return isDark
+                ? ThemeMeshMatrix(
+                    colors: [
+                        c(0.06, 0.05, 0.13), c(0.11, 0.09, 0.22), c(0.15, 0.11, 0.26), c(0.07, 0.06, 0.15),
+                        c(0.09, 0.08, 0.19), c(0.20, 0.15, 0.34), c(0.26, 0.17, 0.32), c(0.11, 0.09, 0.20),
+                        c(0.10, 0.08, 0.18), c(0.24, 0.16, 0.29), c(0.35, 0.21, 0.28), c(0.13, 0.10, 0.19),
+                        c(0.06, 0.05, 0.11), c(0.13, 0.09, 0.18), c(0.17, 0.11, 0.18), c(0.06, 0.05, 0.12)
+                    ],
+                    causticPrimary: c(0.86, 0.56, 0.62),
+                    causticSecondary: c(0.56, 0.48, 0.92),
+                    beamAngleDegrees: -26,
+                    beamOriginX: 0.72
+                )
+                : ThemeMeshMatrix(
+                    colors: [
+                        c(0.88, 0.86, 0.95), c(0.84, 0.82, 0.93), c(0.91, 0.87, 0.94), c(0.89, 0.87, 0.95),
+                        c(0.85, 0.83, 0.93), c(0.95, 0.92, 0.97), c(0.94, 0.86, 0.90), c(0.89, 0.86, 0.93),
+                        c(0.82, 0.80, 0.90), c(0.92, 0.85, 0.89), c(0.97, 0.84, 0.78), c(0.87, 0.82, 0.89),
+                        c(0.77, 0.75, 0.86), c(0.87, 0.80, 0.85), c(0.93, 0.80, 0.75), c(0.81, 0.77, 0.86)
+                    ],
+                    causticPrimary: c(0.99, 0.88, 0.80),
+                    causticSecondary: c(0.62, 0.52, 0.82),
+                    beamAngleDegrees: -25,
+                    beamOriginX: 0.72
+                )
+
+        case .dune:
+            return isDark
+                ? ThemeMeshMatrix(
+                    colors: [
+                        c(0.09, 0.06, 0.06), c(0.16, 0.10, 0.08), c(0.20, 0.13, 0.09), c(0.10, 0.07, 0.06),
+                        c(0.13, 0.09, 0.07), c(0.28, 0.17, 0.10), c(0.35, 0.21, 0.12), c(0.15, 0.10, 0.07),
+                        c(0.12, 0.08, 0.06), c(0.26, 0.16, 0.10), c(0.38, 0.23, 0.12), c(0.16, 0.10, 0.07),
+                        c(0.07, 0.05, 0.04), c(0.15, 0.09, 0.06), c(0.19, 0.12, 0.07), c(0.08, 0.05, 0.04)
+                    ],
+                    causticPrimary: c(0.95, 0.64, 0.30),
+                    causticSecondary: c(0.82, 0.42, 0.26),
+                    beamAngleDegrees: -27,
+                    beamOriginX: 0.76
+                )
+                : ThemeMeshMatrix(
+                    colors: [
+                        c(0.95, 0.91, 0.84), c(0.93, 0.87, 0.77), c(0.96, 0.90, 0.80), c(0.95, 0.90, 0.83),
+                        c(0.93, 0.86, 0.76), c(0.98, 0.94, 0.86), c(0.97, 0.86, 0.69), c(0.94, 0.87, 0.77),
+                        c(0.90, 0.81, 0.68), c(0.96, 0.86, 0.70), c(0.98, 0.82, 0.58), c(0.92, 0.82, 0.68),
+                        c(0.85, 0.74, 0.60), c(0.92, 0.79, 0.62), c(0.94, 0.76, 0.53), c(0.87, 0.75, 0.60)
+                    ],
+                    causticPrimary: c(1.00, 0.92, 0.74),
+                    causticSecondary: c(0.86, 0.58, 0.32),
+                    beamAngleDegrees: -26,
+                    beamOriginX: 0.76
+                )
+
+        case .jumuah:
+            return isDark
+                ? ThemeMeshMatrix(
+                    colors: [
+                        c(0.04, 0.09, 0.08), c(0.07, 0.16, 0.13), c(0.11, 0.20, 0.15), c(0.05, 0.10, 0.09),
+                        c(0.06, 0.14, 0.11), c(0.12, 0.26, 0.20), c(0.20, 0.26, 0.17), c(0.08, 0.15, 0.12),
+                        c(0.06, 0.13, 0.10), c(0.17, 0.24, 0.16), c(0.28, 0.25, 0.14), c(0.09, 0.15, 0.11),
+                        c(0.04, 0.08, 0.06), c(0.09, 0.15, 0.11), c(0.14, 0.15, 0.09), c(0.04, 0.08, 0.07)
+                    ],
+                    causticPrimary: c(0.92, 0.76, 0.38),
+                    causticSecondary: c(0.22, 0.76, 0.56),
+                    beamAngleDegrees: -24,
+                    beamOriginX: 0.75
+                )
+                : ThemeMeshMatrix(
+                    colors: [
+                        c(0.89, 0.94, 0.90), c(0.84, 0.92, 0.87), c(0.93, 0.94, 0.88), c(0.91, 0.94, 0.90),
+                        c(0.85, 0.92, 0.87), c(0.96, 0.98, 0.93), c(0.96, 0.92, 0.78), c(0.90, 0.93, 0.87),
+                        c(0.81, 0.89, 0.84), c(0.93, 0.92, 0.81), c(0.98, 0.88, 0.67), c(0.87, 0.90, 0.83),
+                        c(0.76, 0.86, 0.80), c(0.88, 0.88, 0.76), c(0.93, 0.84, 0.64), c(0.80, 0.86, 0.79)
+                    ],
+                    causticPrimary: c(1.00, 0.94, 0.74),
+                    causticSecondary: c(0.28, 0.68, 0.52),
+                    beamAngleDegrees: -24,
+                    beamOriginX: 0.75
+                )
+
+        case .ramadan:
+            return isDark
+                ? ThemeMeshMatrix(
+                    colors: [
+                        c(0.03, 0.05, 0.12), c(0.06, 0.10, 0.22), c(0.09, 0.13, 0.26), c(0.04, 0.06, 0.14),
+                        c(0.05, 0.09, 0.19), c(0.11, 0.17, 0.32), c(0.19, 0.19, 0.29), c(0.07, 0.10, 0.20),
+                        c(0.06, 0.09, 0.18), c(0.16, 0.17, 0.26), c(0.28, 0.22, 0.16), c(0.09, 0.11, 0.19),
+                        c(0.03, 0.05, 0.11), c(0.09, 0.10, 0.17), c(0.14, 0.12, 0.13), c(0.04, 0.06, 0.11)
+                    ],
+                    causticPrimary: c(0.94, 0.74, 0.36),
+                    causticSecondary: c(0.36, 0.58, 0.92),
+                    beamAngleDegrees: -25,
+                    beamOriginX: 0.76
+                )
+                : ThemeMeshMatrix(
+                    colors: [
+                        c(0.93, 0.91, 0.87), c(0.89, 0.89, 0.88), c(0.95, 0.91, 0.83), c(0.94, 0.91, 0.86),
+                        c(0.89, 0.88, 0.87), c(0.97, 0.95, 0.90), c(0.97, 0.89, 0.74), c(0.93, 0.90, 0.84),
+                        c(0.86, 0.85, 0.84), c(0.95, 0.89, 0.77), c(0.97, 0.84, 0.61), c(0.90, 0.86, 0.78),
+                        c(0.81, 0.80, 0.80), c(0.90, 0.84, 0.72), c(0.93, 0.79, 0.56), c(0.85, 0.81, 0.74)
+                    ],
+                    causticPrimary: c(1.00, 0.91, 0.70),
+                    causticSecondary: c(0.46, 0.56, 0.78),
+                    beamAngleDegrees: -25,
+                    beamOriginX: 0.76
+                )
+
+        case .eid:
+            return isDark
+                ? ThemeMeshMatrix(
+                    colors: [
+                        c(0.04, 0.09, 0.10), c(0.07, 0.16, 0.16), c(0.11, 0.20, 0.18), c(0.05, 0.10, 0.11),
+                        c(0.06, 0.14, 0.14), c(0.12, 0.26, 0.24), c(0.20, 0.26, 0.19), c(0.08, 0.15, 0.15),
+                        c(0.06, 0.13, 0.13), c(0.17, 0.25, 0.20), c(0.28, 0.25, 0.16), c(0.09, 0.15, 0.14),
+                        c(0.04, 0.08, 0.08), c(0.09, 0.14, 0.13), c(0.14, 0.15, 0.11), c(0.04, 0.08, 0.08)
+                    ],
+                    causticPrimary: c(0.95, 0.80, 0.46),
+                    causticSecondary: c(0.30, 0.82, 0.72),
+                    beamAngleDegrees: -22,
+                    beamOriginX: 0.66
+                )
+                : ThemeMeshMatrix(
+                    colors: [
+                        c(0.93, 0.95, 0.92), c(0.88, 0.93, 0.90), c(0.95, 0.94, 0.88), c(0.94, 0.94, 0.91),
+                        c(0.89, 0.93, 0.90), c(0.98, 0.98, 0.94), c(0.97, 0.92, 0.80), c(0.93, 0.93, 0.88),
+                        c(0.85, 0.91, 0.88), c(0.95, 0.93, 0.83), c(0.98, 0.88, 0.70), c(0.90, 0.91, 0.85),
+                        c(0.80, 0.88, 0.85), c(0.90, 0.89, 0.79), c(0.94, 0.84, 0.67), c(0.84, 0.87, 0.82)
+                    ],
+                    causticPrimary: c(1.00, 0.95, 0.78),
+                    causticSecondary: c(0.36, 0.74, 0.66),
+                    beamAngleDegrees: -22,
+                    beamOriginX: 0.66
+                )
+        }
+    }
+
+    var body: some View {
+        let m = Self.matrix(for: edition, isDark: isDark)
+
+        ZStack {
+            // 1. Living 16-Node Bicubic Perceptual Metal MeshGradient (Silky Lissajous Interior Light Drift)
+            TimelineView(.animation(minimumInterval: 1.0 / 24.0, paused: isPaused || scenePhase != .active)) { timeline in
+                let t = timeline.date.timeIntervalSinceReferenceDate
+                let d1x = Float(sin(t * 0.34) * 0.055)
+                let d1y = Float(cos(t * 0.27) * 0.045)
+                let d2x = Float(cos(t * 0.31 + 1.1) * 0.055)
+                let d2y = Float(sin(t * 0.25 + 0.7) * 0.045)
+                let d3x = Float(sin(t * 0.29 + 2.2) * 0.052)
+                let d3y = Float(cos(t * 0.33 + 1.6) * 0.042)
+                let d4x = Float(cos(t * 0.26 + 2.9) * 0.052)
+                let d4y = Float(sin(t * 0.30 + 2.4) * 0.042)
+
+                MeshGradient(
+                    width: 4,
+                    height: 4,
+                    points: [
+                        SIMD2<Float>(0.00, 0.00), SIMD2<Float>(0.33, 0.00), SIMD2<Float>(0.67, 0.00), SIMD2<Float>(1.00, 0.00),
+                        SIMD2<Float>(0.00, 0.33), SIMD2<Float>(0.33 + d1x, 0.32 + d1y), SIMD2<Float>(0.67 + d2x, 0.33 + d2y), SIMD2<Float>(1.00, 0.33),
+                        SIMD2<Float>(0.00, 0.67), SIMD2<Float>(0.33 + d3x, 0.67 + d3y), SIMD2<Float>(0.67 + d4x, 0.66 + d4y), SIMD2<Float>(1.00, 0.67),
+                        SIMD2<Float>(0.00, 1.00), SIMD2<Float>(0.33, 1.00), SIMD2<Float>(0.67, 1.00), SIMD2<Float>(1.00, 1.00)
+                    ],
+                    colors: m.colors,
+                    smoothsColors: true,
+                    colorSpace: .perceptual
+                )
+            }
+
+            // 2. Soft Architectural Sanctuary Light Refraction & Center Luminance Cradle (Zero Vector Shapes!)
+            GeometryReader { geo in
+                let w = geo.size.width
+                let h = geo.size.height
+                let diag = hypot(w, h)
+
+                ZStack {
+                    // Anamorphic Sanctuary Light Shaft (Diffused Indirect Window Light)
+                    Ellipse()
+                        .fill(
+                            RadialGradient(
+                                colors: [
+                                    m.causticPrimary.opacity(isDark ? 0.16 : 0.24),
+                                    m.causticSecondary.opacity(isDark ? 0.07 : 0.10),
+                                    Color.clear
+                                ],
+                                center: .center,
+                                startRadius: 8,
+                                endRadius: diag * 0.52
+                            )
+                        )
+                        .frame(width: diag * 0.96, height: w * 0.72)
+                        .rotationEffect(.degrees(m.beamAngleDegrees))
+                        .position(x: w * m.beamOriginX, y: h * 0.24)
+                        .blendMode(isDark ? .plusLighter : .normal)
+
+                    // Subtle Optical Cradle Behind Centerpiece Thuluth Calligraphy
+                    RadialGradient(
+                        colors: [
+                            m.causticPrimary.opacity(isDark ? 0.11 : 0.18),
+                            Color.clear
+                        ],
+                        center: UnitPoint(x: 0.5, y: 0.48),
+                        startRadius: 4,
+                        endRadius: max(w * 0.68, 220)
+                    )
+
+                    // Calm Lower Threshold Vignette Framing the Liquid Glass Slide Control
+                    LinearGradient(
+                        colors: [
+                            Color.clear,
+                            tokens.canvas.opacity(isDark ? 0.28 : 0.16)
+                        ],
+                        startPoint: UnitPoint(x: 0.5, y: 0.72),
+                        endPoint: UnitPoint(x: 0.5, y: 1.0)
+                    )
+                }
+            }
+
+            // 3. Physical Archival Film / Parchment Micro-Grain (Zero OLED Banding, Tactile Depth)
+            Image(uiImage: Self.archivalGrainTile)
+                .resizable(resizingMode: .tile)
+                .blendMode(.overlay)
+                .opacity(isDark ? 0.032 : 0.022)
         }
     }
 }

@@ -667,14 +667,13 @@ struct PrayerTimesPageView: View {
                 Spacer(minLength: 6)
 
                 if forbiddenToday {
-                    Text(
-                        L.m(lang, en: "No Fasting", id: "Dilarang Puasa", nl: "Niet vasten", fr: "Jeûne interdit", de: "Kein Fasten", zh: "禁止斋戒", ja: "断食禁止日")
-                    )
-                    .font(.system(size: 11.5, weight: .semibold))
-                    .foregroundStyle(Color.orange)
-                    .padding(.horizontal, 11)
-                    .frame(height: 30)
-                    .background(Color.orange.opacity(0.14), in: Capsule())
+                    Image(systemName: "minus.circle")
+                        .font(.system(size: 16, weight: .medium))
+                        .foregroundStyle(t.secondaryInk.opacity(0.45))
+                        .frame(width: 32, height: 32)
+                        .accessibilityLabel(
+                            L.m(lang, en: "No Fasting", id: "Dilarang Puasa", nl: "Niet vasten", fr: "Jeûne interdit", de: "Kein Fasten", zh: "禁止斋戒", ja: "断食禁止日")
+                        )
                 } else {
                     Button {
                         QuranHaptics.selection()
@@ -682,24 +681,35 @@ struct PrayerTimesPageView: View {
                             store.toggleFastLogged(for: now)
                         }
                     } label: {
-                        HStack(spacing: 5.5) {
-                            Image(systemName: fastedToday ? "checkmark.circle.fill" : "plus.circle.fill")
-                                .font(.system(size: 13.5, weight: .semibold))
-                                .contentTransition(.symbolEffect(.replace))
-                            Text(
-                                fastedToday
-                                    ? L.m(lang, en: "Fasting", id: "Berpuasa", nl: "Vastend", fr: "En jeûne", de: "Fastend", zh: "斋戒中", ja: "断食中")
-                                    : L.m(lang, en: "Fast Today", id: "Puasa Hari Ini", nl: "Vast vandaag", fr: "Jeûner", de: "Heute fasten", zh: "今日斋戒", ja: "今日断食")
-                            )
-                            .font(.system(size: 12.5, weight: .semibold))
-                            .lineLimit(1)
+                        ZStack {
+                            Circle()
+                                .fill(fastedToday ? t.accent : t.insetSurface)
+                                .overlay(
+                                    Circle()
+                                        .strokeBorder(
+                                            fastedToday ? Color.clear : t.strongHairline,
+                                            lineWidth: 1.15
+                                        )
+                                )
+
+                            Image(systemName: "checkmark")
+                                .font(.system(size: 12.5, weight: .bold))
+                                .foregroundStyle(
+                                    fastedToday
+                                        ? t.primaryButtonLabel
+                                        : t.secondaryInk.opacity(0.45)
+                                )
+                                .scaleEffect(fastedToday ? 1.0 : 0.88)
                         }
-                        .foregroundStyle(fastedToday ? t.primaryButtonLabel : t.accent)
-                        .padding(.horizontal, 13)
-                        .frame(height: 33)
-                        .background(fastedToday ? t.accent : t.accent.opacity(0.13), in: Capsule())
+                        .frame(width: 32, height: 32)
+                        .contentShape(Circle())
                     }
                     .buttonStyle(.plain)
+                    .accessibilityLabel(
+                        fastedToday
+                            ? L.m(lang, en: "Fasting Today", id: "Berpuasa Hari Ini", nl: "Vandaag vastend", fr: "En jeûne aujourd'hui", de: "Heute fastend", zh: "今日斋戒中", ja: "本日断食中")
+                            : L.m(lang, en: "Mark Fast Today", id: "Tandai Puasa Hari Ini", nl: "Vast vandaag", fr: "Marquer le jeûne", de: "Heute fasten", zh: "标记今日斋戒", ja: "今日の断食を記録")
+                    )
                 }
             }
 
@@ -1161,49 +1171,28 @@ struct PrayerTimesPageView: View {
             }
             .quranEditorialSurface(cornerRadius: 18)
 
-            // Interactive 7-Day Week Calendar (Browse past & upcoming weeks, tap past/today to log, tap any day to inspect solar schedule)
-            VStack(alignment: .leading, spacing: 13) {
+            // Native Apple Calendar-Style Interactive Week Strip (Swipe or tap chevrons to browse weeks, tap any date to log/inspect)
+            VStack(alignment: .leading, spacing: 14) {
                 HStack(alignment: .center, spacing: 8) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        HStack(spacing: 6) {
-                            Text(
-                                fastingWeekOffset == 0
-                                    ? L.m(lang, en: "This Week", id: "Minggu Ini", nl: "Deze week", fr: "Cette semaine", de: "Diese Woche", zh: "本周", ja: "今週")
-                                    : weekSpanLabel
-                            )
-                            .font(.system(size: 14.5, weight: .semibold))
-                            .foregroundStyle(t.primaryInk)
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        Text(
+                            fastingWeekOffset == 0
+                                ? L.m(lang, en: "This Week", id: "Minggu Ini", nl: "Deze week", fr: "Cette semaine", de: "Diese Woche", zh: "本周", ja: "今週")
+                                : weekSpanLabel
+                        )
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(t.primaryInk)
 
-                            if fastingWeekOffset == 0 {
-                                Text("· \(weekSpanLabel)")
-                                    .font(.system(size: 12, weight: .medium).monospacedDigit())
-                                    .foregroundStyle(t.secondaryInk)
-                            }
-                        }
-
-                        HStack(spacing: 10) {
-                            HStack(spacing: 4.5) {
-                                Circle()
-                                    .fill(t.accent)
-                                    .frame(width: 5.5, height: 5.5)
-                                Text(L.m(lang, en: "Fasted", id: "Berpuasa", nl: "Gevast", fr: "Jeûné", de: "Gefastet", zh: "已斋戒", ja: "断食済み"))
-                                    .font(.system(size: 11, weight: .medium))
-                                    .foregroundStyle(t.secondaryInk)
-                            }
-                            HStack(spacing: 4.5) {
-                                Circle()
-                                    .fill(t.softGold)
-                                    .frame(width: 5.5, height: 5.5)
-                                Text(L.m(lang, en: "Sunnah", id: "Hari Sunnah", nl: "Sunnah", fr: "Sunnah", de: "Sunnah", zh: "圣行斋", ja: "スンナ"))
-                                    .font(.system(size: 11, weight: .medium))
-                                    .foregroundStyle(t.secondaryInk)
-                            }
+                        if fastingWeekOffset == 0 {
+                            Text(weekSpanLabel)
+                                .font(.system(size: 12, weight: .regular).monospacedDigit())
+                                .foregroundStyle(t.secondaryInk)
                         }
                     }
 
                     Spacer(minLength: 4)
 
-                    HStack(spacing: 5) {
+                    HStack(spacing: 12) {
                         if fastingWeekOffset != 0 || selectedFastingDay != nil {
                             Button {
                                 QuranHaptics.selection()
@@ -1213,14 +1202,11 @@ struct PrayerTimesPageView: View {
                                 }
                             } label: {
                                 Text(L.today(lang))
-                                    .font(.system(size: 11, weight: .semibold))
+                                    .font(.system(size: 12.5, weight: .medium))
                                     .foregroundStyle(t.accent)
-                                    .padding(.horizontal, 9.5)
-                                    .frame(height: 27)
-                                    .background(t.accent.opacity(0.12), in: Capsule())
                             }
                             .buttonStyle(.plain)
-                            .transition(.opacity.combined(with: .scale(scale: 0.88)))
+                            .transition(.opacity)
                         }
 
                         Button {
@@ -1230,10 +1216,10 @@ struct PrayerTimesPageView: View {
                             }
                         } label: {
                             Image(systemName: "chevron.left")
-                                .font(.system(size: 10.5, weight: .bold))
-                                .foregroundStyle(t.primaryInk)
-                                .frame(width: 28, height: 28)
-                                .background(t.insetSurface, in: Circle())
+                                .font(.system(size: 12.5, weight: .semibold))
+                                .foregroundStyle(t.accent)
+                                .frame(width: 26, height: 26)
+                                .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
 
@@ -1245,17 +1231,17 @@ struct PrayerTimesPageView: View {
                             }
                         } label: {
                             Image(systemName: "chevron.right")
-                                .font(.system(size: 10.5, weight: .bold))
-                                .foregroundStyle(fastingWeekOffset < 8 ? t.primaryInk : t.secondaryInk.opacity(0.35))
-                                .frame(width: 28, height: 28)
-                                .background(t.insetSurface, in: Circle())
+                                .font(.system(size: 12.5, weight: .semibold))
+                                .foregroundStyle(fastingWeekOffset < 8 ? t.accent : t.secondaryInk.opacity(0.30))
+                                .frame(width: 26, height: 26)
+                                .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                         .disabled(fastingWeekOffset >= 8)
                     }
                 }
 
-                HStack(spacing: 6) {
+                HStack(spacing: 4) {
                     ForEach(weekDays, id: \.self) { day in
                         let dayStart = cal.startOfDay(for: day)
                         let isToday = (dayStart == todayStart)
@@ -1277,55 +1263,70 @@ struct PrayerTimesPageView: View {
                                 }
                             }
                         } label: {
-                            VStack(spacing: 5.5) {
+                            VStack(spacing: 6) {
                                 Text(shortWeekdaySymbol(for: dayStart, lang: lang))
-                                    .font(.system(size: 10.5, weight: (isToday || isSelected) ? .bold : .semibold))
-                                    .foregroundStyle(isToday ? t.accent : (isSelected ? t.primaryInk : t.secondaryInk))
+                                    .font(.system(size: 11, weight: isToday ? .semibold : .medium))
+                                    .foregroundStyle(isToday ? t.accent : t.secondaryInk)
 
                                 ZStack {
                                     Circle()
                                         .fill(
                                             logged
                                                 ? t.accent
-                                                : (isToday ? t.accent.opacity(0.13) : t.insetSurface.opacity(isFuture ? 0.62 : 1.0))
+                                                : (isSelected
+                                                    ? t.primaryInk.opacity(0.10)
+                                                    : (isToday ? t.accent.opacity(0.12) : Color.clear))
                                         )
-                                        .frame(width: 36, height: 36)
+                                        .frame(width: 35, height: 35)
                                         .overlay(
                                             Circle()
                                                 .strokeBorder(
-                                                    isSelected
-                                                        ? t.primaryInk.opacity(0.55)
-                                                        : (isToday && !logged
-                                                            ? t.accent
-                                                            : (isSunnah && !logged ? t.softGold.opacity(0.55) : Color.clear)),
-                                                    lineWidth: isSelected ? 1.4 : 1.2
+                                                    isSelected && !logged
+                                                        ? t.primaryInk.opacity(0.32)
+                                                        : Color.clear,
+                                                    lineWidth: 1.1
                                                 )
                                         )
 
-                                    if logged {
-                                        Image(systemName: "checkmark")
-                                            .font(.system(size: 12, weight: .bold))
-                                            .foregroundStyle(t.primaryButtonLabel)
-                                    } else {
-                                        Text("\(cal.component(.day, from: dayStart))")
-                                            .font(.system(size: 12.5, weight: isToday ? .bold : .medium).monospacedDigit())
-                                            .foregroundStyle(
-                                                isForbidden
-                                                    ? t.secondaryInk.opacity(0.38)
-                                                    : (isFuture ? t.secondaryInk.opacity(0.85) : t.primaryInk)
-                                            )
-                                    }
+                                    Text("\(cal.component(.day, from: dayStart))")
+                                        .font(.system(size: 14, weight: (logged || isToday) ? .semibold : .regular).monospacedDigit())
+                                        .foregroundStyle(
+                                            logged
+                                                ? t.primaryButtonLabel
+                                                : (isForbidden
+                                                    ? t.secondaryInk.opacity(0.35)
+                                                    : (isToday ? t.accent : (isFuture ? t.primaryInk.opacity(0.76) : t.primaryInk)))
+                                        )
                                 }
 
                                 Circle()
-                                    .fill(isSunnah ? t.softGold : Color.clear)
-                                    .frame(width: 4.5, height: 4.5)
+                                    .fill(logged ? t.accent : (isSunnah ? t.softGold : Color.clear))
+                                    .frame(width: 4, height: 4)
                             }
                             .frame(maxWidth: .infinity)
+                            .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                     }
                 }
+                .contentShape(Rectangle())
+                .gesture(
+                    DragGesture(minimumDistance: 24)
+                        .onEnded { val in
+                            guard abs(val.translation.width) > abs(val.translation.height) else { return }
+                            if val.translation.width < -28, fastingWeekOffset < 8 {
+                                QuranHaptics.selection()
+                                withAnimation(QuranLiquidSpring.morph) {
+                                    fastingWeekOffset += 1
+                                }
+                            } else if val.translation.width > 28 {
+                                QuranHaptics.selection()
+                                withAnimation(QuranLiquidSpring.morph) {
+                                    fastingWeekOffset -= 1
+                                }
+                            }
+                        }
+                )
 
                 if let selDay = selectedFastingDay {
                     let selStart = cal.startOfDay(for: selDay)
@@ -1345,26 +1346,50 @@ struct PrayerTimesPageView: View {
 
                     Divider().overlay(t.hairline)
 
-                    HStack(alignment: .center, spacing: 10) {
-                        VStack(alignment: .leading, spacing: 2) {
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack(alignment: .firstTextBaseline) {
                             Text(selCtx?.label ?? dayFormatter.string(from: selStart))
-                                .font(.system(size: 12.5, weight: .semibold))
-                                .foregroundStyle(selCtx?.isFastingForbidden == true ? Color.orange : t.primaryInk)
+                                .font(.system(size: 13.5, weight: .semibold))
+                                .foregroundStyle(t.primaryInk)
                                 .lineLimit(1)
+
+                            Spacer(minLength: 8)
+
                             Text("\(dayFormatter.string(from: selStart)) · \(store.hijriDateString(date: selStart))")
-                                .font(.system(size: 11).monospacedDigit())
+                                .font(.system(size: 11.5).monospacedDigit())
                                 .foregroundStyle(t.secondaryInk)
                                 .lineLimit(1)
                         }
 
-                        Spacer(minLength: 6)
+                        HStack(spacing: 0) {
+                            HStack(spacing: 4) {
+                                Text(L.m(lang, en: "Imsak", id: "Imsak", nl: "Imsak", fr: "Imsak", de: "Imsak", zh: "封斋前", ja: "イムサーク"))
+                                    .foregroundStyle(t.secondaryInk)
+                                Text(selSnap.formattedTime(selSnap.imsakTime))
+                                    .fontWeight(.semibold)
+                                    .foregroundStyle(t.primaryInk)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
 
-                        Text("Imsak \(selSnap.formattedTime(selSnap.imsakTime)) · Buka \(selSnap.formattedTime(selSnap.maghribTime))")
-                            .font(.system(size: 11, weight: .semibold).monospacedDigit())
-                            .foregroundStyle(t.accent)
-                            .padding(.horizontal, 9)
-                            .frame(height: 25)
-                            .background(t.accent.opacity(0.10), in: Capsule())
+                            HStack(spacing: 4) {
+                                Text(PrayerKind.fajr.title(for: lang))
+                                    .foregroundStyle(t.secondaryInk)
+                                Text(selSnap.formattedTime(selSnap.fajrTime))
+                                    .fontWeight(.semibold)
+                                    .foregroundStyle(t.primaryInk)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .center)
+
+                            HStack(spacing: 4) {
+                                Text(L.m(lang, en: "Iftar", id: "Buka", nl: "Iftar", fr: "Iftar", de: "Iftar", zh: "开斋", ja: "イフタール"))
+                                    .foregroundStyle(t.secondaryInk)
+                                Text(selSnap.formattedTime(selSnap.maghribTime))
+                                    .fontWeight(.semibold)
+                                    .foregroundStyle(t.accent)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .trailing)
+                        }
+                        .font(.system(size: 12).monospacedDigit())
                     }
                     .transition(.opacity)
                 }
@@ -1372,7 +1397,7 @@ struct PrayerTimesPageView: View {
             .padding(16)
             .quranEditorialSurface(cornerRadius: 20)
 
-            // Upcoming Sunnah Fasts Schedule (Clean Inset-Grouped Native Rows)
+            // Upcoming Sunnah Fasts Schedule (Clean Native iOS Inset-Grouped List)
             if !upcoming.isEmpty {
                 VStack(alignment: .leading, spacing: 8) {
                     Text(
@@ -1387,7 +1412,7 @@ struct PrayerTimesPageView: View {
                             ja: "今後のスンナ断食日"
                         )
                     )
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(t.secondaryInk)
                     .padding(.horizontal, 4)
 
@@ -1402,48 +1427,31 @@ struct PrayerTimesPageView: View {
                                         previewedUpcomingDateKey = isExpanded ? nil : item.key
                                     }
                                 } label: {
-                                    HStack(spacing: 11) {
-                                        VStack(spacing: 1) {
-                                            Text(item.monthAbbrev.uppercased())
-                                                .font(.system(size: 9, weight: .bold))
-                                                .foregroundStyle(t.accent)
-                                            Text("\(item.dayNumber)")
-                                                .font(.system(size: 14.5, weight: .bold).monospacedDigit())
-                                                .foregroundStyle(t.primaryInk)
-                                        }
-                                        .frame(width: 40, height: 40)
-                                        .background(t.insetSurface, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
-
-                                        VStack(alignment: .leading, spacing: 2) {
+                                    HStack(spacing: 10) {
+                                        VStack(alignment: .leading, spacing: 2.5) {
                                             Text(item.reason)
-                                                .font(.system(size: 13.5, weight: .semibold))
+                                                .font(.system(size: 14, weight: .medium))
                                                 .foregroundStyle(t.primaryInk)
                                                 .lineLimit(1)
-                                            Text("\(item.weekdayLabel) · \(store.hijriDateString(date: item.date))")
-                                                .font(.system(size: 11.5).monospacedDigit())
+                                            Text("\(item.weekdayLabel), \(item.dayNumber) \(item.monthAbbrev) · \(store.hijriDateString(date: item.date))")
+                                                .font(.system(size: 12).monospacedDigit())
                                                 .foregroundStyle(t.secondaryInk)
                                                 .lineLimit(1)
                                         }
 
-                                        Spacer(minLength: 6)
+                                        Spacer(minLength: 8)
 
                                         Text(item.relativeLabel)
-                                            .font(.system(size: 11, weight: .semibold).monospacedDigit())
+                                            .font(.system(size: 12.5, weight: item.daysAway == 1 ? .semibold : .regular).monospacedDigit())
                                             .foregroundStyle(item.daysAway == 1 ? t.accent : t.secondaryInk)
-                                            .padding(.horizontal, 8.5)
-                                            .frame(height: 23)
-                                            .background(
-                                                item.daysAway == 1 ? t.accent.opacity(0.12) : t.insetSurface,
-                                                in: Capsule()
-                                            )
 
-                                        Image(systemName: "chevron.down")
-                                            .font(.system(size: 10, weight: .bold))
-                                            .foregroundStyle(t.secondaryInk.opacity(0.60))
-                                            .rotationEffect(.degrees(isExpanded ? 180 : 0))
+                                        Image(systemName: "chevron.right")
+                                            .font(.system(size: 11, weight: .semibold))
+                                            .foregroundStyle(t.secondaryInk.opacity(0.45))
+                                            .rotationEffect(.degrees(isExpanded ? 90 : 0))
                                     }
-                                    .padding(.horizontal, 14)
-                                    .padding(.vertical, 11.5)
+                                    .padding(.horizontal, 16)
+                                    .padding(.vertical, 12.5)
                                     .contentShape(Rectangle())
                                 }
                                 .buttonStyle(.plain)
@@ -1457,33 +1465,42 @@ struct PrayerTimesPageView: View {
                                     )
 
                                     HStack(spacing: 0) {
-                                        upcomingTimePill(
-                                            label: L.m(lang, en: "Imsak", id: "Imsak", nl: "Imsak", fr: "Imsak", de: "Imsak", zh: "封斋前", ja: "イムサーク"),
-                                            time: daySnap.formattedTime(daySnap.imsakTime),
-                                            accent: false,
-                                            tokens: t
-                                        )
-                                        upcomingTimePill(
-                                            label: PrayerKind.fajr.title(for: lang),
-                                            time: daySnap.formattedTime(daySnap.fajrTime),
-                                            accent: false,
-                                            tokens: t
-                                        )
-                                        upcomingTimePill(
-                                            label: L.m(lang, en: "Iftar", id: "Buka", nl: "Iftar", fr: "Iftar", de: "Iftar", zh: "开斋", ja: "イフタール"),
-                                            time: daySnap.formattedTime(daySnap.maghribTime),
-                                            accent: true,
-                                            tokens: t
-                                        )
+                                        HStack(spacing: 4) {
+                                            Text("Imsak")
+                                                .foregroundStyle(t.secondaryInk)
+                                            Text(daySnap.formattedTime(daySnap.imsakTime))
+                                                .fontWeight(.semibold)
+                                                .foregroundStyle(t.primaryInk)
+                                        }
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+
+                                        HStack(spacing: 4) {
+                                            Text(PrayerKind.fajr.title(for: lang))
+                                                .foregroundStyle(t.secondaryInk)
+                                            Text(daySnap.formattedTime(daySnap.fajrTime))
+                                                .fontWeight(.semibold)
+                                                .foregroundStyle(t.primaryInk)
+                                        }
+                                        .frame(maxWidth: .infinity, alignment: .center)
+
+                                        HStack(spacing: 4) {
+                                            Text(L.m(lang, en: "Iftar", id: "Buka", nl: "Iftar", fr: "Iftar", de: "Iftar", zh: "开斋", ja: "イフタール"))
+                                                .foregroundStyle(t.secondaryInk)
+                                            Text(daySnap.formattedTime(daySnap.maghribTime))
+                                                .fontWeight(.semibold)
+                                                .foregroundStyle(t.accent)
+                                        }
+                                        .frame(maxWidth: .infinity, alignment: .trailing)
                                     }
-                                    .padding(.horizontal, 14)
-                                    .padding(.bottom, 12)
-                                    .transition(.opacity.combined(with: .move(edge: .top)))
+                                    .font(.system(size: 12).monospacedDigit())
+                                    .padding(.horizontal, 16)
+                                    .padding(.bottom, 13)
+                                    .transition(.opacity)
                                 }
                             }
 
                             if idx < upcoming.count - 1 {
-                                Divider().overlay(t.hairline).padding(.leading, 65)
+                                Divider().overlay(t.hairline).padding(.leading, 16)
                             }
                         }
                     }
@@ -1794,38 +1811,53 @@ struct PrayerTimesPageView: View {
                         }
                     }
 
-                    if remaining > 0 && !forbiddenToday && !fastedToday && !store.isHijriRamadan(date: now) {
+                    if remaining > 0 && !forbiddenToday && !store.isHijriRamadan(date: now) {
+                        Divider().overlay(t.hairline)
+
                         Button {
                             QuranHaptics.selection()
                             withAnimation(QuranLiquidSpring.morph) {
-                                store.toggleFastLogged(for: now)
-                                store.qadhaCompletedDays = min(store.qadhaTargetDays, store.qadhaCompletedDays + 1)
+                                if fastedToday {
+                                    store.toggleFastLogged(for: now)
+                                    store.qadhaCompletedDays = max(0, store.qadhaCompletedDays - 1)
+                                } else {
+                                    store.toggleFastLogged(for: now)
+                                    store.qadhaCompletedDays = min(store.qadhaTargetDays, store.qadhaCompletedDays + 1)
+                                }
                             }
                         } label: {
-                            HStack(spacing: 7) {
-                                Image(systemName: "calendar.badge.checkmark")
-                                    .font(.system(size: 12.5, weight: .semibold))
+                            HStack {
                                 Text(
                                     L.m(
                                         lang,
-                                        en: "Log Today as Qadha Fast (+1)",
-                                        id: "Tandai Puasa Hari Ini sebagai Qadha (+1)",
-                                        nl: "Vandaag loggen als Qadha (+1)",
-                                        fr: "Noter aujourd'hui en Qadha (+1)",
-                                        de: "Heute als Qadha erfassen (+1)",
-                                        zh: "将今天记录为补斋 (+1)",
-                                        ja: "今日をカダーとして記録 (+1)"
+                                        en: "Fasting Qadha Today",
+                                        id: "Puasa Qadha Hari Ini",
+                                        nl: "Vandaag Qadha vasten",
+                                        fr: "Jeûne Qadha aujourd'hui",
+                                        de: "Heute Qadha fasten",
+                                        zh: "今日补斋",
+                                        ja: "今日のカダー断食"
                                     )
                                 )
-                                .font(.system(size: 12, weight: .semibold))
+                                .font(.system(size: 14, weight: .medium))
+                                .foregroundStyle(t.primaryInk)
+
                                 Spacer()
-                                Image(systemName: "plus")
-                                    .font(.system(size: 11, weight: .bold))
+
+                                ZStack {
+                                    Circle()
+                                        .fill(fastedToday ? t.accent : t.insetSurface)
+                                        .overlay(
+                                            Circle()
+                                                .strokeBorder(fastedToday ? Color.clear : t.strongHairline, lineWidth: 1.1)
+                                        )
+                                    Image(systemName: "checkmark")
+                                        .font(.system(size: 11.5, weight: .bold))
+                                        .foregroundStyle(fastedToday ? t.primaryButtonLabel : t.secondaryInk.opacity(0.42))
+                                }
+                                .frame(width: 28, height: 28)
                             }
-                            .foregroundStyle(t.accent)
-                            .padding(.horizontal, 13)
-                            .frame(height: 36)
-                            .background(t.accent.opacity(0.10), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+                            .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                     }
@@ -1868,22 +1900,22 @@ struct PrayerTimesPageView: View {
             .padding(16)
             .quranEditorialSurface(cornerRadius: 20)
 
-            // 2. Smart Qadha Planner & Recommended Days Before Next Ramadan
+            // 2. Clean Native iOS Qadha Schedule & Completion Estimate
             VStack(alignment: .leading, spacing: 12) {
                 HStack(alignment: .center, spacing: 8) {
                     Text(
                         L.m(
                             lang,
-                            en: "Completion Planner",
-                            id: "Perencana & Jadwal Qadha",
-                            nl: "Qadha-planner",
-                            fr: "Planificateur Qadha",
+                            en: "Qadha Schedule",
+                            id: "Jadwal & Estimasi",
+                            nl: "Qadha-schema",
+                            fr: "Calendrier Qadha",
                             de: "Qadha-Zeitplan",
                             zh: "补斋计划",
-                            ja: "カダー計画"
+                            ja: "カダー予定"
                         )
                     )
-                    .font(.system(size: 14.5, weight: .semibold))
+                    .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(t.primaryInk)
 
                     Spacer(minLength: 6)
@@ -1901,20 +1933,17 @@ struct PrayerTimesPageView: View {
                                 ja: "ラマダンまで\(rInfo.daysUntil)日"
                             )
                         )
-                        .font(.system(size: 11, weight: .semibold).monospacedDigit())
+                        .font(.system(size: 12, weight: .medium).monospacedDigit())
                         .foregroundStyle(t.secondaryInk)
-                        .padding(.horizontal, 9)
-                        .frame(height: 24)
-                        .background(t.insetSurface, in: Capsule())
                     }
                 }
 
-                // Clean Native Pace Selector
-                HStack(spacing: 5) {
+                // Clean Native Segmented Control
+                HStack(spacing: 3) {
                     let paceLabels: [(Int, String)] = [
-                        (0, L.m(lang, en: "1× / week", id: "1× / minggu", nl: "1× / week", fr: "1× / sem.", de: "1× / Woche", zh: "每周1次", ja: "週1回")),
+                        (0, L.m(lang, en: "1× / wk", id: "1× / mgg", nl: "1× / wk", fr: "1× / sem", de: "1× / Wo", zh: "每周1次", ja: "週1回")),
                         (1, L.m(lang, en: "Mon & Thu", id: "Senin–Kamis", nl: "Ma & Do", fr: "Lun & Jeu", de: "Mo & Do", zh: "周一与周四", ja: "月・木")),
-                        (2, L.m(lang, en: "3× / week", id: "3× / minggu", nl: "3× / week", fr: "3× / sem.", de: "3× / Woche", zh: "每周3次", ja: "週3回"))
+                        (2, L.m(lang, en: "3× / wk", id: "3× / mgg", nl: "3× / wk", fr: "3× / sem", de: "3× / Wo", zh: "每周3次", ja: "週3回"))
                     ]
                     ForEach(paceLabels, id: \.0) { mode, title in
                         let active = (qadhaPaceMode == mode)
@@ -1926,14 +1955,19 @@ struct PrayerTimesPageView: View {
                         } label: {
                             Text(title)
                                 .font(.system(size: 12, weight: active ? .semibold : .medium))
-                                .foregroundStyle(active ? t.primaryButtonLabel : t.secondaryInk)
+                                .foregroundStyle(active ? t.primaryInk : t.secondaryInk)
                                 .frame(maxWidth: .infinity)
-                                .frame(height: 31)
-                                .background(active ? t.accent : t.insetSurface, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                                .frame(height: 30)
+                                .background(
+                                    active ? t.elevatedSurface : Color.clear,
+                                    in: RoundedRectangle(cornerRadius: 7.5, style: .continuous)
+                                )
                         }
                         .buttonStyle(.plain)
                     }
                 }
+                .padding(3)
+                .background(t.insetSurface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
 
                 if remaining > 0, let estDate = projection.estimatedCompletionDate {
                     let finishesAfterRamadan: Bool = {
@@ -1941,83 +1975,34 @@ struct PrayerTimesPageView: View {
                         return estDate >= cal.startOfDay(for: rInfo.firstDayDate)
                     }()
 
-                    HStack(spacing: 10) {
-                        Image(systemName: finishesAfterRamadan ? "exclamationmark.triangle.fill" : "calendar.badge.clock")
-                            .font(.system(size: 14, weight: .semibold))
-                            .foregroundStyle(finishesAfterRamadan ? Color.orange : t.accent)
+                    Divider().overlay(t.hairline)
 
-                        VStack(alignment: .leading, spacing: 1.5) {
-                            Text(
-                                L.m(
-                                    lang,
-                                    en: "Estimated Completion: \(dateFmt.string(from: estDate))",
-                                    id: "Estimasi Lunas: \(dateFmt.string(from: estDate))",
-                                    nl: "Geschatte voltooiing: \(dateFmt.string(from: estDate))",
-                                    fr: "Fin estimée : \(dateFmt.string(from: estDate))",
-                                    de: "Geschätzter Abschluss: \(dateFmt.string(from: estDate))",
-                                    zh: "预计完成：\(dateFmt.string(from: estDate))",
-                                    ja: "完了予定日: \(dateFmt.string(from: estDate))"
-                                )
+                    HStack {
+                        Text(
+                            L.m(
+                                lang,
+                                en: "Estimated Completion",
+                                id: "Estimasi Lunas",
+                                nl: "Geschatte voltooiing",
+                                fr: "Fin estimée",
+                                de: "Geschätzter Abschluss",
+                                zh: "预计完成",
+                                ja: "完了予定日"
                             )
-                            .font(.system(size: 12.5, weight: .semibold))
-                            .foregroundStyle(t.primaryInk)
+                        )
+                        .font(.system(size: 13.5, weight: .regular))
+                        .foregroundStyle(t.secondaryInk)
 
-                            if let rInfo = ramadanInfo, rInfo.daysUntil > 0 {
-                                let diffDays = cal.dateComponents([.day], from: cal.startOfDay(for: estDate), to: cal.startOfDay(for: rInfo.firstDayDate)).day ?? 0
-                                Text(
-                                    finishesAfterRamadan
-                                        ? L.m(
-                                            lang,
-                                            en: "Passes next Ramadan — consider a faster pace",
-                                            id: "Melewati awal Ramadhan — disarankan tambah frekuensi",
-                                            nl: "Voorbij volgende Ramadan — verhoog je tempo",
-                                            fr: "Dépasse le prochain Ramadan — accélérez le rythme",
-                                            de: "Nach Ramadan — häufigeres Fasten empfohlen",
-                                            zh: "晚于下个斋月——建议提高频率",
-                                            ja: "次のラマダンを過ぎます — ペースを上げてください"
-                                        )
-                                        : L.m(
-                                            lang,
-                                            en: "Completed \(max(1, diffDays)) days before 1st Ramadan",
-                                            id: "Selesai \(max(1, diffDays)) hari sebelum 1 Ramadhan",
-                                            nl: "\(max(1, diffDays)) dagen vóór 1 Ramadan klaar",
-                                            fr: "Terminé \(max(1, diffDays)) jours avant le 1er Ramadan",
-                                            de: "\(max(1, diffDays)) Tage vor dem 1. Ramadan fertig",
-                                            zh: "在斋月首日前 \(max(1, diffDays)) 天完成",
-                                            ja: "ラマダン初日の\(max(1, diffDays))日前に完了"
-                                        )
-                                )
-                                .font(.system(size: 11.5))
-                                .foregroundStyle(finishesAfterRamadan ? Color.orange : t.secondaryInk)
-                            }
-                        }
+                        Spacer()
 
-                        Spacer(minLength: 0)
+                        Text(dateFmt.string(from: estDate))
+                            .font(.system(size: 13.5, weight: .semibold).monospacedDigit())
+                            .foregroundStyle(finishesAfterRamadan ? Color.orange : t.primaryInk)
                     }
-                    .padding(12)
-                    .background(
-                        (finishesAfterRamadan ? Color.orange : t.accent).opacity(0.09),
-                        in: RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    )
                 }
 
                 if !projection.recommendedDates.isEmpty {
                     Divider().overlay(t.hairline)
-
-                    Text(
-                        L.m(
-                            lang,
-                            en: "Recommended Upcoming Days",
-                            id: "Rekomendasi Hari Terdekat",
-                            nl: "Aanbevolen komende dagen",
-                            fr: "Prochains jours recommandés",
-                            de: "Empfohlene nächste Tage",
-                            zh: "近期推荐日期",
-                            ja: "おすすめの直近日程"
-                        )
-                    )
-                    .font(.system(size: 11.5, weight: .semibold))
-                    .foregroundStyle(t.secondaryInk)
 
                     VStack(spacing: 0) {
                         ForEach(Array(projection.recommendedDates.enumerated()), id: \.offset) { idx, rec in
@@ -2029,18 +2014,13 @@ struct PrayerTimesPageView: View {
                             )
 
                             HStack(spacing: 10) {
-                                Text(shortDayFmt.string(from: rec.date))
-                                    .font(.system(size: 12, weight: .bold).monospacedDigit())
-                                    .foregroundStyle(t.accent)
-                                    .frame(width: 52, alignment: .leading)
-
-                                VStack(alignment: .leading, spacing: 1.5) {
+                                VStack(alignment: .leading, spacing: 2) {
                                     Text(rec.label)
-                                        .font(.system(size: 13, weight: .semibold))
+                                        .font(.system(size: 13.5, weight: .medium))
                                         .foregroundStyle(t.primaryInk)
                                         .lineLimit(1)
-                                    Text(store.hijriDateString(date: rec.date))
-                                        .font(.system(size: 11).monospacedDigit())
+                                    Text("\(shortDayFmt.string(from: rec.date)) · \(store.hijriDateString(date: rec.date))")
+                                        .font(.system(size: 11.5).monospacedDigit())
                                         .foregroundStyle(t.secondaryInk)
                                         .lineLimit(1)
                                 }
@@ -2048,13 +2028,13 @@ struct PrayerTimesPageView: View {
                                 Spacer(minLength: 6)
 
                                 Text("\(recSnap.formattedTime(recSnap.imsakTime)) – \(recSnap.formattedTime(recSnap.maghribTime))")
-                                    .font(.system(size: 11.5, weight: .medium).monospacedDigit())
+                                    .font(.system(size: 12, weight: .medium).monospacedDigit())
                                     .foregroundStyle(t.secondaryInk)
                             }
-                            .padding(.vertical, 8.5)
+                            .padding(.vertical, 9)
 
                             if idx < projection.recommendedDates.count - 1 {
-                                Divider().overlay(t.hairline.opacity(0.75))
+                                Divider().overlay(t.hairline)
                             }
                         }
                     }

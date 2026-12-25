@@ -1244,6 +1244,102 @@ enum DailyJournalMood: String, CaseIterable, Identifiable, Codable, Sendable {
             return isDark ? Color(red: 0.82, green: 0.66, blue: 0.74) : Color(red: 0.56, green: 0.38, blue: 0.48)
         }
     }
+
+    var defaultValence: Double {
+        switch self {
+        case .heavy: return -0.88
+        case .tired: return -0.46
+        case .reflective: return -0.18
+        case .peaceful: return 0.34
+        case .hopeful: return 0.66
+        case .grateful: return 0.92
+        }
+    }
+
+    static func from(valence: Double) -> DailyJournalMood? {
+        guard abs(valence) >= 0.045 else { return nil }
+        if valence <= -0.64 { return .heavy }
+        if valence <= -0.30 { return .tired }
+        if valence < 0.0 { return .reflective }
+        if valence < 0.44 { return .peaceful }
+        if valence < 0.76 { return .hopeful }
+        return .grateful
+    }
+
+    /// Empathetic, understated continuous nuance label (never blunt or harsh).
+    static func gentleNuanceLabel(for valence: Double, lang: AppLanguage) -> String {
+        if abs(valence) < 0.06 {
+            switch lang {
+            case .indonesian: return "Netral"
+            case .dutch: return "Neutraal"
+            case .french: return "Neutre"
+            case .german: return "Neutral"
+            case .chinese: return "平和"
+            case .japanese: return "ニュートラル"
+            default: return "Neutral"
+            }
+        } else if valence <= -0.66 {
+            switch lang {
+            case .indonesian: return "Butuh Jeda"
+            case .dutch: return "Rust nodig"
+            case .french: return "Besoin de pause"
+            case .german: return "Ruhe suchend"
+            case .chinese: return "需要静养"
+            case .japanese: return "休息が必要"
+            default: return "Needs Quiet"
+            }
+        } else if valence <= -0.30 {
+            switch lang {
+            case .indonesian: return "Kurang Ringan"
+            case .dutch: return "Vermoeid"
+            case .french: return "Un peu las"
+            case .german: return "Etwas müde"
+            case .chinese: return "略感疲惫"
+            case .japanese: return "少し疲れ気味"
+            default: return "Unwinding"
+            }
+        } else if valence < 0.0 {
+            switch lang {
+            case .indonesian: return "Hening"
+            case .dutch: return "Stil"
+            case .french: return "Pensif"
+            case .german: return "Still"
+            case .chinese: return "沉思"
+            case .japanese: return "静思"
+            default: return "Pensive"
+            }
+        } else if valence < 0.38 {
+            switch lang {
+            case .indonesian: return "Teduh"
+            case .dutch: return "Kalm"
+            case .french: return "Paisible"
+            case .german: return "Ruhig"
+            case .chinese: return "安宁"
+            case .japanese: return "穏やか"
+            default: return "Calm"
+            }
+        } else if valence < 0.74 {
+            switch lang {
+            case .indonesian: return "Lapang"
+            case .dutch: return "Hoopvol"
+            case .french: return "Serein"
+            case .german: return "Zuversichtlich"
+            case .chinese: return "舒朗"
+            case .japanese: return "晴れやか"
+            default: return "Bright"
+            }
+        } else {
+            switch lang {
+            case .indonesian: return "Penuh Syukur"
+            case .dutch: return "Dankbaar"
+            case .french: return "Reconnaissant"
+            case .german: return "Dankbar"
+            case .chinese: return "心怀感恩"
+            case .japanese: return "感謝に満ちた"
+            default: return "Grateful"
+            }
+        }
+    }
 }
 
 struct QuranJournalNote: Codable, Identifiable, Equatable, Sendable {
