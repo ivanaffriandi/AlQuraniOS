@@ -738,7 +738,7 @@ struct QuranNativeTabBottomAccessoryView: View {
 /// - Rests `22pt` above the physical bottom bezel (`9pt` clean breathing room above the iPhone Home Indicator!).
 struct GlobalSmartAudioDockOverlay: View {
     @EnvironmentObject private var store: QuranStore
-    @EnvironmentObject private var audio: QuranAudioPlayer
+    @ObservedObject private var homeAudio = QuranHomeAudioState.shared
     @ObservedObject private var chrome = QuranChromeOrchestrator.shared
     @Namespace private var subpageAudioDockNS
 
@@ -770,7 +770,7 @@ struct GlobalSmartAudioDockOverlay: View {
             && !store.isEditingJournalNote
             && !chrome.isKeyboardVisible
             && chrome.activeDrawerCount == 0
-            && audio.hasActiveTrack
+            && homeAudio.hasActiveTrack
 
         VStack(spacing: 0) {
             Spacer(minLength: 0)

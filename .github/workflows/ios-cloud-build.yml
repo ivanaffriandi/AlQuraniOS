@@ -1,9 +1,11 @@
-name: Al-Qur'an iOS 26/27 Liquid Glass Cloud Build
+name: iOS
 
 on:
   push:
     branches: [main]
     paths-ignore:
+      - 'README.md'
+      - '.gitignore'
       - 'mockups/**'
       - 'scripts/capture-sim-screenshots.sh'
       - 'scripts/render-mockups.swift'
@@ -14,22 +16,23 @@ on:
 
 permissions:
   contents: write
+  actions: write
 
 concurrency:
-  group: ios-cloud-build-${{ github.ref }}
+  group: ios-build-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  build-ios:
-    name: Build Al-Qur'an Native iOS (Xcode 26/27 Cloud)
+  build:
+    name: Build IPA
     runs-on: macos-26
     timeout-minutes: 25
 
     steps:
-      - name: Checkout repository
+      - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Build Physical iPhone IPAs (Full + Standalone No-Widgets)
+      - name: Build iOS IPAs
         timeout-minutes: 20
         run: |
           mkdir -p build
@@ -40,7 +43,7 @@ jobs:
           tail -n 140 build/cloud-build.log || true
           exit $BUILD_RC
 
-      - name: Publish Build Diagnostics on Failure
+      - name: Save failure logs
         if: failure() || cancelled()
         continue-on-error: true
         run: |
@@ -56,16 +59,16 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add .
-          git commit -q -m "CI diagnostics for ${{ github.sha }}"
+          git commit -q -m "ios build logs for ${{ github.sha }}"
           git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" HEAD:refs/heads/ci-last-error
 
-      - name: Clear Stale Error Branch on Success
+      - name: Clean error branch
         if: success() && github.event_name == 'push' && github.ref == 'refs/heads/main'
         continue-on-error: true
         run: |
           git push "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" --delete ci-last-error 2>/dev/null || true
 
-      - name: Upload AlQuran IPAs (Sideloadly / Impactor / AltStore)
+      - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
           name: AlQuran-iPhone-IPAs
@@ -74,22 +77,26 @@ jobs:
             build/out/AlQuran-NoWidgets.ipa
           retention-days: 30
 
-      - name: Publish AlQuran IPAs to GitHub Releases
+      - name: Upload to GitHub Releases
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         continue-on-error: true
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           VER=$(grep 'MARKETING_VERSION:' project.yml | head -n 1 | sed -E 's/.*"([^"]+)".*/\1/')
-          BLD=$(grep 'CURRENT_PROJECT_VERSION:' project.yml | head -n 1 | sed -E 's/.*"([^"]+)".*/\1/')
-          TAG="v${VER:-4.8.2}"
-          TITLE="Al-Qur'an ${TAG} (Build ${BLD:-42})"
+          TAG="v${VER:-4.9.44}"
+          TITLE="Al-Qur'an ${TAG}"
+          NOTES=$(printf "iOS release packages:\n\n- \`AlQuran.ipa\` — full app with Home Screen & Lock Screen widgets\n- \`AlQuran-NoWidgets.ipa\` — single bundle ID build for Sideloadly / AltStore (free Apple ID)\n")
           if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release delete-asset "$TAG" AlQuran-Android.apk --yes 2>/dev/null || true
             gh release upload "$TAG" build/out/AlQuran.ipa build/out/AlQuran-NoWidgets.ipa --clobber
+            gh release edit "$TAG" --title "$TITLE" --notes "$NOTES"
           else
             gh release create "$TAG" build/out/AlQuran.ipa build/out/AlQuran-NoWidgets.ipa \
               --title "$TITLE" \
-              --notes "Direct unsigned **AlQuran-NoWidgets.ipa** (1-App-ID standalone, recommended for Sideloadly Free Apple ID) & **AlQuran.ipa** (with Widget/Live Activity extension) built via Xcode 26 Cloud." \
+              --notes "$NOTES" \
               --latest
           fi
-
+          for RUN_ID in $(gh api "repos/${{ github.repository }}/actions/runs?per_page=50" --jq '.workflow_runs[] | select(.name == "Android" or .path == ".github/workflows/android-cloud-build.yml") | .id' 2>/dev/null || true); do
+            gh api -X DELETE "repos/${{ github.repository }}/actions/runs/${RUN_ID}" 2>/dev/null || true
+          done

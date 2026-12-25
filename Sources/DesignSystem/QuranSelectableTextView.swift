@@ -1659,29 +1659,15 @@ final class SelectablePassageTextView: UITextView {
 
     func lockParentScrollOffsetIfIdle(around action: () -> Void) {
         let parentSV = enclosingParentScrollView()
-        let isIdle: Bool = {
-            guard let sv = parentSV else { return false }
+        let canPreserveOffset: Bool = {
+            guard let sv = parentSV, sv.window != nil, sv.contentSize.height > 1 else { return false }
             return !sv.isTracking && !sv.isDragging && !sv.isDecelerating
         }()
-        let savedOffset = parentSV?.contentOffset
+        let savedOffset = canPreserveOffset ? parentSV?.contentOffset : nil
         action()
-        guard isIdle, let sv = parentSV, let saved = savedOffset else { return }
+        guard let sv = parentSV, let saved = savedOffset else { return }
         if abs(sv.contentOffset.y - saved.y) > 0.5 || abs(sv.contentOffset.x - saved.x) > 0.5 {
             sv.setContentOffset(saved, animated: false)
-        }
-        CFRunLoopPerformBlock(CFRunLoopGetMain(), CFRunLoopMode.commonModes.rawValue) { [weak sv] in
-            MainActor.assumeIsolated {
-                guard let sv, !sv.isTracking && !sv.isDragging && !sv.isDecelerating else { return }
-                if abs(sv.contentOffset.y - saved.y) > 0.5 || abs(sv.contentOffset.x - saved.x) > 0.5 {
-                    sv.setContentOffset(saved, animated: false)
-                }
-            }
-        }
-        DispatchQueue.main.async { [weak sv] in
-            guard let sv, !sv.isTracking && !sv.isDragging && !sv.isDecelerating else { return }
-            if abs(sv.contentOffset.y - saved.y) > 0.5 || abs(sv.contentOffset.x - saved.x) > 0.5 {
-                sv.setContentOffset(saved, animated: false)
-            }
         }
     }
 
@@ -1889,7 +1875,10 @@ final class SelectablePassageTextView: UITextView {
             updateAudioSweepDisplayLinkLifecycle()
             return
         }
-        if QuranChromeOrchestrator.shared.activeDrawerCount > 0 {
+        if QuranChromeOrchestrator.shared.isUserInteractingWithScrollOrDrawer {
+            return
+        }
+        if let sv = enclosingParentScrollView(), (sv.isTracking || sv.isDragging || sv.isDecelerating) {
             return
         }
         let nextFill = CGFloat(scrubber.interpolatedActiveWordFill())
@@ -2422,16 +2411,14 @@ struct QuranSelectableTextView: UIViewRepresentable {
                 )
             }
         } else {
-            uiView.lockParentScrollOffsetIfIdle {
-                uiView.bindAudioProgressiveFill(
-                    scrubber: audioScrubber,
-                    liveWordSpans: liveAudioWordSpans,
-                    wordRange: activeAudioWordRange,
-                    fillColor: UIColor(selectionTint),
-                    isRTL: layer.isArabic,
-                    isDark: isDark
-                )
-            }
+            uiView.bindAudioProgressiveFill(
+                scrubber: audioScrubber,
+                liveWordSpans: liveAudioWordSpans,
+                wordRange: activeAudioWordRange,
+                fillColor: UIColor(selectionTint),
+                isRTL: layer.isArabic,
+                isDark: isDark
+            )
         }
     }
 

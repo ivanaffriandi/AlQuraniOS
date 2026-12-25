@@ -3,7 +3,7 @@ import SwiftUI
 struct QuranHomeView: View {
     @EnvironmentObject private var repository: QuranRepository
     @EnvironmentObject private var store: QuranStore
-    @EnvironmentObject private var audio: QuranAudioPlayer
+    @Environment(\.quranAudioRef) private var audioRef
     @EnvironmentObject private var tafsir: QuranTafsirService
     @Environment(\.quranTheme) private var theme
     @Environment(\.quranAppearance) private var appearance
@@ -1374,7 +1374,6 @@ struct QuranHomeView: View {
         let nextSurahAfterFinished = isFinishedSurah ? repository.nextSurah(after: surah?.number ?? 1) : nil
         let playSurahNum = nextSurahAfterFinished?.number ?? (surah?.number ?? 1)
         let playAyahNum = nextSurahAfterFinished != nil ? 1 : targetAyahNum
-        let isPlayingThisSpot = ((audio.isPlaying || audio.isBuffering) && audio.currentSurahNumber == playSurahNum)
         let displayTitle = isTranslationOnly
             ? (surah?.meaning(for: lang) ?? "The Opening")
             : (surah?.name ?? "Al-Fatihah")
@@ -1517,36 +1516,13 @@ struct QuranHomeView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
 
                 HStack(spacing: 8) {
-                    Button {
-                        QuranHaptics.soft()
-                        if isPlayingThisSpot {
-                            audio.pause()
-                        } else if audio.currentSurahNumber == playSurahNum
-                                    && audio.currentAyahNumber == playAyahNum
-                                    && !audio.isPlaying
-                                    && (audio.isPlayingBismillahPrelude || audio.scrubber.currentTimeMs > 250) {
-                            audio.resume()
-                        } else if playAyahNum == 1 {
-                            audio.playFromBismillah(surah: playSurahNum)
-                        } else {
-                            audio.play(surah: playSurahNum, ayah: playAyahNum)
-                        }
-                    } label: {
-                        Group {
-                            if isPlayingThisSpot {
-                                AnimatedRecitationEqualizer(isPlaying: true, tint: zone.actionLabelInk)
-                                    .scaleEffect(0.74)
-                            } else {
-                                QuranRoundedIcon(glyph: .playTriangle, size: 14.5, strokeWidth: 1.78)
-                                    .foregroundStyle(zone.actionIconInk)
-                            }
-                        }
-                        .frame(width: 34, height: 34)
-                        .background(zone.actionPlatterFill, in: Circle())
-                        .contentShape(Circle())
-                        .quranGlassOrb(interactive: true)
-                    }
-                    .buttonStyle(.plain)
+                    HomeLastReadPlayOrb(
+                        playSurahNum: playSurahNum,
+                        playAyahNum: playAyahNum,
+                        actionLabelInk: zone.actionLabelInk,
+                        actionIconInk: zone.actionIconInk,
+                        actionPlatterFill: zone.actionPlatterFill
+                    )
 
                     Button {
                         QuranHaptics.soft()
@@ -2664,65 +2640,15 @@ struct QuranHomeView: View {
     }
 
     private var surahListSection: some View {
-        let lang = store.language
-        let arabicFont = store.arabicFontChoice.swiftUIFont(size: 23)
-        let activeSurah = audio.isPlaying ? audio.currentSurahNumber : nil
-        let lastReadPos = store.lastRead
-        let isDark = isDarkResolved
-        let totalCount = displayedSurahs.count
-
-        return LazyVStack(spacing: 0) {
-            ForEach(Array(displayedSurahs.enumerated()), id: \.element.id) { idx, surah in
-                let isPlaying = (activeSurah == surah.number)
-                let isLastRead = (lastReadPos?.surahNumber == surah.number)
-                let showDivider = (idx < totalCount - 1)
-
-                Button {
-                    QuranHaptics.light()
-                    store.openSurah(surah.number)
-                } label: {
-                    SurahRowCard(
-                        surah: surah,
-                        language: lang,
-                        arabicFont: arabicFont,
-                        isTranslationOnly: store.isTranslationOnlyActive,
-                        isPlaying: isPlaying,
-                        isLastRead: isLastRead,
-                        lastReadAyah: isLastRead ? lastReadPos?.ayahNumber : nil,
-                        isDark: isDark,
-                        showsBottomDivider: showDivider
-                    )
-                    .equatable()
-                }
-                .buttonStyle(.plain)
-                .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 14, style: .continuous))
-                .contextMenu {
-                    Button {
-                        store.openSurah(surah.number, mode: .ayahList)
-                    } label: {
-                        Label(ReaderDisplayMode.ayahList.title(for: lang), systemImage: "text.alignright")
-                    }
-                    Button {
-                        store.openSurah(surah.number, page: surah.startPage, mode: .mushafPage)
-                    } label: {
-                        Label(ReaderDisplayMode.mushafPage.title(for: lang), systemImage: "book.pages")
-                    }
-                    Button {
-                        store.openSurah(surah.number, mode: .translationOnly)
-                    } label: {
-                        Label(ReaderDisplayMode.translationOnly.title(for: lang), systemImage: "text.bubble")
-                    }
-                    Button {
-                        audio.play(surah: surah.number, ayah: 1)
-                    } label: {
-                        Label(L.playRecitation(lang), systemImage: "play.fill")
-                    }
-                }
-            }
-        }
-        .padding(.vertical, 4)
-        .quranEditorialSurface(cornerRadius: 22)
-        .animation(QuranLiquidSpring.morph, value: surahFilter)
+        HomeSurahListSection(
+            surahs: displayedSurahs,
+            language: store.language,
+            arabicFont: store.arabicFontChoice.swiftUIFont(size: 23),
+            isTranslationOnly: store.isTranslationOnlyActive,
+            lastReadPos: store.lastRead,
+            isDark: isDarkResolved,
+            surahFilter: surahFilter
+        )
     }
 
     private var juzListSection: some View {
@@ -2972,6 +2898,124 @@ private struct SearchGlassMorphCapsuleModifier: ViewModifier {
     }
 }
 
+private struct HomeLastReadPlayOrb: View {
+    @Environment(\.quranAudioRef) private var audioRef
+    @ObservedObject private var homeAudio = QuranHomeAudioState.shared
+
+    let playSurahNum: Int
+    let playAyahNum: Int
+    let actionLabelInk: Color
+    let actionIconInk: Color
+    let actionPlatterFill: Color
+
+    var body: some View {
+        let isPlayingThisSpot = (homeAudio.activeSurahNumber == playSurahNum)
+        Button {
+            guard let audio = audioRef else { return }
+            QuranHaptics.soft()
+            if isPlayingThisSpot {
+                audio.pause()
+            } else if audio.currentSurahNumber == playSurahNum
+                        && audio.currentAyahNumber == playAyahNum
+                        && !audio.isPlaying
+                        && (audio.isPlayingBismillahPrelude || audio.scrubber.currentTimeMs > 250) {
+                audio.resume()
+            } else if playAyahNum == 1 {
+                audio.playFromBismillah(surah: playSurahNum)
+            } else {
+                audio.play(surah: playSurahNum, ayah: playAyahNum)
+            }
+        } label: {
+            Group {
+                if isPlayingThisSpot {
+                    AnimatedRecitationEqualizer(isPlaying: true, tint: actionLabelInk)
+                        .scaleEffect(0.74)
+                } else {
+                    QuranRoundedIcon(glyph: .playTriangle, size: 14.5, strokeWidth: 1.78)
+                        .foregroundStyle(actionIconInk)
+                }
+            }
+            .frame(width: 34, height: 34)
+            .background(actionPlatterFill, in: Circle())
+            .contentShape(Circle())
+            .quranGlassOrb(interactive: true)
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+private struct HomeSurahListSection: View {
+    @EnvironmentObject private var store: QuranStore
+    @Environment(\.quranAudioRef) private var audioRef
+    @ObservedObject private var homeAudio = QuranHomeAudioState.shared
+
+    let surahs: [Surah]
+    let language: AppLanguage
+    let arabicFont: Font
+    let isTranslationOnly: Bool
+    let lastReadPos: QuranReadingPosition?
+    let isDark: Bool
+    let surahFilter: SurahFilter
+
+    var body: some View {
+        let activeSurah = homeAudio.playingSurahNumber
+        let lastSurahNumber = surahs.last?.number
+
+        LazyVStack(spacing: 0) {
+            ForEach(surahs) { surah in
+                let isPlaying = (activeSurah == surah.number)
+                let isLastRead = (lastReadPos?.surahNumber == surah.number)
+                let showDivider = (surah.number != lastSurahNumber)
+
+                Button {
+                    QuranHaptics.light()
+                    store.openSurah(surah.number)
+                } label: {
+                    SurahRowCard(
+                        surah: surah,
+                        language: language,
+                        arabicFont: arabicFont,
+                        isTranslationOnly: isTranslationOnly,
+                        isPlaying: isPlaying,
+                        isLastRead: isLastRead,
+                        lastReadAyah: isLastRead ? lastReadPos?.ayahNumber : nil,
+                        isDark: isDark,
+                        showsBottomDivider: showDivider
+                    )
+                    .equatable()
+                }
+                .buttonStyle(.plain)
+                .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .contextMenu {
+                    Button {
+                        store.openSurah(surah.number, mode: .ayahList)
+                    } label: {
+                        Label(ReaderDisplayMode.ayahList.title(for: language), systemImage: "text.alignright")
+                    }
+                    Button {
+                        store.openSurah(surah.number, page: surah.startPage, mode: .mushafPage)
+                    } label: {
+                        Label(ReaderDisplayMode.mushafPage.title(for: language), systemImage: "book.pages")
+                    }
+                    Button {
+                        store.openSurah(surah.number, mode: .translationOnly)
+                    } label: {
+                        Label(ReaderDisplayMode.translationOnly.title(for: language), systemImage: "text.bubble")
+                    }
+                    Button {
+                        audioRef?.play(surah: surah.number, ayah: 1)
+                    } label: {
+                        Label(L.playRecitation(language), systemImage: "play.fill")
+                    }
+                }
+            }
+        }
+        .padding(.vertical, 4)
+        .quranEditorialSurface(cornerRadius: 22)
+        .animation(QuranLiquidSpring.morph, value: surahFilter)
+    }
+}
+
 private struct SurahRowCard: View, Equatable {
     @Environment(\.quranTheme) private var theme
     let surah: Surah
@@ -3087,6 +3131,7 @@ private struct HomePrayerHeaderPill: View {
     @Environment(\.quranTheme) private var theme
     @Environment(\.scenePhase) private var scenePhase
     @ObservedObject private var chrome = QuranChromeOrchestrator.shared
+    @ObservedObject private var scrollSignal = QuranScrollActivitySignal.shared
     @Namespace private var islandMorphNS
 
     let presetID: String
@@ -3101,6 +3146,7 @@ private struct HomePrayerHeaderPill: View {
     var body: some View {
         let t = theme.tokens
         let shouldRunLiveTicker = isVisibleOnScreen
+            && !scrollSignal.isScrolling
             && chrome.activeDrawerCount == 0
             && scenePhase == .active
 

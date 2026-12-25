@@ -1,21 +1,59 @@
-# Al-Qur'an — Native iOS 26 / 27 Liquid Glass
+# Al-Qur'an for iOS
 
-A calm, minimalist native **SwiftUI** Al-Qur'an app crafted for **iOS 26 / 27 Liquid Glass**, with elastic 120Hz physics, authentic photographic atmospheric themes, dual-language **English** (default) & **Bahasa Indonesia** support, and a native side-by-side inline audio pillbar when the floating tab bar minimizes on scroll.
+Native Al-Qur'an app for iPhone and iPad built with SwiftUI. Works offline with the complete Uthmani script, translations in seven languages, verse-by-verse audio recitations, tafsir, prayer schedule, and a personal study journal.
 
-## Highlights
+## Downloads
 
-- **iOS 26 / 27 Liquid Glass & Kenyal Physics**: Native `.glassEffect(.regular, in: ...)` orbs, pills, and floating concentric drawers with translucent glass refraction, specular rim highlights, and volume-preserving elastic press springs.
-- **Side-by-Side Inline Audio Pillbar**: Built with `.tabViewBottomAccessory(isEnabled:)` + `.tabBarMinimizeBehavior(.onScrollDown)` + `tabViewBottomAccessoryPlacement` (`.expanded` / `.inline`) so the recitation pill sits beside the minimized floating tab bar.
-- **Minimalist Start Page**: First-launch welcome experience with live atmosphere switcher, `EN` / `ID` toggle, and soft breathing glow.
-- **12 Distinct Themes**: `Auto`, `Gallery Paper`, `Warm Parchment`, `Midnight OLED`, and 8 photographic atmospheric themes (`Sky Mist`, `Rosewater Dawn`, `Golden Hour`, `Sage Courtyard`, `Pine Dusk`, `Pacific Abyss`, `Aurora Indigo`, `Velvet Plum`).
-- **Bilingual (English Default & Bahasa Indonesia)**: Complete **114 Surahs, 6,236 verses, 604 Madani pages, 30 Juz** with Uthmani Hafs script, Sahih International (English), Kemenag RI (Indonesian), Latin transliteration, and bundled **Amiri Quran** & **Scheherazade New** fonts.
-- **True Right-Aligned Arabic**: Unified `QuranArabicText` ensures physically right-aligned RTL verse layout across Verse List, Mushaf Pages, Search, Bookmarks, and sheets.
+Prebuilt `.ipa` packages are available on the [Releases](https://github.com/ivanaffriandi/AlQuraniOS/releases/latest) page:
 
-## Cloud `.ipa` Build
+- `AlQuran.ipa` — full build including Home Screen & Lock Screen widgets
+- `AlQuran-NoWidgets.ipa` — single bundle ID build for sideloading with a free Apple ID (Sideloadly / AltStore)
 
-Push to `main` to build via GitHub Actions (`.github/workflows/ios-cloud-build.yml` on `macos-26`):
-- `AlQuran-iPhone-IPA` (`AlQuran.ipa`) for Sideloadly / Impactor / AltStore.
-- `AlQuran-Simulator-Zip` (`AlQuran-Simulator.app.zip`) for iOS Simulator.
+Requires iOS 17.0 or newer (Liquid Glass chrome enabled automatically on iOS 26+).
 
----
-Created by **Ivan Affriandi** · © 2026 Ivan Affriandi
+## Features
+
+- **Reading:** All 114 surahs (6,236 verses) across verse-by-verse list, 604-page Madani Mushaf layout, and continuous translation flow. Includes Amiri Qur'an and Scheherazade New typography, 15-rule color tajwid, word-by-word glosses, and word-masking hifz practice.
+- **Tafsir & Context:** Kemenag RI, Ibn Kathir, Al-Jalalayn, and Ma'ariful Qur'an with local disk caching, surah overview notes, and classical Asbabun Nuzul narrations.
+- **Audio:** Gapless recitation streaming and per-surah offline MP3 downloads for 6 reciters (Al-Afasy, Al-Husary, Al-Minshawi, As-Sudais, Abdul Basit, Al-Ghamdi), repeat modes, sleep timer, and synchronized word tracking.
+- **Prayer & Calendar:** Offline astronomical prayer time calculation, magnetic Qibla compass, daily adhkar and tasbih counter, fasting log, and dual Gregorian-Hijri calendar.
+- **Journal:** Personal notes with embedded verse quotes, automatic `surah:ayah` link detection, tags, checklists, voice recordings, optional 6-digit PIN vault, and `.qbackup` export/restore.
+
+## Included Translations
+
+| Language | Edition |
+| :--- | :--- |
+| English | Saheeh International |
+| Bahasa Indonesia | Kementerian Agama RI |
+| Nederlands | Sofian S. Siregar |
+| Français | Muhammad Hamidullah |
+| Deutsch | Bubenheim & Elyas |
+| 中文 | Ma Jian |
+| 日本語 | Ryoichi Mita |
+
+## Project Structure
+
+```text
+Sources/      SwiftUI app source (views, services, models, design system)
+Widgets/      WidgetKit & Live Activity targets
+Resources/    Bundled Qur'an JSON corpus, Arabic fonts, and notification tones
+project.yml   XcodeGen project specification
+scripts/      Build and packaging scripts
+```
+
+## Building from Source
+
+Requires macOS with Xcode and [XcodeGen](https://github.com/yonaskolb/XcodeGen):
+
+```bash
+xcodegen generate
+open AlQuran.xcodeproj
+```
+
+## Data Sources
+
+- Qur'an Uthmani Hafs text: Tanzil Project
+- Translations & Tafsir: Kementerian Agama RI, Quran.com API, `spa5k/tafsir_api`
+- Audio recitations: EveryAyah.com
+
+Copyright (c) 2026 Ivan Affriandi

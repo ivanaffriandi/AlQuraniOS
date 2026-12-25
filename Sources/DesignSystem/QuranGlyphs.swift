@@ -822,8 +822,12 @@ struct QuranRubElHizbBadge: View {
 }
 
 /// Refined non-boxy circular 8-lobed fine-line Mushaf medallion badge for Surah & Juz numbers.
+/// Pre-rasterizes the 6-layer Arabesque bezier ornament into an O(1) `@3x` cached `UIImage` per `(size, theme, isDark, state)`
+/// so scrolling 114 Surah cards composites a single GPU textured quad per row instead of 6 CoreGraphics path strokes/fills.
 struct QuranSurahMedallionBadge: View {
     @Environment(\.quranTheme) private var theme
+    @Environment(\.quranAppearance) private var appearance
+    @Environment(\.colorScheme) private var systemScheme
     let number: Int
     var size: CGFloat = 38
     var isHighlighted: Bool = false
@@ -836,8 +840,17 @@ struct QuranSurahMedallionBadge: View {
         let finials: Path
     }
 
+    private struct BitmapCacheKey: Hashable {
+        let sizeTenths: Int
+        let themeRaw: String
+        let isDark: Bool
+        let stateCode: Int // 0 = idle, 1 = highlighted, 2 = playing
+    }
+
     @MainActor
     private static var geometryCache: [Int: MedallionGeometry] = [:]
+    @MainActor
+    private static var bitmapCache: [BitmapCacheKey: UIImage] = [:]
 
     /// Authentic 8-fold Classical Islamic Mushaf `Shamsa` & `Rub el Hizb` (۞) Arabesque medallion geometry (cached O(1) per size).
     @MainActor
@@ -930,41 +943,98 @@ struct QuranSurahMedallionBadge: View {
         return built
     }
 
-    var body: some View {
+    @MainActor
+    private static func cachedOrnamentImage(
+        side: CGFloat,
+        theme: QuranAppTheme,
+        isDark: Bool,
+        isHighlighted: Bool,
+        isPlaying: Bool
+    ) -> UIImage {
+        let stateCode = isPlaying ? 2 : (isHighlighted ? 1 : 0)
+        let key = BitmapCacheKey(
+            sizeTenths: Int((side * 10).rounded()),
+            themeRaw: theme.rawValue,
+            isDark: isDark,
+            stateCode: stateCode
+        )
+        if let hit = bitmapCache[key] {
+            return hit
+        }
+
         let t = theme.tokens
         let active = isPlaying || isHighlighted
-        let outerTint: Color = isPlaying
-            ? t.accent
-            : (isHighlighted ? t.accent.opacity(0.82) : t.softGold.opacity(0.62))
-        let filigreeTint: Color = isPlaying
-            ? t.accent.opacity(0.42)
-            : (isHighlighted ? t.softGold.opacity(0.50) : t.strongHairline.opacity(0.68))
-        let innerFill: Color = isPlaying
-            ? t.accent.opacity(0.14)
-            : (isHighlighted ? t.accent.opacity(0.08) : t.insetSurface.opacity(0.46))
-        let geo = Self.cachedGeometry(side: size)
+        let outerTint: UIColor = isPlaying
+            ? UIColor(t.accent)
+            : (isHighlighted ? UIColor(t.accent.opacity(0.82)) : UIColor(t.softGold.opacity(0.62)))
+        let filigreeTint: UIColor = isPlaying
+            ? UIColor(t.accent.opacity(0.42))
+            : (isHighlighted ? UIColor(t.softGold.opacity(0.50)) : UIColor(t.strongHairline.opacity(0.68)))
+        let innerFill: UIColor = isPlaying
+            ? UIColor(t.accent.opacity(0.14))
+            : (isHighlighted ? UIColor(t.accent.opacity(0.08)) : UIColor(t.insetSurface.opacity(0.46)))
+        let cartoucheFill = UIColor(t.elevatedSurface.opacity(active ? 0.90 : 0.82))
+        let cartoucheStroke = isPlaying
+            ? UIColor(t.accent.opacity(0.55))
+            : UIColor(t.softGold.opacity(active ? 0.58 : 0.36))
+        let finialsFill = isPlaying ? UIColor(t.accent) : UIColor(t.softGold.opacity(0.75))
+
+        let geo = cachedGeometry(side: side)
+        let format = UIGraphicsImageRendererFormat.default()
+        format.opaque = false
+        let renderer = UIGraphicsImageRenderer(size: CGSize(width: side, height: side), format: format)
+        let img = renderer.image { ctx in
+            let cg = ctx.cgContext
+            cg.addPath(geo.outerShamsa.cgPath)
+            cg.setFillColor(innerFill.cgColor)
+            cg.fillPath()
+
+            cg.addPath(geo.outerShamsa.cgPath)
+            cg.setStrokeColor(outerTint.cgColor)
+            cg.setLineWidth(active ? 1.05 : 0.82)
+            cg.strokePath()
+
+            cg.addPath(geo.innerOctagram.cgPath)
+            cg.setStrokeColor(filigreeTint.cgColor)
+            cg.setLineWidth(0.55)
+            cg.strokePath()
+
+            cg.addPath(geo.cartoucheRing.cgPath)
+            cg.setFillColor(cartoucheFill.cgColor)
+            cg.fillPath()
+
+            cg.addPath(geo.cartoucheRing.cgPath)
+            cg.setStrokeColor(cartoucheStroke.cgColor)
+            cg.setLineWidth(0.62)
+            cg.strokePath()
+
+            cg.addPath(geo.finials.cgPath)
+            cg.setFillColor(finialsFill.cgColor)
+            cg.fillPath()
+        }
+
+        if bitmapCache.count > 64 {
+            bitmapCache.removeAll(keepingCapacity: true)
+        }
+        bitmapCache[key] = img
+        return img
+    }
+
+    var body: some View {
+        let t = theme.tokens
+        let isDark = (appearance.preferredColorScheme ?? systemScheme) == .dark
+        let active = isPlaying || isHighlighted
+        let ornamentImage = Self.cachedOrnamentImage(
+            side: size,
+            theme: theme,
+            isDark: isDark,
+            isHighlighted: isHighlighted,
+            isPlaying: isPlaying
+        )
 
         ZStack {
-            geo.outerShamsa
-                .fill(innerFill)
-
-            geo.outerShamsa
-                .stroke(outerTint, lineWidth: active ? 1.05 : 0.82)
-
-            geo.innerOctagram
-                .stroke(filigreeTint, lineWidth: 0.55)
-
-            geo.cartoucheRing
-                .fill(t.elevatedSurface.opacity(active ? 0.90 : 0.82))
-
-            geo.cartoucheRing
-                .stroke(
-                    isPlaying ? t.accent.opacity(0.55) : t.softGold.opacity(active ? 0.58 : 0.36),
-                    lineWidth: 0.62
-                )
-
-            geo.finials
-                .fill(isPlaying ? t.accent : t.softGold.opacity(0.75))
+            Image(uiImage: ornamentImage)
+                .frame(width: size, height: size)
 
             Text("\(number)")
                 .font(
@@ -982,50 +1052,62 @@ struct QuranSurahMedallionBadge: View {
     }
 }
 
-// MARK: - Animated Liquid Sound Equalizer Bars
+// MARK: - Animated Liquid Sound Equalizer Bars (Pauses Repeat-Forever Animations Automatically During Scroll!)
 
 struct AnimatedRecitationEqualizer: View {
     @Environment(\.quranTheme) private var theme
+    @ObservedObject private var scrollSignal = QuranScrollActivitySignal.shared
     let isPlaying: Bool
     var tint: Color? = nil
     @State private var phase: Bool = false
 
+    private var shouldAnimate: Bool {
+        isPlaying && !scrollSignal.isScrolling
+    }
+
     var body: some View {
         HStack(alignment: .center, spacing: 2.3) {
-            bar(minH: 4, maxH: 12, delay: 0.0)
-            bar(minH: 5, maxH: 15, delay: 0.12)
-            bar(minH: 4, maxH: 10, delay: 0.06)
-            bar(minH: 5, maxH: 13, delay: 0.18)
+            bar(minH: 4, maxH: 12, restFrac: 0.58, delay: 0.0)
+            bar(minH: 5, maxH: 15, restFrac: 0.86, delay: 0.12)
+            bar(minH: 4, maxH: 10, restFrac: 0.52, delay: 0.06)
+            bar(minH: 5, maxH: 13, restFrac: 0.74, delay: 0.18)
         }
         .frame(width: 16, height: 16)
-        .onAppear { if isPlaying { startWave() } }
-        .onChange(of: isPlaying) { _, active in
+        .onAppear { if shouldAnimate { startWave() } }
+        .onChange(of: shouldAnimate) { _, active in
             if active {
                 startWave()
             } else {
-                withAnimation(.easeOut(duration: 0.2)) { phase = false }
+                phase = false
             }
         }
     }
 
-    private func bar(minH: CGFloat, maxH: CGFloat, delay: Double) -> some View {
+    private func bar(minH: CGFloat, maxH: CGFloat, restFrac: CGFloat, delay: Double) -> some View {
         let color = tint ?? theme.tokens.accent
         let minScale = max(0.25, minH / max(1, maxH))
+        let targetScale: CGFloat = {
+            if !isPlaying { return minScale }
+            if scrollSignal.isScrolling { return restFrac }
+            return phase ? 1.0 : minScale
+        }()
         return Capsule()
             .fill(isPlaying ? color : color.opacity(0.45))
             .frame(width: 2.2, height: maxH)
-            .scaleEffect(x: 1.0, y: (isPlaying && phase) ? 1.0 : minScale, anchor: .center)
+            .scaleEffect(x: 1.0, y: targetScale, anchor: .center)
             .animation(
-                isPlaying
+                shouldAnimate
                     ? .easeInOut(duration: 0.40).repeatForever(autoreverses: true).delay(delay)
-                    : .easeOut(duration: 0.2),
+                    : .easeOut(duration: 0.16),
                 value: phase
             )
     }
 
     private func startWave() {
         phase = false
-        DispatchQueue.main.async { phase = true }
+        DispatchQueue.main.async {
+            if shouldAnimate { phase = true }
+        }
     }
 }
 

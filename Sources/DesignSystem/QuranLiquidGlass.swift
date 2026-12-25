@@ -2722,6 +2722,95 @@ private struct QuranMinimizedAwareTabTintModifier: ViewModifier {
 }
 
 @MainActor
+final class QuranScrollActivitySignal: ObservableObject {
+    static let shared = QuranScrollActivitySignal()
+
+    /// Observed strictly by leaf audio animation views (`QuranLiveWordGlossBar` / `AnimatedRecitationEqualizer`) — NEVER by list containers!
+    @Published private(set) var isScrolling: Bool = false
+
+    func setScrolling(_ next: Bool) {
+        guard isScrolling != next else { return }
+        isScrolling = next
+    }
+}
+
+/// Locks a pushed subpage `UIScrollView` to `contentInsetAdjustmentBehavior = .never` so `UITabBarController`
+/// bottom-accessory mounts, hidden `UINavigationController` safe-area passes, or audio state changes can NEVER
+/// inject extra `adjustedContentInset.top` or shift the Surah title card vertically.
+struct QuranDeterministicScrollInsetLocker: UIViewRepresentable {
+    func makeUIView(context: Context) -> ScrollInsetLockProbeView {
+        let view = ScrollInsetLockProbeView()
+        view.isUserInteractionEnabled = false
+        view.backgroundColor = .clear
+        return view
+    }
+
+    func updateUIView(_ uiView: ScrollInsetLockProbeView, context: Context) {
+        uiView.enforceZeroAutoInsetsIfNeeded()
+    }
+
+    final class ScrollInsetLockProbeView: UIView {
+        private weak var lockedScrollView: UIScrollView?
+        private var insetObservation: NSKeyValueObservation?
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            enforceZeroAutoInsetsIfNeeded()
+            DispatchQueue.main.async { [weak self] in
+                self?.enforceZeroAutoInsetsIfNeeded()
+            }
+        }
+
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            enforceZeroAutoInsetsIfNeeded()
+        }
+
+        deinit {
+            insetObservation?.invalidate()
+        }
+
+        func enforceZeroAutoInsetsIfNeeded() {
+            guard window != nil else { return }
+            var cursor = superview
+            var foundSV: UIScrollView? = nil
+            while let current = cursor {
+                if let sv = current as? UIScrollView {
+                    foundSV = sv
+                    break
+                }
+                cursor = current.superview
+            }
+            guard let sv = foundSV else { return }
+            if sv.contentInsetAdjustmentBehavior != .never {
+                sv.contentInsetAdjustmentBehavior = .never
+            }
+            if sv.automaticallyAdjustsScrollIndicatorInsets {
+                sv.automaticallyAdjustsScrollIndicatorInsets = false
+            }
+            if lockedScrollView !== sv {
+                lockedScrollView = sv
+                insetObservation?.invalidate()
+                insetObservation = sv.observe(\.adjustedContentInset, options: [.new]) { [weak sv] _, _ in
+                    MainActor.assumeIsolated {
+                        guard let sv else { return }
+                        if sv.contentInsetAdjustmentBehavior != .never {
+                            sv.contentInsetAdjustmentBehavior = .never
+                        }
+                        if sv.contentInset.top != 0 || sv.contentInset.bottom != 0 {
+                            sv.contentInset = .zero
+                        }
+                    }
+                }
+            }
+            if sv.contentInset.top != 0 || sv.contentInset.bottom != 0 {
+                sv.contentInset = .zero
+            }
+        }
+    }
+}
+
+@MainActor
 final class QuranChromeOrchestrator: ObservableObject {
     static let shared = QuranChromeOrchestrator()
 
@@ -2801,6 +2890,7 @@ final class QuranChromeOrchestrator: ObservableObject {
         let nextAny = (isRootScrollActive || isSubpageScrollActive)
         if isAnyScrollActive != nextAny {
             isAnyScrollActive = nextAny
+            QuranScrollActivitySignal.shared.setScrolling(nextAny)
         }
     }
 
@@ -2810,6 +2900,7 @@ final class QuranChromeOrchestrator: ObservableObject {
         let nextAny = (isRootScrollActive || isSubpageScrollActive)
         if isAnyScrollActive != nextAny {
             isAnyScrollActive = nextAny
+            QuranScrollActivitySignal.shared.setScrolling(nextAny)
         }
     }
 
@@ -2835,11 +2926,17 @@ final class QuranChromeOrchestrator: ObservableObject {
         if hidden {
             isRootScrollActive = false
             let nextAny = isSubpageScrollActive
-            if isAnyScrollActive != nextAny { isAnyScrollActive = nextAny }
+            if isAnyScrollActive != nextAny {
+                isAnyScrollActive = nextAny
+                QuranScrollActivitySignal.shared.setScrolling(nextAny)
+            }
         } else {
             isSubpageScrollActive = false
             let nextAny = isRootScrollActive
-            if isAnyScrollActive != nextAny { isAnyScrollActive = nextAny }
+            if isAnyScrollActive != nextAny {
+                isAnyScrollActive = nextAny
+                QuranScrollActivitySignal.shared.setScrolling(nextAny)
+            }
             if isSubpageDockCompact {
                 isSubpageDockCompact = false
             }
@@ -2868,6 +2965,7 @@ final class QuranChromeOrchestrator: ObservableObject {
         isSubpageScrollActive = false
         if isAnyScrollActive {
             isAnyScrollActive = false
+            QuranScrollActivitySignal.shared.setScrolling(false)
         }
         if isSubpageDockCompact {
             isSubpageDockCompact = false
@@ -3642,8 +3740,7 @@ private struct StatusBarScrollMetrics: Equatable {
 }
 
 private struct QuranSmartBottomClearanceModifier: ViewModifier {
-    @EnvironmentObject private var audio: QuranAudioPlayer
-    @EnvironmentObject private var store: QuranStore
+    @ObservedObject private var homeAudio = QuranHomeAudioState.shared
     @ObservedObject private var chrome = QuranChromeOrchestrator.shared
 
     let hasNavbar: Bool
@@ -3662,7 +3759,7 @@ private struct QuranSmartBottomClearanceModifier: ViewModifier {
 
     func body(content: Content) -> some View {
         let effectiveNavbar = hasNavbar && !chrome.isTabBarHidden
-        let dockActive = audio.hasActiveTrack && !chrome.isKeyboardVisible && chrome.activeDrawerCount == 0
+        let dockActive = homeAudio.hasActiveTrack && !chrome.isKeyboardVisible && chrome.activeDrawerCount == 0
         let raw = QuranDeviceMetrics.rawBottomInset
         let dockOffset = raw > 0 ? max(21, raw - 12) : 12
         let bottomClearance: CGFloat = {

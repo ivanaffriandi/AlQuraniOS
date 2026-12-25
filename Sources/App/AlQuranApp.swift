@@ -12,6 +12,7 @@ struct AlQuranApp: App {
     var body: some Scene {
         WindowGroup {
             AlQuranRootView()
+                .environment(\.quranAudioRef, audio)
                 .environmentObject(repository)
                 .environmentObject(store)
                 .environmentObject(audio)
@@ -249,14 +250,10 @@ struct AlQuranApp: App {
             store.audioLyricBarMode = .wordByWord
             await audio.seedSimulatorShowcasePlayback(repository: repository, surah: 67, ayah: 1, wordPosition: 3, wordFill: 0.66, language: store.language)
             store.isAudioCurrentlyPlaying = true
-        case "dusk_mushaf_light":
+        case "dusk_mushaf_light", "mist_mushaf_light":
             store.lastRead = alKahfPos
             store.selectedTab = .read
             store.openSurah(18, ayah: 1, page: 293, mode: .mushafPage)
-        case "mist_mushaf_light":
-            store.lastRead = alMulkPos
-            store.selectedTab = .read
-            store.openSurah(67, ayah: 1, page: 562, mode: .mushafPage)
         case "mist_mushaf_dark", "dusk_mushaf_dark":
             store.lastRead = alMulkPos
             store.selectedTab = .read
@@ -265,11 +262,11 @@ struct AlQuranApp: App {
             store.lastRead = resolvedDark ? alMulkPos : arRahmanPos
             store.selectedTab = .read
             store.openPrayerTimesPage()
-        case "dusk_fasting_light", "dusk_fasting_dark", "mist_fasting_dark":
+        case "dusk_fasting_light", "mist_fasting_dark":
             store.lastRead = resolvedDark ? alMulkPos : arRahmanPos
             store.selectedTab = .read
             store.openFastingPage()
-        case "mist_qibla_light", "mist_qibla_dark", "dusk_qibla_dark":
+        case "mist_qibla_light", "dusk_qibla_dark":
             store.lastRead = resolvedDark ? alMulkPos : arRahmanPos
             store.selectedTab = .read
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.40) {
@@ -306,7 +303,7 @@ struct AlQuranApp: App {
             store.lastRead = resolvedDark ? alMulkPos : arRahmanPos
             store.selectedTab = .read
             store.openThemePage()
-        case "mist_tajwid_light", "mist_tajwid_dark", "dusk_tajwid_dark":
+        case "mist_tajwid_light", "dusk_tajwid_dark":
             store.lastRead = resolvedDark ? alMulkPos : arRahmanPos
             store.selectedTab = .read
             store.openTajwidGuidePage()
@@ -318,11 +315,11 @@ struct AlQuranApp: App {
             store.lastRead = resolvedDark ? alMulkPos : arRahmanPos
             store.selectedTab = .settings
             store.pendingSettingsSubpageRaw = "audio"
-        case "mist_habit_light", "mist_habit_dark", "dusk_habit_dark":
+        case "mist_habit_light", "dusk_habit_dark":
             store.lastRead = resolvedDark ? alMulkPos : arRahmanPos
             store.selectedTab = .read
             store.openHabitSummaryPage()
-        case "mist_icloud_light", "dusk_icloud_light", "dusk_icloud_dark":
+        case "mist_icloud_light", "dusk_icloud_dark":
             store.lastRead = resolvedDark ? alMulkPos : arRahmanPos
             store.selectedTab = .settings
             store.pendingSettingsSubpageRaw = "iCloudSync"
@@ -338,7 +335,8 @@ struct AlQuranApp: App {
 private struct AlQuranRootView: View {
     @EnvironmentObject private var repository: QuranRepository
     @EnvironmentObject private var store: QuranStore
-    @EnvironmentObject private var audio: QuranAudioPlayer
+    @Environment(\.quranAudioRef) private var audioRef
+    @ObservedObject private var homeAudio = QuranHomeAudioState.shared
     @Environment(\.scenePhase) private var scenePhase
     @State private var localCalendarDay: Int = QuranRoundedTabIcon.currentLocalDayOfMonth()
 
@@ -449,9 +447,8 @@ private struct AlQuranRootView: View {
                 }
             }
             .onChange(of: store.isInsideFullSubscreen) { _, insideSubscreen in
-                QuranTabBarAnimator.syncStoreSubscreenState(insideSubscreen, animated: true)
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
-                    QuranTabBarAnimator.syncStoreSubscreenState(store.isInsideFullSubscreen, animated: true)
+                if QuranTabBarAnimator.isStoreSubscreenActive != insideSubscreen {
+                    QuranTabBarAnimator.syncStoreSubscreenState(insideSubscreen, animated: true)
                 }
             }
             .onChange(of: store.prayerNotificationsEnabled) { _, _ in
@@ -475,7 +472,7 @@ private struct AlQuranRootView: View {
             .onChange(of: store.isInsideSurahReader) { _, _ in
                 store.syncPrayerLiveActivity()
             }
-            .onChange(of: audio.isPlaying) { _, playing in
+            .onChange(of: homeAudio.isPlaying) { _, playing in
                 store.isAudioCurrentlyPlaying = playing
                 store.syncPrayerLiveActivity()
             }
@@ -483,7 +480,7 @@ private struct AlQuranRootView: View {
                 store.syncPrayerNotifications()
             }
             .onChange(of: store.language) { _, next in
-                audio.updatePreferences(
+                audioRef?.updatePreferences(
                     reciter: store.selectedReciter,
                     autoAdvance: store.autoAdvanceSurah,
                     language: next,
@@ -560,7 +557,7 @@ private struct AlQuranRootView: View {
                 reindexSpotlightUserItems(bookmarks: store.bookmarks, highlights: store.textHighlights, notes: nextNotes)
             }
             .onChange(of: store.selectedReciter) { _, next in
-                audio.updatePreferences(
+                audioRef?.updatePreferences(
                     reciter: next,
                     autoAdvance: store.autoAdvanceSurah,
                     language: store.language,
@@ -568,7 +565,7 @@ private struct AlQuranRootView: View {
                 )
             }
             .onChange(of: store.autoAdvanceSurah) { _, next in
-                audio.updatePreferences(
+                audioRef?.updatePreferences(
                     reciter: store.selectedReciter,
                     autoAdvance: next,
                     language: store.language,
@@ -578,7 +575,7 @@ private struct AlQuranRootView: View {
 
         return step4
             .onChange(of: store.readerDisplayMode) { _, _ in
-                audio.updatePreferences(
+                audioRef?.updatePreferences(
                     reciter: store.selectedReciter,
                     autoAdvance: store.autoAdvanceSurah,
                     language: store.language,
@@ -586,7 +583,7 @@ private struct AlQuranRootView: View {
                 )
             }
             .onChange(of: store.showArabic) { _, _ in
-                audio.updatePreferences(
+                audioRef?.updatePreferences(
                     reciter: store.selectedReciter,
                     autoAdvance: store.autoAdvanceSurah,
                     language: store.language,
@@ -682,7 +679,7 @@ private struct AlQuranRootView: View {
             && !store.showNewNoteEditor
             && store.activeSpecialOccasionOverlay == nil
             && !store.showRamadanWelcomeOverlay
-            && audio.hasActiveTrack
+            && homeAudio.hasActiveTrack
 
         let baseTabView = TabView(selection: tabSelectionBinding) {
             QuranHomeView()
@@ -736,11 +733,13 @@ private struct AlQuranRootView: View {
         if #available(iOS 26.1, *), UIDevice.current.userInterfaceIdiom == .phone {
             baseTabView
                 .tabViewBottomAccessory(isEnabled: shouldShowRootAccessory) {
-                    QuranNativeTabBottomAccessoryView()
-                        .tint(accent)
-                        .environmentObject(repository)
-                        .environmentObject(store)
-                        .environmentObject(audio)
+                    if let audio = audioRef {
+                        QuranNativeTabBottomAccessoryView()
+                            .tint(accent)
+                            .environmentObject(repository)
+                            .environmentObject(store)
+                            .environmentObject(audio)
+                    }
                 }
         } else {
             baseTabView
@@ -942,7 +941,7 @@ private struct AlQuranRootView: View {
             let aNum = aOpt ?? (sOpt == nil ? (store.lastRead?.ayahNumber ?? 1) : 1)
             let p = repository.ayah(surah: sNum, ayah: aNum)?.page
             store.openSurah(sNum, ayah: aNum, page: p)
-            audio.play(surah: sNum, ayah: aNum)
+            audioRef?.play(surah: sNum, ayah: aNum)
         case .toggleHifzMode:
             store.hifzBlurMode = store.hifzBlurMode.isActive ? .off : .arabicOnly
             store.openLastRead()
