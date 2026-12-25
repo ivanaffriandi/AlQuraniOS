@@ -2765,80 +2765,45 @@ final class QuranScrollActivitySignal: ObservableObject {
     }
 }
 
-/// Locks a pushed subpage `UIScrollView` to `contentInsetAdjustmentBehavior = .never` so `UITabBarController`
-/// bottom-accessory mounts, hidden `UINavigationController` safe-area passes, or audio state changes can NEVER
-/// inject extra `adjustedContentInset.top` or shift the Surah title card vertically.
+/// Locks a pushed subpage `UIScrollView` to `contentInsetAdjustmentBehavior = .never` and `delaysContentTouches = false`
+/// so UIKit safe-area pulses from `UITabBarController` / `UINavigationController` NEVER add extra `adjustedContentInset`,
+/// while leaving SwiftUI `UIHostingScrollView`'s own `contentInset` & `contentOffset` 100% untouched for `LazyVStack` reconciliation!
 struct QuranDeterministicScrollInsetLocker: UIViewRepresentable {
     var pinInitialTopOffset: Bool = false
 
     func makeUIView(context: Context) -> ScrollInsetLockProbeView {
         let view = ScrollInsetLockProbeView()
-        view.pinInitialTopOffset = pinInitialTopOffset
         view.isUserInteractionEnabled = false
         view.backgroundColor = .clear
         return view
     }
 
     func updateUIView(_ uiView: ScrollInsetLockProbeView, context: Context) {
-        uiView.pinInitialTopOffset = pinInitialTopOffset
-        uiView.enforceZeroAutoInsetsIfNeeded()
+        uiView.enforceScrollConfigurationIfNeeded()
     }
 
     final class ScrollInsetLockProbeView: UIView {
-        var pinInitialTopOffset: Bool = false
         private weak var lockedScrollView: UIScrollView?
         private var insetObservation: NSKeyValueObservation?
-        private var offsetObservation: NSKeyValueObservation?
-        private var mountedUptime: TimeInterval = 0
-        private var lastUserTouchUptime: TimeInterval = 0
-        private var hasUserInteracted: Bool = false
-        private var isClampingOffset: Bool = false
 
         override func didMoveToWindow() {
             super.didMoveToWindow()
-            if window != nil && mountedUptime == 0 {
-                mountedUptime = ProcessInfo.processInfo.systemUptime
-            }
-            enforceZeroAutoInsetsIfNeeded()
+            enforceScrollConfigurationIfNeeded()
             DispatchQueue.main.async { [weak self] in
-                self?.enforceZeroAutoInsetsIfNeeded()
+                self?.enforceScrollConfigurationIfNeeded()
             }
         }
 
         override func layoutSubviews() {
             super.layoutSubviews()
-            enforceZeroAutoInsetsIfNeeded()
+            enforceScrollConfigurationIfNeeded()
         }
 
         deinit {
             insetObservation?.invalidate()
-            offsetObservation?.invalidate()
         }
 
-        private func sanitizeRestingOffsetIfNeeded(_ sv: UIScrollView) {
-            guard !isClampingOffset else { return }
-            let now = ProcessInfo.processInfo.systemUptime
-            if sv.isTracking || sv.isDragging || sv.isDecelerating {
-                hasUserInteracted = true
-                lastUserTouchUptime = now
-                return
-            }
-            if pinInitialTopOffset && !hasUserInteracted && mountedUptime > 0 && (now - mountedUptime) < 0.36 {
-                if abs(sv.contentOffset.y) > 0.5 {
-                    isClampingOffset = true
-                    sv.contentOffset = CGPoint(x: sv.contentOffset.x, y: 0)
-                    isClampingOffset = false
-                }
-                return
-            }
-            if (now - lastUserTouchUptime) > 0.45 && sv.contentOffset.y < -0.5 {
-                isClampingOffset = true
-                sv.contentOffset = CGPoint(x: sv.contentOffset.x, y: 0)
-                isClampingOffset = false
-            }
-        }
-
-        func enforceZeroAutoInsetsIfNeeded() {
+        func enforceScrollConfigurationIfNeeded() {
             guard window != nil else { return }
             var foundSV: UIScrollView? = nil
             var cursor = superview
@@ -2848,21 +2813,6 @@ struct QuranDeterministicScrollInsetLocker: UIViewRepresentable {
                     break
                 }
                 cursor = current.superview
-            }
-            if foundSV == nil, let parent = superview?.superview {
-                for sibling in parent.subviews {
-                    if let sv = sibling as? UIScrollView {
-                        foundSV = sv
-                        break
-                    }
-                    for child in sibling.subviews {
-                        if let sv = child as? UIScrollView {
-                            foundSV = sv
-                            break
-                        }
-                    }
-                    if foundSV != nil { break }
-                }
             }
             guard let sv = foundSV else { return }
             if sv.contentInsetAdjustmentBehavior != .never {
@@ -2880,30 +2830,15 @@ struct QuranDeterministicScrollInsetLocker: UIViewRepresentable {
             if lockedScrollView !== sv {
                 lockedScrollView = sv
                 insetObservation?.invalidate()
-                offsetObservation?.invalidate()
-                insetObservation = sv.observe(\.adjustedContentInset, options: [.new]) { [weak self, weak sv] _, _ in
+                insetObservation = sv.observe(\.adjustedContentInset, options: [.new]) { [weak sv] _, _ in
                     MainActor.assumeIsolated {
-                        guard let self, let sv else { return }
+                        guard let sv else { return }
                         if sv.contentInsetAdjustmentBehavior != .never {
                             sv.contentInsetAdjustmentBehavior = .never
                         }
-                        if sv.contentInset.top != 0 || sv.contentInset.bottom != 0 {
-                            sv.contentInset = .zero
-                        }
-                        self.sanitizeRestingOffsetIfNeeded(sv)
-                    }
-                }
-                offsetObservation = sv.observe(\.contentOffset, options: [.new]) { [weak self, weak sv] _, _ in
-                    MainActor.assumeIsolated {
-                        guard let self, let sv else { return }
-                        self.sanitizeRestingOffsetIfNeeded(sv)
                     }
                 }
             }
-            if sv.contentInset.top != 0 || sv.contentInset.bottom != 0 {
-                sv.contentInset = .zero
-            }
-            sanitizeRestingOffsetIfNeeded(sv)
         }
     }
 }

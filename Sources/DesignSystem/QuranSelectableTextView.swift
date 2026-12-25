@@ -1891,15 +1891,16 @@ final class SelectablePassageTextView: UITextView {
     }
 
     private func updateAudioSweepDisplayLinkLifecycle() {
+        let isAdvancing = ((observedScrubber?.liveRate ?? 0) > 0.01) || (observedScrubber?.isActivelyAdvancing == true)
         let shouldRun = (window != nil)
             && (observedScrubber != nil)
             && (liveAudioWordSpans != nil || progressiveWordCharRange != nil)
-            && ((observedScrubber?.liveRate ?? 0) > 0.01)
+            && isAdvancing
         if shouldRun {
             if audioSweepDisplayLink == nil {
                 let proxy = AudioSweepDisplayLinkProxy(self)
                 let link = CADisplayLink(target: proxy, selector: #selector(AudioSweepDisplayLinkProxy.tick(_:)))
-                link.preferredFrameRateRange = CAFrameRateRange(minimum: 30, maximum: 60, preferred: 60)
+                link.preferredFrameRateRange = CAFrameRateRange(minimum: 60, maximum: 120, preferred: 120)
                 link.add(to: .main, forMode: .common)
                 audioSweepDisplayLink = link
             }
@@ -1915,17 +1916,25 @@ final class SelectablePassageTextView: UITextView {
             updateAudioSweepDisplayLinkLifecycle()
             return
         }
-        if scrubber.liveRate <= 0.01 {
+        if scrubber.liveRate <= 0.01 && !scrubber.isActivelyAdvancing {
             updateAudioSweepDisplayLinkLifecycle()
             return
         }
         if QuranChromeOrchestrator.shared.activeDrawerCount > 0 {
             return
         }
+        // Advance word range directly inside RunLoop.Mode.common CADisplayLink so UITrackingRunLoopMode scrolling NEVER pauses word transitions!
+        if let spans = liveAudioWordSpans {
+            let nextRange = spans.wordRange(forPosition: scrubber.activeWordPosition)
+            if nextRange != progressiveWordCharRange {
+                applyLiveWordPosition(scrubber.activeWordPosition)
+            }
+        }
         let nextFill = CGFloat(scrubber.interpolatedActiveWordFill())
         let nextProg = CGFloat(scrubber.progress)
+        let prevProg = audioInkOverlay.scrubberProgress
         audioInkOverlay.scrubberProgress = nextProg
-        if abs(nextFill - progressiveWordFill) >= 0.005 {
+        if abs(nextFill - progressiveWordFill) >= 0.004 || (progressiveWordCharRange == nil && abs(nextProg - prevProg) >= 0.004) {
             progressiveWordFill = nextFill
             audioInkOverlay.progressiveWordFill = nextFill
             let targetRange = progressiveWordCharRange ?? liveAudioWordSpans?.wordNSRanges.first
@@ -1993,20 +2002,19 @@ final class SelectablePassageTextView: UITextView {
         if rangeChanged {
             audioInkOverlay.setNeedsDisplay()
         }
-        updateAudioSweepDisplayLinkLifecycle()
-
         if observedScrubber !== scrubber || wordPosCancellable == nil {
             observedScrubber = scrubber
             fillCancellable?.cancel()
             fillCancellable = nil
             wordPosCancellable?.cancel()
 
+            // Subscribe directly on @MainActor without `.receive(on: RunLoop.main)` (which freezes in UITrackingRunLoopMode during scroll!)
             wordPosCancellable = scrubber.$activeWordPosition
-                .receive(on: RunLoop.main)
                 .sink { [weak self] nextPos in
                     self?.applyLiveWordPosition(nextPos)
                 }
         }
+        updateAudioSweepDisplayLinkLifecycle()
     }
 
     @MainActor
@@ -2414,8 +2422,9 @@ struct QuranSelectableTextView: UIViewRepresentable {
             }
         }
 
-        // Only replace attributedText when visual fingerprint genuinely changed (preserves active drag handles!)
-        // Wrap in lockParentScrollOffsetIfIdle + performWithoutAnimation so color/audio updates NEVER shift scroll offset!
+        // Only replace attributedText when visual fingerprint genuinely changed (preserves active drag handles!).
+        // Do NOT call `sv.setContentOffset` inside `updateUIView` — `SelectablePassageTextView` has `isScrollEnabled = false`
+        // and no-op `scrollRectToVisible`, and mutating parent `contentOffset` during layout corrupts `UIHostingScrollView`!
         let fingerprintChanged = (coord.lastFingerprint != fingerprint)
         if fingerprintChanged {
             coord.lastFingerprint = fingerprint
@@ -2423,29 +2432,27 @@ struct QuranSelectableTextView: UIViewRepresentable {
             coord.lastLayoutFingerprint = effectiveLayoutFP
             let previousVeiledSnapshot = uiView.snapshotTrackedVeiledRanges()
             let savedSelection = uiView.selectedRange
-            uiView.lockParentScrollOffsetIfIdle {
-                UIView.performWithoutAnimation {
-                    coord.isUpdatingProgrammatically = true
-                    uiView.attributedText = attributedText
-                    if savedSelection.length > 0 && NSMaxRange(savedSelection) <= uiView.attributedText.length {
-                        uiView.selectedRange = savedSelection
-                    }
-                    coord.isUpdatingProgrammatically = false
+            UIView.performWithoutAnimation {
+                coord.isUpdatingProgrammatically = true
+                uiView.attributedText = attributedText
+                if savedSelection.length > 0 && NSMaxRange(savedSelection) <= uiView.attributedText.length {
+                    uiView.selectedRange = savedSelection
                 }
-                if layoutChanged {
-                    coord.cachedSizeWidth = -1
-                }
-                uiView.syncHifzTransitionBursts(previousRanges: previousVeiledSnapshot)
-                uiView.setNeedsDisplay()
-                uiView.bindAudioProgressiveFill(
-                    scrubber: audioScrubber,
-                    liveWordSpans: liveAudioWordSpans,
-                    wordRange: activeAudioWordRange,
-                    fillColor: UIColor(selectionTint),
-                    isRTL: layer.isArabic,
-                    isDark: isDark
-                )
+                coord.isUpdatingProgrammatically = false
             }
+            if layoutChanged {
+                coord.cachedSizeWidth = -1
+            }
+            uiView.syncHifzTransitionBursts(previousRanges: previousVeiledSnapshot)
+            uiView.setNeedsDisplay()
+            uiView.bindAudioProgressiveFill(
+                scrubber: audioScrubber,
+                liveWordSpans: liveAudioWordSpans,
+                wordRange: activeAudioWordRange,
+                fillColor: UIColor(selectionTint),
+                isRTL: layer.isArabic,
+                isDark: isDark
+            )
         } else {
             uiView.bindAudioProgressiveFill(
                 scrubber: audioScrubber,

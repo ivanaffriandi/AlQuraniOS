@@ -1705,6 +1705,7 @@ final class QuranStore: ObservableObject {
             )
             return
         }
+        isInsideSurahReader = true
         let route = HomeRoute.reader(
             ReaderRoute(
                 surahNumber: surahNumber,
