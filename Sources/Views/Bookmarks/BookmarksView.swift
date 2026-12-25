@@ -632,10 +632,408 @@ private final class JournalVoiceNoteEngine: NSObject, ObservableObject {
     }
 }
 
-/// Authentic iOS 8 Siri Fluid Multi-Ribbon Waveform Inside Live Voice Note Pillbar:
-/// Calm razor-straight horizontal line in silence -> smoothly parts into 5 quadratic-Bézier translucent silk ribbons
-/// with curated multi-tone palettes tailored to each of the 11 app themes in both Light & Dark Mode!
-private struct MassiveLiveVoiceWaveformView: View {
+/// Ultra-Detailed Hardware-Accelerated 60-120Hz CoreGraphics iOS 8 Siri (`SUICFlamesView`) Multi-Filament Waveform:
+/// Razor-thin crystal horizon line in silence -> smoothly parts into 5 iridescent prismatic gossamer light curtains
+/// + brilliant specular core filament with true additive `.plusLighter` optical intersections and dual-stage vocal physics.
+private final class SiriIOS8AcousticWaveUIView: UIView {
+    private struct PrismaticStrandSpec {
+        let r: CGFloat
+        let g: CGFloat
+        let b: CGFloat
+        let ampGain: CGFloat
+        let freq1: Double
+        let freq2: Double
+        let dir1: Double
+        let dir2: Double
+        let phaseSeed: Double
+        let curtainAlphaDark: CGFloat
+        let curtainAlphaLight: CGFloat
+        let strokeWidth: CGFloat
+        let strokeAlpha: CGFloat
+    }
+
+    private static let rgbSpace = CGColorSpaceCreateDeviceRGB()
+
+    // Authentic iOS 8 Siri (`SUICFlamesView`) 5-strand prismatic light spectrum
+    private static let chromaticStrands: [PrismaticStrandSpec] = [
+        // 1. Deep Cerulean-Indigo harmonic carrier
+        PrismaticStrandSpec(
+            r: 0.24, g: 0.50, b: 0.98,
+            ampGain: 0.86, freq1: 1.65, freq2: 2.85, dir1: 1.00, dir2: 0.85, phaseSeed: 0.40,
+            curtainAlphaDark: 0.30, curtainAlphaLight: 0.22, strokeWidth: 1.20, strokeAlpha: 0.80
+        ),
+        // 2. Luminous Rose-Magenta counter-harmonic
+        PrismaticStrandSpec(
+            r: 0.97, g: 0.26, b: 0.60,
+            ampGain: -0.80, freq1: 2.05, freq2: 3.30, dir1: -1.12, dir2: 0.95, phaseSeed: 1.85,
+            curtainAlphaDark: 0.28, curtainAlphaLight: 0.21, strokeWidth: 1.15, strokeAlpha: 0.78
+        ),
+        // 3. Emerald-Seafoam acoustic overtone
+        PrismaticStrandSpec(
+            r: 0.16, g: 0.91, b: 0.68,
+            ampGain: 0.68, freq1: 2.45, freq2: 3.90, dir1: 1.24, dir2: -1.05, phaseSeed: 3.10,
+            curtainAlphaDark: 0.26, curtainAlphaLight: 0.19, strokeWidth: 1.10, strokeAlpha: 0.74
+        ),
+        // 4. Soft Amethyst-Violet sub-harmonic swell
+        PrismaticStrandSpec(
+            r: 0.62, g: 0.36, b: 0.98,
+            ampGain: -0.54, freq1: 1.38, freq2: 2.50, dir1: -0.88, dir2: -0.78, phaseSeed: 4.55,
+            curtainAlphaDark: 0.23, curtainAlphaLight: 0.17, strokeWidth: 1.00, strokeAlpha: 0.66
+        ),
+        // 5. Electric Cyan-Aqua high-clarity filament
+        PrismaticStrandSpec(
+            r: 0.18, g: 0.88, b: 1.00,
+            ampGain: 0.94, freq1: 1.82, freq2: 3.10, dir1: -1.04, dir2: 1.12, phaseSeed: 5.75,
+            curtainAlphaDark: 0.32, curtainAlphaLight: 0.23, strokeWidth: 1.25, strokeAlpha: 0.88
+        )
+    ]
+
+    var targetRawLevel: CGFloat = 0
+    var isDark: Bool = true {
+        didSet {
+            if oldValue != isDark { setNeedsDisplay() }
+        }
+    }
+    var isActive: Bool = false {
+        didSet {
+            if oldValue != isActive {
+                updateDisplayLinkState()
+            }
+        }
+    }
+
+    private var displayLink: CADisplayLink?
+    private var lastTimestamp: CFTimeInterval = 0
+    private var primaryLevel: CGFloat = 0
+    private var secondaryResonance: CGFloat = 0
+    private var primaryPhase: Double = 0
+    private var secondaryPhase: Double = 0
+    private let sampleSteps: Int = 168
+    private var pointBuffer: [CGPoint] = Array(repeating: .zero, count: 169)
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        commonInit()
+    }
+
+    required init?(coder: NSCoder) {
+        super.init(coder: coder)
+        commonInit()
+    }
+
+    private func commonInit() {
+        isOpaque = false
+        backgroundColor = .clear
+        isUserInteractionEnabled = false
+        contentMode = .redraw
+        contentScaleFactor = UIScreen.main.scale
+    }
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        updateDisplayLinkState()
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        contentScaleFactor = window?.screen.scale ?? UIScreen.main.scale
+        setNeedsDisplay()
+    }
+
+    func invalidateLink() {
+        displayLink?.invalidate()
+        displayLink = nil
+    }
+
+    private func updateDisplayLinkState() {
+        let shouldRun = isActive && window != nil
+        if shouldRun {
+            if displayLink == nil {
+                let link = CADisplayLink(target: self, selector: #selector(handleDisplayTick(_:)))
+                if #available(iOS 15.0, *) {
+                    link.preferredFrameRateRange = CAFrameRateRange(minimum: 60, maximum: 120, preferred: 120)
+                }
+                link.add(to: .main, forMode: .common)
+                displayLink = link
+            }
+            lastTimestamp = 0
+            displayLink?.isPaused = false
+        } else {
+            displayLink?.isPaused = true
+            lastTimestamp = 0
+            if !isActive {
+                primaryLevel = 0
+                secondaryResonance = 0
+                setNeedsDisplay()
+            }
+        }
+    }
+
+    @objc private func handleDisplayTick(_ link: CADisplayLink) {
+        let now = link.targetTimestamp
+        let dt: Double
+        if lastTimestamp > 0 {
+            dt = min(0.05, max(0.001, now - lastTimestamp))
+        } else {
+            dt = 1.0 / 60.0
+        }
+        lastTimestamp = now
+
+        // Clean noise-floor gate + natural vocal compression curve
+        let clamped = min(1.0, max(0.0, targetRawLevel))
+        let gated = max(0.0, clamped - 0.012) / 0.988
+        let vocalDrive = pow(gated, 0.72)
+        // Micro-living idle listening breath (like iOS 8 Siri waiting for speech)
+        let idleShimmer: CGFloat = isActive ? (0.016 + 0.006 * CGFloat(sin(primaryPhase * 0.7))) : 0.0
+        let desired = max(idleShimmer, min(1.0, vocalDrive))
+
+        // Fast consonant attack (~35ms) + silky vowel release (~130ms)
+        let coeff: CGFloat = (desired > primaryLevel)
+            ? CGFloat(1.0 - exp(-dt * 28.0))
+            : CGFloat(1.0 - exp(-dt * 7.6))
+        primaryLevel += (desired - primaryLevel) * coeff
+
+        let tailCoeff = CGFloat(1.0 - exp(-dt * 4.4))
+        secondaryResonance += (primaryLevel - secondaryResonance) * tailCoeff
+
+        // Smooth continuous phase integration (accelerates organically with voice energy, zero phase jumps)
+        primaryPhase += dt * (2.75 + Double(primaryLevel) * 4.10)
+        secondaryPhase += dt * (1.95 + Double(secondaryResonance) * 2.85)
+        if primaryPhase > 10_000 { primaryPhase -= 10_000 }
+        if secondaryPhase > 10_000 { secondaryPhase -= 10_000 }
+
+        setNeedsDisplay()
+    }
+
+    private func buildSmoothWavePath(count: Int) -> CGPath {
+        let path = CGMutablePath()
+        guard count >= 2 else { return path }
+        path.move(to: pointBuffer[0])
+        if count == 2 {
+            path.addLine(to: pointBuffer[1])
+            return path
+        }
+        for i in 1..<(count - 1) {
+            let p = pointBuffer[i]
+            let next = pointBuffer[i + 1]
+            let mid = CGPoint(x: (p.x + next.x) * 0.5, y: (p.y + next.y) * 0.5)
+            path.addQuadCurve(to: mid, control: p)
+        }
+        path.addLine(to: pointBuffer[count - 1])
+        return path
+    }
+
+    override func draw(_ rect: CGRect) {
+        guard let cg = UIGraphicsGetCurrentContext() else { return }
+        let w = bounds.width
+        let h = bounds.height
+        guard w > 14, h > 10 else { return }
+
+        let midY = h * 0.5
+        let dark = isDark
+        let level = min(1.0, max(0.0, primaryLevel))
+        let resonance = min(1.0, max(0.0, secondaryResonance))
+        let maxAmp = max(9.0, h * 0.46) * min(1.0, level * 1.08)
+
+        // 1. Horizontal edge-tapered crystal horizon filament (always crisp in silence, yields subtly at high vocal peaks)
+        let horizonYield = max(0.24, 1.0 - Double(min(1.0, level * 2.2)) * 0.62)
+        let horizonCoreAlpha = CGFloat((dark ? 0.90 : 0.68) * horizonYield)
+        let horizonColors: [CGColor] = [
+            UIColor(red: 0.18, green: 0.88, blue: 1.00, alpha: 0.0).cgColor,
+            UIColor(red: 0.18, green: 0.88, blue: 1.00, alpha: horizonCoreAlpha * 0.52).cgColor,
+            (dark
+                ? UIColor(white: 1.0, alpha: horizonCoreAlpha)
+                : UIColor(red: 0.14, green: 0.24, blue: 0.42, alpha: horizonCoreAlpha)).cgColor,
+            UIColor(red: 0.97, green: 0.26, blue: 0.60, alpha: horizonCoreAlpha * 0.52).cgColor,
+            UIColor(red: 0.97, green: 0.26, blue: 0.60, alpha: 0.0).cgColor
+        ]
+        let horizonLocs: [CGFloat] = [0.0, 0.14, 0.50, 0.86, 1.0]
+        if let hGrad = CGGradient(colorsSpace: Self.rgbSpace, colors: horizonColors as CFArray, locations: horizonLocs) {
+            cg.saveGState()
+            cg.beginPath()
+            cg.move(to: CGPoint(x: 0, y: midY))
+            cg.addLine(to: CGPoint(x: w, y: midY))
+            cg.setLineWidth(dark ? 0.95 : 1.05)
+            cg.setLineCap(.round)
+            cg.replacePathWithStrokedPath()
+            cg.clip()
+            cg.drawLinearGradient(hGrad, start: CGPoint(x: 0, y: midY), end: CGPoint(x: w, y: midY), options: [])
+            cg.restoreGState()
+        }
+
+        guard maxAmp > 0.18 else { return }
+
+        // 2. Subtle acoustic center bloom behind the intersecting strands
+        if level > 0.025 {
+            let bloomAlpha = min(0.26, level * (dark ? 0.28 : 0.16))
+            let bloomColors: [CGColor] = [
+                UIColor(red: 0.22, green: 0.78, blue: 1.00, alpha: bloomAlpha).cgColor,
+                UIColor(red: 0.72, green: 0.32, blue: 0.92, alpha: bloomAlpha * 0.45).cgColor,
+                UIColor(red: 0.22, green: 0.78, blue: 1.00, alpha: 0.0).cgColor
+            ]
+            let bloomLocs: [CGFloat] = [0.0, 0.52, 1.0]
+            if let bGrad = CGGradient(colorsSpace: Self.rgbSpace, colors: bloomColors as CFArray, locations: bloomLocs) {
+                cg.saveGState()
+                if dark { cg.setBlendMode(.plusLighter) }
+                let cx = w * 0.5
+                let rx = max(36.0, w * 0.44)
+                let ry = max(12.0, h * 0.48)
+                cg.translateBy(x: cx, y: midY)
+                cg.scaleBy(x: 1.0, y: ry / rx)
+                cg.drawRadialGradient(
+                    bGrad,
+                    startCenter: .zero,
+                    startRadius: 1.0,
+                    endCenter: .zero,
+                    endRadius: rx,
+                    options: []
+                )
+                cg.restoreGState()
+            }
+        }
+
+        let steps = sampleSteps
+        let invSteps = 1.0 / Double(steps)
+        let presence = min(1.0, max(0.18, level * 3.6))
+
+        // 3. Five Iridescent Prismatic Gossamer Curtains + Sub-Pixel Crest Filaments
+        cg.saveGState()
+        if dark {
+            cg.setBlendMode(.plusLighter)
+        }
+
+        for (idx, spec) in Self.chromaticStrands.enumerated() {
+            let strandEnergy: CGFloat = (idx % 2 == 0) ? maxAmp : (maxAmp * 0.62 + max(9.0, h * 0.46) * resonance * 0.42)
+            var peakDist: CGFloat = 1.0
+
+            for i in 0...steps {
+                let frac = Double(i) * invSteps
+                let x = CGFloat(frac) * w
+                let u = frac * 2.0 - 1.0
+                let u2 = u * u
+                // Exact tangential pinning at u = ±1 + Siri quartic Cauchy-Gaussian central vocal lobe
+                let edgePin = pow(max(0.0, 1.0 - u2), 1.25)
+                let cauchyBell = pow(4.0 / (4.0 + pow(abs(u) * 2.16, 3.8)), 2.35)
+                let spatialEnv = edgePin * cauchyBell
+
+                // Multi-harmonic standing + traveling acoustic wave packet
+                let h1 = sin(.pi * spec.freq1 * u + primaryPhase * spec.dir1 + spec.phaseSeed)
+                let h2 = sin(.pi * spec.freq2 * u - secondaryPhase * spec.dir2 + spec.phaseSeed * 1.65)
+                let h3 = cos(.pi * (spec.freq1 * 1.90) * u + primaryPhase * 0.62 * spec.dir1)
+                let wave = 0.66 * h1 + 0.24 * h2 + 0.10 * h3
+
+                let disp = strandEnergy * spec.ampGain * CGFloat(spatialEnv * wave)
+                if abs(disp) > peakDist { peakDist = abs(disp) }
+                pointBuffer[i] = CGPoint(x: x, y: midY + disp)
+            }
+
+            let waveCurve = buildSmoothWavePath(count: steps + 1)
+
+            // 3a. Gossamer vertical gradient curtain between wave crest and center horizon `midY`
+            let curtainPath = CGMutablePath()
+            curtainPath.addPath(waveCurve)
+            curtainPath.addLine(to: CGPoint(x: w, y: midY))
+            curtainPath.addLine(to: CGPoint(x: 0, y: midY))
+            curtainPath.closeSubpath()
+
+            let peakAlpha = (dark ? spec.curtainAlphaDark : spec.curtainAlphaLight) * presence
+            let cTop = UIColor(red: spec.r, green: spec.g, blue: spec.b, alpha: peakAlpha).cgColor
+            let cHorizon = UIColor(red: spec.r, green: spec.g, blue: spec.b, alpha: peakAlpha * 0.05).cgColor
+            let cLocs: [CGFloat] = [0.0, 0.50, 1.0]
+            if let curtainGrad = CGGradient(
+                colorsSpace: Self.rgbSpace,
+                colors: [cTop, cHorizon, cTop] as CFArray,
+                locations: cLocs
+            ) {
+                cg.saveGState()
+                cg.addPath(curtainPath)
+                cg.clip()
+                cg.drawLinearGradient(
+                    curtainGrad,
+                    start: CGPoint(x: w * 0.5, y: midY - peakDist),
+                    end: CGPoint(x: w * 0.5, y: midY + peakDist),
+                    options: [.drawsBeforeStartLocation, .drawsAfterEndLocation]
+                )
+                cg.restoreGState()
+            }
+
+            // 3b. Soft outer acoustic halo stroke
+            let haloAlpha = spec.strokeAlpha * presence * (dark ? 0.24 : 0.16)
+            cg.setStrokeColor(UIColor(red: spec.r, green: spec.g, blue: spec.b, alpha: haloAlpha).cgColor)
+            cg.setLineWidth(spec.strokeWidth * 2.4)
+            cg.setLineCap(.round)
+            cg.setLineJoin(.round)
+            cg.addPath(waveCurve)
+            cg.strokePath()
+
+            // 3c. Crisp sub-pixel filament crest stroke
+            let edgeAlpha = spec.strokeAlpha * presence * (dark ? 1.0 : 0.92)
+            cg.setStrokeColor(UIColor(red: spec.r, green: spec.g, blue: spec.b, alpha: edgeAlpha).cgColor)
+            cg.setLineWidth(spec.strokeWidth)
+            cg.addPath(waveCurve)
+            cg.strokePath()
+        }
+        cg.restoreGState()
+
+        // 4. Primary Brilliant Specular Core Filament (Pins the prismatic spectrum with razor-sharp clarity)
+        for i in 0...steps {
+            let frac = Double(i) * invSteps
+            let x = CGFloat(frac) * w
+            let u = frac * 2.0 - 1.0
+            let u2 = u * u
+            let edgePin = pow(max(0.0, 1.0 - u2), 1.30)
+            let cauchyBell = pow(4.0 / (4.0 + pow(abs(u) * 2.05, 3.8)), 2.25)
+            let spatialEnv = edgePin * cauchyBell
+
+            let h1 = sin(.pi * 1.48 * u - primaryPhase * 1.08)
+            let h2 = sin(.pi * 2.65 * u + secondaryPhase * 0.76 + 0.9)
+            let wave = 0.76 * h1 + 0.24 * h2
+            let disp = maxAmp * 1.02 * CGFloat(spatialEnv * wave)
+            pointBuffer[i] = CGPoint(x: x, y: midY + disp)
+        }
+
+        let coreCurve = buildSmoothWavePath(count: steps + 1)
+        let coreAlpha = min(1.0, presence * 1.05)
+        let coreColor: UIColor = dark
+            ? UIColor(white: 1.0, alpha: 0.96 * coreAlpha)
+            : UIColor(red: 0.10, green: 0.18, blue: 0.34, alpha: 0.88 * coreAlpha)
+        let coreGlow: UIColor = dark
+            ? UIColor(red: 0.72, green: 0.94, blue: 1.0, alpha: 0.34 * coreAlpha)
+            : UIColor(white: 1.0, alpha: 0.65 * coreAlpha)
+
+        cg.saveGState()
+        if dark { cg.setBlendMode(.plusLighter) }
+        cg.setStrokeColor(coreGlow.cgColor)
+        cg.setLineWidth(3.1)
+        cg.setLineCap(.round)
+        cg.setLineJoin(.round)
+        cg.addPath(coreCurve)
+        cg.strokePath()
+        cg.restoreGState()
+
+        cg.saveGState()
+        let coreEdgeColors: [CGColor] = [
+            coreColor.withAlphaComponent(0.0).cgColor,
+            coreColor.withAlphaComponent(coreColor.cgColor.alpha * 0.72).cgColor,
+            coreColor.cgColor,
+            coreColor.withAlphaComponent(coreColor.cgColor.alpha * 0.72).cgColor,
+            coreColor.withAlphaComponent(0.0).cgColor
+        ]
+        let coreLocs: [CGFloat] = [0.0, 0.09, 0.50, 0.91, 1.0]
+        if let coreGrad = CGGradient(colorsSpace: Self.rgbSpace, colors: coreEdgeColors as CFArray, locations: coreLocs) {
+            cg.addPath(coreCurve)
+            cg.setLineWidth(1.50)
+            cg.setLineCap(.round)
+            cg.setLineJoin(.round)
+            cg.replacePathWithStrokedPath()
+            cg.clip()
+            cg.drawLinearGradient(coreGrad, start: CGPoint(x: 0, y: midY), end: CGPoint(x: w, y: midY), options: [])
+        }
+        cg.restoreGState()
+    }
+}
+
+private struct MassiveLiveVoiceWaveformView: UIViewRepresentable {
     let bars: [Float]
     let instantLevel: Float
     let accent: Color
@@ -644,393 +1042,29 @@ private struct MassiveLiveVoiceWaveformView: View {
     let isDark: Bool
     var isActive: Bool = true
 
-    private struct ThemeSiriWavePalette {
-        let core: Color
-        let ribbonA: Color
-        let ribbonB: Color
-        let ribbonC: Color
+    func makeUIView(context: Context) -> SiriIOS8AcousticWaveUIView {
+        let v = SiriIOS8AcousticWaveUIView()
+        v.isDark = isDark
+        v.targetRawLevel = smoothedInputLevel()
+        v.isActive = isActive
+        return v
     }
 
-    private struct SiriRibbonSpec {
-        let ampScale: CGFloat
-        let counterScale: CGFloat
-        let freq: Double
-        let speed: Double
-        let phaseOffset: Double
-        let fillAlpha: Double
-        let strokeWidth: CGFloat
-        let strokeAlpha: Double
-        let color: Color
+    func updateUIView(_ uiView: SiriIOS8AcousticWaveUIView, context: Context) {
+        uiView.isDark = isDark
+        uiView.targetRawLevel = smoothedInputLevel()
+        uiView.isActive = isActive
     }
 
-    nonisolated private static func resolvePalette(
-        theme: QuranAppTheme,
-        accent: Color,
-        hasCustomTint: Bool,
-        isDark: Bool
-    ) -> ThemeSiriWavePalette {
-        let base: ThemeSiriWavePalette
-        switch theme {
-        case .ivory:
-            base = isDark
-                ? ThemeSiriWavePalette(
-                    core: Color(red: 0.98, green: 0.96, blue: 0.91),
-                    ribbonA: Color(red: 0.90, green: 0.74, blue: 0.44),
-                    ribbonB: Color(red: 0.48, green: 0.68, blue: 0.86),
-                    ribbonC: Color(red: 0.84, green: 0.56, blue: 0.42)
-                )
-                : ThemeSiriWavePalette(
-                    core: Color(red: 0.18, green: 0.15, blue: 0.12),
-                    ribbonA: Color(red: 0.74, green: 0.54, blue: 0.24),
-                    ribbonB: Color(red: 0.36, green: 0.54, blue: 0.48),
-                    ribbonC: Color(red: 0.78, green: 0.44, blue: 0.32)
-                )
-        case .linen:
-            base = isDark
-                ? ThemeSiriWavePalette(
-                    core: Color(red: 0.98, green: 0.94, blue: 0.88),
-                    ribbonA: Color(red: 0.92, green: 0.64, blue: 0.38),
-                    ribbonB: Color(red: 0.86, green: 0.46, blue: 0.42),
-                    ribbonC: Color(red: 0.84, green: 0.74, blue: 0.48)
-                )
-                : ThemeSiriWavePalette(
-                    core: Color(red: 0.24, green: 0.16, blue: 0.12),
-                    ribbonA: Color(red: 0.76, green: 0.44, blue: 0.26),
-                    ribbonB: Color(red: 0.68, green: 0.52, blue: 0.28),
-                    ribbonC: Color(red: 0.72, green: 0.36, blue: 0.34)
-                )
-        case .ink:
-            base = isDark
-                ? ThemeSiriWavePalette(
-                    core: Color.white,
-                    ribbonA: Color(red: 0.82, green: 0.85, blue: 0.90),
-                    ribbonB: Color(red: 0.64, green: 0.70, blue: 0.78),
-                    ribbonC: Color(red: 0.86, green: 0.80, blue: 0.70)
-                )
-                : ThemeSiriWavePalette(
-                    core: Color(red: 0.10, green: 0.11, blue: 0.13),
-                    ribbonA: Color(red: 0.34, green: 0.38, blue: 0.44),
-                    ribbonB: Color(red: 0.52, green: 0.48, blue: 0.42),
-                    ribbonC: Color(red: 0.24, green: 0.28, blue: 0.34)
-                )
-        case .madinah:
-            base = isDark
-                ? ThemeSiriWavePalette(
-                    core: Color(red: 0.95, green: 0.98, blue: 0.95),
-                    ribbonA: Color(red: 0.24, green: 0.82, blue: 0.58),
-                    ribbonB: Color(red: 0.92, green: 0.76, blue: 0.40),
-                    ribbonC: Color(red: 0.28, green: 0.72, blue: 0.70)
-                )
-                : ThemeSiriWavePalette(
-                    core: Color(red: 0.10, green: 0.24, blue: 0.18),
-                    ribbonA: Color(red: 0.12, green: 0.58, blue: 0.40),
-                    ribbonB: Color(red: 0.74, green: 0.56, blue: 0.22),
-                    ribbonC: Color(red: 0.18, green: 0.52, blue: 0.54)
-                )
-        case .mist:
-            base = isDark
-                ? ThemeSiriWavePalette(
-                    core: Color(red: 0.95, green: 0.98, blue: 1.00),
-                    ribbonA: Color(red: 0.34, green: 0.76, blue: 0.96),
-                    ribbonB: Color(red: 0.36, green: 0.86, blue: 0.80),
-                    ribbonC: Color(red: 0.56, green: 0.60, blue: 0.94)
-                )
-                : ThemeSiriWavePalette(
-                    core: Color(red: 0.12, green: 0.20, blue: 0.30),
-                    ribbonA: Color(red: 0.18, green: 0.52, blue: 0.78),
-                    ribbonB: Color(red: 0.20, green: 0.62, blue: 0.64),
-                    ribbonC: Color(red: 0.40, green: 0.46, blue: 0.76)
-                )
-        case .sage:
-            base = isDark
-                ? ThemeSiriWavePalette(
-                    core: Color(red: 0.95, green: 0.98, blue: 0.95),
-                    ribbonA: Color(red: 0.42, green: 0.82, blue: 0.60),
-                    ribbonB: Color(red: 0.84, green: 0.78, blue: 0.48),
-                    ribbonC: Color(red: 0.36, green: 0.72, blue: 0.66)
-                )
-                : ThemeSiriWavePalette(
-                    core: Color(red: 0.14, green: 0.24, blue: 0.18),
-                    ribbonA: Color(red: 0.24, green: 0.58, blue: 0.40),
-                    ribbonB: Color(red: 0.62, green: 0.58, blue: 0.28),
-                    ribbonC: Color(red: 0.26, green: 0.52, blue: 0.48)
-                )
-        case .dusk:
-            base = isDark
-                ? ThemeSiriWavePalette(
-                    core: Color(red: 0.97, green: 0.95, blue: 1.00),
-                    ribbonA: Color(red: 0.68, green: 0.54, blue: 0.96),
-                    ribbonB: Color(red: 0.94, green: 0.52, blue: 0.64),
-                    ribbonC: Color(red: 0.46, green: 0.70, blue: 0.94)
-                )
-                : ThemeSiriWavePalette(
-                    core: Color(red: 0.20, green: 0.15, blue: 0.30),
-                    ribbonA: Color(red: 0.48, green: 0.34, blue: 0.78),
-                    ribbonB: Color(red: 0.78, green: 0.36, blue: 0.48),
-                    ribbonC: Color(red: 0.30, green: 0.50, blue: 0.76)
-                )
-        case .dune:
-            base = isDark
-                ? ThemeSiriWavePalette(
-                    core: Color(red: 0.99, green: 0.95, blue: 0.88),
-                    ribbonA: Color(red: 0.96, green: 0.68, blue: 0.34),
-                    ribbonB: Color(red: 0.90, green: 0.46, blue: 0.34),
-                    ribbonC: Color(red: 0.88, green: 0.78, blue: 0.46)
-                )
-                : ThemeSiriWavePalette(
-                    core: Color(red: 0.24, green: 0.16, blue: 0.10),
-                    ribbonA: Color(red: 0.80, green: 0.48, blue: 0.18),
-                    ribbonB: Color(red: 0.74, green: 0.32, blue: 0.24),
-                    ribbonC: Color(red: 0.68, green: 0.56, blue: 0.26)
-                )
-        case .jumuah:
-            base = isDark
-                ? ThemeSiriWavePalette(
-                    core: Color(red: 0.96, green: 0.98, blue: 0.96),
-                    ribbonA: Color(red: 0.26, green: 0.84, blue: 0.62),
-                    ribbonB: Color(red: 0.94, green: 0.78, blue: 0.38),
-                    ribbonC: Color(red: 0.32, green: 0.76, blue: 0.78)
-                )
-                : ThemeSiriWavePalette(
-                    core: Color(red: 0.10, green: 0.24, blue: 0.18),
-                    ribbonA: Color(red: 0.12, green: 0.60, blue: 0.42),
-                    ribbonB: Color(red: 0.76, green: 0.58, blue: 0.20),
-                    ribbonC: Color(red: 0.16, green: 0.54, blue: 0.58)
-                )
-        case .ramadan:
-            base = isDark
-                ? ThemeSiriWavePalette(
-                    core: Color(red: 0.99, green: 0.96, blue: 0.89),
-                    ribbonA: Color(red: 0.96, green: 0.76, blue: 0.36),
-                    ribbonB: Color(red: 0.40, green: 0.68, blue: 0.92),
-                    ribbonC: Color(red: 0.90, green: 0.52, blue: 0.44)
-                )
-                : ThemeSiriWavePalette(
-                    core: Color(red: 0.16, green: 0.16, blue: 0.26),
-                    ribbonA: Color(red: 0.78, green: 0.56, blue: 0.18),
-                    ribbonB: Color(red: 0.24, green: 0.44, blue: 0.72),
-                    ribbonC: Color(red: 0.74, green: 0.38, blue: 0.32)
-                )
-        case .eid:
-            base = isDark
-                ? ThemeSiriWavePalette(
-                    core: Color(red: 0.97, green: 0.98, blue: 0.96),
-                    ribbonA: Color(red: 0.30, green: 0.84, blue: 0.72),
-                    ribbonB: Color(red: 0.96, green: 0.80, blue: 0.44),
-                    ribbonC: Color(red: 0.92, green: 0.58, blue: 0.62)
-                )
-                : ThemeSiriWavePalette(
-                    core: Color(red: 0.11, green: 0.24, blue: 0.22),
-                    ribbonA: Color(red: 0.14, green: 0.58, blue: 0.50),
-                    ribbonB: Color(red: 0.78, green: 0.58, blue: 0.22),
-                    ribbonC: Color(red: 0.74, green: 0.40, blue: 0.46)
-                )
-        }
-
-        if hasCustomTint {
-            return ThemeSiriWavePalette(
-                core: base.core,
-                ribbonA: accent,
-                ribbonB: base.ribbonB,
-                ribbonC: base.ribbonA
-            )
-        }
-        return base
+    static func dismantleUIView(_ uiView: SiriIOS8AcousticWaveUIView, coordinator: ()) {
+        uiView.invalidateLink()
     }
 
-    nonisolated private static func smoothQuadBezierPath(from pts: [CGPoint]) -> Path {
-        var path = Path()
-        guard let first = pts.first else { return path }
-        path.move(to: first)
-        if pts.count == 2 {
-            path.addLine(to: pts[1])
-            return path
-        }
-        for i in 1..<(pts.count - 1) {
-            let mid = CGPoint(
-                x: (pts[i].x + pts[i + 1].x) * 0.5,
-                y: (pts[i].y + pts[i + 1].y) * 0.5
-            )
-            path.addQuadCurve(to: mid, control: pts[i])
-        }
-        if let last = pts.last {
-            path.addLine(to: last)
-        }
-        return path
-    }
-
-    nonisolated private static func drawSiriFluidWaves(
-        ctx: inout GraphicsContext,
-        size: CGSize,
-        time: TimeInterval,
-        level: CGFloat,
-        palette: ThemeSiriWavePalette,
-        isDark: Bool
-    ) {
-        guard size.width > 14, size.height > 10 else { return }
-        let w = size.width
-        let midY = size.height * 0.5
-        let clampedLevel = min(1.0, max(0.0, level))
-        // Smooth nonlinear vocal response curve matching Apple SCSiriWaveformView (effortless sensitivity on soft speech, zero hard clipping on peaks)
-        let shapedLevel = pow(clampedLevel, 0.78)
-        let maxAmp = max(10.0, size.height * 0.45) * min(1.0, shapedLevel * 1.12)
-
-        // 1. Razor-clean horizontal center filament (crisp in silence, gently yields as silk ribbons bloom)
-        let baselineFade = max(0.18, 1.0 - Double(min(1.0, shapedLevel * 2.5)) * 0.74)
-        let baseAlpha = (isDark ? 0.84 : 0.68) * baselineFade
-        var baseLine = Path()
-        baseLine.move(to: CGPoint(x: 0, y: midY))
-        baseLine.addLine(to: CGPoint(x: w, y: midY))
-        ctx.stroke(
-            baseLine,
-            with: .linearGradient(
-                Gradient(stops: [
-                    .init(color: .clear, location: 0.0),
-                    .init(color: palette.ribbonA.opacity(baseAlpha * 0.62), location: 0.12),
-                    .init(color: palette.core.opacity(baseAlpha), location: 0.50),
-                    .init(color: palette.ribbonB.opacity(baseAlpha * 0.62), location: 0.88),
-                    .init(color: .clear, location: 1.0)
-                ]),
-                startPoint: CGPoint(x: 0, y: midY),
-                endPoint: CGPoint(x: w, y: midY)
-            ),
-            style: StrokeStyle(lineWidth: 1.25, lineCap: .round)
-        )
-
-        guard maxAmp > 0.25 else { return }
-
-        // 2. Soft theme-harmonized ambient vocal bloom behind the wave center
-        if shapedLevel > 0.04 {
-            let glowAlpha = Double(min(0.32, shapedLevel * (isDark ? 0.36 : 0.22)))
-            let glowW = max(w * 0.46, 48.0)
-            let glowH = max(size.height * 0.48, 18.0)
-            let center = CGPoint(x: w * 0.5, y: midY)
-            let glowRect = CGRect(x: center.x - glowW, y: center.y - glowH, width: glowW * 2, height: glowH * 2)
-            ctx.fill(
-                Path(ellipseIn: glowRect),
-                with: .radialGradient(
-                    Gradient(stops: [
-                        .init(color: palette.ribbonA.opacity(glowAlpha * 0.68), location: 0.0),
-                        .init(color: palette.ribbonB.opacity(glowAlpha * 0.44), location: 0.50),
-                        .init(color: .clear, location: 1.0)
-                    ]),
-                    center: center,
-                    startRadius: 2,
-                    endRadius: max(glowW, glowH)
-                )
-            )
-        }
-
-        // 3. Authentic iOS 8 Siri 5-Wave Harmonic Family:
-        // Pure single-frequency damped sinusoids y(u,t) = A * (1 - u^2)^2 * sin(pi * f * u + speed * t + phase)
-        // rendered as smooth quadratic Bézier silk lenses + luminous carrier filament!
-        let ribbons: [SiriRibbonSpec] = [
-            SiriRibbonSpec(ampScale: 0.82, counterScale: -0.28, freq: 1.95, speed: -4.4, phaseOffset: 0.65, fillAlpha: isDark ? 0.24 : 0.18, strokeWidth: 1.15, strokeAlpha: 0.72, color: palette.ribbonA),
-            SiriRibbonSpec(ampScale: -0.74, counterScale: 0.25, freq: 2.35, speed: 5.1, phaseOffset: 2.05, fillAlpha: isDark ? 0.22 : 0.17, strokeWidth: 1.15, strokeAlpha: 0.68, color: palette.ribbonB),
-            SiriRibbonSpec(ampScale: 0.56, counterScale: -0.20, freq: 2.95, speed: -5.6, phaseOffset: 3.45, fillAlpha: isDark ? 0.19 : 0.15, strokeWidth: 1.00, strokeAlpha: 0.58, color: palette.ribbonC),
-            SiriRibbonSpec(ampScale: -0.40, counterScale: 0.14, freq: 1.50, speed: 3.7, phaseOffset: 4.80, fillAlpha: isDark ? 0.14 : 0.11, strokeWidth: 0.90, strokeAlpha: 0.44, color: palette.ribbonA),
-            SiriRibbonSpec(ampScale: 1.00, counterScale: 0.0, freq: 1.45, speed: -4.8, phaseOffset: 0.0, fillAlpha: isDark ? 0.13 : 0.09, strokeWidth: 1.80, strokeAlpha: 0.96, color: palette.core)
-        ]
-
-        let steps = 76
-        let invSteps = 1.0 / Double(steps)
-        let presence = Double(min(1.0, shapedLevel * 3.4))
-
-        var ribbonLayerCtx = ctx
-        if isDark {
-            ribbonLayerCtx.blendMode = .plusLighter
-        }
-
-        for (idx, spec) in ribbons.enumerated() {
-            let isPrimaryCore = (idx == ribbons.count - 1)
-            var upperPts: [CGPoint] = []
-            var lowerPts: [CGPoint] = []
-            upperPts.reserveCapacity(steps + 1)
-            lowerPts.reserveCapacity(steps + 1)
-
-            for i in 0...steps {
-                let frac = Double(i) * invSteps
-                let x = CGFloat(frac) * w
-                let u = frac * 2.0 - 1.0
-                // Classic SCSiriWaveformView parabolic-quartic bell envelope (1 - u^2)^2 pins both tips tangentially to the straight baseline
-                let oneMinusU2 = max(0.0, 1.0 - u * u)
-                let envelope = CGFloat(oneMinusU2 * oneMinusU2)
-                let sineVal = CGFloat(sin(u * .pi * spec.freq + time * spec.speed + spec.phaseOffset))
-                let disp = maxAmp * spec.ampScale * envelope * sineVal
-                upperPts.append(CGPoint(x: x, y: midY + disp))
-                let counterDisp = maxAmp * spec.counterScale * envelope * sineVal
-                lowerPts.append(CGPoint(x: x, y: midY + counterDisp))
-            }
-
-            let strokePath = smoothQuadBezierPath(from: upperPts)
-            var lensPath = strokePath
-            for pt in lowerPts.reversed() {
-                lensPath.addLine(to: pt)
-            }
-            lensPath.closeSubpath()
-
-            if isPrimaryCore {
-                ctx.fill(lensPath, with: .color(spec.color.opacity(spec.fillAlpha * presence)))
-                let sAlpha = spec.strokeAlpha * presence
-                ctx.stroke(
-                    strokePath,
-                    with: .linearGradient(
-                        Gradient(stops: [
-                            .init(color: .clear, location: 0.0),
-                            .init(color: spec.color.opacity(sAlpha * 0.65), location: 0.08),
-                            .init(color: spec.color.opacity(sAlpha), location: 0.50),
-                            .init(color: spec.color.opacity(sAlpha * 0.65), location: 0.92),
-                            .init(color: .clear, location: 1.0)
-                        ]),
-                        startPoint: CGPoint(x: 0, y: midY),
-                        endPoint: CGPoint(x: w, y: midY)
-                    ),
-                    style: StrokeStyle(lineWidth: spec.strokeWidth, lineCap: .round, lineJoin: .round)
-                )
-            } else {
-                ribbonLayerCtx.fill(lensPath, with: .color(spec.color.opacity(spec.fillAlpha * presence)))
-                let sAlpha = spec.strokeAlpha * presence
-                ribbonLayerCtx.stroke(
-                    strokePath,
-                    with: .linearGradient(
-                        Gradient(stops: [
-                            .init(color: .clear, location: 0.0),
-                            .init(color: spec.color.opacity(sAlpha), location: 0.10),
-                            .init(color: spec.color.opacity(sAlpha), location: 0.90),
-                            .init(color: .clear, location: 1.0)
-                        ]),
-                        startPoint: CGPoint(x: 0, y: midY),
-                        endPoint: CGPoint(x: w, y: midY)
-                    ),
-                    style: StrokeStyle(lineWidth: spec.strokeWidth, lineCap: .round, lineJoin: .round)
-                )
-            }
-        }
-    }
-
-    var body: some View {
-        // 3-sample smoothed vocal envelope eliminates raw meter jitter while keeping 0ms vocal responsiveness
+    private func smoothedInputLevel() -> CGFloat {
         let prev1 = bars.last ?? instantLevel
         let prev2 = bars.dropLast().last ?? prev1
-        let smoothedRaw = instantLevel * 0.56 + prev1 * 0.29 + prev2 * 0.15
-        let level = CGFloat(min(1.0, max(0.0, smoothedRaw)))
-        let palette = Self.resolvePalette(theme: theme, accent: accent, hasCustomTint: hasCustomTint, isDark: isDark)
-        let dark = isDark
-
-        TimelineView(.animation(minimumInterval: 1.0 / 60.0, paused: !isActive)) { timeline in
-            let now = timeline.date.timeIntervalSinceReferenceDate
-            Canvas { ctx, size in
-                Self.drawSiriFluidWaves(
-                    ctx: &ctx,
-                    size: size,
-                    time: now,
-                    level: level,
-                    palette: palette,
-                    isDark: dark
-                )
-            }
-        }
-        .allowsHitTesting(false)
+        let raw = instantLevel * 0.62 + prev1 * 0.26 + prev2 * 0.12
+        return CGFloat(min(1.0, max(0.0, raw)))
     }
 }
 
@@ -1327,7 +1361,6 @@ struct BookmarksView: View {
     @State private var notesNavPath: [JournalNavRoute] = []
     @State private var searchText: String = ""
     @State private var showSearchBar: Bool = false
-    @State private var selectedTagFilter: String? = nil
     @State private var showPinSetupForNoteID: UUID? = nil
     @State private var editingHighlight: QuranTextHighlight? = nil
     @State private var fullTafsirTarget: TafsirSheetTarget? = nil
@@ -1353,45 +1386,13 @@ struct BookmarksView: View {
         searchText.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    private var allAvailableJournalTags: [String] {
-        var counts: [String: Int] = [:]
-        var displayByLower: [String: String] = [:]
-        for note in store.journalNotes where !note.isLocked {
-            for rawTag in note.tags {
-                let clean = rawTag.trimmingCharacters(in: .whitespacesAndNewlines)
-                guard !clean.isEmpty else { continue }
-                let key = clean.lowercased()
-                counts[key, default: 0] += 1
-                if displayByLower[key] == nil {
-                    displayByLower[key] = clean
-                }
-            }
-        }
-        return counts.keys
-            .sorted { a, b in
-                let ca = counts[a] ?? 0
-                let cb = counts[b] ?? 0
-                if ca != cb { return ca > cb }
-                return a < b
-            }
-            .compactMap { displayByLower[$0] }
-    }
-
     private var filteredJournalNotes: [QuranJournalNote] {
         let q = trimmedSearch.lowercased()
-        let activeTagLower = selectedTagFilter?.lowercased()
         let lang = store.language
         let base = store.journalNotes.filter { note in
             guard !note.isLocked else { return false }
-            if let activeTagLower, q.isEmpty {
-                let hasTag = note.tags.contains { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == activeTagLower }
-                if !hasTag { return false }
-            }
             guard !q.isEmpty else { return true }
             if note.title.lowercased().contains(q) || note.body.lowercased().contains(q) { return true }
-            if note.tags.contains(where: { $0.lowercased().contains(q) || "#\($0.lowercased())".contains(q) }) {
-                return true
-            }
             return note.quotedVerses.contains {
                 $0.surahName.lowercased().contains(q)
                     || $0.translation(for: lang).lowercased().contains(q)
@@ -2064,74 +2065,15 @@ struct BookmarksView: View {
 
     // MARK: Journal Notes List (Pinned Full-Title + Chronological Vertical Timeline)
 
-    private func journalTagFilterStrip(tags: [String], tokens t: QuranThemeTokens, lang: AppLanguage) -> some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 7) {
-                let isAll = (selectedTagFilter == nil)
-                Button {
-                    QuranHaptics.selection()
-                    withAnimation(QuranLiquidSpring.morph) {
-                        selectedTagFilter = nil
-                    }
-                } label: {
-                    Text(L.m(lang, en: "All", id: "Semua", nl: "Alles", fr: "Tout", de: "Alle", zh: "全部", ja: "すべて"))
-                        .font(.system(size: 12, weight: isAll ? .semibold : .medium))
-                        .foregroundStyle(isAll ? t.primaryButtonLabel : t.secondaryInk)
-                        .padding(.horizontal, 12)
-                        .frame(height: 29)
-                        .background(isAll ? t.accent : t.insetSurface.opacity(0.85), in: Capsule())
-                }
-                .buttonStyle(.plain)
-
-                ForEach(tags, id: \.self) { tag in
-                    let isSelected = (selectedTagFilter?.caseInsensitiveCompare(tag) == .orderedSame)
-                    Button {
-                        QuranHaptics.selection()
-                        withAnimation(QuranLiquidSpring.morph) {
-                            selectedTagFilter = isSelected ? nil : tag
-                        }
-                    } label: {
-                        Text("#\(tag)")
-                            .font(.system(size: 12, weight: isSelected ? .semibold : .medium))
-                            .foregroundStyle(isSelected ? t.primaryButtonLabel : t.primaryInk)
-                            .padding(.horizontal, 11.5)
-                            .frame(height: 29)
-                            .background(isSelected ? t.accent : t.insetSurface.opacity(0.85), in: Capsule())
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-            .padding(.vertical, 1)
-        }
-        .scrollClipDisabled()
-    }
-
     private func journalNotesSection(tokens t: QuranThemeTokens, lang: AppLanguage) -> some View {
-        let availableTags = allAvailableJournalTags
         let notes = filteredJournalNotes
         let pinned = notes.filter(\.isPinned)
         let others = notes.filter { !$0.isPinned }
 
-        let unlockedCount = store.journalNotes.filter { !$0.isLocked }.count
         return VStack(alignment: .leading, spacing: 14) {
             if notes.isEmpty {
                 if !trimmedSearch.isEmpty {
                     emptySearchCard(tokens: t, lang: lang)
-                } else if selectedTagFilter != nil && unlockedCount > 0 {
-                    DailyMoodLiquidGlassBar(
-                        tokens: t,
-                        lang: lang,
-                        isDark: isDarkResolved,
-                        onMoodPicked: { pickedMood in
-                            triggerMoodCelebration(pickedMood)
-                        },
-                        onUnlockVault: {
-                            openLockedVaultPage()
-                        }
-                    )
-                    if !availableTags.isEmpty {
-                        journalTagFilterStrip(tags: availableTags, tokens: t, lang: lang)
-                    }
                 } else {
                     DailyMoodLiquidGlassBar(
                         tokens: t,
@@ -2191,10 +2133,6 @@ struct BookmarksView: View {
                         }
                     )
                     .padding(.top, pinned.isEmpty ? 0 : 2)
-
-                    if !availableTags.isEmpty {
-                        journalTagFilterStrip(tags: availableTags, tokens: t, lang: lang)
-                    }
                 }
 
                 if !others.isEmpty {
@@ -2864,26 +2802,11 @@ struct BookmarksView: View {
                 }
             }
 
-            let cleanTags = note.tags.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
             let todos = note.allTodoItems
-            let showFooterRow = !cleanTags.isEmpty || !todos.isEmpty || (!hasExplicitTitle && !note.isPinned)
+            let showFooterRow = !todos.isEmpty || (!hasExplicitTitle && !note.isPinned)
 
             if showFooterRow {
                 HStack(spacing: 6) {
-                    ForEach(Array(cleanTags.prefix(3)), id: \.self) { tag in
-                        Text("#\(tag)")
-                            .font(.system(size: 10.5, weight: .semibold))
-                            .foregroundStyle(accent)
-                            .padding(.horizontal, 7.5)
-                            .frame(height: 20)
-                            .background(accent.opacity(isDark ? 0.18 : 0.11), in: Capsule())
-                    }
-                    if cleanTags.count > 3 {
-                        Text("+\(cleanTags.count - 3)")
-                            .font(.system(size: 10, weight: .semibold).monospacedDigit())
-                            .foregroundStyle(t.secondaryInk)
-                    }
-
                     if !todos.isEmpty {
                         let doneTodos = todos.filter(\.isCompleted).count
                         HStack(spacing: 3.5) {
@@ -4828,8 +4751,6 @@ private struct NativeJournalEditorView: View {
     @State private var didSaveExplicitly: Bool = false
     @State private var didDelete: Bool = false
     @State private var isTitleEditing: Bool = false
-    @State private var isAddingTag: Bool = false
-    @State private var newTagInput: String = ""
     @State private var isEditorToolbarMinimized: Bool = false
     @State private var toolbarIdleMinimizeTask: Task<Void, Never>? = nil
     @State private var showInlineSavedPill: Bool = false
@@ -4840,7 +4761,6 @@ private struct NativeJournalEditorView: View {
     @FocusState private var focusedTodoID: UUID?
     @FocusState private var focusedChecklistTitleID: UUID?
     @FocusState private var focusedPhotoCaptionID: UUID?
-    @FocusState private var isTagInputFocused: Bool
 
     init(initialNote: QuranJournalNote, onCloseEditor: @escaping () -> Void = {}) {
         self.initialNote = initialNote
@@ -4863,7 +4783,7 @@ private struct NativeJournalEditorView: View {
     }
 
     private var isAnyKeyboardOpen: Bool {
-        isTitleEditing || isTagInputFocused || richCoordinator.isKeyboardActive || focusedTodoID != nil || focusedChecklistTitleID != nil || focusedPhotoCaptionID != nil
+        isTitleEditing || richCoordinator.isKeyboardActive || focusedTodoID != nil || focusedChecklistTitleID != nil || focusedPhotoCaptionID != nil
     }
 
     /// True whenever an option drawer/popover directly owned by the 5-tool pillbar (`Aa`, Pick Verse, Stationery/Background) is visible!
@@ -5067,7 +4987,7 @@ private struct NativeJournalEditorView: View {
                                 }
                             }
 
-                            // Clean breathing space (~1 line pitch = 28pt) directly below the last written line before the Tags row
+                            // Clean breathing space (~1 line pitch = 28pt) directly below the last written line
                             Color.clear
                                 .frame(maxWidth: .infinity)
                                 .frame(height: RichTextCodec.linePitch)
@@ -5079,10 +4999,8 @@ private struct NativeJournalEditorView: View {
                                     focusFirstOrTrailingTextBlock(preferFirst: false)
                                 }
 
-                            // Bottom-Left Tag Strip + Bottom-Right Plain Non-Glass Journal Date Aligned Horizontally After Note Text!
+                            // Calm Minimalist Note Timestamp Aligned Cleanly on the Stationery Pitch
                             HStack(alignment: .center, spacing: 10) {
-                                editorInlineTagsRow(accent: accent, tokens: t, lang: lang)
-
                                 Spacer(minLength: 6)
 
                                 Text(draft.updatedAt.formatted(date: .abbreviated, time: .shortened))
@@ -5093,7 +5011,7 @@ private struct NativeJournalEditorView: View {
                             }
                             .frame(height: RichTextCodec.linePitch)
 
-                            // Compact tap area below tags (exact 2 × 28pt = 56pt so stationery lines sit snugly above the floating toolbar without huge gaps!)
+                            // Compact tap area below timestamp (exact 2 × 28pt = 56pt)
                             Color.clear
                                 .frame(maxWidth: .infinity)
                                 .frame(height: RichTextCodec.linePitch * 2)
@@ -5365,131 +5283,10 @@ private struct NativeJournalEditorView: View {
 
     private func dismissAllKeyboards() {
         isTitleEditing = false
-        isTagInputFocused = false
-        if newTagInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            isAddingTag = false
-        }
         focusedTodoID = nil
         focusedPhotoCaptionID = nil
         richCoordinator.dismissKeyboard()
         quranDismissKeyboard()
-    }
-
-    private func commitTagInput(_ raw: String) {
-        let cleaned = raw
-            .replacingOccurrences(of: "#", with: "")
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !cleaned.isEmpty else {
-            newTagInput = ""
-            isAddingTag = false
-            isTagInputFocused = false
-            return
-        }
-        if !draft.tags.contains(where: { $0.caseInsensitiveCompare(cleaned) == .orderedSame }) {
-            QuranHaptics.selection()
-            withAnimation(QuranLiquidSpring.morph) {
-                draft.tags.append(cleaned)
-            }
-        }
-        newTagInput = ""
-        isAddingTag = false
-        isTagInputFocused = false
-    }
-
-    private func editorInlineTagsRow(accent: Color, tokens t: QuranThemeTokens, lang: AppLanguage) -> some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 6) {
-                ForEach(draft.tags, id: \.self) { tag in
-                    HStack(spacing: 4) {
-                        Text("#\(tag)")
-                            .font(.system(size: 11.5, weight: .semibold))
-                            .foregroundStyle(accent)
-
-                        Button {
-                            QuranHaptics.light()
-                            withAnimation(QuranLiquidSpring.morph) {
-                                draft.tags.removeAll { $0 == tag }
-                            }
-                        } label: {
-                            Image(systemName: "xmark")
-                                .font(.system(size: 8.5, weight: .bold))
-                                .foregroundStyle(accent.opacity(0.75))
-                        }
-                        .buttonStyle(.plain)
-                    }
-                    .padding(.horizontal, 9.5)
-                    .frame(height: 25)
-                    .background(accent.opacity(isDarkResolved ? 0.20 : 0.12), in: Capsule())
-                }
-
-                if isAddingTag {
-                    HStack(spacing: 5) {
-                        Text("#")
-                            .font(.system(size: 11.5, weight: .bold))
-                            .foregroundStyle(accent)
-
-                        TextField(
-                            L.m(lang, en: "Tag", id: "Label", nl: "Tag", fr: "Tag", de: "Tag", zh: "标签", ja: "タグ"),
-                            text: $newTagInput
-                        )
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(t.primaryInk)
-                        .focused($isTagInputFocused)
-                        .submitLabel(.done)
-                        .frame(minWidth: 56, maxWidth: 110)
-                        .onSubmit {
-                            commitTagInput(newTagInput)
-                        }
-                        .onChange(of: newTagInput) { _, val in
-                            if val.hasSuffix(",") || val.hasSuffix("\n") {
-                                commitTagInput(String(val.dropLast()))
-                            }
-                        }
-
-                        Button {
-                            commitTagInput(newTagInput)
-                        } label: {
-                            Image(systemName: newTagInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "xmark" : "checkmark")
-                                .font(.system(size: 9.5, weight: .bold))
-                                .foregroundStyle(accent)
-                        }
-                        .buttonStyle(.plain)
-                    }
-                    .padding(.horizontal, 10)
-                    .frame(height: 26)
-                    .background(t.insetSurface, in: Capsule())
-                    .overlay(Capsule().strokeBorder(accent.opacity(0.4), lineWidth: 0.8))
-                } else {
-                    Button {
-                        QuranHaptics.selection()
-                        withAnimation(QuranLiquidSpring.morph) {
-                            isAddingTag = true
-                        }
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.06) {
-                            isTagInputFocused = true
-                        }
-                    } label: {
-                        HStack(spacing: 3.5) {
-                            Image(systemName: "number")
-                                .font(.system(size: 10, weight: .semibold))
-                            Text(
-                                draft.tags.isEmpty
-                                    ? L.m(lang, en: "Add tag", id: "Label", nl: "Tag", fr: "Étiquette", de: "Tag", zh: "标签", ja: "タグ")
-                                    : "+"
-                            )
-                            .font(.system(size: 11.5, weight: .medium))
-                        }
-                        .foregroundStyle(t.secondaryInk)
-                        .padding(.horizontal, 9)
-                        .frame(height: 25)
-                        .background(t.insetSurface.opacity(0.75), in: Capsule())
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-            .padding(.vertical, 1)
-        }
-        .scrollClipDisabled()
     }
 
     private func focusFirstOrTrailingTextBlock(preferFirst: Bool) {
@@ -9763,7 +9560,6 @@ private struct LockedJournalVaultSubpageView: View {
         let cardShape = RoundedRectangle(cornerRadius: 18, style: .continuous)
         let cleanTitle = note.title.trimmingCharacters(in: .whitespacesAndNewlines)
         let cleanBody = note.body.trimmingCharacters(in: .whitespacesAndNewlines)
-        let cleanTags = note.tags.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
 
         return VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 7) {
@@ -9798,19 +9594,6 @@ private struct LockedJournalVaultSubpageView: View {
                 Text("QS. \(firstQuote.surahName) · \(firstQuote.referenceBadge)")
                     .font(.system(size: 12, weight: .semibold).monospacedDigit())
                     .foregroundStyle(accent)
-            }
-
-            if !cleanTags.isEmpty {
-                HStack(spacing: 6) {
-                    ForEach(Array(cleanTags.prefix(3)), id: \.self) { tag in
-                        Text("#\(tag)")
-                            .font(.system(size: 10.5, weight: .semibold))
-                            .foregroundStyle(accent)
-                            .padding(.horizontal, 7.5)
-                            .frame(height: 20)
-                            .background(accent.opacity(isDark ? 0.18 : 0.11), in: Capsule())
-                    }
-                }
             }
         }
         .padding(14)

@@ -1,4 +1,5 @@
 import SwiftUI
+import Charts
 
 struct QuranHomeView: View {
     @EnvironmentObject private var repository: QuranRepository
@@ -3375,81 +3376,7 @@ struct QuranSharedHomeRouteDestination: View {
     }
 }
 
-// MARK: - Horizontal & 2D Tactile Scrub Gesture Overlay (120Hz Scrubbing Without Blocking Vertical Page Scroll!)
-
-private struct HabitCanvasScrubOverlay: UIViewRepresentable {
-    let onLocation: (CGPoint, Bool) -> Void
-    var onScrubEnded: (() -> Void)? = nil
-
-    func makeCoordinator() -> Coordinator {
-        Coordinator(onLocation: onLocation, onScrubEnded: onScrubEnded)
-    }
-
-    func makeUIView(context: Context) -> UIView {
-        let view = UIView()
-        view.backgroundColor = .clear
-        view.isOpaque = false
-
-        let tap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handleTap(_:)))
-        tap.cancelsTouchesInView = false
-        view.addGestureRecognizer(tap)
-
-        let pan = UIPanGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handlePan(_:)))
-        pan.maximumNumberOfTouches = 1
-        pan.cancelsTouchesInView = false
-        pan.delegate = context.coordinator
-        context.coordinator.panRecognizer = pan
-        view.addGestureRecognizer(pan)
-
-        return view
-    }
-
-    func updateUIView(_ uiView: UIView, context: Context) {
-        context.coordinator.onLocation = onLocation
-        context.coordinator.onScrubEnded = onScrubEnded
-    }
-
-    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
-        var onLocation: (CGPoint, Bool) -> Void
-        var onScrubEnded: (() -> Void)?
-        weak var panRecognizer: UIPanGestureRecognizer?
-
-        init(onLocation: @escaping (CGPoint, Bool) -> Void, onScrubEnded: (() -> Void)?) {
-            self.onLocation = onLocation
-            self.onScrubEnded = onScrubEnded
-        }
-
-        func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
-            if gestureRecognizer === panRecognizer,
-               let pan = gestureRecognizer as? UIPanGestureRecognizer,
-               let v = pan.view {
-                let vel = pan.velocity(in: v)
-                // Yield vertical swipes cleanly to parent ScrollView; claim horizontal/diagonal scrubs immediately!
-                return abs(vel.x) > abs(vel.y) * 0.82
-            }
-            return true
-        }
-
-        @objc func handleTap(_ recognizer: UITapGestureRecognizer) {
-            guard recognizer.state == .ended, let v = recognizer.view else { return }
-            onLocation(recognizer.location(in: v), true)
-        }
-
-        @objc func handlePan(_ recognizer: UIPanGestureRecognizer) {
-            guard let v = recognizer.view else { return }
-            switch recognizer.state {
-            case .began, .changed:
-                onLocation(recognizer.location(in: v), false)
-            case .ended, .cancelled, .failed:
-                onScrubEnded?()
-            default:
-                break
-            }
-        }
-    }
-}
-
-// MARK: - Editorial Interactive Habit & Worship Telemetry Page (Zero AI Clichés, Zero Duplicate Forms!)
+// MARK: - Minimalist Native iOS Habit Summary (Apple Health & SwiftCharts Grammar — Clean, Spacious, Interactive!)
 
 struct HabitJourneySummaryPageView: View {
     @EnvironmentObject private var repository: QuranRepository
@@ -3459,7 +3386,7 @@ struct HabitJourneySummaryPageView: View {
     @Environment(\.colorScheme) private var systemScheme
     @Environment(\.dismiss) private var dismiss
     @Namespace private var periodSegNamespace
-    @Namespace private var lensSegNamespace
+    @Namespace private var chartMetricNamespace
 
     private enum SummaryPeriod: String, CaseIterable, Identifiable {
         case days7
@@ -3492,151 +3419,80 @@ struct HabitJourneySummaryPageView: View {
         }
     }
 
-    private enum MosaicLens: String, CaseIterable, Identifiable {
-        case all
+    private enum ChartMetric: String, CaseIterable, Identifiable {
         case reading
         case prayers
-        case fasting
+        case activeDays
 
         var id: String { rawValue }
 
         func title(for lang: AppLanguage) -> String {
             switch self {
-            case .all:
-                return L.m(lang, en: "Overall", id: "Semua", nl: "Totaal", fr: "Global", de: "Gesamt", zh: "综合", ja: "総合")
             case .reading:
                 return L.m(lang, en: "Reading", id: "Tilawah", nl: "Lezen", fr: "Lecture", de: "Lesen", zh: "诵读", ja: "読誦")
             case .prayers:
                 return L.m(lang, en: "Prayers", id: "Sholat", nl: "Gebed", fr: "Prière", de: "Gebet", zh: "礼拜", ja: "礼拝")
-            case .fasting:
-                return L.m(lang, en: "Fasting", id: "Puasa", nl: "Vasten", fr: "Jeûne", de: "Fasten", zh: "斋戒", ja: "断食")
+            case .activeDays:
+                return L.m(lang, en: "Consistency", id: "Konsistensi", nl: "Ritme", fr: "Assiduité", de: "Konstanz", zh: "活跃", ja: "継続")
             }
         }
     }
 
-    private struct DayRecordCell: Identifiable {
-        let key: String
-        let date: Date
-        let dayOfMonth: Int
-        let weekdayShort: String
-        let isToday: Bool
-        let isFuturePlaceholder: Bool
+    private struct HabitChartSlot: Identifiable {
+        let index: Int
+        let axisLabel: String
+        let detailHeader: String
         let pagesRead: Int
-        let lastSurahNumber: Int?
-        let completedFardhuIDs: Set<String>
-        let fardhuCount: Int
-        let sunnahCount: Int
-        let isFasted: Bool
-        let charityDone: Bool
-        let mood: DailyJournalMood?
+        let prayersDone: Int
+        let maxPrayersInSlot: Int
+        let activeDaysInSlot: Int
+        let maxDaysInSlot: Int
+        let surahHint: String?
+        let fastedInSlot: Int
 
-        var id: String { key }
+        var id: Int { index }
 
-        func intensity(for lens: MosaicLens, dailyGoal: Int) -> Double {
-            guard !isFuturePlaceholder else { return 0 }
-            let safeGoal = Double(max(1, dailyGoal))
-            switch lens {
-            case .all:
-                var s = 0.0
-                if pagesRead > 0 {
-                    s += 0.22 + 0.23 * min(1.0, Double(pagesRead) / safeGoal)
-                }
-                s += (Double(fardhuCount) / 5.0) * 0.40
-                if isFasted { s += 0.15 }
-                if charityDone || mood != nil || sunnahCount > 0 { s += 0.08 }
-                return min(1.0, s)
-            case .reading:
-                guard pagesRead > 0 else { return 0 }
-                return min(1.0, 0.28 + 0.72 * (Double(pagesRead) / safeGoal))
-            case .prayers:
-                guard fardhuCount > 0 else { return 0 }
-                return Double(fardhuCount) / 5.0
-            case .fasting:
-                return isFasted ? 1.0 : 0.0
+        func value(for metric: ChartMetric) -> Int {
+            switch metric {
+            case .reading: return pagesRead
+            case .prayers: return prayersDone
+            case .activeDays: return activeDaysInSlot
             }
         }
     }
 
-    private struct ReadingChartBucket: Identifiable {
+    private struct PrayerSummaryRow: Identifiable {
         let id: String
         let label: String
-        let detailDateLabel: String
-        let pages: Int
-        let targetPages: Int
-        let dominantSurahNumber: Int?
-    }
-
-    private struct PrayerTimeRowAnalytics: Identifiable {
-        let id: String
-        let kind: PrayerKind
-        let label: String
-        let initialLetter: String
         let completedCount: Int
         let totalDays: Int
         let currentStreak: Int
-        /// Values in `0.0 ... 1.0` per chronological column (`7` days, `30` days, or `13` weeks).
-        let columnValues: [Double]
-    }
-
-    private struct JuzCoverageSlice: Identifiable {
-        let juz: Int
-        let startPage: Int
-        let endPage: Int
-        let startSurahNumber: Int
-        let startSurahName: String
-        let startAyahNumber: Int
-        let allTimeReadCount: Int
-        let periodReadCount: Int
-
-        var id: Int { juz }
-        var totalPages: Int { max(1, endPage - startPage + 1) }
-        var allTimeRatio: Double { min(1.0, Double(allTimeReadCount) / Double(totalPages)) }
-        var periodRatio: Double { min(1.0, Double(periodReadCount) / Double(totalPages)) }
-    }
-
-    private struct FastingBreakdown {
-        let total: Int
-        let ramadan: Int
-        let mondayThursday: Int
-        let ayyamulBidh: Int
-        let other: Int
     }
 
     private struct HabitPeriodSnapshot {
         let dateRangeLabel: String
         let activeDaysCount: Int
         let totalWindowDays: Int
-        let longestStreakInWindow: Int
-        let activeReadingDays: Int
+        let longestStreak: Int
         let pagesReadCount: Int
-        let previousPeriodPagesDelta: Int?
         let goalMetDaysCount: Int
         let obligatoryPrayersLogged: Int
         let fullFivePrayerDays: Int
         let sunnahPrayersLogged: Int
-        let prayerRows: [PrayerTimeRowAnalytics]
-        let strongestPrayerLabel: String?
-        let attentionPrayerLabel: String?
-        let fasting: FastingBreakdown
+        let prayerRows: [PrayerSummaryRow]
+        let fastedDaysCount: Int
         let charityDaysCount: Int
         let journalNotesCount: Int
         let highlightsCount: Int
-        let topMoods: [(mood: DailyJournalMood, count: Int)]
-        let totalMoodDays: Int
-        /// For 7D -> 7 cells; 30D -> 30 cells; 90D / AllTime -> 91 cells (13 weeks x 7 Mon..Sun rows).
-        let mosaicCells: [DayRecordCell]
-        let matrixMonthHeaders: [(colIndex: Int, title: String)]
-        let readingBuckets: [ReadingChartBucket]
-        let juzSlices: [JuzCoverageSlice]
+        let dominantMood: DailyJournalMood?
+        let slots: [HabitChartSlot]
+        let isWeeklyAggregated: Bool
     }
 
     @State private var selectedPeriod: SummaryPeriod = .days30
-    @State private var activeLens: MosaicLens = .all
-    @State private var inspectedDayKey: String = QuranStore.dateKey(for: Date())
-    @State private var scrubbedReadingBucketID: String? = nil
-    @State private var inspectedJuzNumber: Int? = nil
+    @State private var selectedMetric: ChartMetric = .reading
+    @State private var selectedSlotIndex: Int? = nil
     @State private var focusedPrayerID: String? = nil
-    @State private var focusedMood: DailyJournalMood? = nil
 
     private var isDarkResolved: Bool {
         (appearance.preferredColorScheme ?? systemScheme) == .dark
@@ -3664,62 +3520,6 @@ struct HabitJourneySummaryPageView: View {
         return f
     }
 
-    private func buildDayCell(
-        date: Date,
-        todayStart: Date,
-        todayKey: String,
-        localeID: String,
-        obligatoryIDs: Set<String>
-    ) -> DayRecordCell {
-        let cal = Calendar.current
-        if date > todayStart {
-            let k = QuranStore.dateKey(for: date)
-            let wd = Self.formatter(format: "EEEEE", localeID: localeID).string(from: date)
-            return DayRecordCell(
-                key: k,
-                date: date,
-                dayOfMonth: cal.component(.day, from: date),
-                weekdayShort: wd,
-                isToday: false,
-                isFuturePlaceholder: true,
-                pagesRead: 0,
-                lastSurahNumber: nil,
-                completedFardhuIDs: [],
-                fardhuCount: 0,
-                sunnahCount: 0,
-                isFasted: false,
-                charityDone: false,
-                mood: nil
-            )
-        }
-
-        let k = QuranStore.dateKey(for: date)
-        let entry: DailyWorshipEntry = (k == todayKey)
-            ? store.worshipEntry(for: todayStart)
-            : (store.dailyWorshipByDate[k] ?? DailyWorshipEntry())
-        let fardhuDone = entry.completedPrayers.intersection(obligatoryIDs)
-        let sunnahDone = entry.completedPrayers.subtracting(obligatoryIDs)
-        let fasted = store.fastedDateKeys.contains(k) || store.isDateFasted(date)
-        let wd = Self.formatter(format: "EEE", localeID: localeID).string(from: date)
-
-        return DayRecordCell(
-            key: k,
-            date: date,
-            dayOfMonth: cal.component(.day, from: date),
-            weekdayShort: wd,
-            isToday: k == todayKey,
-            isFuturePlaceholder: false,
-            pagesRead: entry.readPages.count,
-            lastSurahNumber: entry.lastSurahNumber,
-            completedFardhuIDs: fardhuDone,
-            fardhuCount: fardhuDone.count,
-            sunnahCount: sunnahDone.count,
-            isFasted: fasted,
-            charityDone: entry.charityDone,
-            mood: store.dailyMoodByDate[k]
-        )
-    }
-
     private func computeSnapshot(for period: SummaryPeriod, lang: AppLanguage) -> HabitPeriodSnapshot {
         let cal = Calendar.current
         let todayStart = cal.startOfDay(for: Date())
@@ -3735,18 +3535,17 @@ struct HabitJourneySummaryPageView: View {
         let obligatoryIDSet = Set(obligatoryOrder.map(\.id))
         let dayGoal = max(1, store.dailyPageGoal)
 
-        // 1. Collect target date keys in period
-        var orderedWindowDates: [Date] = []
+        var orderedDates: [Date] = []
         var dateKeys: Set<String> = []
         let startCutoff: Date?
 
         if let span = period.daySpan {
             let start = cal.date(byAdding: .day, value: -(span - 1), to: todayStart) ?? todayStart
             startCutoff = start
-            orderedWindowDates.reserveCapacity(span)
+            orderedDates.reserveCapacity(span)
             for offset in stride(from: span - 1, through: 0, by: -1) {
                 if let d = cal.date(byAdding: .day, value: -offset, to: todayStart) {
-                    orderedWindowDates.append(d)
+                    orderedDates.append(d)
                     dateKeys.insert(QuranStore.dateKey(for: d))
                 }
             }
@@ -3756,43 +3555,37 @@ struct HabitJourneySummaryPageView: View {
             dateKeys.formUnion(store.fastedDateKeys)
             dateKeys.formUnion(store.dailyMoodByDate.keys)
             dateKeys.insert(todayKey)
-            orderedWindowDates = dateKeys
+            orderedDates = dateKeys
                 .compactMap { Self.isoParser.date(from: $0).map { cal.startOfDay(for: $0) } }
                 .filter { $0 <= todayStart }
                 .sorted()
-            if orderedWindowDates.isEmpty {
-                orderedWindowDates = [todayStart]
+            if orderedDates.isEmpty {
+                orderedDates = [todayStart]
             }
         }
 
-        // Range label
-        let dateFmt = Self.formatter(format: "d MMM", localeID: locID)
-        let yearFmt = Self.formatter(format: "d MMM yyyy", localeID: locID)
-        let rangeFirst = orderedWindowDates.first ?? todayStart
-        let dateRangeLabel = "\(dateFmt.string(from: rangeFirst)) – \(yearFmt.string(from: todayStart))"
+        let shortFmt = Self.formatter(format: "d MMM", localeID: locID)
+        let fullEndFmt = Self.formatter(format: "d MMM yyyy", localeID: locID)
+        let rangeFirst = orderedDates.first ?? todayStart
+        let dateRangeLabel = "\(shortFmt.string(from: rangeFirst)) – \(fullEndFmt.string(from: todayStart))"
 
-        // 2. Aggregate core counters across period
-        var anyHabitActiveDays = 0
+        var activeDays = 0
         var readingDays = 0
         var goalMetDays = 0
-        var periodPagesUnion = Set<Int>()
+        var pagesUnion = Set<Int>()
         var totalPagesLogged = 0
         var obPrayers = 0
         var fullPrayerDays = 0
         var sunnahPrayers = 0
         var perPrayerMap: [String: Int] = [:]
-        var fastTotal = 0
-        var fastRamadan = 0
-        var fastMonThu = 0
-        var fastBidh = 0
-        var fastOther = 0
+        var fastDays = 0
         var charityDays = 0
         var moodCounts: [DailyJournalMood: Int] = [:]
         var longestStreak = 0
         var runningStreak = 0
         var prevActiveDate: Date? = nil
 
-        for d in orderedWindowDates {
+        for d in orderedDates {
             let key = QuranStore.dateKey(for: d)
             let entry: DailyWorshipEntry = (key == todayKey)
                 ? store.worshipEntry(for: todayStart)
@@ -3802,11 +3595,9 @@ struct HabitJourneySummaryPageView: View {
 
             if !entry.readPages.isEmpty {
                 readingDays += 1
-                periodPagesUnion.formUnion(entry.readPages)
+                pagesUnion.formUnion(entry.readPages)
                 totalPagesLogged += entry.readPages.count
-                if entry.readPages.count >= dayGoal {
-                    goalMetDays += 1
-                }
+                if entry.readPages.count >= dayGoal { goalMetDays += 1 }
                 touched = true
             }
 
@@ -3823,23 +3614,9 @@ struct HabitJourneySummaryPageView: View {
             if !extra.isEmpty { touched = true }
             sunnahPrayers += extra.count
 
-            let fasted = store.fastedDateKeys.contains(key) || store.isDateFasted(d)
-            if fasted {
-                fastTotal += 1
+            if store.fastedDateKeys.contains(key) || store.isDateFasted(d) {
+                fastDays += 1
                 touched = true
-                if store.isHijriRamadan(date: d) {
-                    fastRamadan += 1
-                } else {
-                    let hDay = store.hijriDayNumber(date: d)
-                    let wd = cal.component(.weekday, from: d) // 2 = Mon, 5 = Thu
-                    if (13...15).contains(hDay) {
-                        fastBidh += 1
-                    } else if wd == 2 || wd == 5 {
-                        fastMonThu += 1
-                    } else {
-                        fastOther += 1
-                    }
-                }
             }
 
             if entry.charityDone {
@@ -3853,7 +3630,7 @@ struct HabitJourneySummaryPageView: View {
             }
 
             if touched {
-                anyHabitActiveDays += 1
+                activeDays += 1
                 if let prev = prevActiveDate,
                    let diff = cal.dateComponents([.day], from: prev, to: d).day,
                    diff == 1 {
@@ -3862,9 +3639,7 @@ struct HabitJourneySummaryPageView: View {
                     runningStreak = 1
                 }
                 prevActiveDate = d
-                if runningStreak > longestStreak {
-                    longestStreak = runningStreak
-                }
+                if runningStreak > longestStreak { longestStreak = runningStreak }
             } else if period.daySpan != nil {
                 runningStreak = 0
                 prevActiveDate = nil
@@ -3872,171 +3647,106 @@ struct HabitJourneySummaryPageView: View {
         }
 
         if period == .allTime {
-            periodPagesUnion.formUnion(store.readPagesAllTime)
-            totalPagesLogged = max(totalPagesLogged, periodPagesUnion.count)
-            readingDays = max(readingDays, periodPagesUnion.isEmpty ? 0 : max(1, store.streakDays))
-            anyHabitActiveDays = max(anyHabitActiveDays, readingDays)
+            pagesUnion.formUnion(store.readPagesAllTime)
+            totalPagesLogged = max(totalPagesLogged, pagesUnion.count)
+            readingDays = max(readingDays, pagesUnion.isEmpty ? 0 : max(1, store.streakDays))
+            activeDays = max(activeDays, readingDays)
             longestStreak = max(longestStreak, store.streakDays)
         } else if !store.readPagesToday.isEmpty && readingDays == 0 {
             readingDays = 1
             totalPagesLogged = store.readPagesToday.count
             if store.readPagesToday.count >= dayGoal { goalMetDays = 1 }
-            anyHabitActiveDays = max(1, anyHabitActiveDays)
+            activeDays = max(1, activeDays)
             longestStreak = max(1, longestStreak)
         }
 
-        // Previous period reading comparison delta
-        var prevDelta: Int? = nil
-        if let span = period.daySpan {
-            var prevPages = 0
-            for back in span..<(span * 2) {
-                if let pd = cal.date(byAdding: .day, value: -back, to: todayStart) {
-                    let pk = QuranStore.dateKey(for: pd)
-                    prevPages += (store.dailyWorshipByDate[pk]?.readPages.count ?? 0)
-                }
-            }
-            if prevPages > 0 || totalPagesLogged > 0 {
-                prevDelta = totalPagesLogged - prevPages
-            }
-        }
+        // Build clean SwiftCharts slots (7 daily bars, 30 daily bars, or 13 weekly bars)
+        let isWeekly = (period == .days90 || period == .allTime)
+        var slots: [HabitChartSlot] = []
 
-        // 3. Build Adaptive Mosaic Cells (7D -> 7, 30D -> 30, 90D/All -> 91 aligned Mon..Sun)
-        var mosaicCells: [DayRecordCell] = []
-        var monthHeaders: [(colIndex: Int, title: String)] = []
-
-        switch period {
-        case .days7:
-            for back in stride(from: 6, through: 0, by: -1) {
-                if let d = cal.date(byAdding: .day, value: -back, to: todayStart) {
-                    mosaicCells.append(
-                        buildDayCell(date: d, todayStart: todayStart, todayKey: todayKey, localeID: locID, obligatoryIDs: obligatoryIDSet)
-                    )
-                }
-            }
-        case .days30:
-            for back in stride(from: 29, through: 0, by: -1) {
-                if let d = cal.date(byAdding: .day, value: -back, to: todayStart) {
-                    mosaicCells.append(
-                        buildDayCell(date: d, todayStart: todayStart, todayKey: todayKey, localeID: locID, obligatoryIDs: obligatoryIDSet)
-                    )
-                }
-            }
-        case .days90, .allTime:
-            // Align 13 columns x 7 rows (Monday = row 0 ... Sunday = row 6) ending in current week
-            let todayWeekday = cal.component(.weekday, from: todayStart) // 1 = Sun, 2 = Mon ... 7 = Sat
-            let mondayOffset = (todayWeekday + 5) % 7 // 0 for Mon ... 6 for Sun
-            let currentWeekMonday = cal.date(byAdding: .day, value: -mondayOffset, to: todayStart) ?? todayStart
-            let gridStartMonday = cal.date(byAdding: .day, value: -(12 * 7), to: currentWeekMonday) ?? currentWeekMonday
-            let monthFmt = Self.formatter(format: "MMM", localeID: locID)
-            var lastSeenMonth = -1
-
-            mosaicCells.reserveCapacity(91)
-            for col in 0..<13 {
-                let colMonday = cal.date(byAdding: .day, value: col * 7, to: gridStartMonday) ?? gridStartMonday
-                let mComp = cal.component(.month, from: colMonday)
-                if mComp != lastSeenMonth {
-                    lastSeenMonth = mComp
-                    monthHeaders.append((colIndex: col, title: monthFmt.string(from: colMonday)))
-                }
-                for row in 0..<7 {
-                    let cellDate = cal.date(byAdding: .day, value: col * 7 + row, to: gridStartMonday) ?? colMonday
-                    mosaicCells.append(
-                        buildDayCell(date: cellDate, todayStart: todayStart, todayKey: todayKey, localeID: locID, obligatoryIDs: obligatoryIDSet)
-                    )
-                }
-            }
-        }
-
-        // 4. Build Reading Pace Chart Buckets (7 daily, 30 daily, or 13 weekly)
-        var readingBuckets: [ReadingChartBucket] = []
-        switch period {
-        case .days7, .days30:
+        if !isWeekly {
             let count = (period == .days7) ? 7 : 30
-            let dayDetailFmt = Self.formatter(format: "EEE, d MMM", localeID: locID)
-            for back in stride(from: count - 1, through: 0, by: -1) {
+            let weekdayFmt = Self.formatter(format: "EEE", localeID: locID)
+            let detailFmt = Self.formatter(format: "EEE, d MMM", localeID: locID)
+            slots.reserveCapacity(count)
+
+            for i in 0..<count {
+                let back = (count - 1) - i
                 guard let d = cal.date(byAdding: .day, value: -back, to: todayStart) else { continue }
                 let k = QuranStore.dateKey(for: d)
                 let e = (k == todayKey) ? store.worshipEntry(for: todayStart) : (store.dailyWorshipByDate[k] ?? DailyWorshipEntry())
-                let lbl = (period == .days7)
-                    ? Self.formatter(format: "EEE", localeID: locID).string(from: d)
-                    : "\(cal.component(.day, from: d))"
-                readingBuckets.append(
-                    ReadingChartBucket(
-                        id: k,
-                        label: lbl,
-                        detailDateLabel: back == 0 ? L.today(lang) : dayDetailFmt.string(from: d),
-                        pages: e.readPages.count,
-                        targetPages: dayGoal,
-                        dominantSurahNumber: e.lastSurahNumber
+                let pDone = obligatoryOrder.filter { e.completedPrayers.contains($0.id) }.count
+                let fasted = (store.fastedDateKeys.contains(k) || store.isDateFasted(d)) ? 1 : 0
+                let active = (!e.readPages.isEmpty || pDone > 0 || fasted > 0 || e.charityDone || store.dailyMoodByDate[k] != nil) ? 1 : 0
+                let axisLbl = (count == 7) ? weekdayFmt.string(from: d) : "\(cal.component(.day, from: d))"
+                let sHint = e.lastSurahNumber.flatMap { repository.surah($0)?.name }
+
+                slots.append(
+                    HabitChartSlot(
+                        index: i,
+                        axisLabel: axisLbl,
+                        detailHeader: back == 0 ? L.today(lang) : detailFmt.string(from: d),
+                        pagesRead: e.readPages.count,
+                        prayersDone: pDone,
+                        maxPrayersInSlot: 5,
+                        activeDaysInSlot: active,
+                        maxDaysInSlot: 1,
+                        surahHint: sHint,
+                        fastedInSlot: fasted
                     )
                 )
             }
-        case .days90, .allTime:
-            for wBack in stride(from: 12, through: 0, by: -1) {
+        } else {
+            let monthFmt = Self.formatter(format: "MMM", localeID: locID)
+            slots.reserveCapacity(13)
+            for i in 0..<13 {
+                let wBack = 12 - i
                 let wEnd = cal.date(byAdding: .day, value: -(wBack * 7), to: todayStart) ?? todayStart
                 let wStart = cal.date(byAdding: .day, value: -6, to: wEnd) ?? wEnd
                 var sumPages = 0
-                var latestSurah: Int? = nil
+                var sumPrayers = 0
+                var sumActive = 0
+                var sumFasted = 0
+                var latestSurah: String? = nil
+
                 for step in 0...6 {
                     if let d = cal.date(byAdding: .day, value: step, to: wStart) {
                         let k = QuranStore.dateKey(for: d)
                         let e = (k == todayKey) ? store.worshipEntry(for: todayStart) : (store.dailyWorshipByDate[k] ?? DailyWorshipEntry())
+                        let pDone = obligatoryOrder.filter { e.completedPrayers.contains($0.id) }.count
+                        let fasted = store.fastedDateKeys.contains(k) || store.isDateFasted(d)
                         sumPages += e.readPages.count
-                        if let ls = e.lastSurahNumber { latestSurah = ls }
+                        sumPrayers += pDone
+                        if fasted { sumFasted += 1 }
+                        if !e.readPages.isEmpty || pDone > 0 || fasted || e.charityDone || store.dailyMoodByDate[k] != nil {
+                            sumActive += 1
+                        }
+                        if let ls = e.lastSurahNumber, let sName = repository.surah(ls)?.name {
+                            latestSurah = sName
+                        }
                     }
                 }
-                let spanText = "\(dateFmt.string(from: wStart)) – \(dateFmt.string(from: wEnd))"
-                let weekPrefix = (lang == .indonesian) ? "M" : "W"
-                readingBuckets.append(
-                    ReadingChartBucket(
-                        id: "week-\(wBack)",
-                        label: "\(weekPrefix)\(13 - wBack)",
-                        detailDateLabel: spanText,
-                        pages: sumPages,
-                        targetPages: dayGoal * 7,
-                        dominantSurahNumber: latestSurah
+
+                slots.append(
+                    HabitChartSlot(
+                        index: i,
+                        axisLabel: monthFmt.string(from: wEnd),
+                        detailHeader: "\(shortFmt.string(from: wStart)) – \(shortFmt.string(from: wEnd))",
+                        pagesRead: sumPages,
+                        prayersDone: sumPrayers,
+                        maxPrayersInSlot: 35,
+                        activeDaysInSlot: sumActive,
+                        maxDaysInSlot: 7,
+                        surahHint: latestSurah,
+                        fastedInSlot: sumFasted
                     )
                 )
             }
         }
 
-        // 5. Build 30-Juz Mushaf Coverage Map
-        let summaries = repository.juzSummaries
-        let allRead = store.readPagesAllTime.union(store.readPagesToday).union(periodPagesUnion)
-        var juzSlices: [JuzCoverageSlice] = []
-        juzSlices.reserveCapacity(30)
-        for j in 1...30 {
-            let info = summaries.first(where: { $0.juz == j })
-            let nextInfo = summaries.first(where: { $0.juz == j + 1 })
-            let sPage = info?.startPage ?? ((j - 1) * 20 + 1)
-            let ePage = (j < 30) ? max(sPage, (nextInfo?.startPage ?? (j * 20 + 1)) - 1) : 604
-            var allHits = 0
-            var perHits = 0
-            for p in sPage...ePage {
-                if allRead.contains(p) { allHits += 1 }
-                if periodPagesUnion.contains(p) { perHits += 1 }
-            }
-            juzSlices.append(
-                JuzCoverageSlice(
-                    juz: j,
-                    startPage: sPage,
-                    endPage: ePage,
-                    startSurahNumber: info?.startSurahNumber ?? 1,
-                    startSurahName: info?.startSurahName ?? "Juz \(j)",
-                    startAyahNumber: info?.startAyahNumber ?? 1,
-                    allTimeReadCount: allHits,
-                    periodReadCount: perHits
-                )
-            )
-        }
-
-        // 6. Build 5-Time Prayer Matrix Rows (7 days, 30 days, or 13 weekly densities)
-        let windowDaysCount = period.daySpan ?? max(1, orderedWindowDates.count)
-        var prayerRows: [PrayerTimeRowAnalytics] = []
-        prayerRows.reserveCapacity(5)
-
-        for item in obligatoryOrder {
-            // Current consecutive streak up to today/yesterday for this specific prayer
+        // Build clean 5-Time Prayer Summary Rows
+        let windowDaysCount = period.daySpan ?? max(1, orderedDates.count)
+        let prayerRows: [PrayerSummaryRow] = obligatoryOrder.map { item in
             var pStreak = 0
             for back in 0..<365 {
                 guard let d = cal.date(byAdding: .day, value: -back, to: todayStart) else { break }
@@ -4050,62 +3760,15 @@ struct HabitJourneySummaryPageView: View {
                     break
                 }
             }
-
-            var cols: [Double] = []
-            switch period {
-            case .days7, .days30:
-                let n = (period == .days7) ? 7 : 30
-                cols.reserveCapacity(n)
-                for back in stride(from: n - 1, through: 0, by: -1) {
-                    guard let d = cal.date(byAdding: .day, value: -back, to: todayStart) else { continue }
-                    let k = QuranStore.dateKey(for: d)
-                    let e = (k == todayKey) ? store.worshipEntry(for: todayStart) : (store.dailyWorshipByDate[k] ?? DailyWorshipEntry())
-                    cols.append(e.completedPrayers.contains(item.id) ? 1.0 : 0.0)
-                }
-            case .days90, .allTime:
-                cols.reserveCapacity(13)
-                for wBack in stride(from: 12, through: 0, by: -1) {
-                    let wEnd = cal.date(byAdding: .day, value: -(wBack * 7), to: todayStart) ?? todayStart
-                    var hits = 0
-                    for step in 0...6 {
-                        if let d = cal.date(byAdding: .day, value: -step, to: wEnd) {
-                            let k = QuranStore.dateKey(for: d)
-                            let e = (k == todayKey) ? store.worshipEntry(for: todayStart) : (store.dailyWorshipByDate[k] ?? DailyWorshipEntry())
-                            if e.completedPrayers.contains(item.id) { hits += 1 }
-                        }
-                    }
-                    cols.append(Double(hits) / 7.0)
-                }
-            }
-
-            let shortLbl = item.kind.shortLabel(for: lang)
-            let initial = String(shortLbl.prefix(1)).uppercased()
-            prayerRows.append(
-                PrayerTimeRowAnalytics(
-                    id: item.id,
-                    kind: item.kind,
-                    label: shortLbl,
-                    initialLetter: initial,
-                    completedCount: perPrayerMap[item.id] ?? 0,
-                    totalDays: windowDaysCount,
-                    currentStreak: pStreak,
-                    columnValues: cols
-                )
+            return PrayerSummaryRow(
+                id: item.id,
+                label: item.kind.shortLabel(for: lang),
+                completedCount: perPrayerMap[item.id] ?? 0,
+                totalDays: windowDaysCount,
+                currentStreak: pStreak
             )
         }
 
-        let nonZeroPrayers = prayerRows.filter { $0.completedCount > 0 }
-        let strongestLabel: String? = nonZeroPrayers.max(by: { $0.completedCount < $1.completedCount })?.label
-        let weakestCandidate = prayerRows.min(by: { $0.completedCount < $1.completedCount })
-        let attentionLabel: String? = {
-            guard !nonZeroPrayers.isEmpty,
-                  let w = weakestCandidate,
-                  let best = nonZeroPrayers.max(by: { $0.completedCount < $1.completedCount }),
-                  w.completedCount < best.completedCount else { return nil }
-            return w.label
-        }()
-
-        // 7. Notes, Highlights & Mood Distribution
         let notesCount = store.journalNotes.filter { note in
             guard !note.isLocked else { return false }
             guard let cutoff = startCutoff else { return true }
@@ -4117,61 +3780,28 @@ struct HabitJourneySummaryPageView: View {
             return hl.updatedAt >= cutoff
         }.count
 
-        let sortedMoods = moodCounts
-            .sorted { a, b in
-                if a.value != b.value { return a.value > b.value }
-                return a.key.rawValue < b.key.rawValue
-            }
-            .map { (mood: $0.key, count: $0.value) }
-        let totalMoodDays = sortedMoods.reduce(0) { $0 + $1.count }
+        let dominantMood = moodCounts.max(by: { $0.value < $1.value })?.key
+        let allPages = store.readPagesAllTime.union(store.readPagesToday).union(pagesUnion)
 
         return HabitPeriodSnapshot(
             dateRangeLabel: dateRangeLabel,
-            activeDaysCount: anyHabitActiveDays,
+            activeDaysCount: activeDays,
             totalWindowDays: windowDaysCount,
-            longestStreakInWindow: max(longestStreak, period == .allTime ? store.streakDays : longestStreak),
-            activeReadingDays: readingDays,
-            pagesReadCount: period == .allTime ? allRead.count : totalPagesLogged,
-            previousPeriodPagesDelta: prevDelta,
+            longestStreak: max(longestStreak, store.streakDays),
+            pagesReadCount: period == .allTime ? allPages.count : totalPagesLogged,
             goalMetDaysCount: goalMetDays,
             obligatoryPrayersLogged: obPrayers,
             fullFivePrayerDays: fullPrayerDays,
             sunnahPrayersLogged: sunnahPrayers,
             prayerRows: prayerRows,
-            strongestPrayerLabel: strongestLabel,
-            attentionPrayerLabel: attentionLabel,
-            fasting: FastingBreakdown(
-                total: fastTotal,
-                ramadan: fastRamadan,
-                mondayThursday: fastMonThu,
-                ayyamulBidh: fastBidh,
-                other: fastOther
-            ),
+            fastedDaysCount: fastDays,
             charityDaysCount: charityDays,
             journalNotesCount: notesCount,
             highlightsCount: hlCount,
-            topMoods: sortedMoods,
-            totalMoodDays: totalMoodDays,
-            mosaicCells: mosaicCells,
-            matrixMonthHeaders: monthHeaders,
-            readingBuckets: readingBuckets,
-            juzSlices: juzSlices
+            dominantMood: dominantMood,
+            slots: slots,
+            isWeeklyAggregated: isWeekly
         )
-    }
-
-    private func resolvedInspectedCell(in cells: [DayRecordCell]) -> DayRecordCell? {
-        let valid = cells.filter { !$0.isFuturePlaceholder }
-        if let hit = valid.first(where: { $0.key == inspectedDayKey }) {
-            return hit
-        }
-        return valid.last
-    }
-
-    private func formattedInspectDate(_ date: Date, lang: AppLanguage) -> String {
-        if Calendar.current.isDateInToday(date) {
-            return L.today(lang)
-        }
-        return Self.formatter(format: "EEE, d MMM", localeID: lang.localeIdentifier).string(from: date)
     }
 
     var body: some View {
@@ -4184,8 +3814,8 @@ struct HabitJourneySummaryPageView: View {
             QuranLiquidCanvas()
 
             ScrollView(showsIndicators: false) {
-                VStack(alignment: .leading, spacing: 14) {
-                    // 1. Period Lens Selector (Transforms every visual module below!)
+                VStack(alignment: .leading, spacing: 16) {
+                    // 1. Clean Native Segmented Period Control
                     QuranSegmentedPillTrack {
                         ForEach(SummaryPeriod.allCases) { p in
                             let active = (selectedPeriod == p)
@@ -4194,8 +3824,7 @@ struct HabitJourneySummaryPageView: View {
                                 QuranHaptics.selection()
                                 withAnimation(QuranLiquidSpring.islandMorph) {
                                     selectedPeriod = p
-                                    scrubbedReadingBucketID = nil
-                                    inspectedDayKey = QuranStore.dateKey(for: Date())
+                                    selectedSlotIndex = nil
                                 }
                             } label: {
                                 Text(p.title(for: lang))
@@ -4209,17 +3838,14 @@ struct HabitJourneySummaryPageView: View {
                         }
                     }
 
-                    // 2. Module 1 — Adaptive Rhythm Mosaic & Day X-Ray Inspector
-                    rhythmMosaicSection(snap: snap, tokens: t, lang: lang, isDark: isDark)
+                    // 2. Native iOS Interactive Chart Card (Apple Health / Screen Time Style via SwiftCharts)
+                    nativeHealthChartCard(snap: snap, tokens: t, lang: lang, isDark: isDark)
 
-                    // 3. Module 2 — Tilawah Pace Chart & 30-Juz Mushaf Territory Map
-                    readingTelemetrySection(snap: snap, tokens: t, lang: lang, isDark: isDark)
+                    // 3. Clean Minimalist 5-Time Prayer Progress Card
+                    minimalistPrayerBreakdownCard(snap: snap, tokens: t, lang: lang)
 
-                    // 4. Module 3 — 5-Waktu Prayer Cadence Matrix
-                    prayerMatrixSection(snap: snap, tokens: t, lang: lang, isDark: isDark)
-
-                    // 5. Module 4 — Puasa, Dzikir & Tadabbur Unified Visual Ledger
-                    worshipAndReflectionLedgerSection(snap: snap, tokens: t, lang: lang, isDark: isDark)
+                    // 4. Native iOS Inset-Grouped Highlights Card (Zero Duplicate Input Forms!)
+                    nativeHighlightsGroupedCard(snap: snap, tokens: t, lang: lang, isDark: isDark)
                 }
                 .padding(.horizontal, 18)
                 .quranSmartBottomClearance(hasNavbar: false)
@@ -4270,916 +3896,317 @@ struct HabitJourneySummaryPageView: View {
             .quranAdaptiveCanvasColumn()
             .zIndex(15)
         }
+        .onChange(of: selectedSlotIndex) { oldVal, newVal in
+            if newVal != nil && newVal != oldVal {
+                QuranHaptics.selection()
+            }
+        }
     }
 
-    // MARK: - Module 1: Adaptive Rhythm Mosaic (7D Stacked Totems · 30D 10x3 Calendar Grid · 90D/All 13x7 Matrix)
+    // MARK: - Section 1: Genuine Apple SwiftCharts Activity Card
 
     @ViewBuilder
-    private func rhythmMosaicSection(
+    private func nativeHealthChartCard(
         snap: HabitPeriodSnapshot,
         tokens t: QuranThemeTokens,
         lang: AppLanguage,
         isDark: Bool
     ) -> some View {
-        let inspected = resolvedInspectedCell(in: snap.mosaicCells)
-        let activeKey = inspected?.key ?? inspectedDayKey
         let dayGoal = max(1, store.dailyPageGoal)
-        let consistencyPct = min(100, Int((Double(snap.activeDaysCount) / Double(max(1, snap.totalWindowDays)) * 100.0).rounded()))
+        let selectedSlot: HabitChartSlot? = selectedSlotIndex.flatMap { idx in
+            snap.slots.first(where: { $0.index == idx })
+        }
 
-        VStack(alignment: .leading, spacing: 13) {
-            // Editorial Header: Period Span + Primary Tabular Ratio + Factual Streak Ledger
-            HStack(alignment: .top, spacing: 10) {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(snap.dateRangeLabel)
-                        .font(.system(size: 11, weight: .medium).monospacedDigit())
-                        .foregroundStyle(t.secondaryInk)
-
-                    HStack(alignment: .firstTextBaseline, spacing: 5) {
-                        Text("\(snap.activeDaysCount)")
-                            .font(.system(size: 28, weight: .bold).monospacedDigit())
-                            .tracking(-0.7)
-                            .foregroundStyle(t.primaryInk)
-                            .contentTransition(.numericText())
-
-                        if selectedPeriod == .allTime {
-                            Text(
-                                L.m(
-                                    lang,
-                                    en: "active days logged",
-                                    id: "hari aktif tercatat",
-                                    nl: "actieve dagen",
-                                    fr: "jours actifs",
-                                    de: "aktive Tage",
-                                    zh: "天有记录",
-                                    ja: "日記録済"
-                                )
-                            )
-                            .font(.system(size: 13.5, weight: .medium))
-                            .foregroundStyle(t.secondaryInk)
-                        } else {
-                            Text("/ \(snap.totalWindowDays) \(L.daysUnit(lang).lowercased()) · \(consistencyPct)%")
-                                .font(.system(size: 13.5, weight: .medium).monospacedDigit())
-                                .foregroundStyle(t.secondaryInk)
-                                .contentTransition(.numericText())
-                        }
-                    }
-                }
-
-                Spacer(minLength: 6)
-
-                let daySuffix = L.m(lang, en: "d", id: " hr", nl: "d", fr: "j", de: "T", zh: "天", ja: "日")
-                VStack(alignment: .trailing, spacing: 3) {
-                    HStack(spacing: 4) {
-                        Text(L.m(lang, en: "Current", id: "Beruntun", nl: "Huidig", fr: "Série", de: "Aktuell", zh: "当前连续", ja: "現在連続"))
-                            .font(.system(size: 11, weight: .medium))
-                            .foregroundStyle(t.secondaryInk)
-                        Text("\(store.streakDays)\(daySuffix)")
-                            .font(.system(size: 12, weight: .bold).monospacedDigit())
-                            .foregroundStyle(store.streakDays > 0 ? t.accent : t.primaryInk)
-                    }
-                    HStack(spacing: 4) {
-                        Text(L.m(lang, en: "Best", id: "Terbaik", nl: "Beste", fr: "Record", de: "Rekord", zh: "最佳连续", ja: "最長連続"))
-                            .font(.system(size: 11, weight: .medium))
-                            .foregroundStyle(t.secondaryInk)
-                        Text("\(snap.longestStreakInWindow)\(daySuffix)")
-                            .font(.system(size: 12, weight: .semibold).monospacedDigit())
-                            .foregroundStyle(t.primaryInk)
-                    }
-                }
-                .padding(.top, 2)
+        let targetLineValue: Int? = {
+            switch selectedMetric {
+            case .reading:
+                return snap.isWeeklyAggregated ? (dayGoal * 7) : dayGoal
+            case .prayers:
+                return snap.isWeeklyAggregated ? 35 : 5
+            case .activeDays:
+                return nil
             }
+        }()
 
-            // Layer Filter Strip: Overall · Reading · Prayers · Fasting
-            HStack(spacing: 5) {
-                ForEach(MosaicLens.allCases) { lens in
-                    let picked = (activeLens == lens)
+        let chartTopDomain: Int = {
+            let maxBar = snap.slots.map { $0.value(for: selectedMetric) }.max() ?? 0
+            switch selectedMetric {
+            case .reading:
+                return max(maxBar + 1, (targetLineValue ?? dayGoal) + 1, 4)
+            case .prayers:
+                return snap.isWeeklyAggregated ? 35 : 5
+            case .activeDays:
+                return snap.isWeeklyAggregated ? 7 : 1
+            }
+        }()
+
+        let xTickIndices: [Int] = {
+            let n = snap.slots.count
+            if n <= 7 { return Array(0..<n) }
+            if n == 13 { return [0, 4, 8, 12] }
+            return [0, 7, 14, 21, max(0, n - 1)]
+        }()
+
+        let headerEyebrow: String = selectedSlot?.detailHeader ?? snap.dateRangeLabel
+
+        let primaryFigureAndUnit: (number: String, unit: String) = {
+            if let slot = selectedSlot {
+                switch selectedMetric {
+                case .reading:
+                    return ("\(slot.pagesRead)", L.pagesFull(lang).lowercased())
+                case .prayers:
+                    return ("\(slot.prayersDone)/\(slot.maxPrayersInSlot)", L.m(lang, en: "prayers", id: "waktu", nl: "gebeden", fr: "prières", de: "Gebete", zh: "次礼拜", ja: "回"))
+                case .activeDays:
+                    if snap.isWeeklyAggregated {
+                        return ("\(slot.activeDaysInSlot)/7", L.daysUnit(lang).lowercased())
+                    } else {
+                        let status = slot.activeDaysInSlot > 0
+                            ? L.m(lang, en: "Active", id: "Aktif", nl: "Actief", fr: "Actif", de: "Aktiv", zh: "已记录", ja: "記録あり")
+                            : L.m(lang, en: "No Entry", id: "Belum Tercatat", nl: "Geen log", fr: "Aucun suivi", de: "Kein Eintrag", zh: "无记录", ja: "記録なし")
+                        return (status, "")
+                    }
+                }
+            } else {
+                switch selectedMetric {
+                case .reading:
+                    return ("\(snap.pagesReadCount)", L.pagesFull(lang).lowercased())
+                case .prayers:
+                    return ("\(snap.obligatoryPrayersLogged)", L.m(lang, en: "prayers", id: "waktu sholat", nl: "gebeden", fr: "prières", de: "Gebete", zh: "次主命拜", ja: "回の礼拝"))
+                case .activeDays:
+                    return ("\(snap.activeDaysCount)", L.m(lang, en: "active days", id: "hari aktif", nl: "actieve dagen", fr: "jours actifs", de: "aktive Tage", zh: "天活跃", ja: "日アクティブ"))
+                }
+            }
+        }()
+
+        let subtitleLine: String = {
+            if let slot = selectedSlot {
+                var notes: [String] = []
+                if let sName = slot.surahHint, slot.pagesRead > 0 {
+                    notes.append(sName)
+                }
+                if selectedMetric != .prayers && slot.prayersDone > 0 {
+                    notes.append(L.m(lang, en: "Prayers \(slot.prayersDone)/\(slot.maxPrayersInSlot)", id: "Sholat \(slot.prayersDone)/\(slot.maxPrayersInSlot)", nl: "Gebed \(slot.prayersDone)/\(slot.maxPrayersInSlot)", fr: "Prière \(slot.prayersDone)/\(slot.maxPrayersInSlot)", de: "Gebet \(slot.prayersDone)/\(slot.maxPrayersInSlot)", zh: "礼拜 \(slot.prayersDone)/\(slot.maxPrayersInSlot)", ja: "礼拝 \(slot.prayersDone)/\(slot.maxPrayersInSlot)"))
+                }
+                if slot.fastedInSlot > 0 {
+                    notes.append(snap.isWeeklyAggregated ? "\(L.m(lang, en: "Fasted", id: "Puasa", nl: "Gevast", fr: "Jeûne", de: "Gefastet", zh: "斋戒", ja: "断食")) \(slot.fastedInSlot)x" : L.m(lang, en: "Fasted", id: "Puasa", nl: "Gevast", fr: "Jeûné", de: "Gefastet", zh: "已斋戒", ja: "断食"))
+                }
+                if notes.isEmpty {
+                    return L.m(lang, en: "Tap bar again to clear selection", id: "Ketuk grafik untuk kembali ke total", nl: "Tik nogmaals om te wissen", fr: "Toucher pour réinitialiser", de: "Tippen zum Zurücksetzen", zh: "点按空白处返回总计", ja: "タップして合計に戻る")
+                }
+                return notes.joined(separator: " · ")
+            } else {
+                switch selectedMetric {
+                case .reading:
+                    let avg = Double(snap.pagesReadCount) / Double(max(1, snap.totalWindowDays))
+                    let avgStr = String(format: avg >= 10 ? "%.0f" : "%.1f", avg)
+                    return L.m(
+                        lang,
+                        en: "Daily average \(avgStr) pg · Goal \(dayGoal) pg (\(snap.goalMetDaysCount)× met)",
+                        id: "Rata-rata \(avgStr) hal/hari · Target \(dayGoal) hal (\(snap.goalMetDaysCount)× tercapai)",
+                        nl: "Gemiddeld \(avgStr) p/dag · Doel \(dayGoal) p",
+                        fr: "Moyenne \(avgStr) p/jour · Objectif \(dayGoal) p",
+                        de: "Ø \(avgStr) S/Tag · Ziel \(dayGoal) S",
+                        zh: "日均 \(avgStr) 页 · 目标 \(dayGoal) 页",
+                        ja: "1日平均 \(avgStr)頁 · 目標 \(dayGoal)頁"
+                    )
+                case .prayers:
+                    return L.m(
+                        lang,
+                        en: "\(snap.fullFivePrayerDays) full 5/5 days in this period",
+                        id: "\(snap.fullFivePrayerDays) hari sholat penuh 5/5 pada periode ini",
+                        nl: "\(snap.fullFivePrayerDays) volledige 5/5 dagen",
+                        fr: "\(snap.fullFivePrayerDays) jours complets 5/5",
+                        de: "\(snap.fullFivePrayerDays) volle 5/5 Tage",
+                        zh: "本周期内 \(snap.fullFivePrayerDays) 天满 5/5 主命拜",
+                        ja: "期間中 5/5 達成 \(snap.fullFivePrayerDays)日"
+                    )
+                case .activeDays:
+                    let pct = min(100, Int((Double(snap.activeDaysCount) / Double(max(1, snap.totalWindowDays)) * 100.0).rounded()))
+                    return L.m(
+                        lang,
+                        en: "Current streak \(store.streakDays)d · Best \(snap.longestStreak)d · \(pct)%",
+                        id: "Beruntun \(store.streakDays) hari · Terbaik \(snap.longestStreak) hari · \(pct)%",
+                        nl: "Reeks \(store.streakDays)d · Beste \(snap.longestStreak)d · \(pct)%",
+                        fr: "Série \(store.streakDays)j · Record \(snap.longestStreak)j · \(pct)%",
+                        de: "Serie \(store.streakDays)T · Rekord \(snap.longestStreak)T · \(pct)%",
+                        zh: "当前连续 \(store.streakDays) 天 · 最佳 \(snap.longestStreak) 天 · \(pct)%",
+                        ja: "現在連続 \(store.streakDays)日 · 最長 \(snap.longestStreak)日 · \(pct)%"
+                    )
+                }
+            }
+        }()
+
+        VStack(alignment: .leading, spacing: 14) {
+            // Metric Pill Selector (Tilawah · Sholat · Konsistensi)
+            HStack(spacing: 4) {
+                ForEach(ChartMetric.allCases) { metric in
+                    let active = (selectedMetric == metric)
                     Button {
-                        guard activeLens != lens else { return }
+                        guard selectedMetric != metric else { return }
                         QuranHaptics.selection()
                         withAnimation(QuranLiquidSpring.morph) {
-                            activeLens = lens
+                            selectedMetric = metric
+                            selectedSlotIndex = nil
                         }
                     } label: {
-                        Text(lens.title(for: lang))
-                            .font(.system(size: 11.5, weight: picked ? .semibold : .medium))
-                            .foregroundStyle(picked ? (lens == .fasting ? t.softGold : t.accent) : t.secondaryInk)
-                            .padding(.horizontal, 10.5)
-                            .frame(height: 26)
+                        Text(metric.title(for: lang))
+                            .font(.system(size: 12, weight: active ? .semibold : .medium))
+                            .foregroundStyle(active ? t.primaryInk : t.secondaryInk)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 30)
                             .background {
-                                if picked {
+                                if active {
                                     Capsule(style: .continuous)
-                                        .fill((lens == .fasting ? t.softGold : t.accent).opacity(isDark ? 0.19 : 0.13))
-                                        .overlay(
-                                            Capsule(style: .continuous)
-                                                .strokeBorder((lens == .fasting ? t.softGold : t.accent).opacity(0.35), lineWidth: 0.75)
-                                        )
-                                        .matchedGeometryEffect(id: "habitMosaicLensPill", in: lensSegNamespace)
-                                } else {
-                                    Capsule(style: .continuous)
-                                        .fill(t.insetSurface.opacity(0.65))
+                                        .fill(t.elevatedSurface)
+                                        .shadow(color: Color.black.opacity(isDark ? 0.22 : 0.06), radius: 3, x: 0, y: 1)
+                                        .matchedGeometryEffect(id: "habitNativeChartMetric", in: chartMetricNamespace)
                                 }
                             }
                     }
                     .buttonStyle(.plain)
                 }
-                Spacer(minLength: 0)
             }
+            .padding(3)
+            .background(t.insetSurface, in: Capsule(style: .continuous))
 
-            // Adaptive Interactive Rhythm Canvas
-            Group {
-                switch selectedPeriod {
-                case .days7:
-                    sevenDayTotemCanvas(cells: snap.mosaicCells, activeKey: activeKey, dayGoal: dayGoal, tokens: t, isDark: isDark)
-                case .days30:
-                    thirtyDayGridCanvas(cells: snap.mosaicCells, activeKey: activeKey, dayGoal: dayGoal, tokens: t, isDark: isDark)
-                case .days90, .allTime:
-                    ninetyOneDayMatrixCanvas(
-                        cells: snap.mosaicCells,
-                        monthHeaders: snap.matrixMonthHeaders,
-                        activeKey: activeKey,
-                        dayGoal: dayGoal,
-                        tokens: t,
-                        lang: lang,
-                        isDark: isDark
-                    )
-                }
-            }
-
-            Divider().overlay(t.hairline.opacity(0.8))
-
-            // Scrubbed Day X-Ray Readout (Zero Duplicate Input Forms — Pure Detailed Inspection!)
-            if let cell = inspected {
-                dayXRayReadout(cell: cell, prayerRows: snap.prayerRows, tokens: t, lang: lang, isDark: isDark)
-            }
-        }
-        .padding(16)
-        .quranEditorialSurface(cornerRadius: 20, clipsContent: false)
-    }
-
-    private func sevenDayTotemCanvas(
-        cells: [DayRecordCell],
-        activeKey: String,
-        dayGoal: Int,
-        tokens t: QuranThemeTokens,
-        isDark: Bool
-    ) -> some View {
-        let count = max(1, cells.count)
-        let activeTint: Color = (activeLens == .fasting) ? t.softGold : t.accent
-
-        return GeometryReader { geo in
-            let w = geo.size.width
-            let h = geo.size.height
-            let labelH: CGFloat = 20
-            let barAreaH = max(44, h - labelH - 6)
-            let gap: CGFloat = 7
-            let colW = max(16, (w - gap * CGFloat(count - 1)) / CGFloat(count))
-
-            ZStack {
-                Canvas { ctx, _ in
-                    for (idx, cell) in cells.enumerated() {
-                        let x = CGFloat(idx) * (colW + gap)
-                        let trackRect = CGRect(x: x, y: 0, width: colW, height: barAreaH)
-                        let isSelected = (cell.key == activeKey)
-                        let trackPath = Path(roundedRect: trackRect, cornerRadius: 8, style: .continuous)
-
-                        ctx.fill(trackPath, with: .color(t.insetSurface.opacity(isDark ? 0.85 : 0.92)))
-
-                        let level = cell.intensity(for: activeLens, dailyGoal: dayGoal)
-                        if activeLens == .all {
-                            // Creative 2-strata stacked totem: Tilawah base (accent) + Sholat upper stack (softGold) + Fasting crown dot
-                            let readFrac = cell.pagesRead > 0 ? min(0.54, 0.16 + 0.38 * min(1.0, Double(cell.pagesRead) / Double(dayGoal))) : 0.0
-                            let prayFrac = (Double(cell.fardhuCount) / 5.0) * 0.42
-                            let totalFrac = min(1.0, readFrac + prayFrac + (cell.isFasted ? 0.10 : 0.0))
-
-                            if totalFrac > 0.02 {
-                                let fillH = max(7, barAreaH * totalFrac)
-                                let fillRect = CGRect(x: x, y: barAreaH - fillH, width: colW, height: fillH)
-                                var clippedCtx = ctx
-                                clippedCtx.clip(to: Path(roundedRect: fillRect, cornerRadius: 8, style: .continuous))
-
-                                if readFrac > 0 && prayFrac > 0 {
-                                    let readH = fillH * (readFrac / max(0.01, readFrac + prayFrac))
-                                    let prayRect = CGRect(x: x, y: barAreaH - fillH, width: colW, height: max(3, fillH - readH))
-                                    let readRect = CGRect(x: x, y: barAreaH - readH, width: colW, height: readH)
-                                    clippedCtx.fill(Path(prayRect), with: .color(t.softGold.opacity(isDark ? 0.82 : 0.78)))
-                                    clippedCtx.fill(Path(readRect), with: .color(t.accent))
-                                } else if prayFrac > 0 {
-                                    clippedCtx.fill(Path(fillRect), with: .color(t.softGold.opacity(isDark ? 0.85 : 0.80)))
-                                } else {
-                                    clippedCtx.fill(Path(fillRect), with: .color(t.accent))
-                                }
-                            }
-
-                            if cell.isFasted {
-                                let dotRect = CGRect(x: trackRect.midX - 2.5, y: 5.5, width: 5, height: 5)
-                                ctx.fill(Path(ellipseIn: dotRect), with: .color(isDark ? Color.white : t.softGold))
-                            }
-                        } else if level > 0.01 {
-                            let fillH = max(7, barAreaH * level)
-                            let fillRect = CGRect(x: x, y: barAreaH - fillH, width: colW, height: fillH)
-                            ctx.fill(
-                                Path(roundedRect: fillRect, cornerRadius: 8, style: .continuous),
-                                with: .color(activeTint.opacity(0.32 + 0.68 * level))
-                            )
-                        }
-
-                        if isSelected {
-                            ctx.stroke(
-                                trackPath,
-                                with: .color(t.primaryInk.opacity(0.88)),
-                                lineWidth: 1.4
-                            )
-                        } else if cell.isToday {
-                            ctx.stroke(
-                                trackPath,
-                                with: .color(t.accent.opacity(0.50)),
-                                lineWidth: 0.9
-                            )
-                        }
-
-                        let lbl = ctx.resolve(
-                            Text("\(cell.weekdayShort.prefix(2)) \(cell.dayOfMonth)")
-                                .font(.system(size: 9.5, weight: isSelected ? .bold : .medium).monospacedDigit())
-                                .foregroundStyle(isSelected ? t.primaryInk : t.secondaryInk)
-                        )
-                        ctx.draw(lbl, at: CGPoint(x: trackRect.midX, y: barAreaH + 6 + labelH * 0.5), anchor: .center)
-                    }
-                }
-
-                HabitCanvasScrubOverlay { pt, _ in
-                    let idx = min(count - 1, max(0, Int(pt.x / max(1, colW + gap))))
-                    let nextKey = cells[idx].key
-                    if nextKey != inspectedDayKey {
-                        QuranHaptics.selection()
-                        inspectedDayKey = nextKey
-                    }
-                }
-            }
-        }
-        .frame(height: 102)
-    }
-
-    private func thirtyDayGridCanvas(
-        cells: [DayRecordCell],
-        activeKey: String,
-        dayGoal: Int,
-        tokens t: QuranThemeTokens,
-        isDark: Bool
-    ) -> some View {
-        let cols = 10
-        let rows = 3
-        let activeTint: Color = (activeLens == .fasting) ? t.softGold : t.accent
-
-        return GeometryReader { geo in
-            let w = geo.size.width
-            let h = geo.size.height
-            let gapX: CGFloat = 5
-            let gapY: CGFloat = 5
-            let cellW = max(14, (w - gapX * CGFloat(cols - 1)) / CGFloat(cols))
-            let cellH = max(18, (h - gapY * CGFloat(rows - 1)) / CGFloat(rows))
-
-            ZStack {
-                Canvas { ctx, _ in
-                    for (idx, cell) in cells.prefix(30).enumerated() {
-                        let r = idx / cols
-                        let c = idx % cols
-                        let x = CGFloat(c) * (cellW + gapX)
-                        let y = CGFloat(r) * (cellH + gapY)
-                        let rect = CGRect(x: x, y: y, width: cellW, height: cellH)
-                        let shape = Path(roundedRect: rect, cornerRadius: 6.5, style: .continuous)
-                        let level = cell.intensity(for: activeLens, dailyGoal: dayGoal)
-                        let isSelected = (cell.key == activeKey)
-
-                        if level > 0.02 {
-                            ctx.fill(shape, with: .color(activeTint.opacity(0.20 + 0.76 * level)))
-                        } else {
-                            ctx.fill(shape, with: .color(t.insetSurface.opacity(isDark ? 0.82 : 0.92)))
-                        }
-
-                        // Subtle gold corner indicator when fasted or 5/5 full prayers
-                        if (cell.isFasted || cell.fardhuCount == 5) && activeLens == .all {
-                            let dot = CGRect(x: rect.maxX - 6.5, y: rect.minY + 3.0, width: 3.5, height: 3.5)
-                            ctx.fill(
-                                Path(ellipseIn: dot),
-                                with: .color(level > 0.62 ? t.primaryButtonLabel.opacity(0.9) : t.softGold)
-                            )
-                        }
-
-                        if isSelected {
-                            ctx.stroke(shape, with: .color(t.primaryInk), lineWidth: 1.45)
-                        } else if cell.isToday {
-                            ctx.stroke(shape, with: .color(t.accent.opacity(0.55)), lineWidth: 0.9)
-                        }
-
-                        let textCol: Color = level > 0.58
-                            ? t.primaryButtonLabel
-                            : (isSelected ? t.primaryInk : t.secondaryInk.opacity(0.85))
-                        let numText = ctx.resolve(
-                            Text("\(cell.dayOfMonth)")
-                                .font(.system(size: 9.2, weight: (isSelected || cell.isToday) ? .bold : .medium).monospacedDigit())
-                                .foregroundStyle(textCol)
-                        )
-                        ctx.draw(numText, at: CGPoint(x: rect.midX, y: rect.midY), anchor: .center)
-                    }
-                }
-
-                HabitCanvasScrubOverlay { pt, _ in
-                    let c = min(cols - 1, max(0, Int(pt.x / max(1, cellW + gapX))))
-                    let r = min(rows - 1, max(0, Int(pt.y / max(1, cellH + gapY))))
-                    let idx = min(cells.count - 1, max(0, r * cols + c))
-                    guard idx < cells.count else { return }
-                    let nextKey = cells[idx].key
-                    if nextKey != inspectedDayKey {
-                        QuranHaptics.selection()
-                        inspectedDayKey = nextKey
-                    }
-                }
-            }
-        }
-        .frame(height: 92)
-    }
-
-    private func ninetyOneDayMatrixCanvas(
-        cells: [DayRecordCell],
-        monthHeaders: [(colIndex: Int, title: String)],
-        activeKey: String,
-        dayGoal: Int,
-        tokens t: QuranThemeTokens,
-        lang: AppLanguage,
-        isDark: Bool
-    ) -> some View {
-        let cols = 13
-        let rows = 7
-        let activeTint: Color = (activeLens == .fasting) ? t.softGold : t.accent
-        let weekdayAxis: [(row: Int, label: String)] = {
-            switch lang {
-            case .indonesian: return [(0, "S"), (2, "R"), (4, "J"), (6, "M")]
-            default: return [(0, "M"), (2, "W"), (4, "F"), (6, "S")]
-            }
-        }()
-
-        return GeometryReader { geo in
-            let leftAxisW: CGFloat = 14
-            let topHeaderH: CGFloat = 14
-            let gridW = max(120, geo.size.width - leftAxisW)
-            let gridH = max(64, geo.size.height - topHeaderH)
-            let gap: CGFloat = 3.5
-            let cellW = max(7, (gridW - gap * CGFloat(cols - 1)) / CGFloat(cols))
-            let cellH = max(7, (gridH - gap * CGFloat(rows - 1)) / CGFloat(rows))
-
-            ZStack {
-                Canvas { ctx, _ in
-                    // Month boundary headers
-                    var lastDrawnMaxX: CGFloat = -20
-                    for mh in monthHeaders {
-                        let mx = leftAxisW + CGFloat(mh.colIndex) * (cellW + gap)
-                        guard mx >= lastDrawnMaxX + 18 else { continue }
-                        let resolved = ctx.resolve(
-                            Text(mh.title)
-                                .font(.system(size: 9.2, weight: .medium))
-                                .foregroundStyle(t.secondaryInk)
-                        )
-                        ctx.draw(resolved, at: CGPoint(x: mx, y: 0), anchor: .topLeading)
-                        lastDrawnMaxX = mx + 22
-                    }
-
-                    // Weekday left axis
-                    for item in weekdayAxis {
-                        let ry = topHeaderH + CGFloat(item.row) * (cellH + gap) + cellH * 0.5
-                        let resolved = ctx.resolve(
-                            Text(item.label)
-                                .font(.system(size: 8.5, weight: .medium).monospacedDigit())
-                                .foregroundStyle(t.secondaryInk.opacity(0.75))
-                        )
-                        ctx.draw(resolved, at: CGPoint(x: 0, y: ry), anchor: .leading)
-                    }
-
-                    // 13 x 7 cells
-                    for idx in 0..<min(91, cells.count) {
-                        let cell = cells[idx]
-                        if cell.isFuturePlaceholder { continue }
-                        let c = idx / 7
-                        let r = idx % 7
-                        let x = leftAxisW + CGFloat(c) * (cellW + gap)
-                        let y = topHeaderH + CGFloat(r) * (cellH + gap)
-                        let rect = CGRect(x: x, y: y, width: cellW, height: cellH)
-                        let shape = Path(roundedRect: rect, cornerRadius: 3.2, style: .continuous)
-                        let level = cell.intensity(for: activeLens, dailyGoal: dayGoal)
-                        let isSelected = (cell.key == activeKey)
-
-                        if level > 0.02 {
-                            ctx.fill(shape, with: .color(activeTint.opacity(0.22 + 0.78 * level)))
-                        } else {
-                            ctx.fill(shape, with: .color(t.insetSurface.opacity(isDark ? 0.80 : 0.92)))
-                        }
-
-                        if isSelected {
-                            ctx.stroke(shape, with: .color(t.primaryInk), lineWidth: 1.35)
-                        } else if cell.isToday {
-                            ctx.stroke(shape, with: .color(t.accent.opacity(0.60)), lineWidth: 0.85)
-                        }
-                    }
-                }
-
-                HabitCanvasScrubOverlay { pt, _ in
-                    let localX = pt.x - leftAxisW
-                    let localY = pt.y - topHeaderH
-                    guard localX >= -6, localY >= -6 else { return }
-                    let c = min(cols - 1, max(0, Int(localX / max(1, cellW + gap))))
-                    let r = min(rows - 1, max(0, Int(localY / max(1, cellH + gap))))
-                    let idx = c * 7 + r
-                    guard idx >= 0 && idx < cells.count, !cells[idx].isFuturePlaceholder else { return }
-                    let nextKey = cells[idx].key
-                    if nextKey != inspectedDayKey {
-                        QuranHaptics.selection()
-                        inspectedDayKey = nextKey
-                    }
-                }
-            }
-        }
-        .frame(height: 112)
-    }
-
-    @ViewBuilder
-    private func dayXRayReadout(
-        cell: DayRecordCell,
-        prayerRows: [PrayerTimeRowAnalytics],
-        tokens t: QuranThemeTokens,
-        lang: AppLanguage,
-        isDark: Bool
-    ) -> some View {
-        let hijriStr = store.hijriDateString(date: cell.date)
-        let surahTag: String? = cell.lastSurahNumber.flatMap { sNum in
-            repository.surah(sNum)?.displayTitle(for: lang, translationOnly: store.isTranslationOnlyActive)
-        }
-        let detailText: String = {
-            var parts: [String] = []
-            if cell.pagesRead > 0 {
-                let pgStr = L.m(
-                    lang,
-                    en: "\(cell.pagesRead) pg",
-                    id: "\(cell.pagesRead) hal",
-                    nl: "\(cell.pagesRead) p.",
-                    fr: "\(cell.pagesRead) p.",
-                    de: "\(cell.pagesRead) S.",
-                    zh: "\(cell.pagesRead)页",
-                    ja: "\(cell.pagesRead)頁"
-                )
-                if let surahTag {
-                    parts.append("\(pgStr) (\(surahTag))")
-                } else {
-                    parts.append(pgStr)
-                }
-            }
-            if cell.fardhuCount > 0 {
-                parts.append(
-                    L.m(
-                        lang,
-                        en: "Prayers \(cell.fardhuCount)/5",
-                        id: "Sholat \(cell.fardhuCount)/5",
-                        nl: "Gebed \(cell.fardhuCount)/5",
-                        fr: "Prière \(cell.fardhuCount)/5",
-                        de: "Gebet \(cell.fardhuCount)/5",
-                        zh: "礼拜 \(cell.fardhuCount)/5",
-                        ja: "礼拝 \(cell.fardhuCount)/5"
-                    )
-                )
-            }
-            if cell.isFasted {
-                parts.append(L.m(lang, en: "Fasted", id: "Puasa", nl: "Gevast", fr: "Jeûné", de: "Gefastet", zh: "斋戒", ja: "断食"))
-            }
-            if cell.charityDone {
-                parts.append(L.m(lang, en: "Charity", id: "Sedekah", nl: "Sadaqah", fr: "Sadaqa", de: "Sadaqa", zh: "施舍", ja: "喜捨"))
-            }
-            if let mood = cell.mood {
-                parts.append(mood.title(for: lang))
-            }
-            if parts.isEmpty {
-                return L.m(
-                    lang,
-                    en: "No worship entries logged on this date",
-                    id: "Belum ada aktivitas tercatat pada tanggal ini",
-                    nl: "Geen activiteit geregistreerd op deze dag",
-                    fr: "Aucune activité enregistrée à cette date",
-                    de: "Kein Eintrag an diesem Datum",
-                    zh: "当日暂无记录",
-                    ja: "この日の記録はありません"
-                )
-            }
-            return parts.joined(separator: " · ")
-        }()
-
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .center, spacing: 8) {
-                Text("\(formattedInspectDate(cell.date, lang: lang)) · \(hijriStr)")
-                    .font(.system(size: 11.5, weight: .semibold))
-                    .foregroundStyle(t.primaryInk)
-                    .lineLimit(1)
-
-                Spacer(minLength: 6)
-
-                // 5-Waktu visual micro-signature for the inspected day (Subuh..Isya)
-                HStack(spacing: 3.5) {
-                    ForEach(prayerRows) { pRow in
-                        let done = cell.completedFardhuIDs.contains(pRow.id)
-                        Text(pRow.initialLetter)
-                            .font(.system(size: 8.5, weight: .bold).monospacedDigit())
-                            .foregroundStyle(done ? t.primaryButtonLabel : t.secondaryInk.opacity(0.60))
-                            .frame(width: 15, height: 15)
-                            .background(
-                                done ? t.accent : t.insetSurface,
-                                in: RoundedRectangle(cornerRadius: 4.2, style: .continuous)
-                            )
-                    }
-                }
-            }
-
-            Text(detailText)
-                .font(.system(size: 11.5, weight: .medium).monospacedDigit())
-                .foregroundStyle(t.secondaryInk)
-                .lineLimit(1)
-                .minimumScaleFactor(0.85)
-        }
-    }
-
-    // MARK: - Module 2: Tilawah Pace Spark-Bars & 30-Juz Mushaf Territory Map
-
-    @ViewBuilder
-    private func readingTelemetrySection(
-        snap: HabitPeriodSnapshot,
-        tokens t: QuranThemeTokens,
-        lang: AppLanguage,
-        isDark: Bool
-    ) -> some View {
-        let dayGoal = max(1, store.dailyPageGoal)
-        let avgPerDay = Double(snap.pagesReadCount) / Double(max(1, snap.totalWindowDays))
-        let avgFormatted = String(format: avgPerDay >= 10 ? "%.0f" : "%.1f", avgPerDay)
-        let activeBucket = snap.readingBuckets.first(where: { $0.id == scrubbedReadingBucketID })
-        let inspectedJuz = inspectedJuzNumber.flatMap { j in snap.juzSlices.first(where: { $0.juz == j }) }
-        let totalAllTimePages = store.readPagesAllTime.union(store.readPagesToday).count
-
-        VStack(alignment: .leading, spacing: 13) {
-            // Section Title + Khatam Target Sheet Link (Single clean entry point — zero duplicate +/- stepper!)
-            HStack(alignment: .center) {
-                Text(
-                    L.m(
-                        lang,
-                        en: "Qur'an Reading & Mushaf Map",
-                        id: "Ritme Tilawah & Peta Mushaf",
-                        nl: "Koranlezing & Mushaf-kaart",
-                        fr: "Rythme de lecture & Carte du Mushaf",
-                        de: "Leserhythmus & Mushaf-Karte",
-                        zh: "诵读节奏与经卷版图",
-                        ja: "読誦リズムとムスハフ地図"
-                    )
-                )
-                .font(.system(size: 12.5, weight: .semibold))
-                .foregroundStyle(t.secondaryInk)
-
-                Spacer()
-
-                Button {
-                    QuranHaptics.selection()
-                    store.showKhatamSheet = true
-                } label: {
-                    HStack(spacing: 4) {
-                        Text("\(L.khatamWord(lang)) \(store.khatamPercentText)")
-                            .font(.system(size: 11.5, weight: .semibold).monospacedDigit())
-                        Image(systemName: "chevron.right")
-                            .font(.system(size: 8.5, weight: .bold))
-                    }
-                    .foregroundStyle(t.accent)
-                    .padding(.horizontal, 9.5)
-                    .frame(height: 24)
-                    .background(t.accent.opacity(0.12), in: Capsule())
-                }
-                .buttonStyle(.plain)
-            }
-
-            // Primary Reading Volume + Delta / Target Met Summary
-            HStack(alignment: .firstTextBaseline) {
-                VStack(alignment: .leading, spacing: 2.5) {
-                    HStack(alignment: .firstTextBaseline, spacing: 5) {
-                        Text("\(snap.pagesReadCount)")
-                            .font(.system(size: 25, weight: .bold).monospacedDigit())
-                            .tracking(-0.6)
-                            .foregroundStyle(t.primaryInk)
-                            .contentTransition(.numericText())
-
-                        Text(L.pagesFull(lang).lowercased())
-                            .font(.system(size: 13, weight: .medium))
-                            .foregroundStyle(t.secondaryInk)
-
-                        if let delta = snap.previousPeriodPagesDelta, delta != 0 {
-                            let sign = delta > 0 ? "+" : ""
-                            Text("\(sign)\(delta)")
-                                .font(.system(size: 11, weight: .semibold).monospacedDigit())
-                                .foregroundStyle(delta > 0 ? t.accent : t.secondaryInk)
-                                .padding(.horizontal, 6.5)
-                                .frame(height: 19)
-                                .background((delta > 0 ? t.accent : t.secondaryInk).opacity(0.12), in: Capsule())
-                        }
-                    }
-
-                    if let bucket = activeBucket {
-                        let sTitle = bucket.dominantSurahNumber.flatMap { repository.surah($0)?.name }
-                        let suffix = sTitle.map { " · \($0)" } ?? ""
-                        Text("\(bucket.detailDateLabel) · \(bucket.pages) \(L.pageShort(lang))\(suffix)")
-                            .font(.system(size: 11.5, weight: .semibold).monospacedDigit())
-                            .foregroundStyle(t.accent)
-                            .lineLimit(1)
-                    } else {
-                        Text(
-                            L.m(
-                                lang,
-                                en: "Avg \(avgFormatted) pg/day · Goal \(dayGoal) pg",
-                                id: "Rata-rata \(avgFormatted) hal/hr · Target \(dayGoal) hal",
-                                nl: "Gem. \(avgFormatted) p/dag · Doel \(dayGoal) p",
-                                fr: "Moy. \(avgFormatted) p/j · Objectif \(dayGoal) p",
-                                de: "Ø \(avgFormatted) S/Tag · Ziel \(dayGoal) S",
-                                zh: "日均 \(avgFormatted) 页 · 目标 \(dayGoal) 页",
-                                ja: "平均 \(avgFormatted)頁/日 · 目標 \(dayGoal)頁"
-                            )
-                        )
+            // Apple Health Style Summary Header
+            VStack(alignment: .leading, spacing: 3) {
+                HStack {
+                    Text(headerEyebrow)
                         .font(.system(size: 11.5, weight: .medium).monospacedDigit())
-                        .foregroundStyle(t.secondaryInk)
-                        .lineLimit(1)
-                    }
-                }
+                        .foregroundStyle(selectedSlot != nil ? t.accent : t.secondaryInk)
 
-                Spacer(minLength: 8)
+                    Spacer()
 
-                VStack(alignment: .trailing, spacing: 2) {
-                    Text("\(snap.goalMetDaysCount)x")
-                        .font(.system(size: 17, weight: .bold).monospacedDigit())
-                        .foregroundStyle(snap.goalMetDaysCount > 0 ? t.accent : t.primaryInk)
-                    Text(L.m(lang, en: "goal reached", id: "target tercapai", nl: "doel gehaald", fr: "objectif atteint", de: "Ziel erreicht", zh: "达标天数", ja: "目標達成"))
-                        .font(.system(size: 10.5, weight: .medium))
-                        .foregroundStyle(t.secondaryInk)
-                }
-            }
-
-            // Interactive Pages-Over-Time Bar/Stem Chart with Dashed Daily Goal Line
-            readingPaceBarCanvas(buckets: snap.readingBuckets, tokens: t, isDark: isDark)
-
-            Divider().overlay(t.hairline.opacity(0.8))
-
-            // Creative 30-Juz Mushaf Territory Strip (Shows exact reading footprint across Juz 1..30!)
-            VStack(alignment: .leading, spacing: 7) {
-                HStack(alignment: .center, spacing: 6) {
-                    if let jSlice = inspectedJuz {
-                        Text("Juz \(jSlice.juz) · \(jSlice.startSurahName) · \(jSlice.allTimeReadCount)/\(jSlice.totalPages) \(L.pageShort(lang))")
-                            .font(.system(size: 11.5, weight: .semibold).monospacedDigit())
-                            .foregroundStyle(t.primaryInk)
-                            .lineLimit(1)
-
-                        Spacer(minLength: 4)
-
+                    if selectedSlot != nil {
                         Button {
-                            QuranHaptics.soft()
-                            store.openSurah(jSlice.startSurahNumber, ayah: jSlice.startAyahNumber, page: jSlice.startPage)
+                            QuranHaptics.light()
+                            selectedSlotIndex = nil
                         } label: {
-                            HStack(spacing: 3) {
-                                Text("\(L.pageShort(lang)) \(jSlice.startPage)")
-                                    .font(.system(size: 11, weight: .semibold).monospacedDigit())
-                                Image(systemName: "arrow.up.right")
-                                    .font(.system(size: 8.5, weight: .bold))
-                            }
-                            .foregroundStyle(t.accent)
+                            Image(systemName: "xmark.circle.fill")
+                                .font(.system(size: 14))
+                                .foregroundStyle(t.secondaryInk.opacity(0.6))
                         }
                         .buttonStyle(.plain)
-                    } else {
-                        Text(
-                            L.m(
-                                lang,
-                                en: "30-Juz Footprint (scrub to inspect)",
-                                id: "Jejak 30 Juz (geser untuk detail)",
-                                nl: "30-Juz dekking (veeg voor detail)",
-                                fr: "Empreinte 30 Juz (glisser pour voir)",
-                                de: "30-Juz-Abdeckung (streichen für Detail)",
-                                zh: "三十卷进度版图（滑动查看）",
-                                ja: "全30ジュズ読破マップ（なぞって確認）"
-                            )
-                        )
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(t.secondaryInk)
-
-                        Spacer(minLength: 4)
-
-                        Text("\(totalAllTimePages)/604 \(L.pageShort(lang))")
-                            .font(.system(size: 11, weight: .semibold).monospacedDigit())
-                            .foregroundStyle(t.primaryInk)
                     }
                 }
 
-                mushafJuzFootprintCanvas(slices: snap.juzSlices, tokens: t, isDark: isDark)
+                HStack(alignment: .firstTextBaseline, spacing: 5) {
+                    Text(primaryFigureAndUnit.number)
+                        .font(.system(size: 30, weight: .bold, design: .rounded).monospacedDigit())
+                        .tracking(-0.6)
+                        .foregroundStyle(t.primaryInk)
+                        .contentTransition(.numericText())
+
+                    if !primaryFigureAndUnit.unit.isEmpty {
+                        Text(primaryFigureAndUnit.unit)
+                            .font(.system(size: 14.5, weight: .medium))
+                            .foregroundStyle(t.secondaryInk)
+                    }
+                }
+
+                Text(subtitleLine)
+                    .font(.system(size: 12, weight: .regular).monospacedDigit())
+                    .foregroundStyle(t.secondaryInk)
+                    .lineLimit(1)
             }
+
+            // First-Party Native iOS SwiftCharts Bar Chart
+            Chart {
+                if let goalY = targetLineValue {
+                    RuleMark(y: .value("Goal", goalY))
+                        .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 4]))
+                        .foregroundStyle(t.softGold.opacity(0.65))
+                }
+
+                if let selIdx = selectedSlotIndex {
+                    RuleMark(x: .value("Selected", selIdx))
+                        .lineStyle(StrokeStyle(lineWidth: 1))
+                        .foregroundStyle(t.secondaryInk.opacity(0.35))
+                }
+
+                ForEach(snap.slots) { slot in
+                    let val = slot.value(for: selectedMetric)
+                    let isSelected = (selectedSlotIndex == slot.index)
+                    let isDimmed = (selectedSlotIndex != nil && !isSelected)
+                    let barColor: Color = {
+                        if val == 0 { return t.insetSurface }
+                        if isDimmed { return t.accent.opacity(0.30) }
+                        return t.accent
+                    }()
+
+                    BarMark(
+                        x: .value("Index", slot.index),
+                        y: .value("Value", val)
+                    )
+                    .foregroundStyle(barColor)
+                    .clipShape(RoundedRectangle(cornerRadius: snap.slots.count > 15 ? 2.5 : 4.5, style: .continuous))
+                }
+            }
+            .chartYScale(domain: 0...chartTopDomain)
+            .chartXScale(domain: -0.5...(Double(max(1, snap.slots.count)) - 0.5))
+            .chartXSelection(value: $selectedSlotIndex)
+            .chartYAxis {
+                if selectedMetric == .activeDays && !snap.isWeeklyAggregated {
+                    AxisMarks(values: [0, 1]) { _ in
+                        AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5))
+                            .foregroundStyle(t.hairline)
+                    }
+                } else {
+                    AxisMarks(position: .trailing, values: .automatic(desiredCount: 3)) { value in
+                        AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5))
+                            .foregroundStyle(t.hairline)
+                        AxisValueLabel {
+                            if let intVal = value.as(Int.self) {
+                                Text("\(intVal)")
+                                    .font(.system(size: 10, weight: .regular).monospacedDigit())
+                                    .foregroundStyle(t.secondaryInk)
+                            }
+                        }
+                    }
+                }
+            }
+            .chartXAxis {
+                AxisMarks(values: xTickIndices) { value in
+                    if let idx = value.as(Int.self), idx >= 0, idx < snap.slots.count {
+                        AxisValueLabel {
+                            Text(snap.slots[idx].axisLabel)
+                                .font(.system(size: 10, weight: .regular).monospacedDigit())
+                                .foregroundStyle(t.secondaryInk)
+                        }
+                    }
+                }
+            }
+            .frame(height: 156)
         }
         .padding(16)
         .quranEditorialSurface(cornerRadius: 20, clipsContent: false)
     }
 
-    private func readingPaceBarCanvas(
-        buckets: [ReadingChartBucket],
-        tokens t: QuranThemeTokens,
-        isDark: Bool
-    ) -> some View {
-        let count = max(1, buckets.count)
-        let targetVal = max(1, buckets.first?.targetPages ?? store.dailyPageGoal)
-        let peakPages = max(targetVal, buckets.map(\.pages).max() ?? targetVal, 2)
-        let yMax = Double(peakPages) * 1.15
-
-        return GeometryReader { geo in
-            let w = geo.size.width
-            let h = geo.size.height
-            let axisH: CGFloat = 15
-            let plotH = max(40, h - axisH - 4)
-            let gap: CGFloat = count <= 7 ? 8.0 : (count <= 13 ? 5.0 : 2.6)
-            let barW = max(3.0, (w - gap * CGFloat(count - 1)) / CGFloat(count))
-            let targetY = plotH - CGFloat(Double(targetVal) / yMax) * plotH
-
-            ZStack {
-                Canvas { ctx, _ in
-                    // Dashed Target Horizon Line
-                    var dashPath = Path()
-                    dashPath.move(to: CGPoint(x: 0, y: targetY))
-                    dashPath.addLine(to: CGPoint(x: w, y: targetY))
-                    ctx.stroke(
-                        dashPath,
-                        with: .color(t.softGold.opacity(isDark ? 0.55 : 0.65)),
-                        style: StrokeStyle(lineWidth: 0.9, dash: [3.5, 3.0])
-                    )
-
-                    for (idx, b) in buckets.enumerated() {
-                        let x = CGFloat(idx) * (barW + gap)
-                        let isScrubbed = (b.id == scrubbedReadingBucketID)
-                        let corner = min(5.0, barW * 0.45)
-
-                        if isScrubbed {
-                            var cursorLine = Path()
-                            cursorLine.move(to: CGPoint(x: x + barW * 0.5, y: 0))
-                            cursorLine.addLine(to: CGPoint(x: x + barW * 0.5, y: plotH))
-                            ctx.stroke(cursorLine, with: .color(t.primaryInk.opacity(0.28)), lineWidth: 1.0)
-                        }
-
-                        if b.pages > 0 {
-                            let barH = max(4.5, CGFloat(Double(b.pages) / yMax) * plotH)
-                            let rect = CGRect(x: x, y: plotH - barH, width: barW, height: barH)
-                            let metGoal = b.pages >= b.targetPages
-                            let fillCol: Color = isScrubbed
-                                ? t.primaryInk
-                                : (metGoal ? t.accent : t.accent.opacity(isDark ? 0.46 : 0.40))
-                            ctx.fill(Path(roundedRect: rect, cornerRadius: corner, style: .continuous), with: .color(fillCol))
-                        } else {
-                            let tickRect = CGRect(x: x, y: plotH - 2.2, width: barW, height: 2.2)
-                            ctx.fill(
-                                Path(roundedRect: tickRect, cornerRadius: 1.1),
-                                with: .color(isScrubbed ? t.primaryInk : t.insetSurface)
-                            )
-                        }
-
-                        // Sparse clean X-axis ticks (all 7 for 7D; every 5th + ends for 30D; every 3rd for 13W)
-                        let shouldDrawLabel: Bool = {
-                            if count <= 7 { return true }
-                            if count <= 13 { return idx == 0 || idx == 4 || idx == 8 || idx == count - 1 }
-                            return idx == 0 || idx == 9 || idx == 19 || idx == count - 1
-                        }()
-                        if shouldDrawLabel {
-                            let anchor: UnitPoint = (idx == 0 && count > 7) ? .leading : ((idx == count - 1 && count > 7) ? .trailing : .center)
-                            let anchorX: CGFloat = (idx == 0 && count > 7) ? x : ((idx == count - 1 && count > 7) ? x + barW : x + barW * 0.5)
-                            let lbl = ctx.resolve(
-                                Text(b.label)
-                                    .font(.system(size: 9, weight: .medium).monospacedDigit())
-                                    .foregroundStyle(t.secondaryInk.opacity(0.8))
-                            )
-                            ctx.draw(lbl, at: CGPoint(x: anchorX, y: plotH + 4 + axisH * 0.5), anchor: anchor)
-                        }
-                    }
-                }
-
-                HabitCanvasScrubOverlay(
-                    onLocation: { pt, isTap in
-                        let idx = min(count - 1, max(0, Int(pt.x / max(1, barW + gap))))
-                        let bid = buckets[idx].id
-                        if isTap && scrubbedReadingBucketID == bid {
-                            QuranHaptics.selection()
-                            scrubbedReadingBucketID = nil
-                        } else if scrubbedReadingBucketID != bid {
-                            QuranHaptics.selection()
-                            scrubbedReadingBucketID = bid
-                        }
-                    },
-                    onScrubEnded: nil
-                )
-            }
-        }
-        .frame(height: 82)
-    }
-
-    private func mushafJuzFootprintCanvas(
-        slices: [JuzCoverageSlice],
-        tokens t: QuranThemeTokens,
-        isDark: Bool
-    ) -> some View {
-        let count = 30
-
-        return GeometryReader { geo in
-            let w = geo.size.width
-            let h = geo.size.height
-            let labelH: CGFloat = 13
-            let barH = max(18, h - labelH - 3)
-            let gap: CGFloat = 2.4
-            let colW = max(4.0, (w - gap * CGFloat(count - 1)) / CGFloat(count))
-
-            ZStack {
-                Canvas { ctx, _ in
-                    for (idx, slice) in slices.prefix(30).enumerated() {
-                        let x = CGFloat(idx) * (colW + gap)
-                        let bgRect = CGRect(x: x, y: 0, width: colW, height: barH)
-                        let isSelected = (inspectedJuzNumber == slice.juz)
-                        let cr = min(3.2, colW * 0.45)
-                        let bgPath = Path(roundedRect: bgRect, cornerRadius: cr, style: .continuous)
-
-                        ctx.fill(bgPath, with: .color(t.insetSurface.opacity(isDark ? 0.85 : 0.94)))
-
-                        if slice.allTimeRatio > 0.01 {
-                            let allH = max(3.0, barH * slice.allTimeRatio)
-                            let allRect = CGRect(x: x, y: barH - allH, width: colW, height: allH)
-                            ctx.fill(
-                                Path(roundedRect: allRect, cornerRadius: cr, style: .continuous),
-                                with: .color(t.accent.opacity(isDark ? 0.42 : 0.34))
-                            )
-                        }
-
-                        if slice.periodRatio > 0.01 {
-                            let perH = max(3.0, barH * slice.periodRatio)
-                            let perRect = CGRect(x: x, y: barH - perH, width: colW, height: perH)
-                            ctx.fill(
-                                Path(roundedRect: perRect, cornerRadius: cr, style: .continuous),
-                                with: .color(t.accent)
-                            )
-                        }
-
-                        if isSelected {
-                            ctx.stroke(bgPath, with: .color(t.primaryInk), lineWidth: 1.25)
-                        }
-
-                        if slice.juz == 1 || slice.juz == 10 || slice.juz == 20 || slice.juz == 30 {
-                            let anchor: UnitPoint = slice.juz == 1 ? .leading : (slice.juz == 30 ? .trailing : .center)
-                            let ax: CGFloat = slice.juz == 1 ? x : (slice.juz == 30 ? x + colW : x + colW * 0.5)
-                            let lbl = ctx.resolve(
-                                Text("J\(slice.juz)")
-                                    .font(.system(size: 8.8, weight: isSelected ? .bold : .medium).monospacedDigit())
-                                    .foregroundStyle(isSelected ? t.primaryInk : t.secondaryInk.opacity(0.75))
-                            )
-                            ctx.draw(lbl, at: CGPoint(x: ax, y: barH + 3 + labelH * 0.5), anchor: anchor)
-                        }
-                    }
-                }
-
-                HabitCanvasScrubOverlay { pt, isTap in
-                    let idx = min(count - 1, max(0, Int(pt.x / max(1, colW + gap))))
-                    let nextJuz = idx + 1
-                    if isTap && inspectedJuzNumber == nextJuz {
-                        QuranHaptics.selection()
-                        inspectedJuzNumber = nil
-                    } else if inspectedJuzNumber != nextJuz {
-                        QuranHaptics.selection()
-                        inspectedJuzNumber = nextJuz
-                    }
-                }
-            }
-        }
-        .frame(height: 41)
-    }
-
-    // MARK: - Module 3: 5-Waktu Prayer Cadence Matrix (Subuh · Dzuhur · Ashar · Maghrib · Isya)
+    // MARK: - Section 2: Clean Minimalist 5-Time Prayer Breakdown
 
     @ViewBuilder
-    private func prayerMatrixSection(
+    private func minimalistPrayerBreakdownCard(
         snap: HabitPeriodSnapshot,
         tokens t: QuranThemeTokens,
-        lang: AppLanguage,
-        isDark: Bool
+        lang: AppLanguage
     ) -> some View {
-        let focusedRow = snap.prayerRows.first(where: { $0.id == focusedPrayerID })
-
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 13) {
             HStack(alignment: .center) {
                 Text(
                     L.m(
                         lang,
-                        en: "Five Daily Prayers",
-                        id: "Matriks Sholat Lima Waktu",
-                        nl: "Vijf dagelijkse gebeden",
-                        fr: "Matrice des cinq prières",
-                        de: "Fünf tägliche Gebete",
-                        zh: "五番主命拜矩阵",
-                        ja: "一日五回の礼拝マトリクス"
+                        en: "Daily Prayers",
+                        id: "Sholat Lima Waktu",
+                        nl: "Dagelijkse gebeden",
+                        fr: "Prières quotidiennes",
+                        de: "Tägliche Gebete",
+                        zh: "每日五番礼拜",
+                        ja: "毎日の礼拝"
                     )
                 )
-                .font(.system(size: 12.5, weight: .semibold))
-                .foregroundStyle(t.secondaryInk)
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(t.primaryInk)
 
                 Spacer()
 
@@ -5191,427 +4218,255 @@ struct HabitJourneySummaryPageView: View {
                         Text(
                             L.m(
                                 lang,
-                                en: "\(snap.fullFivePrayerDays) full 5/5 days",
-                                id: "\(snap.fullFivePrayerDays) hari penuh 5/5",
-                                nl: "\(snap.fullFivePrayerDays) dagen 5/5",
-                                fr: "\(snap.fullFivePrayerDays) jours 5/5",
-                                de: "\(snap.fullFivePrayerDays) Tage 5/5",
-                                zh: "\(snap.fullFivePrayerDays) 天满 5/5",
-                                ja: "5/5達成 \(snap.fullFivePrayerDays)日"
+                                en: "\(snap.fullFivePrayerDays) full days",
+                                id: "\(snap.fullFivePrayerDays) hari penuh",
+                                nl: "\(snap.fullFivePrayerDays) volle dagen",
+                                fr: "\(snap.fullFivePrayerDays) jours complets",
+                                de: "\(snap.fullFivePrayerDays) volle Tage",
+                                zh: "\(snap.fullFivePrayerDays) 天满拜",
+                                ja: "\(snap.fullFivePrayerDays)日達成"
                             )
                         )
-                        .font(.system(size: 11.5, weight: .semibold).monospacedDigit())
+                        .font(.system(size: 12, weight: .medium).monospacedDigit())
                         Image(systemName: "chevron.right")
-                            .font(.system(size: 8.5, weight: .bold))
+                            .font(.system(size: 10, weight: .semibold))
                     }
-                    .foregroundStyle(snap.fullFivePrayerDays > 0 ? t.accent : t.secondaryInk)
+                    .foregroundStyle(t.secondaryInk)
                 }
                 .buttonStyle(.plain)
             }
 
-            // 5 Interactive Prayer Cadence Rows
-            VStack(spacing: 6) {
+            VStack(spacing: 11) {
                 ForEach(snap.prayerRows) { row in
-                    let isFocused = (focusedPrayerID == row.id)
-                    let pct = min(100, Int((Double(row.completedCount) / Double(max(1, row.totalDays)) * 100.0).rounded()))
+                    let isSelected = (focusedPrayerID == row.id)
+                    let ratio = min(1.0, Double(row.completedCount) / Double(max(1, row.totalDays)))
+                    let pct = Int((ratio * 100.0).rounded())
 
                     Button {
                         QuranHaptics.selection()
                         withAnimation(QuranLiquidSpring.morph) {
-                            focusedPrayerID = (focusedPrayerID == row.id) ? nil : row.id
+                            focusedPrayerID = isSelected ? nil : row.id
                         }
                     } label: {
-                        HStack(spacing: 9) {
-                            Text(row.label)
-                                .font(.system(size: 12, weight: isFocused ? .bold : .medium))
-                                .foregroundStyle(isFocused ? t.accent : t.primaryInk)
-                                .frame(width: 58, alignment: .leading)
-                                .lineLimit(1)
+                        VStack(alignment: .leading, spacing: 5) {
+                            HStack(spacing: 10) {
+                                Text(row.label)
+                                    .font(.system(size: 13.5, weight: isSelected ? .semibold : .regular))
+                                    .foregroundStyle(t.primaryInk)
+                                    .frame(width: 62, alignment: .leading)
 
-                            prayerCadenceRowCanvas(
-                                values: row.columnValues,
-                                isFocused: isFocused,
-                                isDimmed: focusedPrayerID != nil && !isFocused,
-                                tokens: t,
-                                isDark: isDark
-                            )
-                            .frame(height: 17)
+                                GeometryReader { geo in
+                                    ZStack(alignment: .leading) {
+                                        Capsule(style: .continuous)
+                                            .fill(t.insetSurface)
+                                        if ratio > 0 {
+                                            Capsule(style: .continuous)
+                                                .fill(isSelected ? t.softGold : t.accent)
+                                                .frame(width: max(6, geo.size.width * ratio))
+                                        }
+                                    }
+                                }
+                                .frame(height: 6)
 
-                            Text(isFocused ? "\(row.completedCount)/\(row.totalDays)" : "\(pct)%")
-                                .font(.system(size: 11, weight: isFocused ? .bold : .semibold).monospacedDigit())
-                                .foregroundStyle(isFocused ? t.accent : (pct >= 80 ? t.primaryInk : t.secondaryInk))
-                                .frame(width: 42, alignment: .trailing)
-                                .lineLimit(1)
+                                Text(isSelected ? "\(pct)%" : "\(row.completedCount)/\(row.totalDays)")
+                                    .font(.system(size: 12, weight: .medium).monospacedDigit())
+                                    .foregroundStyle(isSelected ? t.primaryInk : t.secondaryInk)
+                                    .frame(width: 46, alignment: .trailing)
+                            }
+
+                            if isSelected && row.currentStreak > 0 {
+                                Text(
+                                    L.m(
+                                        lang,
+                                        en: "Current streak: \(row.currentStreak) days in a row",
+                                        id: "Tercatat \(row.currentStreak) hari berturut-turut",
+                                        nl: "\(row.currentStreak) dagen op rij",
+                                        fr: "\(row.currentStreak) jours consécutifs",
+                                        de: "\(row.currentStreak) Tage in Folge",
+                                        zh: "已连续记录 \(row.currentStreak) 天",
+                                        ja: "\(row.currentStreak)日連続で記録"
+                                    )
+                                )
+                                .font(.system(size: 11, weight: .regular))
+                                .foregroundStyle(t.secondaryInk)
+                                .padding(.leading, 72)
+                                .transition(.opacity)
+                            }
                         }
-                        .padding(.vertical, 2)
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                 }
             }
-
-            Divider().overlay(t.hairline.opacity(0.8))
-
-            // Honest Analytical Summary Strip (Responds to Tapped Prayer Row!)
-            if let fRow = focusedRow {
-                HStack {
-                    Text("\(fRow.label) · \(fRow.completedCount)/\(fRow.totalDays) \(L.daysUnit(lang).lowercased())")
-                        .font(.system(size: 11.5, weight: .semibold).monospacedDigit())
-                        .foregroundStyle(t.primaryInk)
-
-                    Spacer()
-
-                    Text(
-                        L.m(
-                            lang,
-                            en: "Current streak \(fRow.currentStreak)d",
-                            id: "Beruntun \(fRow.currentStreak) hari",
-                            nl: "Reeks \(fRow.currentStreak)d",
-                            fr: "Série \(fRow.currentStreak)j",
-                            de: "Serie \(fRow.currentStreak)T",
-                            zh: "连续 \(fRow.currentStreak) 天",
-                            ja: "連続 \(fRow.currentStreak)日"
-                        )
-                    )
-                    .font(.system(size: 11.5, weight: .medium).monospacedDigit())
-                    .foregroundStyle(fRow.currentStreak > 0 ? t.accent : t.secondaryInk)
-                }
-            } else {
-                HStack(spacing: 6) {
-                    Text(
-                        L.m(
-                            lang,
-                            en: "\(snap.obligatoryPrayersLogged) fardhu logged",
-                            id: "\(snap.obligatoryPrayersLogged) waktu wajib tercatat",
-                            nl: "\(snap.obligatoryPrayersLogged) fardhu gelogd",
-                            fr: "\(snap.obligatoryPrayersLogged) prières notées",
-                            de: "\(snap.obligatoryPrayersLogged) Pflichtgebete",
-                            zh: "累计记录 \(snap.obligatoryPrayersLogged) 次主命拜",
-                            ja: "義務礼拝 \(snap.obligatoryPrayersLogged)回記録"
-                        )
-                    )
-                    .font(.system(size: 11.5, weight: .medium).monospacedDigit())
-                    .foregroundStyle(t.secondaryInk)
-
-                    Spacer(minLength: 4)
-
-                    if snap.sunnahPrayersLogged > 0 {
-                        Text("+\(snap.sunnahPrayersLogged) sunnah")
-                            .font(.system(size: 11, weight: .semibold).monospacedDigit())
-                            .foregroundStyle(t.softGold)
-                    } else if let best = snap.strongestPrayerLabel {
-                        let tail = snap.attentionPrayerLabel.map { " · ↓ \($0)" } ?? ""
-                        Text("↑ \(best)\(tail)")
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(t.primaryInk)
-                            .lineLimit(1)
-                    }
-                }
-            }
         }
         .padding(16)
         .quranEditorialSurface(cornerRadius: 20, clipsContent: false)
     }
 
-    private func prayerCadenceRowCanvas(
-        values: [Double],
-        isFocused: Bool,
-        isDimmed: Bool,
-        tokens t: QuranThemeTokens,
-        isDark: Bool
-    ) -> some View {
-        let count = max(1, values.count)
-
-        return Canvas { ctx, size in
-            let gap: CGFloat = count <= 7 ? 4.5 : (count <= 13 ? 3.5 : 1.8)
-            let segW = max(2.0, (size.width - gap * CGFloat(count - 1)) / CGFloat(count))
-            let segH = size.height
-            let cr = min(4.0, segW * 0.45)
-            let dimFactor: Double = isDimmed ? 0.45 : 1.0
-
-            for (idx, val) in values.enumerated() {
-                let x = CGFloat(idx) * (segW + gap)
-                let rect = CGRect(x: x, y: 0, width: segW, height: segH)
-                let shape = Path(roundedRect: rect, cornerRadius: cr, style: .continuous)
-
-                if val > 0.02 {
-                    let baseTint = isFocused ? t.softGold : t.accent
-                    let alpha = (0.28 + 0.72 * min(1.0, val)) * dimFactor
-                    ctx.fill(shape, with: .color(baseTint.opacity(alpha)))
-                } else {
-                    ctx.fill(shape, with: .color(t.insetSurface.opacity((isDark ? 0.80 : 0.92) * dimFactor)))
-                }
-            }
-        }
-        .allowsHitTesting(false)
-    }
-
-    // MARK: - Module 4: Unified Puasa, Dzikir & Tadabbur Ledger (High Density, Zero Duplicate Forms!)
+    // MARK: - Section 3: Native iOS Inset-Grouped Highlights List
 
     @ViewBuilder
-    private func worshipAndReflectionLedgerSection(
+    private func nativeHighlightsGroupedCard(
         snap: HabitPeriodSnapshot,
         tokens t: QuranThemeTokens,
         lang: AppLanguage,
         isDark: Bool
     ) -> some View {
+        let allTimePages = store.readPagesAllTime.union(store.readPagesToday).count
+        let qadhaLeft = max(0, store.qadhaTargetDays - store.qadhaCompletedDays)
         let adhkarDoneToday = store.adhkarCountsToday.values.filter { $0 > 0 }.count
-        let fastBreakdownText: String = {
-            var tags: [String] = []
-            if snap.fasting.ramadan > 0 {
-                tags.append("Ramadhan \(snap.fasting.ramadan)")
-            }
-            if snap.fasting.mondayThursday > 0 {
-                tags.append(
-                    L.m(
-                        lang,
-                        en: "Mon–Thu \(snap.fasting.mondayThursday)",
-                        id: "Senin–Kamis \(snap.fasting.mondayThursday)",
-                        nl: "Ma–Do \(snap.fasting.mondayThursday)",
-                        fr: "Lun–Jeu \(snap.fasting.mondayThursday)",
-                        de: "Mo–Do \(snap.fasting.mondayThursday)",
-                        zh: "周一/周四 \(snap.fasting.mondayThursday)",
-                        ja: "月・木曜 \(snap.fasting.mondayThursday)"
-                    )
+
+        let fastingSubtitle: String = {
+            if qadhaLeft > 0 {
+                return L.m(
+                    lang,
+                    en: "\(qadhaLeft) Qadha days remaining",
+                    id: "Sisa Qadha \(qadhaLeft) hari",
+                    nl: "\(qadhaLeft) Qadha-dagen over",
+                    fr: "\(qadhaLeft) jours Qadha restants",
+                    de: "Noch \(qadhaLeft) Qadha-Tage",
+                    zh: "剩余补斋 \(qadhaLeft) 天",
+                    ja: "残りカダー \(qadhaLeft)日"
                 )
             }
-            if snap.fasting.ayyamulBidh > 0 {
-                tags.append("Ayyamul Bidh \(snap.fasting.ayyamulBidh)")
-            }
-            if snap.fasting.other > 0 {
-                tags.append(
-                    L.m(
-                        lang,
-                        en: "Other \(snap.fasting.other)",
-                        id: "Sunnah lain \(snap.fasting.other)",
-                        nl: "Overig \(snap.fasting.other)",
-                        fr: "Autre \(snap.fasting.other)",
-                        de: "Sonstige \(snap.fasting.other)",
-                        zh: "其他 \(snap.fasting.other)",
-                        ja: "その他 \(snap.fasting.other)"
-                    )
-                )
-            }
-            if tags.isEmpty {
-                return store.hijriDateString(date: Date())
-            }
-            return tags.joined(separator: " · ")
+            return store.hijriDateString(date: Date())
         }()
 
-        VStack(alignment: .leading, spacing: 13) {
-            // 1. Fasting Row (Categorized by Ramadan / Mon-Thu / Ayyamul Bidh + Qadha Progress)
-            Button {
+        let journalSubtitle: String = {
+            var base = L.m(
+                lang,
+                en: "\(snap.highlightsCount) verse highlights",
+                id: "\(snap.highlightsCount) sorotan ayat",
+                nl: "\(snap.highlightsCount) markeringen",
+                fr: "\(snap.highlightsCount) surlignages",
+                de: "\(snap.highlightsCount) Markierungen",
+                zh: "\(snap.highlightsCount) 处经文高亮",
+                ja: "ハイライト \(snap.highlightsCount)件"
+            )
+            if let mood = snap.dominantMood {
+                base += " · \(mood.title(for: lang))"
+            }
+            return base
+        }()
+
+        VStack(spacing: 0) {
+            nativeHighlightRow(
+                icon: "book.closed.fill",
+                iconTint: t.accent,
+                title: L.m(lang, en: "Khatam Progress", id: "Progres Khatam", nl: "Khatam-voortgang", fr: "Progression Khatam", de: "Khatam-Fortschritt", zh: "通读进度", ja: "ハタム進捗"),
+                subtitle: "\(allTimePages) / 604 \(L.pagesFull(lang).lowercased())",
+                value: store.khatamPercentText,
+                tokens: t,
+                isDark: isDark
+            ) {
+                QuranHaptics.selection()
+                store.showKhatamSheet = true
+            }
+
+            Divider()
+                .overlay(t.hairline)
+                .padding(.leading, 56)
+
+            nativeHighlightRow(
+                icon: "moon.stars.fill",
+                iconTint: t.softGold,
+                title: L.m(lang, en: "Fasting & Qadha", id: "Puasa & Qadha", nl: "Vasten & Qadha", fr: "Jeûne & Qadha", de: "Fasten & Qadha", zh: "斋戒与补斋", ja: "断食とカダー"),
+                subtitle: fastingSubtitle,
+                value: "\(snap.fastedDaysCount) \(L.daysUnit(lang).lowercased())",
+                tokens: t,
+                isDark: isDark
+            ) {
                 QuranHaptics.selection()
                 store.openFastingPage()
-            } label: {
-                VStack(alignment: .leading, spacing: 5) {
-                    HStack(alignment: .firstTextBaseline) {
-                        Text(L.m(lang, en: "Fasting", id: "Puasa", nl: "Vasten", fr: "Jeûne", de: "Fasten", zh: "斋戒", ja: "断食"))
-                            .font(.system(size: 12.5, weight: .semibold))
-                            .foregroundStyle(t.secondaryInk)
-
-                        Spacer()
-
-                        if store.qadhaTargetDays > 0 {
-                            Text("\(L.qadhaWord(lang)) \(store.qadhaCompletedDays)/\(store.qadhaTargetDays)")
-                                .font(.system(size: 11, weight: .semibold).monospacedDigit())
-                                .foregroundStyle(t.softGold)
-                                .padding(.horizontal, 8)
-                                .frame(height: 20)
-                                .background(t.softGold.opacity(0.14), in: Capsule())
-                        }
-
-                        HStack(spacing: 4) {
-                            Text("\(snap.fasting.total) \(L.daysUnit(lang).lowercased())")
-                                .font(.system(size: 15, weight: .bold).monospacedDigit())
-                                .foregroundStyle(t.primaryInk)
-                            Image(systemName: "chevron.right")
-                                .font(.system(size: 8.5, weight: .bold))
-                                .foregroundStyle(t.secondaryInk.opacity(0.6))
-                        }
-                    }
-
-                    Text(fastBreakdownText)
-                        .font(.system(size: 11.5, weight: .medium).monospacedDigit())
-                        .foregroundStyle(snap.fasting.total > 0 ? t.primaryInk.opacity(0.82) : t.secondaryInk)
-                        .lineLimit(1)
-                }
-                .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
 
-            Divider().overlay(t.hairline.opacity(0.8))
+            Divider()
+                .overlay(t.hairline)
+                .padding(.leading, 56)
 
-            // 2. Compact 3-Column Tabular Strip: Today's Wirid · Tasbih · Charity Days
-            Button {
+            nativeHighlightRow(
+                icon: "circle.dotted",
+                iconTint: t.accent,
+                title: L.m(lang, en: "Adhkar & Tasbih", id: "Dzikir & Tasbih", nl: "Adhkar & Tasbih", fr: "Adhkar & Tasbih", de: "Adhkar & Tasbih", zh: "赞词与念珠", ja: "ズィクルとタスビーフ"),
+                subtitle: "\(L.tasbihTitle(lang)) \(store.tasbihCount)" + (snap.charityDaysCount > 0 ? " · \(L.m(lang, en: "Charity", id: "Sedekah", nl: "Sadaqah", fr: "Sadaqa", de: "Sadaqa", zh: "施舍", ja: "喜捨")) \(snap.charityDaysCount)x" : ""),
+                value: L.m(lang, en: "\(adhkarDoneToday) today", id: "\(adhkarDoneToday) hari ini", nl: "\(adhkarDoneToday) vandaag", fr: "\(adhkarDoneToday) auj.", de: "\(adhkarDoneToday) heute", zh: "今日 \(adhkarDoneToday)", ja: "今日 \(adhkarDoneToday)"),
+                tokens: t,
+                isDark: isDark
+            ) {
                 QuranHaptics.selection()
                 store.openAdhkar()
-            } label: {
-                HStack(spacing: 0) {
-                    ledgerStatColumn(
-                        label: L.m(lang, en: "Adhkar Today", id: "Wirid Hari Ini", nl: "Adhkar vandaag", fr: "Adhkar du jour", de: "Adhkar heute", zh: "今日赞词", ja: "今日のズィクル"),
-                        value: "\(adhkarDoneToday)",
-                        tokens: t,
-                        alignment: .leading
-                    )
-
-                    Rectangle()
-                        .fill(t.hairline.opacity(0.8))
-                        .frame(width: 0.75, height: 28)
-
-                    ledgerStatColumn(
-                        label: L.tasbihTitle(lang),
-                        value: "\(store.tasbihCount)",
-                        tokens: t,
-                        alignment: .center
-                    )
-
-                    Rectangle()
-                        .fill(t.hairline.opacity(0.8))
-                        .frame(width: 0.75, height: 28)
-
-                    ledgerStatColumn(
-                        label: L.m(lang, en: "Charity Days", id: "Hari Sedekah", nl: "Sadaqah-dagen", fr: "Jours Sadaqa", de: "Sadaqa-Tage", zh: "施舍天数", ja: "喜捨日数"),
-                        value: "\(snap.charityDaysCount)",
-                        tokens: t,
-                        alignment: .trailing
-                    )
-                }
-                .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
 
-            Divider().overlay(t.hairline.opacity(0.8))
+            Divider()
+                .overlay(t.hairline)
+                .padding(.leading, 56)
 
-            // 3. Tadabbur Notes/Highlights + Proportional Mood Distribution Spectrum (Zero Duplicate Input Form!)
-            VStack(alignment: .leading, spacing: 9) {
-                Button {
-                    QuranHaptics.selection()
-                    dismiss()
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
-                        store.selectedTab = .bookmarks
-                    }
-                } label: {
-                    HStack {
-                        Text(
-                            L.m(
-                                lang,
-                                en: "Reflections & Highlights",
-                                id: "Catatan & Sorotan Ayat",
-                                nl: "Reflecties & markeringen",
-                                fr: "Notes & surlignages",
-                                de: "Notizen & Markierungen",
-                                zh: "读经札记与高亮",
-                                ja: "省察ノートとハイライト"
-                            )
-                        )
-                        .font(.system(size: 12.5, weight: .semibold))
-                        .foregroundStyle(t.secondaryInk)
-
-                        Spacer()
-
-                        HStack(spacing: 4) {
-                            Text(
-                                L.m(
-                                    lang,
-                                    en: "\(snap.journalNotesCount) notes · \(snap.highlightsCount) highlights",
-                                    id: "\(snap.journalNotesCount) catatan · \(snap.highlightsCount) sorotan",
-                                    nl: "\(snap.journalNotesCount) notities · \(snap.highlightsCount) markeringen",
-                                    fr: "\(snap.journalNotesCount) notes · \(snap.highlightsCount) surlignages",
-                                    de: "\(snap.journalNotesCount) Notizen · \(snap.highlightsCount) Markierungen",
-                                    zh: "\(snap.journalNotesCount) 札记 · \(snap.highlightsCount) 高亮",
-                                    ja: "ノート\(snap.journalNotesCount) · ハイライト\(snap.highlightsCount)"
-                                )
-                            )
-                            .font(.system(size: 12, weight: .semibold).monospacedDigit())
-                            .foregroundStyle(t.primaryInk)
-
-                            Image(systemName: "chevron.right")
-                                .font(.system(size: 8.5, weight: .bold))
-                                .foregroundStyle(t.secondaryInk.opacity(0.6))
-                        }
-                    }
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-
-                if !snap.topMoods.isEmpty && snap.totalMoodDays > 0 {
-                    // Proportional Stacked Mood Spectrum Bar
-                    GeometryReader { geo in
-                        let totalW = geo.size.width
-                        let gapCount = max(0, snap.topMoods.count - 1)
-                        let usableW = max(20, totalW - CGFloat(gapCount) * 2.5)
-
-                        HStack(spacing: 2.5) {
-                            ForEach(snap.topMoods, id: \.mood.id) { item in
-                                let frac = CGFloat(item.count) / CGFloat(max(1, snap.totalMoodDays))
-                                let isMoodFocused = (focusedMood == item.mood)
-                                let dimmed = (focusedMood != nil && !isMoodFocused)
-                                Capsule(style: .continuous)
-                                    .fill(item.mood.resolvedTint(isDark: isDark).opacity(dimmed ? 0.32 : 0.92))
-                                    .frame(width: max(8, usableW * frac), height: isMoodFocused ? 9 : 7)
-                            }
-                        }
-                        .frame(maxHeight: .infinity, alignment: .center)
-                    }
-                    .frame(height: 10)
-
-                    // Interactive Mood Distribution Chips (Tap to inspect exact share%)
-                    HStack(spacing: 6) {
-                        ForEach(snap.topMoods.prefix(4), id: \.mood.id) { item in
-                            let isMoodFocused = (focusedMood == item.mood)
-                            let pct = Int((Double(item.count) / Double(max(1, snap.totalMoodDays)) * 100.0).rounded())
-                            let mTint = item.mood.resolvedTint(isDark: isDark)
-
-                            Button {
-                                QuranHaptics.selection()
-                                withAnimation(QuranLiquidSpring.morph) {
-                                    focusedMood = (focusedMood == item.mood) ? nil : item.mood
-                                }
-                            } label: {
-                                HStack(spacing: 4.5) {
-                                    Circle()
-                                        .fill(mTint)
-                                        .frame(width: 6, height: 6)
-                                    Text(isMoodFocused ? "\(item.mood.title(for: lang)) \(pct)% (\(item.count))" : "\(item.mood.title(for: lang)) \(item.count)")
-                                        .font(.system(size: 11, weight: isMoodFocused ? .semibold : .medium).monospacedDigit())
-                                        .foregroundStyle(isMoodFocused ? t.primaryInk : t.secondaryInk)
-                                        .lineLimit(1)
-                                }
-                                .padding(.horizontal, 8.5)
-                                .frame(height: 23)
-                                .background(
-                                    isMoodFocused ? mTint.opacity(isDark ? 0.22 : 0.14) : t.insetSurface.opacity(0.68),
-                                    in: Capsule()
-                                )
-                            }
-                            .buttonStyle(.plain)
-                        }
-                        Spacer(minLength: 0)
-                    }
+            nativeHighlightRow(
+                icon: "bookmark.fill",
+                iconTint: t.softGold,
+                title: L.m(lang, en: "Notes & Highlights", id: "Catatan & Sorotan", nl: "Notities & markeringen", fr: "Notes & surlignages", de: "Notizen & Markierungen", zh: "札记与高亮", ja: "ノートとハイライト"),
+                subtitle: journalSubtitle,
+                value: "\(snap.journalNotesCount)",
+                tokens: t,
+                isDark: isDark
+            ) {
+                QuranHaptics.selection()
+                dismiss()
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
+                    store.selectedTab = .bookmarks
                 }
             }
         }
-        .padding(16)
         .quranEditorialSurface(cornerRadius: 20, clipsContent: false)
     }
 
-    private func ledgerStatColumn(
-        label: String,
+    private func nativeHighlightRow(
+        icon: String,
+        iconTint: Color,
+        title: String,
+        subtitle: String,
         value: String,
         tokens t: QuranThemeTokens,
-        alignment: HorizontalAlignment
+        isDark: Bool,
+        action: @escaping () -> Void
     ) -> some View {
-        VStack(alignment: alignment, spacing: 2.5) {
-            Text(value)
-                .font(.system(size: 16, weight: .bold).monospacedDigit())
-                .foregroundStyle(t.primaryInk)
-                .contentTransition(.numericText())
-            Text(label)
-                .font(.system(size: 10.5, weight: .medium))
-                .foregroundStyle(t.secondaryInk)
-                .lineLimit(1)
+        Button(action: action) {
+            HStack(spacing: 12) {
+                Image(systemName: icon)
+                    .font(.system(size: 13.5, weight: .semibold))
+                    .foregroundStyle(iconTint)
+                    .frame(width: 30, height: 30)
+                    .background(iconTint.opacity(isDark ? 0.18 : 0.12), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title)
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundStyle(t.primaryInk)
+                        .lineLimit(1)
+
+                    Text(subtitle)
+                        .font(.system(size: 12, weight: .regular).monospacedDigit())
+                        .foregroundStyle(t.secondaryInk)
+                        .lineLimit(1)
+                }
+
+                Spacer(minLength: 8)
+
+                HStack(spacing: 5) {
+                    Text(value)
+                        .font(.system(size: 13.5, weight: .medium).monospacedDigit())
+                        .foregroundStyle(t.secondaryInk)
+                        .lineLimit(1)
+
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(t.secondaryInk.opacity(0.55))
+                }
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 11.5)
+            .contentShape(Rectangle())
         }
-        .frame(maxWidth: .infinity, alignment: Alignment(horizontal: alignment, vertical: .center))
+        .buttonStyle(.plain)
     }
 }
