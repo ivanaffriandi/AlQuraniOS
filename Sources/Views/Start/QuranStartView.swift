@@ -426,131 +426,106 @@ struct QuranStartView: View {
         }
     }
 
+    @ViewBuilder
+    private func startBottomGlassContainer<Content: View>(@ViewBuilder content: () -> Content) -> some View {
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            GlassEffectContainer(spacing: 10) {
+                content()
+            }
+        } else {
+            content()
+        }
+        #else
+        content()
+        #endif
+    }
+
     private func bottomControlsSection(tokens t: QuranThemeTokens, isDark: Bool, lang: AppLanguage) -> some View {
         let trimmedDraft = startNameDraft.trimmingCharacters(in: .whitespacesAndNewlines)
         let hasTypedName = !trimmedDraft.isEmpty
 
         return VStack(spacing: 14) {
-            ZStack {
-                if hasCompletedStartNameStep {
-                    // Full Liquid Glass Track + Tactile Progressive Haptic Liquid Glass Droplet Arrow Thumb
-                    QuranLiquidSlideControl(
-                        title: L.slideToRead(lang),
-                        labelColor: t.secondaryInk.opacity(isDark ? 0.92 : 0.88),
-                        shimmerColor: isDark ? Color.white.opacity(0.95) : t.primaryInk.opacity(0.78),
-                        knobFill: isDark ? Color.white.opacity(0.96) : Color.white,
-                        knobIconColor: isDark ? Color(white: 0.10) : t.primaryInk,
-                        progressFill: t.primaryInk.opacity(isDark ? 0.13 : 0.06),
-                        morphNamespace: startBottomPillNamespace,
-                        trackMorphID: "startBottomLiquidTrack",
-                        knobMorphID: "startBottomLiquidKnob"
-                    ) {
-                        isThemeSliderExpanded = false
-                        triggerBismillahLaunch()
-                    }
-                    .transition(.identity)
-                } else {
-                    // First-Install Native Liquid Glass Name Input Pillbar (Zero Auto-Keyboard; Kenyal Morphs Into Slider on Checkmark!)
-                    HStack(spacing: 10) {
-                        Image(systemName: "person")
-                            .font(.system(size: 14.5, weight: .semibold))
-                            .foregroundStyle(isStartNameFocused || hasTypedName ? t.primaryInk.opacity(0.88) : t.secondaryInk.opacity(0.76))
-                            .padding(.leading, 14)
-
-                        TextField(
-                            L.m(
-                                lang,
-                                en: "Your name",
-                                id: "Nama panggilanmu",
-                                nl: "Jouw naam",
-                                fr: "Votre prénom",
-                                de: "Dein Name",
-                                zh: "你的称呼",
-                                ja: "お名前"
-                            ),
-                            text: $startNameDraft
-                        )
-                        .font(.system(size: 15, weight: .medium))
-                        .foregroundStyle(t.primaryInk)
-                        .tint(t.accent)
-                        .focused($isStartNameFocused)
-                        .submitLabel(.done)
-                        .autocorrectionDisabled()
-                        .onSubmit {
-                            completeStartNameOnboarding()
+            startBottomGlassContainer {
+                ZStack {
+                    if hasCompletedStartNameStep {
+                        // Full Liquid Glass Track + Tactile Progressive Haptic Liquid Glass Droplet Arrow Thumb
+                        QuranLiquidSlideControl(
+                            title: L.slideToRead(lang),
+                            labelColor: t.secondaryInk.opacity(isDark ? 0.92 : 0.88),
+                            shimmerColor: isDark ? Color.white.opacity(0.95) : t.primaryInk.opacity(0.78),
+                            knobFill: isDark ? Color.white.opacity(0.96) : Color.white,
+                            knobIconColor: isDark ? Color(white: 0.10) : t.primaryInk,
+                            progressFill: t.primaryInk.opacity(isDark ? 0.13 : 0.06),
+                            morphNamespace: startBottomPillNamespace,
+                            trackMorphID: "startBottomLiquidTrack",
+                            knobMorphID: "startBottomLiquidKnob"
+                        ) {
+                            isThemeSliderExpanded = false
+                            triggerBismillahLaunch()
                         }
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .transition(.identity)
+                    } else {
+                        // First-Install Separated Native Liquid Glass Name Pillbar (No Icon!) + Separate Checkmark Orb -> Kenyal Morphs Into Slider!
+                        HStack(spacing: 10) {
+                            TextField(
+                                L.m(
+                                    lang,
+                                    en: "Your name",
+                                    id: "Nama panggilanmu",
+                                    nl: "Jouw naam",
+                                    fr: "Votre prénom",
+                                    de: "Dein Name",
+                                    zh: "你的称呼",
+                                    ja: "お名前"
+                                ),
+                                text: $startNameDraft
+                            )
+                            .font(.system(size: 15.5, weight: .medium))
+                            .foregroundStyle(t.primaryInk)
+                            .tint(t.accent)
+                            .focused($isStartNameFocused)
+                            .submitLabel(.done)
+                            .autocorrectionDisabled()
+                            .onSubmit {
+                                completeStartNameOnboarding()
+                            }
+                            .padding(.horizontal, 20)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .frame(height: 56)
+                            .contentShape(Capsule(style: .continuous))
+                            .onTapGesture {
+                                if !isStartNameFocused {
+                                    QuranHaptics.selection()
+                                    isStartNameFocused = true
+                                }
+                            }
+                            .quranGlassCapsule(interactive: true)
+                            .matchedGeometryEffect(id: "startBottomLiquidTrack", in: startBottomPillNamespace)
 
-                        Button {
-                            completeStartNameOnboarding()
-                        } label: {
-                            ZStack {
-                                Circle()
-                                    .fill(
-                                        hasTypedName
-                                            ? (isDark ? Color.white.opacity(0.96) : Color.white)
-                                            : (isDark ? Color.white.opacity(0.84) : Color.white.opacity(0.92))
-                                    )
-                                    .overlay(
-                                        Circle()
-                                            .fill(
-                                                RadialGradient(
-                                                    colors: [
-                                                        Color.white.opacity(0.65),
-                                                        Color.white.opacity(0.0)
-                                                    ],
-                                                    center: UnitPoint(x: 0.30, y: 0.24),
-                                                    startRadius: 1,
-                                                    endRadius: 24
-                                                )
-                                            )
-                                    )
-                                    .overlay(
-                                        Circle()
-                                            .strokeBorder(
-                                                LinearGradient(
-                                                    colors: [
-                                                        Color.white.opacity(0.95),
-                                                        Color.black.opacity(0.08)
-                                                    ],
-                                                    startPoint: .topLeading,
-                                                    endPoint: .bottomTrailing
-                                                ),
-                                                lineWidth: 0.8
-                                            )
-                                    )
-                                    .shadow(color: Color.black.opacity(isDark ? 0.26 : 0.14), radius: 8, x: 0, y: 3)
-
+                            Button {
+                                completeStartNameOnboarding()
+                            } label: {
                                 Image(systemName: "checkmark")
-                                    .font(.system(size: 15.5, weight: .bold))
+                                    .font(.system(size: 16.5, weight: .bold))
                                     .foregroundStyle(
                                         hasTypedName
-                                            ? (isDark ? Color(white: 0.10) : t.primaryInk)
-                                            : (isDark ? Color(white: 0.18).opacity(0.75) : t.primaryInk.opacity(0.65))
+                                            ? t.primaryInk
+                                            : t.primaryInk.opacity(isDark ? 0.76 : 0.62)
                                     )
-                                    .scaleEffect(hasTypedName ? 1.04 : 0.94)
+                                    .scaleEffect(hasTypedName ? 1.05 : 0.94)
                                     .animation(QuranLiquidSpring.jellyPress, value: hasTypedName)
+                                    .frame(width: 56, height: 56)
+                                    .contentShape(Circle())
+                                    .quranGlassOrb(interactive: true)
+                                    .matchedGeometryEffect(id: "startBottomLiquidKnob", in: startBottomPillNamespace)
                             }
-                            .frame(width: 48, height: 48)
-                            .matchedGeometryEffect(id: "startBottomLiquidKnob", in: startBottomPillNamespace)
-                            .contentShape(Circle())
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(L.continueButton(lang))
                         }
-                        .buttonStyle(.plain)
-                        .padding(.trailing, 4)
-                        .accessibilityLabel(L.continueButton(lang))
+                        .frame(maxWidth: 296)
+                        .transition(.identity)
                     }
-                    .frame(maxWidth: 296)
-                    .frame(height: 56)
-                    .contentShape(Capsule(style: .continuous))
-                    .onTapGesture {
-                        if !isStartNameFocused {
-                            QuranHaptics.selection()
-                            isStartNameFocused = true
-                        }
-                    }
-                    .quranGlassCapsule(interactive: true)
-                    .matchedGeometryEffect(id: "startBottomLiquidTrack", in: startBottomPillNamespace)
-                    .transition(.identity)
                 }
             }
             .scaleEffect(x: nameMorphBounceScale, y: 2.0 - nameMorphBounceScale)
@@ -596,7 +571,7 @@ struct QuranStartView: View {
     }
 }
 
-// MARK: - 16-Node Perceptual Metal MeshGradient + Architectural Light Refraction & Fine Archival Micro-Grain Backdrop
+// MARK: - Pure Seamless Atmospheric Silk Backdrop (Zero Grain/Noise Pattern, Zero Patchy Mesh Bands — Ultra-Clean Native iOS Sky & Horizon Glow)
 
 private struct QuranStartSanctuaryMeshBackdrop: View {
     let edition: QuranAppTheme
@@ -606,466 +581,284 @@ private struct QuranStartSanctuaryMeshBackdrop: View {
 
     @Environment(\.scenePhase) private var scenePhase
 
-    struct ThemeMeshMatrix {
-        let colors: [Color] // 16 nodes (4x4)
-        let causticPrimary: Color
-        let causticSecondary: Color
-        let beamAngleDegrees: Double
-        let beamOriginX: CGFloat
+    struct CleanAtmospherePalette {
+        let zenith: Color
+        let upperSky: Color
+        let midHorizon: Color
+        let lowerBase: Color
+        let centerAura: Color
+        let horizonGlow: Color
     }
 
-    /// Pre-rendered 128x128 physical Gaussian film/parchment micro-grain tile (0.0% per-frame CPU, eliminates all 8-bit OLED gradient banding).
-    static let archivalGrainTile: UIImage = {
-        let dim = 128
-        let total = dim * dim
-        var pixels = [UInt8](repeating: 0, count: total * 4)
-        var state: UInt64 = 0x9E37_79B9_7F4A_7C15
-        func nextUnit() -> Double {
-            state &+= 0x9E37_79B9_7F4A_7C15
-            var z = state
-            z = (z ^ (z >> 30)) &* 0xBF58_476D_1CE4_E5B9
-            z = (z ^ (z >> 27)) &* 0x94D0_49BB_1331_11EB
-            z = z ^ (z >> 31)
-            return Double(z & 0xFFFF_FFFF) / Double(UInt32.max)
-        }
-        for i in 0..<total {
-            let u1 = max(1e-6, nextUnit())
-            let u2 = nextUnit()
-            let gauss = sqrt(-2.0 * log(u1)) * cos(2.0 * .pi * u2)
-            let centered = min(255.0, max(0.0, 128.0 + gauss * 38.0))
-            let lum = UInt8(centered)
-            let base = i * 4
-            pixels[base] = lum
-            pixels[base + 1] = lum
-            pixels[base + 2] = lum
-            pixels[base + 3] = 255
-        }
-        let colorSpace = CGColorSpaceCreateDeviceRGB()
-        let bitmapInfo = CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue)
-        guard let provider = CGDataProvider(data: Data(pixels) as CFData),
-              let cgImg = CGImage(
-                  width: dim,
-                  height: dim,
-                  bitsPerComponent: 8,
-                  bitsPerPixel: 32,
-                  bytesPerRow: dim * 4,
-                  space: colorSpace,
-                  bitmapInfo: bitmapInfo,
-                  provider: provider,
-                  decode: nil,
-                  shouldInterpolate: false,
-                  intent: .defaultIntent
-              ) else {
-            return UIImage()
-        }
-        return UIImage(cgImage: cgImg, scale: 2.0, orientation: .up)
-    }()
-
-    static func matrix(for edition: QuranAppTheme, isDark: Bool) -> ThemeMeshMatrix {
+    static func palette(for edition: QuranAppTheme, isDark: Bool) -> CleanAtmospherePalette {
         func c(_ r: Double, _ g: Double, _ b: Double) -> Color {
             Color(red: r, green: g, blue: b)
         }
         switch edition {
         case .ivory:
             return isDark
-                ? ThemeMeshMatrix(
-                    colors: [
-                        c(0.12, 0.15, 0.25), c(0.16, 0.20, 0.34), c(0.22, 0.26, 0.40), c(0.14, 0.18, 0.29),
-                        c(0.15, 0.18, 0.29), c(0.25, 0.29, 0.44), c(0.32, 0.31, 0.42), c(0.18, 0.22, 0.34),
-                        c(0.17, 0.19, 0.28), c(0.30, 0.27, 0.33), c(0.38, 0.32, 0.28), c(0.21, 0.21, 0.28),
-                        c(0.13, 0.14, 0.21), c(0.22, 0.20, 0.25), c(0.26, 0.23, 0.23), c(0.14, 0.15, 0.22)
-                    ],
-                    causticPrimary: c(0.94, 0.84, 0.64),
-                    causticSecondary: c(0.52, 0.66, 0.94),
-                    beamAngleDegrees: -24,
-                    beamOriginX: 0.74
+                ? CleanAtmospherePalette(
+                    zenith: c(0.12, 0.15, 0.25),
+                    upperSky: c(0.16, 0.20, 0.32),
+                    midHorizon: c(0.21, 0.22, 0.31),
+                    lowerBase: c(0.17, 0.17, 0.23),
+                    centerAura: c(0.92, 0.82, 0.64),
+                    horizonGlow: c(0.54, 0.66, 0.90)
                 )
-                : ThemeMeshMatrix(
-                    colors: [
-                        c(0.97, 0.96, 0.93), c(0.95, 0.94, 0.90), c(0.93, 0.93, 0.91), c(0.96, 0.95, 0.92),
-                        c(0.96, 0.94, 0.90), c(0.99, 0.97, 0.93), c(0.92, 0.93, 0.92), c(0.95, 0.94, 0.90),
-                        c(0.94, 0.91, 0.85), c(0.97, 0.93, 0.86), c(0.95, 0.90, 0.82), c(0.93, 0.90, 0.85),
-                        c(0.91, 0.88, 0.82), c(0.94, 0.89, 0.81), c(0.92, 0.87, 0.79), c(0.90, 0.87, 0.81)
-                    ],
-                    causticPrimary: c(1.00, 0.96, 0.86),
-                    causticSecondary: c(0.84, 0.76, 0.60),
-                    beamAngleDegrees: -22,
-                    beamOriginX: 0.72
+                : CleanAtmospherePalette(
+                    zenith: c(0.98, 0.97, 0.94),
+                    upperSky: c(0.97, 0.95, 0.91),
+                    midHorizon: c(0.96, 0.93, 0.87),
+                    lowerBase: c(0.93, 0.89, 0.83),
+                    centerAura: c(1.00, 0.98, 0.92),
+                    horizonGlow: c(0.90, 0.83, 0.70)
                 )
 
         case .linen:
             return isDark
-                ? ThemeMeshMatrix(
-                    colors: [
-                        c(0.18, 0.13, 0.12), c(0.26, 0.18, 0.15), c(0.23, 0.16, 0.14), c(0.17, 0.12, 0.11),
-                        c(0.23, 0.16, 0.13), c(0.39, 0.25, 0.18), c(0.33, 0.21, 0.17), c(0.21, 0.15, 0.13),
-                        c(0.21, 0.15, 0.12), c(0.37, 0.24, 0.18), c(0.45, 0.29, 0.20), c(0.23, 0.16, 0.14),
-                        c(0.16, 0.11, 0.10), c(0.25, 0.17, 0.14), c(0.29, 0.20, 0.15), c(0.16, 0.12, 0.11)
-                    ],
-                    causticPrimary: c(0.98, 0.72, 0.48),
-                    causticSecondary: c(0.84, 0.52, 0.38),
-                    beamAngleDegrees: 21,
-                    beamOriginX: 0.28
+                ? CleanAtmospherePalette(
+                    zenith: c(0.17, 0.12, 0.11),
+                    upperSky: c(0.23, 0.16, 0.14),
+                    midHorizon: c(0.29, 0.20, 0.16),
+                    lowerBase: c(0.21, 0.15, 0.13),
+                    centerAura: c(0.96, 0.74, 0.52),
+                    horizonGlow: c(0.82, 0.54, 0.40)
                 )
-                : ThemeMeshMatrix(
-                    colors: [
-                        c(0.96, 0.93, 0.89), c(0.94, 0.89, 0.84), c(0.96, 0.92, 0.88), c(0.95, 0.91, 0.87),
-                        c(0.94, 0.88, 0.82), c(0.98, 0.94, 0.89), c(0.93, 0.87, 0.81), c(0.95, 0.90, 0.85),
-                        c(0.92, 0.85, 0.78), c(0.95, 0.88, 0.80), c(0.96, 0.90, 0.83), c(0.91, 0.84, 0.77),
-                        c(0.89, 0.81, 0.73), c(0.92, 0.84, 0.76), c(0.90, 0.82, 0.74), c(0.88, 0.80, 0.73)
-                    ],
-                    causticPrimary: c(1.00, 0.94, 0.86),
-                    causticSecondary: c(0.86, 0.64, 0.48),
-                    beamAngleDegrees: 20,
-                    beamOriginX: 0.28
+                : CleanAtmospherePalette(
+                    zenith: c(0.97, 0.94, 0.90),
+                    upperSky: c(0.96, 0.91, 0.86),
+                    midHorizon: c(0.94, 0.88, 0.82),
+                    lowerBase: c(0.91, 0.84, 0.77),
+                    centerAura: c(1.00, 0.96, 0.90),
+                    horizonGlow: c(0.88, 0.72, 0.58)
                 )
 
         case .ink:
             return isDark
-                ? ThemeMeshMatrix(
-                    colors: [
-                        c(0.11, 0.13, 0.18), c(0.16, 0.19, 0.26), c(0.20, 0.23, 0.31), c(0.13, 0.15, 0.21),
-                        c(0.14, 0.17, 0.23), c(0.24, 0.28, 0.37), c(0.28, 0.31, 0.40), c(0.16, 0.19, 0.26),
-                        c(0.14, 0.16, 0.22), c(0.22, 0.25, 0.33), c(0.29, 0.29, 0.35), c(0.16, 0.18, 0.24),
-                        c(0.10, 0.12, 0.17), c(0.17, 0.19, 0.25), c(0.20, 0.21, 0.27), c(0.11, 0.13, 0.18)
-                    ],
-                    causticPrimary: c(0.90, 0.93, 0.99),
-                    causticSecondary: c(0.66, 0.74, 0.90),
-                    beamAngleDegrees: -18,
-                    beamOriginX: 0.66
+                ? CleanAtmospherePalette(
+                    zenith: c(0.11, 0.13, 0.19),
+                    upperSky: c(0.15, 0.18, 0.25),
+                    midHorizon: c(0.19, 0.22, 0.30),
+                    lowerBase: c(0.14, 0.16, 0.22),
+                    centerAura: c(0.86, 0.90, 0.98),
+                    horizonGlow: c(0.60, 0.68, 0.84)
                 )
-                : ThemeMeshMatrix(
-                    colors: [
-                        c(0.96, 0.96, 0.97), c(0.93, 0.94, 0.95), c(0.95, 0.95, 0.96), c(0.96, 0.96, 0.97),
-                        c(0.94, 0.94, 0.95), c(0.98, 0.98, 0.99), c(0.91, 0.92, 0.93), c(0.95, 0.95, 0.96),
-                        c(0.92, 0.92, 0.93), c(0.95, 0.95, 0.96), c(0.93, 0.93, 0.94), c(0.90, 0.91, 0.92),
-                        c(0.88, 0.89, 0.90), c(0.91, 0.91, 0.92), c(0.89, 0.90, 0.91), c(0.87, 0.88, 0.89)
-                    ],
-                    causticPrimary: c(1.00, 1.00, 1.00),
-                    causticSecondary: c(0.76, 0.78, 0.82),
-                    beamAngleDegrees: -18,
-                    beamOriginX: 0.66
+                : CleanAtmospherePalette(
+                    zenith: c(0.98, 0.98, 0.99),
+                    upperSky: c(0.96, 0.96, 0.97),
+                    midHorizon: c(0.94, 0.94, 0.96),
+                    lowerBase: c(0.90, 0.91, 0.93),
+                    centerAura: c(1.00, 1.00, 1.00),
+                    horizonGlow: c(0.80, 0.82, 0.86)
                 )
 
         case .madinah:
             return isDark
-                ? ThemeMeshMatrix(
-                    colors: [
-                        c(0.09, 0.19, 0.15), c(0.13, 0.27, 0.22), c(0.19, 0.33, 0.26), c(0.11, 0.21, 0.17),
-                        c(0.12, 0.25, 0.20), c(0.19, 0.39, 0.30), c(0.30, 0.39, 0.27), c(0.15, 0.27, 0.21),
-                        c(0.13, 0.24, 0.19), c(0.28, 0.37, 0.26), c(0.42, 0.37, 0.22), c(0.17, 0.27, 0.20),
-                        c(0.09, 0.18, 0.14), c(0.18, 0.27, 0.20), c(0.25, 0.27, 0.18), c(0.10, 0.19, 0.15)
-                    ],
-                    causticPrimary: c(0.96, 0.82, 0.46),
-                    causticSecondary: c(0.32, 0.82, 0.60),
-                    beamAngleDegrees: -25,
-                    beamOriginX: 0.74
+                ? CleanAtmospherePalette(
+                    zenith: c(0.09, 0.18, 0.15),
+                    upperSky: c(0.13, 0.25, 0.20),
+                    midHorizon: c(0.19, 0.29, 0.22),
+                    lowerBase: c(0.14, 0.22, 0.17),
+                    centerAura: c(0.94, 0.82, 0.48),
+                    horizonGlow: c(0.36, 0.78, 0.58)
                 )
-                : ThemeMeshMatrix(
-                    colors: [
-                        c(0.92, 0.94, 0.90), c(0.87, 0.92, 0.87), c(0.93, 0.93, 0.86), c(0.94, 0.93, 0.88),
-                        c(0.88, 0.93, 0.88), c(0.96, 0.97, 0.92), c(0.95, 0.91, 0.80), c(0.91, 0.92, 0.86),
-                        c(0.84, 0.90, 0.84), c(0.94, 0.92, 0.82), c(0.96, 0.88, 0.72), c(0.88, 0.90, 0.83),
-                        c(0.79, 0.87, 0.80), c(0.89, 0.88, 0.77), c(0.92, 0.84, 0.68), c(0.82, 0.86, 0.78)
-                    ],
-                    causticPrimary: c(0.99, 0.94, 0.78),
-                    causticSecondary: c(0.36, 0.68, 0.52),
-                    beamAngleDegrees: -24,
-                    beamOriginX: 0.74
+                : CleanAtmospherePalette(
+                    zenith: c(0.94, 0.96, 0.93),
+                    upperSky: c(0.92, 0.95, 0.90),
+                    midHorizon: c(0.93, 0.92, 0.84),
+                    lowerBase: c(0.87, 0.89, 0.81),
+                    centerAura: c(0.99, 0.96, 0.84),
+                    horizonGlow: c(0.56, 0.78, 0.66)
                 )
 
         case .mist:
             return isDark
-                ? ThemeMeshMatrix(
-                    colors: [
-                        c(0.09, 0.17, 0.30), c(0.14, 0.26, 0.43), c(0.19, 0.34, 0.52), c(0.11, 0.20, 0.35),
-                        c(0.12, 0.24, 0.40), c(0.21, 0.40, 0.60), c(0.27, 0.46, 0.66), c(0.16, 0.28, 0.45),
-                        c(0.14, 0.26, 0.42), c(0.25, 0.44, 0.63), c(0.35, 0.51, 0.68), c(0.18, 0.31, 0.48),
-                        c(0.10, 0.18, 0.32), c(0.18, 0.31, 0.48), c(0.23, 0.36, 0.52), c(0.11, 0.20, 0.34)
-                    ],
-                    causticPrimary: c(0.66, 0.88, 1.00),
-                    causticSecondary: c(0.42, 0.82, 0.92),
-                    beamAngleDegrees: -20,
-                    beamOriginX: 0.66
+                ? CleanAtmospherePalette(
+                    zenith: c(0.09, 0.17, 0.30),
+                    upperSky: c(0.13, 0.25, 0.42),
+                    midHorizon: c(0.18, 0.33, 0.51),
+                    lowerBase: c(0.14, 0.24, 0.39),
+                    centerAura: c(0.68, 0.88, 1.00),
+                    horizonGlow: c(0.44, 0.78, 0.92)
                 )
-                : ThemeMeshMatrix(
-                    colors: [
-                        c(0.85, 0.91, 0.97), c(0.80, 0.88, 0.96), c(0.88, 0.93, 0.98), c(0.86, 0.92, 0.97),
-                        c(0.82, 0.89, 0.96), c(0.94, 0.97, 0.99), c(0.86, 0.92, 0.97), c(0.89, 0.93, 0.97),
-                        c(0.78, 0.87, 0.95), c(0.89, 0.93, 0.96), c(0.95, 0.93, 0.88), c(0.84, 0.90, 0.95),
-                        c(0.73, 0.83, 0.92), c(0.83, 0.89, 0.94), c(0.90, 0.90, 0.87), c(0.77, 0.85, 0.92)
-                    ],
-                    causticPrimary: c(1.00, 0.99, 0.95),
-                    causticSecondary: c(0.48, 0.72, 0.90),
-                    beamAngleDegrees: -20,
-                    beamOriginX: 0.66
+                : CleanAtmospherePalette(
+                    zenith: c(0.90, 0.95, 0.99),
+                    upperSky: c(0.86, 0.92, 0.98),
+                    midHorizon: c(0.84, 0.90, 0.96),
+                    lowerBase: c(0.79, 0.87, 0.94),
+                    centerAura: c(1.00, 0.99, 0.97),
+                    horizonGlow: c(0.58, 0.78, 0.94)
                 )
 
         case .sage:
             return isDark
-                ? ThemeMeshMatrix(
-                    colors: [
-                        c(0.10, 0.19, 0.16), c(0.15, 0.28, 0.23), c(0.20, 0.34, 0.28), c(0.12, 0.22, 0.18),
-                        c(0.14, 0.26, 0.21), c(0.23, 0.41, 0.33), c(0.28, 0.44, 0.35), c(0.16, 0.28, 0.23),
-                        c(0.14, 0.25, 0.21), c(0.26, 0.41, 0.33), c(0.34, 0.44, 0.33), c(0.18, 0.29, 0.23),
-                        c(0.10, 0.18, 0.15), c(0.18, 0.28, 0.23), c(0.21, 0.31, 0.25), c(0.11, 0.19, 0.16)
-                    ],
-                    causticPrimary: c(0.66, 0.92, 0.76),
-                    causticSecondary: c(0.90, 0.86, 0.60),
-                    beamAngleDegrees: -22,
-                    beamOriginX: 0.70
+                ? CleanAtmospherePalette(
+                    zenith: c(0.10, 0.18, 0.15),
+                    upperSky: c(0.14, 0.26, 0.21),
+                    midHorizon: c(0.19, 0.31, 0.25),
+                    lowerBase: c(0.14, 0.23, 0.19),
+                    centerAura: c(0.68, 0.90, 0.76),
+                    horizonGlow: c(0.84, 0.82, 0.58)
                 )
-                : ThemeMeshMatrix(
-                    colors: [
-                        c(0.86, 0.92, 0.88), c(0.82, 0.89, 0.84), c(0.89, 0.93, 0.89), c(0.87, 0.92, 0.88),
-                        c(0.83, 0.90, 0.85), c(0.94, 0.97, 0.93), c(0.88, 0.93, 0.87), c(0.86, 0.91, 0.87),
-                        c(0.79, 0.87, 0.82), c(0.89, 0.93, 0.86), c(0.94, 0.92, 0.83), c(0.83, 0.89, 0.84),
-                        c(0.74, 0.83, 0.77), c(0.83, 0.88, 0.82), c(0.88, 0.88, 0.80), c(0.77, 0.84, 0.79)
-                    ],
-                    causticPrimary: c(0.98, 0.98, 0.90),
-                    causticSecondary: c(0.46, 0.68, 0.54),
-                    beamAngleDegrees: -22,
-                    beamOriginX: 0.70
+                : CleanAtmospherePalette(
+                    zenith: c(0.91, 0.95, 0.92),
+                    upperSky: c(0.87, 0.93, 0.89),
+                    midHorizon: c(0.86, 0.91, 0.86),
+                    lowerBase: c(0.80, 0.87, 0.82),
+                    centerAura: c(0.99, 0.99, 0.94),
+                    horizonGlow: c(0.56, 0.76, 0.64)
                 )
 
         case .dusk:
             return isDark
-                ? ThemeMeshMatrix(
-                    colors: [
-                        c(0.14, 0.12, 0.27), c(0.21, 0.18, 0.39), c(0.27, 0.21, 0.45), c(0.16, 0.14, 0.30),
-                        c(0.18, 0.16, 0.34), c(0.33, 0.25, 0.53), c(0.41, 0.28, 0.49), c(0.21, 0.18, 0.36),
-                        c(0.20, 0.17, 0.33), c(0.38, 0.27, 0.46), c(0.51, 0.33, 0.43), c(0.24, 0.19, 0.34),
-                        c(0.14, 0.12, 0.24), c(0.24, 0.18, 0.33), c(0.30, 0.21, 0.33), c(0.15, 0.13, 0.26)
-                    ],
-                    causticPrimary: c(0.96, 0.68, 0.74),
-                    causticSecondary: c(0.68, 0.60, 0.98),
-                    beamAngleDegrees: -26,
-                    beamOriginX: 0.72
+                ? CleanAtmospherePalette(
+                    zenith: c(0.13, 0.12, 0.26),
+                    upperSky: c(0.19, 0.17, 0.35),
+                    midHorizon: c(0.28, 0.21, 0.39),
+                    lowerBase: c(0.21, 0.16, 0.30),
+                    centerAura: c(0.94, 0.70, 0.76),
+                    horizonGlow: c(0.68, 0.60, 0.96)
                 )
-                : ThemeMeshMatrix(
-                    colors: [
-                        c(0.88, 0.86, 0.95), c(0.84, 0.82, 0.93), c(0.91, 0.87, 0.94), c(0.89, 0.87, 0.95),
-                        c(0.85, 0.83, 0.93), c(0.95, 0.92, 0.97), c(0.94, 0.86, 0.90), c(0.89, 0.86, 0.93),
-                        c(0.82, 0.80, 0.90), c(0.92, 0.85, 0.89), c(0.97, 0.84, 0.78), c(0.87, 0.82, 0.89),
-                        c(0.77, 0.75, 0.86), c(0.87, 0.80, 0.85), c(0.93, 0.80, 0.75), c(0.81, 0.77, 0.86)
-                    ],
-                    causticPrimary: c(0.99, 0.88, 0.80),
-                    causticSecondary: c(0.62, 0.52, 0.82),
-                    beamAngleDegrees: -25,
-                    beamOriginX: 0.72
+                : CleanAtmospherePalette(
+                    zenith: c(0.92, 0.90, 0.97),
+                    upperSky: c(0.90, 0.88, 0.96),
+                    midHorizon: c(0.93, 0.87, 0.91),
+                    lowerBase: c(0.86, 0.81, 0.88),
+                    centerAura: c(0.99, 0.92, 0.88),
+                    horizonGlow: c(0.70, 0.60, 0.86)
                 )
 
         case .dune:
             return isDark
-                ? ThemeMeshMatrix(
-                    colors: [
-                        c(0.18, 0.13, 0.13), c(0.28, 0.19, 0.16), c(0.34, 0.23, 0.17), c(0.20, 0.14, 0.13),
-                        c(0.24, 0.17, 0.14), c(0.43, 0.28, 0.18), c(0.51, 0.33, 0.20), c(0.27, 0.19, 0.15),
-                        c(0.23, 0.16, 0.13), c(0.41, 0.27, 0.18), c(0.55, 0.35, 0.20), c(0.28, 0.19, 0.15),
-                        c(0.16, 0.12, 0.11), c(0.27, 0.18, 0.14), c(0.33, 0.22, 0.15), c(0.17, 0.12, 0.11)
-                    ],
-                    causticPrimary: c(1.00, 0.74, 0.40),
-                    causticSecondary: c(0.90, 0.52, 0.34),
-                    beamAngleDegrees: -27,
-                    beamOriginX: 0.76
+                ? CleanAtmospherePalette(
+                    zenith: c(0.17, 0.12, 0.12),
+                    upperSky: c(0.25, 0.17, 0.14),
+                    midHorizon: c(0.34, 0.22, 0.16),
+                    lowerBase: c(0.24, 0.16, 0.13),
+                    centerAura: c(0.98, 0.74, 0.44),
+                    horizonGlow: c(0.88, 0.56, 0.36)
                 )
-                : ThemeMeshMatrix(
-                    colors: [
-                        c(0.95, 0.91, 0.84), c(0.93, 0.87, 0.77), c(0.96, 0.90, 0.80), c(0.95, 0.90, 0.83),
-                        c(0.93, 0.86, 0.76), c(0.98, 0.94, 0.86), c(0.97, 0.86, 0.69), c(0.94, 0.87, 0.77),
-                        c(0.90, 0.81, 0.68), c(0.96, 0.86, 0.70), c(0.98, 0.82, 0.58), c(0.92, 0.82, 0.68),
-                        c(0.85, 0.74, 0.60), c(0.92, 0.79, 0.62), c(0.94, 0.76, 0.53), c(0.87, 0.75, 0.60)
-                    ],
-                    causticPrimary: c(1.00, 0.92, 0.74),
-                    causticSecondary: c(0.86, 0.58, 0.32),
-                    beamAngleDegrees: -26,
-                    beamOriginX: 0.76
+                : CleanAtmospherePalette(
+                    zenith: c(0.97, 0.94, 0.88),
+                    upperSky: c(0.96, 0.90, 0.82),
+                    midHorizon: c(0.95, 0.86, 0.74),
+                    lowerBase: c(0.90, 0.80, 0.67),
+                    centerAura: c(1.00, 0.95, 0.82),
+                    horizonGlow: c(0.90, 0.68, 0.44)
                 )
 
         case .jumuah:
             return isDark
-                ? ThemeMeshMatrix(
-                    colors: [
-                        c(0.09, 0.20, 0.17), c(0.14, 0.29, 0.24), c(0.20, 0.35, 0.27), c(0.11, 0.22, 0.19),
-                        c(0.13, 0.27, 0.22), c(0.21, 0.42, 0.33), c(0.32, 0.42, 0.29), c(0.16, 0.28, 0.23),
-                        c(0.13, 0.25, 0.20), c(0.29, 0.39, 0.28), c(0.44, 0.40, 0.23), c(0.18, 0.28, 0.22),
-                        c(0.09, 0.18, 0.15), c(0.19, 0.28, 0.22), c(0.26, 0.28, 0.19), c(0.10, 0.19, 0.16)
-                    ],
-                    causticPrimary: c(0.98, 0.84, 0.46),
-                    causticSecondary: c(0.32, 0.86, 0.66),
-                    beamAngleDegrees: -24,
-                    beamOriginX: 0.75
+                ? CleanAtmospherePalette(
+                    zenith: c(0.09, 0.19, 0.16),
+                    upperSky: c(0.14, 0.27, 0.22),
+                    midHorizon: c(0.21, 0.31, 0.23),
+                    lowerBase: c(0.15, 0.23, 0.18),
+                    centerAura: c(0.96, 0.84, 0.48),
+                    horizonGlow: c(0.36, 0.84, 0.66)
                 )
-                : ThemeMeshMatrix(
-                    colors: [
-                        c(0.89, 0.94, 0.90), c(0.84, 0.92, 0.87), c(0.93, 0.94, 0.88), c(0.91, 0.94, 0.90),
-                        c(0.85, 0.92, 0.87), c(0.96, 0.98, 0.93), c(0.96, 0.92, 0.78), c(0.90, 0.93, 0.87),
-                        c(0.81, 0.89, 0.84), c(0.93, 0.92, 0.81), c(0.98, 0.88, 0.67), c(0.87, 0.90, 0.83),
-                        c(0.76, 0.86, 0.80), c(0.88, 0.88, 0.76), c(0.93, 0.84, 0.64), c(0.80, 0.86, 0.79)
-                    ],
-                    causticPrimary: c(1.00, 0.94, 0.74),
-                    causticSecondary: c(0.28, 0.68, 0.52),
-                    beamAngleDegrees: -24,
-                    beamOriginX: 0.75
+                : CleanAtmospherePalette(
+                    zenith: c(0.92, 0.96, 0.93),
+                    upperSky: c(0.89, 0.94, 0.90),
+                    midHorizon: c(0.93, 0.92, 0.82),
+                    lowerBase: c(0.86, 0.88, 0.79),
+                    centerAura: c(1.00, 0.96, 0.80),
+                    horizonGlow: c(0.46, 0.76, 0.62)
                 )
 
         case .ramadan:
             return isDark
-                ? ThemeMeshMatrix(
-                    colors: [
-                        c(0.09, 0.14, 0.28), c(0.14, 0.21, 0.40), c(0.19, 0.26, 0.46), c(0.11, 0.16, 0.31),
-                        c(0.12, 0.19, 0.36), c(0.21, 0.31, 0.53), c(0.32, 0.32, 0.47), c(0.16, 0.22, 0.38),
-                        c(0.14, 0.20, 0.35), c(0.28, 0.30, 0.43), c(0.45, 0.36, 0.26), c(0.19, 0.23, 0.36),
-                        c(0.09, 0.14, 0.26), c(0.19, 0.21, 0.33), c(0.27, 0.24, 0.25), c(0.11, 0.15, 0.27)
-                    ],
-                    causticPrimary: c(0.98, 0.82, 0.44),
-                    causticSecondary: c(0.46, 0.70, 0.98),
-                    beamAngleDegrees: -25,
-                    beamOriginX: 0.76
+                ? CleanAtmospherePalette(
+                    zenith: c(0.09, 0.14, 0.28),
+                    upperSky: c(0.14, 0.21, 0.38),
+                    midHorizon: c(0.22, 0.25, 0.39),
+                    lowerBase: c(0.16, 0.19, 0.31),
+                    centerAura: c(0.96, 0.82, 0.46),
+                    horizonGlow: c(0.48, 0.70, 0.96)
                 )
-                : ThemeMeshMatrix(
-                    colors: [
-                        c(0.93, 0.91, 0.87), c(0.89, 0.89, 0.88), c(0.95, 0.91, 0.83), c(0.94, 0.91, 0.86),
-                        c(0.89, 0.88, 0.87), c(0.97, 0.95, 0.90), c(0.97, 0.89, 0.74), c(0.93, 0.90, 0.84),
-                        c(0.86, 0.85, 0.84), c(0.95, 0.89, 0.77), c(0.97, 0.84, 0.61), c(0.90, 0.86, 0.78),
-                        c(0.81, 0.80, 0.80), c(0.90, 0.84, 0.72), c(0.93, 0.79, 0.56), c(0.85, 0.81, 0.74)
-                    ],
-                    causticPrimary: c(1.00, 0.91, 0.70),
-                    causticSecondary: c(0.46, 0.56, 0.78),
-                    beamAngleDegrees: -25,
-                    beamOriginX: 0.76
+                : CleanAtmospherePalette(
+                    zenith: c(0.95, 0.94, 0.90),
+                    upperSky: c(0.94, 0.92, 0.87),
+                    midHorizon: c(0.95, 0.89, 0.79),
+                    lowerBase: c(0.89, 0.84, 0.75),
+                    centerAura: c(1.00, 0.94, 0.78),
+                    horizonGlow: c(0.58, 0.66, 0.84)
                 )
 
         case .eid:
             return isDark
-                ? ThemeMeshMatrix(
-                    colors: [
-                        c(0.09, 0.20, 0.22), c(0.14, 0.29, 0.30), c(0.20, 0.35, 0.33), c(0.11, 0.22, 0.24),
-                        c(0.13, 0.27, 0.27), c(0.21, 0.42, 0.39), c(0.33, 0.42, 0.32), c(0.16, 0.29, 0.29),
-                        c(0.13, 0.25, 0.25), c(0.29, 0.41, 0.34), c(0.44, 0.40, 0.27), c(0.18, 0.29, 0.27),
-                        c(0.09, 0.18, 0.19), c(0.19, 0.28, 0.26), c(0.26, 0.28, 0.22), c(0.10, 0.19, 0.20)
-                    ],
-                    causticPrimary: c(1.00, 0.86, 0.54),
-                    causticSecondary: c(0.38, 0.90, 0.80),
-                    beamAngleDegrees: -22,
-                    beamOriginX: 0.66
+                ? CleanAtmospherePalette(
+                    zenith: c(0.09, 0.19, 0.21),
+                    upperSky: c(0.14, 0.28, 0.28),
+                    midHorizon: c(0.21, 0.32, 0.28),
+                    lowerBase: c(0.15, 0.24, 0.22),
+                    centerAura: c(0.98, 0.86, 0.56),
+                    horizonGlow: c(0.42, 0.88, 0.78)
                 )
-                : ThemeMeshMatrix(
-                    colors: [
-                        c(0.93, 0.95, 0.92), c(0.88, 0.93, 0.90), c(0.95, 0.94, 0.88), c(0.94, 0.94, 0.91),
-                        c(0.89, 0.93, 0.90), c(0.98, 0.98, 0.94), c(0.97, 0.92, 0.80), c(0.93, 0.93, 0.88),
-                        c(0.85, 0.91, 0.88), c(0.95, 0.93, 0.83), c(0.98, 0.88, 0.70), c(0.90, 0.91, 0.85),
-                        c(0.80, 0.88, 0.85), c(0.90, 0.89, 0.79), c(0.94, 0.84, 0.67), c(0.84, 0.87, 0.82)
-                    ],
-                    causticPrimary: c(1.00, 0.95, 0.78),
-                    causticSecondary: c(0.36, 0.74, 0.66),
-                    beamAngleDegrees: -22,
-                    beamOriginX: 0.66
+                : CleanAtmospherePalette(
+                    zenith: c(0.94, 0.97, 0.94),
+                    upperSky: c(0.92, 0.95, 0.92),
+                    midHorizon: c(0.95, 0.92, 0.84),
+                    lowerBase: c(0.88, 0.89, 0.82),
+                    centerAura: c(1.00, 0.96, 0.82),
+                    horizonGlow: c(0.48, 0.80, 0.72)
                 )
         }
     }
 
     var body: some View {
-        let m = Self.matrix(for: edition, isDark: isDark)
+        let p = Self.palette(for: edition, isDark: isDark)
 
         ZStack {
-            // 1. Living 16-Node Bicubic Perceptual Metal MeshGradient (Silky Lissajous Interior Light Drift)
-            TimelineView(.animation(minimumInterval: 1.0 / 24.0, paused: isPaused || scenePhase != .active)) { timeline in
+            // 1. Ultra-Clean, Silky Seamless Multi-Stop Atmospheric Sky Wash (Zero Texture/Pattern, Zero Grid Bands)
+            LinearGradient(
+                stops: [
+                    .init(color: p.zenith, location: 0.00),
+                    .init(color: p.upperSky, location: 0.34),
+                    .init(color: p.midHorizon, location: 0.70),
+                    .init(color: p.lowerBase, location: 1.00)
+                ],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+
+            // 2. Whisper-Soft Living Ambient Aura (Ultra-Wide Radius so Zero Visible Shapes or Borders)
+            TimelineView(.animation(minimumInterval: 1.0 / 20.0, paused: isPaused || scenePhase != .active)) { timeline in
                 let t = timeline.date.timeIntervalSinceReferenceDate
-                let d1x = Float(sin(t * 0.34) * 0.055)
-                let d1y = Float(cos(t * 0.27) * 0.045)
-                let d2x = Float(cos(t * 0.31 + 1.1) * 0.055)
-                let d2y = Float(sin(t * 0.25 + 0.7) * 0.045)
-                let d3x = Float(sin(t * 0.29 + 2.2) * 0.052)
-                let d3y = Float(cos(t * 0.33 + 1.6) * 0.042)
-                let d4x = Float(cos(t * 0.26 + 2.9) * 0.052)
-                let d4y = Float(sin(t * 0.30 + 2.4) * 0.042)
+                let driftX = 0.50 + CGFloat(sin(t * 0.22)) * 0.04
+                let driftY = 0.46 + CGFloat(cos(t * 0.18)) * 0.03
 
-                MeshGradient(
-                    width: 4,
-                    height: 4,
-                    points: [
-                        SIMD2<Float>(0.00, 0.00), SIMD2<Float>(0.33, 0.00), SIMD2<Float>(0.67, 0.00), SIMD2<Float>(1.00, 0.00),
-                        SIMD2<Float>(0.00, 0.33), SIMD2<Float>(0.33 + d1x, 0.32 + d1y), SIMD2<Float>(0.67 + d2x, 0.33 + d2y), SIMD2<Float>(1.00, 0.33),
-                        SIMD2<Float>(0.00, 0.67), SIMD2<Float>(0.33 + d3x, 0.67 + d3y), SIMD2<Float>(0.67 + d4x, 0.66 + d4y), SIMD2<Float>(1.00, 0.67),
-                        SIMD2<Float>(0.00, 1.00), SIMD2<Float>(0.33, 1.00), SIMD2<Float>(0.67, 1.00), SIMD2<Float>(1.00, 1.00)
-                    ],
-                    colors: m.colors,
-                    smoothsColors: true,
-                    colorSpace: .perceptual
-                )
-            }
+                GeometryReader { geo in
+                    let w = geo.size.width
+                    let h = geo.size.height
+                    let wideRadius = max(w, h) * 0.62
 
-            // 2. Soft Architectural Sanctuary Light Refraction & Center Luminance Cradle (Zero Vector Shapes!)
-            GeometryReader { geo in
-                let w = geo.size.width
-                let h = geo.size.height
-                let diag = hypot(w, h)
-
-                ZStack {
-                    // Anamorphic Sanctuary Light Shaft (Diffused Indirect Window Light — Luminous in Both Light & Dark Mode)
-                    Ellipse()
-                        .fill(
-                            RadialGradient(
-                                colors: [
-                                    m.causticPrimary.opacity(isDark ? 0.30 : 0.24),
-                                    m.causticSecondary.opacity(isDark ? 0.16 : 0.10),
-                                    Color.clear
-                                ],
-                                center: .center,
-                                startRadius: 8,
-                                endRadius: diag * 0.56
-                            )
-                        )
-                        .frame(width: diag * 1.02, height: w * 0.78)
-                        .rotationEffect(.degrees(m.beamAngleDegrees))
-                        .position(x: w * m.beamOriginX, y: h * 0.22)
-                        .blendMode(isDark ? .plusLighter : .normal)
-
-                    // Luminous Optical Cradle Behind Centerpiece Thuluth Calligraphy
-                    RadialGradient(
-                        colors: [
-                            m.causticPrimary.opacity(isDark ? 0.22 : 0.18),
-                            m.causticSecondary.opacity(isDark ? 0.10 : 0.0),
-                            Color.clear
-                        ],
-                        center: UnitPoint(x: 0.5, y: 0.47),
-                        startRadius: 6,
-                        endRadius: max(w * 0.76, 260)
-                    )
-                    .blendMode(isDark ? .plusLighter : .normal)
-
-                    // Soft Horizon Uplight (Dark Mode) / Subtle Lower Depth (Light Mode) Behind Liquid Glass Pillbar
-                    if isDark {
+                    ZStack {
                         RadialGradient(
                             colors: [
-                                m.causticSecondary.opacity(0.18),
-                                m.causticPrimary.opacity(0.09),
+                                p.centerAura.opacity(isDark ? 0.16 : 0.24),
+                                p.centerAura.opacity(isDark ? 0.05 : 0.08),
                                 Color.clear
                             ],
-                            center: UnitPoint(x: 0.5, y: 0.92),
-                            startRadius: 8,
-                            endRadius: max(w * 0.82, 280)
+                            center: UnitPoint(x: driftX, y: driftY),
+                            startRadius: 12,
+                            endRadius: wideRadius
                         )
-                        .blendMode(.plusLighter)
-                    } else {
-                        LinearGradient(
+                        .blendMode(isDark ? .plusLighter : .normal)
+
+                        RadialGradient(
                             colors: [
-                                Color.clear,
-                                tokens.canvas.opacity(0.14)
+                                p.horizonGlow.opacity(isDark ? 0.14 : 0.12),
+                                Color.clear
                             ],
-                            startPoint: UnitPoint(x: 0.5, y: 0.74),
-                            endPoint: UnitPoint(x: 0.5, y: 1.0)
+                            center: UnitPoint(x: 0.50, y: 0.94),
+                            startRadius: 10,
+                            endRadius: max(w * 0.90, 320)
                         )
+                        .blendMode(isDark ? .plusLighter : .normal)
                     }
                 }
             }
-
-            // 3. Physical Archival Film / Parchment Micro-Grain (Zero OLED Banding, Tactile Depth)
-            Image(uiImage: Self.archivalGrainTile)
-                .resizable(resizingMode: .tile)
-                .blendMode(.overlay)
-                .opacity(isDark ? 0.032 : 0.022)
         }
     }
 }

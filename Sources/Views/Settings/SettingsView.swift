@@ -149,10 +149,17 @@ struct SettingsView: View {
     @EnvironmentObject private var audio: QuranAudioPlayer
     @Environment(\.quranTheme) private var theme
 
+    @Namespace private var profileNameLiquidNS
+
     @State private var settingsPath: [SettingsSubpage] = []
     @State private var isEditingProfileName: Bool = false
     @State private var profileNameDraft: String = ""
+    @State private var profileNameJellyScale: CGFloat = 1.0
     @FocusState private var isProfileNameFocused: Bool
+
+    private var kenyalProfileNameSpring: Animation {
+        .interpolatingSpring(mass: 0.42, stiffness: 285, damping: 13.8)
+    }
 
     private func openAllSettings() {
         if isEditingProfileName {
@@ -165,11 +172,19 @@ struct SettingsView: View {
     private func beginProfileNameEdit() {
         QuranHaptics.selection()
         profileNameDraft = store.userDisplayName
-        withAnimation(QuranLiquidSpring.morph) {
+        withAnimation(.interpolatingSpring(mass: 0.34, stiffness: 360, damping: 12.5)) {
+            profileNameJellyScale = 1.038
+        }
+        withAnimation(kenyalProfileNameSpring) {
             isEditingProfileName = true
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.06) {
             isProfileNameFocused = true
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.16) {
+            withAnimation(kenyalProfileNameSpring) {
+                profileNameJellyScale = 1.0
+            }
         }
     }
 
@@ -182,16 +197,16 @@ struct SettingsView: View {
             store.hasCompletedStartNamePrompt = true
         }
         QuranHaptics.success()
-        withAnimation(QuranLiquidSpring.morph) {
+        withAnimation(.interpolatingSpring(mass: 0.34, stiffness: 360, damping: 12.5)) {
+            profileNameJellyScale = 0.97
+        }
+        withAnimation(kenyalProfileNameSpring) {
             isEditingProfileName = false
         }
-    }
-
-    private func cancelProfileNameEdit() {
-        isProfileNameFocused = false
-        quranDismissKeyboard()
-        withAnimation(QuranLiquidSpring.morph) {
-            isEditingProfileName = false
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+            withAnimation(kenyalProfileNameSpring) {
+                profileNameJellyScale = 1.0
+            }
         }
     }
 
@@ -240,121 +255,114 @@ struct SettingsView: View {
                             VStack(alignment: .leading, spacing: 16) {
                                 // 1. Clean Minimalist Native iOS Typographic Profile Card (Zero Profile Photo!)
                                 VStack(alignment: .leading, spacing: 14) {
-                                    VStack(alignment: .leading, spacing: 5) {
+                                    VStack(alignment: .leading, spacing: 6) {
                                         Text("\(greetingSalutation(for: lang)) · \(store.hijriDateString(date: Date()))")
                                             .font(.system(size: 12, weight: .medium))
                                             .foregroundStyle(t.secondaryInk)
                                             .lineLimit(1)
                                             .minimumScaleFactor(0.85)
 
-                                        if isEditingProfileName {
-                                            HStack(spacing: 8) {
-                                                TextField(
-                                                    L.m(
-                                                        lang,
-                                                        en: "Your name",
-                                                        id: "Nama panggilanmu",
-                                                        nl: "Jouw naam",
-                                                        fr: "Votre prénom",
-                                                        de: "Dein Name",
-                                                        zh: "你的称呼",
-                                                        ja: "お名前"
-                                                    ),
-                                                    text: $profileNameDraft
-                                                )
-                                                .font(.system(size: 18, weight: .semibold))
-                                                .foregroundStyle(t.primaryInk)
-                                                .focused($isProfileNameFocused)
-                                                .submitLabel(.done)
-                                                .autocorrectionDisabled()
-                                                .onSubmit {
-                                                    commitProfileNameEdit()
-                                                }
+                                        settingsRootGlassContainer {
+                                            ZStack(alignment: .leading) {
+                                                if isEditingProfileName {
+                                                    HStack(spacing: 8) {
+                                                        HStack(spacing: 6) {
+                                                            TextField(
+                                                                L.m(
+                                                                    lang,
+                                                                    en: "Your name",
+                                                                    id: "Nama panggilanmu",
+                                                                    nl: "Jouw naam",
+                                                                    fr: "Votre prénom",
+                                                                    de: "Dein Name",
+                                                                    zh: "你的称呼",
+                                                                    ja: "お名前"
+                                                                ),
+                                                                text: $profileNameDraft
+                                                            )
+                                                            .font(.system(size: 16.5, weight: .semibold))
+                                                            .foregroundStyle(t.primaryInk)
+                                                            .tint(t.accent)
+                                                            .focused($isProfileNameFocused)
+                                                            .submitLabel(.done)
+                                                            .autocorrectionDisabled()
+                                                            .onSubmit {
+                                                                commitProfileNameEdit()
+                                                            }
 
-                                                if !profileNameDraft.isEmpty {
+                                                            if !profileNameDraft.isEmpty {
+                                                                Button {
+                                                                    QuranHaptics.light()
+                                                                    profileNameDraft = ""
+                                                                } label: {
+                                                                    Image(systemName: "xmark.circle.fill")
+                                                                        .font(.system(size: 15))
+                                                                        .foregroundStyle(t.secondaryInk.opacity(0.55))
+                                                                }
+                                                                .buttonStyle(.plain)
+                                                            }
+                                                        }
+                                                        .padding(.horizontal, 16)
+                                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                                        .frame(height: 44)
+                                                        .quranGlassCapsule(interactive: true)
+                                                        .matchedGeometryEffect(id: "meProfileNameLiquidBody", in: profileNameLiquidNS)
+
+                                                        Button {
+                                                            commitProfileNameEdit()
+                                                        } label: {
+                                                            Image(systemName: "checkmark")
+                                                                .font(.system(size: 14.5, weight: .bold))
+                                                                .foregroundStyle(t.primaryInk)
+                                                                .frame(width: 44, height: 44)
+                                                                .contentShape(Circle())
+                                                                .quranGlassOrb(interactive: true)
+                                                                .matchedGeometryEffect(id: "meProfileNameLiquidAction", in: profileNameLiquidNS)
+                                                        }
+                                                        .buttonStyle(.plain)
+                                                        .accessibilityLabel(L.continueButton(lang))
+                                                    }
+                                                } else {
                                                     Button {
-                                                        QuranHaptics.light()
-                                                        profileNameDraft = ""
+                                                        beginProfileNameEdit()
                                                     } label: {
-                                                        Image(systemName: "xmark.circle.fill")
-                                                            .font(.system(size: 15))
-                                                            .foregroundStyle(t.secondaryInk.opacity(0.6))
+                                                        HStack(alignment: .firstTextBaseline, spacing: 7) {
+                                                            Text(
+                                                                trimmedName.isEmpty
+                                                                    ? L.m(
+                                                                        lang,
+                                                                        en: "Set Your Name",
+                                                                        id: "Atur Nama",
+                                                                        nl: "Stel je naam in",
+                                                                        fr: "Définir votre nom",
+                                                                        de: "Namen festlegen",
+                                                                        zh: "设置称呼",
+                                                                        ja: "名前を設定"
+                                                                    )
+                                                                    : trimmedName
+                                                            )
+                                                            .font(.system(size: 22, weight: .semibold))
+                                                            .tracking(-0.35)
+                                                            .foregroundStyle(trimmedName.isEmpty ? t.secondaryInk : t.primaryInk)
+                                                            .lineLimit(1)
+                                                            .minimumScaleFactor(0.80)
+                                                            .matchedGeometryEffect(id: "meProfileNameLiquidBody", in: profileNameLiquidNS)
+
+                                                            Image(systemName: "pencil")
+                                                                .font(.system(size: 12.5, weight: .medium))
+                                                                .foregroundStyle(t.secondaryInk.opacity(0.62))
+                                                                .matchedGeometryEffect(id: "meProfileNameLiquidAction", in: profileNameLiquidNS)
+
+                                                            Spacer(minLength: 0)
+                                                        }
+                                                        .padding(.vertical, 2)
+                                                        .contentShape(Rectangle())
                                                     }
                                                     .buttonStyle(.plain)
                                                 }
-
-                                                Button {
-                                                    cancelProfileNameEdit()
-                                                } label: {
-                                                    Text(L.cancelLabel(lang))
-                                                        .font(.system(size: 12.5, weight: .medium))
-                                                        .foregroundStyle(t.secondaryInk)
-                                                        .padding(.horizontal, 8)
-                                                        .frame(height: 30)
-                                                }
-                                                .buttonStyle(.plain)
-
-                                                Button {
-                                                    commitProfileNameEdit()
-                                                } label: {
-                                                    Image(systemName: "checkmark")
-                                                        .font(.system(size: 12.5, weight: .bold))
-                                                        .foregroundStyle(t.primaryButtonLabel)
-                                                        .frame(width: 30, height: 30)
-                                                        .background(t.accent, in: Circle())
-                                                }
-                                                .buttonStyle(.plain)
                                             }
-                                            .padding(.leading, 12)
-                                            .padding(.trailing, 6)
-                                            .frame(height: 42)
-                                            .background(t.insetSurface, in: Capsule(style: .continuous))
-                                            .overlay(
-                                                Capsule(style: .continuous)
-                                                    .strokeBorder(t.accent.opacity(0.42), lineWidth: 0.9)
-                                            )
-                                        } else {
-                                            Button {
-                                                beginProfileNameEdit()
-                                            } label: {
-                                                HStack(alignment: .center, spacing: 8) {
-                                                    Text(
-                                                        trimmedName.isEmpty
-                                                            ? L.m(
-                                                                lang,
-                                                                en: "Set Your Name",
-                                                                id: "Atur Nama",
-                                                                nl: "Stel je naam in",
-                                                                fr: "Définir votre nom",
-                                                                de: "Namen festlegen",
-                                                                zh: "设置称呼",
-                                                                ja: "名前を設定"
-                                                            )
-                                                            : trimmedName
-                                                    )
-                                                    .font(.system(size: 22, weight: .semibold))
-                                                    .tracking(-0.35)
-                                                    .foregroundStyle(trimmedName.isEmpty ? t.secondaryInk : t.primaryInk)
-                                                    .lineLimit(1)
-                                                    .minimumScaleFactor(0.80)
-
-                                                    Spacer(minLength: 8)
-
-                                                    HStack(spacing: 4) {
-                                                        Image(systemName: "pencil")
-                                                            .font(.system(size: 11, weight: .semibold))
-                                                        Text(L.editLabel(lang))
-                                                            .font(.system(size: 11.5, weight: .medium))
-                                                    }
-                                                    .foregroundStyle(t.secondaryInk)
-                                                    .padding(.horizontal, 10)
-                                                    .frame(height: 27)
-                                                    .background(t.insetSurface, in: Capsule(style: .continuous))
-                                                }
-                                                .contentShape(Rectangle())
-                                            }
-                                            .buttonStyle(.plain)
                                         }
+                                        .scaleEffect(x: profileNameJellyScale, y: 2.0 - profileNameJellyScale)
                                     }
 
                                     Divider()
@@ -438,24 +446,6 @@ struct SettingsView: View {
 
                                 // 2. Inline Interactive Native iOS Habit Summary (SwiftCharts + Prayer Progress + Highlights)
                                 HabitJourneySummaryPageView(isInlineEmbedded: true)
-
-                                // 3. Clean Native iOS Settings Entry Row Inside Me
-                                VStack(spacing: 0) {
-                                    settingsNavRow(
-                                        icon: "gearshape",
-                                        title: L.settingsTitle(lang),
-                                        value: store.effectiveTheme.title(for: lang)
-                                    ) {
-                                        openAllSettings()
-                                    }
-                                }
-                                .quranEditorialSurface(cornerRadius: 20)
-
-                                Text(L.copyrightLine)
-                                    .font(.system(size: 11.5, weight: .medium))
-                                    .foregroundStyle(t.secondaryInk.opacity(0.72))
-                                    .frame(maxWidth: .infinity, alignment: .center)
-                                    .padding(.top, 2)
                             }
                             .padding(.horizontal, 18)
                             .quranSmartBottomClearance(hasNavbar: true)

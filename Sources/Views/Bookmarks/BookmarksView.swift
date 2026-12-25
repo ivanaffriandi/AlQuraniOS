@@ -2343,9 +2343,9 @@ struct BookmarksView: View {
                 }()
                 let isLastItem = (index == notes.count - 1)
                 let dotColor = note.tint != .none ? note.tint.swatchColor : t.accent
-                let dateTopPad: CGFloat = (index == 0) ? 0 : 8
-                let datePillH: CGFloat = 26
-                let dateBottomPad: CGFloat = 8
+                let dateTopPad: CGFloat = (index == 0) ? 0 : 7
+                let datePillH: CGFloat = 22
+                let dateBottomPad: CGFloat = 7
                 let expandedHeaderH: CGFloat = dateTopPad + datePillH + dateBottomPad
                 let activeHeaderH: CGFloat = (isFirstOfDay && isScrollingJournal) ? expandedHeaderH : 0
 
@@ -9133,7 +9133,8 @@ private struct DailyMoodLiquidGlassBar: View {
     @State private var dragVelocityStretch: CGFloat = 0
     @State private var lastDragSampleX: CGFloat = 0
     @State private var lastThumbTapTimestamp: TimeInterval = 0
-    @State private var crossedNeutralDuringDrag: Bool = false
+    @State private var lastHapticMicroBucket: Int? = nil
+    @State private var lastHapticStageIndex: Int? = nil
 
     @State private var isPinEntryExpanded: Bool = false
     @State private var pinInput: String = ""
@@ -9153,12 +9154,42 @@ private struct DailyMoodLiquidGlassBar: View {
         Color(red: 0.90, green: 0.24, blue: 0.24)
     }
 
+    /// 9-stage continuous atmospheric mood progression across `-1.0 ... +1.0` so the thumb icon transforms smoothly while sliding and settles on the final mood icon.
+    private static func moodStageIndex(for valence: Double) -> Int {
+        let v = min(1.0, max(-1.0, valence))
+        if v < -0.78 { return 0 }
+        if v < -0.54 { return 1 }
+        if v < -0.32 { return 2 }
+        if v < -0.09 { return 3 }
+        if v <= 0.09 { return 4 }
+        if v < 0.34  { return 5 }
+        if v < 0.58  { return 6 }
+        if v < 0.82  { return 7 }
+        return 8
+    }
+
+    private static func moodSymbolName(for stage: Int) -> String {
+        switch stage {
+        case 0: return "cloud.heavyrain"
+        case 1: return "cloud.rain"
+        case 2: return "cloud.drizzle"
+        case 3: return "cloud"
+        case 4: return "sun.haze"
+        case 5: return "cloud.sun"
+        case 6: return "sun.min"
+        case 7: return "sun.max"
+        default: return "sun.max.fill"
+        }
+    }
+
     var body: some View {
         let today = Date()
         let persistedValence = store.dailyMoodValence(for: today)
         let activeValence = liveValenceScrub ?? persistedValence
         let spectrum = ContinuousMoodSpectrum.sample(valence: activeValence, isDark: isDark)
-        let isNeutral = abs(activeValence) < 0.045
+        let isNeutral = abs(activeValence) < 0.09
+        let moodStage = Self.moodStageIndex(for: activeValence)
+        let moodSymbol = Self.moodSymbolName(for: moodStage)
         let cooldownSecs = vault.remainingCooldownSeconds()
         let barH: CGFloat = 40
 
@@ -9175,13 +9206,10 @@ private struct DailyMoodLiquidGlassBar: View {
                                 .frame(width: barH, height: barH)
                                 .quranGlassOrb(interactive: true)
 
-                            Circle()
-                                .fill(
-                                    isNeutral
-                                        ? LinearGradient(colors: [tokens.secondaryInk.opacity(0.42), tokens.secondaryInk.opacity(0.24)], startPoint: .topLeading, endPoint: .bottomTrailing)
-                                        : LinearGradient(colors: [spectrum.glow, spectrum.mid], startPoint: .topLeading, endPoint: .bottomTrailing)
-                                )
-                                .frame(width: 15, height: 15)
+                            Image(systemName: moodSymbol)
+                                .font(.system(size: 14.5, weight: .semibold))
+                                .foregroundStyle(isNeutral ? tokens.primaryInk.opacity(0.78) : spectrum.accent)
+                                .contentTransition(.symbolEffect(.replace))
                         }
                         .frame(width: barH, height: barH)
                         .contentShape(Circle())
@@ -9292,10 +9320,25 @@ private struct DailyMoodLiquidGlassBar: View {
                                 .allowsHitTesting(false)
                             }
 
-                            // Free-Sliding Kenyal Liquid Glass + Satin Circular Mood Thumb
+                            // Free-Sliding Kenyal Liquid Glass + Satin Circular Mood Thumb With Continuously Morphing Live Mood Icon
                             ZStack {
                                 Circle()
                                     .fill(isDark ? Color.white.opacity(0.95) : Color.white)
+                                    .overlay(
+                                        Circle()
+                                            .fill(
+                                                isNeutral
+                                                    ? Color.clear
+                                                    : spectrum.glow.opacity(isDark ? 0.18 : 0.15)
+                                            )
+                                    )
+                                    .overlay(
+                                        Circle()
+                                            .strokeBorder(
+                                                isDark ? Color.white.opacity(0.46) : Color.black.opacity(0.08),
+                                                lineWidth: 0.75
+                                            )
+                                    )
                                     .shadow(
                                         color: (isNeutral ? Color.black : spectrum.mid).opacity(isDark ? 0.36 : 0.20),
                                         radius: isDraggingMood ? 8 : 4.5,
@@ -9303,35 +9346,19 @@ private struct DailyMoodLiquidGlassBar: View {
                                         y: 2
                                     )
 
-                                Circle()
-                                    .fill(
+                                Image(systemName: moodSymbol)
+                                    .font(.system(size: 14.5, weight: .semibold))
+                                    .foregroundStyle(
                                         isNeutral
-                                            ? LinearGradient(
-                                                colors: [
-                                                    tokens.secondaryInk.opacity(isDark ? 0.50 : 0.36),
-                                                    tokens.secondaryInk.opacity(isDark ? 0.28 : 0.20)
-                                                ],
-                                                startPoint: .topLeading,
-                                                endPoint: .bottomTrailing
-                                            )
-                                            : LinearGradient(
-                                                colors: [spectrum.glow, spectrum.mid],
-                                                startPoint: .topLeading,
-                                                endPoint: .bottomTrailing
-                                            )
+                                            ? (isDark ? Color(white: 0.20) : tokens.primaryInk.opacity(0.76))
+                                            : (isDark ? spectrum.mid : spectrum.accent)
                                     )
-                                    .frame(width: 16.5, height: 16.5)
-                                    .overlay(
-                                        Circle()
-                                            .strokeBorder(
-                                                isDark ? Color.white.opacity(0.38) : Color.black.opacity(0.09),
-                                                lineWidth: 0.75
-                                            )
-                                    )
+                                    .contentTransition(.symbolEffect(.replace))
+                                    .animation(.spring(response: 0.22, dampingFraction: 0.74), value: moodStage)
                             }
                             .frame(width: knobSize, height: knobSize)
                             .scaleEffect(
-                                x: isDraggingMood ? (1.12 + dragVelocityStretch) : 1.0,
+                                x: isDraggingMood ? (1.13 + dragVelocityStretch) : 1.0,
                                 y: isDraggingMood ? (1.03 - dragVelocityStretch * 0.38) : 1.0
                             )
                             .animation(kenyalMoodSpring, value: isDraggingMood)
@@ -9345,27 +9372,39 @@ private struct DailyMoodLiquidGlassBar: View {
                         .gesture(
                             DragGesture(minimumDistance: 0)
                                 .onChanged { value in
-                                    let prevVal = liveValenceScrub ?? persistedValence
                                     let rawVal = Double((value.location.x - midCenterX) / halfTravel)
                                     let nextVal = min(1.0, max(-1.0, rawVal))
+                                    let nextStage = Self.moodStageIndex(for: nextVal)
+                                    let nextBucket = Int((nextVal * 10.0).rounded())
+
                                     if !isDraggingMood {
                                         isDraggingMood = true
-                                        crossedNeutralDuringDrag = false
                                         lastDragSampleX = value.location.x
+                                        lastHapticStageIndex = Self.moodStageIndex(for: liveValenceScrub ?? persistedValence)
+                                        lastHapticMicroBucket = Int(((liveValenceScrub ?? persistedValence) * 10.0).rounded())
                                         QuranHaptics.prepareSlider()
+                                        QuranHaptics.light()
                                     }
+
                                     let dx = abs(value.location.x - lastDragSampleX)
                                     lastDragSampleX = value.location.x
-                                    dragVelocityStretch = min(0.15, dx * 0.012)
+                                    dragVelocityStretch = min(0.16, dx * 0.013)
 
-                                    if (prevVal < -0.02 && nextVal >= -0.02) || (prevVal > 0.02 && nextVal <= 0.02) {
-                                        if !crossedNeutralDuringDrag {
-                                            crossedNeutralDuringDrag = true
+                                    if lastHapticStageIndex != nextStage {
+                                        lastHapticStageIndex = nextStage
+                                        lastHapticMicroBucket = nextBucket
+                                        if nextStage == 4 {
                                             QuranHaptics.selection()
+                                        } else if nextStage == 0 || nextStage == 8 {
+                                            QuranHaptics.themeSliderDetent()
+                                        } else {
+                                            QuranHaptics.slideTrackTick(progress: CGFloat(abs(nextVal)))
                                         }
-                                    } else if abs(nextVal) > 0.06 {
-                                        crossedNeutralDuringDrag = false
+                                    } else if lastHapticMicroBucket != nextBucket {
+                                        lastHapticMicroBucket = nextBucket
+                                        QuranHaptics.slideTrackTick(progress: CGFloat(abs(nextVal) * 0.65))
                                     }
+
                                     withAnimation(kenyalMoodSpring) {
                                         liveValenceScrub = nextVal
                                     }
@@ -9374,6 +9413,9 @@ private struct DailyMoodLiquidGlassBar: View {
                                     let travel = hypot(value.translation.width, value.translation.height)
                                     let nowTs = Date().timeIntervalSinceReferenceDate
                                     let startedNearKnob = abs(value.startLocation.x - knobCenterX) <= knobSize * 0.75
+                                    lastHapticMicroBucket = nil
+                                    lastHapticStageIndex = nil
+
                                     withAnimation(kenyalMoodSpring) {
                                         isDraggingMood = false
                                         dragVelocityStretch = 0
@@ -9394,8 +9436,12 @@ private struct DailyMoodLiquidGlassBar: View {
                                         }
                                         let rawFinal = Double((value.location.x - midCenterX) / halfTravel)
                                         let clampedFinal = min(1.0, max(-1.0, rawFinal))
-                                        let finalVal = abs(clampedFinal) < 0.028 ? 0.0 : clampedFinal
-                                        QuranHaptics.soft()
+                                        let finalVal = abs(clampedFinal) < 0.032 ? 0.0 : clampedFinal
+                                        if abs(finalVal) > 0.82 {
+                                            QuranHaptics.themeSliderDetent()
+                                        } else {
+                                            QuranHaptics.soft()
+                                        }
                                         withAnimation(kenyalMoodSpring) {
                                             store.setDailyMoodValence(finalVal, for: today)
                                             liveValenceScrub = nil
@@ -9739,32 +9785,33 @@ private struct JournalTimelineDateDividerPill: View {
     var isVisible: Bool = true
 
     private static let formatterLock = NSLock()
-    private static var fullDateFormatters: [String: DateFormatter] = [:]
-    private static var mediumDateFormatters: [String: DateFormatter] = [:]
+    private static var sameYearShortFormatters: [String: DateFormatter] = [:]
+    private static var otherYearShortFormatters: [String: DateFormatter] = [:]
 
-    private func formattedDate(compactWeekday: Bool) -> String {
+    private var shortDateLabel: String {
         let cal = Calendar.current
-        // When Today: ONLY show "Today" ("Hari Ini") inside the Liquid Glass pillbar!
         if cal.isDateInToday(date) {
             return L.today(language)
         }
 
+        let sameYear = cal.component(.year, from: date) == cal.component(.year, from: Date())
         let locID = language.localeIdentifier
+
         Self.formatterLock.lock()
         let formatter: DateFormatter = {
-            if compactWeekday {
-                if let hit = Self.mediumDateFormatters[locID] { return hit }
+            if sameYear {
+                if let hit = Self.sameYearShortFormatters[locID] { return hit }
                 let f = DateFormatter()
                 f.locale = Locale(identifier: locID)
-                f.setLocalizedDateFormatFromTemplate("EEEdMMMyyyy")
-                Self.mediumDateFormatters[locID] = f
+                f.setLocalizedDateFormatFromTemplate("dMMM")
+                Self.sameYearShortFormatters[locID] = f
                 return f
             } else {
-                if let hit = Self.fullDateFormatters[locID] { return hit }
+                if let hit = Self.otherYearShortFormatters[locID] { return hit }
                 let f = DateFormatter()
                 f.locale = Locale(identifier: locID)
-                f.setLocalizedDateFormatFromTemplate("EEEEdMMMMyyyy")
-                Self.fullDateFormatters[locID] = f
+                f.setLocalizedDateFormatFromTemplate("dMMMyy")
+                Self.otherYearShortFormatters[locID] = f
                 return f
             }
         }()
@@ -9773,28 +9820,17 @@ private struct JournalTimelineDateDividerPill: View {
         return formatter.string(from: date)
     }
 
-    @ViewBuilder
-    private func pillLabel(_ text: String) -> some View {
-        Text(text)
-            .font(.system(size: 11.5, weight: .semibold))
-            .foregroundStyle(tokens.primaryInk.opacity(0.92))
-            .lineLimit(1)
-            .fixedSize(horizontal: true, vertical: false)
-            .padding(.horizontal, 12.5)
-            .frame(height: 26)
-            .quranGlassCapsule(interactive: false)
-    }
-
     var body: some View {
-        HStack(spacing: 8) {
-            if Calendar.current.isDateInToday(date) {
-                pillLabel(L.today(language))
-            } else {
-                ViewThatFits(in: .horizontal) {
-                    pillLabel(formattedDate(compactWeekday: false))
-                    pillLabel(formattedDate(compactWeekday: true))
-                }
-            }
+        HStack(spacing: 0) {
+            Text(shortDateLabel)
+                .font(.system(size: 10.5, weight: .semibold).monospacedDigit())
+                .foregroundStyle(tokens.primaryInk.opacity(0.90))
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
+                .padding(.horizontal, 8.5)
+                .frame(height: 22)
+                .quranGlassCapsule(interactive: false)
+
             Spacer(minLength: 0)
         }
         .opacity(isVisible ? 1.0 : 0.0)
