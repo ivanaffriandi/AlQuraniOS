@@ -16,6 +16,7 @@ struct QuranStartView: View {
     @State private var showTopBar: Bool = false
     @State private var showCalligraphy: Bool = false
     @State private var showBottomControls: Bool = false
+    @State private var floatCalligraphy: Bool = false
     @State private var isLaunching: Bool = false
     @State private var showBismillahInterlude: Bool = false
     @State private var fadeOutBismillah: Bool = false
@@ -28,6 +29,7 @@ struct QuranStartView: View {
     @State private var isShowingPostSlideNameStep: Bool = false
     @State private var didSeedStartNameState: Bool = false
     @State private var nameMorphBounceScale: CGFloat = 1.0
+    @State private var emptyNameShakeX: CGFloat = 0
     @FocusState private var isStartNameFocused: Bool
 
     let onContinue: () -> Void
@@ -76,25 +78,27 @@ struct QuranStartView: View {
                         }
                     }
 
-                // Pure Animated Centerpiece Calligraphy <-> Post-Slide First-Install Serene Welcome Greeting
+                // Pure 120fps Zero-CPU Centerpiece Calligraphy <-> Post-Slide Arabic Salutation
                 ZStack {
                     if isShowingPostSlideNameStep {
-                        VStack(spacing: 8) {
-                            Text("Assalamu’alaikum")
-                                .font(.system(size: 24, weight: .semibold))
-                                .tracking(-0.35)
-                                .foregroundStyle(t.primaryInk)
+                        VStack(spacing: 12) {
+                            Text("السَّلَامُ عَلَيْكُمْ")
+                                .font(store.arabicFontChoice.swiftUIFont(size: 38))
+                                .foregroundStyle(calligraphyForegroundGradient(tokens: t, isDark: isDark))
+                                .environment(\.layoutDirection, .rightToLeft)
+                                .multilineTextAlignment(.center)
+                                .accessibilityLabel("Assalamu’alaikum")
 
                             Text(
                                 L.m(
                                     lang,
-                                    en: "How would you like to be called?",
+                                    en: "What is your name?",
                                     id: "Siapa nama panggilanmu?",
-                                    nl: "Hoe mogen we je noemen?",
-                                    fr: "Comment souhaitez-vous être appelé ?",
-                                    de: "Wie dürfen wir dich nennen?",
-                                    zh: "希望我们如何称呼你？",
-                                    ja: "お名前（呼び名）を教えてください"
+                                    nl: "Hoe heet je?",
+                                    fr: "Quel est votre prénom ?",
+                                    de: "Wie heißt du?",
+                                    zh: "请问怎么称呼你？",
+                                    ja: "お名前を教えてください"
                                 )
                             )
                             .font(.system(size: 14.5, weight: .regular))
@@ -112,35 +116,36 @@ struct QuranStartView: View {
                             )
                         )
                     } else {
-                        TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: isLaunching)) { timeline in
-                            let phase = timeline.date.timeIntervalSinceReferenceDate
-                            let floatY = CGFloat(sin(phase * 1.15)) * 2.8
-                            let breathScale = 1.0 + CGFloat(sin(phase * 0.95)) * 0.008
+                        VStack(spacing: 12) {
+                            Image("ThuluthCalligraphyMark")
+                                .renderingMode(.template)
+                                .resizable()
+                                .scaledToFit()
+                                .frame(height: 176)
+                                .foregroundStyle(calligraphyForegroundGradient(tokens: t, isDark: isDark))
+                                .shadow(color: calligraphyGlowColor(tokens: t, isDark: isDark), radius: 18, x: 0, y: 4)
+                                .padding(.vertical, 6)
+                                .drawingGroup()
+                                .accessibilityLabel("Al-Qur'an al-Karim")
 
-                            VStack(spacing: 10) {
-                                Image("ThuluthCalligraphyMark")
-                                    .renderingMode(.template)
-                                    .resizable()
-                                    .scaledToFit()
-                                    .frame(height: 174)
-                                    .foregroundStyle(
-                                        LinearGradient(
-                                            colors: isDark
-                                                ? [Color.white, t.primaryInk, t.softGold.opacity(0.95)]
-                                                : [t.primaryInk, t.primaryInk.opacity(0.88)],
-                                            startPoint: .topLeading,
-                                            endPoint: .bottomTrailing
-                                        )
-                                    )
-                                    .shadow(color: t.softGold.opacity(isDark ? 0.30 : 0.10), radius: 24, x: 0, y: 4)
-                                    .padding(.vertical, 6)
-                                    .accessibilityLabel("Al-Qur'an al-Karim")
+                            if let occasionMark = specialThemeOccasionMark {
+                                QuranOccasionCalligraphyView(
+                                    occasion: occasionMark,
+                                    color: t.softGold,
+                                    gradientColors: isDark
+                                        ? [t.softGold.opacity(0.96), t.primaryInk.opacity(0.90), t.softGold.opacity(0.94)]
+                                        : [t.accent.opacity(0.88), t.softGold.opacity(0.95)]
+                                )
+                                .frame(height: 24)
+                                .opacity(isDark ? 0.88 : 0.82)
+                                .id("occasion-submark-\(store.selectedTheme.rawValue)")
+                                .transition(.opacity.combined(with: .scale(scale: 0.94)))
                             }
-                            .offset(y: showCalligraphy ? floatY : 16)
-                            .scaleEffect(showCalligraphy ? (isLaunching ? 1.04 : breathScale) : 0.91)
-                            .blur(radius: showCalligraphy ? (isLaunching ? 4 : 0) : 14)
-                            .opacity(showCalligraphy ? (isLaunching ? 0 : 1) : 0)
                         }
+                        .offset(y: showCalligraphy ? (floatCalligraphy ? -2.8 : 2.8) : 16)
+                        .scaleEffect(showCalligraphy ? (isLaunching ? 1.04 : 1.0) : 0.91)
+                        .blur(radius: showCalligraphy ? (isLaunching ? 4 : 0) : 14)
+                        .opacity(showCalligraphy ? (isLaunching ? 0 : 1) : 0)
                         .transition(
                             .asymmetric(
                                 insertion: AnyTransition(.blurReplace),
@@ -444,18 +449,75 @@ struct QuranStartView: View {
         }
     }
 
+    private var specialThemeOccasionMark: IslamicSpecialOccasion? {
+        switch store.selectedTheme {
+        case .ramadan:
+            return .ramadan
+        case .jumuah:
+            return .jumuah
+        default:
+            return nil
+        }
+    }
+
+    private func calligraphyForegroundGradient(tokens t: QuranThemeTokens, isDark: Bool) -> LinearGradient {
+        switch store.selectedTheme {
+        case .ramadan:
+            return LinearGradient(
+                colors: isDark
+                    ? [Color(red: 1.00, green: 0.96, blue: 0.85), Color(red: 0.96, green: 0.79, blue: 0.40), Color(red: 0.99, green: 0.92, blue: 0.74)]
+                    : [Color(red: 0.14, green: 0.22, blue: 0.42), Color(red: 0.56, green: 0.37, blue: 0.08)],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+        case .jumuah:
+            return LinearGradient(
+                colors: isDark
+                    ? [Color(red: 0.97, green: 0.98, blue: 0.93), Color(red: 0.93, green: 0.80, blue: 0.46), Color(red: 0.88, green: 0.96, blue: 0.90)]
+                    : [Color(red: 0.09, green: 0.34, blue: 0.24), Color(red: 0.55, green: 0.40, blue: 0.11)],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+        case .eid:
+            return LinearGradient(
+                colors: isDark
+                    ? [Color(red: 0.99, green: 0.96, blue: 0.87), Color(red: 0.95, green: 0.81, blue: 0.47), Color(red: 0.89, green: 0.96, blue: 0.93)]
+                    : [Color(red: 0.11, green: 0.36, blue: 0.31), Color(red: 0.62, green: 0.45, blue: 0.13)],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+        default:
+            return LinearGradient(
+                colors: isDark
+                    ? [Color.white, t.primaryInk, t.softGold.opacity(0.95)]
+                    : [t.primaryInk, t.primaryInk.opacity(0.88)],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+        }
+    }
+
+    private func calligraphyGlowColor(tokens t: QuranThemeTokens, isDark: Bool) -> Color {
+        switch store.selectedTheme {
+        case .ramadan, .jumuah, .eid:
+            return t.softGold.opacity(isDark ? 0.34 : 0.16)
+        default:
+            return t.softGold.opacity(isDark ? 0.24 : 0.08)
+        }
+    }
+
     private func handleSlideUnlocked() {
         isThemeSliderExpanded = false
         if shouldAskNameAfterSlide {
-            // Kenyal Liquid Glass split from completed Slide-to-Read right into Welcome & Optional Name Input + Checkmark Orb!
-            withAnimation(.interpolatingSpring(mass: 0.36, stiffness: 350, damping: 12.8)) {
+            // Kenyal Liquid Glass morph from completed Slide-to-Read into Mandatory Centered Name Input Pillbar!
+            withAnimation(.interpolatingSpring(mass: 0.36, stiffness: 340, damping: 12.6)) {
                 nameMorphBounceScale = 1.045
             }
-            withAnimation(.interpolatingSpring(mass: 0.44, stiffness: 260, damping: 13.8)) {
+            withAnimation(.interpolatingSpring(mass: 0.44, stiffness: 255, damping: 13.4)) {
                 isShowingPostSlideNameStep = true
             }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.16) {
-                withAnimation(.interpolatingSpring(mass: 0.44, stiffness: 250, damping: 14.2)) {
+                withAnimation(.interpolatingSpring(mass: 0.44, stiffness: 245, damping: 14.0)) {
                     nameMorphBounceScale = 1.0
                 }
             }
@@ -464,13 +526,37 @@ struct QuranStartView: View {
         }
     }
 
-    private func completeStartNameOnboarding() {
+    private func rejectEmptyMandatoryStartName() {
+        QuranHaptics.error()
+        let shakeSteps: [(Double, CGFloat)] = [
+            (0.00, -10),
+            (0.05,   9),
+            (0.10,  -6),
+            (0.15,   4),
+            (0.20,  -2),
+            (0.25,   0)
+        ]
+        for s in shakeSteps {
+            DispatchQueue.main.asyncAfter(deadline: .now() + s.0) {
+                withAnimation(.easeInOut(duration: 0.05)) {
+                    emptyNameShakeX = s.1
+                }
+            }
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.04) {
+            isStartNameFocused = true
+        }
+    }
+
+    private func submitMandatoryStartNameFromKeyboard() {
         let cleaned = startNameDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleaned.isEmpty else {
+            rejectEmptyMandatoryStartName()
+            return
+        }
         isStartNameFocused = false
         quranDismissKeyboard()
-        if !cleaned.isEmpty {
-            store.userDisplayName = cleaned
-        }
+        store.userDisplayName = cleaned
         store.hasCompletedStartNamePrompt = true
         shouldAskNameAfterSlide = false
         QuranHaptics.success()
@@ -493,14 +579,22 @@ struct QuranStartView: View {
     }
 
     private func bottomControlsSection(tokens t: QuranThemeTokens, isDark: Bool, lang: AppLanguage) -> some View {
-        let trimmedDraft = startNameDraft.trimmingCharacters(in: .whitespacesAndNewlines)
-        let hasTypedName = !trimmedDraft.isEmpty
+        let namePlaceholder = L.m(
+            lang,
+            en: "Your name",
+            id: "Nama panggilanmu",
+            nl: "Jouw naam",
+            fr: "Votre prénom",
+            de: "Dein Name",
+            zh: "你的称呼",
+            ja: "お名前"
+        )
 
         return VStack(spacing: 14) {
             startBottomGlassContainer {
                 ZStack {
                     if !isShowingPostSlideNameStep {
-                        // Step 1 (Always First!): Extra-Kenyal Native Liquid Glass Slide-to-Read Control
+                        // Step 1 (Always First!): 120fps Extra-Kenyal Native Liquid Glass Slide-to-Read Control
                         QuranLiquidSlideControl(
                             title: L.slideToRead(lang),
                             labelColor: t.secondaryInk.opacity(isDark ? 0.92 : 0.88),
@@ -516,64 +610,42 @@ struct QuranStartView: View {
                         }
                         .transition(.identity)
                     } else {
-                        // Step 2 (First-Install Post-Slide Only): Separated Pure Typographic Liquid Glass Name Pillbar + Separate Checkmark Orb -> Bismillah!
-                        HStack(spacing: 10) {
-                            TextField(
-                                L.m(
-                                    lang,
-                                    en: "Your name (optional)",
-                                    id: "Nama panggilan (opsional)",
-                                    nl: "Jouw naam (optioneel)",
-                                    fr: "Votre prénom (optionnel)",
-                                    de: "Dein Name (optional)",
-                                    zh: "你的称呼（选填）",
-                                    ja: "お名前（任意）"
-                                ),
-                                text: $startNameDraft
-                            )
-                            .font(.system(size: 15, weight: .medium))
-                            .foregroundStyle(t.primaryInk)
-                            .tint(t.accent)
-                            .focused($isStartNameFocused)
-                            .submitLabel(.done)
-                            .autocorrectionDisabled()
-                            .onSubmit {
-                                completeStartNameOnboarding()
+                        // Step 2 (First-Install Post-Slide): Pure Centered Mandatory Name Input Liquid Glass Pillbar (Submit Directly From Keyboard!)
+                        ZStack {
+                            if startNameDraft.isEmpty {
+                                Text(namePlaceholder)
+                                    .font(.system(size: 15.5, weight: .medium))
+                                    .foregroundStyle(t.secondaryInk.opacity(isDark ? 0.74 : 0.64))
+                                    .lineLimit(1)
+                                    .allowsHitTesting(false)
                             }
-                            .padding(.horizontal, 20)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .frame(height: 56)
-                            .contentShape(Capsule(style: .continuous))
-                            .onTapGesture {
-                                if !isStartNameFocused {
-                                    QuranHaptics.selection()
-                                    isStartNameFocused = true
-                                }
-                            }
-                            .quranGlassCapsule(interactive: true)
-                            .matchedGeometryEffect(id: "startBottomLiquidTrack", in: startBottomPillNamespace)
 
-                            Button {
-                                completeStartNameOnboarding()
-                            } label: {
-                                Image(systemName: "checkmark")
-                                    .font(.system(size: 16.5, weight: .bold))
-                                    .foregroundStyle(
-                                        hasTypedName
-                                            ? t.primaryInk
-                                            : t.primaryInk.opacity(isDark ? 0.78 : 0.64)
-                                    )
-                                    .scaleEffect(hasTypedName ? 1.06 : 0.95)
-                                    .animation(QuranLiquidSpring.jellyPress, value: hasTypedName)
-                                    .frame(width: 56, height: 56)
-                                    .contentShape(Circle())
-                                    .quranGlassOrb(interactive: true)
-                                    .matchedGeometryEffect(id: "startBottomLiquidKnob", in: startBottomPillNamespace)
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel(L.continueButton(lang))
+                            TextField("", text: $startNameDraft)
+                                .font(.system(size: 16, weight: .semibold))
+                                .foregroundStyle(t.primaryInk)
+                                .tint(t.accent)
+                                .multilineTextAlignment(.center)
+                                .focused($isStartNameFocused)
+                                .submitLabel(.done)
+                                .autocorrectionDisabled()
+                                .onSubmit {
+                                    submitMandatoryStartNameFromKeyboard()
+                                }
+                                .padding(.horizontal, 22)
+                                .frame(maxWidth: .infinity)
                         }
                         .frame(maxWidth: 296)
+                        .frame(height: 56)
+                        .contentShape(Capsule(style: .continuous))
+                        .onTapGesture {
+                            if !isStartNameFocused {
+                                QuranHaptics.selection()
+                                isStartNameFocused = true
+                            }
+                        }
+                        .quranGlassCapsule(interactive: true)
+                        .matchedGeometryEffect(id: "startBottomLiquidTrack", in: startBottomPillNamespace)
+                        .offset(x: emptyNameShakeX)
                         .transition(.identity)
                     }
                 }
@@ -618,10 +690,13 @@ struct QuranStartView: View {
         withAnimation(QuranLiquidSpring.startReveal.delay(0.32)) {
             showBottomControls = true
         }
+        withAnimation(.easeInOut(duration: 3.6).repeatForever(autoreverses: true)) {
+            floatCalligraphy = true
+        }
     }
 }
 
-// MARK: - Pure Seamless Atmospheric Silk Backdrop (Zero Grain/Noise Pattern, Zero Patchy Mesh Bands — Ultra-Clean Native iOS Sky & Horizon Glow)
+// MARK: - 120fps Zero-CPU Static Metal Perceptual Silk Backdrop (Zero Circles/Ellipses, Zero Grain/Pattern, Distinct Ramadan & Jumu'ah Atmospheres!)
 
 private struct QuranStartSanctuaryMeshBackdrop: View {
     let edition: QuranAppTheme
@@ -629,310 +704,173 @@ private struct QuranStartSanctuaryMeshBackdrop: View {
     let isDark: Bool
     var isPaused: Bool = false
 
-    @Environment(\.scenePhase) private var scenePhase
-
-    struct CleanAtmospherePalette {
-        let zenith: Color
-        let upperSky: Color
-        let midHorizon: Color
-        let lowerBase: Color
-        let centerAura: Color
-        let horizonGlow: Color
-    }
-
-    static func palette(for edition: QuranAppTheme, isDark: Bool) -> CleanAtmospherePalette {
+    /// 3x3 perceptual Oklab Metal MeshGradient nodes (topL, topC, topR, midL, center, midR, botL, botC, botR) — continuous edge-to-edge silk with zero circular boundaries and 0.0% per-frame CPU!
+    static func silkColors(for edition: QuranAppTheme, isDark: Bool) -> [Color] {
         func c(_ r: Double, _ g: Double, _ b: Double) -> Color {
             Color(red: r, green: g, blue: b)
         }
         switch edition {
         case .ivory:
             return isDark
-                ? CleanAtmospherePalette(
-                    zenith: c(0.12, 0.15, 0.25),
-                    upperSky: c(0.16, 0.20, 0.32),
-                    midHorizon: c(0.21, 0.22, 0.31),
-                    lowerBase: c(0.17, 0.17, 0.23),
-                    centerAura: c(0.92, 0.82, 0.64),
-                    horizonGlow: c(0.54, 0.66, 0.90)
-                )
-                : CleanAtmospherePalette(
-                    zenith: c(0.98, 0.97, 0.94),
-                    upperSky: c(0.97, 0.95, 0.91),
-                    midHorizon: c(0.96, 0.93, 0.87),
-                    lowerBase: c(0.93, 0.89, 0.83),
-                    centerAura: c(1.00, 0.98, 0.92),
-                    horizonGlow: c(0.90, 0.83, 0.70)
-                )
+                ? [
+                    c(0.10, 0.13, 0.22), c(0.14, 0.18, 0.30), c(0.19, 0.23, 0.36),
+                    c(0.13, 0.16, 0.26), c(0.23, 0.25, 0.36), c(0.26, 0.25, 0.33),
+                    c(0.11, 0.13, 0.20), c(0.21, 0.20, 0.25), c(0.15, 0.16, 0.22)
+                ]
+                : [
+                    c(0.98, 0.97, 0.94), c(0.96, 0.95, 0.91), c(0.94, 0.94, 0.92),
+                    c(0.97, 0.95, 0.90), c(0.99, 0.98, 0.94), c(0.95, 0.93, 0.88),
+                    c(0.92, 0.89, 0.83), c(0.95, 0.91, 0.84), c(0.91, 0.88, 0.82)
+                ]
 
         case .linen:
             return isDark
-                ? CleanAtmospherePalette(
-                    zenith: c(0.17, 0.12, 0.11),
-                    upperSky: c(0.23, 0.16, 0.14),
-                    midHorizon: c(0.29, 0.20, 0.16),
-                    lowerBase: c(0.21, 0.15, 0.13),
-                    centerAura: c(0.96, 0.74, 0.52),
-                    horizonGlow: c(0.82, 0.54, 0.40)
-                )
-                : CleanAtmospherePalette(
-                    zenith: c(0.97, 0.94, 0.90),
-                    upperSky: c(0.96, 0.91, 0.86),
-                    midHorizon: c(0.94, 0.88, 0.82),
-                    lowerBase: c(0.91, 0.84, 0.77),
-                    centerAura: c(1.00, 0.96, 0.90),
-                    horizonGlow: c(0.88, 0.72, 0.58)
-                )
+                ? [
+                    c(0.15, 0.10, 0.09), c(0.22, 0.15, 0.12), c(0.19, 0.13, 0.11),
+                    c(0.20, 0.14, 0.11), c(0.35, 0.23, 0.16), c(0.29, 0.19, 0.14),
+                    c(0.14, 0.10, 0.09), c(0.26, 0.17, 0.13), c(0.17, 0.12, 0.10)
+                ]
+                : [
+                    c(0.97, 0.94, 0.90), c(0.95, 0.90, 0.85), c(0.96, 0.92, 0.88),
+                    c(0.95, 0.89, 0.83), c(0.99, 0.95, 0.90), c(0.94, 0.88, 0.82),
+                    c(0.90, 0.82, 0.75), c(0.93, 0.85, 0.78), c(0.89, 0.81, 0.74)
+                ]
 
         case .ink:
             return isDark
-                ? CleanAtmospherePalette(
-                    zenith: c(0.11, 0.13, 0.19),
-                    upperSky: c(0.15, 0.18, 0.25),
-                    midHorizon: c(0.19, 0.22, 0.30),
-                    lowerBase: c(0.14, 0.16, 0.22),
-                    centerAura: c(0.86, 0.90, 0.98),
-                    horizonGlow: c(0.60, 0.68, 0.84)
-                )
-                : CleanAtmospherePalette(
-                    zenith: c(0.98, 0.98, 0.99),
-                    upperSky: c(0.96, 0.96, 0.97),
-                    midHorizon: c(0.94, 0.94, 0.96),
-                    lowerBase: c(0.90, 0.91, 0.93),
-                    centerAura: c(1.00, 1.00, 1.00),
-                    horizonGlow: c(0.80, 0.82, 0.86)
-                )
+                ? [
+                    c(0.09, 0.11, 0.15), c(0.14, 0.16, 0.22), c(0.17, 0.20, 0.27),
+                    c(0.12, 0.14, 0.19), c(0.22, 0.25, 0.33), c(0.19, 0.22, 0.29),
+                    c(0.09, 0.11, 0.15), c(0.16, 0.18, 0.24), c(0.11, 0.13, 0.18)
+                ]
+                : [
+                    c(0.97, 0.97, 0.98), c(0.94, 0.95, 0.96), c(0.96, 0.96, 0.97),
+                    c(0.95, 0.95, 0.96), c(0.99, 0.99, 1.00), c(0.93, 0.94, 0.95),
+                    c(0.89, 0.90, 0.92), c(0.92, 0.92, 0.94), c(0.88, 0.89, 0.91)
+                ]
 
         case .madinah:
             return isDark
-                ? CleanAtmospherePalette(
-                    zenith: c(0.09, 0.18, 0.15),
-                    upperSky: c(0.13, 0.25, 0.20),
-                    midHorizon: c(0.19, 0.29, 0.22),
-                    lowerBase: c(0.14, 0.22, 0.17),
-                    centerAura: c(0.94, 0.82, 0.48),
-                    horizonGlow: c(0.36, 0.78, 0.58)
-                )
-                : CleanAtmospherePalette(
-                    zenith: c(0.94, 0.96, 0.93),
-                    upperSky: c(0.92, 0.95, 0.90),
-                    midHorizon: c(0.93, 0.92, 0.84),
-                    lowerBase: c(0.87, 0.89, 0.81),
-                    centerAura: c(0.99, 0.96, 0.84),
-                    horizonGlow: c(0.56, 0.78, 0.66)
-                )
+                ? [
+                    c(0.07, 0.16, 0.13), c(0.11, 0.25, 0.20), c(0.17, 0.30, 0.23),
+                    c(0.10, 0.22, 0.17), c(0.20, 0.36, 0.27), c(0.33, 0.33, 0.20),
+                    c(0.08, 0.17, 0.13), c(0.25, 0.27, 0.17), c(0.13, 0.20, 0.15)
+                ]
+                : [
+                    c(0.93, 0.96, 0.92), c(0.88, 0.94, 0.89), c(0.95, 0.93, 0.85),
+                    c(0.88, 0.94, 0.89), c(0.98, 0.97, 0.91), c(0.96, 0.90, 0.77),
+                    c(0.81, 0.89, 0.83), c(0.93, 0.87, 0.73), c(0.85, 0.88, 0.80)
+                ]
 
         case .mist:
             return isDark
-                ? CleanAtmospherePalette(
-                    zenith: c(0.09, 0.17, 0.30),
-                    upperSky: c(0.13, 0.25, 0.42),
-                    midHorizon: c(0.18, 0.33, 0.51),
-                    lowerBase: c(0.14, 0.24, 0.39),
-                    centerAura: c(0.68, 0.88, 1.00),
-                    horizonGlow: c(0.44, 0.78, 0.92)
-                )
-                : CleanAtmospherePalette(
-                    zenith: c(0.90, 0.95, 0.99),
-                    upperSky: c(0.86, 0.92, 0.98),
-                    midHorizon: c(0.84, 0.90, 0.96),
-                    lowerBase: c(0.79, 0.87, 0.94),
-                    centerAura: c(1.00, 0.99, 0.97),
-                    horizonGlow: c(0.58, 0.78, 0.94)
-                )
+                ? [
+                    c(0.07, 0.14, 0.26), c(0.12, 0.24, 0.40), c(0.17, 0.32, 0.50),
+                    c(0.10, 0.21, 0.36), c(0.20, 0.39, 0.58), c(0.26, 0.45, 0.63),
+                    c(0.08, 0.16, 0.29), c(0.18, 0.33, 0.49), c(0.12, 0.22, 0.37)
+                ]
+                : [
+                    c(0.87, 0.93, 0.98), c(0.82, 0.90, 0.97), c(0.90, 0.95, 0.99),
+                    c(0.83, 0.90, 0.97), c(0.96, 0.98, 1.00), c(0.90, 0.94, 0.97),
+                    c(0.75, 0.85, 0.94), c(0.87, 0.91, 0.94), c(0.79, 0.87, 0.94)
+                ]
 
         case .sage:
             return isDark
-                ? CleanAtmospherePalette(
-                    zenith: c(0.10, 0.18, 0.15),
-                    upperSky: c(0.14, 0.26, 0.21),
-                    midHorizon: c(0.19, 0.31, 0.25),
-                    lowerBase: c(0.14, 0.23, 0.19),
-                    centerAura: c(0.68, 0.90, 0.76),
-                    horizonGlow: c(0.84, 0.82, 0.58)
-                )
-                : CleanAtmospherePalette(
-                    zenith: c(0.91, 0.95, 0.92),
-                    upperSky: c(0.87, 0.93, 0.89),
-                    midHorizon: c(0.86, 0.91, 0.86),
-                    lowerBase: c(0.80, 0.87, 0.82),
-                    centerAura: c(0.99, 0.99, 0.94),
-                    horizonGlow: c(0.56, 0.76, 0.64)
-                )
+                ? [
+                    c(0.08, 0.16, 0.13), c(0.13, 0.25, 0.20), c(0.18, 0.31, 0.25),
+                    c(0.12, 0.23, 0.18), c(0.22, 0.38, 0.30), c(0.27, 0.39, 0.29),
+                    c(0.08, 0.16, 0.13), c(0.19, 0.30, 0.24), c(0.12, 0.20, 0.16)
+                ]
+                : [
+                    c(0.88, 0.94, 0.90), c(0.84, 0.91, 0.86), c(0.91, 0.95, 0.91),
+                    c(0.84, 0.91, 0.86), c(0.96, 0.98, 0.95), c(0.92, 0.94, 0.88),
+                    c(0.77, 0.86, 0.80), c(0.88, 0.90, 0.83), c(0.80, 0.87, 0.82)
+                ]
 
         case .dusk:
             return isDark
-                ? CleanAtmospherePalette(
-                    zenith: c(0.13, 0.12, 0.26),
-                    upperSky: c(0.19, 0.17, 0.35),
-                    midHorizon: c(0.28, 0.21, 0.39),
-                    lowerBase: c(0.21, 0.16, 0.30),
-                    centerAura: c(0.94, 0.70, 0.76),
-                    horizonGlow: c(0.68, 0.60, 0.96)
-                )
-                : CleanAtmospherePalette(
-                    zenith: c(0.92, 0.90, 0.97),
-                    upperSky: c(0.90, 0.88, 0.96),
-                    midHorizon: c(0.93, 0.87, 0.91),
-                    lowerBase: c(0.86, 0.81, 0.88),
-                    centerAura: c(0.99, 0.92, 0.88),
-                    horizonGlow: c(0.70, 0.60, 0.86)
-                )
+                ? [
+                    c(0.11, 0.09, 0.23), c(0.18, 0.15, 0.35), c(0.24, 0.19, 0.42),
+                    c(0.16, 0.14, 0.31), c(0.32, 0.23, 0.48), c(0.42, 0.27, 0.42),
+                    c(0.12, 0.10, 0.22), c(0.31, 0.21, 0.33), c(0.17, 0.13, 0.26)
+                ]
+                : [
+                    c(0.89, 0.87, 0.96), c(0.85, 0.83, 0.94), c(0.93, 0.89, 0.95),
+                    c(0.86, 0.84, 0.94), c(0.96, 0.93, 0.97), c(0.97, 0.86, 0.83),
+                    c(0.79, 0.77, 0.88), c(0.93, 0.82, 0.78), c(0.83, 0.79, 0.88)
+                ]
 
         case .dune:
             return isDark
-                ? CleanAtmospherePalette(
-                    zenith: c(0.17, 0.12, 0.12),
-                    upperSky: c(0.25, 0.17, 0.14),
-                    midHorizon: c(0.34, 0.22, 0.16),
-                    lowerBase: c(0.24, 0.16, 0.13),
-                    centerAura: c(0.98, 0.74, 0.44),
-                    horizonGlow: c(0.88, 0.56, 0.36)
-                )
-                : CleanAtmospherePalette(
-                    zenith: c(0.97, 0.94, 0.88),
-                    upperSky: c(0.96, 0.90, 0.82),
-                    midHorizon: c(0.95, 0.86, 0.74),
-                    lowerBase: c(0.90, 0.80, 0.67),
-                    centerAura: c(1.00, 0.95, 0.82),
-                    horizonGlow: c(0.90, 0.68, 0.44)
-                )
+                ? [
+                    c(0.15, 0.10, 0.10), c(0.25, 0.16, 0.13), c(0.32, 0.21, 0.15),
+                    c(0.22, 0.15, 0.12), c(0.42, 0.27, 0.17), c(0.49, 0.31, 0.18),
+                    c(0.14, 0.10, 0.09), c(0.34, 0.21, 0.13), c(0.19, 0.13, 0.10)
+                ]
+                : [
+                    c(0.96, 0.92, 0.85), c(0.94, 0.88, 0.78), c(0.97, 0.91, 0.81),
+                    c(0.94, 0.87, 0.76), c(0.99, 0.95, 0.87), c(0.98, 0.85, 0.65),
+                    c(0.86, 0.76, 0.62), c(0.95, 0.80, 0.58), c(0.88, 0.77, 0.62)
+                ]
 
         case .jumuah:
+            // Sacred Friday Nabawi Malachite Emerald + Warm Sunlit Sanctuary Gold Stream
             return isDark
-                ? CleanAtmospherePalette(
-                    zenith: c(0.09, 0.19, 0.16),
-                    upperSky: c(0.14, 0.27, 0.22),
-                    midHorizon: c(0.21, 0.31, 0.23),
-                    lowerBase: c(0.15, 0.23, 0.18),
-                    centerAura: c(0.96, 0.84, 0.48),
-                    horizonGlow: c(0.36, 0.84, 0.66)
-                )
-                : CleanAtmospherePalette(
-                    zenith: c(0.92, 0.96, 0.93),
-                    upperSky: c(0.89, 0.94, 0.90),
-                    midHorizon: c(0.93, 0.92, 0.82),
-                    lowerBase: c(0.86, 0.88, 0.79),
-                    centerAura: c(1.00, 0.96, 0.80),
-                    horizonGlow: c(0.46, 0.76, 0.62)
-                )
+                ? [
+                    c(0.05, 0.16, 0.13), c(0.09, 0.26, 0.20), c(0.18, 0.33, 0.23),
+                    c(0.08, 0.23, 0.18), c(0.19, 0.38, 0.27), c(0.46, 0.39, 0.18),
+                    c(0.06, 0.17, 0.13), c(0.34, 0.31, 0.16), c(0.22, 0.23, 0.14)
+                ]
+                : [
+                    c(0.88, 0.95, 0.90), c(0.82, 0.92, 0.86), c(0.96, 0.94, 0.82),
+                    c(0.84, 0.93, 0.87), c(0.97, 0.97, 0.90), c(0.98, 0.88, 0.63),
+                    c(0.75, 0.87, 0.80), c(0.94, 0.85, 0.60), c(0.84, 0.86, 0.74)
+                ]
 
         case .ramadan:
+            // Iconic Celestial Royal Sapphire-Navy Night + Warm Molten Golden-Amber Hilal Horizon
             return isDark
-                ? CleanAtmospherePalette(
-                    zenith: c(0.09, 0.14, 0.28),
-                    upperSky: c(0.14, 0.21, 0.38),
-                    midHorizon: c(0.22, 0.25, 0.39),
-                    lowerBase: c(0.16, 0.19, 0.31),
-                    centerAura: c(0.96, 0.82, 0.46),
-                    horizonGlow: c(0.48, 0.70, 0.96)
-                )
-                : CleanAtmospherePalette(
-                    zenith: c(0.95, 0.94, 0.90),
-                    upperSky: c(0.94, 0.92, 0.87),
-                    midHorizon: c(0.95, 0.89, 0.79),
-                    lowerBase: c(0.89, 0.84, 0.75),
-                    centerAura: c(1.00, 0.94, 0.78),
-                    horizonGlow: c(0.58, 0.66, 0.84)
-                )
+                ? [
+                    c(0.05, 0.09, 0.22), c(0.09, 0.17, 0.37), c(0.16, 0.25, 0.48),
+                    c(0.08, 0.15, 0.33), c(0.22, 0.28, 0.48), c(0.50, 0.37, 0.17),
+                    c(0.07, 0.12, 0.26), c(0.42, 0.31, 0.16), c(0.24, 0.20, 0.21)
+                ]
+                : [
+                    c(0.91, 0.92, 0.95), c(0.94, 0.92, 0.87), c(0.98, 0.92, 0.78),
+                    c(0.92, 0.91, 0.88), c(0.99, 0.96, 0.88), c(0.98, 0.85, 0.58),
+                    c(0.84, 0.84, 0.85), c(0.95, 0.81, 0.53), c(0.89, 0.82, 0.68)
+                ]
 
         case .eid:
+            // Luminous Turquoise-Emerald Pearl + Festive Champagne Gold
             return isDark
-                ? CleanAtmospherePalette(
-                    zenith: c(0.09, 0.19, 0.21),
-                    upperSky: c(0.14, 0.28, 0.28),
-                    midHorizon: c(0.21, 0.32, 0.28),
-                    lowerBase: c(0.15, 0.24, 0.22),
-                    centerAura: c(0.98, 0.86, 0.56),
-                    horizonGlow: c(0.42, 0.88, 0.78)
-                )
-                : CleanAtmospherePalette(
-                    zenith: c(0.94, 0.97, 0.94),
-                    upperSky: c(0.92, 0.95, 0.92),
-                    midHorizon: c(0.95, 0.92, 0.84),
-                    lowerBase: c(0.88, 0.89, 0.82),
-                    centerAura: c(1.00, 0.96, 0.82),
-                    horizonGlow: c(0.48, 0.80, 0.72)
-                )
+                ? [
+                    c(0.06, 0.17, 0.19), c(0.11, 0.27, 0.28), c(0.20, 0.34, 0.30),
+                    c(0.09, 0.24, 0.25), c(0.20, 0.39, 0.35), c(0.47, 0.40, 0.21),
+                    c(0.07, 0.17, 0.18), c(0.35, 0.32, 0.19), c(0.19, 0.23, 0.19)
+                ]
+                : [
+                    c(0.91, 0.96, 0.94), c(0.86, 0.94, 0.91), c(0.97, 0.94, 0.83),
+                    c(0.87, 0.94, 0.91), c(0.98, 0.98, 0.93), c(0.98, 0.89, 0.67),
+                    c(0.79, 0.89, 0.86), c(0.95, 0.85, 0.63), c(0.85, 0.88, 0.80)
+                ]
         }
     }
 
     var body: some View {
-        let p = Self.palette(for: edition, isDark: isDark)
-
-        ZStack {
-            // 1. Deep Silky Seamless Atmospheric Base Canvas (Zero Grain/Noise Pattern, Zero Patchy Grid)
-            LinearGradient(
-                stops: [
-                    .init(color: p.zenith, location: 0.00),
-                    .init(color: p.upperSky, location: 0.36),
-                    .init(color: p.midHorizon, location: 0.72),
-                    .init(color: p.lowerBase, location: 1.00)
-                ],
-                startPoint: .top,
-                endPoint: .bottom
-            )
-
-            // 2. Luminous Multi-Layer Ethereal Light Blooms ("Pendar Cahaya" — Crown Glow, Sacred Calligraphy Halo, & Warm Horizon Uplight)
-            TimelineView(.animation(minimumInterval: 1.0 / 24.0, paused: isPaused || scenePhase != .active)) { timeline in
-                let t = timeline.date.timeIntervalSinceReferenceDate
-                let crownX = 0.50 + CGFloat(sin(t * 0.24)) * 0.10
-                let crownY = 0.12 + CGFloat(cos(t * 0.19)) * 0.03
-                let haloBreath = 1.0 + CGFloat(sin(t * 0.52)) * 0.06
-                let horizonX = 0.50 - CGFloat(sin(t * 0.21)) * 0.08
-
-                GeometryReader { geo in
-                    let w = geo.size.width
-                    let h = geo.size.height
-
-                    ZStack {
-                        // A. Upper Celestial Crown Light Bloom (Soft Sky/Moonlight Aura Entering From Above)
-                        RadialGradient(
-                            stops: [
-                                .init(color: p.horizonGlow.opacity(isDark ? 0.34 : 0.28), location: 0.00),
-                                .init(color: p.centerAura.opacity(isDark ? 0.14 : 0.14), location: 0.42),
-                                .init(color: Color.clear, location: 1.00)
-                            ],
-                            center: UnitPoint(x: crownX, y: crownY),
-                            startRadius: 4,
-                            endRadius: max(w * 0.92, h * 0.46)
-                        )
-                        .blendMode(isDark ? .plusLighter : .normal)
-
-                        // B. Wide Outer Diffusion + Warm Luminous Core Halo Behind Thuluth Calligraphy
-                        RadialGradient(
-                            stops: [
-                                .init(color: p.centerAura.opacity(isDark ? 0.38 : 0.46), location: 0.00),
-                                .init(color: p.centerAura.opacity(isDark ? 0.18 : 0.22), location: 0.34),
-                                .init(color: p.horizonGlow.opacity(isDark ? 0.08 : 0.07), location: 0.65),
-                                .init(color: Color.clear, location: 1.00)
-                            ],
-                            center: UnitPoint(x: 0.50, y: 0.46),
-                            startRadius: 2,
-                            endRadius: max(w * 0.68, 250) * haloBreath
-                        )
-                        .blendMode(isDark ? .plusLighter : .normal)
-
-                        // C. Warm Horizon Uplight Rising Behind the Liquid Glass Slider (Rich Glass Refraction!)
-                        Ellipse()
-                            .fill(
-                                RadialGradient(
-                                    stops: [
-                                        .init(color: p.centerAura.opacity(isDark ? 0.26 : 0.22), location: 0.00),
-                                        .init(color: p.horizonGlow.opacity(isDark ? 0.24 : 0.18), location: 0.44),
-                                        .init(color: Color.clear, location: 1.00)
-                                    ],
-                                    center: .center,
-                                    startRadius: 6,
-                                    endRadius: w * 0.80
-                                )
-                            )
-                            .frame(width: w * 1.55, height: h * 0.46)
-                            .position(x: w * horizonX, y: h * 0.94)
-                            .blendMode(isDark ? .plusLighter : .normal)
-                    }
-                }
-            }
-        }
+        MeshGradient(
+            width: 3,
+            height: 3,
+            points: [
+                SIMD2<Float>(0.00, 0.00), SIMD2<Float>(0.50, 0.00), SIMD2<Float>(1.00, 0.00),
+                SIMD2<Float>(0.00, 0.50), SIMD2<Float>(0.54, 0.46), SIMD2<Float>(1.00, 0.50),
+                SIMD2<Float>(0.00, 1.00), SIMD2<Float>(0.52, 1.00), SIMD2<Float>(1.00, 1.00)
+            ],
+            colors: Self.silkColors(for: edition, isDark: isDark),
+            smoothsColors: true,
+            colorSpace: .perceptual
+        )
     }
 }
 

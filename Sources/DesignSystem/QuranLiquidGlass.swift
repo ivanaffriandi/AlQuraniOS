@@ -1445,26 +1445,27 @@ struct QuranLiquidSlideControl: View {
     @State private var didComplete: Bool = false
     @State private var passedMidpoint: Bool = false
     @State private var lastHapticNotch: Int = 0
-    @State private var lastDragSampleX: CGFloat = 0
     @State private var velocityJellyStretch: CGFloat = 0
     @State private var edgeRubberStretch: CGFloat = 0
+    @State private var shimmerOffset: CGFloat = -1.0
 
-    private var kenyalThumbSpring: Animation {
-        .interpolatingSpring(mass: 0.38, stiffness: 295, damping: 12.8)
+    private var kenyalGrabSpring: Animation {
+        .interpolatingSpring(mass: 0.36, stiffness: 300, damping: 11.6)
     }
 
     private var kenyalSnapBackSpring: Animation {
-        .interpolatingSpring(mass: 0.46, stiffness: 245, damping: 13.2)
+        .interpolatingSpring(mass: 0.44, stiffness: 235, damping: 11.8)
     }
 
     var body: some View {
         GeometryReader { geo in
-            let maxTravel = max(1, geo.size.width - thumbSize - inset * 2)
+            let trackW = max(120, geo.size.width)
+            let maxTravel = max(1, trackW - thumbSize - inset * 2)
             let clampedX = didComplete ? maxTravel : min(maxTravel, max(0, dragX))
             let progress = min(1.0, max(0.0, clampedX / maxTravel))
 
             ZStack(alignment: .leading) {
-                // 1. Native iOS 26 Interactive Liquid Glass Capsule Track (With Subtle Elastic Rubber Stretch!)
+                // 1. Native iOS 26 Interactive Liquid Glass Capsule Track
                 Group {
                     if let ns = morphNamespace {
                         Capsule(style: .continuous)
@@ -1483,41 +1484,42 @@ struct QuranLiquidSlideControl: View {
                     Capsule(style: .continuous)
                         .fill(progressFill)
                         .frame(width: thumbSize + inset * 2 + clampedX, height: trackHeight)
+                        .allowsHitTesting(false)
                 }
 
-                // 3. Classic Native iOS Shimmer Prompt Label
-                TimelineView(.animation(paused: didComplete || isDragging)) { timeline in
-                    let t = timeline.date.timeIntervalSinceReferenceDate
-                    let shimmerPos = CGFloat((t * 0.36).truncatingRemainder(dividingBy: 1.7)) - 0.35
-
-                    Text(title)
-                        .id(title)
-                        .font(.system(size: 14.5, weight: .semibold))
-                        .tracking(-0.1)
-                        .foregroundStyle(labelColor)
-                        .overlay {
+                // 3. Zero-CPU CoreAnimation Render-Server Shimmer Prompt Label (0 SwiftUI body ticks/sec!)
+                Text(title)
+                    .id(title)
+                    .font(.system(size: 14.5, weight: .semibold))
+                    .tracking(-0.1)
+                    .foregroundStyle(labelColor)
+                    .overlay {
+                        GeometryReader { labelGeo in
+                            let w = max(60, labelGeo.size.width)
                             LinearGradient(
                                 stops: [
-                                    .init(color: .clear, location: max(0, min(1, shimmerPos - 0.20))),
-                                    .init(color: shimmerColor, location: max(0, min(1, shimmerPos))),
-                                    .init(color: .clear, location: max(0, min(1, shimmerPos + 0.20)))
+                                    .init(color: .clear, location: 0.0),
+                                    .init(color: shimmerColor, location: 0.50),
+                                    .init(color: .clear, location: 1.0)
                                 ],
                                 startPoint: .leading,
                                 endPoint: .trailing
                             )
-                            .mask {
-                                Text(title)
-                                    .font(.system(size: 14.5, weight: .semibold))
-                                    .tracking(-0.1)
-                            }
+                            .frame(width: w * 0.56)
+                            .offset(x: shimmerOffset * w)
                         }
-                        .padding(.leading, thumbSize * 0.48)
-                        .frame(maxWidth: .infinity)
-                        .opacity(max(0, 1.0 - progress * 1.75))
-                }
-                .allowsHitTesting(false)
+                        .mask {
+                            Text(title)
+                                .font(.system(size: 14.5, weight: .semibold))
+                                .tracking(-0.1)
+                        }
+                    }
+                    .padding(.leading, thumbSize * 0.48)
+                    .frame(maxWidth: .infinity)
+                    .opacity(max(0, 1.0 - progress * 1.75))
+                    .allowsHitTesting(false)
 
-                // 4. Extra-Kenyal Tactile Liquid Droplet Circular Knob (Live Velocity Stretch & Underdamped Bounce!)
+                // 4. 120fps Zero-Latency Direct-Tracking Kenyal Liquid Droplet Knob
                 Group {
                     if let ns = morphNamespace {
                         knobCircleBody
@@ -1528,45 +1530,47 @@ struct QuranLiquidSlideControl: View {
                 }
                 .frame(width: thumbSize, height: thumbSize)
                 .scaleEffect(
-                    x: isDragging ? (1.09 + velocityJellyStretch) : 1.0,
-                    y: isDragging ? (0.95 - velocityJellyStretch * 0.40) : 1.0
+                    x: isDragging ? (1.10 + velocityJellyStretch) : 1.0,
+                    y: isDragging ? (0.94 - velocityJellyStretch * 0.36) : 1.0
                 )
-                .animation(kenyalThumbSpring, value: isDragging)
-                .animation(kenyalThumbSpring, value: velocityJellyStretch)
+                .animation(kenyalGrabSpring, value: isDragging)
                 .contentShape(Circle())
                 .offset(x: inset + clampedX)
                 .gesture(
-                    DragGesture(minimumDistance: 1)
+                    DragGesture(minimumDistance: 1, coordinateSpace: .local)
                         .onChanged { value in
                             guard !didComplete else { return }
                             if !isDragging {
                                 isDragging = true
-                                lastDragSampleX = value.translation.width
                                 QuranHaptics.prepareSlider()
-                                QuranHaptics.slideTrackTick(progress: 0.18)
+                                QuranHaptics.slideTrackTick(progress: 0.16)
                             }
 
                             let rawTranslation = value.translation.width
-                            let delta = abs(rawTranslation - lastDragSampleX)
-                            lastDragSampleX = rawTranslation
-                            velocityJellyStretch = min(0.16, delta * 0.014)
-
-                            // Gentle rubber resistance if pulling slightly left or past right end
-                            if rawTranslation < 0 {
-                                edgeRubberStretch = max(-6, rawTranslation * 0.16)
-                            } else if rawTranslation > maxTravel * 0.75 {
-                                edgeRubberStretch = min(7, (rawTranslation - maxTravel * 0.75) * 0.14)
-                            } else {
-                                edgeRubberStretch = 0
-                            }
-
                             let nextX = min(maxTravel, max(0, rawTranslation))
-                            withAnimation(.interpolatingSpring(mass: 0.26, stiffness: 420, damping: 18.0)) {
+                            let speed = abs(value.velocity.width)
+                            let nextStretch = min(0.15, CGFloat(tanh(Double(speed) / 1500.0)) * 0.15)
+                            let nextRubber: CGFloat = {
+                                if rawTranslation < 0 {
+                                    return -min(8.0, log1p(abs(rawTranslation) * 0.35) * 2.6)
+                                } else if rawTranslation > maxTravel * 0.78 {
+                                    let over = rawTranslation - maxTravel * 0.78
+                                    return min(8.5, log1p(over * 0.32) * 2.8)
+                                }
+                                return 0
+                            }()
+
+                            // Direct 1:1 120Hz finger tracking (zero overlapping spring transactions during drag!)
+                            var tx = Transaction()
+                            tx.disablesAnimations = true
+                            withTransaction(tx) {
                                 dragX = nextX
+                                velocityJellyStretch = nextStretch
+                                edgeRubberStretch = nextRubber
                             }
 
                             let nextPct = nextX / maxTravel
-                            let notch = min(11, max(0, Int((nextPct * 12.0).rounded())))
+                            let notch = min(10, max(0, Int((nextPct * 10.0).rounded())))
                             if notch != lastHapticNotch {
                                 lastHapticNotch = notch
                                 if notch > 0 {
@@ -1586,36 +1590,41 @@ struct QuranLiquidSlideControl: View {
                         }
                         .onEnded { value in
                             guard !didComplete else { return }
-                            withAnimation(kenyalThumbSpring) {
-                                isDragging = false
-                                velocityJellyStretch = 0
-                                edgeRubberStretch = 0
-                            }
                             let projected = value.predictedEndTranslation.width
                             let currentPct = dragX / maxTravel
-                            if currentPct >= 0.76 || (currentPct >= 0.52 && projected >= maxTravel * 0.92) {
+                            if currentPct >= 0.75 || (currentPct >= 0.50 && projected >= maxTravel * 0.90) {
                                 completeSlide(maxTravel: maxTravel)
                             } else {
                                 passedMidpoint = false
                                 lastHapticNotch = 0
                                 QuranHaptics.soft()
+                                withAnimation(kenyalGrabSpring) {
+                                    isDragging = false
+                                    velocityJellyStretch = 0
+                                }
                                 withAnimation(kenyalSnapBackSpring) {
                                     dragX = 0
+                                    edgeRubberStretch = 0
                                 }
                             }
                         }
                 )
             }
             .scaleEffect(
-                x: 1.0 + abs(edgeRubberStretch) * 0.0045,
-                y: 1.0 - abs(edgeRubberStretch) * 0.0030,
+                x: 1.0 + abs(edgeRubberStretch) * 0.0052,
+                y: 1.0 - abs(edgeRubberStretch) * 0.0034,
                 anchor: edgeRubberStretch >= 0 ? .leading : .trailing
             )
-            .offset(x: edgeRubberStretch * 0.45)
-            .animation(kenyalSnapBackSpring, value: edgeRubberStretch)
+            .offset(x: edgeRubberStretch * 0.48)
         }
         .frame(maxWidth: maxWidth)
         .frame(height: trackHeight)
+        .onAppear {
+            shimmerOffset = -0.75
+            withAnimation(.linear(duration: 2.7).repeatForever(autoreverses: false)) {
+                shimmerOffset = 1.35
+            }
+        }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(title)
         .accessibilityAddTraits(.isButton)
@@ -1628,7 +1637,7 @@ struct QuranLiquidSlideControl: View {
         ZStack {
             Circle()
                 .fill(knobFill)
-                .shadow(color: Color.black.opacity(isDragging ? 0.26 : 0.18), radius: isDragging ? 9 : 6, x: 0, y: 2)
+                .shadow(color: Color.black.opacity(isDragging ? 0.24 : 0.16), radius: isDragging ? 8 : 5, x: 0, y: 2)
                 .overlay(
                     Circle()
                         .strokeBorder(Color.white.opacity(0.36), lineWidth: 0.75)
@@ -1645,14 +1654,14 @@ struct QuranLiquidSlideControl: View {
     private func completeSlide(maxTravel: CGFloat) {
         guard !didComplete else { return }
         didComplete = true
-        withAnimation(kenyalThumbSpring) {
+        QuranHaptics.slideUnlockSuccess()
+        withAnimation(kenyalGrabSpring) {
             isDragging = false
             velocityJellyStretch = 0
-            edgeRubberStretch = 0
         }
-        QuranHaptics.slideUnlockSuccess()
-        withAnimation(.interpolatingSpring(mass: 0.38, stiffness: 320, damping: 14.0)) {
+        withAnimation(.interpolatingSpring(mass: 0.38, stiffness: 290, damping: 12.6)) {
             dragX = maxTravel
+            edgeRubberStretch = 0
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.16) {
             onUnlocked()
