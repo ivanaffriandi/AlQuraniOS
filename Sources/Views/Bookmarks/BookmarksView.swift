@@ -5432,15 +5432,23 @@ private struct NativeJournalEditorView: View {
                 QuranAutosizingSheet(prefersFullWhenRich: false) {
                     QuranSheetHeader(
                         title: L.m(lang, en: "Journal Date", id: "Tanggal Jurnal", nl: "Notitiedatum", fr: "Date du journal", de: "Journaldatum", zh: "札记日期", ja: "ノートの日付"),
-                        trailingActionTitle: L.today(lang),
-                        onTrailingAction: {
-                            QuranHaptics.selection()
-                            draft.createdAt = Date()
-                        },
                         onClose: {
                             showNoteDatePicker = false
                         }
-                    )
+                    ) {
+                        Button {
+                            QuranHaptics.selection()
+                            draft.createdAt = Date()
+                        } label: {
+                            Text(L.today(lang))
+                                .font(.system(size: 12.5, weight: .semibold))
+                                .foregroundStyle(theme.tokens.accent)
+                                .padding(.horizontal, 12)
+                                .frame(height: 30)
+                                .background(theme.tokens.accent.opacity(0.13), in: Capsule(style: .continuous))
+                        }
+                        .buttonStyle(.plain)
+                    }
                 } content: {
                     VStack(spacing: 8) {
                         DatePicker(
