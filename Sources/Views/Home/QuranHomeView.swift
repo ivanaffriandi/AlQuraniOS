@@ -4360,7 +4360,8 @@ struct HabitJourneySummaryPageView: View {
 
         VStack(spacing: 0) {
             nativeHighlightRow(
-                icon: "book.closed.fill",
+                customTabGlyph: .mushafBook,
+                icon: "book",
                 iconTint: t.accent,
                 title: L.m(lang, en: "Khatam Progress", id: "Progres Khatam", nl: "Khatam-voortgang", fr: "Progression Khatam", de: "Khatam-Fortschritt", zh: "通读进度", ja: "ハタム進捗"),
                 subtitle: "\(allTimePages) / 604 \(L.pagesFull(lang).lowercased())",
@@ -4432,6 +4433,7 @@ struct HabitJourneySummaryPageView: View {
     }
 
     private func nativeHighlightRow(
+        customTabGlyph: QuranGlyph? = nil,
         icon: String,
         iconTint: Color,
         title: String,
@@ -4443,11 +4445,21 @@ struct HabitJourneySummaryPageView: View {
     ) -> some View {
         Button(action: action) {
             HStack(spacing: 12) {
-                Image(systemName: icon)
-                    .font(.system(size: 13.5, weight: .semibold))
-                    .foregroundStyle(iconTint)
-                    .frame(width: 30, height: 30)
-                    .background(iconTint.opacity(isDark ? 0.18 : 0.12), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                Group {
+                    if let customTabGlyph {
+                        Image(uiImage: QuranRoundedTabIcon.image(for: customTabGlyph))
+                            .renderingMode(.template)
+                            .resizable()
+                            .scaledToFit()
+                            .frame(width: 17, height: 17)
+                    } else {
+                        Image(systemName: icon)
+                            .font(.system(size: 13.5, weight: .semibold))
+                    }
+                }
+                .foregroundStyle(iconTint)
+                .frame(width: 30, height: 30)
+                .background(iconTint.opacity(isDark ? 0.18 : 0.12), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title)

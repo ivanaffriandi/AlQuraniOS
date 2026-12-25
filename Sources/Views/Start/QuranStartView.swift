@@ -24,7 +24,8 @@ struct QuranStartView: View {
     @State private var themeSliderDragX: CGFloat = 0
     @State private var themeSliderIdleTask: Task<Void, Never>? = nil
     @State private var startNameDraft: String = ""
-    @State private var hasCompletedStartNameStep: Bool = false
+    @State private var shouldAskNameAfterSlide: Bool = false
+    @State private var isShowingPostSlideNameStep: Bool = false
     @State private var didSeedStartNameState: Bool = false
     @State private var nameMorphBounceScale: CGFloat = 1.0
     @FocusState private var isStartNameFocused: Bool
@@ -75,35 +76,78 @@ struct QuranStartView: View {
                         }
                     }
 
-                // Pure Animated Centerpiece Calligraphy (30fps Smooth GPU Transform — Zero Thermal Overhead!)
-                TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: isLaunching)) { timeline in
-                    let phase = timeline.date.timeIntervalSinceReferenceDate
-                    let floatY = CGFloat(sin(phase * 1.15)) * 2.8
-                    let breathScale = 1.0 + CGFloat(sin(phase * 0.95)) * 0.008
+                // Pure Animated Centerpiece Calligraphy <-> Post-Slide First-Install Serene Welcome Greeting
+                ZStack {
+                    if isShowingPostSlideNameStep {
+                        VStack(spacing: 8) {
+                            Text("Assalamu’alaikum")
+                                .font(.system(size: 24, weight: .semibold))
+                                .tracking(-0.35)
+                                .foregroundStyle(t.primaryInk)
 
-                    VStack(spacing: 10) {
-                        Image("ThuluthCalligraphyMark")
-                            .renderingMode(.template)
-                            .resizable()
-                            .scaledToFit()
-                            .frame(height: 174)
-                            .foregroundStyle(
-                                LinearGradient(
-                                    colors: isDark
-                                        ? [Color.white, t.primaryInk, t.softGold.opacity(0.95)]
-                                        : [t.primaryInk, t.primaryInk.opacity(0.88)],
-                                    startPoint: .topLeading,
-                                    endPoint: .bottomTrailing
+                            Text(
+                                L.m(
+                                    lang,
+                                    en: "How would you like to be called?",
+                                    id: "Siapa nama panggilanmu?",
+                                    nl: "Hoe mogen we je noemen?",
+                                    fr: "Comment souhaitez-vous être appelé ?",
+                                    de: "Wie dürfen wir dich nennen?",
+                                    zh: "希望我们如何称呼你？",
+                                    ja: "お名前（呼び名）を教えてください"
                                 )
                             )
-                            .shadow(color: t.softGold.opacity(isDark ? 0.28 : 0.09), radius: 22, x: 0, y: 4)
-                            .padding(.vertical, 6)
-                            .accessibilityLabel("Al-Qur'an al-Karim")
+                            .font(.system(size: 14.5, weight: .regular))
+                            .foregroundStyle(t.secondaryInk.opacity(isDark ? 0.90 : 0.80))
+                            .multilineTextAlignment(.center)
+                        }
+                        .padding(.horizontal, 16)
+                        .scaleEffect(isLaunching ? 1.03 : 1.0)
+                        .blur(radius: isLaunching ? 4 : 0)
+                        .opacity(isLaunching ? 0 : 1)
+                        .transition(
+                            .asymmetric(
+                                insertion: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.95)).combined(with: .offset(y: 6)),
+                                removal: .opacity.combined(with: .scale(scale: 1.02))
+                            )
+                        )
+                    } else {
+                        TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: isLaunching)) { timeline in
+                            let phase = timeline.date.timeIntervalSinceReferenceDate
+                            let floatY = CGFloat(sin(phase * 1.15)) * 2.8
+                            let breathScale = 1.0 + CGFloat(sin(phase * 0.95)) * 0.008
+
+                            VStack(spacing: 10) {
+                                Image("ThuluthCalligraphyMark")
+                                    .renderingMode(.template)
+                                    .resizable()
+                                    .scaledToFit()
+                                    .frame(height: 174)
+                                    .foregroundStyle(
+                                        LinearGradient(
+                                            colors: isDark
+                                                ? [Color.white, t.primaryInk, t.softGold.opacity(0.95)]
+                                                : [t.primaryInk, t.primaryInk.opacity(0.88)],
+                                            startPoint: .topLeading,
+                                            endPoint: .bottomTrailing
+                                        )
+                                    )
+                                    .shadow(color: t.softGold.opacity(isDark ? 0.30 : 0.10), radius: 24, x: 0, y: 4)
+                                    .padding(.vertical, 6)
+                                    .accessibilityLabel("Al-Qur'an al-Karim")
+                            }
+                            .offset(y: showCalligraphy ? floatY : 16)
+                            .scaleEffect(showCalligraphy ? (isLaunching ? 1.04 : breathScale) : 0.91)
+                            .blur(radius: showCalligraphy ? (isLaunching ? 4 : 0) : 14)
+                            .opacity(showCalligraphy ? (isLaunching ? 0 : 1) : 0)
+                        }
+                        .transition(
+                            .asymmetric(
+                                insertion: AnyTransition(.blurReplace),
+                                removal: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.94))
+                            )
+                        )
                     }
-                    .offset(y: showCalligraphy ? floatY : 16)
-                    .scaleEffect(showCalligraphy ? (isLaunching ? 1.04 : breathScale) : 0.91)
-                    .blur(radius: showCalligraphy ? (isLaunching ? 4 : 0) : 14)
-                    .opacity(showCalligraphy ? (isLaunching ? 0 : 1) : 0)
                 }
                 .frame(maxWidth: .infinity)
                 .contentShape(Rectangle())
@@ -178,17 +222,15 @@ struct QuranStartView: View {
                 #else
                 let isAutomatedMockup = false
                 #endif
-                // Never auto-focus keyboard on appear!
-                hasCompletedStartNameStep = isAutomatedMockup || store.hasCompletedStartNamePrompt || !existingName.isEmpty
+                shouldAskNameAfterSlide = !isAutomatedMockup && !store.hasCompletedStartNamePrompt && existingName.isEmpty
+                isShowingPostSlideNameStep = false
             }
             runEntranceChoreography()
         }
         .onChange(of: store.userDisplayName) { _, updated in
             let cleaned = updated.trimmingCharacters(in: .whitespacesAndNewlines)
-            if !cleaned.isEmpty && !hasCompletedStartNameStep {
-                withAnimation(.interpolatingSpring(mass: 0.48, stiffness: 255, damping: 14.2)) {
-                    hasCompletedStartNameStep = true
-                }
+            if !cleaned.isEmpty {
+                shouldAskNameAfterSlide = false
             }
         }
         .onChange(of: isThemeSliderExpanded) { _, expanded in
@@ -402,6 +444,26 @@ struct QuranStartView: View {
         }
     }
 
+    private func handleSlideUnlocked() {
+        isThemeSliderExpanded = false
+        if shouldAskNameAfterSlide {
+            // Kenyal Liquid Glass split from completed Slide-to-Read right into Welcome & Optional Name Input + Checkmark Orb!
+            withAnimation(.interpolatingSpring(mass: 0.36, stiffness: 350, damping: 12.8)) {
+                nameMorphBounceScale = 1.045
+            }
+            withAnimation(.interpolatingSpring(mass: 0.44, stiffness: 260, damping: 13.8)) {
+                isShowingPostSlideNameStep = true
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.16) {
+                withAnimation(.interpolatingSpring(mass: 0.44, stiffness: 250, damping: 14.2)) {
+                    nameMorphBounceScale = 1.0
+                }
+            }
+        } else {
+            triggerBismillahLaunch()
+        }
+    }
+
     private func completeStartNameOnboarding() {
         let cleaned = startNameDraft.trimmingCharacters(in: .whitespacesAndNewlines)
         isStartNameFocused = false
@@ -410,20 +472,9 @@ struct QuranStartView: View {
             store.userDisplayName = cleaned
         }
         store.hasCompletedStartNamePrompt = true
+        shouldAskNameAfterSlide = false
         QuranHaptics.success()
-
-        // Elastic kenyal pre-squeeze followed by single-body Liquid Glass morph into Slide to Read!
-        withAnimation(.interpolatingSpring(mass: 0.36, stiffness: 360, damping: 13.0)) {
-            nameMorphBounceScale = 1.045
-        }
-        withAnimation(.interpolatingSpring(mass: 0.48, stiffness: 250, damping: 13.8)) {
-            hasCompletedStartNameStep = true
-        }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.16) {
-            withAnimation(.interpolatingSpring(mass: 0.46, stiffness: 245, damping: 14.5)) {
-                nameMorphBounceScale = 1.0
-            }
-        }
+        triggerBismillahLaunch()
     }
 
     @ViewBuilder
@@ -448,8 +499,8 @@ struct QuranStartView: View {
         return VStack(spacing: 14) {
             startBottomGlassContainer {
                 ZStack {
-                    if hasCompletedStartNameStep {
-                        // Full Liquid Glass Track + Tactile Progressive Haptic Liquid Glass Droplet Arrow Thumb
+                    if !isShowingPostSlideNameStep {
+                        // Step 1 (Always First!): Extra-Kenyal Native Liquid Glass Slide-to-Read Control
                         QuranLiquidSlideControl(
                             title: L.slideToRead(lang),
                             labelColor: t.secondaryInk.opacity(isDark ? 0.92 : 0.88),
@@ -461,27 +512,26 @@ struct QuranStartView: View {
                             trackMorphID: "startBottomLiquidTrack",
                             knobMorphID: "startBottomLiquidKnob"
                         ) {
-                            isThemeSliderExpanded = false
-                            triggerBismillahLaunch()
+                            handleSlideUnlocked()
                         }
                         .transition(.identity)
                     } else {
-                        // First-Install Separated Native Liquid Glass Name Pillbar (No Icon!) + Separate Checkmark Orb -> Kenyal Morphs Into Slider!
+                        // Step 2 (First-Install Post-Slide Only): Separated Pure Typographic Liquid Glass Name Pillbar + Separate Checkmark Orb -> Bismillah!
                         HStack(spacing: 10) {
                             TextField(
                                 L.m(
                                     lang,
-                                    en: "Your name",
-                                    id: "Nama panggilanmu",
-                                    nl: "Jouw naam",
-                                    fr: "Votre prénom",
-                                    de: "Dein Name",
-                                    zh: "你的称呼",
-                                    ja: "お名前"
+                                    en: "Your name (optional)",
+                                    id: "Nama panggilan (opsional)",
+                                    nl: "Jouw naam (optioneel)",
+                                    fr: "Votre prénom (optionnel)",
+                                    de: "Dein Name (optional)",
+                                    zh: "你的称呼（选填）",
+                                    ja: "お名前（任意）"
                                 ),
                                 text: $startNameDraft
                             )
-                            .font(.system(size: 15.5, weight: .medium))
+                            .font(.system(size: 15, weight: .medium))
                             .foregroundStyle(t.primaryInk)
                             .tint(t.accent)
                             .focused($isStartNameFocused)
@@ -511,9 +561,9 @@ struct QuranStartView: View {
                                     .foregroundStyle(
                                         hasTypedName
                                             ? t.primaryInk
-                                            : t.primaryInk.opacity(isDark ? 0.76 : 0.62)
+                                            : t.primaryInk.opacity(isDark ? 0.78 : 0.64)
                                     )
-                                    .scaleEffect(hasTypedName ? 1.05 : 0.94)
+                                    .scaleEffect(hasTypedName ? 1.06 : 0.95)
                                     .animation(QuranLiquidSpring.jellyPress, value: hasTypedName)
                                     .frame(width: 56, height: 56)
                                     .contentShape(Circle())
@@ -810,52 +860,75 @@ private struct QuranStartSanctuaryMeshBackdrop: View {
         let p = Self.palette(for: edition, isDark: isDark)
 
         ZStack {
-            // 1. Ultra-Clean, Silky Seamless Multi-Stop Atmospheric Sky Wash (Zero Texture/Pattern, Zero Grid Bands)
+            // 1. Deep Silky Seamless Atmospheric Base Canvas (Zero Grain/Noise Pattern, Zero Patchy Grid)
             LinearGradient(
                 stops: [
                     .init(color: p.zenith, location: 0.00),
-                    .init(color: p.upperSky, location: 0.34),
-                    .init(color: p.midHorizon, location: 0.70),
+                    .init(color: p.upperSky, location: 0.36),
+                    .init(color: p.midHorizon, location: 0.72),
                     .init(color: p.lowerBase, location: 1.00)
                 ],
                 startPoint: .top,
                 endPoint: .bottom
             )
 
-            // 2. Whisper-Soft Living Ambient Aura (Ultra-Wide Radius so Zero Visible Shapes or Borders)
-            TimelineView(.animation(minimumInterval: 1.0 / 20.0, paused: isPaused || scenePhase != .active)) { timeline in
+            // 2. Luminous Multi-Layer Ethereal Light Blooms ("Pendar Cahaya" — Crown Glow, Sacred Calligraphy Halo, & Warm Horizon Uplight)
+            TimelineView(.animation(minimumInterval: 1.0 / 24.0, paused: isPaused || scenePhase != .active)) { timeline in
                 let t = timeline.date.timeIntervalSinceReferenceDate
-                let driftX = 0.50 + CGFloat(sin(t * 0.22)) * 0.04
-                let driftY = 0.46 + CGFloat(cos(t * 0.18)) * 0.03
+                let crownX = 0.50 + CGFloat(sin(t * 0.24)) * 0.10
+                let crownY = 0.12 + CGFloat(cos(t * 0.19)) * 0.03
+                let haloBreath = 1.0 + CGFloat(sin(t * 0.52)) * 0.06
+                let horizonX = 0.50 - CGFloat(sin(t * 0.21)) * 0.08
 
                 GeometryReader { geo in
                     let w = geo.size.width
                     let h = geo.size.height
-                    let wideRadius = max(w, h) * 0.62
 
                     ZStack {
+                        // A. Upper Celestial Crown Light Bloom (Soft Sky/Moonlight Aura Entering From Above)
                         RadialGradient(
-                            colors: [
-                                p.centerAura.opacity(isDark ? 0.16 : 0.24),
-                                p.centerAura.opacity(isDark ? 0.05 : 0.08),
-                                Color.clear
+                            stops: [
+                                .init(color: p.horizonGlow.opacity(isDark ? 0.34 : 0.28), location: 0.00),
+                                .init(color: p.centerAura.opacity(isDark ? 0.14 : 0.14), location: 0.42),
+                                .init(color: Color.clear, location: 1.00)
                             ],
-                            center: UnitPoint(x: driftX, y: driftY),
-                            startRadius: 12,
-                            endRadius: wideRadius
+                            center: UnitPoint(x: crownX, y: crownY),
+                            startRadius: 4,
+                            endRadius: max(w * 0.92, h * 0.46)
                         )
                         .blendMode(isDark ? .plusLighter : .normal)
 
+                        // B. Wide Outer Diffusion + Warm Luminous Core Halo Behind Thuluth Calligraphy
                         RadialGradient(
-                            colors: [
-                                p.horizonGlow.opacity(isDark ? 0.14 : 0.12),
-                                Color.clear
+                            stops: [
+                                .init(color: p.centerAura.opacity(isDark ? 0.38 : 0.46), location: 0.00),
+                                .init(color: p.centerAura.opacity(isDark ? 0.18 : 0.22), location: 0.34),
+                                .init(color: p.horizonGlow.opacity(isDark ? 0.08 : 0.07), location: 0.65),
+                                .init(color: Color.clear, location: 1.00)
                             ],
-                            center: UnitPoint(x: 0.50, y: 0.94),
-                            startRadius: 10,
-                            endRadius: max(w * 0.90, 320)
+                            center: UnitPoint(x: 0.50, y: 0.46),
+                            startRadius: 2,
+                            endRadius: max(w * 0.68, 250) * haloBreath
                         )
                         .blendMode(isDark ? .plusLighter : .normal)
+
+                        // C. Warm Horizon Uplight Rising Behind the Liquid Glass Slider (Rich Glass Refraction!)
+                        Ellipse()
+                            .fill(
+                                RadialGradient(
+                                    stops: [
+                                        .init(color: p.centerAura.opacity(isDark ? 0.26 : 0.22), location: 0.00),
+                                        .init(color: p.horizonGlow.opacity(isDark ? 0.24 : 0.18), location: 0.44),
+                                        .init(color: Color.clear, location: 1.00)
+                                    ],
+                                    center: .center,
+                                    startRadius: 6,
+                                    endRadius: w * 0.80
+                                )
+                            )
+                            .frame(width: w * 1.55, height: h * 0.46)
+                            .position(x: w * horizonX, y: h * 0.94)
+                            .blendMode(isDark ? .plusLighter : .normal)
                     }
                 }
             }
