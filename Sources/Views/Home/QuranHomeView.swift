@@ -1485,54 +1485,29 @@ struct QuranHomeView: View {
             .buttonStyle(.plain)
 
             // Row 3: Calm Meaning & Minimalist Liquid Glass Actions (Zone-Adaptive Foreground Ridge/Sea Contrast!)
-            HStack(alignment: .center, spacing: 10) {
-                Text(bottomQuietDetail)
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(zone.bottomDetailInk)
-                    .shadow(color: zone.bottomDetailShadow, radius: 3, x: 0, y: 0.5)
-                    .lineLimit(1)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-
-                HStack(spacing: 8) {
-                    HomeLastReadPlayOrb(
-                        playSurahNum: playSurahNum,
-                        playAyahNum: playAyahNum,
-                        isHifzLocked: store.hifzBlurMode.isActive,
-                        actionLabelInk: zone.actionLabelInk,
-                        actionIconInk: zone.actionIconInk,
-                        actionPlatterFill: zone.actionPlatterFill
-                    )
-
-                    Button {
-                        QuranHaptics.soft()
-                        if let nextS = nextSurahAfterFinished {
-                            store.openSurah(nextS.number, ayah: 1, page: nextS.startPage)
-                        } else {
-                            store.openLastRead()
-                        }
-                    } label: {
-                        HStack(spacing: 5) {
-                            Text(
-                                isFinishedSurah && nextSurahAfterFinished != nil
-                                    ? L.m(lang, en: "Next", id: "Lanjut", nl: "Volgende", fr: "Suivant", de: "Weiter", zh: "下一章", ja: "次へ")
-                                    : (last == nil ? L.openLabel(lang) : L.continueLabel(lang))
-                            )
-                            .font(.system(size: 12.5, weight: .semibold))
-                            QuranRoundedIcon(glyph: .chevronRight, size: 9, strokeWidth: 2.0)
-                        }
-                        .foregroundStyle(zone.actionLabelInk)
-                        .padding(.horizontal, 13.5)
-                        .frame(height: 34)
-                        .background(
-                            zone.actionPlatterFill,
-                            in: Capsule(style: .continuous)
-                        )
-                        .contentShape(Capsule())
-                        .quranGlassCapsule(interactive: true)
+            HomeLastReadActionRow(
+                playSurahNum: playSurahNum,
+                playAyahNum: playAyahNum,
+                isHifzLocked: store.hifzBlurMode.isActive,
+                bottomQuietDetail: bottomQuietDetail,
+                bottomDetailInk: zone.bottomDetailInk,
+                bottomDetailShadow: zone.bottomDetailShadow,
+                actionLabelInk: zone.actionLabelInk,
+                actionIconInk: zone.actionIconInk,
+                actionPlatterFill: zone.actionPlatterFill,
+                continueTitle: isFinishedSurah && nextSurahAfterFinished != nil
+                    ? L.m(lang, en: "Next", id: "Lanjut", nl: "Volgende", fr: "Suivant", de: "Weiter", zh: "下一章", ja: "次へ")
+                    : (last == nil ? L.openLabel(lang) : L.continueLabel(lang)),
+                language: lang,
+                onContinue: {
+                    QuranHaptics.soft()
+                    if let nextS = nextSurahAfterFinished {
+                        store.openSurah(nextS.number, ayah: 1, page: nextS.startPage)
+                    } else {
+                        store.openLastRead()
                     }
-                    .buttonStyle(.plain)
                 }
-            }
+            )
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 15)
@@ -2685,6 +2660,150 @@ struct QuranHomeView: View {
 
 // MARK: - Authentic iOS Home Screen Jiggle-Mode Widget Container (Touch & Hold -> Jiggle + `−` Delete Badge!)
 
+struct HomeWidgetAtmosphericBackdrop: View {
+    let kind: HomeSmartWidgetKind
+    let tokens: QuranThemeTokens
+    let isDark: Bool
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
+        let hour = Calendar.current.component(.hour, from: Date())
+        let isNight = hour >= 19 || hour < 5
+        let isDawn = (5...10).contains(hour)
+
+        ZStack {
+            switch kind {
+            case .dailyVerse:
+                LinearGradient(
+                    colors: isDark
+                        ? [Color(red: 0.088, green: 0.100, blue: 0.125), Color(red: 0.062, green: 0.070, blue: 0.088)]
+                        : [Color(red: 0.985, green: 0.972, blue: 0.945), Color(red: 0.955, green: 0.935, blue: 0.896)],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+                RadialGradient(
+                    colors: [
+                        tokens.accent.opacity(isDark ? 0.14 : 0.09),
+                        .clear
+                    ],
+                    center: .topTrailing,
+                    startRadius: 8,
+                    endRadius: 155
+                )
+
+            case .adhkar:
+                if isDawn {
+                    LinearGradient(
+                        colors: isDark
+                            ? [Color(red: 0.10, green: 0.15, blue: 0.25), Color(red: 0.20, green: 0.18, blue: 0.24)]
+                            : [Color(red: 0.99, green: 0.95, blue: 0.90), Color(red: 0.96, green: 0.90, blue: 0.86)],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                    RadialGradient(
+                        colors: [Color(red: 1.0, green: 0.80, blue: 0.52).opacity(isDark ? 0.24 : 0.36), .clear],
+                        center: UnitPoint(x: 0.85, y: 0.15),
+                        startRadius: 4,
+                        endRadius: 135
+                    )
+                } else if isNight {
+                    LinearGradient(
+                        colors: isDark
+                            ? [Color(red: 0.045, green: 0.072, blue: 0.155), Color(red: 0.085, green: 0.118, blue: 0.220)]
+                            : [Color(red: 0.90, green: 0.93, blue: 0.98), Color(red: 0.84, green: 0.88, blue: 0.95)],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                    RadialGradient(
+                        colors: [Color(red: 0.72, green: 0.84, blue: 1.0).opacity(isDark ? 0.20 : 0.32), .clear],
+                        center: UnitPoint(x: 0.84, y: 0.18),
+                        startRadius: 4,
+                        endRadius: 130
+                    )
+                } else {
+                    LinearGradient(
+                        colors: isDark
+                            ? [Color(red: 0.085, green: 0.132, blue: 0.195), Color(red: 0.068, green: 0.098, blue: 0.148)]
+                            : [Color(red: 0.93, green: 0.96, blue: 0.99), Color(red: 0.97, green: 0.95, blue: 0.92)],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                    RadialGradient(
+                        colors: [tokens.accent.opacity(isDark ? 0.18 : 0.12), .clear],
+                        center: UnitPoint(x: 0.82, y: 0.16),
+                        startRadius: 6,
+                        endRadius: 135
+                    )
+                }
+
+            case .fasting:
+                LinearGradient(
+                    colors: isDark
+                        ? [Color(red: 0.042, green: 0.068, blue: 0.158), Color(red: 0.115, green: 0.140, blue: 0.270), Color(red: 0.220, green: 0.155, blue: 0.215)]
+                        : [Color(red: 0.92, green: 0.94, blue: 0.98), Color(red: 0.97, green: 0.94, blue: 0.92), Color(red: 0.98, green: 0.92, blue: 0.84)],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+                RadialGradient(
+                    colors: [
+                        Color(red: 1.0, green: 0.94, blue: 0.78).opacity(isDark ? 0.24 : 0.34),
+                        Color(red: 0.76, green: 0.85, blue: 1.0).opacity(isDark ? 0.08 : 0.0),
+                        .clear
+                    ],
+                    center: UnitPoint(x: 0.84, y: 0.22),
+                    startRadius: 4,
+                    endRadius: 96
+                )
+
+            case .qibla:
+                LinearGradient(
+                    colors: isDark
+                        ? [Color(red: 0.055, green: 0.112, blue: 0.138), Color(red: 0.040, green: 0.075, blue: 0.098)]
+                        : [Color(red: 0.91, green: 0.95, blue: 0.96), Color(red: 0.95, green: 0.97, blue: 0.98)],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+                Canvas { ctx, sz in
+                    let center = CGPoint(x: sz.width * 0.82, y: sz.height * 0.78)
+                    let lineColor = (isDark ? Color.white : tokens.accent).opacity(isDark ? 0.06 : 0.08)
+                    for r in [sz.width * 0.28, sz.width * 0.48, sz.width * 0.68] {
+                        let rect = CGRect(x: center.x - r, y: center.y - r, width: r * 2, height: r * 2)
+                        ctx.stroke(Path(ellipseIn: rect), with: .color(lineColor), lineWidth: 0.8)
+                    }
+                }
+
+            case .khatam:
+                LinearGradient(
+                    colors: isDark
+                        ? [Color(red: 0.068, green: 0.098, blue: 0.132), Color(red: 0.048, green: 0.068, blue: 0.094)]
+                        : [Color(red: 0.94, green: 0.97, blue: 0.95), Color(red: 0.97, green: 0.98, blue: 0.96)],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+                RadialGradient(
+                    colors: [tokens.accent.opacity(isDark ? 0.16 : 0.11), .clear],
+                    center: UnitPoint(x: 0.88, y: 0.12),
+                    startRadius: 6,
+                    endRadius: 135
+                )
+            }
+        }
+        .clipShape(shape)
+        .overlay(
+            shape.strokeBorder(
+                isDark ? Color.white.opacity(0.11) : Color.black.opacity(0.065),
+                lineWidth: 0.75
+            )
+        )
+        .shadow(
+            color: Color.black.opacity(isDark ? 0.28 : 0.055),
+            radius: 12,
+            x: 0,
+            y: 4
+        )
+    }
+}
+
 private struct IOSJiggleWidgetContainer<Content: View>: View {
     @Environment(\.quranTheme) private var theme
     @Environment(\.quranAppearance) private var appearance
@@ -2733,7 +2852,9 @@ private struct IOSJiggleWidgetContainer<Content: View>: View {
                             .clipped()
                     }
                 }
-                .quranEditorialSurface(cornerRadius: 22, expandsHorizontally: !isSquare)
+                .background(
+                    HomeWidgetAtmosphericBackdrop(kind: slot.kind, tokens: t, isDark: isDark)
+                )
                 .frame(width: isSquare ? squareSide : nil, height: isSquare ? squareSide : wideHeight)
                     .scaleEffect(isPressing ? 0.972 : 1.0)
                     .animation(QuranLiquidSpring.cardSquish, value: isPressing)
@@ -2877,52 +2998,167 @@ private struct SearchGlassMorphCapsuleModifier: ViewModifier {
     }
 }
 
-private struct HomeLastReadPlayOrb: View {
+private struct HomeLastReadActionRow: View {
     @Environment(\.quranAudioRef) private var audioRef
     @ObservedObject private var homeAudio = QuranHomeAudioState.shared
 
     let playSurahNum: Int
     let playAyahNum: Int
-    var isHifzLocked: Bool = false
+    let isHifzLocked: Bool
+    let bottomQuietDetail: String
+    let bottomDetailInk: Color
+    let bottomDetailShadow: Color
     let actionLabelInk: Color
     let actionIconInk: Color
     let actionPlatterFill: Color
+    let continueTitle: String
+    let language: AppLanguage
+    let onContinue: () -> Void
+
+    @State private var showHifzNotice: Bool = false
+    @State private var hifzNoticeTask: Task<Void, Never>? = nil
+
+    private func triggerHifzNotice() {
+        QuranHaptics.light()
+        hifzNoticeTask?.cancel()
+        withAnimation(QuranLiquidSpring.islandMorph) {
+            showHifzNotice = true
+        }
+        hifzNoticeTask = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 2_600_000_000)
+            guard !Task.isCancelled else { return }
+            withAnimation(QuranLiquidSpring.islandMorph) {
+                showHifzNotice = false
+            }
+        }
+    }
 
     var body: some View {
-        let isPlayingThisSpot = (homeAudio.activeSurahNumber == playSurahNum)
-        Button {
-            guard !isHifzLocked, let audio = audioRef else { return }
-            QuranHaptics.soft()
-            if isPlayingThisSpot {
-                audio.pause()
-            } else if audio.currentSurahNumber == playSurahNum
-                        && audio.currentAyahNumber == playAyahNum
-                        && !audio.isPlaying
-                        && (audio.isPlayingBismillahPrelude || audio.scrubber.currentTimeMs > 250) {
-                audio.resume()
-            } else if playAyahNum == 1 {
-                audio.playFromBismillah(surah: playSurahNum)
-            } else {
-                audio.play(surah: playSurahNum, ayah: playAyahNum)
+        let isShowingHifzPill = isHifzLocked && showHifzNotice
+        let isPlayingThisSpot = !isHifzLocked && (homeAudio.activeSurahNumber == playSurahNum)
+
+        HStack(alignment: .center, spacing: 8) {
+            if !isShowingHifzPill {
+                Text(bottomQuietDetail)
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(bottomDetailInk)
+                    .shadow(color: bottomDetailShadow, radius: 3, x: 0, y: 0.5)
+                    .lineLimit(1)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .transition(.opacity.combined(with: .scale(scale: 0.94, anchor: .leading)))
             }
-        } label: {
-            Group {
-                if isPlayingThisSpot {
-                    AnimatedRecitationEqualizer(isPlaying: true, tint: actionLabelInk)
-                        .scaleEffect(0.74)
-                } else {
-                    QuranRoundedIcon(glyph: .playTriangle, size: 14.5, strokeWidth: 1.78)
-                        .foregroundStyle(actionIconInk)
+
+            if isShowingHifzPill {
+                Button {
+                    QuranHaptics.light()
+                    hifzNoticeTask?.cancel()
+                    withAnimation(QuranLiquidSpring.islandMorph) {
+                        showHifzNotice = false
+                    }
+                } label: {
+                    HStack(spacing: 5.5) {
+                        Image(systemName: "rectangle.portrait.on.rectangle.portrait.fill")
+                            .font(.system(size: 11, weight: .semibold))
+                        Text(
+                            L.m(
+                                language,
+                                en: "Turn off Hifz mode first",
+                                id: "Matikan mode Hifz dulu",
+                                nl: "Zet Hifz-modus eerst uit",
+                                fr: "Désactivez le mode Hifz",
+                                de: "Hifz-Modus zuerst beenden",
+                                zh: "请先关闭背诵模式",
+                                ja: "先に暗記モードをオフに"
+                            )
+                        )
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.82)
+                    }
+                    .foregroundStyle(actionLabelInk)
+                    .padding(.horizontal, 12.5)
+                    .frame(maxWidth: .infinity, minHeight: 34, maxHeight: 34)
+                    .background(actionPlatterFill, in: Capsule(style: .continuous))
+                    .contentShape(Capsule())
+                    .quranGlassCapsule(interactive: true)
+                }
+                .buttonStyle(.plain)
+                .transition(
+                    .asymmetric(
+                        insertion: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.88, anchor: .trailing)),
+                        removal: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.88, anchor: .trailing))
+                    )
+                )
+            } else {
+                Button {
+                    if isHifzLocked {
+                        triggerHifzNotice()
+                        return
+                    }
+                    guard let audio = audioRef else { return }
+                    QuranHaptics.soft()
+                    if isPlayingThisSpot {
+                        audio.pause()
+                    } else if audio.currentSurahNumber == playSurahNum
+                                && audio.currentAyahNumber == playAyahNum
+                                && !audio.isPlaying
+                                && (audio.isPlayingBismillahPrelude || audio.scrubber.currentTimeMs > 250) {
+                        audio.resume()
+                    } else if playAyahNum == 1 {
+                        audio.playFromBismillah(surah: playSurahNum)
+                    } else {
+                        audio.play(surah: playSurahNum, ayah: playAyahNum)
+                    }
+                } label: {
+                    Group {
+                        if isPlayingThisSpot {
+                            AnimatedRecitationEqualizer(isPlaying: true, tint: actionLabelInk)
+                                .scaleEffect(0.74)
+                        } else {
+                            QuranRoundedIcon(glyph: .playTriangle, size: 14.5, strokeWidth: 1.78)
+                                .foregroundStyle(actionIconInk)
+                        }
+                    }
+                    .frame(width: 34, height: 34)
+                    .background(actionPlatterFill, in: Circle())
+                    .contentShape(Circle())
+                    .quranGlassOrb(interactive: true)
+                }
+                .buttonStyle(.plain)
+                .opacity(isHifzLocked ? 0.56 : 1.0)
+            }
+
+            Button(action: onContinue) {
+                HStack(spacing: isShowingHifzPill ? 0 : 5) {
+                    if !isShowingHifzPill {
+                        Text(continueTitle)
+                            .font(.system(size: 12.5, weight: .semibold))
+                            .lineLimit(1)
+                            .transition(.opacity)
+                    }
+                    QuranRoundedIcon(glyph: .chevronRight, size: isShowingHifzPill ? 10.5 : 9, strokeWidth: 2.0)
+                }
+                .foregroundStyle(actionLabelInk)
+                .padding(.horizontal, isShowingHifzPill ? 0 : 13.5)
+                .frame(width: isShowingHifzPill ? 34 : nil, height: 34)
+                .background(actionPlatterFill, in: Capsule(style: .continuous))
+                .contentShape(Capsule())
+                .quranGlassCapsule(interactive: true)
+            }
+            .buttonStyle(.plain)
+        }
+        .animation(QuranLiquidSpring.islandMorph, value: isShowingHifzPill)
+        .onChange(of: isHifzLocked) { _, locked in
+            if !locked && showHifzNotice {
+                hifzNoticeTask?.cancel()
+                withAnimation(QuranLiquidSpring.islandMorph) {
+                    showHifzNotice = false
                 }
             }
-            .frame(width: 34, height: 34)
-            .background(actionPlatterFill, in: Circle())
-            .contentShape(Circle())
-            .quranGlassOrb(interactive: true)
         }
-        .buttonStyle(.plain)
-        .disabled(isHifzLocked)
-        .opacity(isHifzLocked ? 0.38 : 1.0)
+        .onDisappear {
+            hifzNoticeTask?.cancel()
+        }
     }
 }
 

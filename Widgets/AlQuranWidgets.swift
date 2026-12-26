@@ -1272,7 +1272,7 @@ private struct WidgetAstronomicalSkyBackdrop: View {
     let hijriDay: Int
     var showsCelestialBody: Bool = true
     var bodyAnchorRegion: CGRect = CGRect(x: 0.52, y: 0.12, width: 0.38, height: 0.26)
-    var celestialSize: CGFloat = 24
+    var celestialSize: CGFloat = 38
 
     private struct SkyState {
         let isDaylight: Bool
@@ -1444,14 +1444,14 @@ private struct WidgetAstronomicalSkyBackdrop: View {
 
                 if showsCelestialBody {
                     if sky.isDaylight {
-                        WidgetOpticalSunOrb(diameter: celestialSize * 0.60, horizonWarmth: sky.horizonWarmth)
+                        WidgetOpticalSunOrb(diameter: celestialSize * 0.52, horizonWarmth: sky.horizonWarmth)
                             .position(x: bodyX, y: bodyY)
                     } else {
                         WidgetSelenographicMoonOrb(
                             illumination: moonIllum,
                             diameter: celestialSize,
                             isWaxing: isWaxing,
-                            glowIntensity: 0.95
+                            glowIntensity: 1.15
                         )
                         .position(x: bodyX, y: bodyY)
                     }
@@ -1793,7 +1793,7 @@ private struct PrayerWidgetView: View {
                     snapshot: snap,
                     hijriDay: entry.hijriDay,
                     bodyAnchorRegion: CGRect(x: 0.18, y: 0.15, width: 0.64, height: 0.18),
-                    celestialSize: 30
+                    celestialSize: 48
                 )
             }
 
@@ -1880,7 +1880,7 @@ private struct PrayerWidgetView: View {
                     snapshot: snap,
                     hijriDay: entry.hijriDay,
                     bodyAnchorRegion: CGRect(x: 0.24, y: 0.14, width: 0.22, height: 0.22),
-                    celestialSize: 23
+                    celestialSize: 36
                 )
             }
 
@@ -1942,7 +1942,7 @@ private struct PrayerWidgetView: View {
                     snapshot: snap,
                     hijriDay: entry.hijriDay,
                     bodyAnchorRegion: CGRect(x: 0.44, y: 0.22, width: 0.42, height: 0.22),
-                    celestialSize: 24
+                    celestialSize: 38
                 )
             }
         }
@@ -2872,7 +2872,7 @@ private struct WorshipTrackerWidgetView: View {
                     snapshot: entry.snapshot,
                     hijriDay: entry.hijriDay,
                     bodyAnchorRegion: CGRect(x: 0.42, y: 0.22, width: 0.44, height: 0.22),
-                    celestialSize: 24
+                    celestialSize: 38
                 )
             }
         } else {
@@ -2955,7 +2955,7 @@ private struct WorshipTrackerWidgetView: View {
                     snapshot: entry.snapshot,
                     hijriDay: entry.hijriDay,
                     bodyAnchorRegion: CGRect(x: 0.36, y: 0.12, width: 0.28, height: 0.16),
-                    celestialSize: 21
+                    celestialSize: 34
                 )
             }
         }
@@ -3041,9 +3041,12 @@ private struct HijriCalendarWidgetView: View {
                 HStack(alignment: .top) {
                     WidgetSelenographicMoonOrb(
                         illumination: illumination,
-                        diameter: 34,
-                        isWaxing: isWaxing
+                        diameter: 56,
+                        isWaxing: isWaxing,
+                        glowIntensity: 1.18
                     )
+                    .padding(.top, -2)
+                    .padding(.leading, -2)
 
                     Spacer()
 
@@ -3170,11 +3173,11 @@ private struct LunarStreakWidgetView: View {
             HStack(spacing: 16) {
                 WidgetSelenographicMoonOrb(
                     illumination: illum,
-                    diameter: 58,
+                    diameter: 96,
                     isWaxing: true,
-                    glowIntensity: 1.05
+                    glowIntensity: 1.25
                 )
-                .padding(.leading, 4)
+                .padding(.leading, 2)
 
                 VStack(alignment: .leading, spacing: 5) {
                     HStack(alignment: .firstTextBaseline) {
@@ -3249,10 +3252,12 @@ private struct LunarStreakWidgetView: View {
                 HStack(alignment: .top) {
                     WidgetSelenographicMoonOrb(
                         illumination: illum,
-                        diameter: 44,
+                        diameter: 66,
                         isWaxing: true,
-                        glowIntensity: 1.05
+                        glowIntensity: 1.25
                     )
+                    .padding(.top, -2)
+                    .padding(.leading, -2)
 
                     Spacer(minLength: 4)
 

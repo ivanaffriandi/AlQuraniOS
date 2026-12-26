@@ -3193,7 +3193,22 @@ private struct SurahBismillahHeaderButton: View {
         let isRecitingBismillahHere = (activeVerse.surahNumber == surahNumber && activeVerse.isBismillahPrelude)
 
         Button {
-            guard !store.hifzBlurMode.isActive else { return }
+            if store.hifzBlurMode.isActive {
+                QuranHaptics.light()
+                store.showToast(
+                    L.m(
+                        lang,
+                        en: "Turn off Hifz mode first",
+                        id: "Matikan mode Hifz dulu",
+                        nl: "Zet Hifz-modus eerst uit",
+                        fr: "Désactivez le mode Hifz",
+                        de: "Hifz-Modus zuerst beenden",
+                        zh: "请先关闭背诵模式",
+                        ja: "先に暗記モードをオフに"
+                    )
+                )
+                return
+            }
             QuranHaptics.selection()
             if isRecitingBismillahHere {
                 audioPlayer.togglePlayPause()
@@ -5532,6 +5547,24 @@ private struct ReaderBottomDockBar: View {
     let onOpenQuickJump: () -> Void
     let onStartRecitation: () -> Void
 
+    @State private var showHifzAudioNotice: Bool = false
+    @State private var hifzNoticeTask: Task<Void, Never>? = nil
+
+    private func triggerHifzAudioNotice() {
+        QuranHaptics.light()
+        hifzNoticeTask?.cancel()
+        withAnimation(QuranLiquidSpring.islandMorph) {
+            showHifzAudioNotice = true
+        }
+        hifzNoticeTask = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 2_600_000_000)
+            guard !Task.isCancelled else { return }
+            withAnimation(QuranLiquidSpring.islandMorph) {
+                showHifzAudioNotice = false
+            }
+        }
+    }
+
     @ViewBuilder
     private func dockGlassContainer<Content: View>(@ViewBuilder content: () -> Content) -> some View {
         #if compiler(>=6.2)
@@ -5551,6 +5584,9 @@ private struct ReaderBottomDockBar: View {
         let t = theme.tokens
         let lang = store.language
         let hasAudio = activeVerse.hasActiveTrack
+        let isHifzLocked = store.hifzBlurMode.isActive
+        let isShowingHifzPill = isHifzLocked && showHifzAudioNotice
+        let shouldCompactLeftPill = hasAudio || isShowingHifzPill
         let activeNotice = store.savedFeedbackText ?? store.toastMessage
         let isSavedCheck = (store.savedFeedbackText != nil)
         let isRecitingAyahVeiled: Bool = {
@@ -5593,7 +5629,7 @@ private struct ReaderBottomDockBar: View {
                 } else {
                     Button(action: onOpenQuickJump) {
                         ZStack {
-                            if hasAudio {
+                            if shouldCompactLeftPill {
                                 VStack(spacing: 0.5) {
                                     Text(isInSurahTafsirMode ? "\(clampedTafsirVerse)" : "\(visiblePageNumber)")
                                         .font(.system(size: 12, weight: .bold).monospacedDigit())
@@ -5659,7 +5695,7 @@ private struct ReaderBottomDockBar: View {
                         .clipShape(Capsule(style: .continuous))
                         .contentShape(Capsule(style: .continuous))
                         .modifier(ReaderDockGlassCapsuleModifier(glassID: "reader-page-glass", namespace: readerDockNamespace))
-                        .animation(QuranLiquidSpring.islandMorph, value: hasAudio)
+                        .animation(QuranLiquidSpring.islandMorph, value: shouldCompactLeftPill)
                         .animation(QuranLiquidSpring.islandMorph, value: isInSurahTafsirMode)
                     }
                     .buttonStyle(.plain)
@@ -5678,6 +5714,49 @@ private struct ReaderBottomDockBar: View {
                         suppressLiveLyrics: isRecitingAyahVeiled,
                         wrapsInOwnGlassContainer: false
                     )
+                } else if isShowingHifzPill {
+                    Spacer(minLength: 6)
+
+                    Button {
+                        QuranHaptics.light()
+                        hifzNoticeTask?.cancel()
+                        withAnimation(QuranLiquidSpring.islandMorph) {
+                            showHifzAudioNotice = false
+                        }
+                    } label: {
+                        HStack(spacing: 6.5) {
+                            Image(systemName: "rectangle.portrait.on.rectangle.portrait.fill")
+                                .font(.system(size: 12.5, weight: .semibold))
+                                .foregroundStyle(t.accent)
+                            Text(
+                                L.m(
+                                    lang,
+                                    en: "Turn off Hifz mode first",
+                                    id: "Matikan mode Hifz dulu",
+                                    nl: "Zet Hifz-modus eerst uit",
+                                    fr: "Désactivez le mode Hifz",
+                                    de: "Hifz-Modus zuerst beenden",
+                                    zh: "请先关闭背诵模式",
+                                    ja: "先に暗記モードをオフに"
+                                )
+                            )
+                            .font(.system(size: 12.5, weight: .semibold))
+                            .foregroundStyle(t.primaryInk)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.84)
+                        }
+                        .padding(.horizontal, 15)
+                        .frame(height: rowHeight)
+                        .contentShape(Capsule(style: .continuous))
+                        .modifier(ReaderDockGlassCapsuleModifier(glassID: "reader-smart-audio-orb", namespace: readerDockNamespace))
+                    }
+                    .buttonStyle(.plain)
+                    .transition(
+                        .asymmetric(
+                            insertion: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.86, anchor: .trailing)),
+                            removal: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.86, anchor: .trailing))
+                        )
+                    )
                 } else {
                     Spacer(minLength: 8)
 
@@ -5691,19 +5770,36 @@ private struct ReaderBottomDockBar: View {
                         canSlideToStop: false,
                         language: lang,
                         usesMatchedGlassID: true,
-                        onTap: onStartRecitation,
+                        onTap: {
+                            if isHifzLocked {
+                                triggerHifzAudioNotice()
+                            } else {
+                                onStartRecitation()
+                            }
+                        },
                         onStop: {
                             audio.stop()
                         }
                     )
-                    .disabled(store.hifzBlurMode.isActive)
-                    .opacity(store.hifzBlurMode.isActive ? 0.36 : 1.0)
+                    .opacity(isHifzLocked ? 0.56 : 1.0)
                 }
             }
             .frame(height: rowHeight)
         }
         .animation(QuranLiquidSpring.islandMorph, value: hasAudio)
+        .animation(QuranLiquidSpring.islandMorph, value: isShowingHifzPill)
         .animation(QuranLiquidSpring.islandMorph, value: activeNotice)
+        .onChange(of: store.hifzBlurMode.isActive) { _, isActive in
+            if !isActive && showHifzAudioNotice {
+                hifzNoticeTask?.cancel()
+                withAnimation(QuranLiquidSpring.islandMorph) {
+                    showHifzAudioNotice = false
+                }
+            }
+        }
+        .onDisappear {
+            hifzNoticeTask?.cancel()
+        }
     }
 }
 

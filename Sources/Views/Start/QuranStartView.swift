@@ -27,6 +27,8 @@ struct QuranStartView: View {
     @State private var startNameDraft: String = ""
     @State private var shouldAskNameAfterSlide: Bool = false
     @State private var isShowingPostSlideNameStep: Bool = false
+    @State private var isShowingPostNameWelcomeStep: Bool = false
+    @State private var submittedFirstName: String = ""
     @State private var didSeedStartNameState: Bool = false
     @State private var nameMorphBounceScale: CGFloat = 1.0
     @State private var emptyNameShakeX: CGFloat = 0
@@ -74,7 +76,23 @@ struct QuranStartView: View {
                     let centerpieceYOffset: CGFloat = isCompactStage ? 26 : 36
 
                     ZStack {
-                        if isShowingPostSlideNameStep {
+                        if isShowingPostNameWelcomeStep {
+                            QuranOpticalGlassWelcomeStage(
+                                firstName: submittedFirstName.isEmpty ? "Friend" : submittedFirstName,
+                                language: lang,
+                                tokens: t,
+                                isDark: isDark
+                            )
+                            .scaleEffect(isLaunching ? 1.03 : 1.0)
+                            .blur(radius: isLaunching ? 4 : 0)
+                            .opacity(isLaunching ? 0 : 1)
+                            .transition(
+                                .asymmetric(
+                                    insertion: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.94)).combined(with: .offset(y: 12)),
+                                    removal: .opacity.combined(with: .scale(scale: 1.02))
+                                )
+                            )
+                        } else if isShowingPostSlideNameStep {
                             VStack(spacing: 12) {
                                 Text("السَّلَامُ عَلَيْكُمْ")
                                     .font(store.arabicFontChoice.swiftUIFont(size: 38))
@@ -515,8 +533,12 @@ struct QuranStartView: View {
         store.userDisplayName = cleaned
         store.hasCompletedStartNamePrompt = true
         shouldAskNameAfterSlide = false
+        submittedFirstName = cleaned.split(whereSeparator: \.isWhitespace).first.map(String.init) ?? cleaned
         QuranHaptics.success()
-        triggerBismillahLaunch()
+        withAnimation(.interpolatingSpring(mass: 0.50, stiffness: 250, damping: 20)) {
+            isShowingPostSlideNameStep = false
+            isShowingPostNameWelcomeStep = true
+        }
     }
 
     @ViewBuilder
@@ -549,7 +571,32 @@ struct QuranStartView: View {
         return VStack(spacing: 14) {
             startBottomGlassContainer {
                 ZStack {
-                    if !isShowingPostSlideNameStep {
+                    if isShowingPostNameWelcomeStep {
+                        // Step 3 (After Name Entry): Native Liquid Glass Slide Pillbar to Enter (No Login Buttons!)
+                        QuranLiquidSlideControl(
+                            title: L.m(
+                                lang,
+                                en: "Slide to begin",
+                                id: "Geser untuk mulai",
+                                nl: "Veeg om te beginnen",
+                                fr: "Glisser pour commencer",
+                                de: "Zum Starten schieben",
+                                zh: "滑动开启",
+                                ja: "スライドしてはじめる"
+                            ),
+                            labelColor: t.secondaryInk.opacity(isDark ? 0.92 : 0.88),
+                            shimmerColor: isDark ? Color.white.opacity(0.95) : t.primaryInk.opacity(0.78),
+                            knobFill: isDark ? Color.white.opacity(0.96) : Color.white,
+                            knobIconColor: isDark ? Color(white: 0.10) : t.primaryInk,
+                            progressFill: t.primaryInk.opacity(isDark ? 0.13 : 0.06),
+                            morphNamespace: startBottomPillNamespace,
+                            trackMorphID: "startBottomLiquidTrack",
+                            knobMorphID: "startBottomLiquidKnob"
+                        ) {
+                            triggerBismillahLaunch()
+                        }
+                        .transition(.opacity.combined(with: .scale(scale: 0.96)))
+                    } else if !isShowingPostSlideNameStep {
                         // Step 1 (Always First!): 120fps Extra-Kenyal Native Liquid Glass Slide-to-Read Control
                         QuranLiquidSlideControl(
                             title: L.slideToRead(lang),
@@ -1202,5 +1249,237 @@ private struct StartICloudRecoveryDrawer: View {
         rel.locale = Locale(identifier: lang.localeIdentifier)
         parts.append(rel.localizedString(for: summary.modifiedAt, relativeTo: Date()))
         return parts.joined(separator: " · ")
+    }
+}
+
+// MARK: - Post-Name Interactive Optical Glass Lens Welcome Stage (Iridescent Pearls + Draggable Chromatic Lens Orb)
+
+private struct OpticalPearlBubble: Identifiable {
+    let id: Int
+    let xFrac: CGFloat
+    let baseY: CGFloat
+    let diameter: CGFloat
+    let speed: Double
+    let phase: Double
+    let primary: Color
+    let secondary: Color
+}
+
+private struct QuranOpticalGlassWelcomeStage: View {
+    let firstName: String
+    let language: AppLanguage
+    let tokens: QuranThemeTokens
+    let isDark: Bool
+
+    @State private var lensOffset: CGSize = .zero
+    @State private var isDraggingLens: Bool = false
+    @State private var appeared: Bool = false
+
+    private var headline: String {
+        L.m(
+            language,
+            en: "Welcome, \(firstName).",
+            id: "Selamat datang, \(firstName).",
+            nl: "Welkom, \(firstName).",
+            fr: "Bienvenue, \(firstName).",
+            de: "Willkommen, \(firstName).",
+            zh: "欢迎，\(firstName)。",
+            ja: "ようこそ、\(firstName)さん。"
+        )
+    }
+
+    private var subtitle: String {
+        L.m(
+            language,
+            en: "Your quiet space for reading,\nreflection, and daily prayer.",
+            id: "Ruang tenangmu untuk membaca,\nmerenung, dan menjaga ibadah.",
+            nl: "Jouw rustige plek om te lezen,\nte reflecteren en te bidden.",
+            fr: "Votre espace calme pour lire,\nméditer et prier chaque jour.",
+            de: "Dein ruhiger Raum zum Lesen,\nNachdenken und täglichen Gebet.",
+            zh: "属于你的宁静空间，\n阅读、省思与每日礼拜。",
+            ja: "読書・内省・日々の礼拝のための\n静かな空間です。"
+        )
+    }
+
+    private var pearls: [OpticalPearlBubble] {
+        [
+            .init(id: 0, xFrac: 0.14, baseY: 36, diameter: 42, speed: 0.55, phase: 0.2, primary: tokens.accent, secondary: Color(red: 0.56, green: 0.78, blue: 1.0)),
+            .init(id: 1, xFrac: 0.30, baseY: 16, diameter: 28, speed: 0.72, phase: 1.1, primary: Color(red: 0.96, green: 0.70, blue: 0.56), secondary: tokens.accent),
+            .init(id: 2, xFrac: 0.44, baseY: 66, diameter: 54, speed: 0.42, phase: 2.3, primary: Color(red: 0.68, green: 0.84, blue: 0.98), secondary: Color(red: 0.88, green: 0.74, blue: 0.96)),
+            .init(id: 3, xFrac: 0.59, baseY: 22, diameter: 34, speed: 0.64, phase: 3.1, primary: tokens.softGold, secondary: Color(red: 0.98, green: 0.74, blue: 0.62)),
+            .init(id: 4, xFrac: 0.74, baseY: 52, diameter: 48, speed: 0.48, phase: 0.9, primary: Color(red: 0.50, green: 0.82, blue: 0.78), secondary: tokens.accent),
+            .init(id: 5, xFrac: 0.86, baseY: 24, diameter: 32, speed: 0.68, phase: 4.0, primary: Color(red: 0.86, green: 0.72, blue: 0.98), secondary: Color(red: 0.62, green: 0.84, blue: 1.0)),
+            .init(id: 6, xFrac: 0.38, baseY: 112, diameter: 22, speed: 0.82, phase: 1.7, primary: tokens.softGold, secondary: tokens.accent),
+            .init(id: 7, xFrac: 0.66, baseY: 104, diameter: 26, speed: 0.76, phase: 2.8, primary: Color(red: 0.96, green: 0.68, blue: 0.76), secondary: Color(red: 0.72, green: 0.84, blue: 1.0)),
+            .init(id: 8, xFrac: 0.50, baseY: 138, diameter: 18, speed: 0.90, phase: 0.4, primary: tokens.accent, secondary: tokens.softGold)
+        ]
+    }
+
+    var body: some View {
+        GeometryReader { geo in
+            let w = max(240, geo.size.width)
+            let h = max(320, geo.size.height)
+            let baseOrbSize: CGFloat = isDraggingLens ? 92 : 70
+            let orbRestCenter = CGPoint(x: w * 0.5, y: h * 0.41)
+            let orbCenter = CGPoint(x: orbRestCenter.x + lensOffset.width, y: orbRestCenter.y + lensOffset.height)
+
+            ZStack {
+                // 1. Floating Translucent Iridescent Glass Pearls near Top (Ambient 60/120fps Drift)
+                TimelineView(.animation) { timeline in
+                    let t = timeline.date.timeIntervalSinceReferenceDate
+                    ZStack {
+                        ForEach(pearls) { p in
+                            let dx = CGFloat(sin(t * p.speed + p.phase)) * 10
+                            let dy = CGFloat(cos(t * p.speed * 0.82 + p.phase)) * 8
+                            let scale = appeared ? 1.0 : 0.25
+
+                            Circle()
+                                .fill(
+                                    RadialGradient(
+                                        colors: [
+                                            Color.white.opacity(isDark ? 0.55 : 0.82),
+                                            p.primary.opacity(isDark ? 0.44 : 0.34),
+                                            p.secondary.opacity(isDark ? 0.28 : 0.20)
+                                        ],
+                                        center: UnitPoint(x: 0.32, y: 0.28),
+                                        startRadius: 2,
+                                        endRadius: p.diameter * 0.58
+                                    )
+                                )
+                                .overlay(
+                                    Circle()
+                                        .strokeBorder(
+                                            LinearGradient(
+                                                colors: [
+                                                    Color.white.opacity(isDark ? 0.52 : 0.82),
+                                                    p.secondary.opacity(0.32),
+                                                    Color.clear
+                                                ],
+                                                startPoint: .topLeading,
+                                                endPoint: .bottomTrailing
+                                            ),
+                                            lineWidth: 0.9
+                                        )
+                                )
+                                .shadow(color: p.primary.opacity(isDark ? 0.24 : 0.14), radius: 8, y: 4)
+                                .frame(width: p.diameter, height: p.diameter)
+                                .scaleEffect(scale)
+                                .opacity(appeared ? 0.88 : 0.0)
+                                .position(x: w * p.xFrac + dx, y: p.baseY + dy)
+                        }
+                    }
+                    .allowsHitTesting(false)
+                }
+
+                // 2. Crisp Minimalist Centered Welcome Typography
+                welcomeTypographyBlock(scale: 1.0)
+                    .position(x: w * 0.5, y: h * 0.58)
+
+                // 3. Draggable Chromatic Optical Glass Lens Sphere (Magnifies text underneath!)
+                ZStack {
+                    // Magnified refracted copy masked inside the glass lens
+                    welcomeTypographyBlock(scale: 1.24)
+                        .position(x: w * 0.5, y: h * 0.58)
+                        .mask {
+                            Circle()
+                                .frame(width: baseOrbSize, height: baseOrbSize)
+                                .position(x: orbCenter.x, y: orbCenter.y)
+                        }
+                        .allowsHitTesting(false)
+
+                    // Physical optical glass orb shell + chromatic dispersion rim + specular highlight
+                    Circle()
+                        .fill(
+                            RadialGradient(
+                                colors: [
+                                    Color.white.opacity(isDark ? 0.22 : 0.42),
+                                    Color.white.opacity(isDark ? 0.05 : 0.10),
+                                    tokens.accent.opacity(isDark ? 0.10 : 0.06)
+                                ],
+                                center: UnitPoint(x: 0.34, y: 0.28),
+                                startRadius: 4,
+                                endRadius: baseOrbSize * 0.56
+                            )
+                        )
+                        .overlay(
+                            Circle()
+                                .strokeBorder(
+                                    AngularGradient(
+                                        colors: [
+                                            Color.white.opacity(isDark ? 0.72 : 0.90),
+                                            Color(red: 1.0, green: 0.72, blue: 0.44).opacity(0.65),
+                                            Color(red: 0.52, green: 0.82, blue: 1.0).opacity(0.65),
+                                            Color(red: 0.88, green: 0.62, blue: 0.96).opacity(0.55),
+                                            Color.white.opacity(isDark ? 0.72 : 0.90)
+                                        ],
+                                        center: .center
+                                    ),
+                                    lineWidth: isDraggingLens ? 2.4 : 1.5
+                                )
+                        )
+                        .overlay(alignment: .topLeading) {
+                            Ellipse()
+                                .fill(Color.white.opacity(isDark ? 0.58 : 0.85))
+                                .frame(width: baseOrbSize * 0.34, height: baseOrbSize * 0.18)
+                                .rotationEffect(.degrees(-28))
+                                .offset(x: baseOrbSize * 0.20, y: baseOrbSize * 0.14)
+                        }
+                        .shadow(color: tokens.accent.opacity(isDark ? 0.28 : 0.16), radius: isDraggingLens ? 20 : 12, y: 8)
+                        .frame(width: baseOrbSize, height: baseOrbSize)
+                        .position(x: orbCenter.x, y: orbCenter.y)
+                        .animation(.interpolatingSpring(mass: 0.42, stiffness: 280, damping: 18), value: isDraggingLens)
+                        .gesture(
+                            DragGesture(minimumDistance: 0)
+                                .onChanged { value in
+                                    if !isDraggingLens {
+                                        isDraggingLens = true
+                                        QuranHaptics.light()
+                                    }
+                                    var tx = Transaction()
+                                    tx.disablesAnimations = true
+                                    withTransaction(tx) {
+                                        let maxX = w * 0.36
+                                        let maxY = h * 0.28
+                                        let nx = max(-maxX, min(maxX, value.translation.width))
+                                        let ny = max(-maxY, min(maxY, value.translation.height))
+                                        lensOffset = CGSize(width: nx, height: ny)
+                                    }
+                                }
+                                .onEnded { _ in
+                                    QuranHaptics.soft()
+                                    withAnimation(.interpolatingSpring(mass: 0.56, stiffness: 220, damping: 16)) {
+                                        isDraggingLens = false
+                                        lensOffset = .zero
+                                    }
+                                }
+                        )
+                }
+            }
+            .frame(width: w, height: h)
+        }
+        .onAppear {
+            withAnimation(.interpolatingSpring(mass: 0.65, stiffness: 190, damping: 18).delay(0.08)) {
+                appeared = true
+            }
+        }
+    }
+
+    private func welcomeTypographyBlock(scale: CGFloat) -> some View {
+        VStack(spacing: 10) {
+            Text(headline)
+                .font(.system(size: 31, weight: .semibold))
+                .tracking(-0.7)
+                .foregroundStyle(tokens.primaryInk)
+                .multilineTextAlignment(.center)
+
+            Text(subtitle)
+                .font(.system(size: 16.5, weight: .regular))
+                .tracking(-0.15)
+                .foregroundStyle(tokens.secondaryInk.opacity(isDark ? 0.88 : 0.78))
+                .lineSpacing(3.5)
+                .multilineTextAlignment(.center)
+        }
+        .padding(.horizontal, 26)
+        .scaleEffect(scale)
     }
 }

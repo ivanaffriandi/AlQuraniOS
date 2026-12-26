@@ -1056,12 +1056,13 @@ struct HomeStackCustomizerSheet: View {
 
                 // 2. Native iOS Frosted Gallery Stage with Live 1:1 Widget Preview
                 VStack(spacing: 14) {
+                    // Minimalist Add Widgets Stage (Clean Frosted Surface)
                     ZStack {
                         RoundedRectangle(cornerRadius: 28, style: .continuous)
-                            .fill(t.insetSurface.opacity(isDark ? 0.55 : 0.72))
+                            .fill(t.insetSurface.opacity(isDark ? 0.42 : 0.58))
                             .overlay(
                                 RoundedRectangle(cornerRadius: 28, style: .continuous)
-                                    .strokeBorder(t.hairline, lineWidth: 0.75)
+                                    .strokeBorder(t.hairline, lineWidth: 0.6)
                             )
 
                         let isSquarePreview = (selectedSize == .small)
@@ -1069,15 +1070,17 @@ struct HomeStackCustomizerSheet: View {
                         liveWidgetPreview(kind: selectedKind, isSquare: isSquarePreview, tokens: t, lang: lang)
                             .padding(16)
                             .frame(
-                                width: isSquarePreview ? 170 : nil,
+                                width: isSquarePreview ? 172 : nil,
                                 height: previewHeight,
                                 alignment: .topLeading
                             )
-                            .frame(maxWidth: isSquarePreview ? 170 : .infinity, alignment: .leading)
+                            .frame(maxWidth: isSquarePreview ? 172 : .infinity, alignment: .leading)
                             .clipped()
-                            .quranEditorialSurface(cornerRadius: 22, expandsHorizontally: !isSquarePreview)
-                            .frame(width: isSquarePreview ? 170 : nil, height: previewHeight)
-                            .shadow(color: Color.black.opacity(isDark ? 0.36 : 0.09), radius: 16, x: 0, y: 8)
+                            .background(
+                                HomeWidgetAtmosphericBackdrop(kind: selectedKind, tokens: t, isDark: isDark)
+                            )
+                            .frame(width: isSquarePreview ? 172 : nil, height: previewHeight)
+                            .shadow(color: Color.black.opacity(isDark ? 0.36 : 0.10), radius: 18, x: 0, y: 8)
                             .padding(.horizontal, isSquarePreview ? 0 : 18)
                             .id("gallery-\(selectedKind.rawValue)-\(selectedSize.rawValue)")
                             .transition(.blurReplace)
@@ -1506,15 +1509,15 @@ struct HomeScreenWidgetsGuideSheet: View {
                                                 ],
                                                 center: UnitPoint(x: 0.65, y: 0.42),
                                                 startRadius: 2,
-                                                endRadius: 22
+                                                endRadius: 32
                                             )
                                         )
-                                        .frame(width: 34, height: 34)
+                                        .frame(width: 56, height: 56)
                                         .overlay(
                                             Circle().strokeBorder(Color.white.opacity(0.28), lineWidth: 0.6)
                                         )
                                 }
-                                .frame(width: 36, height: 36)
+                                .frame(width: 58, height: 58)
 
                                 Spacer()
 
@@ -1696,8 +1699,8 @@ struct HomeScreenWidgetsGuideSheet: View {
                                             endRadius: 16
                                         )
                                     )
-                                    .frame(width: 24, height: 24)
-                                    .shadow(color: Color.white.opacity(0.28), radius: 6)
+                                    .frame(width: 44, height: 44)
+                                    .shadow(color: Color.white.opacity(0.32), radius: 10)
                                 Spacer()
                                 Text(L.hijriYearFormatted(lang, hComps.year ?? 1448))
                                     .font(.system(size: 10, weight: .medium).monospacedDigit())
