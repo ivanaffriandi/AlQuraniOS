@@ -9157,40 +9157,24 @@ private enum ContinuousMoodSpectrum {
     }
 }
 
-/// Minimalist native monoline smooth mood-wave icon with a luminous equilibrium node dot.
-private struct MoodTrackerWaveIcon: View {
-    var size: CGFloat = 16
-    var strokeWidth: CGFloat = 1.72
+/// High-precision 120Hz animatable progress driver so both Liquid Glass capsules in `DailyMoodLiquidGlassBar`
+/// morph continuously as persistent single-shell views (zero `if / else` subtree swaps, zero frame jumps, authentic kenyal overshoot).
+private struct DailyMoodMorphProgressDriver<Content: View>: View, Animatable {
+    var progress: CGFloat
+    private let content: (CGFloat) -> Content
+
+    init(progress: CGFloat, @ViewBuilder content: @escaping (CGFloat) -> Content) {
+        self.progress = progress
+        self.content = content
+    }
+
+    var animatableData: CGFloat {
+        get { progress }
+        set { progress = newValue }
+    }
 
     var body: some View {
-        Canvas { ctx, canvasSize in
-            let w = canvasSize.width
-            let h = canvasSize.height
-            var wave = Path()
-            wave.move(to: CGPoint(x: w * 0.08, y: h * 0.62))
-            wave.addCurve(
-                to: CGPoint(x: w * 0.52, y: h * 0.44),
-                control1: CGPoint(x: w * 0.24, y: h * 0.20),
-                control2: CGPoint(x: w * 0.38, y: h * 0.78)
-            )
-            wave.addQuadCurve(
-                to: CGPoint(x: w * 0.92, y: h * 0.26),
-                control: CGPoint(x: w * 0.72, y: h * 0.14)
-            )
-            ctx.stroke(
-                wave,
-                with: .foreground,
-                style: StrokeStyle(lineWidth: strokeWidth, lineCap: .round, lineJoin: .round)
-            )
-            let dotR = max(1.5, strokeWidth * 1.05)
-            let dotCenter = CGPoint(x: w * 0.90, y: h * 0.27)
-            ctx.fill(
-                Path(ellipseIn: CGRect(x: dotCenter.x - dotR, y: dotCenter.y - dotR, width: dotR * 2, height: dotR * 2)),
-                with: .foreground
-            )
-        }
-        .frame(width: size, height: size)
-        .allowsHitTesting(false)
+        content(progress)
     }
 }
 
@@ -9202,8 +9186,6 @@ private struct DailyMoodLiquidGlassBar: View {
     @Binding var liveValenceScrub: Double?
     var onOpenMoodTracker: () -> Void = {}
 
-    @Namespace private var moodLiquidNamespace
-
     @State private var isDraggingMood: Bool = false
     @State private var dragVelocityStretch: CGFloat = 0
     @State private var edgeRubberOffset: CGFloat = 0
@@ -9211,6 +9193,11 @@ private struct DailyMoodLiquidGlassBar: View {
     @State private var lastThumbTapTimestamp: TimeInterval = 0
     @State private var lastHapticMicroBucket: Int? = nil
     @State private var lastHapticStageIndex: Int? = nil
+
+    // Touch routing guards across persistent morphing shells
+    @State private var didBeginLeftTouch: Bool = false
+    @State private var leftGestureStartedCollapsed: Bool = false
+    @State private var isPressingCollapsedLeftOrb: Bool = false
 
     // Right-Side Kenyal Slide-to-Open Mood Tracker Pillbar State
     @State private var isTrackerSlideExpanded: Bool = false
@@ -9223,6 +9210,9 @@ private struct DailyMoodLiquidGlassBar: View {
     @State private var trackerLastHapticNotch: Int = 0
     @State private var trackerShimmerPhase: CGFloat = -0.85
     @State private var trackerIdleCollapseTask: Task<Void, Never>? = nil
+    @State private var didBeginRightTouch: Bool = false
+    @State private var rightGestureStartedCollapsed: Bool = false
+    @State private var isPressingCollapsedRightOrb: Bool = false
 
     private var kenyalGrabSpring: Animation {
         .interpolatingSpring(mass: 0.34, stiffness: 325, damping: 10.2)
@@ -9230,6 +9220,10 @@ private struct DailyMoodLiquidGlassBar: View {
 
     private var kenyalMoodSpring: Animation {
         .interpolatingSpring(mass: 0.36, stiffness: 292, damping: 10.8)
+    }
+
+    private var kenyalMorphSpring: Animation {
+        .interpolatingSpring(mass: 0.36, stiffness: 245, damping: 10.2)
     }
 
     /// 9-stage continuous atmospheric mood progression across `-1.0 ... +1.0` so the thumb icon transforms smoothly while sliding and settles on the final mood icon.
@@ -9281,83 +9275,91 @@ private struct DailyMoodLiquidGlassBar: View {
         let isNeutral = abs(activeValence) < 0.09
         let moodStage = Self.moodStageIndex(for: activeValence)
         let moodSymbol = Self.moodSymbolName(for: moodStage)
+        let glassTint: Color? = spectrum.intensity > 0.04
+            ? spectrum.mid.opacity((isDark ? 0.36 : 0.26) * spectrum.intensity)
+            : nil
         let trackerTint: Color? = spectrum.intensity > 0.04
             ? spectrum.mid.opacity((isDark ? 0.30 : 0.20) * spectrum.intensity)
             : nil
+        let activeAccent: Color = isNeutral ? tokens.accent : spectrum.accent
         let barH: CGFloat = 40
 
-        HStack(spacing: 12) {
-            // 1. LEFT ZONE: Continuous Native Liquid Glass Mood Slider Pillbar (Strictly Bounded Trailing Edge — Zero Overlap With Right Orb!)
-            Group {
-                if isTrackerSlideExpanded {
-                    Button {
-                        collapseTrackerSlideBar()
-                    } label: {
-                        ZStack {
-                            Circle()
-                                .fill(Color.clear)
-                                .frame(width: barH, height: barH)
-                                .quranGlassOrb(interactive: true)
+        GeometryReader { outerGeo in
+            let totalW = max(180, outerGeo.size.width)
+            let collapsedW: CGFloat = barH
+            let baseGap: CGFloat = 12
+            let expandedW = max(120, totalW - collapsedW - baseGap)
 
-                            Image(systemName: moodSymbol)
-                                .font(.system(size: 14.5, weight: .semibold))
-                                .foregroundStyle(isNeutral ? tokens.primaryInk.opacity(0.78) : spectrum.accent)
-                                .contentTransition(.symbolEffect(.replace))
-                        }
-                        .frame(width: barH, height: barH)
-                        .contentShape(Circle())
-                        .matchedGeometryEffect(id: "mood-continuous-shell", in: moodLiquidNamespace)
+            DailyMoodMorphProgressDriver(progress: isTrackerSlideExpanded ? 1.0 : 0.0) { rawP in
+                let clampedP = min(1.0, max(0.0, rawP))
+                let overExpand = max(0.0, rawP - 1.0)
+                let overCollapse = max(0.0, -rawP)
+                let midFlightBulge = sin(clampedP * .pi)
+
+                // Strictly non-overlapping complementary widths: leftSlotW + liveGap + rightSlotW == totalW at every 120Hz frame!
+                let liveGap: CGFloat = max(8.5, baseGap - (overExpand + overCollapse) * 22.0)
+                let leftSlotW: CGFloat = {
+                    if overExpand > 0 {
+                        return max(35.5, collapsedW - overExpand * 30.0)
+                    } else if overCollapse > 0 {
+                        let rightCushion = max(35.5, collapsedW - overCollapse * 30.0)
+                        return max(collapsedW, totalW - rightCushion - liveGap)
+                    } else {
+                        return collapsedW + (expandedW - collapsedW) * (1.0 - clampedP)
                     }
-                    .quranLiquidPress(intensity: 1.16)
-                    .transition(
-                        .asymmetric(
-                            insertion: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.80, anchor: .leading)),
-                            removal: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.80, anchor: .leading))
-                        )
-                    )
-                } else {
-                    GeometryReader { geo in
-                        let pillW = max(120, geo.size.width)
-                        // Non-overlapping elastic capsule geometry: pulling left stretches leftward; pulling right tugs leading edge rightward while trailing edge NEVER crosses pillW + 1.5pt (always >= 10.5pt clear gap to the right orb!)
-                        let leftPull = max(0, -edgeRubberOffset)
-                        let rightPull = max(0, edgeRubberOffset)
-                        let capsuleLeadX: CGFloat = rightPull > 0 ? (rightPull * 0.82) : -leftPull
-                        let capsuleTrailX: CGFloat = rightPull > 0 ? (pillW + min(1.5, rightPull * 0.20)) : (pillW - leftPull * 0.22)
-                        let capsuleW = max(108, capsuleTrailX - capsuleLeadX)
+                }()
+                let rightSlotW: CGFloat = max(35.5, totalW - leftSlotW - liveGap)
 
-                        let inset: CGFloat = 4
-                        let knobSize: CGFloat = 32
-                        let localMinCenter = inset + knobSize * 0.5
-                        let localMaxCenter = max(localMinCenter + 1, capsuleW - inset - knobSize * 0.5)
-                        let localMidCenter = (localMinCenter + localMaxCenter) * 0.5
-                        let localHalfTravel = max(1, (localMaxCenter - localMinCenter) * 0.5)
-                        let baseHalfTravel = max(1, (pillW - inset * 2 - knobSize) * 0.5)
-                        let baseMidCenter = pillW * 0.5
+                HStack(spacing: liveGap) {
+                    // =========================================================================
+                    // 1. PERSISTENT LEFT CAPSULE: Continuous Mood Slider <-> 40×40 Mood Orb
+                    // =========================================================================
+                    let leftPull = max(0, -edgeRubberOffset) * (1.0 - clampedP)
+                    let rightPull = max(0, edgeRubberOffset) * (1.0 - clampedP)
+                    let leftLeadX: CGFloat = rightPull > 0 ? (rightPull * 0.82) : -leftPull
+                    let leftTrailX: CGFloat = rightPull > 0
+                        ? (leftSlotW + min(1.5, rightPull * 0.20))
+                        : (leftSlotW - leftPull * 0.22)
+                    let leftCapsuleW = max(35.5, leftTrailX - leftLeadX)
 
-                        let clampedVal = min(1.0, max(-1.0, activeValence))
-                        let knobCenterX = localMidCenter + CGFloat(clampedVal) * localHalfTravel
-                        let ribbonLeft = min(localMidCenter, knobCenterX)
-                        let ribbonWidth = abs(knobCenterX - localMidCenter)
-                        let glassTint: Color? = spectrum.intensity > 0.04
-                            ? spectrum.mid.opacity((isDark ? 0.36 : 0.26) * spectrum.intensity)
-                            : nil
-                        let labelOpacity = min(1.0, max(0.0, (abs(clampedVal) - 0.08) / 0.14))
-                        let nuanceText = DailyJournalMood.gentleNuanceLabel(for: clampedVal, lang: lang)
-                        let verticalKenyalScale: CGFloat = 1.0
-                            + (isDraggingMood ? 0.042 : 0.0)
-                            - (leftPull + rightPull) * 0.0055
-                            - dragVelocityStretch * 0.11
-                            + pillReleaseBounce * 0.036
+                    let inset: CGFloat = 4
+                    let knobSize: CGFloat = 32
+                    let localMinCenter = min(leftCapsuleW * 0.5, inset + knobSize * 0.5)
+                    let localMaxCenter = max(localMinCenter, leftCapsuleW - inset - knobSize * 0.5)
+                    let localMidCenter = (localMinCenter + localMaxCenter) * 0.5
+                    let localHalfTravel = max(0, (localMaxCenter - localMinCenter) * 0.5)
+                    let baseHalfTravel = max(1, (expandedW - inset * 2 - knobSize) * 0.5)
+                    let baseMidCenter = expandedW * 0.5
 
+                    let clampedVal = min(1.0, max(-1.0, activeValence))
+                    let knobCenterX = localMidCenter + CGFloat(clampedVal) * localHalfTravel
+                    let ribbonLeft = min(localMidCenter, knobCenterX)
+                    let ribbonWidth = abs(knobCenterX - localMidCenter)
+
+                    let leftTrackOpacity = max(0.0, min(1.0, (1.0 - clampedP - 0.18) / 0.52))
+                    let leftKnobDiscOpacity = max(0.0, min(1.0, 1.0 - clampedP * 1.32))
+                    let labelOpacity = min(1.0, max(0.0, (abs(clampedVal) - 0.08) / 0.14)) * leftTrackOpacity
+                    let nuanceText = DailyJournalMood.gentleNuanceLabel(for: clampedVal, lang: lang)
+
+                    let leftVerticalScale: CGFloat = 1.0
+                        + (isDraggingMood ? 0.042 : 0.0)
+                        - (leftPull + rightPull) * 0.0055
+                        - dragVelocityStretch * 0.11
+                        + pillReleaseBounce * 0.036
+                        + overExpand * 0.36
+                        - overCollapse * 0.25
+                        + midFlightBulge * 0.025
+                    let leftPressScale: CGFloat = isPressingCollapsedLeftOrb ? 0.91 : 1.0
+
+                    ZStack(alignment: .leading) {
+                        // Single persistent Native iOS 26/27 Liquid Glass Shell (never destroyed on morph!)
+                        Capsule(style: .continuous)
+                            .fill(Color.clear)
+                            .modifier(MoodChipLiquidGlassModifier(prominentTint: glassTint))
+
+                        // Track internals clipped cleanly inside the morphing capsule bounds
                         ZStack(alignment: .leading) {
-                            // Native iOS 26/27 Liquid Glass Pillbar Shell
-                            Capsule(style: .continuous)
-                                .fill(Color.clear)
-                                .modifier(MoodChipLiquidGlassModifier(prominentTint: glassTint))
-                                .matchedGeometryEffect(id: "mood-continuous-shell", in: moodLiquidNamespace)
-
-                            // Continuous Pekat Liquid Ribbon from Center Equilibrium -> Active Thumb
-                            if ribbonWidth > 1.5 {
+                            if ribbonWidth > 1.5 && leftTrackOpacity > 0.01 {
                                 Capsule(style: .continuous)
                                     .fill(
                                         LinearGradient(
@@ -9370,42 +9372,38 @@ private struct DailyMoodLiquidGlassBar: View {
                                     )
                                     .frame(width: ribbonWidth + knobSize * 0.45, height: knobSize)
                                     .offset(x: ribbonLeft - (clampedVal < 0 ? 0 : knobSize * 0.22))
-                                    .allowsHitTesting(false)
                             }
 
-                            // Center Equilibrium Hairline Marker
-                            Capsule(style: .continuous)
-                                .fill(tokens.primaryInk.opacity(isNeutral ? 0.24 : 0.18))
-                                .frame(width: 1.5, height: 11)
-                                .position(x: localMidCenter, y: barH * 0.5)
-                                .allowsHitTesting(false)
+                            if leftTrackOpacity > 0.01 {
+                                Capsule(style: .continuous)
+                                    .fill(tokens.primaryInk.opacity(isNeutral ? 0.24 : 0.18))
+                                    .frame(width: 1.5, height: 11)
+                                    .position(x: localMidCenter, y: barH * 0.5)
 
-                            // Crisp, High-Visibility Horizon End-Cap Icons (Cloud on Left, Sun on Right — Yield Smoothly Under Thumb)
-                            HStack {
-                                Image(systemName: "cloud")
-                                    .font(.system(size: 13.5, weight: .semibold))
-                                    .foregroundStyle(
-                                        clampedVal < -0.08
-                                            ? spectrum.accent
-                                            : tokens.primaryInk.opacity(isDark ? 0.78 : 0.68)
-                                    )
-                                    .opacity(clampedVal < -0.66 ? 0.0 : 1.0)
+                                HStack {
+                                    Image(systemName: "cloud")
+                                        .font(.system(size: 13.5, weight: .semibold))
+                                        .foregroundStyle(
+                                            clampedVal < -0.08
+                                                ? spectrum.accent
+                                                : tokens.primaryInk.opacity(isDark ? 0.78 : 0.68)
+                                        )
+                                        .opacity(clampedVal < -0.66 ? 0.0 : 1.0)
 
-                                Spacer()
+                                    Spacer(minLength: 0)
 
-                                Image(systemName: "sun.max")
-                                    .font(.system(size: 14, weight: .semibold))
-                                    .foregroundStyle(
-                                        clampedVal > 0.08
-                                            ? spectrum.accent
-                                            : tokens.primaryInk.opacity(isDark ? 0.80 : 0.70)
-                                    )
-                                    .opacity(clampedVal > 0.66 ? 0.0 : 1.0)
+                                    Image(systemName: "sun.max")
+                                        .font(.system(size: 14, weight: .semibold))
+                                        .foregroundStyle(
+                                            clampedVal > 0.08
+                                                ? spectrum.accent
+                                                : tokens.primaryInk.opacity(isDark ? 0.80 : 0.70)
+                                        )
+                                        .opacity(clampedVal > 0.66 ? 0.0 : 1.0)
+                                }
+                                .padding(.horizontal, 13.5)
                             }
-                            .padding(.horizontal, 13.5)
-                            .allowsHitTesting(false)
 
-                            // Empathetic Understated Nuance Label on the Open Opposite Half (Zero Collision With Thumb)
                             if labelOpacity > 0.01 {
                                 HStack {
                                     if clampedVal > 0 {
@@ -9425,201 +9423,239 @@ private struct DailyMoodLiquidGlassBar: View {
                                     }
                                 }
                                 .opacity(labelOpacity)
-                                .allowsHitTesting(false)
                             }
-
-                            // Free-Sliding Extra-Kenyal Liquid Glass + Satin Circular Mood Thumb With Continuously Morphing Live Mood Icon
-                            ZStack {
-                                Circle()
-                                    .fill(isDark ? Color.white.opacity(0.95) : Color.white)
-                                    .overlay(
-                                        Circle()
-                                            .fill(
-                                                isNeutral
-                                                    ? Color.clear
-                                                    : spectrum.glow.opacity(isDark ? 0.20 : 0.17)
-                                            )
-                                    )
-                                    .overlay(
-                                        Circle()
-                                            .strokeBorder(
-                                                isDark ? Color.white.opacity(0.48) : Color.black.opacity(0.08),
-                                                lineWidth: 0.75
-                                            )
-                                    )
-                                    .shadow(
-                                        color: (isNeutral ? Color.black : spectrum.mid).opacity(isDark ? 0.38 : 0.22),
-                                        radius: isDraggingMood ? 9 : 4.5,
-                                        x: 0,
-                                        y: 2
-                                    )
-
-                                Image(systemName: moodSymbol)
-                                    .font(.system(size: 14.5, weight: .semibold))
-                                    .foregroundStyle(
-                                        isNeutral
-                                            ? (isDark ? Color(white: 0.20) : tokens.primaryInk.opacity(0.76))
-                                            : (isDark ? spectrum.mid : spectrum.accent)
-                                    )
-                                    .contentTransition(.symbolEffect(.replace))
-                                    .animation(.spring(response: 0.20, dampingFraction: 0.72), value: moodStage)
-                            }
-                            .frame(width: knobSize, height: knobSize)
-                            .scaleEffect(
-                                x: (isDraggingMood ? (1.16 + dragVelocityStretch) : 1.0) - pillReleaseBounce * 0.085,
-                                y: (isDraggingMood ? (0.90 - dragVelocityStretch * 0.36) : 1.0) + pillReleaseBounce * 0.095
-                            )
-                            .animation(kenyalGrabSpring, value: isDraggingMood)
-                            .animation(kenyalMoodSpring, value: pillReleaseBounce)
-                            .position(x: knobCenterX, y: barH * 0.5)
-                            .allowsHitTesting(false)
                         }
-                        .frame(width: capsuleW, height: barH)
-                        .scaleEffect(x: 1.0, y: verticalKenyalScale, anchor: .center)
-                        .offset(x: capsuleLeadX)
+                        .frame(width: leftCapsuleW, height: barH)
+                        .opacity(leftTrackOpacity)
+                        .clipShape(Capsule(style: .continuous))
+                        .allowsHitTesting(false)
+
+                        // Persistent Mood Thumb: glides smoothly from valence position to exact orb center (20, 20) as white satin disc melts into glass
+                        ZStack {
+                            Circle()
+                                .fill(isDark ? Color.white.opacity(0.95) : Color.white)
+                                .overlay(
+                                    Circle()
+                                        .fill(
+                                            isNeutral
+                                                ? Color.clear
+                                                : spectrum.glow.opacity(isDark ? 0.20 : 0.17)
+                                        )
+                                )
+                                .overlay(
+                                    Circle()
+                                        .strokeBorder(
+                                            isDark ? Color.white.opacity(0.48) : Color.black.opacity(0.08),
+                                            lineWidth: 0.75
+                                        )
+                                )
+                                .shadow(
+                                    color: (isNeutral ? Color.black : spectrum.mid).opacity((isDark ? 0.38 : 0.22) * leftKnobDiscOpacity),
+                                    radius: isDraggingMood ? 9 : 4.5,
+                                    x: 0,
+                                    y: 2
+                                )
+                                .opacity(leftKnobDiscOpacity)
+                                .scaleEffect(0.76 + 0.24 * leftKnobDiscOpacity)
+
+                            // Knob-contrast mood icon (visible while white satin disc is opaque)
+                            Image(systemName: moodSymbol)
+                                .font(.system(size: 14.5, weight: .semibold))
+                                .foregroundStyle(
+                                    isNeutral
+                                        ? (isDark ? Color(white: 0.20) : tokens.primaryInk.opacity(0.76))
+                                        : (isDark ? spectrum.mid : spectrum.accent)
+                                )
+                                .opacity(leftKnobDiscOpacity)
+                                .contentTransition(.symbolEffect(.replace))
+                                .animation(.spring(response: 0.20, dampingFraction: 0.72), value: moodStage)
+
+                            // Glass-orb-contrast mood icon (visible when collapsed into 40×40 glass orb)
+                            Image(systemName: moodSymbol)
+                                .font(.system(size: 14.5, weight: .semibold))
+                                .foregroundStyle(isNeutral ? tokens.primaryInk.opacity(0.82) : spectrum.accent)
+                                .opacity(1.0 - leftKnobDiscOpacity)
+                                .contentTransition(.symbolEffect(.replace))
+                        }
+                        .frame(width: knobSize, height: knobSize)
+                        .scaleEffect(
+                            x: (isDraggingMood ? (1.16 + dragVelocityStretch) : 1.0) - pillReleaseBounce * 0.085,
+                            y: (isDraggingMood ? (0.90 - dragVelocityStretch * 0.36) : 1.0) + pillReleaseBounce * 0.095
+                        )
                         .animation(kenyalGrabSpring, value: isDraggingMood)
                         .animation(kenyalMoodSpring, value: pillReleaseBounce)
-                        .frame(width: pillW, height: barH, alignment: .leading)
-                        .contentShape(Capsule(style: .continuous))
-                        .gesture(
-                            DragGesture(minimumDistance: 0, coordinateSpace: .local)
-                                .onChanged { value in
-                                    let rawVal = Double((value.location.x - baseMidCenter) / baseHalfTravel)
-                                    let nextVal = min(1.0, max(-1.0, rawVal))
-                                    let nextStage = Self.moodStageIndex(for: nextVal)
-                                    let nextBucket = Int((nextVal * 10.0).rounded())
-
-                                    if !isDraggingMood {
-                                        isDraggingMood = true
-                                        lastHapticStageIndex = Self.moodStageIndex(for: liveValenceScrub ?? persistedValence)
-                                        lastHapticMicroBucket = Int(((liveValenceScrub ?? persistedValence) * 10.0).rounded())
-                                        QuranHaptics.prepareSlider()
-                                        QuranHaptics.light()
-                                    }
-
-                                    let speed = abs(value.velocity.width)
-                                    let nextStretch = min(0.18, CGFloat(tanh(Double(speed) / 1150.0)) * 0.18)
-                                    let nextEdgePull: CGFloat = {
-                                        if rawVal < -1.0 {
-                                            let overPts = CGFloat(abs(rawVal + 1.0)) * baseHalfTravel
-                                            return -min(7.0, log1p(overPts * 0.40) * 2.6)
-                                        } else if rawVal > 1.0 {
-                                            let overPts = CGFloat(rawVal - 1.0) * baseHalfTravel
-                                            return min(6.5, log1p(overPts * 0.40) * 2.5)
-                                        }
-                                        return 0
-                                    }()
-
-                                    var tx = Transaction()
-                                    tx.disablesAnimations = true
-                                    withTransaction(tx) {
-                                        liveValenceScrub = nextVal
-                                        dragVelocityStretch = nextStretch
-                                        edgeRubberOffset = nextEdgePull
-                                    }
-
-                                    if lastHapticStageIndex != nextStage {
-                                        lastHapticStageIndex = nextStage
-                                        lastHapticMicroBucket = nextBucket
-                                        if nextStage == 4 {
-                                            QuranHaptics.selection()
-                                        } else if nextStage == 0 || nextStage == 8 {
-                                            QuranHaptics.themeSliderDetent()
-                                        } else {
-                                            QuranHaptics.slideTrackTick(progress: CGFloat(abs(nextVal)))
-                                        }
-                                    } else if lastHapticMicroBucket != nextBucket {
-                                        lastHapticMicroBucket = nextBucket
-                                        QuranHaptics.slideTrackTick(progress: CGFloat(abs(nextVal) * 0.65))
-                                    }
-                                }
-                                .onEnded { value in
-                                    let travel = hypot(value.translation.width, value.translation.height)
-                                    let nowTs = Date().timeIntervalSinceReferenceDate
-                                    let currentKnobX = baseMidCenter + CGFloat(min(1.0, max(-1.0, activeValence))) * baseHalfTravel
-                                    let startedNearKnob = abs(value.startLocation.x - currentKnobX) <= knobSize * 0.85
-                                    lastHapticMicroBucket = nil
-                                    lastHapticStageIndex = nil
-
-                                    withAnimation(kenyalMoodSpring) {
-                                        isDraggingMood = false
-                                        dragVelocityStretch = 0
-                                        edgeRubberOffset = 0
-                                        pillReleaseBounce = 1.0
-                                    }
-                                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.13) {
-                                        withAnimation(kenyalMoodSpring) {
-                                            pillReleaseBounce = 0.0
-                                        }
-                                    }
-
-                                    if travel < 4.5 && startedNearKnob && (nowTs - lastThumbTapTimestamp) < 0.36 {
-                                        lastThumbTapTimestamp = 0
-                                        QuranHaptics.selection()
-                                        withAnimation(kenyalMoodSpring) {
-                                            liveValenceScrub = nil
-                                            store.clearDailyMood(for: today)
-                                        }
-                                    } else {
-                                        if travel < 4.5 && startedNearKnob {
-                                            lastThumbTapTimestamp = nowTs
-                                        } else {
-                                            lastThumbTapTimestamp = 0
-                                        }
-                                        let rawFinal = Double((value.location.x - baseMidCenter) / baseHalfTravel)
-                                        let clampedFinal = min(1.0, max(-1.0, rawFinal))
-                                        let finalVal = abs(clampedFinal) < 0.035 ? 0.0 : clampedFinal
-                                        if abs(finalVal) > 0.82 {
-                                            QuranHaptics.themeSliderDetent()
-                                        } else {
-                                            QuranHaptics.soft()
-                                        }
-                                        withAnimation(kenyalMoodSpring) {
-                                            store.setDailyMoodValence(finalVal, for: today)
-                                            liveValenceScrub = nil
-                                        }
-                                    }
-                                }
-                        )
+                        .position(x: knobCenterX, y: barH * 0.5)
+                        .allowsHitTesting(false)
                     }
-                    .frame(maxWidth: .infinity)
-                    .frame(height: barH)
-                }
-            }
+                    .frame(width: leftCapsuleW, height: barH)
+                    .scaleEffect(x: leftPressScale, y: leftVerticalScale * leftPressScale, anchor: .center)
+                    .offset(x: leftLeadX)
+                    .animation(kenyalGrabSpring, value: isDraggingMood)
+                    .animation(kenyalGrabSpring, value: isPressingCollapsedLeftOrb)
+                    .animation(kenyalMoodSpring, value: pillReleaseBounce)
+                    .frame(width: leftSlotW, height: barH, alignment: .leading)
+                    .contentShape(Capsule(style: .continuous))
+                    .gesture(
+                        DragGesture(minimumDistance: 0, coordinateSpace: .local)
+                            .onChanged { value in
+                                if !didBeginLeftTouch {
+                                    didBeginLeftTouch = true
+                                    leftGestureStartedCollapsed = isTrackerSlideExpanded
+                                    if leftGestureStartedCollapsed {
+                                        withAnimation(kenyalGrabSpring) {
+                                            isPressingCollapsedLeftOrb = true
+                                        }
+                                        return
+                                    }
+                                }
+                                guard !leftGestureStartedCollapsed else { return }
 
-            // 2. RIGHT ZONE: Mood Tracker Circular Orb <-> Extra-Kenyal Slide-to-Open Mood Tracker Pillbar!
-            let activeAccent: Color = isNeutral ? tokens.accent : spectrum.accent
+                                let rawVal = Double((value.location.x - baseMidCenter) / baseHalfTravel)
+                                let nextVal = min(1.0, max(-1.0, rawVal))
+                                let nextStage = Self.moodStageIndex(for: nextVal)
+                                let nextBucket = Int((nextVal * 10.0).rounded())
 
-            Group {
-                if isTrackerSlideExpanded {
-                    GeometryReader { slideGeo in
-                        let trackW = max(120, slideGeo.size.width)
-                        let inset: CGFloat = 4
-                        let thumbSize: CGFloat = 32
-                        let maxTravel = max(1, trackW - thumbSize - inset * 2)
-                        let clampedX = didUnlockTrackerSlide ? maxTravel : min(maxTravel, max(0, trackerSlideDragX))
-                        let progress = min(1.0, max(0.0, clampedX / maxTravel))
-                        let promptText = Self.slideToMoodTrackerPrompt(for: lang)
+                                if !isDraggingMood {
+                                    isDraggingMood = true
+                                    lastHapticStageIndex = Self.moodStageIndex(for: liveValenceScrub ?? persistedValence)
+                                    lastHapticMicroBucket = Int(((liveValenceScrub ?? persistedValence) * 10.0).rounded())
+                                    QuranHaptics.prepareSlider()
+                                    QuranHaptics.light()
+                                }
 
-                        // Subtle non-overlapping kenyal capsule rubber-band feel (never crosses into the 12pt gap on the left!)
-                        let leftRubber = max(0, -trackerEdgeRubberOffset)
-                        let rightRubber = max(0, trackerEdgeRubberOffset)
-                        let leadX: CGFloat = leftRubber > 0 ? min(1.5, -leftRubber * 0.20) : (rightRubber * 0.35)
-                        let capsuleW = max(108, trackW - abs(leadX) + rightRubber * 0.45)
-                        let verticalScale: CGFloat = 1.0
-                            + (isDraggingTrackerSlide ? 0.040 : 0.0)
-                            - trackerVelocityStretch * 0.11
-                            + trackerCompletionBounce * 0.045
+                                let speed = abs(value.velocity.width)
+                                let nextStretch = min(0.18, CGFloat(tanh(Double(speed) / 1150.0)) * 0.18)
+                                let nextEdgePull: CGFloat = {
+                                    if rawVal < -1.0 {
+                                        let overPts = CGFloat(abs(rawVal + 1.0)) * baseHalfTravel
+                                        return -min(7.0, log1p(overPts * 0.40) * 2.6)
+                                    } else if rawVal > 1.0 {
+                                        let overPts = CGFloat(rawVal - 1.0) * baseHalfTravel
+                                        return min(6.5, log1p(overPts * 0.40) * 2.5)
+                                    }
+                                    return 0
+                                }()
 
+                                var tx = Transaction()
+                                tx.disablesAnimations = true
+                                withTransaction(tx) {
+                                    liveValenceScrub = nextVal
+                                    dragVelocityStretch = nextStretch
+                                    edgeRubberOffset = nextEdgePull
+                                }
+
+                                if lastHapticStageIndex != nextStage {
+                                    lastHapticStageIndex = nextStage
+                                    lastHapticMicroBucket = nextBucket
+                                    if nextStage == 4 {
+                                        QuranHaptics.selection()
+                                    } else if nextStage == 0 || nextStage == 8 {
+                                        QuranHaptics.themeSliderDetent()
+                                    } else {
+                                        QuranHaptics.slideTrackTick(progress: CGFloat(abs(nextVal)))
+                                    }
+                                } else if lastHapticMicroBucket != nextBucket {
+                                    lastHapticMicroBucket = nextBucket
+                                    QuranHaptics.slideTrackTick(progress: CGFloat(abs(nextVal) * 0.65))
+                                }
+                            }
+                            .onEnded { value in
+                                let wasCollapsed = leftGestureStartedCollapsed
+                                didBeginLeftTouch = false
+                                withAnimation(kenyalGrabSpring) {
+                                    isPressingCollapsedLeftOrb = false
+                                }
+                                let travel = hypot(value.translation.width, value.translation.height)
+                                if wasCollapsed {
+                                    if travel < 26 {
+                                        collapseTrackerSlideBar()
+                                    }
+                                    return
+                                }
+
+                                let nowTs = Date().timeIntervalSinceReferenceDate
+                                let currentKnobX = baseMidCenter + CGFloat(min(1.0, max(-1.0, activeValence))) * baseHalfTravel
+                                let startedNearKnob = abs(value.startLocation.x - currentKnobX) <= knobSize * 0.85
+                                lastHapticMicroBucket = nil
+                                lastHapticStageIndex = nil
+
+                                withAnimation(kenyalMoodSpring) {
+                                    isDraggingMood = false
+                                    dragVelocityStretch = 0
+                                    edgeRubberOffset = 0
+                                    pillReleaseBounce = 1.0
+                                }
+                                DispatchQueue.main.asyncAfter(deadline: .now() + 0.13) {
+                                    withAnimation(kenyalMoodSpring) {
+                                        pillReleaseBounce = 0.0
+                                    }
+                                }
+
+                                if travel < 4.5 && startedNearKnob && (nowTs - lastThumbTapTimestamp) < 0.36 {
+                                    lastThumbTapTimestamp = 0
+                                    QuranHaptics.selection()
+                                    withAnimation(kenyalMoodSpring) {
+                                        liveValenceScrub = nil
+                                        store.clearDailyMood(for: today)
+                                    }
+                                } else {
+                                    if travel < 4.5 && startedNearKnob {
+                                        lastThumbTapTimestamp = nowTs
+                                    } else {
+                                        lastThumbTapTimestamp = 0
+                                    }
+                                    let rawFinal = Double((value.location.x - baseMidCenter) / baseHalfTravel)
+                                    let clampedFinal = min(1.0, max(-1.0, rawFinal))
+                                    let finalVal = abs(clampedFinal) < 0.035 ? 0.0 : clampedFinal
+                                    if abs(finalVal) > 0.82 {
+                                        QuranHaptics.themeSliderDetent()
+                                    } else {
+                                        QuranHaptics.soft()
+                                    }
+                                    withAnimation(kenyalMoodSpring) {
+                                        store.setDailyMoodValence(finalVal, for: today)
+                                        liveValenceScrub = nil
+                                    }
+                                }
+                            }
+                    )
+
+                    // =========================================================================
+                    // 2. PERSISTENT RIGHT CAPSULE: 40×40 Mood Tracker Button <-> Kenyal Slide-to-Open Pillbar
+                    // =========================================================================
+                    let thumbSize: CGFloat = 32
+                    let maxTravel = max(1, expandedW - thumbSize - inset * 2)
+                    let activeDragX = (didUnlockTrackerSlide ? maxTravel : min(maxTravel, max(0, trackerSlideDragX))) * clampedP
+                    let slideProgress = min(1.0, max(0.0, activeDragX / maxTravel))
+                    let promptText = Self.slideToMoodTrackerPrompt(for: lang)
+
+                    let rLeftRubber = max(0, -trackerEdgeRubberOffset) * clampedP
+                    let rRightRubber = max(0, trackerEdgeRubberOffset) * clampedP
+                    let rLeadX: CGFloat = rLeftRubber > 0 ? min(1.5, -rLeftRubber * 0.20) : (rRightRubber * 0.35)
+                    let rightCapsuleW = max(35.5, rightSlotW - abs(rLeadX) + rRightRubber * 0.45)
+
+                    let rightTrackOpacity = max(0.0, min(1.0, (clampedP - 0.30) / 0.54))
+                    let rightKnobDiscOpacity = max(0.0, min(1.0, (clampedP - 0.08) / 0.58))
+                    let knobRestLeadX = min(inset, max(1.5, (rightCapsuleW - thumbSize) * 0.5))
+
+                    let rightVerticalScale: CGFloat = 1.0
+                        + (isDraggingTrackerSlide ? 0.040 : 0.0)
+                        - trackerVelocityStretch * 0.11
+                        + trackerCompletionBounce * 0.045
+                        - overExpand * 0.25
+                        + overCollapse * 0.36
+                        + midFlightBulge * 0.048
+                    let rightPressScale: CGFloat = isPressingCollapsedRightOrb ? 0.90 : 1.0
+
+                    ZStack(alignment: .leading) {
+                        // Single persistent Native iOS 26/27 Liquid Glass Shell (stretches kenyally from 40pt orb -> full slide pillbar!)
+                        Capsule(style: .continuous)
+                            .fill(Color.clear)
+                            .modifier(MoodChipLiquidGlassModifier(prominentTint: trackerTint))
+
+                        // Unfurling Slide Track Internals (Fixed typography width clipped cleanly inside stretching capsule — zero text reflow jitter!)
                         ZStack(alignment: .leading) {
-                            // Native iOS 26/27 Liquid Glass Slide Capsule Shell
-                            Capsule(style: .continuous)
-                                .fill(Color.clear)
-                                .modifier(MoodChipLiquidGlassModifier(prominentTint: trackerTint))
-                                .matchedGeometryEffect(id: "mood-tracker-right-shell", in: moodLiquidNamespace)
-
-                            // Viscous Liquid Progress Ribbon Following Thumb
-                            if clampedX > 2 {
+                            if activeDragX > 2 {
                                 Capsule(style: .continuous)
                                     .fill(
                                         LinearGradient(
@@ -9631,12 +9667,10 @@ private struct DailyMoodLiquidGlassBar: View {
                                             endPoint: .trailing
                                         )
                                     )
-                                    .frame(width: min(capsuleW - inset * 2, thumbSize + clampedX), height: thumbSize)
+                                    .frame(width: min(rightCapsuleW - inset * 2, thumbSize + activeDragX), height: thumbSize)
                                     .offset(x: inset)
-                                    .allowsHitTesting(false)
                             }
 
-                            // Centered Shimmer Prompt + Subtle Destination Chevron
                             HStack(spacing: 5) {
                                 Text(promptText)
                                     .font(.system(size: 12, weight: .semibold))
@@ -9674,157 +9708,76 @@ private struct DailyMoodLiquidGlassBar: View {
                             }
                             .padding(.leading, thumbSize + 10)
                             .padding(.trailing, 14)
-                            .frame(maxWidth: .infinity)
-                            .opacity(max(0, 1.0 - progress * 1.65))
-                            .allowsHitTesting(false)
-
-                            // Extra-Kenyal 32×32 Draggable Satin + Liquid Droplet Knob
-                            ZStack {
-                                Circle()
-                                    .fill(isDark ? Color.white.opacity(0.96) : Color.white)
-                                    .overlay(
-                                        Circle()
-                                            .fill(isNeutral ? Color.clear : spectrum.glow.opacity(isDark ? 0.16 : 0.13))
-                                    )
-                                    .overlay(
-                                        Circle()
-                                            .strokeBorder(
-                                                isDark ? Color.white.opacity(0.46) : Color.black.opacity(0.08),
-                                                lineWidth: 0.75
-                                            )
-                                    )
-                                    .shadow(
-                                        color: (isNeutral ? Color.black : spectrum.mid).opacity(isDark ? 0.34 : 0.18),
-                                        radius: isDraggingTrackerSlide ? 8 : 4,
-                                        x: 0,
-                                        y: 2
-                                    )
-
-                                Image(systemName: "arrow.right")
-                                    .font(.system(size: 13, weight: .bold))
-                                    .foregroundStyle(
-                                        isNeutral
-                                            ? (isDark ? Color(white: 0.14) : tokens.primaryInk)
-                                            : (isDark ? spectrum.mid : spectrum.accent)
-                                    )
-                                    .offset(x: progress * 1.2)
-                            }
-                            .frame(width: thumbSize, height: thumbSize)
-                            .scaleEffect(
-                                x: (isDraggingTrackerSlide ? (1.15 + trackerVelocityStretch) : 1.0) - trackerCompletionBounce * 0.085,
-                                y: (isDraggingTrackerSlide ? (0.90 - trackerVelocityStretch * 0.36) : 1.0) + trackerCompletionBounce * 0.095
-                            )
-                            .animation(kenyalGrabSpring, value: isDraggingTrackerSlide)
-                            .animation(kenyalMoodSpring, value: trackerCompletionBounce)
-                            .offset(x: inset + clampedX)
-                            .allowsHitTesting(false)
+                            .frame(width: expandedW, height: barH, alignment: .center)
+                            .offset(x: (1.0 - clampedP) * 10.0)
+                            .opacity(rightTrackOpacity * max(0, 1.0 - slideProgress * 1.65))
                         }
-                        .frame(width: capsuleW, height: barH)
-                        .scaleEffect(x: 1.0, y: verticalScale, anchor: .center)
-                        .offset(x: max(0, leadX))
-                        .animation(kenyalGrabSpring, value: isDraggingTrackerSlide)
-                        .animation(kenyalMoodSpring, value: trackerCompletionBounce)
-                        .frame(width: trackW, height: barH, alignment: .leading)
-                        .contentShape(Capsule(style: .continuous))
-                        .gesture(
-                            DragGesture(minimumDistance: 0, coordinateSpace: .local)
-                                .onChanged { value in
-                                    guard !didUnlockTrackerSlide else { return }
-                                    cancelTrackerIdleTimer()
+                        .frame(width: rightCapsuleW, height: barH, alignment: .leading)
+                        .clipShape(Capsule(style: .continuous))
+                        .allowsHitTesting(false)
 
-                                    if !isDraggingTrackerSlide {
-                                        isDraggingTrackerSlide = true
-                                        QuranHaptics.prepareSlider()
-                                        QuranHaptics.slideTrackTick(progress: 0.14)
-                                    }
-
-                                    let rawTx = value.location.x - inset - thumbSize * 0.5
-                                    let clamped = min(maxTravel, max(0, rawTx))
-                                    let speed = abs(value.velocity.width)
-                                    let stretch = min(0.18, CGFloat(tanh(Double(speed) / 1180.0)) * 0.18)
-                                    let rubber: CGFloat = {
-                                        if rawTx < 0 {
-                                            return -min(5.5, log1p(abs(rawTx) * 0.36) * 2.1)
-                                        } else if rawTx > maxTravel {
-                                            return min(6.0, log1p((rawTx - maxTravel) * 0.36) * 2.2)
-                                        }
-                                        return 0
-                                    }()
-
-                                    var tx = Transaction()
-                                    tx.disablesAnimations = true
-                                    withTransaction(tx) {
-                                        trackerSlideDragX = clamped
-                                        trackerVelocityStretch = stretch
-                                        trackerEdgeRubberOffset = rubber
-                                    }
-
-                                    let pct = clamped / maxTravel
-                                    let notch = min(10, max(0, Int((pct * 10.0).rounded())))
-                                    if notch != trackerLastHapticNotch {
-                                        trackerLastHapticNotch = notch
-                                        if notch > 0 {
-                                            QuranHaptics.slideTrackTick(progress: pct)
-                                        }
-                                    }
-
-                                    if pct >= 0.90 {
-                                        completeTrackerSlideUnlock(maxTravel: maxTravel)
-                                    }
-                                }
-                                .onEnded { value in
-                                    guard !didUnlockTrackerSlide else { return }
-                                    let travel = hypot(value.translation.width, value.translation.height)
-                                    let startOnKnob = value.startLocation.x <= (inset + thumbSize + 10)
-                                    let currentPct = trackerSlideDragX / maxTravel
-                                    let projectedPct = (trackerSlideDragX + (value.predictedEndTranslation.width - value.translation.width)) / maxTravel
-
-                                    if travel < 4.5 && startOnKnob {
-                                        // Gentle tap on the knob folds the pillbar back cleanly into the circular orb
-                                        isDraggingTrackerSlide = false
-                                        collapseTrackerSlideBar()
-                                    } else if currentPct >= 0.75 || (currentPct >= 0.48 && projectedPct >= 0.90) {
-                                        completeTrackerSlideUnlock(maxTravel: maxTravel)
-                                    } else {
-                                        trackerLastHapticNotch = 0
-                                        QuranHaptics.soft()
-                                        withAnimation(kenyalMoodSpring) {
-                                            isDraggingTrackerSlide = false
-                                            trackerSlideDragX = 0
-                                            trackerVelocityStretch = 0
-                                            trackerEdgeRubberOffset = 0
-                                            trackerCompletionBounce = 0.7
-                                        }
-                                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.13) {
-                                            withAnimation(kenyalMoodSpring) {
-                                                trackerCompletionBounce = 0
-                                            }
-                                        }
-                                        scheduleTrackerIdleCollapse(after: 4.0)
-                                    }
-                                }
-                        )
-                    }
-                    .frame(maxWidth: .infinity)
-                    .frame(height: barH)
-                } else {
-                    Button {
-                        openTrackerSlideBar()
-                    } label: {
+                        // Concentric 32×32 Leading Knob: sits centered at (20, 20) inside the 40×40 Mood Tracker button when collapsed,
+                        // rides the stretching leading edge leftward across the screen, blooms its white satin disc, and morphs chart.bar -> arrow.right!
                         ZStack {
                             Circle()
-                                .fill(Color.clear)
-                                .frame(width: barH, height: barH)
-                                .modifier(MoodChipLiquidGlassModifier(prominentTint: trackerTint))
-                                .matchedGeometryEffect(id: "mood-tracker-right-shell", in: moodLiquidNamespace)
+                                .fill(isDark ? Color.white.opacity(0.96) : Color.white)
+                                .overlay(
+                                    Circle()
+                                        .fill(isNeutral ? Color.clear : spectrum.glow.opacity(isDark ? 0.16 : 0.13))
+                                )
+                                .overlay(
+                                    Circle()
+                                        .strokeBorder(
+                                            isDark ? Color.white.opacity(0.46) : Color.black.opacity(0.08),
+                                            lineWidth: 0.75
+                                        )
+                                )
+                                .shadow(
+                                    color: (isNeutral ? Color.black : spectrum.mid).opacity((isDark ? 0.34 : 0.18) * rightKnobDiscOpacity),
+                                    radius: isDraggingTrackerSlide ? 8 : 4,
+                                    x: 0,
+                                    y: 2
+                                )
+                                .opacity(rightKnobDiscOpacity)
+                                .scaleEffect(0.74 + 0.26 * rightKnobDiscOpacity)
 
-                            MoodTrackerWaveIcon(size: 16, strokeWidth: 1.75)
+                            // Collapsed native iOS outline Mood Tracker icon (crisp chart.bar inside 40×40 glass orb)
+                            Image(systemName: "chart.bar")
+                                .font(.system(size: 14, weight: .semibold))
                                 .foregroundStyle(isNeutral ? tokens.primaryInk.opacity(0.84) : spectrum.accent)
+                                .opacity(max(0, 1.0 - clampedP * 2.15))
+                                .scaleEffect(1.0 - clampedP * 0.24)
+
+                            // Expanded slide-to-open arrow icon (blooms smoothly on top of white satin knob disc)
+                            Image(systemName: "arrow.right")
+                                .font(.system(size: 13, weight: .bold))
+                                .foregroundStyle(
+                                    isNeutral
+                                        ? (isDark ? Color(white: 0.14) : tokens.primaryInk)
+                                        : (isDark ? spectrum.mid : spectrum.accent)
+                                )
+                                .opacity(min(1.0, max(0, (clampedP - 0.28) / 0.50)))
+                                .scaleEffect(0.72 + 0.28 * min(1.0, max(0, (clampedP - 0.20) / 0.62)))
+                                .offset(x: slideProgress * 1.2 - (1.0 - clampedP) * 2.5)
                         }
-                        .frame(width: barH, height: barH)
-                        .contentShape(Circle())
+                        .frame(width: thumbSize, height: thumbSize)
+                        .scaleEffect(
+                            x: (isDraggingTrackerSlide ? (1.15 + trackerVelocityStretch) : 1.0) - trackerCompletionBounce * 0.085,
+                            y: (isDraggingTrackerSlide ? (0.90 - trackerVelocityStretch * 0.36) : 1.0) + trackerCompletionBounce * 0.095
+                        )
+                        .animation(kenyalGrabSpring, value: isDraggingTrackerSlide)
+                        .animation(kenyalMoodSpring, value: trackerCompletionBounce)
+                        .offset(x: knobRestLeadX + activeDragX)
+                        .allowsHitTesting(false)
                     }
-                    .quranLiquidPress(intensity: 1.18)
+                    .frame(width: rightCapsuleW, height: barH)
+                    .scaleEffect(x: rightPressScale, y: rightVerticalScale * rightPressScale, anchor: .center)
+                    .offset(x: max(0, rLeadX))
+                    .animation(kenyalGrabSpring, value: isDraggingTrackerSlide)
+                    .animation(kenyalGrabSpring, value: isPressingCollapsedRightOrb)
+                    .animation(kenyalMoodSpring, value: trackerCompletionBounce)
+                    .frame(width: rightSlotW, height: barH, alignment: .leading)
+                    .contentShape(Capsule(style: .continuous))
                     .accessibilityLabel(
                         L.m(
                             lang,
@@ -9837,11 +9790,112 @@ private struct DailyMoodLiquidGlassBar: View {
                             ja: "気分トラッカー"
                         )
                     )
+                    .gesture(
+                        DragGesture(minimumDistance: 0, coordinateSpace: .local)
+                            .onChanged { value in
+                                if !didBeginRightTouch {
+                                    didBeginRightTouch = true
+                                    rightGestureStartedCollapsed = !isTrackerSlideExpanded
+                                    if rightGestureStartedCollapsed {
+                                        withAnimation(kenyalGrabSpring) {
+                                            isPressingCollapsedRightOrb = true
+                                        }
+                                        return
+                                    }
+                                }
+                                guard !rightGestureStartedCollapsed, !didUnlockTrackerSlide else { return }
+                                cancelTrackerIdleTimer()
+
+                                if !isDraggingTrackerSlide {
+                                    isDraggingTrackerSlide = true
+                                    QuranHaptics.prepareSlider()
+                                    QuranHaptics.slideTrackTick(progress: 0.14)
+                                }
+
+                                let rawTx = value.location.x - inset - thumbSize * 0.5
+                                let clamped = min(maxTravel, max(0, rawTx))
+                                let speed = abs(value.velocity.width)
+                                let stretch = min(0.18, CGFloat(tanh(Double(speed) / 1180.0)) * 0.18)
+                                let rubber: CGFloat = {
+                                    if rawTx < 0 {
+                                        return -min(5.5, log1p(abs(rawTx) * 0.36) * 2.1)
+                                    } else if rawTx > maxTravel {
+                                        return min(6.0, log1p((rawTx - maxTravel) * 0.36) * 2.2)
+                                    }
+                                    return 0
+                                }()
+
+                                var tx = Transaction()
+                                tx.disablesAnimations = true
+                                withTransaction(tx) {
+                                    trackerSlideDragX = clamped
+                                    trackerVelocityStretch = stretch
+                                    trackerEdgeRubberOffset = rubber
+                                }
+
+                                let pct = clamped / maxTravel
+                                let notch = min(10, max(0, Int((pct * 10.0).rounded())))
+                                if notch != trackerLastHapticNotch {
+                                    trackerLastHapticNotch = notch
+                                    if notch > 0 {
+                                        QuranHaptics.slideTrackTick(progress: pct)
+                                    }
+                                }
+
+                                if pct >= 0.90 {
+                                    completeTrackerSlideUnlock(maxTravel: maxTravel)
+                                }
+                            }
+                            .onEnded { value in
+                                let wasCollapsed = rightGestureStartedCollapsed
+                                didBeginRightTouch = false
+                                withAnimation(kenyalGrabSpring) {
+                                    isPressingCollapsedRightOrb = false
+                                }
+                                let travel = hypot(value.translation.width, value.translation.height)
+
+                                if wasCollapsed {
+                                    if travel < 26 {
+                                        openTrackerSlideBar()
+                                    }
+                                    return
+                                }
+
+                                guard !didUnlockTrackerSlide else { return }
+                                let startOnKnob = value.startLocation.x <= (inset + thumbSize + 10)
+                                let currentPct = trackerSlideDragX / maxTravel
+                                let projectedPct = (trackerSlideDragX + (value.predictedEndTranslation.width - value.translation.width)) / maxTravel
+
+                                if travel < 5.0 && startOnKnob {
+                                    // Gentle tap on the leading knob folds the pillbar kenyally back into the 40×40 circular orb
+                                    isDraggingTrackerSlide = false
+                                    collapseTrackerSlideBar()
+                                } else if currentPct >= 0.74 || (currentPct >= 0.46 && projectedPct >= 0.88) {
+                                    completeTrackerSlideUnlock(maxTravel: maxTravel)
+                                } else {
+                                    trackerLastHapticNotch = 0
+                                    QuranHaptics.soft()
+                                    withAnimation(kenyalMoodSpring) {
+                                        isDraggingTrackerSlide = false
+                                        trackerSlideDragX = 0
+                                        trackerVelocityStretch = 0
+                                        trackerEdgeRubberOffset = 0
+                                        trackerCompletionBounce = 0.7
+                                    }
+                                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.13) {
+                                        withAnimation(kenyalMoodSpring) {
+                                            trackerCompletionBounce = 0
+                                        }
+                                    }
+                                    scheduleTrackerIdleCollapse(after: 4.0)
+                                }
+                            }
+                    )
                 }
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .animation(kenyalMoodSpring, value: isTrackerSlideExpanded)
+        .frame(maxWidth: .infinity)
+        .frame(height: barH)
         .onDisappear {
             cancelTrackerIdleTimer()
         }
@@ -9857,7 +9911,7 @@ private struct DailyMoodLiquidGlassBar: View {
         trackerIdleCollapseTask = Task { @MainActor in
             try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
             guard !Task.isCancelled, isTrackerSlideExpanded, !isDraggingTrackerSlide, !didUnlockTrackerSlide else { return }
-            withAnimation(kenyalMoodSpring) {
+            withAnimation(kenyalMorphSpring) {
                 isTrackerSlideExpanded = false
                 trackerSlideDragX = 0
                 trackerVelocityStretch = 0
@@ -9878,7 +9932,7 @@ private struct DailyMoodLiquidGlassBar: View {
         trackerLastHapticNotch = 0
         trackerShimmerPhase = -0.85
 
-        withAnimation(kenyalMoodSpring) {
+        withAnimation(kenyalMorphSpring) {
             isTrackerSlideExpanded = true
         }
         withAnimation(.linear(duration: 2.4).repeatForever(autoreverses: false)) {
@@ -9890,7 +9944,7 @@ private struct DailyMoodLiquidGlassBar: View {
     private func collapseTrackerSlideBar() {
         cancelTrackerIdleTimer()
         QuranHaptics.light()
-        withAnimation(kenyalMoodSpring) {
+        withAnimation(kenyalMorphSpring) {
             isTrackerSlideExpanded = false
             isDraggingTrackerSlide = false
             didUnlockTrackerSlide = false
@@ -9929,6 +9983,107 @@ private struct DailyMoodLiquidGlassBar: View {
                 trackerCompletionBounce = 0
             }
         }
+    }
+}
+
+// MARK: - Tactile Die-Cut Vinyl Mood Sticker for Monthly Mood Calendar
+
+private struct CalendarDayMoodStickerView: View {
+    let valence: Double
+    let daySeed: Int
+    let isDark: Bool
+    let isSelected: Bool
+    let isActivelyScrubbing: Bool
+
+    var body: some View {
+        let clamped = min(1.0, max(-1.0, valence))
+        let isNeutral = abs(clamped) < 0.09
+        let spectrum = ContinuousMoodSpectrum.sample(valence: clamped, isDark: isDark)
+        let stage = DailyMoodLiquidGlassBar.moodStageIndex(for: clamped)
+        let symbol = DailyMoodLiquidGlassBar.moodSymbolName(for: stage)
+        // Subtle deterministic hand-placed sticker tilt (-3.2° ... +3.2°), straightening gently when selected
+        let baseTilt = Double(((daySeed * 7 + 3) % 9) - 4) * 0.80
+        let activeTilt = isSelected ? (baseTilt * 0.35) : baseTilt
+
+        let fillColors: [Color] = isNeutral
+            ? (isDark
+                ? [Color(red: 0.45, green: 0.51, blue: 0.61), Color(red: 0.30, green: 0.35, blue: 0.44)]
+                : [Color(red: 0.60, green: 0.67, blue: 0.76), Color(red: 0.45, green: 0.52, blue: 0.62)])
+            : [spectrum.glow, spectrum.mid]
+
+        let rimColor: Color = isDark ? Color.white.opacity(0.92) : Color.white
+        let shadowTint: Color = isNeutral
+            ? Color.black.opacity(isDark ? 0.38 : 0.14)
+            : spectrum.mid.opacity(isDark ? 0.44 : 0.26)
+
+        ZStack {
+            // 1. Die-cut vinyl sticker paper rim + physical contact shadow
+            Circle()
+                .fill(rimColor)
+                .overlay(
+                    Circle()
+                        .strokeBorder(
+                            isDark ? Color.white.opacity(0.28) : Color.black.opacity(0.07),
+                            lineWidth: 0.5
+                        )
+                )
+                .shadow(
+                    color: Color.black.opacity(isDark ? 0.34 : 0.11),
+                    radius: isSelected ? 3.8 : 2.2,
+                    x: 0,
+                    y: isSelected ? 2.2 : 1.4
+                )
+                .shadow(
+                    color: shadowTint,
+                    radius: isSelected ? 5.5 : 2.8,
+                    x: 0,
+                    y: 1.5
+                )
+
+            // 2. Concentric rich mood-spectrum vinyl badge
+            Circle()
+                .fill(
+                    LinearGradient(
+                        colors: fillColors,
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                )
+                .padding(2.1)
+                .overlay(
+                    Circle()
+                        .fill(
+                            LinearGradient(
+                                stops: [
+                                    .init(color: Color.white.opacity(isDark ? 0.28 : 0.34), location: 0.0),
+                                    .init(color: Color.white.opacity(0.04), location: 0.48),
+                                    .init(color: Color.clear, location: 1.0)
+                                ],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
+                        )
+                        .padding(2.1)
+                )
+                .overlay(
+                    Circle()
+                        .strokeBorder(Color.white.opacity(0.22), lineWidth: 0.6)
+                        .padding(2.1)
+                )
+
+            // 3. Exact 9-stage mood icon inside the sticker
+            Image(systemName: symbol)
+                .font(.system(size: 13.5, weight: .semibold))
+                .foregroundStyle(Color.white)
+                .shadow(color: Color.black.opacity(0.18), radius: 0.8, x: 0, y: 0.6)
+                .contentTransition(.symbolEffect(.replace))
+                .animation(.spring(response: 0.22, dampingFraction: 0.72), value: stage)
+        }
+        .frame(width: 31, height: 31)
+        .rotationEffect(.degrees(activeTilt))
+        .scaleEffect(isSelected ? (isActivelyScrubbing ? 1.11 : 1.03) : 1.0)
+        .animation(.interpolatingSpring(mass: 0.30, stiffness: 320, damping: 10.2), value: isSelected)
+        .animation(.interpolatingSpring(mass: 0.28, stiffness: 335, damping: 9.8), value: isActivelyScrubbing)
     }
 }
 
@@ -10167,7 +10322,8 @@ private struct JournalMoodTrackerSubpageView: View {
                     .accessibilityLabel(L.m(lang, en: "Back", id: "Kembali", nl: "Terug", fr: "Retour", de: "Zurück", zh: "返回", ja: "戻る"))
 
                     HStack(spacing: 7) {
-                        MoodTrackerWaveIcon(size: 15, strokeWidth: 1.75)
+                        Image(systemName: "chart.bar")
+                            .font(.system(size: 13.5, weight: .semibold))
                             .foregroundStyle(t.primaryInk)
                         Text(
                             L.m(
@@ -10657,8 +10813,8 @@ private struct JournalMoodTrackerSubpageView: View {
                 }
             }
 
-            // 7-Column Mood Droplet Calendar Grid
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: 7), spacing: 7) {
+            // 7-Column Mood Sticker Calendar Grid
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: 7), spacing: 8) {
                 ForEach(Array(dayCells.enumerated()), id: \.offset) { _, cellDate in
                     if let d = cellDate {
                         let isFuture = d > todayStart
@@ -10668,65 +10824,101 @@ private struct JournalMoodTrackerSubpageView: View {
                             ? activeDayVal
                             : store.existingDailyMoodValence(for: d)
                         let dayNum = cal.component(.day, from: d)
+                        let monthNum = cal.component(.month, from: d)
+                        let daySeed = monthNum * 31 + dayNum
 
                         Button {
                             guard !isFuture else { return }
                             QuranHaptics.selection()
                             liveDayValenceScrub = nil
-                            withAnimation(.spring(response: 0.28, dampingFraction: 0.82)) {
+                            withAnimation(.interpolatingSpring(mass: 0.32, stiffness: 310, damping: 11.2)) {
                                 selectedCalendarDate = d
                                 scrubbedChartDateKey = QuranStore.dateKey(for: d)
                             }
                         } label: {
-                            ZStack {
-                                if let v = loggedVal {
-                                    let sp = ContinuousMoodSpectrum.sample(valence: v, isDark: isDark)
-                                    let neutralDay = abs(v) < 0.09
-                                    Circle()
-                                        .fill(
-                                            neutralDay
-                                                ? t.insetSurface
-                                                : sp.glow.opacity(isDark ? 0.38 : 0.26)
-                                        )
-                                        .overlay(
-                                            Circle()
-                                                .strokeBorder(
-                                                    neutralDay ? t.strongHairline : sp.accent.opacity(isDark ? 0.65 : 0.45),
-                                                    lineWidth: 0.85
-                                                )
-                                        )
-                                } else if isToday {
-                                    Circle()
-                                        .fill(t.insetSurface.opacity(0.65))
-                                }
-
-                                if isSelected {
-                                    Circle()
-                                        .strokeBorder(
-                                            loggedVal != nil && !isDayNeutral ? daySpectrum.accent : t.accent,
-                                            lineWidth: 1.85
-                                        )
-                                        .padding(-1.5)
-                                }
-
+                            VStack(spacing: 3) {
+                                // Date Numeral Above Sticker Slot
                                 Text("\(dayNum)")
-                                    .font(.system(size: 13, weight: (isSelected || isToday || loggedVal != nil) ? .semibold : .regular).monospacedDigit())
+                                    .font(.system(size: 10.5, weight: (isToday || isSelected) ? .bold : (loggedVal != nil ? .semibold : .medium)).monospacedDigit())
                                     .foregroundStyle(
                                         isFuture
                                             ? t.secondaryInk.opacity(0.28)
-                                            : (loggedVal != nil && abs(loggedVal!) >= 0.09
-                                                ? ContinuousMoodSpectrum.sample(valence: loggedVal!, isDark: isDark).accent
-                                                : (isSelected || isToday ? t.primaryInk : t.primaryInk.opacity(0.80)))
+                                            : (isToday
+                                                ? t.accent
+                                                : (isSelected ? t.primaryInk : t.secondaryInk.opacity(loggedVal != nil ? 0.92 : 0.68)))
                                     )
+                                    .padding(.horizontal, isToday ? 5 : 0)
+                                    .padding(.vertical, 1)
+                                    .background {
+                                        if isToday {
+                                            Capsule(style: .continuous)
+                                                .fill(t.accent.opacity(isDark ? 0.20 : 0.12))
+                                        }
+                                    }
+
+                                // 36×36 Mood Sticker Slot (Tactile Die-Cut Mood Sticker When Logged, Clean Minimalist Slot When Empty)
+                                ZStack {
+                                    if let v = loggedVal {
+                                        let sp = ContinuousMoodSpectrum.sample(valence: v, isDark: isDark)
+                                        let neutralSticker = abs(v) < 0.09
+
+                                        if isSelected {
+                                            Circle()
+                                                .strokeBorder(
+                                                    neutralSticker ? t.accent.opacity(0.82) : sp.accent.opacity(0.88),
+                                                    lineWidth: 1.5
+                                                )
+                                                .frame(width: 37.5, height: 37.5)
+                                        }
+
+                                        CalendarDayMoodStickerView(
+                                            valence: v,
+                                            daySeed: daySeed,
+                                            isDark: isDark,
+                                            isSelected: isSelected,
+                                            isActivelyScrubbing: isSelected && isDraggingDaySlider
+                                        )
+                                        .transition(
+                                            .scale(scale: 0.32)
+                                                .combined(with: .opacity)
+                                        )
+                                    } else if isFuture {
+                                        Circle()
+                                            .fill(t.hairline.opacity(isDark ? 0.45 : 0.65))
+                                            .frame(width: 4.5, height: 4.5)
+                                    } else {
+                                        Circle()
+                                            .fill(t.insetSurface.opacity(isDark ? 0.45 : 0.52))
+                                            .frame(width: 29, height: 29)
+                                            .overlay(
+                                                Circle()
+                                                    .strokeBorder(
+                                                        isSelected
+                                                            ? t.accent
+                                                            : (isToday ? t.accent.opacity(0.45) : t.strongHairline.opacity(isDark ? 0.55 : 0.72)),
+                                                        style: StrokeStyle(
+                                                            lineWidth: isSelected ? 1.75 : 0.85,
+                                                            lineCap: .round,
+                                                            dash: isSelected ? [] : [2.4, 2.8]
+                                                        )
+                                                    )
+                                                    .frame(width: isSelected ? 32 : 29, height: isSelected ? 32 : 29)
+                                            )
+                                    }
+                                }
+                                .frame(width: 38, height: 38)
+                                .animation(.interpolatingSpring(mass: 0.28, stiffness: 330, damping: 9.8), value: loggedVal != nil)
                             }
-                            .frame(width: 36, height: 36)
-                            .contentShape(Circle())
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 52)
+                            .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                         .disabled(isFuture)
                     } else {
                         Color.clear
-                            .frame(width: 36, height: 36)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 52)
                     }
                 }
             }
