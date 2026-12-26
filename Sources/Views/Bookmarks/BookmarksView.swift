@@ -9988,6 +9988,7 @@ private struct DailyMoodLiquidGlassBar: View {
                         - overCollapse * 0.25
                         + midFlightBulge * 0.025
                     let leftPressScale: CGFloat = isPressingCollapsedLeftOrb ? 0.91 : 1.0
+                    let leftThumbUniformScale: CGFloat = (isDraggingMood ? (1.08 + dragVelocityStretch * 0.18) : 1.0) + pillReleaseBounce * 0.055
 
                     ZStack(alignment: .leading) {
                         // Single persistent Native iOS 26/27 Liquid Glass Shell (never destroyed on morph!)
@@ -10101,8 +10102,8 @@ private struct DailyMoodLiquidGlassBar: View {
                         }
                         .frame(width: knobSize, height: knobSize)
                         .scaleEffect(
-                            x: (isDraggingMood ? (1.16 + dragVelocityStretch) : 1.0) - pillReleaseBounce * 0.085,
-                            y: (isDraggingMood ? (0.90 - dragVelocityStretch * 0.36) : 1.0) + pillReleaseBounce * 0.095
+                            x: leftThumbUniformScale,
+                            y: leftThumbUniformScale / max(0.5, leftVerticalScale)
                         )
                         .animation(kenyalGrabSpring, value: isDraggingMood)
                         .animation(kenyalMoodSpring, value: pillReleaseBounce)
@@ -10268,6 +10269,7 @@ private struct DailyMoodLiquidGlassBar: View {
                         + overCollapse * 0.36
                         + midFlightBulge * 0.048
                     let rightPressScale: CGFloat = isPressingCollapsedRightOrb ? 0.90 : 1.0
+                    let rightThumbUniformScale: CGFloat = (isDraggingTrackerSlide ? (1.08 + trackerVelocityStretch * 0.18) : 1.0) + trackerCompletionBounce * 0.055
 
                     ZStack(alignment: .leading) {
                         // Single persistent Native iOS 26/27 Liquid Glass Shell (stretches kenyally from 40pt orb -> full slide pillbar!)
@@ -10384,8 +10386,8 @@ private struct DailyMoodLiquidGlassBar: View {
                         }
                         .frame(width: thumbSize, height: thumbSize)
                         .scaleEffect(
-                            x: (isDraggingTrackerSlide ? (1.15 + trackerVelocityStretch) : 1.0) - trackerCompletionBounce * 0.085,
-                            y: (isDraggingTrackerSlide ? (0.90 - trackerVelocityStretch * 0.36) : 1.0) + trackerCompletionBounce * 0.095
+                            x: rightThumbUniformScale,
+                            y: rightThumbUniformScale / max(0.5, rightVerticalScale)
                         )
                         .animation(kenyalGrabSpring, value: isDraggingTrackerSlide)
                         .animation(kenyalMoodSpring, value: trackerCompletionBounce)
@@ -11546,6 +11548,8 @@ private struct JournalMoodTrackerSubpageView: View {
                     let knobX = midCenter + CGFloat(clamped) * halfTravel
                     let ribLeft = min(midCenter, knobX)
                     let ribW = abs(knobX - midCenter)
+                    let dayPillVerticalScale: CGFloat = 1.0 + (isDraggingDaySlider ? 0.038 : 0) - daySliderStretch * 0.10 + daySliderBounce * 0.034
+                    let dayThumbUniformScale: CGFloat = (isDraggingDaySlider ? (1.08 + daySliderStretch * 0.18) : 1.0) + daySliderBounce * 0.055
                     let tint: Color? = daySpectrum.intensity > 0.04
                         ? daySpectrum.mid.opacity((isDark ? 0.34 : 0.24) * daySpectrum.intensity)
                         : nil
@@ -11621,8 +11625,8 @@ private struct JournalMoodTrackerSubpageView: View {
                         }
                         .frame(width: knobSize, height: knobSize)
                         .scaleEffect(
-                            x: (isDraggingDaySlider ? (1.16 + daySliderStretch) : 1.0) - daySliderBounce * 0.085,
-                            y: (isDraggingDaySlider ? (0.90 - daySliderStretch * 0.36) : 1.0) + daySliderBounce * 0.095
+                            x: dayThumbUniformScale,
+                            y: dayThumbUniformScale / max(0.5, dayPillVerticalScale)
                         )
                         .animation(kenyalGrabSpring, value: isDraggingDaySlider)
                         .animation(kenyalReleaseSpring, value: daySliderBounce)
@@ -11632,7 +11636,7 @@ private struct JournalMoodTrackerSubpageView: View {
                     .frame(width: barW, height: barH)
                     .scaleEffect(
                         x: 1.0,
-                        y: 1.0 + (isDraggingDaySlider ? 0.038 : 0) - daySliderStretch * 0.10 + daySliderBounce * 0.034
+                        y: dayPillVerticalScale
                     )
                     .animation(kenyalGrabSpring, value: isDraggingDaySlider)
                     .animation(kenyalReleaseSpring, value: daySliderBounce)

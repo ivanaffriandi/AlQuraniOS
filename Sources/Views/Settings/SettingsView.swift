@@ -4974,18 +4974,18 @@ private enum MeLunarSelenography {
         }
 
         let maria: [Mare] = [
-            Mare(latDeg: 33, lonDeg: -17, radLat: 19, radLon: 22, depth: 0.45), // Mare Imbrium
-            Mare(latDeg: 27, lonDeg:  18, radLat: 16, radLon: 18, depth: 0.47), // Mare Serenitatis
-            Mare(latDeg:  9, lonDeg:  30, radLat: 16, radLon: 20, depth: 0.46), // Mare Tranquillitatis
-            Mare(latDeg: 17, lonDeg:  58, radLat: 11, radLon: 13, depth: 0.49), // Mare Crisium
-            Mare(latDeg: -4, lonDeg:  50, radLat: 15, radLon: 14, depth: 0.39), // Mare Foecunditatis
-            Mare(latDeg: -15, lonDeg: 34, radLat: 10, radLon: 11, depth: 0.37), // Mare Nectaris
-            Mare(latDeg: 18, lonDeg: -44, radLat: 26, radLon: 22, depth: 0.40), // Oceanus Procellarum North
-            Mare(latDeg: -4, lonDeg: -42, radLat: 20, radLon: 18, depth: 0.38), // Oceanus Procellarum South
-            Mare(latDeg: -20, lonDeg: -15, radLat: 16, radLon: 17, depth: 0.39), // Mare Nubium
-            Mare(latDeg: -24, lonDeg: -39, radLat: 11, radLon: 12, depth: 0.42), // Mare Humorum
-            Mare(latDeg: 56, lonDeg:  -2, radLat:  8, radLon: 36, depth: 0.31), // Mare Frigoris
-            Mare(latDeg:  7, lonDeg:  12, radLat:  8, radLon:  9, depth: 0.35)  // Mare Vaporum
+            Mare(latDeg: 33, lonDeg: -17, radLat: 21, radLon: 24, depth: 0.30), // Mare Imbrium
+            Mare(latDeg: 27, lonDeg:  18, radLat: 18, radLon: 20, depth: 0.32), // Mare Serenitatis
+            Mare(latDeg:  9, lonDeg:  30, radLat: 18, radLon: 22, depth: 0.31), // Mare Tranquillitatis
+            Mare(latDeg: 17, lonDeg:  58, radLat: 12, radLon: 14, depth: 0.33), // Mare Crisium
+            Mare(latDeg: -4, lonDeg:  50, radLat: 17, radLon: 16, depth: 0.26), // Mare Foecunditatis
+            Mare(latDeg: -15, lonDeg: 34, radLat: 12, radLon: 13, depth: 0.25), // Mare Nectaris
+            Mare(latDeg: 18, lonDeg: -44, radLat: 28, radLon: 24, depth: 0.28), // Oceanus Procellarum North
+            Mare(latDeg: -4, lonDeg: -42, radLat: 22, radLon: 20, depth: 0.26), // Oceanus Procellarum South
+            Mare(latDeg: -20, lonDeg: -15, radLat: 18, radLon: 19, depth: 0.26), // Mare Nubium
+            Mare(latDeg: -24, lonDeg: -39, radLat: 12, radLon: 13, depth: 0.28), // Mare Humorum
+            Mare(latDeg: 56, lonDeg:  -2, radLat:  9, radLon: 38, depth: 0.21), // Mare Frigoris
+            Mare(latDeg:  7, lonDeg:  12, radLat:  9, radLon: 10, depth: 0.23)  // Mare Vaporum
         ]
 
         struct RayCrater {
@@ -5033,25 +5033,26 @@ private enum MeLunarSelenography {
                 let wLat = latDeg + warpX * 15.0
                 let wLon = lonDeg + warpY * 18.0 / max(0.35, cosLat)
 
-                let fineRegolith = fbm(lonDeg * 0.14 + 11.0, latDeg * 0.14 + 5.0, octaves: 5)
-                let microH0 = fbm(lonDeg * 0.42 + 23.0, latDeg * 0.42 + 17.0, octaves: 4)
-                let microH1 = fbm((lonDeg + 0.9) * 0.42 + 23.0, latDeg * 0.42 + 17.0, octaves: 4)
+                let fineRegolith = fbm(lonDeg * 0.15 + 11.0, latDeg * 0.15 + 5.0, octaves: 5)
+                let microH0 = fbm(lonDeg * 0.44 + 23.0, latDeg * 0.44 + 17.0, octaves: 4)
+                let microH1 = fbm((lonDeg + 0.85) * 0.44 + 23.0, latDeg * 0.44 + 17.0, octaves: 4)
                 let bumpSlope = (microH1 - microH0)
-                var albedo = 0.81 + 0.15 * fineRegolith + 0.22 * bumpSlope
+                var albedo = 0.84 + 0.13 * fineRegolith + 0.17 * bumpSlope
 
                 var mareMask = 0.0
                 for m in maria {
                     let dLat = (wLat - m.latDeg) / m.radLat
                     let dLon = (wLon - m.lonDeg) / m.radLon
                     let dist = sqrt(dLat * dLat + dLon * dLon)
-                    if dist < 1.35 {
-                        let falloff = max(0.0, min(1.0, (1.18 - dist) / 0.48))
+                    if dist < 1.38 {
+                        let falloff = max(0.0, min(1.0, (1.32 - dist) / 0.88))
                         let smooth = falloff * falloff * (3.0 - 2.0 * falloff)
-                        mareMask = max(mareMask, smooth * m.depth)
+                        mareMask += smooth * m.depth * (1.0 - mareMask * 0.68)
                     }
                 }
-                let mareDetail = fbm(lonDeg * 0.19 + 31.0, latDeg * 0.19 + 47.0, octaves: 4)
-                albedo -= mareMask * (0.85 + 0.28 * (0.5 - mareDetail))
+                mareMask = min(0.42, mareMask)
+                let mareDetail = fbm(lonDeg * 0.22 + 31.0, latDeg * 0.22 + 47.0, octaves: 4)
+                albedo -= mareMask * (0.78 + 0.34 * (0.5 - mareDetail))
 
                 for (cIdx, c) in rayCraters.enumerated() {
                     let dLat = latDeg - c.latDeg
@@ -5206,9 +5207,11 @@ private struct MeManazilLunarStreakWidget: View {
         let liveIllum = max(0.05, targetLunarIllumination * max(0.08, revealProgress))
         let liveArc = max(0.0, min(1.0, targetOrbitalArc * revealProgress))
         let sky = capsuleSkyColors
+        let pulseBoost: Double = haloPulse ? 1.10 : 0.92
+        let activityBoost: Double = isTodayActive ? 1.08 : 0.90
 
         Button(action: onTap) {
-            HStack(spacing: 13) {
+            HStack(spacing: 14) {
                 ManazilSphericalMoonOrbView(
                     illumination: liveIllum,
                     orbitalArc: liveArc,
@@ -5217,7 +5220,7 @@ private struct MeManazilLunarStreakWidget: View {
                     tokens: tokens,
                     isDark: isDark
                 )
-                .frame(width: 54, height: 54)
+                .frame(width: 42, height: 42)
 
                 VStack(alignment: .leading, spacing: 1.5) {
                     Text(
@@ -5285,38 +5288,67 @@ private struct MeManazilLunarStreakWidget: View {
                     }
                 }
             }
-            .padding(.leading, 9)
+            .padding(.leading, 14)
             .padding(.trailing, 18)
-            .padding(.vertical, 7)
+            .padding(.vertical, 12)
             .frame(maxWidth: .infinity)
             .background {
-                ZStack {
-                    Capsule(style: .continuous)
-                        .fill(
-                            LinearGradient(
-                                colors: [sky.top, sky.bottom],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            )
+                GeometryReader { pillGeo in
+                    let h = pillGeo.size.height
+                    // Exact center of the 42×42 moon sphere (14pt leading padding + 21pt radius = 35pt), biased subtly toward the sunlit right limb
+                    let moonRadius: CGFloat = 19.2
+                    let moonCenterX: CGFloat = 35.0
+                    let moonCenterY: CGFloat = h * 0.5
+                    let sunLimbX: CGFloat = moonCenterX + moonRadius * 0.16 * (1.0 - liveIllum * 0.45)
+                    let lumScale = Double(0.45 + 0.55 * liveIllum) * pulseBoost * activityBoost
+
+                    ZStack {
+                        LinearGradient(
+                            colors: [sky.top, sky.bottom],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
                         )
 
-                    // Horizontal pearlescent moonbeam light wash radiating across the elongated pillbar
-                    Capsule(style: .continuous)
-                        .fill(
-                            RadialGradient(
-                                colors: [
-                                    Color(red: 1.0, green: 0.97, blue: 0.86)
-                                        .opacity((haloPulse ? 0.27 : 0.19) * Double(0.42 + 0.58 * liveIllum)),
-                                    Color(red: 0.82, green: 0.90, blue: 1.0)
-                                        .opacity(0.08 * Double(liveIllum)),
-                                    Color.clear
-                                ],
-                                center: UnitPoint(x: 0.11, y: 0.50),
-                                startRadius: 4,
-                                endRadius: 185
-                            )
+                        // 1. Wide Natural Atmospheric Sky Dispersion (Zero inner box — radiates freely across the full pillbar sky!)
+                        RadialGradient(
+                            stops: [
+                                .init(color: Color(red: 1.0, green: 0.975, blue: 0.89).opacity(0.24 * lumScale), location: 0.00),
+                                .init(color: Color(red: 0.88, green: 0.93, blue: 1.0).opacity(0.13 * lumScale), location: 0.28),
+                                .init(color: Color(red: 0.82, green: 0.89, blue: 1.0).opacity(0.055 * lumScale), location: 0.56),
+                                .init(color: Color(red: 0.80, green: 0.88, blue: 1.0).opacity(0.014 * lumScale), location: 0.82),
+                                .init(color: Color.clear, location: 1.00)
+                            ],
+                            center: UnitPoint(
+                                x: Double(sunLimbX / max(1, pillGeo.size.width)),
+                                y: 0.50
+                            ),
+                            startRadius: moonRadius * 0.72,
+                            endRadius: 155
                         )
 
+                        // 2. Soft Inverse-Square Lunar Limb Corona (6-stop Gaussian decay reaching true 0.0 alpha smoothly — zero square Canvas edge!)
+                        Circle()
+                            .fill(
+                                RadialGradient(
+                                    stops: [
+                                        .init(color: Color(red: 1.0, green: 0.99, blue: 0.94).opacity(0.56 * lumScale), location: 0.00),
+                                        .init(color: Color(red: 1.0, green: 0.975, blue: 0.89).opacity(0.34 * lumScale), location: 0.24),
+                                        .init(color: Color(red: 0.92, green: 0.95, blue: 1.0).opacity(0.16 * lumScale), location: 0.48),
+                                        .init(color: Color(red: 0.86, green: 0.91, blue: 1.0).opacity(0.055 * lumScale), location: 0.70),
+                                        .init(color: Color(red: 0.84, green: 0.90, blue: 1.0).opacity(0.012 * lumScale), location: 0.88),
+                                        .init(color: Color.clear, location: 1.00)
+                                    ],
+                                    center: .center,
+                                    startRadius: moonRadius * 0.76,
+                                    endRadius: moonRadius * 2.45
+                                )
+                            )
+                            .frame(width: moonRadius * 5.0, height: moonRadius * 5.0)
+                            .position(x: sunLimbX, y: moonCenterY)
+                    }
+                }
+                .clipShape(Capsule(style: .continuous))
+                .overlay(
                     Capsule(style: .continuous)
                         .strokeBorder(
                             LinearGradient(
@@ -5330,7 +5362,7 @@ private struct MeManazilLunarStreakWidget: View {
                             ),
                             lineWidth: 0.85
                         )
-                }
+                )
                 .shadow(
                     color: Color.black.opacity(isDark ? 0.32 : 0.10),
                     radius: 8,
@@ -5352,7 +5384,7 @@ private struct MeManazilLunarStreakWidget: View {
     }
 }
 
-/// True 120fps `Animatable` Photorealistic Selenographic 3D Moon with Feathered Penumbral Terminator, Earthshine & Mie-Scattering Corona.
+/// True 120fps `Animatable` Photorealistic Selenographic 3D Moon Disc (Pure Sphere Only Inside `Canvas` — Zero Inner Box Clipping!).
 private struct ManazilSphericalMoonOrbView: View, Animatable {
     var illumination: CGFloat
     var orbitalArc: CGFloat
@@ -5389,49 +5421,15 @@ private struct ManazilSphericalMoonOrbView: View, Animatable {
 
     var body: some View {
         let f = min(1.0, max(0.03, illumination))
-        let pulseBoost: Double = haloPulse ? 1.12 : 0.90
 
         Canvas { ctx, size in
             let cx = size.width * 0.5
             let cy = size.height * 0.5
-            let moonR = min(cx, cy) * 0.65
+            let moonR = min(cx, cy) - 1.8
             let moonRect = CGRect(x: cx - moonR, y: cy - moonR, width: moonR * 2, height: moonR * 2)
             let moonCircle = Path(ellipseIn: moonRect)
 
-            // 1. Multi-Layered Atmospheric Mie-Scattering Moonbeam Corona
-            let sunBiasX = cx + moonR * 0.20 * (1.0 - f * 0.45)
-            let outerGlowR = moonR * (1.82 + 0.30 * f)
-            let activityBoost = isTodayActive ? 1.10 : 0.88
-            ctx.fill(
-                Path(ellipseIn: CGRect(x: sunBiasX - outerGlowR, y: cy - outerGlowR, width: outerGlowR * 2, height: outerGlowR * 2)),
-                with: .radialGradient(
-                    Gradient(stops: [
-                        .init(color: Color(red: 1.0, green: 0.97, blue: 0.87).opacity(0.46 * Double(0.48 + 0.52 * f) * pulseBoost * activityBoost), location: 0.0),
-                        .init(color: Color(red: 0.84, green: 0.90, blue: 1.0).opacity(0.23 * Double(0.48 + 0.52 * f) * pulseBoost), location: 0.46),
-                        .init(color: Color.clear, location: 1.0)
-                    ]),
-                    center: CGPoint(x: sunBiasX, y: cy),
-                    startRadius: moonR * 0.52,
-                    endRadius: outerGlowR
-                )
-            )
-
-            let innerHaloR = moonR * 1.34
-            ctx.fill(
-                Path(ellipseIn: CGRect(x: cx - innerHaloR, y: cy - innerHaloR, width: innerHaloR * 2, height: innerHaloR * 2)),
-                with: .radialGradient(
-                    Gradient(colors: [
-                        Color(red: 1.0, green: 0.99, blue: 0.94).opacity(0.62 * pulseBoost),
-                        Color(red: 1.0, green: 0.95, blue: 0.82).opacity(0.22 * pulseBoost),
-                        Color.clear
-                    ]),
-                    center: CGPoint(x: cx + moonR * 0.14, y: cy - moonR * 0.04),
-                    startRadius: moonR * 0.72,
-                    endRadius: innerHaloR
-                )
-            )
-
-            // 2. Render Selenographic Lunar Disc Inside Crisp Sphere Clip
+            // Render Selenographic Lunar Disc Inside Crisp Sphere Clip (Zero outer glow inside small Canvas bounds!)
             ctx.drawLayer { sphereCtx in
                 sphereCtx.clip(to: moonCircle)
 
@@ -5449,7 +5447,7 @@ private struct ManazilSphericalMoonOrbView: View, Animatable {
                     moonCircle,
                     with: .radialGradient(
                         Gradient(colors: [
-                            Color(red: 1.0, green: 0.985, blue: 0.92).opacity(0.58),
+                            Color(red: 1.0, green: 0.985, blue: 0.92).opacity(0.60),
                             Color(red: 0.96, green: 0.89, blue: 0.74).opacity(0.22),
                             Color.clear
                         ]),
@@ -5460,10 +5458,10 @@ private struct ManazilSphericalMoonOrbView: View, Animatable {
                 )
                 sphereCtx.blendMode = .normal
 
-                // 3. Feathered 10-Slice Penumbral 3D Orthographic Terminator + Delicate Blue-Silver Earthshine
+                // Feathered 12-Slice Penumbral 3D Orthographic Terminator + Delicate Blue-Silver Earthshine
                 if f < 0.995 {
-                    let slices = 10
-                    let penumbraHalfWidth: CGFloat = 0.165
+                    let slices = 12
+                    let penumbraHalfWidth: CGFloat = 0.18
                     let maxNightAlpha: Double = 0.845
                     let sliceAlpha = 1.0 - pow(1.0 - maxNightAlpha, 1.0 / Double(slices))
 
@@ -5485,7 +5483,7 @@ private struct ManazilSphericalMoonOrbView: View, Animatable {
                     }
                 }
 
-                // 4. Sunward Crescent Limb Specular Radiance + Night-Limb Earthshine Silhouette
+                // Sunward Crescent Limb Specular Radiance + Night-Limb Earthshine Silhouette
                 var sunLimb = Path()
                 sunLimb.addArc(
                     center: CGPoint(x: cx, y: cy),
@@ -5499,13 +5497,13 @@ private struct ManazilSphericalMoonOrbView: View, Animatable {
                     with: .linearGradient(
                         Gradient(colors: [
                             Color.white.opacity(0.45),
-                            Color(red: 1.0, green: 0.995, blue: 0.95).opacity(0.95),
+                            Color(red: 1.0, green: 0.995, blue: 0.95).opacity(0.92),
                             Color.white.opacity(0.45)
                         ]),
                         startPoint: CGPoint(x: cx, y: cy - moonR),
                         endPoint: CGPoint(x: cx, y: cy + moonR)
                     ),
-                    style: StrokeStyle(lineWidth: 1.15, lineCap: .round)
+                    style: StrokeStyle(lineWidth: 1.05, lineCap: .round)
                 )
 
                 var nightLimb = Path()
@@ -5518,8 +5516,8 @@ private struct ManazilSphericalMoonOrbView: View, Animatable {
                 )
                 sphereCtx.stroke(
                     nightLimb,
-                    with: .color(Color(red: 0.64, green: 0.74, blue: 0.94).opacity(0.22)),
-                    style: StrokeStyle(lineWidth: 0.75, lineCap: .round)
+                    with: .color(Color(red: 0.64, green: 0.74, blue: 0.94).opacity(0.20)),
+                    style: StrokeStyle(lineWidth: 0.70, lineCap: .round)
                 )
             }
         }
