@@ -9113,132 +9113,231 @@ private enum ContinuousMoodSpectrum {
     }
 }
 
-/// Sculpted overlapping double-corolla botanical flower icon whose petals untwist and unfurl continuously at 120Hz
-/// across `-1.0` (compact spiral lotus/jasmine bud) -> `0.0` (serene camellia blossom) -> `+1.0` (radiant 12-petal royal bloom).
-private struct MoodFloralBloomIcon: View, Animatable {
+// MARK: - 5-Layer Volumetric Translucent State-of-Mind Botanical Bloom Sculpture (Zero Line-Art Icons!)
+
+private struct MoodBloomLayerPalette {
+    let outerSkirt: Color
+    let secondCorolla: Color
+    let midCorolla: Color
+    let innerHalo: Color
+    let coreLight: Color
+
+    static func sample(valence: Double, isDark: Bool) -> MoodBloomLayerPalette {
+        let v = min(1.0, max(-1.0, valence))
+        struct Stop {
+            let pos: Double
+            let c1: (Double, Double, Double)
+            let c2: (Double, Double, Double)
+            let c3: (Double, Double, Double)
+            let c4: (Double, Double, Double)
+            let c5: (Double, Double, Double)
+        }
+        let stops: [Stop] = [
+            // -1.0: Deep Twilight Indigo -> Periwinkle -> Luminous Ice Core
+            Stop(pos: -1.0,
+                 c1: (0.24, 0.28, 0.74),
+                 c2: (0.33, 0.36, 0.84),
+                 c3: (0.42, 0.48, 0.92),
+                 c4: (0.58, 0.66, 0.98),
+                 c5: (0.86, 0.90, 1.00)),
+            // -0.45: Dusk Sapphire -> Cerulean -> Sky Mist
+            Stop(pos: -0.45,
+                 c1: (0.20, 0.46, 0.82),
+                 c2: (0.28, 0.56, 0.89),
+                 c3: (0.40, 0.68, 0.94),
+                 c4: (0.60, 0.80, 0.98),
+                 c5: (0.89, 0.96, 1.00)),
+            // 0.0: Serene Still-Water Glacier Mist -> Soft Pearl
+            Stop(pos: 0.0,
+                 c1: isDark ? (0.42, 0.53, 0.68) : (0.46, 0.57, 0.71),
+                 c2: isDark ? (0.52, 0.63, 0.77) : (0.56, 0.66, 0.79),
+                 c3: (0.66, 0.75, 0.86),
+                 c4: (0.79, 0.86, 0.93),
+                 c5: (0.95, 0.98, 1.00)),
+            // +0.40: Fresh Jade Seafoam -> Luminous Mint -> Dew Core
+            Stop(pos: 0.40,
+                 c1: (0.10, 0.62, 0.56),
+                 c2: (0.16, 0.72, 0.63),
+                 c3: (0.28, 0.82, 0.70),
+                 c4: (0.54, 0.91, 0.80),
+                 c5: (0.88, 0.99, 0.94)),
+            // +0.75: Warm Marigold Amber -> Sunlit Honey -> Cream Gold
+            Stop(pos: 0.75,
+                 c1: (0.92, 0.50, 0.12),
+                 c2: (0.97, 0.62, 0.18),
+                 c3: (1.00, 0.74, 0.28),
+                 c4: (1.00, 0.85, 0.48),
+                 c5: (1.00, 0.96, 0.82)),
+            // +1.0: Radiant Coral-Rose -> Golden Apricot -> Sunlit Pearl
+            Stop(pos: 1.0,
+                 c1: (0.93, 0.33, 0.32),
+                 c2: (0.97, 0.46, 0.30),
+                 c3: (1.00, 0.62, 0.28),
+                 c4: (1.00, 0.79, 0.44),
+                 c5: (1.00, 0.95, 0.82))
+        ]
+
+        var lo = stops[0]
+        var hi = stops[stops.count - 1]
+        for i in 0..<(stops.count - 1) {
+            if v >= stops[i].pos && v <= stops[i + 1].pos {
+                lo = stops[i]
+                hi = stops[i + 1]
+                break
+            }
+        }
+        let span = max(0.0001, hi.pos - lo.pos)
+        let rawT = min(1.0, max(0.0, (v - lo.pos) / span))
+        let f = rawT * rawT * (3.0 - 2.0 * rawT)
+        func mix(_ a: (Double, Double, Double), _ b: (Double, Double, Double)) -> Color {
+            Color(
+                red: a.0 + (b.0 - a.0) * f,
+                green: a.1 + (b.1 - a.1) * f,
+                blue: a.2 + (b.2 - a.2) * f
+            )
+        }
+        return MoodBloomLayerPalette(
+            outerSkirt: mix(lo.c1, hi.c1),
+            secondCorolla: mix(lo.c2, hi.c2),
+            midCorolla: mix(lo.c3, hi.c3),
+            innerHalo: mix(lo.c4, hi.c4),
+            coreLight: mix(lo.c5, hi.c5)
+        )
+    }
+}
+
+/// Multi-dimensional 5-layer concentric translucent mood sculpture (inspired by iOS State of Mind, with distinct lush botanical petal blossoms).
+/// Continuously morphs its outer & inner layered silhouette at 120Hz across `-1.0` (crystalline wave rings) -> `0.0` (serene concentric liquid spheres) -> `+1.0` (radiant 8-petal layered bloom).
+private struct MoodLayeredStateOfMindBloom: View, Animatable {
     var valence: Double
     var size: CGFloat
-    var color: Color
-    var isOnSolidBadge: Bool = false
+    var isDark: Bool = false
+    var withDieCutStickerRim: Bool = false
 
     var animatableData: Double {
         get { valence }
         set { valence = newValue }
     }
 
-    private static func singleBotanicalPetalPath(
+    private static func contourPath(
         center: CGPoint,
-        angleRad: CGFloat,
-        rInner: CGFloat,
-        rTip: CGFloat,
-        halfAngularWidth: CGFloat,
-        bellyFrac: CGFloat,
-        tipRoundness: CGFloat,
-        curlRad: CGFloat
+        radius: CGFloat,
+        valence: Double,
+        layerIndex: Int,
+        extraMargin: CGFloat = 0,
+        steps: Int = 112
     ) -> Path {
-        func polar(_ r: CGFloat, _ a: CGFloat) -> CGPoint {
-            CGPoint(x: center.x + r * cos(a), y: center.y + r * sin(a))
+        let v = min(1.0, max(-1.0, valence))
+        let heavy = max(0.0, -v)
+        let bright = max(0.0, v)
+        let t = (v + 1.0) * 0.5
+
+        let layerDamp = max(0.18, 1.0 - Double(layerIndex) * 0.19)
+        let baseRot = (-0.25 + 0.50 * t)
+        let layerPhase = baseRot + Double(layerIndex) * (0.14 + 0.22 * bright - 0.16 * heavy)
+
+        let petals = 8.0
+        var path = Path()
+
+        for i in 0...steps {
+            let theta = (Double(i) / Double(steps)) * (.pi * 2.0)
+            let a = theta - layerPhase
+            let rawCos = cos(petals * a)
+            let u = (1.0 + rawCos) * 0.5
+
+            // Heavy (-1..0): smooth inward-curved crystalline interference wave
+            let heavyWave = (pow(u, 1.75) - 0.42) * 0.26 * heavy * layerDamp
+
+            // Neutral (0): pure silky-round concentric liquid spheres (zero faceting!)
+            let lushPetalDome = 1.0 - pow(max(0.0, 1.0 - u), 2.35)
+            // Bright (0..+1): lush, plump, multi-layered rounded botanical flower petals
+            let brightBloom = (lushPetalDome - 0.62) * 0.34 * bright * layerDamp
+
+            let scaleEnv = 0.88 + 0.12 * t - 0.04 * heavy
+            let r = max(1.0, radius * CGFloat(scaleEnv * (1.0 + heavyWave + brightBloom)) + extraMargin)
+
+            let pt = CGPoint(
+                x: center.x + r * CGFloat(cos(theta)),
+                y: center.y + r * CGFloat(sin(theta))
+            )
+            if i == 0 {
+                path.move(to: pt)
+            } else {
+                path.addLine(to: pt)
+            }
         }
-
-        let basePt = polar(rInner, angleRad - curlRad * 0.25)
-        let tipAngle = angleRad + curlRad
-        let tipPt = polar(rTip, tipAngle)
-
-        let rMid = rInner + (rTip - rInner) * bellyFrac
-        let rShoulder = rInner + (rTip - rInner) * 0.84
-
-        let leftCtrl1 = polar(rMid, angleRad - halfAngularWidth + curlRad * 0.30)
-        let leftCtrl2 = polar(rShoulder, tipAngle - halfAngularWidth * tipRoundness)
-
-        let rightCtrl2 = polar(rShoulder, tipAngle + halfAngularWidth * tipRoundness)
-        let rightCtrl1 = polar(rMid, angleRad + halfAngularWidth + curlRad * 0.30)
-
-        var p = Path()
-        p.move(to: basePt)
-        p.addCurve(to: tipPt, control1: leftCtrl1, control2: leftCtrl2)
-        p.addCurve(to: basePt, control1: rightCtrl2, control2: rightCtrl1)
-        p.closeSubpath()
-        return p
+        path.closeSubpath()
+        return path
     }
 
     var body: some View {
         let v = min(1.0, max(-1.0, valence))
-        let t = CGFloat((v + 1.0) * 0.5)
-        let heavy = CGFloat(max(0.0, -v))
-        let bright = CGFloat(max(0.0, v))
+        let pal = MoodBloomLayerPalette.sample(valence: v, isDark: isDark)
 
         Canvas { ctx, canvasSize in
             let w = canvasSize.width
             let h = canvasSize.height
             let center = CGPoint(x: w * 0.5, y: h * 0.5)
-            let maxR = min(w, h) * 0.475
+            let rimPad: CGFloat = withDieCutStickerRim ? max(1.85, size * 0.068) : 0
+            let maxR = (min(w, h) * 0.48) - rimPad
 
-            let petalCount = 6
-            let stepAngle = (.pi * 2.0) / CGFloat(petalCount)
+            if withDieCutStickerRim {
+                let stickerPath = Self.contourPath(
+                    center: center,
+                    radius: maxR,
+                    valence: v,
+                    layerIndex: 0,
+                    extraMargin: rimPad
+                )
+                ctx.fill(stickerPath, with: .color(isDark ? Color.white.opacity(0.93) : Color.white))
+                ctx.stroke(
+                    stickerPath,
+                    with: .color(isDark ? Color.white.opacity(0.30) : Color.black.opacity(0.08)),
+                    lineWidth: 0.5
+                )
+            }
 
-            let globalRot = (-0.30 + 0.60 * t) - (.pi * 0.5)
-            let curlRad: CGFloat = 0.50 * pow(1.0 - t, 1.48)
+            let scales: [CGFloat] = [1.00, 0.82, 0.64, 0.46, 0.27]
+            let topColors: [Color] = [pal.outerSkirt, pal.secondCorolla, pal.midCorolla, pal.innerHalo, pal.coreLight]
+            let botColors: [Color] = [pal.secondCorolla, pal.midCorolla, pal.outerSkirt, pal.midCorolla, pal.innerHalo]
+            let alphas: [Double] = [0.90, 0.88, 0.90, 0.93, 0.97]
 
-            let outerTipR = maxR * (0.64 + 0.35 * pow(t, 0.82))
-            let outerInnerR = maxR * (0.05 + 0.10 * t)
-            let outerHalfWidth: CGFloat = 0.65 - 0.13 * bright + 0.10 * heavy
-            let bellyFrac: CGFloat = 0.46 + 0.10 * t
-            let tipRound: CGFloat = 0.60 - 0.22 * bright
+            for idx in 0..<5 {
+                let rLayer = maxR * scales[idx]
+                let path = Self.contourPath(
+                    center: center,
+                    radius: rLayer,
+                    valence: v,
+                    layerIndex: idx
+                )
 
-            let secondEmergence = max(0.0, min(1.0, (t - 0.16) / 0.84))
-            let secondTipR = outerTipR * (0.54 + 0.36 * secondEmergence)
-            let secondPhase = stepAngle * (0.14 + 0.36 * secondEmergence)
-
-            let strokeW = max(0.74, size * 0.052)
-
-            // 1. Interleaved Secondary 6-Petal Translucent Corolla
-            if secondEmergence > 0.02 {
-                let backFillAlpha = (isOnSolidBadge ? 0.26 : 0.20) * Double(0.35 + 0.65 * secondEmergence)
-                let backStrokeAlpha = (isOnSolidBadge ? 0.58 : 0.48) * Double(0.35 + 0.65 * secondEmergence)
-                for k in 0..<petalCount {
-                    let a = globalRot + secondPhase + CGFloat(k) * stepAngle
-                    let path = Self.singleBotanicalPetalPath(
-                        center: center,
-                        angleRad: a,
-                        rInner: outerInnerR * 0.9,
-                        rTip: secondTipR,
-                        halfAngularWidth: outerHalfWidth * 0.86,
-                        bellyFrac: bellyFrac,
-                        tipRoundness: tipRound * 0.92,
-                        curlRad: curlRad * 0.65
+                ctx.fill(
+                    path,
+                    with: .linearGradient(
+                        Gradient(colors: [
+                            topColors[idx].opacity(alphas[idx]),
+                            botColors[idx].opacity(alphas[idx] * 0.94)
+                        ]),
+                        startPoint: CGPoint(x: center.x - rLayer * 0.7, y: center.y - rLayer),
+                        endPoint: CGPoint(x: center.x + rLayer * 0.7, y: center.y + rLayer)
                     )
-                    ctx.fill(path, with: .color(color.opacity(backFillAlpha)))
-                    ctx.stroke(path, with: .color(color.opacity(backStrokeAlpha)), lineWidth: strokeW * 0.82)
+                )
+
+                if idx < 4 {
+                    ctx.stroke(
+                        path,
+                        with: .linearGradient(
+                            Gradient(colors: [
+                                Color.white.opacity(0.38),
+                                Color.white.opacity(0.06)
+                            ]),
+                            startPoint: CGPoint(x: center.x, y: center.y - rLayer),
+                            endPoint: CGPoint(x: center.x, y: center.y + rLayer)
+                        ),
+                        lineWidth: max(0.42, size * 0.017)
+                    )
                 }
             }
-
-            // 2. Primary 6 Overlapping Translucent Botanical Petals
-            let frontFillAlpha: Double = isOnSolidBadge ? 0.26 : 0.21
-            let frontStrokeAlpha: Double = isOnSolidBadge ? 0.96 : 0.92
-            for k in 0..<petalCount {
-                let a = globalRot + CGFloat(k) * stepAngle
-                let path = Self.singleBotanicalPetalPath(
-                    center: center,
-                    angleRad: a,
-                    rInner: outerInnerR,
-                    rTip: outerTipR,
-                    halfAngularWidth: outerHalfWidth,
-                    bellyFrac: bellyFrac,
-                    tipRoundness: tipRound,
-                    curlRad: curlRad
-                )
-                ctx.fill(path, with: .color(color.opacity(frontFillAlpha)))
-                ctx.stroke(
-                    path,
-                    with: .color(color.opacity(frontStrokeAlpha)),
-                    style: StrokeStyle(lineWidth: strokeW, lineCap: .round, lineJoin: .round)
-                )
-            }
-
-            // 3. Center Botanical Pistil Pearl
-            let coreR = max(1.05, maxR * (0.10 + 0.08 * t))
-            let coreRect = CGRect(x: center.x - coreR, y: center.y - coreR, width: coreR * 2, height: coreR * 2)
-            ctx.fill(Path(ellipseIn: coreRect), with: .color(color.opacity(isOnSolidBadge ? 0.98 : 0.94)))
         }
         .frame(width: size, height: size)
         .allowsHitTesting(false)
@@ -9453,27 +9552,23 @@ private struct DailyMoodLiquidGlassBar: View {
                                     .position(x: localMidCenter, y: barH * 0.5)
 
                                 HStack {
-                                    MoodFloralBloomIcon(
+                                    MoodLayeredStateOfMindBloom(
                                         valence: -1.0,
-                                        size: 15,
-                                        color: clampedVal < -0.08
-                                            ? spectrum.accent
-                                            : tokens.primaryInk.opacity(isDark ? 0.78 : 0.68)
+                                        size: 13.5,
+                                        isDark: isDark
                                     )
-                                    .opacity(clampedVal < -0.66 ? 0.0 : 1.0)
+                                    .opacity(max(0.0, min(0.82, (clampedVal + 0.56) / 0.24)))
 
                                     Spacer(minLength: 0)
 
-                                    MoodFloralBloomIcon(
+                                    MoodLayeredStateOfMindBloom(
                                         valence: 1.0,
-                                        size: 15.5,
-                                        color: clampedVal > 0.08
-                                            ? spectrum.accent
-                                            : tokens.primaryInk.opacity(isDark ? 0.80 : 0.70)
+                                        size: 14,
+                                        isDark: isDark
                                     )
-                                    .opacity(clampedVal > 0.66 ? 0.0 : 1.0)
+                                    .opacity(max(0.0, min(0.85, (0.56 - clampedVal) / 0.24)))
                                 }
-                                .padding(.horizontal, 13.5)
+                                .padding(.horizontal, 13)
                             }
 
                             if labelOpacity > 0.01 {
@@ -9530,23 +9625,12 @@ private struct DailyMoodLiquidGlassBar: View {
                                 .opacity(leftKnobDiscOpacity)
                                 .scaleEffect(0.76 + 0.24 * leftKnobDiscOpacity)
 
-                            // Knob-contrast continuous morphing floral bloom icon (visible while white satin disc is opaque)
-                            MoodFloralBloomIcon(
+                            // Full-bleed 5-layer volumetric State-of-Mind bloom filling the thumb pearl & collapsed 40×40 glass orb
+                            MoodLayeredStateOfMindBloom(
                                 valence: clampedVal,
-                                size: 17.5,
-                                color: isNeutral
-                                    ? (isDark ? Color(white: 0.20) : tokens.primaryInk.opacity(0.76))
-                                    : (isDark ? spectrum.mid : spectrum.accent)
+                                size: 28.0 - 4.0 * (1.0 - leftKnobDiscOpacity),
+                                isDark: isDark
                             )
-                            .opacity(leftKnobDiscOpacity)
-
-                            // Glass-orb-contrast floral bloom icon (visible when collapsed into 40×40 glass orb)
-                            MoodFloralBloomIcon(
-                                valence: clampedVal,
-                                size: 17.5,
-                                color: isNeutral ? tokens.primaryInk.opacity(0.84) : spectrum.accent
-                            )
-                            .opacity(1.0 - leftKnobDiscOpacity)
                         }
                         .frame(width: knobSize, height: knobSize)
                         .scaleEffect(
@@ -10057,7 +10141,7 @@ private struct DailyMoodLiquidGlassBar: View {
     }
 }
 
-// MARK: - Tactile Die-Cut Vinyl Mood Sticker for Monthly Mood Calendar
+// MARK: - Tactile Shape-Following Die-Cut Vinyl Mood Bloom Sticker for Monthly Mood Calendar
 
 private struct CalendarDayMoodStickerView: View {
     let valence: Double
@@ -10074,82 +10158,28 @@ private struct CalendarDayMoodStickerView: View {
         let baseTilt = Double(((daySeed * 7 + 3) % 9) - 4) * 0.80
         let activeTilt = isSelected ? (baseTilt * 0.35) : baseTilt
 
-        let fillColors: [Color] = isNeutral
-            ? (isDark
-                ? [Color(red: 0.45, green: 0.51, blue: 0.61), Color(red: 0.30, green: 0.35, blue: 0.44)]
-                : [Color(red: 0.60, green: 0.67, blue: 0.76), Color(red: 0.45, green: 0.52, blue: 0.62)])
-            : [spectrum.glow, spectrum.mid]
-
-        let rimColor: Color = isDark ? Color.white.opacity(0.92) : Color.white
         let shadowTint: Color = isNeutral
             ? Color.black.opacity(isDark ? 0.38 : 0.14)
             : spectrum.mid.opacity(isDark ? 0.44 : 0.26)
 
-        ZStack {
-            // 1. Die-cut vinyl sticker paper rim + physical contact shadow
-            Circle()
-                .fill(rimColor)
-                .overlay(
-                    Circle()
-                        .strokeBorder(
-                            isDark ? Color.white.opacity(0.28) : Color.black.opacity(0.07),
-                            lineWidth: 0.5
-                        )
-                )
-                .shadow(
-                    color: Color.black.opacity(isDark ? 0.34 : 0.11),
-                    radius: isSelected ? 3.8 : 2.2,
-                    x: 0,
-                    y: isSelected ? 2.2 : 1.4
-                )
-                .shadow(
-                    color: shadowTint,
-                    radius: isSelected ? 5.5 : 2.8,
-                    x: 0,
-                    y: 1.5
-                )
-
-            // 2. Concentric rich mood-spectrum vinyl badge
-            Circle()
-                .fill(
-                    LinearGradient(
-                        colors: fillColors,
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                )
-                .padding(2.1)
-                .overlay(
-                    Circle()
-                        .fill(
-                            LinearGradient(
-                                stops: [
-                                    .init(color: Color.white.opacity(isDark ? 0.28 : 0.34), location: 0.0),
-                                    .init(color: Color.white.opacity(0.04), location: 0.48),
-                                    .init(color: Color.clear, location: 1.0)
-                                ],
-                                startPoint: .top,
-                                endPoint: .bottom
-                            )
-                        )
-                        .padding(2.1)
-                )
-                .overlay(
-                    Circle()
-                        .strokeBorder(Color.white.opacity(0.22), lineWidth: 0.6)
-                        .padding(2.1)
-                )
-
-            // 3. Continuous botanical flower bloom matching exact logged valence inside the sticker
-            MoodFloralBloomIcon(
-                valence: clamped,
-                size: 17.5,
-                color: Color.white,
-                isOnSolidBadge: true
-            )
-            .shadow(color: Color.black.opacity(0.16), radius: 0.8, x: 0, y: 0.5)
-        }
-        .frame(width: 31, height: 31)
+        MoodLayeredStateOfMindBloom(
+            valence: clamped,
+            size: 32.5,
+            isDark: isDark,
+            withDieCutStickerRim: true
+        )
+        .shadow(
+            color: Color.black.opacity(isDark ? 0.34 : 0.11),
+            radius: isSelected ? 3.8 : 2.2,
+            x: 0,
+            y: isSelected ? 2.2 : 1.4
+        )
+        .shadow(
+            color: shadowTint,
+            radius: isSelected ? 5.5 : 2.8,
+            x: 0,
+            y: 1.5
+        )
         .rotationEffect(.degrees(activeTilt))
         .scaleEffect(isSelected ? (isActivelyScrubbing ? 1.11 : 1.03) : 1.0)
         .animation(.interpolatingSpring(mass: 0.30, stiffness: 320, damping: 10.2), value: isSelected)
@@ -10526,7 +10556,7 @@ private struct JournalMoodTrackerSubpageView: View {
                         .font(.system(size: 12, weight: .medium))
                         .foregroundStyle(t.secondaryInk)
 
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    HStack(alignment: .center, spacing: 9) {
                         Text(headlineTitle)
                             .font(.system(size: 26, weight: .bold))
                             .tracking(-0.4)
@@ -10538,10 +10568,10 @@ private struct JournalMoodTrackerSubpageView: View {
                             .contentTransition(.interpolate)
 
                         if let v = displayValence {
-                            MoodFloralBloomIcon(
+                            MoodLayeredStateOfMindBloom(
                                 valence: v,
-                                size: 20,
-                                color: isNeutralDisplay ? t.secondaryInk : sample.accent
+                                size: 26,
+                                isDark: isDark
                             )
                         }
                     }
@@ -10722,23 +10752,25 @@ private struct JournalMoodTrackerSubpageView: View {
                             }
                     )
 
-                    // Minimalist Right-Axis Botanical Horizon Icons (Full Bloom, Equilibrium Dot, Folded Bud)
+                    // Minimalist Right-Axis Volumetric Blooms (Full Bloom, Equilibrium Dot, Crystalline Wave)
                     VStack {
-                        MoodFloralBloomIcon(
+                        MoodLayeredStateOfMindBloom(
                             valence: 1.0,
-                            size: 13,
-                            color: t.secondaryInk.opacity(0.78)
+                            size: 14,
+                            isDark: isDark
                         )
+                        .opacity(0.86)
                         Spacer()
                         Circle()
                             .fill(t.secondaryInk.opacity(0.55))
                             .frame(width: 4, height: 4)
                         Spacer()
-                        MoodFloralBloomIcon(
+                        MoodLayeredStateOfMindBloom(
                             valence: -1.0,
-                            size: 12.5,
-                            color: t.secondaryInk.opacity(0.78)
+                            size: 13.5,
+                            isDark: isDark
                         )
+                        .opacity(0.86)
                     }
                     .frame(width: axisTrailW, height: usableH + 8)
                     .offset(x: plotW + 2, y: topPad - 4)
@@ -11085,21 +11117,21 @@ private struct JournalMoodTrackerSubpageView: View {
                             .allowsHitTesting(false)
 
                         HStack {
-                            MoodFloralBloomIcon(
+                            MoodLayeredStateOfMindBloom(
                                 valence: -1.0,
-                                size: 15,
-                                color: clamped < -0.08 ? daySpectrum.accent : t.primaryInk.opacity(0.68)
+                                size: 13.5,
+                                isDark: isDark
                             )
-                            .opacity(clamped < -0.66 ? 0 : 1)
+                            .opacity(max(0.0, min(0.82, (clamped + 0.56) / 0.24)))
                             Spacer()
-                            MoodFloralBloomIcon(
+                            MoodLayeredStateOfMindBloom(
                                 valence: 1.0,
-                                size: 15.5,
-                                color: clamped > 0.08 ? daySpectrum.accent : t.primaryInk.opacity(0.70)
+                                size: 14,
+                                isDark: isDark
                             )
-                            .opacity(clamped > 0.66 ? 0 : 1)
+                            .opacity(max(0.0, min(0.85, (0.56 - clamped) / 0.24)))
                         }
-                        .padding(.horizontal, 13.5)
+                        .padding(.horizontal, 13)
                         .allowsHitTesting(false)
 
                         ZStack {
@@ -11120,12 +11152,10 @@ private struct JournalMoodTrackerSubpageView: View {
                                     y: 2
                                 )
 
-                            MoodFloralBloomIcon(
+                            MoodLayeredStateOfMindBloom(
                                 valence: clamped,
-                                size: 17.5,
-                                color: isDayNeutral || activeDayVal == nil
-                                    ? (isDark ? Color(white: 0.20) : t.primaryInk.opacity(0.76))
-                                    : (isDark ? daySpectrum.mid : daySpectrum.accent)
+                                size: 28,
+                                isDark: isDark
                             )
                         }
                         .frame(width: knobSize, height: knobSize)
@@ -11357,12 +11387,12 @@ private struct JournalMoodTrackerSubpageView: View {
                     let frac = CGFloat(band.count) / CGFloat(total)
 
                     HStack(spacing: 10) {
-                        MoodFloralBloomIcon(
+                        MoodLayeredStateOfMindBloom(
                             valence: band.repValence,
-                            size: 15.5,
-                            color: barColor
+                            size: 18,
+                            isDark: isDark
                         )
-                        .frame(width: 18)
+                        .frame(width: 20)
 
                         Text(band.label)
                             .font(.system(size: 13, weight: .medium))
@@ -11592,13 +11622,10 @@ private struct JournalTimelineDateDividerPill: View {
                         )
                     )
 
-                MoodFloralBloomIcon(
+                MoodLayeredStateOfMindBloom(
                     valence: v,
-                    size: 13.5,
-                    color: isNeutral
-                        ? tokens.primaryInk.opacity(0.86)
-                        : (isDark ? Color.white.opacity(0.96) : sample.accent),
-                    isOnSolidBadge: isDark && !isNeutral
+                    size: 17.5,
+                    isDark: isDark
                 )
             }
             .frame(width: 22, height: 22)
