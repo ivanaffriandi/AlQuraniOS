@@ -286,7 +286,7 @@ struct SettingsView: View {
                                 VStack(alignment: .leading, spacing: 14) {
                                     HStack(alignment: .center, spacing: 12) {
                                         VStack(alignment: .leading, spacing: 6) {
-                                            Text("\(greetingSalutation(for: lang)) · \(store.hijriDateString(date: Date()))")
+                                            Text(greetingSalutation(for: lang))
                                                 .font(.system(size: 12, weight: .medium))
                                                 .foregroundStyle(t.secondaryInk)
                                                 .lineLimit(1)
@@ -5011,29 +5011,21 @@ private struct MeManazilLunarStreakWidget: View {
                 .frame(width: 38, height: 38)
 
                 VStack(alignment: .leading, spacing: 1.5) {
-                    HStack(spacing: 4) {
-                        Text(
-                            L.m(
-                                lang,
-                                en: "Istiqamah",
-                                id: "Istiqamah",
-                                nl: "Istiqamah",
-                                fr: "Istiqamah",
-                                de: "Istiqamah",
-                                zh: "恒常功修",
-                                ja: "継続"
-                            )
+                    Text(
+                        L.m(
+                            lang,
+                            en: "Streak",
+                            id: "Streak",
+                            nl: "Streak",
+                            fr: "Série",
+                            de: "Serie",
+                            zh: "连续",
+                            ja: "連続"
                         )
-                        .font(.system(size: 10.5, weight: .medium))
-                        .foregroundStyle(tokens.secondaryInk)
-                        .lineLimit(1)
-
-                        if isTodayActive {
-                            Circle()
-                                .fill(tokens.softGold)
-                                .frame(width: 4.5, height: 4.5)
-                        }
-                    }
+                    )
+                    .font(.system(size: 10.5, weight: .medium))
+                    .foregroundStyle(tokens.secondaryInk)
+                    .lineLimit(1)
 
                     HStack(alignment: .firstTextBaseline, spacing: 3) {
                         Text("\(displayedDays)")
@@ -5062,7 +5054,7 @@ private struct MeManazilLunarStreakWidget: View {
             }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Istiqamah \(streakDays) \(dayUnitShort)")
+        .accessibilityLabel("Streak \(streakDays) \(dayUnitShort)")
     }
 }
 
