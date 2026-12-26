@@ -2,6 +2,47 @@ import SwiftUI
 
 // MARK: - 1. Clean Native Hijri Calendar & 1st-of-Ramadan Full Page (Zero Drawer, Editorial iOS 26 / 27 Layout!)
 
+private enum IslamicWelcomeFormatterPool {
+    private static let lock = NSLock()
+    private static var formatters: [String: DateFormatter] = [:]
+
+    static func string(from date: Date, localeID: String, format: String) -> String {
+        let key = "\(localeID)|\(format)"
+        lock.lock()
+        let f: DateFormatter
+        if let hit = formatters[key] {
+            f = hit
+        } else {
+            let created = DateFormatter()
+            created.locale = Locale(identifier: localeID)
+            created.dateFormat = format
+            formatters[key] = created
+            f = created
+        }
+        let result = f.string(from: date)
+        lock.unlock()
+        return result
+    }
+
+    static func fullDateString(from date: Date, localeID: String) -> String {
+        let key = "\(localeID)|FULL_STYLE"
+        lock.lock()
+        let f: DateFormatter
+        if let hit = formatters[key] {
+            f = hit
+        } else {
+            let created = DateFormatter()
+            created.locale = Locale(identifier: localeID)
+            created.dateStyle = .full
+            formatters[key] = created
+            f = created
+        }
+        let result = f.string(from: date)
+        lock.unlock()
+        return result
+    }
+}
+
 struct HijriCalendarSettingsPageView: View {
     @EnvironmentObject private var store: QuranStore
     @Environment(\.quranTheme) private var theme
@@ -46,12 +87,10 @@ struct HijriCalendarSettingsPageView: View {
             zh: "伊斯兰历",
             ja: "ヒジュラ暦"
         )
-        let gregorianToday: String = {
-            let df = DateFormatter()
-            df.locale = Locale(identifier: lang.localeIdentifier)
-            df.dateStyle = .full
-            return df.string(from: Date())
-        }()
+        let gregorianToday = IslamicWelcomeFormatterPool.fullDateString(
+            from: Date(),
+            localeID: lang.localeIdentifier
+        )
 
         ZStack(alignment: .top) {
             QuranLiquidCanvas()
@@ -448,24 +487,15 @@ struct HijriCalendarSettingsPageView: View {
     }
 
     private func ramadanWeekdayLabel(for date: Date, lang: AppLanguage) -> String {
-        let f = DateFormatter()
-        f.locale = Locale(identifier: lang.localeIdentifier)
-        f.dateFormat = "EEEE"
-        return f.string(from: date)
+        IslamicWelcomeFormatterPool.string(from: date, localeID: lang.localeIdentifier, format: "EEEE")
     }
 
     private func ramadanDayMonthLabel(for date: Date, lang: AppLanguage) -> String {
-        let f = DateFormatter()
-        f.locale = Locale(identifier: lang.localeIdentifier)
-        f.dateFormat = "d MMM"
-        return f.string(from: date)
+        IslamicWelcomeFormatterPool.string(from: date, localeID: lang.localeIdentifier, format: "d MMM")
     }
 
     private func ramadanFullDateLabel(for date: Date, lang: AppLanguage) -> String {
-        let f = DateFormatter()
-        f.locale = Locale(identifier: lang.localeIdentifier)
-        f.dateFormat = "EEE, d MMM yyyy"
-        return f.string(from: date)
+        IslamicWelcomeFormatterPool.string(from: date, localeID: lang.localeIdentifier, format: "EEE, d MMM yyyy")
     }
 }
 
@@ -525,12 +555,13 @@ struct SpecialOccasionWelcomeView: View {
         let footerHijriStr = occasionHijriFooterString(lang: lang, ramadanOptions: ramadanOptions)
 
         ZStack {
-            // Identical 120fps Zero-CPU Perceptual Silk Backdrop as Start Page
+            // Identical 120fps Zero-CPU Perceptual Silk Backdrop as Start Page, Bespoke per Special Occasion in Light & Dark Mode!
             QuranStartSanctuaryMeshBackdrop(
                 edition: occasionTheme,
                 tokens: t,
                 isDark: isDark,
-                isPaused: isLaunching
+                isPaused: isLaunching,
+                specificOccasion: occasion
             )
             .ignoresSafeArea()
             .allowsHitTesting(false)
@@ -581,14 +612,16 @@ struct SpecialOccasionWelcomeView: View {
                                 QuranSpecialTazhibPalette.crestCalligraphyGradient(
                                     for: occasionTheme,
                                     tokens: t,
-                                    isDark: isDark
+                                    isDark: isDark,
+                                    occasion: occasion
                                 )
                             )
                             .shadow(
                                 color: QuranSpecialTazhibPalette.crestCalligraphyGlow(
                                     for: occasionTheme,
                                     tokens: t,
-                                    isDark: isDark
+                                    isDark: isDark,
+                                    occasion: occasion
                                 ),
                                 radius: 18,
                                 x: 0,
@@ -632,22 +665,24 @@ struct SpecialOccasionWelcomeView: View {
 
                             QuranLiquidSlideControl(
                                 title: occasion.slideTitle(for: lang),
-                                labelColor: t.secondaryInk.opacity(isDark ? 0.92 : 0.88),
-                                shimmerColor: isDark ? Color.white.opacity(0.95) : t.primaryInk.opacity(0.78),
+                                labelColor: isDark ? t.secondaryInk.opacity(0.94) : t.primaryInk.opacity(0.84),
+                                shimmerColor: isDark ? Color.white.opacity(0.96) : t.primaryInk,
                                 knobFill: isDark ? Color.white.opacity(0.96) : Color.white,
                                 knobIconColor: isDark ? Color(white: 0.10) : t.primaryInk,
-                                progressFill: t.primaryInk.opacity(isDark ? 0.13 : 0.06)
+                                progressFill: t.primaryInk.opacity(isDark ? 0.13 : 0.08)
                             ) {
                                 triggerOccasionSlideLaunch(ramadanOptions: ramadanOptions)
                             }
                         }
                     }
 
-                    Text(footerHijriStr)
-                        .font(.system(size: 10.5, weight: .medium).monospacedDigit())
-                        .tracking(0.15)
-                        .foregroundStyle(t.secondaryInk.opacity(isDark ? 0.68 : 0.56))
-                        .contentTransition(.numericText())
+                    if !(occasion.showsHilalAdjuster && !ramadanOptions.isEmpty) {
+                        Text(footerHijriStr)
+                            .font(.system(size: 10.5, weight: .semibold).monospacedDigit())
+                            .tracking(0.15)
+                            .foregroundStyle(isDark ? t.secondaryInk.opacity(0.74) : t.primaryInk.opacity(0.68))
+                            .contentTransition(.numericText())
+                    }
                 }
                 .padding(.bottom, 16)
                 .opacity(showBottomControls && !isLaunching ? 1 : 0)
@@ -833,31 +868,23 @@ struct SpecialOccasionWelcomeView: View {
     }
 
     private func shortWeekdayLabel(for date: Date, lang: AppLanguage) -> String {
-        let f = DateFormatter()
-        f.locale = Locale(identifier: lang.localeIdentifier)
-        f.dateFormat = "EEE"
-        return f.string(from: date)
+        IslamicWelcomeFormatterPool.string(from: date, localeID: lang.localeIdentifier, format: "EEE")
     }
 
     private func shortDayMonthLabel(for date: Date, lang: AppLanguage) -> String {
-        let f = DateFormatter()
-        f.locale = Locale(identifier: lang.localeIdentifier)
-        f.dateFormat = (lang == .chinese || lang == .japanese) ? "M/d" : "d MMM"
-        return f.string(from: date)
+        let fmt = (lang == .chinese || lang == .japanese) ? "M/d" : "d MMM"
+        return IslamicWelcomeFormatterPool.string(from: date, localeID: lang.localeIdentifier, format: fmt)
     }
 
     private func ramadanStartSummaryLabel(for date: Date, lang: AppLanguage) -> String {
-        let f = DateFormatter()
-        f.locale = Locale(identifier: lang.localeIdentifier)
-        switch lang {
-        case .chinese:
-            f.dateFormat = "M月d日 EEE"
-        case .japanese:
-            f.dateFormat = "M月d日(EEE)"
-        default:
-            f.dateFormat = "EEE, d MMM"
-        }
-        let dateStr = f.string(from: date)
+        let fmt: String = {
+            switch lang {
+            case .chinese: return "M月d日 EEE"
+            case .japanese: return "M月d日(EEE)"
+            default: return "EEE, d MMM"
+            }
+        }()
+        let dateStr = IslamicWelcomeFormatterPool.string(from: date, localeID: lang.localeIdentifier, format: fmt)
         return L.m(
             lang,
             en: "1 Ramadan · \(dateStr)",
@@ -947,15 +974,10 @@ struct SpecialOccasionWelcomeView: View {
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.74) {
             onDismiss()
             if let suggested = occasion.suggestedReading {
-                let targetAyah: Int
-                if occasion == .jumuah {
-                    targetAyah = store.recentPositions.first(where: { $0.surahNumber == suggested.surah })?.ayahNumber ?? suggested.ayah
-                } else {
-                    targetAyah = suggested.ayah
-                }
+                let targetAyah = max(1, suggested.ayah)
                 let page = repository.ayah(surah: suggested.surah, ayah: targetAyah)?.page
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.14) {
-                    store.openSurah(suggested.surah, ayah: targetAyah, page: page)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.10) {
+                    store.openSurahFromWelcomeScreen(suggested.surah, ayah: targetAyah, page: page)
                 }
             }
         }

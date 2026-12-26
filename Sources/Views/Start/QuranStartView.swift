@@ -659,6 +659,126 @@ struct QuranStartSanctuaryMeshBackdrop: View {
     let tokens: QuranThemeTokens
     let isDark: Bool
     var isPaused: Bool = false
+    var specificOccasion: IslamicSpecialOccasion? = nil
+
+    /// Distinct 3x3 perceptual Oklab Metal MeshGradient silk palettes for each of the 11 Islamic special days in both Dark & Light Mode!
+    static func occasionSilkColors(for occasion: IslamicSpecialOccasion, isDark: Bool) -> [Color] {
+        func c(_ r: Double, _ g: Double, _ b: Double) -> Color {
+            Color(red: r, green: g, blue: b)
+        }
+        switch occasion {
+        case .ramadan:
+            return silkColors(for: .ramadan, isDark: isDark)
+        case .jumuah:
+            return silkColors(for: .jumuah, isDark: isDark)
+        case .eidAlFitr:
+            return silkColors(for: .eid, isDark: isDark)
+        case .laylatulQadr:
+            // Celestial Deep Qadr Amethyst-Obsidian (Dark) / Crisp Iris-Alabaster Dawn Silk (Light)
+            return isDark
+                ? [
+                    c(0.035, 0.024, 0.098), c(0.067, 0.047, 0.176), c(0.106, 0.071, 0.247),
+                    c(0.055, 0.039, 0.149), c(0.125, 0.086, 0.286), c(0.098, 0.067, 0.224),
+                    c(0.031, 0.024, 0.090), c(0.082, 0.059, 0.196), c(0.051, 0.035, 0.129)
+                ]
+                : [
+                    c(0.929, 0.914, 0.980), c(0.953, 0.941, 0.992), c(0.969, 0.933, 0.965),
+                    c(0.922, 0.906, 0.976), c(0.980, 0.969, 0.996), c(0.965, 0.922, 0.910),
+                    c(0.875, 0.855, 0.953), c(0.925, 0.886, 0.929), c(0.890, 0.867, 0.949)
+                ]
+        case .nuzululQuran:
+            // Royal Mamluk Lapis-Teal & Gold Leaf (Dark) / Illuminated Parchment-Vellum & Lapis Wash (Light)
+            return isDark
+                ? [
+                    c(0.016, 0.059, 0.118), c(0.031, 0.110, 0.196), c(0.047, 0.157, 0.259),
+                    c(0.027, 0.094, 0.173), c(0.059, 0.184, 0.298), c(0.051, 0.149, 0.235),
+                    c(0.016, 0.051, 0.106), c(0.039, 0.122, 0.208), c(0.024, 0.078, 0.149)
+                ]
+                : [
+                    c(0.914, 0.945, 0.969), c(0.953, 0.957, 0.933), c(0.969, 0.933, 0.859),
+                    c(0.922, 0.949, 0.965), c(0.988, 0.976, 0.933), c(0.965, 0.918, 0.820),
+                    c(0.863, 0.914, 0.945), c(0.937, 0.898, 0.808), c(0.886, 0.910, 0.914)
+                ]
+        case .dayOfArafah:
+            // Makkah Afternoon Terracotta-Ochre & Solar Bronze (Dark) / Sunlit Sandstone-Limestone Silk (Light)
+            return isDark
+                ? [
+                    c(0.098, 0.051, 0.027), c(0.169, 0.090, 0.043), c(0.235, 0.129, 0.059),
+                    c(0.145, 0.078, 0.039), c(0.275, 0.153, 0.071), c(0.220, 0.122, 0.055),
+                    c(0.086, 0.047, 0.024), c(0.180, 0.098, 0.047), c(0.118, 0.063, 0.031)
+                ]
+                : [
+                    c(0.976, 0.929, 0.859), c(0.988, 0.949, 0.890), c(0.984, 0.910, 0.804),
+                    c(0.973, 0.922, 0.843), c(0.996, 0.969, 0.922), c(0.980, 0.890, 0.761),
+                    c(0.941, 0.863, 0.757), c(0.957, 0.855, 0.714), c(0.933, 0.847, 0.741)
+                ]
+        case .eidAlAdha:
+            // Noble Ka'bah Kiswah Onyx-Charcoal & 24k Gold Thread (Dark) / Crisp Woven Ivory-Linen & Gold (Light)
+            return isDark
+                ? [
+                    c(0.047, 0.047, 0.055), c(0.086, 0.082, 0.090), c(0.125, 0.114, 0.102),
+                    c(0.075, 0.071, 0.078), c(0.153, 0.137, 0.114), c(0.118, 0.106, 0.094),
+                    c(0.043, 0.043, 0.047), c(0.098, 0.090, 0.082), c(0.063, 0.059, 0.063)
+                ]
+                : [
+                    c(0.957, 0.949, 0.922), c(0.976, 0.969, 0.945), c(0.965, 0.937, 0.875),
+                    c(0.949, 0.941, 0.914), c(0.992, 0.984, 0.961), c(0.961, 0.925, 0.847),
+                    c(0.910, 0.898, 0.859), c(0.933, 0.898, 0.820), c(0.906, 0.890, 0.847)
+                ]
+        case .islamicNewYear:
+            // Hijrah Horizon Midnight-Slate & Copper-Gold (Dark) / Crisp Pearl-Mist & Slate-Copper (Light)
+            return isDark
+                ? [
+                    c(0.031, 0.055, 0.098), c(0.059, 0.098, 0.165), c(0.098, 0.133, 0.212),
+                    c(0.051, 0.086, 0.145), c(0.122, 0.157, 0.243), c(0.114, 0.129, 0.196),
+                    c(0.027, 0.047, 0.086), c(0.078, 0.106, 0.173), c(0.047, 0.075, 0.125)
+                ]
+                : [
+                    c(0.910, 0.933, 0.965), c(0.945, 0.957, 0.980), c(0.965, 0.937, 0.902),
+                    c(0.906, 0.929, 0.961), c(0.980, 0.984, 0.992), c(0.961, 0.922, 0.875),
+                    c(0.855, 0.890, 0.937), c(0.925, 0.898, 0.859), c(0.871, 0.898, 0.933)
+                ]
+        case .dayOfAshura:
+            // Red-Sea Prussian Teal & Silver-Gold (Dark) / Clear Aegean-Aquamarine Mist & Antique Gold (Light)
+            return isDark
+                ? [
+                    c(0.016, 0.067, 0.094), c(0.031, 0.122, 0.161), c(0.051, 0.173, 0.216),
+                    c(0.027, 0.102, 0.137), c(0.059, 0.196, 0.243), c(0.047, 0.153, 0.192),
+                    c(0.016, 0.059, 0.082), c(0.039, 0.129, 0.169), c(0.024, 0.086, 0.118)
+                ]
+                : [
+                    c(0.890, 0.949, 0.961), c(0.933, 0.973, 0.980), c(0.961, 0.953, 0.906),
+                    c(0.882, 0.945, 0.957), c(0.973, 0.992, 0.992), c(0.957, 0.941, 0.875),
+                    c(0.831, 0.914, 0.933), c(0.914, 0.918, 0.855), c(0.851, 0.918, 0.929)
+                ]
+        case .mawlidNabi:
+            // Madinah Quba Olive-Cypress & Damascus Rose-Gold (Dark) / Soft Jasmine-Cream & Olive-Rose (Light)
+            return isDark
+                ? [
+                    c(0.039, 0.075, 0.047), c(0.075, 0.133, 0.086), c(0.122, 0.157, 0.102),
+                    c(0.063, 0.114, 0.075), c(0.145, 0.184, 0.118), c(0.149, 0.137, 0.110),
+                    c(0.035, 0.067, 0.043), c(0.098, 0.129, 0.086), c(0.055, 0.094, 0.063)
+                ]
+                : [
+                    c(0.937, 0.957, 0.918), c(0.969, 0.976, 0.945), c(0.980, 0.941, 0.914),
+                    c(0.929, 0.953, 0.910), c(0.992, 0.988, 0.969), c(0.976, 0.925, 0.890),
+                    c(0.886, 0.922, 0.863), c(0.945, 0.906, 0.867), c(0.898, 0.922, 0.875)
+                ]
+        case .israMiraj:
+            // Al-Aqsa Dome of the Rock Cobalt-Turquoise & Celestial Gold (Dark) / Luminous Sky-Porcelain & Iznik Cobalt (Light)
+            return isDark
+                ? [
+                    c(0.016, 0.055, 0.133), c(0.031, 0.106, 0.235), c(0.047, 0.169, 0.314),
+                    c(0.027, 0.090, 0.204), c(0.059, 0.196, 0.357), c(0.047, 0.149, 0.282),
+                    c(0.016, 0.047, 0.118), c(0.039, 0.122, 0.251), c(0.024, 0.075, 0.176)
+                ]
+                : [
+                    c(0.882, 0.937, 0.984), c(0.925, 0.961, 0.992), c(0.965, 0.949, 0.894),
+                    c(0.875, 0.933, 0.980), c(0.973, 0.988, 1.000), c(0.961, 0.933, 0.855),
+                    c(0.820, 0.898, 0.965), c(0.914, 0.910, 0.847), c(0.843, 0.906, 0.961)
+                ]
+        }
+    }
 
     /// 3x3 perceptual Oklab Metal MeshGradient nodes (topL, topC, topR, midL, center, midR, botL, botC, botR) — continuous edge-to-edge silk with zero circular boundaries and 0.0% per-frame CPU!
     static func silkColors(for edition: QuranAppTheme, isDark: Bool) -> [Color] {
@@ -819,6 +939,9 @@ struct QuranStartSanctuaryMeshBackdrop: View {
     }
 
     var body: some View {
+        let meshColors = specificOccasion.map { Self.occasionSilkColors(for: $0, isDark: isDark) }
+            ?? Self.silkColors(for: edition, isDark: isDark)
+
         ZStack {
             MeshGradient(
                 width: 3,
@@ -828,18 +951,18 @@ struct QuranStartSanctuaryMeshBackdrop: View {
                     SIMD2<Float>(0.00, 0.50), SIMD2<Float>(0.54, 0.46), SIMD2<Float>(1.00, 0.50),
                     SIMD2<Float>(0.00, 1.00), SIMD2<Float>(0.52, 1.00), SIMD2<Float>(1.00, 1.00)
                 ],
-                colors: Self.silkColors(for: edition, isDark: isDark),
+                colors: meshColors,
                 smoothsColors: true,
                 colorSpace: .perceptual
             )
 
-            if isSpecialEdition {
+            if isSpecialEdition || specificOccasion != nil {
                 let pal = QuranSpecialTazhibPalette.resolve(for: edition, isDark: isDark)
 
                 RadialGradient(
                     stops: [
-                        .init(color: pal.auraGlow.opacity(isDark ? 0.14 : 0.13), location: 0.0),
-                        .init(color: pal.auraGlow.opacity(isDark ? 0.045 : 0.04), location: 0.48),
+                        .init(color: pal.auraGlow.opacity(isDark ? 0.14 : 0.15), location: 0.0),
+                        .init(color: pal.auraGlow.opacity(isDark ? 0.045 : 0.05), location: 0.48),
                         .init(color: Color.clear, location: 1.0)
                     ],
                     center: UnitPoint(x: 0.50, y: 0.53),

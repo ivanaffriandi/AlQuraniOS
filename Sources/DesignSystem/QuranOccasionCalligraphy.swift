@@ -188,7 +188,63 @@ struct QuranSpecialTazhibPalette: Sendable {
         }
     }
 
-    static func crestCalligraphyGradient(for edition: QuranAppTheme, tokens t: QuranThemeTokens, isDark: Bool) -> LinearGradient {
+    static func crestCalligraphyGradient(
+        for edition: QuranAppTheme,
+        tokens t: QuranThemeTokens,
+        isDark: Bool,
+        occasion: IslamicSpecialOccasion? = nil
+    ) -> LinearGradient {
+        if let occasion {
+            let cols: [Color] = {
+                switch occasion {
+                case .ramadan:
+                    return isDark
+                        ? [Color(red: 1.00, green: 0.97, blue: 0.88), Color(red: 0.96, green: 0.78, blue: 0.40), Color(red: 0.99, green: 0.92, blue: 0.74)]
+                        : [Color(red: 0.10, green: 0.19, blue: 0.42), Color(red: 0.64, green: 0.41, blue: 0.08)]
+                case .jumuah:
+                    return isDark
+                        ? [Color(red: 0.97, green: 0.98, blue: 0.93), Color(red: 0.92, green: 0.79, blue: 0.45), Color(red: 0.88, green: 0.96, blue: 0.90)]
+                        : [Color(red: 0.06, green: 0.32, blue: 0.22), Color(red: 0.58, green: 0.40, blue: 0.09)]
+                case .laylatulQadr:
+                    return isDark
+                        ? [Color(red: 0.98, green: 0.96, blue: 1.00), Color(red: 0.88, green: 0.78, blue: 0.98), Color(red: 0.96, green: 0.84, blue: 0.56)]
+                        : [Color(red: 0.24, green: 0.14, blue: 0.46), Color(red: 0.58, green: 0.39, blue: 0.12)]
+                case .nuzululQuran:
+                    return isDark
+                        ? [Color(red: 1.00, green: 0.96, blue: 0.84), Color(red: 0.94, green: 0.75, blue: 0.34), Color(red: 0.76, green: 0.90, blue: 0.96)]
+                        : [Color(red: 0.08, green: 0.26, blue: 0.44), Color(red: 0.66, green: 0.43, blue: 0.08)]
+                case .eidAlFitr:
+                    return isDark
+                        ? [Color(red: 1.00, green: 0.96, blue: 0.90), Color(red: 0.95, green: 0.77, blue: 0.48), Color(red: 0.98, green: 0.88, blue: 0.78)]
+                        : [Color(red: 0.50, green: 0.11, blue: 0.24), Color(red: 0.72, green: 0.45, blue: 0.12)]
+                case .dayOfArafah:
+                    return isDark
+                        ? [Color(red: 1.00, green: 0.95, blue: 0.84), Color(red: 0.95, green: 0.72, blue: 0.36), Color(red: 0.98, green: 0.86, blue: 0.64)]
+                        : [Color(red: 0.44, green: 0.22, blue: 0.08), Color(red: 0.72, green: 0.44, blue: 0.10)]
+                case .eidAlAdha:
+                    return isDark
+                        ? [Color(red: 1.00, green: 0.96, blue: 0.84), Color(red: 0.94, green: 0.76, blue: 0.34), Color(red: 0.98, green: 0.90, blue: 0.66)]
+                        : [Color(red: 0.14, green: 0.14, blue: 0.15), Color(red: 0.66, green: 0.45, blue: 0.09)]
+                case .islamicNewYear:
+                    return isDark
+                        ? [Color(red: 0.96, green: 0.97, blue: 1.00), Color(red: 0.92, green: 0.75, blue: 0.52), Color(red: 0.84, green: 0.90, blue: 0.98)]
+                        : [Color(red: 0.12, green: 0.20, blue: 0.34), Color(red: 0.64, green: 0.39, blue: 0.14)]
+                case .dayOfAshura:
+                    return isDark
+                        ? [Color(red: 0.94, green: 0.98, blue: 0.99), Color(red: 0.88, green: 0.78, blue: 0.52), Color(red: 0.76, green: 0.91, blue: 0.94)]
+                        : [Color(red: 0.07, green: 0.28, blue: 0.36), Color(red: 0.58, green: 0.42, blue: 0.12)]
+                case .mawlidNabi:
+                    return isDark
+                        ? [Color(red: 0.99, green: 0.96, blue: 0.90), Color(red: 0.93, green: 0.76, blue: 0.52), Color(red: 0.88, green: 0.95, blue: 0.86)]
+                        : [Color(red: 0.16, green: 0.32, blue: 0.20), Color(red: 0.64, green: 0.38, blue: 0.22)]
+                case .israMiraj:
+                    return isDark
+                        ? [Color(red: 0.95, green: 0.98, blue: 1.00), Color(red: 0.94, green: 0.80, blue: 0.44), Color(red: 0.68, green: 0.90, blue: 0.96)]
+                        : [Color(red: 0.06, green: 0.25, blue: 0.44), Color(red: 0.62, green: 0.44, blue: 0.10)]
+                }
+            }()
+            return LinearGradient(colors: cols, startPoint: .topLeading, endPoint: .bottomTrailing)
+        }
         switch edition {
         case .ramadan:
             return LinearGradient(
@@ -225,7 +281,22 @@ struct QuranSpecialTazhibPalette: Sendable {
         }
     }
 
-    static func crestCalligraphyGlow(for edition: QuranAppTheme, tokens t: QuranThemeTokens, isDark: Bool) -> Color {
+    static func crestCalligraphyGlow(
+        for edition: QuranAppTheme,
+        tokens t: QuranThemeTokens,
+        isDark: Bool,
+        occasion: IslamicSpecialOccasion? = nil
+    ) -> Color {
+        if let occasion {
+            switch occasion {
+            case .laylatulQadr:
+                return Color(red: 0.78, green: 0.66, blue: 0.98).opacity(isDark ? 0.34 : 0.16)
+            case .israMiraj, .dayOfAshura:
+                return Color(red: 0.46, green: 0.82, blue: 0.94).opacity(isDark ? 0.30 : 0.14)
+            default:
+                return t.softGold.opacity(isDark ? 0.34 : 0.18)
+            }
+        }
         switch edition {
         case .ramadan, .jumuah, .eid:
             return t.softGold.opacity(isDark ? 0.34 : 0.16)
@@ -599,9 +670,80 @@ private enum QuranSpecialArtGeometry {
 
         return path
     }
+    /// Classical Schläfli `{n/step}` Islamic compass-and-straightedge geometric star polygon (e.g. `{8/2}` Rub' el-Hizb, `{8/3}` Octagram, `{10/3}` Decagram, `{12/5}` Shamsa).
+    static func makeSchlafliStarPath(
+        cx: CGFloat,
+        cy: CGFloat,
+        radius: CGFloat,
+        n: Int,
+        step: Int,
+        rotationRad: CGFloat = -.pi * 0.5
+    ) -> CGPath {
+        let path = CGMutablePath()
+        guard n >= 3, step >= 1 else { return path }
+        func gcd(_ a: Int, _ b: Int) -> Int { b == 0 ? a : gcd(b, a % b) }
+        let components = gcd(n, step)
+        let vertsPerLoop = n / components
+        for start in 0..<components {
+            for k in 0..<vertsPerLoop {
+                let idx = (start + k * step) % n
+                let angle = rotationRad + (CGFloat(idx) / CGFloat(n)) * 2.0 * .pi
+                let pt = CGPoint(x: cx + cos(angle) * radius, y: cy + sin(angle) * radius)
+                if k == 0 {
+                    path.move(to: pt)
+                } else {
+                    path.addLine(to: pt)
+                }
+            }
+            path.closeSubpath()
+        }
+        return path
+    }
+
+    /// Classical chamfered Mamluk / Cairo Mushaf *Jadwal* octagonal tablet frame.
+    static func makeChamferedJadwalRectPath(
+        cx: CGFloat,
+        cy: CGFloat,
+        halfW: CGFloat,
+        halfH: CGFloat,
+        chamfer: CGFloat
+    ) -> CGPath {
+        let c = min(chamfer, min(halfW, halfH) * 0.45)
+        let p = CGMutablePath()
+        p.move(to: CGPoint(x: cx - halfW + c, y: cy - halfH))
+        p.addLine(to: CGPoint(x: cx + halfW - c, y: cy - halfH))
+        p.addLine(to: CGPoint(x: cx + halfW, y: cy - halfH + c))
+        p.addLine(to: CGPoint(x: cx + halfW, y: cy + halfH - c))
+        p.addLine(to: CGPoint(x: cx + halfW - c, y: cy + halfH))
+        p.addLine(to: CGPoint(x: cx - halfW + c, y: cy + halfH))
+        p.addLine(to: CGPoint(x: cx - halfW, y: cy + halfH - c))
+        p.addLine(to: CGPoint(x: cx - halfW, y: cy - halfH + c))
+        p.closeSubpath()
+        return p
+    }
+
+    static func strokeGradientPath(
+        cg: CGContext,
+        path: CGPath,
+        lineWidth: CGFloat,
+        colors: [CGColor],
+        locations: [CGFloat],
+        start: CGPoint,
+        end: CGPoint
+    ) {
+        let stroked = path.copy(strokingWithWidth: lineWidth, lineCap: .round, lineJoin: .round, miterLimit: 4)
+        cg.saveGState()
+        cg.addPath(stroked)
+        cg.clip()
+        let space = CGColorSpaceCreateDeviceRGB()
+        if let grad = CGGradient(colorsSpace: space, colors: colors as CFArray, locations: locations) {
+            cg.drawLinearGradient(grad, start: start, end: end, options: [.drawsBeforeStartLocation, .drawsAfterEndLocation])
+        }
+        cg.restoreGState()
+    }
 }
 
-// MARK: - 3 Distinct Special-Occasion Start Page Centerpieces (@3x Cached Metal Texture — 0.0% Continuous CPU!)
+// MARK: - 11 Distinct Special-Occasion Welcome & Start Page Centerpieces (@3x Cached Metal Texture — 0.0% Continuous CPU!)
 
 struct QuranSpecialStartCenterpieceView: View {
     let edition: QuranAppTheme
@@ -648,7 +790,7 @@ struct QuranSpecialStartCenterpieceView: View {
         if let hit = centerpieceCache[key] {
             return hit
         }
-        if centerpieceCache.count >= 16 {
+        if centerpieceCache.count >= 32 {
             centerpieceCache.removeAll(keepingCapacity: true)
         }
 
@@ -657,28 +799,41 @@ struct QuranSpecialStartCenterpieceView: View {
         fmt.opaque = false
         let size = CGSize(width: canvasSide, height: canvasSide)
 
+        let resolvedOccasion: IslamicSpecialOccasion? = {
+            if let activeEidHoliday {
+                return activeEidHoliday
+            }
+            switch edition {
+            case .ramadan: return .ramadan
+            case .jumuah: return .jumuah
+            case .eid: return .eidAlFitr
+            default: return nil
+            }
+        }()
+
         let img = UIGraphicsImageRenderer(size: size, format: fmt).image { rctx in
             let cg = rctx.cgContext
             let space = CGColorSpaceCreateDeviceRGB()
             let cx = canvasSide * 0.5
             let cy = canvasSide * 0.5
 
-            switch edition {
+            guard let occasion = resolvedOccasion else { return }
+
+            switch occasion {
             case .ramadan:
-                // 1. Astronomical Luminous Hilal ("Bulan Cahaya") + Multi-Layer Lunar Dispersion + Master Thuluth رمضان كريم
+                // 1. RAMADAN: Astronomical Luminous Hilal ("Bulan Cahaya") + Multi-Layer Lunar Dispersion + Master Thuluth رمضان كريم
                 let moonR: CGFloat = 104.0
                 let moonCY = cy - 6.0
-                let tilt: CGFloat = 0.94 // Y-down: luminous lower-right belly cradling upward-left
+                let tilt: CGFloat = 0.94
                 let limbX = cx + cos(tilt) * moonR * 0.80
                 let limbY = moonCY + sin(tilt) * moonR * 0.80
 
-                // Subtle twilight pinpoint starlight glints around upper lunar sky
                 let stars: [(CGFloat, CGFloat, CGFloat, CGFloat)] = [
-                    (0.11, 0.22, 1.25, 0.44), (0.86, 0.16, 1.55, 0.54),
-                    (0.22, 0.36, 0.95, 0.30), (0.80, 0.30, 1.05, 0.35),
-                    (0.09, 0.56, 1.25, 0.36), (0.91, 0.54, 1.15, 0.36),
-                    (0.26, 0.82, 0.90, 0.28), (0.76, 0.86, 1.35, 0.42),
-                    (0.48, 0.18, 0.95, 0.28), (0.64, 0.22, 1.05, 0.32)
+                    (0.11, 0.22, 1.30, 0.48), (0.86, 0.16, 1.60, 0.58),
+                    (0.22, 0.36, 1.00, 0.34), (0.80, 0.30, 1.15, 0.40),
+                    (0.09, 0.56, 1.30, 0.40), (0.91, 0.54, 1.20, 0.40),
+                    (0.26, 0.82, 0.95, 0.32), (0.76, 0.86, 1.40, 0.46),
+                    (0.48, 0.18, 1.00, 0.32), (0.64, 0.22, 1.10, 0.36)
                 ]
                 for (sx, sy, sr, sa) in stars {
                     let px = canvasSide * sx
@@ -686,23 +841,23 @@ struct QuranSpecialStartCenterpieceView: View {
                     cg.setFillColor(
                         isDark
                             ? QuranSpecialArtGeometry.c(1.00, 0.95, 0.82, sa)
-                            : QuranSpecialArtGeometry.c(0.76, 0.52, 0.14, sa * 0.52)
+                            : QuranSpecialArtGeometry.c(0.68, 0.44, 0.08, sa * 0.82)
                     )
                     cg.fillEllipse(in: CGRect(x: px - sr, y: py - sr, width: sr * 2.0, height: sr * 2.0))
                 }
 
                 let glowColors: [CGColor] = isDark
                     ? [
-                        QuranSpecialArtGeometry.c(1.00, 0.89, 0.58, 0.32),
-                        QuranSpecialArtGeometry.c(0.95, 0.70, 0.28, 0.10),
+                        QuranSpecialArtGeometry.c(1.00, 0.89, 0.58, 0.34),
+                        QuranSpecialArtGeometry.c(0.95, 0.70, 0.28, 0.11),
                         QuranSpecialArtGeometry.c(0.95, 0.70, 0.28, 0.00)
                     ]
                     : [
-                        QuranSpecialArtGeometry.c(1.00, 0.88, 0.50, 0.44),
-                        QuranSpecialArtGeometry.c(0.92, 0.68, 0.22, 0.13),
-                        QuranSpecialArtGeometry.c(0.92, 0.68, 0.22, 0.00)
+                        QuranSpecialArtGeometry.c(0.90, 0.63, 0.14, 0.28),
+                        QuranSpecialArtGeometry.c(0.84, 0.55, 0.10, 0.10),
+                        QuranSpecialArtGeometry.c(0.84, 0.55, 0.10, 0.00)
                     ]
-                if let glowGrad = CGGradient(colorsSpace: space, colors: glowColors as CFArray, locations: [0.0, 0.44, 1.0]) {
+                if let glowGrad = CGGradient(colorsSpace: space, colors: glowColors as CFArray, locations: [0.0, 0.46, 1.0]) {
                     cg.drawRadialGradient(
                         glowGrad,
                         startCenter: CGPoint(x: limbX, y: limbY),
@@ -717,14 +872,14 @@ struct QuranSpecialStartCenterpieceView: View {
                     cx: cx,
                     cy: moonCY,
                     rOuter: moonR,
-                    rInner: moonR * 0.956,
-                    offsetDist: moonR * 0.132,
+                    rInner: moonR * 0.954,
+                    offsetDist: moonR * 0.136,
                     tiltRad: tilt
                 )
 
                 let blooms: [(CGFloat, CGColor)] = [
-                    (22.0, isDark ? QuranSpecialArtGeometry.c(1.00, 0.82, 0.38, 0.56) : QuranSpecialArtGeometry.c(0.92, 0.65, 0.16, 0.42)),
-                    (8.5,  isDark ? QuranSpecialArtGeometry.c(1.00, 0.94, 0.74, 0.76) : QuranSpecialArtGeometry.c(1.00, 0.86, 0.42, 0.65))
+                    (22.0, isDark ? QuranSpecialArtGeometry.c(1.00, 0.82, 0.38, 0.56) : QuranSpecialArtGeometry.c(0.82, 0.54, 0.10, 0.44)),
+                    (8.5,  isDark ? QuranSpecialArtGeometry.c(1.00, 0.94, 0.74, 0.76) : QuranSpecialArtGeometry.c(0.92, 0.66, 0.16, 0.56))
                 ]
                 for (blurR, shadowCol) in blooms {
                     cg.saveGState()
@@ -733,7 +888,7 @@ struct QuranSpecialStartCenterpieceView: View {
                     cg.setFillColor(
                         isDark
                             ? QuranSpecialArtGeometry.c(1.00, 0.97, 0.86, 0.96)
-                            : QuranSpecialArtGeometry.c(1.00, 0.95, 0.76, 0.96)
+                            : QuranSpecialArtGeometry.c(0.88, 0.62, 0.14, 0.96)
                     )
                     cg.fillPath()
                     cg.restoreGState()
@@ -749,9 +904,9 @@ struct QuranSpecialStartCenterpieceView: View {
                         QuranSpecialArtGeometry.c(0.89, 0.65, 0.25)
                     ]
                     : [
-                        QuranSpecialArtGeometry.c(1.00, 0.99, 0.94),
-                        QuranSpecialArtGeometry.c(0.96, 0.76, 0.30),
-                        QuranSpecialArtGeometry.c(0.80, 0.54, 0.12)
+                        QuranSpecialArtGeometry.c(0.98, 0.82, 0.36),
+                        QuranSpecialArtGeometry.c(0.84, 0.56, 0.12),
+                        QuranSpecialArtGeometry.c(0.62, 0.38, 0.06)
                     ]
                 if let hGrad = CGGradient(colorsSpace: space, colors: hilalStops as CFArray, locations: [0.0, 0.48, 1.0]) {
                     cg.drawLinearGradient(
@@ -763,26 +918,29 @@ struct QuranSpecialStartCenterpieceView: View {
                 }
                 cg.restoreGState()
 
-                let ramadanOccasion: IslamicSpecialOccasion = {
-                    if let activeEidHoliday, (activeEidHoliday == .laylatulQadr || activeEidHoliday == .nuzululQuran || activeEidHoliday == .ramadan) {
-                        return activeEidHoliday
-                    }
-                    return .ramadan
-                }()
-                let ramadanGlyph = QuranOccasionCalligraphyView.normalizedGlyph(for: ramadanOccasion)
+                if !isDark {
+                    cg.saveGState()
+                    cg.addPath(hilal)
+                    cg.setStrokeColor(QuranSpecialArtGeometry.c(0.56, 0.35, 0.05, 0.45))
+                    cg.setLineWidth(0.65)
+                    cg.strokePath()
+                    cg.restoreGState()
+                }
+
+                let ramadanGlyph = QuranOccasionCalligraphyView.normalizedGlyph(for: .ramadan)
                 QuranSpecialArtGeometry.drawNormalizedGlyph(
                     cg: cg,
                     item: ramadanGlyph,
                     cx: cx - 14.0,
                     cy: moonCY - 14.0,
                     height: 34.0,
-                    topColor: isDark ? QuranSpecialArtGeometry.c(1.00, 0.97, 0.86) : QuranSpecialArtGeometry.c(0.11, 0.20, 0.43),
-                    midColor: isDark ? QuranSpecialArtGeometry.c(0.95, 0.77, 0.38) : QuranSpecialArtGeometry.c(0.66, 0.43, 0.09),
-                    botColor: isDark ? QuranSpecialArtGeometry.c(0.99, 0.91, 0.68) : QuranSpecialArtGeometry.c(0.14, 0.24, 0.48)
+                    topColor: isDark ? QuranSpecialArtGeometry.c(1.00, 0.97, 0.86) : QuranSpecialArtGeometry.c(0.10, 0.19, 0.42),
+                    midColor: isDark ? QuranSpecialArtGeometry.c(0.95, 0.77, 0.38) : QuranSpecialArtGeometry.c(0.62, 0.40, 0.08),
+                    botColor: isDark ? QuranSpecialArtGeometry.c(0.99, 0.91, 0.68) : QuranSpecialArtGeometry.c(0.12, 0.23, 0.47)
                 )
 
             case .jumuah:
-                // 2. Classical Ogee-Pointed Masjid an-Nabawi Mihrab Portal + DecoType Mishafi Shamsa Spandrels + Volumetric Sunbeams + Mishkat Light
+                // 2. JUMU'AH: Classical Ogee-Pointed Masjid an-Nabawi Mihrab Portal + Shamsa Spandrels + Volumetric Sunbeams + Mishkat Light
                 let yApex: CGFloat = 28.0
                 let yBase: CGFloat = 296.0
                 let halfW: CGFloat = 100.0
@@ -795,7 +953,6 @@ struct QuranSpecialStartCenterpieceView: View {
                 let closedArch = outerArch.mutableCopy() ?? CGMutablePath()
                 closedArch.closeSubpath()
 
-                // DecoType Mishafi Gold Rumi quarter-Shamsa spandrels clipped strictly between Pishtaq and Mihrab arch
                 cg.saveGState()
                 let spandrelClip = CGMutablePath()
                 spandrelClip.addRect(pishtaqRect)
@@ -803,49 +960,44 @@ struct QuranSpecialStartCenterpieceView: View {
                 cg.addPath(spandrelClip)
                 cg.clip(using: .evenOdd)
                 let shamsaGlyph = QuranMushafIlluminationView.normalizedGlyph(for: .rumiFloralShamsa)
-                let spTop = isDark ? QuranSpecialArtGeometry.c(0.98, 0.90, 0.65, 0.34) : QuranSpecialArtGeometry.c(0.76, 0.53, 0.12, 0.25)
-                let spBot = isDark ? QuranSpecialArtGeometry.c(0.84, 0.65, 0.26, 0.34) : QuranSpecialArtGeometry.c(0.10, 0.44, 0.30, 0.25)
+                let spTop = isDark ? QuranSpecialArtGeometry.c(0.98, 0.90, 0.65, 0.34) : QuranSpecialArtGeometry.c(0.70, 0.48, 0.09, 0.42)
+                let spBot = isDark ? QuranSpecialArtGeometry.c(0.84, 0.65, 0.26, 0.34) : QuranSpecialArtGeometry.c(0.08, 0.40, 0.27, 0.40)
                 QuranSpecialArtGeometry.drawNormalizedGlyph(cg: cg, item: shamsaGlyph, cx: cx - pishtaqHalfW, cy: pishtaqTop, height: 108.0, topColor: spTop, midColor: spBot, botColor: spTop)
                 QuranSpecialArtGeometry.drawNormalizedGlyph(cg: cg, item: shamsaGlyph, cx: cx + pishtaqHalfW, cy: pishtaqTop, height: 108.0, topColor: spTop, midColor: spBot, botColor: spTop)
                 cg.restoreGState()
 
-                // Razor-fine outer Pishtaq sanctuary frame fading downward
                 let pishtaqPath = CGMutablePath()
                 pishtaqPath.move(to: CGPoint(x: cx - pishtaqHalfW, y: yBase - 18.0))
                 pishtaqPath.addLine(to: CGPoint(x: cx - pishtaqHalfW, y: pishtaqTop))
                 pishtaqPath.addLine(to: CGPoint(x: cx + pishtaqHalfW, y: pishtaqTop))
                 pishtaqPath.addLine(to: CGPoint(x: cx + pishtaqHalfW, y: yBase - 18.0))
-                let strokedPishtaq = pishtaqPath.copy(strokingWithWidth: 0.65, lineCap: .round, lineJoin: .miter, miterLimit: 4)
-                cg.saveGState()
-                cg.addPath(strokedPishtaq)
-                cg.clip()
-                if let pGrad = CGGradient(
-                    colorsSpace: space,
+                QuranSpecialArtGeometry.strokeGradientPath(
+                    cg: cg,
+                    path: pishtaqPath,
+                    lineWidth: isDark ? 0.65 : 0.85,
                     colors: [
-                        isDark ? QuranSpecialArtGeometry.c(0.98, 0.90, 0.66, 0.40) : QuranSpecialArtGeometry.c(0.76, 0.54, 0.14, 0.34),
+                        isDark ? QuranSpecialArtGeometry.c(0.98, 0.90, 0.66, 0.42) : QuranSpecialArtGeometry.c(0.68, 0.47, 0.09, 0.56),
                         QuranSpecialArtGeometry.c(0, 0, 0, 0)
-                    ] as CFArray,
-                    locations: [0.0, 1.0]
-                ) {
-                    cg.drawLinearGradient(pGrad, start: CGPoint(x: cx, y: pishtaqTop), end: CGPoint(x: cx, y: yBase - 18.0), options: [])
-                }
-                cg.restoreGState()
+                    ],
+                    locations: [0.0, 1.0],
+                    start: CGPoint(x: cx, y: pishtaqTop),
+                    end: CGPoint(x: cx, y: yBase - 18.0)
+                )
 
-                // Sanctuary light wash & diagonal volumetric Friday Dhuhr sunbeams inside Mihrab
                 cg.saveGState()
                 cg.addPath(closedArch)
                 cg.clip()
                 let sanctuaryCols: [CGColor] = isDark
                     ? [QuranSpecialArtGeometry.c(0.98, 0.87, 0.54, 0.24), QuranSpecialArtGeometry.c(0.18, 0.66, 0.46, 0.10), QuranSpecialArtGeometry.c(0, 0, 0, 0)]
-                    : [QuranSpecialArtGeometry.c(0.94, 0.76, 0.30, 0.22), QuranSpecialArtGeometry.c(0.12, 0.54, 0.36, 0.07), QuranSpecialArtGeometry.c(0, 0, 0, 0)]
+                    : [QuranSpecialArtGeometry.c(0.86, 0.65, 0.18, 0.26), QuranSpecialArtGeometry.c(0.08, 0.46, 0.31, 0.11), QuranSpecialArtGeometry.c(0, 0, 0, 0)]
                 if let sGrad = CGGradient(colorsSpace: space, colors: sanctuaryCols as CFArray, locations: [0.0, 0.52, 1.0]) {
                     cg.drawLinearGradient(sGrad, start: CGPoint(x: cx, y: yApex), end: CGPoint(x: cx, y: yBase), options: [])
                 }
 
                 let beams: [(CGFloat, CGFloat, CGFloat)] = [
-                    (cx + 36.0, 34.0, 0.11),
-                    (cx - 8.0,  46.0, 0.08),
-                    (cx - 50.0, 24.0, 0.055)
+                    (cx + 36.0, 34.0, 0.12),
+                    (cx - 8.0,  46.0, 0.09),
+                    (cx - 50.0, 24.0, 0.06)
                 ]
                 for (bx, bw, ba) in beams {
                     let beam = CGMutablePath()
@@ -860,7 +1012,7 @@ struct QuranSpecialStartCenterpieceView: View {
                     if let bGrad = CGGradient(
                         colorsSpace: space,
                         colors: [
-                            isDark ? QuranSpecialArtGeometry.c(1.00, 0.94, 0.74, ba) : QuranSpecialArtGeometry.c(0.96, 0.80, 0.36, ba * 1.3),
+                            isDark ? QuranSpecialArtGeometry.c(1.00, 0.94, 0.74, ba) : QuranSpecialArtGeometry.c(0.84, 0.62, 0.14, ba * 1.65),
                             QuranSpecialArtGeometry.c(1, 1, 1, 0)
                         ] as CFArray,
                         locations: [0.0, 1.0]
@@ -871,27 +1023,26 @@ struct QuranSpecialStartCenterpieceView: View {
                 }
                 cg.restoreGState()
 
-                // Double Ogee-Pointed Mihrab Arch Mouldings
                 for (archPath, lw, alpha) in [
-                    (outerArch, CGFloat(1.15), CGFloat(isDark ? 0.72 : 0.56)),
-                    (innerArch, CGFloat(0.60), CGFloat(isDark ? 0.42 : 0.32))
+                    (outerArch, CGFloat(isDark ? 1.15 : 1.35), CGFloat(isDark ? 0.74 : 0.78)),
+                    (innerArch, CGFloat(isDark ? 0.65 : 0.80), CGFloat(isDark ? 0.44 : 0.50))
                 ] {
-                    let stroked = archPath.copy(strokingWithWidth: lw, lineCap: .round, lineJoin: .round, miterLimit: 4)
-                    cg.saveGState()
-                    cg.addPath(stroked)
-                    cg.clip()
                     let mCols: [CGColor] = isDark
-                        ? [QuranSpecialArtGeometry.c(1.00, 0.94, 0.74, alpha), QuranSpecialArtGeometry.c(0.88, 0.70, 0.30, alpha * 0.70), QuranSpecialArtGeometry.c(0.88, 0.70, 0.30, 0.0)]
-                        : [QuranSpecialArtGeometry.c(0.78, 0.55, 0.12, alpha), QuranSpecialArtGeometry.c(0.10, 0.46, 0.32, alpha * 0.60), QuranSpecialArtGeometry.c(0.10, 0.46, 0.32, 0.0)]
-                    if let mGrad = CGGradient(colorsSpace: space, colors: mCols as CFArray, locations: [0.0, 0.64, 1.0]) {
-                        cg.drawLinearGradient(mGrad, start: CGPoint(x: cx, y: yApex), end: CGPoint(x: cx, y: yBase), options: [])
-                    }
-                    cg.restoreGState()
+                        ? [QuranSpecialArtGeometry.c(1.00, 0.94, 0.74, alpha), QuranSpecialArtGeometry.c(0.88, 0.70, 0.30, alpha * 0.72), QuranSpecialArtGeometry.c(0.88, 0.70, 0.30, 0.0)]
+                        : [QuranSpecialArtGeometry.c(0.68, 0.46, 0.08, alpha), QuranSpecialArtGeometry.c(0.08, 0.42, 0.28, alpha * 0.72), QuranSpecialArtGeometry.c(0.08, 0.42, 0.28, 0.0)]
+                    QuranSpecialArtGeometry.strokeGradientPath(
+                        cg: cg,
+                        path: archPath,
+                        lineWidth: lw,
+                        colors: mCols,
+                        locations: [0.0, 0.64, 1.0],
+                        start: CGPoint(x: cx, y: yApex),
+                        end: CGPoint(x: cx, y: yBase)
+                    )
                 }
 
-                // Impost capital ticks
-                cg.setStrokeColor(isDark ? QuranSpecialArtGeometry.c(0.96, 0.84, 0.52, 0.40) : QuranSpecialArtGeometry.c(0.74, 0.52, 0.12, 0.32))
-                cg.setLineWidth(0.75)
+                cg.setStrokeColor(isDark ? QuranSpecialArtGeometry.c(0.96, 0.84, 0.52, 0.44) : QuranSpecialArtGeometry.c(0.66, 0.45, 0.08, 0.54))
+                cg.setLineWidth(0.85)
                 for sign in [-1.0, 1.0] {
                     let ix = cx + CGFloat(sign) * halfW
                     cg.move(to: CGPoint(x: ix - 4.5, y: springY))
@@ -899,20 +1050,19 @@ struct QuranSpecialStartCenterpieceView: View {
                     cg.strokePath()
                 }
 
-                // Hanging Mishkat Jewel of Light + Golden Halo
                 let lampY: CGFloat = 116.0
                 if let lGlow = CGGradient(
                     colorsSpace: space,
                     colors: [
-                        isDark ? QuranSpecialArtGeometry.c(1.00, 0.92, 0.64, 0.34) : QuranSpecialArtGeometry.c(0.94, 0.72, 0.22, 0.28),
+                        isDark ? QuranSpecialArtGeometry.c(1.00, 0.92, 0.64, 0.36) : QuranSpecialArtGeometry.c(0.86, 0.62, 0.14, 0.34),
                         QuranSpecialArtGeometry.c(1, 1, 1, 0)
                     ] as CFArray,
                     locations: [0.0, 1.0]
                 ) {
-                    cg.drawRadialGradient(lGlow, startCenter: CGPoint(x: cx, y: lampY), startRadius: 0, endCenter: CGPoint(x: cx, y: lampY), endRadius: 40.0, options: [])
+                    cg.drawRadialGradient(lGlow, startCenter: CGPoint(x: cx, y: lampY), startRadius: 0, endCenter: CGPoint(x: cx, y: lampY), endRadius: 42.0, options: [])
                 }
-                cg.setStrokeColor(isDark ? QuranSpecialArtGeometry.c(0.98, 0.88, 0.60, 0.34) : QuranSpecialArtGeometry.c(0.74, 0.52, 0.14, 0.28))
-                cg.setLineWidth(0.65)
+                cg.setStrokeColor(isDark ? QuranSpecialArtGeometry.c(0.98, 0.88, 0.60, 0.38) : QuranSpecialArtGeometry.c(0.66, 0.45, 0.08, 0.48))
+                cg.setLineWidth(0.75)
                 cg.move(to: CGPoint(x: cx, y: yApex + 14.0))
                 cg.addLine(to: CGPoint(x: cx, y: lampY - 10.0))
                 cg.strokePath()
@@ -924,12 +1074,11 @@ struct QuranSpecialStartCenterpieceView: View {
                     cx: cx,
                     cy: lampY,
                     height: 22.0,
-                    topColor: isDark ? QuranSpecialArtGeometry.c(1.00, 0.95, 0.78, 0.88) : QuranSpecialArtGeometry.c(0.78, 0.55, 0.12, 0.78),
-                    midColor: isDark ? QuranSpecialArtGeometry.c(0.88, 0.68, 0.28, 0.88) : QuranSpecialArtGeometry.c(0.58, 0.39, 0.07, 0.78),
-                    botColor: isDark ? QuranSpecialArtGeometry.c(0.98, 0.92, 0.72, 0.88) : QuranSpecialArtGeometry.c(0.74, 0.52, 0.12, 0.78)
+                    topColor: isDark ? QuranSpecialArtGeometry.c(1.00, 0.95, 0.78, 0.90) : QuranSpecialArtGeometry.c(0.72, 0.49, 0.08, 0.90),
+                    midColor: isDark ? QuranSpecialArtGeometry.c(0.88, 0.68, 0.28, 0.90) : QuranSpecialArtGeometry.c(0.52, 0.34, 0.05, 0.90),
+                    botColor: isDark ? QuranSpecialArtGeometry.c(0.98, 0.92, 0.72, 0.90) : QuranSpecialArtGeometry.c(0.68, 0.46, 0.08, 0.90)
                 )
 
-                // Master Thuluth جمعة مباركة
                 let jumuahGlyph = QuranOccasionCalligraphyView.normalizedGlyph(for: .jumuah)
                 QuranSpecialArtGeometry.drawNormalizedGlyph(
                     cg: cg,
@@ -937,16 +1086,184 @@ struct QuranSpecialStartCenterpieceView: View {
                     cx: cx,
                     cy: 180.0,
                     height: 34.0,
-                    topColor: isDark ? QuranSpecialArtGeometry.c(0.98, 0.96, 0.85) : QuranSpecialArtGeometry.c(0.07, 0.34, 0.23),
-                    midColor: isDark ? QuranSpecialArtGeometry.c(0.91, 0.74, 0.35) : QuranSpecialArtGeometry.c(0.64, 0.45, 0.10),
-                    botColor: isDark ? QuranSpecialArtGeometry.c(0.96, 0.94, 0.80) : QuranSpecialArtGeometry.c(0.09, 0.38, 0.26)
+                    topColor: isDark ? QuranSpecialArtGeometry.c(0.98, 0.96, 0.85) : QuranSpecialArtGeometry.c(0.06, 0.32, 0.22),
+                    midColor: isDark ? QuranSpecialArtGeometry.c(0.91, 0.74, 0.35) : QuranSpecialArtGeometry.c(0.60, 0.41, 0.08),
+                    botColor: isDark ? QuranSpecialArtGeometry.c(0.96, 0.94, 0.80) : QuranSpecialArtGeometry.c(0.08, 0.36, 0.25)
                 )
 
-            case .eid:
-                // 3. True Mathematical Hankin {8, 8, 4} Classical Arab-Islamic Girih Star-and-Rosette Silk Brocade + 1924 Royal Cairo Bulaq Lotus Medallion
+            case .laylatulQadr:
+                // 3. LAYLATUL QADR: 12-Fold Celestial Shamsa al-Qadr ({12/5} + {12/4} Compass Rosette) + 24 Fajr Rays + Master Thuluth ليلة القدر
+                let auraCols: [CGColor] = isDark
+                    ? [QuranSpecialArtGeometry.c(0.96, 0.88, 1.00, 0.26), QuranSpecialArtGeometry.c(0.56, 0.42, 0.92, 0.12), QuranSpecialArtGeometry.c(0, 0, 0, 0)]
+                    : [QuranSpecialArtGeometry.c(0.44, 0.26, 0.76, 0.18), QuranSpecialArtGeometry.c(0.76, 0.54, 0.16, 0.10), QuranSpecialArtGeometry.c(0, 0, 0, 0)]
+                if let aGrad = CGGradient(colorsSpace: space, colors: auraCols as CFArray, locations: [0.0, 0.52, 1.0]) {
+                    cg.drawRadialGradient(aGrad, startCenter: CGPoint(x: cx, y: cy), startRadius: 0, endCenter: CGPoint(x: cx, y: cy), endRadius: 150.0, options: [])
+                }
+
+                // 24 razor-fine radial Fajr light rays ("Salāmun hiya ḥattā maṭla'il-fajr")
+                let rays = CGMutablePath()
+                for i in 0..<24 {
+                    let ang = (CGFloat(i) / 24.0) * 2.0 * .pi
+                    let rIn: CGFloat = (i % 2 == 0) ? 70.0 : 84.0
+                    let rOut: CGFloat = (i % 2 == 0) ? 136.0 : 122.0
+                    rays.move(to: CGPoint(x: cx + cos(ang) * rIn, y: cy + sin(ang) * rIn))
+                    rays.addLine(to: CGPoint(x: cx + cos(ang) * rOut, y: cy + sin(ang) * rOut))
+                }
+                QuranSpecialArtGeometry.strokeGradientPath(
+                    cg: cg,
+                    path: rays,
+                    lineWidth: isDark ? 0.70 : 0.85,
+                    colors: [
+                        isDark ? QuranSpecialArtGeometry.c(0.96, 0.92, 1.00, 0.48) : QuranSpecialArtGeometry.c(0.40, 0.22, 0.68, 0.44),
+                        isDark ? QuranSpecialArtGeometry.c(0.96, 0.80, 0.46, 0.24) : QuranSpecialArtGeometry.c(0.72, 0.48, 0.10, 0.26)
+                    ],
+                    locations: [0.0, 1.0],
+                    start: CGPoint(x: cx, y: cy - 136.0),
+                    end: CGPoint(x: cx, y: cy + 136.0)
+                )
+
+                // Concentric {12/5} & {12/4} Classical Andalusian Shamsa Star Polygons
+                let star12Outer = QuranSpecialArtGeometry.makeSchlafliStarPath(cx: cx, cy: cy, radius: 112.0, n: 12, step: 5)
+                let star12Inner = QuranSpecialArtGeometry.makeSchlafliStarPath(cx: cx, cy: cy, radius: 92.0, n: 12, step: 4, rotationRad: -.pi * 0.5 + .pi / 12.0)
+                QuranSpecialArtGeometry.strokeGradientPath(
+                    cg: cg,
+                    path: star12Outer,
+                    lineWidth: isDark ? 1.15 : 1.30,
+                    colors: isDark
+                        ? [QuranSpecialArtGeometry.c(0.98, 0.94, 1.00, 0.78), QuranSpecialArtGeometry.c(0.94, 0.78, 0.46, 0.64)]
+                        : [QuranSpecialArtGeometry.c(0.34, 0.18, 0.60, 0.72), QuranSpecialArtGeometry.c(0.68, 0.45, 0.09, 0.72)],
+                    locations: [0.0, 1.0],
+                    start: CGPoint(x: cx - 112, y: cy - 112),
+                    end: CGPoint(x: cx + 112, y: cy + 112)
+                )
+                QuranSpecialArtGeometry.strokeGradientPath(
+                    cg: cg,
+                    path: star12Inner,
+                    lineWidth: isDark ? 0.75 : 0.90,
+                    colors: isDark
+                        ? [QuranSpecialArtGeometry.c(0.96, 0.82, 0.50, 0.54), QuranSpecialArtGeometry.c(0.84, 0.76, 1.00, 0.48)]
+                        : [QuranSpecialArtGeometry.c(0.68, 0.45, 0.09, 0.58), QuranSpecialArtGeometry.c(0.34, 0.18, 0.60, 0.52)],
+                    locations: [0.0, 1.0],
+                    start: CGPoint(x: cx, y: cy - 92),
+                    end: CGPoint(x: cx, y: cy + 92)
+                )
+
+                // Clear inner sanctuary circle halo + 12 pinpoint star nodes
+                cg.setFillColor(isDark ? QuranSpecialArtGeometry.c(0.08, 0.05, 0.18, 0.68) : QuranSpecialArtGeometry.c(0.97, 0.95, 1.00, 0.84))
+                cg.fillEllipse(in: CGRect(x: cx - 64.0, y: cy - 64.0, width: 128.0, height: 128.0))
+                cg.setStrokeColor(isDark ? QuranSpecialArtGeometry.c(0.98, 0.88, 0.62, 0.62) : QuranSpecialArtGeometry.c(0.64, 0.42, 0.08, 0.68))
+                cg.setLineWidth(1.0)
+                cg.strokeEllipse(in: CGRect(x: cx - 64.0, y: cy - 64.0, width: 128.0, height: 128.0))
+
+                for i in 0..<12 {
+                    let ang = -.pi * 0.5 + (CGFloat(i) / 12.0) * 2.0 * .pi
+                    let px = cx + cos(ang) * 112.0
+                    let py = cy + sin(ang) * 112.0
+                    let r: CGFloat = (i % 3 == 0) ? 2.2 : 1.4
+                    cg.setFillColor(isDark ? QuranSpecialArtGeometry.c(1.00, 0.94, 0.78, 0.88) : QuranSpecialArtGeometry.c(0.66, 0.43, 0.08, 0.86))
+                    cg.fillEllipse(in: CGRect(x: px - r, y: py - r, width: r * 2.0, height: r * 2.0))
+                }
+
+                let qadrGlyph = QuranOccasionCalligraphyView.normalizedGlyph(for: .laylatulQadr)
+                QuranSpecialArtGeometry.drawNormalizedGlyph(
+                    cg: cg,
+                    item: qadrGlyph,
+                    cx: cx,
+                    cy: cy + 2.0,
+                    height: 36.0,
+                    topColor: isDark ? QuranSpecialArtGeometry.c(1.00, 0.98, 1.00) : QuranSpecialArtGeometry.c(0.22, 0.11, 0.44),
+                    midColor: isDark ? QuranSpecialArtGeometry.c(0.95, 0.79, 0.44) : QuranSpecialArtGeometry.c(0.64, 0.42, 0.09),
+                    botColor: isDark ? QuranSpecialArtGeometry.c(0.90, 0.84, 1.00) : QuranSpecialArtGeometry.c(0.26, 0.14, 0.50)
+                )
+
+            case .nuzululQuran:
+                // 4. NUZULUL QUR'AN: 1924 Royal Cairo / Mamluk Illuminated Mushaf Sarlawh Tablet + DecoType Anzah Marginal Brackets + نزول القرآن
+                let wahyCols: [CGColor] = isDark
+                    ? [QuranSpecialArtGeometry.c(0.98, 0.86, 0.48, 0.24), QuranSpecialArtGeometry.c(0.14, 0.56, 0.76, 0.12), QuranSpecialArtGeometry.c(0, 0, 0, 0)]
+                    : [QuranSpecialArtGeometry.c(0.84, 0.58, 0.12, 0.22), QuranSpecialArtGeometry.c(0.08, 0.36, 0.58, 0.10), QuranSpecialArtGeometry.c(0, 0, 0, 0)]
+                if let wGrad = CGGradient(colorsSpace: space, colors: wahyCols as CFArray, locations: [0.0, 0.54, 1.0]) {
+                    cg.drawRadialGradient(wGrad, startCenter: CGPoint(x: cx, y: cy), startRadius: 0, endCenter: CGPoint(x: cx, y: cy), endRadius: 152.0, options: [])
+                }
+
+                // Vertical descending Wahy illumination beam behind the Mushaf Sarlawh tablet
+                let beamRect = CGRect(x: cx - 44.0, y: 24.0, width: 88.0, height: 272.0)
+                cg.saveGState()
+                cg.clip(to: beamRect)
+                if let vGrad = CGGradient(
+                    colorsSpace: space,
+                    colors: [
+                        QuranSpecialArtGeometry.c(1, 1, 1, 0),
+                        isDark ? QuranSpecialArtGeometry.c(1.00, 0.92, 0.64, 0.16) : QuranSpecialArtGeometry.c(0.82, 0.56, 0.12, 0.16),
+                        QuranSpecialArtGeometry.c(1, 1, 1, 0)
+                    ] as CFArray,
+                    locations: [0.0, 0.50, 1.0]
+                ) {
+                    cg.drawLinearGradient(vGrad, start: CGPoint(x: cx, y: 24.0), end: CGPoint(x: cx, y: 296.0), options: [])
+                }
+                cg.restoreGState()
+
+                // Crown & Base DecoType Mishafi Rub' el-Hizb Shamsa Rosettes
+                let shamsa = QuranMushafIlluminationView.normalizedGlyph(for: .rubElHizbShamsa)
+                let shTop = isDark ? QuranSpecialArtGeometry.c(1.00, 0.94, 0.74, 0.84) : QuranSpecialArtGeometry.c(0.72, 0.48, 0.08, 0.86)
+                let shMid = isDark ? QuranSpecialArtGeometry.c(0.38, 0.82, 0.94, 0.76) : QuranSpecialArtGeometry.c(0.08, 0.34, 0.56, 0.82)
+                QuranSpecialArtGeometry.drawNormalizedGlyph(cg: cg, item: shamsa, cx: cx, cy: cy - 84.0, height: 34.0, topColor: shTop, midColor: shMid, botColor: shTop)
+                QuranSpecialArtGeometry.drawNormalizedGlyph(cg: cg, item: shamsa, cx: cx, cy: cy + 84.0, height: 26.0, topColor: shTop, midColor: shMid, botColor: shTop)
+
+                // Left & Right DecoType Mishafi Embracing Marginal Anzah Palmettes
+                let leftBracket = QuranMushafIlluminationView.normalizedGlyph(for: .embracingBracketLeft)
+                let rightBracket = QuranMushafIlluminationView.normalizedGlyph(for: .embracingBracketRight)
+                QuranSpecialArtGeometry.drawNormalizedGlyph(cg: cg, item: leftBracket, cx: cx - 112.0, cy: cy, height: 108.0, topColor: shTop, midColor: shMid, botColor: shTop)
+                QuranSpecialArtGeometry.drawNormalizedGlyph(cg: cg, item: rightBracket, cx: cx + 112.0, cy: cy, height: 108.0, topColor: shTop, midColor: shMid, botColor: shTop)
+
+                // Double-Ruled Chamfered Mamluk Mushaf Jadwal Tablet
+                let outerJadwal = QuranSpecialArtGeometry.makeChamferedJadwalRectPath(cx: cx, cy: cy, halfW: 90.0, halfH: 56.0, chamfer: 18.0)
+                let innerJadwal = QuranSpecialArtGeometry.makeChamferedJadwalRectPath(cx: cx, cy: cy, halfW: 83.0, halfH: 49.0, chamfer: 15.0)
+                cg.saveGState()
+                cg.addPath(outerJadwal)
+                cg.setFillColor(isDark ? QuranSpecialArtGeometry.c(0.04, 0.12, 0.22, 0.72) : QuranSpecialArtGeometry.c(0.99, 0.97, 0.91, 0.88))
+                cg.fillPath()
+                cg.restoreGState()
+
+                QuranSpecialArtGeometry.strokeGradientPath(
+                    cg: cg,
+                    path: outerJadwal,
+                    lineWidth: isDark ? 1.35 : 1.50,
+                    colors: isDark
+                        ? [QuranSpecialArtGeometry.c(1.00, 0.94, 0.74, 0.86), QuranSpecialArtGeometry.c(0.88, 0.66, 0.24, 0.78)]
+                        : [QuranSpecialArtGeometry.c(0.70, 0.46, 0.08, 0.88), QuranSpecialArtGeometry.c(0.08, 0.32, 0.52, 0.78)],
+                    locations: [0.0, 1.0],
+                    start: CGPoint(x: cx - 90, y: cy - 56),
+                    end: CGPoint(x: cx + 90, y: cy + 56)
+                )
+                QuranSpecialArtGeometry.strokeGradientPath(
+                    cg: cg,
+                    path: innerJadwal,
+                    lineWidth: 0.75,
+                    colors: isDark
+                        ? [QuranSpecialArtGeometry.c(0.56, 0.88, 0.98, 0.56), QuranSpecialArtGeometry.c(1.00, 0.90, 0.62, 0.56)]
+                        : [QuranSpecialArtGeometry.c(0.08, 0.34, 0.56, 0.58), QuranSpecialArtGeometry.c(0.72, 0.48, 0.08, 0.58)],
+                    locations: [0.0, 1.0],
+                    start: CGPoint(x: cx - 83, y: cy),
+                    end: CGPoint(x: cx + 83, y: cy)
+                )
+
+                let nuzulGlyph = QuranOccasionCalligraphyView.normalizedGlyph(for: .nuzululQuran)
+                QuranSpecialArtGeometry.drawNormalizedGlyph(
+                    cg: cg,
+                    item: nuzulGlyph,
+                    cx: cx,
+                    cy: cy + 2.0,
+                    height: 36.0,
+                    topColor: isDark ? QuranSpecialArtGeometry.c(1.00, 0.97, 0.86) : QuranSpecialArtGeometry.c(0.06, 0.23, 0.40),
+                    midColor: isDark ? QuranSpecialArtGeometry.c(0.95, 0.76, 0.34) : QuranSpecialArtGeometry.c(0.64, 0.42, 0.08),
+                    botColor: isDark ? QuranSpecialArtGeometry.c(0.84, 0.94, 1.00) : QuranSpecialArtGeometry.c(0.08, 0.28, 0.46)
+                )
+
+            case .eidAlFitr:
+                // 5. EID AL-FITR: Mathematical Hankin {8, 8, 4} Classical Arab-Islamic Girih Silk Brocade + 1924 Royal Cairo Bulaq Lotus Medallion
                 let eidAuraCols: [CGColor] = isDark
-                    ? [QuranSpecialArtGeometry.c(0.98, 0.82, 0.52, 0.22), QuranSpecialArtGeometry.c(0.78, 0.24, 0.40, 0.10), QuranSpecialArtGeometry.c(0, 0, 0, 0)]
-                    : [QuranSpecialArtGeometry.c(0.92, 0.68, 0.26, 0.18), QuranSpecialArtGeometry.c(0.76, 0.24, 0.38, 0.06), QuranSpecialArtGeometry.c(0, 0, 0, 0)]
+                    ? [QuranSpecialArtGeometry.c(0.98, 0.82, 0.52, 0.24), QuranSpecialArtGeometry.c(0.78, 0.24, 0.40, 0.11), QuranSpecialArtGeometry.c(0, 0, 0, 0)]
+                    : [QuranSpecialArtGeometry.c(0.86, 0.58, 0.18, 0.22), QuranSpecialArtGeometry.c(0.68, 0.18, 0.32, 0.09), QuranSpecialArtGeometry.c(0, 0, 0, 0)]
                 if let eGlow = CGGradient(colorsSpace: space, colors: eidAuraCols as CFArray, locations: [0.0, 0.52, 1.0]) {
                     cg.drawRadialGradient(eGlow, startCenter: CGPoint(x: cx, y: cy), startRadius: 0, endCenter: CGPoint(x: cx, y: cy), endRadius: 158.0, options: [])
                 }
@@ -958,7 +1275,7 @@ struct QuranSpecialStartCenterpieceView: View {
                     gridRadius: 3,
                     contactAngleDeg: 67.5
                 )
-                let strokedGirih = girih.copy(strokingWithWidth: 1.25, lineCap: .round, lineJoin: .round, miterLimit: 4)
+                let strokedGirih = girih.copy(strokingWithWidth: isDark ? 1.25 : 1.35, lineCap: .round, lineJoin: .round, miterLimit: 4)
                 cg.saveGState()
                 cg.addPath(strokedGirih)
                 cg.clip()
@@ -966,23 +1283,22 @@ struct QuranSpecialStartCenterpieceView: View {
                     ? [
                         QuranSpecialArtGeometry.c(1.00, 0.93, 0.74, 0.00),
                         QuranSpecialArtGeometry.c(1.00, 0.93, 0.74, 0.02),
-                        QuranSpecialArtGeometry.c(1.00, 0.93, 0.74, 0.56),
-                        QuranSpecialArtGeometry.c(0.94, 0.72, 0.46, 0.44),
+                        QuranSpecialArtGeometry.c(1.00, 0.93, 0.74, 0.58),
+                        QuranSpecialArtGeometry.c(0.94, 0.72, 0.46, 0.46),
                         QuranSpecialArtGeometry.c(0.94, 0.72, 0.46, 0.00)
                     ]
                     : [
-                        QuranSpecialArtGeometry.c(0.76, 0.48, 0.14, 0.00),
-                        QuranSpecialArtGeometry.c(0.76, 0.48, 0.14, 0.02),
-                        QuranSpecialArtGeometry.c(0.76, 0.48, 0.14, 0.44),
-                        QuranSpecialArtGeometry.c(0.58, 0.16, 0.28, 0.32),
-                        QuranSpecialArtGeometry.c(0.58, 0.16, 0.28, 0.00)
+                        QuranSpecialArtGeometry.c(0.70, 0.42, 0.10, 0.00),
+                        QuranSpecialArtGeometry.c(0.70, 0.42, 0.10, 0.03),
+                        QuranSpecialArtGeometry.c(0.70, 0.42, 0.10, 0.62),
+                        QuranSpecialArtGeometry.c(0.54, 0.12, 0.25, 0.48),
+                        QuranSpecialArtGeometry.c(0.54, 0.12, 0.25, 0.00)
                     ]
                 if let rGrad = CGGradient(colorsSpace: space, colors: brocadeStops as CFArray, locations: [0.0, 0.31, 0.46, 0.68, 1.0]) {
                     cg.drawRadialGradient(rGrad, startCenter: CGPoint(x: cx, y: cy), startRadius: 0, endCenter: CGPoint(x: cx, y: cy), endRadius: 158.0, options: [])
                 }
                 cg.restoreGState()
 
-                // 1924 Royal Cairo Bulaq Lotus-Palmette Medallion Cartouche
                 let cartoucheGlyph = QuranMushafIlluminationView.normalizedGlyph(for: .bulaqLotusCartouche)
                 QuranSpecialArtGeometry.drawNormalizedGlyph(
                     cg: cg,
@@ -990,33 +1306,450 @@ struct QuranSpecialStartCenterpieceView: View {
                     cx: cx,
                     cy: cy,
                     height: 116.0,
-                    topColor: isDark ? QuranSpecialArtGeometry.c(1.00, 0.93, 0.76, 0.72) : QuranSpecialArtGeometry.c(0.72, 0.44, 0.14, 0.58),
-                    midColor: isDark ? QuranSpecialArtGeometry.c(0.91, 0.69, 0.36, 0.72) : QuranSpecialArtGeometry.c(0.54, 0.14, 0.26, 0.58),
-                    botColor: isDark ? QuranSpecialArtGeometry.c(0.98, 0.86, 0.66, 0.72) : QuranSpecialArtGeometry.c(0.72, 0.44, 0.14, 0.58)
+                    topColor: isDark ? QuranSpecialArtGeometry.c(1.00, 0.93, 0.76, 0.74) : QuranSpecialArtGeometry.c(0.68, 0.41, 0.10, 0.76),
+                    midColor: isDark ? QuranSpecialArtGeometry.c(0.91, 0.69, 0.36, 0.74) : QuranSpecialArtGeometry.c(0.52, 0.12, 0.24, 0.76),
+                    botColor: isDark ? QuranSpecialArtGeometry.c(0.98, 0.86, 0.66, 0.74) : QuranSpecialArtGeometry.c(0.68, 0.41, 0.10, 0.76)
                 )
 
-                // Master Thuluth Greeting (Active Hijri Major Holiday or Default عيد مبارك)
-                let greetingGlyph: (aspect: CGFloat, path: CGPath) = {
-                    if let specific = activeEidHoliday, specific.recommendedTheme == .eid {
-                        return QuranOccasionCalligraphyView.normalizedGlyph(for: specific)
-                    }
-                    return QuranMushafIlluminationView.normalizedGlyph(for: .eidMubarakThuluth)
-                }()
-                let maxCalligW: CGFloat = 94.0
-                let targetH = min(27.0, maxCalligW / max(1.0, greetingGlyph.aspect))
+                let fitrGlyph = QuranOccasionCalligraphyView.normalizedGlyph(for: .eidAlFitr)
+                let targetH = min(27.0, 94.0 / max(1.0, fitrGlyph.aspect))
                 QuranSpecialArtGeometry.drawNormalizedGlyph(
                     cg: cg,
-                    item: greetingGlyph,
+                    item: fitrGlyph,
                     cx: cx,
                     cy: cy,
                     height: targetH,
-                    topColor: isDark ? QuranSpecialArtGeometry.c(1.00, 0.96, 0.86) : QuranSpecialArtGeometry.c(0.50, 0.10, 0.23),
-                    midColor: isDark ? QuranSpecialArtGeometry.c(0.96, 0.77, 0.45) : QuranSpecialArtGeometry.c(0.76, 0.48, 0.13),
-                    botColor: isDark ? QuranSpecialArtGeometry.c(0.99, 0.90, 0.74) : QuranSpecialArtGeometry.c(0.54, 0.13, 0.26)
+                    topColor: isDark ? QuranSpecialArtGeometry.c(1.00, 0.96, 0.86) : QuranSpecialArtGeometry.c(0.48, 0.09, 0.22),
+                    midColor: isDark ? QuranSpecialArtGeometry.c(0.96, 0.77, 0.45) : QuranSpecialArtGeometry.c(0.72, 0.44, 0.10),
+                    botColor: isDark ? QuranSpecialArtGeometry.c(0.99, 0.90, 0.74) : QuranSpecialArtGeometry.c(0.52, 0.12, 0.25)
                 )
 
-            default:
-                break
+            case .dayOfArafah:
+                // 6. DAY OF 'ARAFAH: Luminous Afternoon Solar Zenith of Wuquf + Graduated Qibla Meridian Ring + Architectural Horizon Contours + يوم عرفة
+                let sunCY = cy - 12.0
+                let sunAura: [CGColor] = isDark
+                    ? [QuranSpecialArtGeometry.c(1.00, 0.84, 0.46, 0.34), QuranSpecialArtGeometry.c(0.88, 0.48, 0.18, 0.12), QuranSpecialArtGeometry.c(0, 0, 0, 0)]
+                    : [QuranSpecialArtGeometry.c(0.92, 0.58, 0.14, 0.30), QuranSpecialArtGeometry.c(0.76, 0.38, 0.10, 0.10), QuranSpecialArtGeometry.c(0, 0, 0, 0)]
+                if let sGlow = CGGradient(colorsSpace: space, colors: sunAura as CFArray, locations: [0.0, 0.48, 1.0]) {
+                    cg.drawRadialGradient(sGlow, startCenter: CGPoint(x: cx, y: sunCY - 18.0), startRadius: 0, endCenter: CGPoint(x: cx, y: cy), endRadius: 150.0, options: [])
+                }
+
+                // Graduated Mecca Meridian Compass Ring (36 solar azimuth ticks)
+                let ringR: CGFloat = 114.0
+                cg.setStrokeColor(isDark ? QuranSpecialArtGeometry.c(0.98, 0.84, 0.52, 0.44) : QuranSpecialArtGeometry.c(0.66, 0.38, 0.08, 0.52))
+                cg.setLineWidth(1.0)
+                cg.strokeEllipse(in: CGRect(x: cx - ringR, y: cy - ringR, width: ringR * 2, height: ringR * 2))
+                cg.setLineWidth(0.6)
+                cg.strokeEllipse(in: CGRect(x: cx - 98.0, y: cy - 98.0, width: 196.0, height: 196.0))
+
+                let ticks = CGMutablePath()
+                for i in 0..<36 {
+                    let ang = (CGFloat(i) / 36.0) * 2.0 * .pi
+                    let inner = (i % 3 == 0) ? (ringR - 8.5) : (ringR - 4.5)
+                    ticks.move(to: CGPoint(x: cx + cos(ang) * inner, y: cy + sin(ang) * inner))
+                    ticks.addLine(to: CGPoint(x: cx + cos(ang) * ringR, y: cy + sin(ang) * ringR))
+                }
+                cg.addPath(ticks)
+                cg.setStrokeColor(isDark ? QuranSpecialArtGeometry.c(1.00, 0.90, 0.64, 0.52) : QuranSpecialArtGeometry.c(0.64, 0.38, 0.08, 0.60))
+                cg.setLineWidth(0.75)
+                cg.strokePath()
+
+                // Luminous Golden Solar Disc Dome above Horizon
+                let sunDiscR: CGFloat = 34.0
+                let sunDiscCenter = CGPoint(x: cx, y: cy - 36.0)
+                cg.saveGState()
+                cg.addEllipse(in: CGRect(x: sunDiscCenter.x - sunDiscR, y: sunDiscCenter.y - sunDiscR, width: sunDiscR * 2, height: sunDiscR * 2))
+                cg.clip()
+                let sunCols: [CGColor] = isDark
+                    ? [QuranSpecialArtGeometry.c(1.00, 0.97, 0.84, 0.88), QuranSpecialArtGeometry.c(0.95, 0.68, 0.24, 0.42), QuranSpecialArtGeometry.c(0.95, 0.68, 0.24, 0.05)]
+                    : [QuranSpecialArtGeometry.c(0.96, 0.72, 0.20, 0.82), QuranSpecialArtGeometry.c(0.82, 0.46, 0.10, 0.38), QuranSpecialArtGeometry.c(0.82, 0.46, 0.10, 0.06)]
+                if let dGrad = CGGradient(colorsSpace: space, colors: sunCols as CFArray, locations: [0.0, 0.62, 1.0]) {
+                    cg.drawLinearGradient(dGrad, start: CGPoint(x: cx, y: sunDiscCenter.y - sunDiscR), end: CGPoint(x: cx, y: sunDiscCenter.y + sunDiscR), options: [])
+                }
+                cg.restoreGState()
+
+                // Clean Geometric Horizon Contour Arcs Clipped Inside Meridian Sanctuary
+                cg.saveGState()
+                cg.addEllipse(in: CGRect(x: cx - 98.0, y: cy - 98.0, width: 196.0, height: 196.0))
+                cg.clip()
+                for (yOff, archH, alpha) in [(CGFloat(34.0), CGFloat(24.0), CGFloat(0.66)), (CGFloat(48.0), CGFloat(18.0), CGFloat(0.44))] {
+                    let hArc = CGMutablePath()
+                    hArc.move(to: CGPoint(x: cx - 102.0, y: cy + yOff + 8.0))
+                    hArc.addQuadCurve(to: CGPoint(x: cx + 102.0, y: cy + yOff + 8.0), control: CGPoint(x: cx, y: cy + yOff - archH))
+                    QuranSpecialArtGeometry.strokeGradientPath(
+                        cg: cg,
+                        path: hArc,
+                        lineWidth: isDark ? 1.15 : 1.35,
+                        colors: [
+                            QuranSpecialArtGeometry.c(0, 0, 0, 0),
+                            isDark ? QuranSpecialArtGeometry.c(1.00, 0.88, 0.56, alpha) : QuranSpecialArtGeometry.c(0.64, 0.36, 0.08, alpha * 1.15),
+                            QuranSpecialArtGeometry.c(0, 0, 0, 0)
+                        ],
+                        locations: [0.0, 0.50, 1.0],
+                        start: CGPoint(x: cx - 98, y: cy),
+                        end: CGPoint(x: cx + 98, y: cy)
+                    )
+                }
+                cg.restoreGState()
+
+                let crown = QuranMushafIlluminationView.normalizedGlyph(for: .bulaqChrysanthemum)
+                QuranSpecialArtGeometry.drawNormalizedGlyph(
+                    cg: cg,
+                    item: crown,
+                    cx: cx,
+                    cy: cy - 98.0,
+                    height: 22.0,
+                    topColor: isDark ? QuranSpecialArtGeometry.c(1.00, 0.94, 0.74, 0.88) : QuranSpecialArtGeometry.c(0.68, 0.40, 0.08, 0.88),
+                    midColor: isDark ? QuranSpecialArtGeometry.c(0.90, 0.60, 0.22, 0.88) : QuranSpecialArtGeometry.c(0.50, 0.26, 0.05, 0.88),
+                    botColor: isDark ? QuranSpecialArtGeometry.c(1.00, 0.90, 0.64, 0.88) : QuranSpecialArtGeometry.c(0.68, 0.40, 0.08, 0.88)
+                )
+
+                let arafahGlyph = QuranOccasionCalligraphyView.normalizedGlyph(for: .dayOfArafah)
+                QuranSpecialArtGeometry.drawNormalizedGlyph(
+                    cg: cg,
+                    item: arafahGlyph,
+                    cx: cx,
+                    cy: cy + 16.0,
+                    height: 36.0,
+                    topColor: isDark ? QuranSpecialArtGeometry.c(1.00, 0.96, 0.86) : QuranSpecialArtGeometry.c(0.38, 0.18, 0.05),
+                    midColor: isDark ? QuranSpecialArtGeometry.c(0.95, 0.72, 0.32) : QuranSpecialArtGeometry.c(0.68, 0.40, 0.08),
+                    botColor: isDark ? QuranSpecialArtGeometry.c(0.99, 0.88, 0.66) : QuranSpecialArtGeometry.c(0.42, 0.21, 0.06)
+                )
+
+            case .eidAlAdha:
+                // 7. EID AL-ADHA: Sacred Ka'bah Kiswah Onyx & 24k Woven Gold Thread Rub' el-Hizb ({8/2}) Hizam Brocade Seal + عيد الأضحى المبارك
+                let kiswahAura: [CGColor] = isDark
+                    ? [QuranSpecialArtGeometry.c(0.98, 0.84, 0.42, 0.24), QuranSpecialArtGeometry.c(0.76, 0.56, 0.16, 0.08), QuranSpecialArtGeometry.c(0, 0, 0, 0)]
+                    : [QuranSpecialArtGeometry.c(0.78, 0.56, 0.12, 0.22), QuranSpecialArtGeometry.c(0.20, 0.18, 0.16, 0.08), QuranSpecialArtGeometry.c(0, 0, 0, 0)]
+                if let kGlow = CGGradient(colorsSpace: space, colors: kiswahAura as CFArray, locations: [0.0, 0.54, 1.0]) {
+                    cg.drawRadialGradient(kGlow, startCenter: CGPoint(x: cx, y: cy), startRadius: 0, endCenter: CGPoint(x: cx, y: cy), endRadius: 152.0, options: [])
+                }
+
+                // Outer & Inner Interlocked {8/2} Rub' el-Hizb Sanctuary Squares
+                let rubOuter = QuranSpecialArtGeometry.makeSchlafliStarPath(cx: cx, cy: cy, radius: 114.0, n: 8, step: 2, rotationRad: 0)
+                let rubInner = QuranSpecialArtGeometry.makeSchlafliStarPath(cx: cx, cy: cy, radius: 100.0, n: 8, step: 2, rotationRad: 0)
+
+                // Woven horizontal Kiswah gold-thread Hizam lines clipped between outer & inner Rub' el-Hizb!
+                cg.saveGState()
+                let bandClip = CGMutablePath()
+                bandClip.addPath(rubOuter)
+                bandClip.addPath(rubInner)
+                cg.addPath(bandClip)
+                cg.clip(using: .evenOdd)
+                cg.setStrokeColor(isDark ? QuranSpecialArtGeometry.c(0.98, 0.84, 0.44, 0.26) : QuranSpecialArtGeometry.c(0.66, 0.45, 0.08, 0.30))
+                cg.setLineWidth(0.65)
+                for yLine in stride(from: cy - 114.0, through: cy + 114.0, by: 3.5) {
+                    cg.move(to: CGPoint(x: cx - 116.0, y: yLine))
+                    cg.addLine(to: CGPoint(x: cx + 116.0, y: yLine))
+                }
+                cg.strokePath()
+                cg.restoreGState()
+
+                // Kiswah Onyx / Ivory inner sanctuary medallion backing
+                cg.saveGState()
+                cg.addPath(rubInner)
+                cg.setFillColor(isDark ? QuranSpecialArtGeometry.c(0.06, 0.06, 0.07, 0.78) : QuranSpecialArtGeometry.c(0.99, 0.98, 0.94, 0.90))
+                cg.fillPath()
+                cg.restoreGState()
+
+                let goldCols: [CGColor] = isDark
+                    ? [QuranSpecialArtGeometry.c(1.00, 0.94, 0.72, 0.88), QuranSpecialArtGeometry.c(0.88, 0.66, 0.22, 0.80), QuranSpecialArtGeometry.c(1.00, 0.90, 0.60, 0.88)]
+                    : [QuranSpecialArtGeometry.c(0.68, 0.46, 0.08, 0.90), QuranSpecialArtGeometry.c(0.20, 0.18, 0.16, 0.82), QuranSpecialArtGeometry.c(0.68, 0.46, 0.08, 0.90)]
+                QuranSpecialArtGeometry.strokeGradientPath(cg: cg, path: rubOuter, lineWidth: isDark ? 1.40 : 1.55, colors: goldCols, locations: [0.0, 0.50, 1.0], start: CGPoint(x: cx - 114, y: cy - 114), end: CGPoint(x: cx + 114, y: cy + 114))
+                QuranSpecialArtGeometry.strokeGradientPath(cg: cg, path: rubInner, lineWidth: 0.85, colors: goldCols, locations: [0.0, 0.50, 1.0], start: CGPoint(x: cx + 100, y: cy - 100), end: CGPoint(x: cx - 100, y: cy + 100))
+
+                // 8 Vertex Gold Finial Dots
+                for i in 0..<8 {
+                    let ang = (CGFloat(i) / 8.0) * 2.0 * .pi
+                    let px = cx + cos(ang) * 119.5
+                    let py = cy + sin(ang) * 119.5
+                    cg.setFillColor(isDark ? QuranSpecialArtGeometry.c(1.00, 0.90, 0.58, 0.86) : QuranSpecialArtGeometry.c(0.66, 0.44, 0.08, 0.88))
+                    cg.fillEllipse(in: CGRect(x: px - 2.1, y: py - 2.1, width: 4.2, height: 4.2))
+                }
+
+                // Inner Kiswah Hizam Cartouche + Master Thuluth عيد الأضحى المبارك
+                let hizamCartouche = QuranMushafIlluminationView.normalizedGlyph(for: .bulaqLotusCartouche)
+                QuranSpecialArtGeometry.drawNormalizedGlyph(
+                    cg: cg,
+                    item: hizamCartouche,
+                    cx: cx,
+                    cy: cy,
+                    height: 98.0,
+                    topColor: isDark ? QuranSpecialArtGeometry.c(1.00, 0.92, 0.68, 0.68) : QuranSpecialArtGeometry.c(0.68, 0.46, 0.08, 0.72),
+                    midColor: isDark ? QuranSpecialArtGeometry.c(0.86, 0.64, 0.22, 0.68) : QuranSpecialArtGeometry.c(0.24, 0.22, 0.20, 0.68),
+                    botColor: isDark ? QuranSpecialArtGeometry.c(0.98, 0.88, 0.58, 0.68) : QuranSpecialArtGeometry.c(0.68, 0.46, 0.08, 0.72)
+                )
+
+                let adhaGlyph = QuranOccasionCalligraphyView.normalizedGlyph(for: .eidAlAdha)
+                let adhaH = min(25.0, 84.0 / max(1.0, adhaGlyph.aspect))
+                QuranSpecialArtGeometry.drawNormalizedGlyph(
+                    cg: cg,
+                    item: adhaGlyph,
+                    cx: cx,
+                    cy: cy,
+                    height: adhaH,
+                    topColor: isDark ? QuranSpecialArtGeometry.c(1.00, 0.97, 0.86) : QuranSpecialArtGeometry.c(0.12, 0.12, 0.13),
+                    midColor: isDark ? QuranSpecialArtGeometry.c(0.95, 0.76, 0.34) : QuranSpecialArtGeometry.c(0.66, 0.44, 0.08),
+                    botColor: isDark ? QuranSpecialArtGeometry.c(0.99, 0.91, 0.68) : QuranSpecialArtGeometry.c(0.16, 0.15, 0.14)
+                )
+
+            case .islamicNewYear:
+                // 8. ISLAMIC NEW YEAR (1 MUHARRAM): 12-Mansion Manazil al-Qamar Astronomical Lunar Astrolabe Dial + Zenith Newborn Hilal + عام هجري مبارك
+                let astroAura: [CGColor] = isDark
+                    ? [QuranSpecialArtGeometry.c(0.94, 0.78, 0.56, 0.22), QuranSpecialArtGeometry.c(0.32, 0.48, 0.74, 0.12), QuranSpecialArtGeometry.c(0, 0, 0, 0)]
+                    : [QuranSpecialArtGeometry.c(0.72, 0.46, 0.16, 0.18), QuranSpecialArtGeometry.c(0.16, 0.28, 0.48, 0.10), QuranSpecialArtGeometry.c(0, 0, 0, 0)]
+                if let aGlow = CGGradient(colorsSpace: space, colors: astroAura as CFArray, locations: [0.0, 0.54, 1.0]) {
+                    cg.drawRadialGradient(aGlow, startCenter: CGPoint(x: cx, y: cy), startRadius: 0, endCenter: CGPoint(x: cx, y: cy), endRadius: 152.0, options: [])
+                }
+
+                // Precision Concentric Astrolabe Rings (12 Lunar Mansions of the Hijri Year)
+                let rOuter: CGFloat = 114.0
+                let rMid: CGFloat = 98.0
+                let rInner: CGFloat = 74.0
+                let ringColor = isDark ? QuranSpecialArtGeometry.c(0.96, 0.82, 0.60, 0.64) : QuranSpecialArtGeometry.c(0.60, 0.38, 0.12, 0.68)
+                let subColor = isDark ? QuranSpecialArtGeometry.c(0.78, 0.86, 0.98, 0.40) : QuranSpecialArtGeometry.c(0.14, 0.26, 0.44, 0.44)
+
+                cg.setStrokeColor(ringColor)
+                cg.setLineWidth(1.2)
+                cg.strokeEllipse(in: CGRect(x: cx - rOuter, y: cy - rOuter, width: rOuter * 2, height: rOuter * 2))
+                cg.setStrokeColor(subColor)
+                cg.setLineWidth(0.85)
+                cg.strokeEllipse(in: CGRect(x: cx - rMid, y: cy - rMid, width: rMid * 2, height: rMid * 2))
+                cg.setStrokeColor(ringColor)
+                cg.setLineWidth(0.75)
+                cg.strokeEllipse(in: CGRect(x: cx - rInner, y: cy - rInner, width: rInner * 2, height: rInner * 2))
+
+                // 12 Hijri Month Mansion Dividers + 72 Fine Astrolabe Degree Ticks
+                let dialTicks = CGMutablePath()
+                for i in 0..<72 {
+                    let ang = -.pi * 0.5 + (CGFloat(i) / 72.0) * 2.0 * .pi
+                    if i % 6 == 0 {
+                        // Skip top 12 o'clock divider where the newborn 1 Muharram Hilal sits!
+                        if i != 0 {
+                            dialTicks.move(to: CGPoint(x: cx + cos(ang) * rInner, y: cy + sin(ang) * rInner))
+                            dialTicks.addLine(to: CGPoint(x: cx + cos(ang) * rOuter, y: cy + sin(ang) * rOuter))
+                        }
+                    } else {
+                        dialTicks.move(to: CGPoint(x: cx + cos(ang) * (rOuter - 5.0), y: cy + sin(ang) * (rOuter - 5.0)))
+                        dialTicks.addLine(to: CGPoint(x: cx + cos(ang) * rOuter, y: cy + sin(ang) * rOuter))
+                    }
+                }
+                cg.addPath(dialTicks)
+                cg.setStrokeColor(isDark ? QuranSpecialArtGeometry.c(0.96, 0.84, 0.64, 0.44) : QuranSpecialArtGeometry.c(0.58, 0.36, 0.12, 0.50))
+                cg.setLineWidth(0.75)
+                cg.strokePath()
+
+                // Newborn 1 Muharram Hilal Crescent Poised at Zenith (12 o'clock)
+                let zenithHilal = QuranSpecialArtGeometry.makeAstronomicalHilalPath(
+                    cx: cx,
+                    cy: cy - 86.0,
+                    rOuter: 18.0,
+                    rInner: 16.8,
+                    offsetDist: 3.2,
+                    tiltRad: .pi * 0.5
+                )
+                cg.saveGState()
+                cg.setShadow(offset: .zero, blur: 8.0, color: isDark ? QuranSpecialArtGeometry.c(1.00, 0.84, 0.54, 0.65) : QuranSpecialArtGeometry.c(0.74, 0.46, 0.12, 0.48))
+                cg.addPath(zenithHilal)
+                cg.setFillColor(isDark ? QuranSpecialArtGeometry.c(1.00, 0.94, 0.80, 0.96) : QuranSpecialArtGeometry.c(0.70, 0.42, 0.10, 0.94))
+                cg.fillPath()
+                cg.restoreGState()
+
+                let hijriGlyph = QuranOccasionCalligraphyView.normalizedGlyph(for: .islamicNewYear)
+                let hijriH = min(30.0, 112.0 / max(1.0, hijriGlyph.aspect))
+                QuranSpecialArtGeometry.drawNormalizedGlyph(
+                    cg: cg,
+                    item: hijriGlyph,
+                    cx: cx,
+                    cy: cy + 4.0,
+                    height: hijriH,
+                    topColor: isDark ? QuranSpecialArtGeometry.c(0.97, 0.98, 1.00) : QuranSpecialArtGeometry.c(0.11, 0.19, 0.33),
+                    midColor: isDark ? QuranSpecialArtGeometry.c(0.93, 0.75, 0.50) : QuranSpecialArtGeometry.c(0.64, 0.38, 0.12),
+                    botColor: isDark ? QuranSpecialArtGeometry.c(0.86, 0.91, 0.98) : QuranSpecialArtGeometry.c(0.14, 0.24, 0.40)
+                )
+
+            case .dayOfAshura:
+                // 9. DAY OF 'ASHURA (10 MUHARRAM): 10-Fold Decagonal ({10/3} + {10/4} Al-'Ashir) Geometric Star Medallion + Harmonic Wave Rings + يوم عاشوراء
+                let ashuraAura: [CGColor] = isDark
+                    ? [QuranSpecialArtGeometry.c(0.42, 0.84, 0.90, 0.22), QuranSpecialArtGeometry.c(0.92, 0.78, 0.46, 0.12), QuranSpecialArtGeometry.c(0, 0, 0, 0)]
+                    : [QuranSpecialArtGeometry.c(0.08, 0.44, 0.54, 0.18), QuranSpecialArtGeometry.c(0.72, 0.48, 0.12, 0.10), QuranSpecialArtGeometry.c(0, 0, 0, 0)]
+                if let aGlow = CGGradient(colorsSpace: space, colors: ashuraAura as CFArray, locations: [0.0, 0.54, 1.0]) {
+                    cg.drawRadialGradient(aGlow, startCenter: CGPoint(x: cx, y: cy), startRadius: 0, endCenter: CGPoint(x: cx, y: cy), endRadius: 152.0, options: [])
+                }
+
+                // Rippling Concentric Harmonic Wave Rings
+                for (rad, lw, al) in [(CGFloat(122.0), CGFloat(0.65), CGFloat(0.34)), (CGFloat(112.0), CGFloat(0.95), CGFloat(0.56))] {
+                    cg.setStrokeColor(isDark ? QuranSpecialArtGeometry.c(0.72, 0.92, 0.96, al) : QuranSpecialArtGeometry.c(0.08, 0.36, 0.46, al * 1.15))
+                    cg.setLineWidth(lw)
+                    cg.strokeEllipse(in: CGRect(x: cx - rad, y: cy - rad, width: rad * 2, height: rad * 2))
+                }
+
+                // True 10-Pointed Decagram ({10/3} & {10/4}) — Symbolizing Al-'Ashir (the 10th of Muharram)
+                let decaOuter = QuranSpecialArtGeometry.makeSchlafliStarPath(cx: cx, cy: cy, radius: 108.0, n: 10, step: 3)
+                let decaInner = QuranSpecialArtGeometry.makeSchlafliStarPath(cx: cx, cy: cy, radius: 90.0, n: 10, step: 4, rotationRad: -.pi * 0.5 + .pi / 10.0)
+                QuranSpecialArtGeometry.strokeGradientPath(
+                    cg: cg,
+                    path: decaOuter,
+                    lineWidth: isDark ? 1.25 : 1.40,
+                    colors: isDark
+                        ? [QuranSpecialArtGeometry.c(0.96, 0.88, 0.62, 0.82), QuranSpecialArtGeometry.c(0.62, 0.90, 0.94, 0.72)]
+                        : [QuranSpecialArtGeometry.c(0.64, 0.44, 0.09, 0.84), QuranSpecialArtGeometry.c(0.07, 0.34, 0.44, 0.78)],
+                    locations: [0.0, 1.0],
+                    start: CGPoint(x: cx - 108, y: cy - 108),
+                    end: CGPoint(x: cx + 108, y: cy + 108)
+                )
+                QuranSpecialArtGeometry.strokeGradientPath(
+                    cg: cg,
+                    path: decaInner,
+                    lineWidth: 0.80,
+                    colors: isDark
+                        ? [QuranSpecialArtGeometry.c(0.74, 0.94, 0.96, 0.52), QuranSpecialArtGeometry.c(0.96, 0.84, 0.54, 0.52)]
+                        : [QuranSpecialArtGeometry.c(0.07, 0.34, 0.44, 0.58), QuranSpecialArtGeometry.c(0.64, 0.44, 0.09, 0.58)],
+                    locations: [0.0, 1.0],
+                    start: CGPoint(x: cx, y: cy - 90),
+                    end: CGPoint(x: cx, y: cy + 90)
+                )
+
+                cg.setFillColor(isDark ? QuranSpecialArtGeometry.c(0.03, 0.11, 0.16, 0.74) : QuranSpecialArtGeometry.c(0.96, 0.99, 1.00, 0.88))
+                cg.fillEllipse(in: CGRect(x: cx - 64.0, y: cy - 64.0, width: 128.0, height: 128.0))
+                cg.setStrokeColor(isDark ? QuranSpecialArtGeometry.c(0.94, 0.84, 0.56, 0.64) : QuranSpecialArtGeometry.c(0.62, 0.42, 0.09, 0.70))
+                cg.setLineWidth(0.95)
+                cg.strokeEllipse(in: CGRect(x: cx - 64.0, y: cy - 64.0, width: 128.0, height: 128.0))
+
+                let ashuraGlyph = QuranOccasionCalligraphyView.normalizedGlyph(for: .dayOfAshura)
+                let ashuraH = min(31.0, 108.0 / max(1.0, ashuraGlyph.aspect))
+                QuranSpecialArtGeometry.drawNormalizedGlyph(
+                    cg: cg,
+                    item: ashuraGlyph,
+                    cx: cx,
+                    cy: cy + 2.0,
+                    height: ashuraH,
+                    topColor: isDark ? QuranSpecialArtGeometry.c(0.95, 0.99, 1.00) : QuranSpecialArtGeometry.c(0.06, 0.26, 0.34),
+                    midColor: isDark ? QuranSpecialArtGeometry.c(0.92, 0.78, 0.46) : QuranSpecialArtGeometry.c(0.60, 0.42, 0.10),
+                    botColor: isDark ? QuranSpecialArtGeometry.c(0.80, 0.93, 0.96) : QuranSpecialArtGeometry.c(0.08, 0.30, 0.40)
+                )
+
+            case .mawlidNabi:
+                // 10. MAWLID AN-NABI (12 RABI' AL-AWWAL): Classical Ottoman Hilye-i Şerif Illuminated Rumi Floral Wreath (Shamse) + المولد النبوي
+                let mawlidAura: [CGColor] = isDark
+                    ? [QuranSpecialArtGeometry.c(0.96, 0.80, 0.56, 0.24), QuranSpecialArtGeometry.c(0.28, 0.58, 0.36, 0.12), QuranSpecialArtGeometry.c(0, 0, 0, 0)]
+                    : [QuranSpecialArtGeometry.c(0.76, 0.48, 0.24, 0.20), QuranSpecialArtGeometry.c(0.16, 0.42, 0.24, 0.10), QuranSpecialArtGeometry.c(0, 0, 0, 0)]
+                if let mGlow = CGGradient(colorsSpace: space, colors: mawlidAura as CFArray, locations: [0.0, 0.54, 1.0]) {
+                    cg.drawRadialGradient(mGlow, startCenter: CGPoint(x: cx, y: cy), startRadius: 0, endCenter: CGPoint(x: cx, y: cy), endRadius: 152.0, options: [])
+                }
+
+                // DecoType Mishafi Gold Rumi Floral Wreath (Authentic Ottoman Hilye Shamse!)
+                let wreath = QuranMushafIlluminationView.normalizedGlyph(for: .rumiFloralWreath)
+                QuranSpecialArtGeometry.drawNormalizedGlyph(
+                    cg: cg,
+                    item: wreath,
+                    cx: cx,
+                    cy: cy,
+                    height: 224.0,
+                    topColor: isDark ? QuranSpecialArtGeometry.c(1.00, 0.93, 0.74, 0.82) : QuranSpecialArtGeometry.c(0.68, 0.42, 0.14, 0.84),
+                    midColor: isDark ? QuranSpecialArtGeometry.c(0.90, 0.68, 0.44, 0.76) : QuranSpecialArtGeometry.c(0.16, 0.38, 0.22, 0.76),
+                    botColor: isDark ? QuranSpecialArtGeometry.c(0.96, 0.88, 0.68, 0.82) : QuranSpecialArtGeometry.c(0.68, 0.42, 0.14, 0.84)
+                )
+
+                // Double-ruled Classical Hilye Beyzi Medallion Ring
+                cg.setStrokeColor(isDark ? QuranSpecialArtGeometry.c(0.98, 0.86, 0.62, 0.58) : QuranSpecialArtGeometry.c(0.64, 0.38, 0.14, 0.64))
+                cg.setLineWidth(1.1)
+                cg.strokeEllipse(in: CGRect(x: cx - 72.0, y: cy - 72.0, width: 144.0, height: 144.0))
+                cg.setLineWidth(0.6)
+                cg.strokeEllipse(in: CGRect(x: cx - 67.0, y: cy - 67.0, width: 134.0, height: 134.0))
+
+                let mawlidGlyph = QuranOccasionCalligraphyView.normalizedGlyph(for: .mawlidNabi)
+                let mawlidH = min(33.0, 114.0 / max(1.0, mawlidGlyph.aspect))
+                QuranSpecialArtGeometry.drawNormalizedGlyph(
+                    cg: cg,
+                    item: mawlidGlyph,
+                    cx: cx,
+                    cy: cy + 2.0,
+                    height: mawlidH,
+                    topColor: isDark ? QuranSpecialArtGeometry.c(1.00, 0.97, 0.90) : QuranSpecialArtGeometry.c(0.14, 0.30, 0.18),
+                    midColor: isDark ? QuranSpecialArtGeometry.c(0.94, 0.75, 0.48) : QuranSpecialArtGeometry.c(0.66, 0.38, 0.18),
+                    botColor: isDark ? QuranSpecialArtGeometry.c(0.94, 0.96, 0.88) : QuranSpecialArtGeometry.c(0.18, 0.34, 0.21)
+                )
+
+            case .israMiraj:
+                // 11. ISRA' & MI'RAJ (27 RAJAB): Al-Aqsa Dome of the Rock Octagonal {8/3} Sanctuary Vault + 7 Ascending Samawat Celestial Arcs + الإسراء والمعراج
+                let mirajAura: [CGColor] = isDark
+                    ? [QuranSpecialArtGeometry.c(0.36, 0.80, 0.96, 0.24), QuranSpecialArtGeometry.c(0.96, 0.80, 0.38, 0.12), QuranSpecialArtGeometry.c(0, 0, 0, 0)]
+                    : [QuranSpecialArtGeometry.c(0.06, 0.38, 0.66, 0.20), QuranSpecialArtGeometry.c(0.74, 0.50, 0.10, 0.10), QuranSpecialArtGeometry.c(0, 0, 0, 0)]
+                if let mGlow = CGGradient(colorsSpace: space, colors: mirajAura as CFArray, locations: [0.0, 0.52, 1.0]) {
+                    cg.drawRadialGradient(mGlow, startCenter: CGPoint(x: cx, y: cy - 10.0), startRadius: 0, endCenter: CGPoint(x: cx, y: cy), endRadius: 154.0, options: [])
+                }
+
+                // Seven Ascending Concentric Samawat (Seven Heavens) Luminous Celestial Arcs above Sanctuary
+                for level in 0..<7 {
+                    let frac = CGFloat(level) / 6.0
+                    let arcR: CGFloat = 54.0 + frac * 66.0
+                    let arcCY: CGFloat = cy + 16.0 - frac * 18.0
+                    let arcPath = CGMutablePath()
+                    arcPath.addArc(center: CGPoint(x: cx, y: arcCY), radius: arcR, startAngle: .pi * 1.14, endAngle: .pi * 1.86, clockwise: false)
+                    let al: CGFloat = (isDark ? 0.66 : 0.72) * (1.0 - frac * 0.48)
+                    QuranSpecialArtGeometry.strokeGradientPath(
+                        cg: cg,
+                        path: arcPath,
+                        lineWidth: level == 0 ? 1.25 : 0.80,
+                        colors: [
+                            QuranSpecialArtGeometry.c(0, 0, 0, 0),
+                            isDark
+                                ? (level % 2 == 0 ? QuranSpecialArtGeometry.c(0.98, 0.86, 0.48, al) : QuranSpecialArtGeometry.c(0.58, 0.90, 1.00, al))
+                                : (level % 2 == 0 ? QuranSpecialArtGeometry.c(0.66, 0.44, 0.08, al) : QuranSpecialArtGeometry.c(0.06, 0.34, 0.58, al)),
+                            QuranSpecialArtGeometry.c(0, 0, 0, 0)
+                        ],
+                        locations: [0.0, 0.50, 1.0],
+                        start: CGPoint(x: cx - arcR, y: arcCY),
+                        end: CGPoint(x: cx + arcR, y: arcCY)
+                    )
+                }
+
+                // Al-Aqsa Qubbat as-Sakhrah {8/3} Octagonal Star Vault Plan
+                let aqsaVault = QuranSpecialArtGeometry.makeSchlafliStarPath(cx: cx, cy: cy + 12.0, radius: 104.0, n: 8, step: 3)
+                QuranSpecialArtGeometry.strokeGradientPath(
+                    cg: cg,
+                    path: aqsaVault,
+                    lineWidth: isDark ? 1.20 : 1.35,
+                    colors: isDark
+                        ? [QuranSpecialArtGeometry.c(0.98, 0.86, 0.48, 0.78), QuranSpecialArtGeometry.c(0.46, 0.86, 0.98, 0.64)]
+                        : [QuranSpecialArtGeometry.c(0.66, 0.44, 0.08, 0.82), QuranSpecialArtGeometry.c(0.06, 0.32, 0.56, 0.76)],
+                    locations: [0.0, 1.0],
+                    start: CGPoint(x: cx, y: cy - 92.0),
+                    end: CGPoint(x: cx, y: cy + 116.0)
+                )
+
+                // Zenith Sidrah Crown Rosette
+                let zenithRosette = QuranMushafIlluminationView.normalizedGlyph(for: .rubElHizbShamsa)
+                QuranSpecialArtGeometry.drawNormalizedGlyph(
+                    cg: cg,
+                    item: zenithRosette,
+                    cx: cx,
+                    cy: cy - 114.0,
+                    height: 22.0,
+                    topColor: isDark ? QuranSpecialArtGeometry.c(1.00, 0.94, 0.74, 0.90) : QuranSpecialArtGeometry.c(0.68, 0.46, 0.08, 0.90),
+                    midColor: isDark ? QuranSpecialArtGeometry.c(0.56, 0.90, 1.00, 0.86) : QuranSpecialArtGeometry.c(0.06, 0.34, 0.58, 0.86),
+                    botColor: isDark ? QuranSpecialArtGeometry.c(1.00, 0.90, 0.62, 0.90) : QuranSpecialArtGeometry.c(0.68, 0.46, 0.08, 0.90)
+                )
+
+                cg.setFillColor(isDark ? QuranSpecialArtGeometry.c(0.03, 0.10, 0.22, 0.74) : QuranSpecialArtGeometry.c(0.96, 0.99, 1.00, 0.88))
+                cg.fillEllipse(in: CGRect(x: cx - 64.0, y: cy + 12.0 - 64.0, width: 128.0, height: 128.0))
+                cg.setStrokeColor(isDark ? QuranSpecialArtGeometry.c(0.96, 0.84, 0.48, 0.64) : QuranSpecialArtGeometry.c(0.64, 0.43, 0.08, 0.70))
+                cg.setLineWidth(0.95)
+                cg.strokeEllipse(in: CGRect(x: cx - 64.0, y: cy + 12.0 - 64.0, width: 128.0, height: 128.0))
+
+                let mirajGlyph = QuranOccasionCalligraphyView.normalizedGlyph(for: .israMiraj)
+                let mirajH = min(30.0, 108.0 / max(1.0, mirajGlyph.aspect))
+                QuranSpecialArtGeometry.drawNormalizedGlyph(
+                    cg: cg,
+                    item: mirajGlyph,
+                    cx: cx,
+                    cy: cy + 14.0,
+                    height: mirajH,
+                    topColor: isDark ? QuranSpecialArtGeometry.c(0.96, 0.99, 1.00) : QuranSpecialArtGeometry.c(0.05, 0.23, 0.42),
+                    midColor: isDark ? QuranSpecialArtGeometry.c(0.95, 0.79, 0.40) : QuranSpecialArtGeometry.c(0.64, 0.43, 0.08),
+                    botColor: isDark ? QuranSpecialArtGeometry.c(0.76, 0.92, 0.98) : QuranSpecialArtGeometry.c(0.07, 0.28, 0.48)
+                )
             }
         }
 

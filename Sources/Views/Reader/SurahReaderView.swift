@@ -1745,6 +1745,28 @@ private func buildPageGroups(for surah: Surah) -> [SurahPageGroup] {
     return groups
 }
 
+/// Computes a precise viewport-aligned vertical `UnitPoint` for `targetAyah` inside a multi-verse Mushaf / Continuous-Flow page so verses near the middle or bottom of a long page (such as QS. Al-Baqarah 2:185 on Page 28) always land inside the active reading zone.
+fileprivate func readerPageTargetAnchor(targetAyah: Int, in pageAyahs: [Ayah]) -> UnitPoint {
+    guard pageAyahs.count > 1,
+          let targetIdx = pageAyahs.firstIndex(where: { $0.number == targetAyah }),
+          targetIdx > 0 else {
+        return UnitPoint(x: 0.5, y: 0.12)
+    }
+    var precedingWeight = 0
+    var totalWeight = 0
+    for (idx, item) in pageAyahs.enumerated() {
+        let weight = max(24, item.arabic.count)
+        if idx < targetIdx {
+            precedingWeight += weight
+        }
+        totalWeight += weight
+    }
+    guard totalWeight > 0 else { return UnitPoint(x: 0.5, y: 0.14) }
+    let fraction = CGFloat(precedingWeight) / CGFloat(totalWeight)
+    let clampedY = min(0.80, max(0.14, 0.12 + fraction * 0.72))
+    return UnitPoint(x: 0.5, y: clampedY)
+}
+
 // MARK: - Mode 1: Vertical Verse List Reader (Balanced Row-by-Row or Continuous Arabic with Tajwid!)
 
 private struct AyahListReaderView: View {
@@ -1780,6 +1802,7 @@ private struct AyahListReaderView: View {
     let onOpenSurah: (Int) -> Void
 
     @State private var didAutoScroll: Bool = false
+    @State private var exactScrollSettleTask: Task<Void, Never>? = nil
     @State private var isUserScrolling: Bool = false
     @State private var lastUserScrollEndDate: Date = .distantPast
     @State private var lastAutoFollowedPage: Int = 0
@@ -2122,22 +2145,12 @@ private struct AyahListReaderView: View {
                 lastAutoFollowedAyah = max(1, pendingTarget ?? 1)
                 if let target = pendingTarget, target > 1, !didAutoScroll {
                     didAutoScroll = true
-                    if isContinuousFlow,
-                       let aObj = repository.ayah(surah: surah.number, ayah: target),
-                       aObj.page == surah.startPage && target <= 4 {
-                        lastAutoFollowedPage = aObj.page
-                        return
-                    }
-                    DispatchQueue.main.async {
-                        guard !isUserScrolling else { return }
-                        if isContinuousFlow, let aObj = repository.ayah(surah: surah.number, ayah: target) {
-                            lastAutoFollowedPage = aObj.page
-                            proxy.scrollTo("page-\(aObj.page)", anchor: UnitPoint(x: 0.5, y: 0.14))
-                        } else {
-                            proxy.scrollTo(target, anchor: UnitPoint(x: 0.5, y: 0.16))
-                        }
-                    }
+                    scheduleExactAyahJump(to: target, proxy: proxy, animated: false)
                 }
+            }
+            .onDisappear {
+                exactScrollSettleTask?.cancel()
+                exactScrollSettleTask = nil
             }
             .onChange(of: activeVerse.autoAdvanceTick) { _, _ in
                 guard activeVerse.surahNumber == surah.number,
@@ -2164,32 +2177,90 @@ private struct AyahListReaderView: View {
                 }
             }
             .onChange(of: surah.number) { _, _ in
+                exactScrollSettleTask?.cancel()
                 viewportTracker.mountedAyahs.removeAll()
-                lastAutoFollowedPage = surah.startPage
-                lastAutoFollowedAyah = 1
-                withAnimation(QuranLiquidSpring.viscous) {
-                    proxy.scrollTo("surah-hero-top", anchor: .top)
+                let pendingTarget = targetAyahNumber
+                onConsumeTargetAyah?()
+                if let target = pendingTarget, target > 1 {
+                    scheduleExactAyahJump(to: target, proxy: proxy, animated: false)
+                } else {
+                    lastAutoFollowedPage = surah.startPage
+                    lastAutoFollowedAyah = 1
+                    withAnimation(QuranLiquidSpring.viscous) {
+                        proxy.scrollTo("surah-hero-top", anchor: .top)
+                    }
                 }
             }
             .onChange(of: pendingJumpAyahNumber) { _, targetAyah in
                 guard let targetAyah else { return }
                 pendingJumpAyahNumber = nil
                 isAutoFollowDetached = false
-                lastAutoFollowedAyah = targetAyah
-                withAnimation(QuranLiquidSpring.viscous) {
-                    if isContinuousFlow, let aObj = repository.ayah(surah: surah.number, ayah: targetAyah) {
-                        lastAutoFollowedPage = aObj.page
-                        if aObj.page == surah.startPage && targetAyah <= 4 {
-                            proxy.scrollTo("surah-hero-top", anchor: .top)
-                        } else {
-                            proxy.scrollTo("page-\(aObj.page)", anchor: UnitPoint(x: 0.5, y: 0.14))
-                        }
-                    } else if targetAyah == 1 {
+                scheduleExactAyahJump(to: targetAyah, proxy: proxy, animated: true)
+            }
+        }
+    }
+
+    private func scheduleExactAyahJump(to rawTarget: Int, proxy: ScrollViewProxy, animated: Bool) {
+        exactScrollSettleTask?.cancel()
+        let clamped = min(surah.ayahCount, max(1, rawTarget))
+        lastAutoFollowedAyah = clamped
+        visibleAyahNumber = clamped
+
+        let ayahObj = repository.ayah(surah: surah.number, ayah: clamped)
+        if let ayahObj {
+            visiblePageNumber = ayahObj.page
+            visibleJuzNumber = ayahObj.juz
+            lastAutoFollowedPage = ayahObj.page
+        }
+        if clamped > 2 && !isCondensedDock {
+            isCondensedDock = true
+        }
+
+        let groups = pageGroups
+        let continuous = isContinuousFlow
+        let startPage = surah.startPage
+
+        func executeScroll(useSpring: Bool) {
+            guard !isUserScrolling else { return }
+            let action = {
+                if clamped <= 1 {
+                    proxy.scrollTo("surah-hero-top", anchor: .top)
+                } else if continuous, let ayahObj {
+                    if ayahObj.page == startPage && clamped <= 3 {
                         proxy.scrollTo("surah-hero-top", anchor: .top)
                     } else {
-                        proxy.scrollTo(targetAyah, anchor: UnitPoint(x: 0.5, y: 0.18))
+                        let pageAyahs = groups.first(where: { $0.page == ayahObj.page })?.ayahs ?? []
+                        let anchor = readerPageTargetAnchor(targetAyah: clamped, in: pageAyahs)
+                        proxy.scrollTo("page-\(ayahObj.page)", anchor: anchor)
                     }
+                } else {
+                    proxy.scrollTo(clamped, anchor: UnitPoint(x: 0.5, y: 0.14))
                 }
+            }
+            if useSpring {
+                withAnimation(QuranLiquidSpring.viscous, action)
+            } else {
+                var tx = Transaction()
+                tx.disablesAnimations = true
+                withTransaction(tx, action)
+            }
+        }
+
+        exactScrollSettleTask = Task { @MainActor in
+            await Task.yield()
+            guard !Task.isCancelled else { return }
+            executeScroll(useSpring: animated)
+
+            // Second & third layout-settled passes overcome LazyVStack cell height estimation drift on deep ayahs (e.g., Al-Baqarah 2:185)!
+            guard clamped > 4 else { return }
+            try? await Task.sleep(nanoseconds: 55_000_000)
+            guard !Task.isCancelled, !isUserScrolling else { return }
+            executeScroll(useSpring: false)
+
+            try? await Task.sleep(nanoseconds: 85_000_000)
+            guard !Task.isCancelled, !isUserScrolling else { return }
+            if continuous || !viewportTracker.mountedAyahs.contains(clamped) || clamped > 30 {
+                executeScroll(useSpring: false)
             }
         }
     }
@@ -2237,6 +2308,7 @@ private struct MushafSurahScrollReaderView: View {
     let onOpenSurah: (Int) -> Void
 
     @State private var didAutoScroll: Bool = false
+    @State private var exactMushafScrollTask: Task<Void, Never>? = nil
     @State private var isUserScrolling: Bool = false
     @State private var lastUserScrollEndDate: Date = .distantPast
     @State private var lastAutoFollowedPage: Int = 0
@@ -2433,19 +2505,14 @@ private struct MushafSurahScrollReaderView: View {
                 visiblePageNumber = surah.startPage
                 visibleJuzNumber = surah.startJuz
                 lastAutoFollowedPage = surah.startPage
-                if let target = pendingTarget, target > 1, !didAutoScroll,
-                   let aObj = repository.ayah(surah: surah.number, ayah: target) {
+                if let target = pendingTarget, target > 1, !didAutoScroll {
                     didAutoScroll = true
-                    visiblePageNumber = aObj.page
-                    visibleJuzNumber = aObj.juz
-                    lastAutoFollowedPage = aObj.page
-                    // Stay cleanly at the top when the target verse is near the opening of the Surah's first page (never shove SurahHeroHeaderBanner offscreen!)
-                    guard aObj.page > surah.startPage || target > 4 else { return }
-                    DispatchQueue.main.async {
-                        guard !isUserScrolling else { return }
-                        proxy.scrollTo("mushaf-page-\(aObj.page)", anchor: UnitPoint(x: 0.5, y: 0.14))
-                    }
+                    scheduleExactMushafJump(to: target, proxy: proxy, animated: false)
                 }
+            }
+            .onDisappear {
+                exactMushafScrollTask?.cancel()
+                exactMushafScrollTask = nil
             }
             .onChange(of: activeVerse.autoAdvanceTick) { _, _ in
                 guard activeVerse.surahNumber == surah.number,
@@ -2463,7 +2530,12 @@ private struct MushafSurahScrollReaderView: View {
                 }
             }
             .onChange(of: surah.number) { _, _ in
-                if let first = pageGroups.first {
+                exactMushafScrollTask?.cancel()
+                let pendingTarget = targetAyahNumber
+                onConsumeTargetAyah?()
+                if let target = pendingTarget, target > 1 {
+                    scheduleExactMushafJump(to: target, proxy: proxy, animated: false)
+                } else if let first = pageGroups.first {
                     visiblePageNumber = first.page
                     visibleJuzNumber = first.juz
                     lastAutoFollowedPage = first.page
@@ -2473,24 +2545,56 @@ private struct MushafSurahScrollReaderView: View {
                 }
             }
             .onChange(of: pendingJumpAyahNumber) { _, targetAyah in
-                guard let targetAyah,
-                      let aObj = repository.ayah(surah: surah.number, ayah: targetAyah) else {
-                    pendingJumpAyahNumber = nil
-                    return
-                }
+                guard let targetAyah else { return }
                 pendingJumpAyahNumber = nil
                 isAutoFollowDetached = false
-                visiblePageNumber = aObj.page
-                visibleJuzNumber = aObj.juz
-                lastAutoFollowedPage = aObj.page
-                withAnimation(QuranLiquidSpring.viscous) {
-                    if aObj.page == surah.startPage && targetAyah <= 4 {
-                        proxy.scrollTo("surah-hero-top", anchor: .top)
-                    } else {
-                        proxy.scrollTo("mushaf-page-\(aObj.page)", anchor: UnitPoint(x: 0.5, y: 0.14))
-                    }
+                scheduleExactMushafJump(to: targetAyah, proxy: proxy, animated: true)
+            }
+        }
+    }
+
+    private func scheduleExactMushafJump(to rawTarget: Int, proxy: ScrollViewProxy, animated: Bool) {
+        exactMushafScrollTask?.cancel()
+        let clamped = min(surah.ayahCount, max(1, rawTarget))
+        guard let aObj = repository.ayah(surah: surah.number, ayah: clamped) else { return }
+        visiblePageNumber = aObj.page
+        visibleJuzNumber = aObj.juz
+        lastAutoFollowedPage = aObj.page
+        if (aObj.page > surah.startPage || clamped > 3) && !isCondensedDock {
+            isCondensedDock = true
+        }
+        let groups = pageGroups
+        let startPage = surah.startPage
+        let pageAyahs = groups.first(where: { $0.page == aObj.page })?.ayahs ?? []
+        let anchor = readerPageTargetAnchor(targetAyah: clamped, in: pageAyahs)
+
+        func executeScroll(useSpring: Bool) {
+            guard !isUserScrolling else { return }
+            let action = {
+                if aObj.page == startPage && clamped <= 3 {
+                    proxy.scrollTo("surah-hero-top", anchor: .top)
+                } else {
+                    proxy.scrollTo("mushaf-page-\(aObj.page)", anchor: anchor)
                 }
             }
+            if useSpring {
+                withAnimation(QuranLiquidSpring.viscous, action)
+            } else {
+                var tx = Transaction()
+                tx.disablesAnimations = true
+                withTransaction(tx, action)
+            }
+        }
+
+        exactMushafScrollTask = Task { @MainActor in
+            await Task.yield()
+            guard !Task.isCancelled else { return }
+            executeScroll(useSpring: animated)
+
+            guard aObj.page > startPage || clamped > 3 else { return }
+            try? await Task.sleep(nanoseconds: 65_000_000)
+            guard !Task.isCancelled, !isUserScrolling else { return }
+            executeScroll(useSpring: false)
         }
     }
 }
@@ -2525,6 +2629,7 @@ private struct MushafTranslationFlowReaderView: View {
     let onOpenSurah: (Int) -> Void
 
     @State private var didAutoScroll: Bool = false
+    @State private var exactTranslationScrollTask: Task<Void, Never>? = nil
     @State private var isUserScrolling: Bool = false
     @State private var lastUserScrollEndDate: Date = .distantPast
     @State private var lastAutoFollowedPage: Int = 0
@@ -2734,19 +2839,14 @@ private struct MushafTranslationFlowReaderView: View {
                 visiblePageNumber = surah.startPage
                 visibleJuzNumber = surah.startJuz
                 lastAutoFollowedPage = surah.startPage
-                if let target = pendingTarget, target > 1, !didAutoScroll,
-                   let aObj = repository.ayah(surah: surah.number, ayah: target) {
+                if let target = pendingTarget, target > 1, !didAutoScroll {
                     didAutoScroll = true
-                    visiblePageNumber = aObj.page
-                    visibleJuzNumber = aObj.juz
-                    visibleAyahNumber = aObj.number
-                    lastAutoFollowedPage = aObj.page
-                    guard aObj.page > surah.startPage || target > 4 else { return }
-                    DispatchQueue.main.async {
-                        guard !isUserScrolling else { return }
-                        proxy.scrollTo("trans-page-\(aObj.page)", anchor: UnitPoint(x: 0.5, y: 0.14))
-                    }
+                    scheduleExactTranslationJump(to: target, proxy: proxy, animated: false)
                 }
+            }
+            .onDisappear {
+                exactTranslationScrollTask?.cancel()
+                exactTranslationScrollTask = nil
             }
             .onChange(of: activeVerse.autoAdvanceTick) { _, _ in
                 guard activeVerse.surahNumber == surah.number,
@@ -2764,7 +2864,12 @@ private struct MushafTranslationFlowReaderView: View {
                 }
             }
             .onChange(of: surah.number) { _, _ in
-                if let first = pageGroups.first {
+                exactTranslationScrollTask?.cancel()
+                let pendingTarget = targetAyahNumber
+                onConsumeTargetAyah?()
+                if let target = pendingTarget, target > 1 {
+                    scheduleExactTranslationJump(to: target, proxy: proxy, animated: false)
+                } else if let first = pageGroups.first {
                     visiblePageNumber = first.page
                     visibleJuzNumber = first.juz
                     lastAutoFollowedPage = first.page
@@ -2774,25 +2879,57 @@ private struct MushafTranslationFlowReaderView: View {
                 }
             }
             .onChange(of: pendingJumpAyahNumber) { _, targetAyah in
-                guard let targetAyah,
-                      let aObj = repository.ayah(surah: surah.number, ayah: targetAyah) else {
-                    pendingJumpAyahNumber = nil
-                    return
-                }
+                guard let targetAyah else { return }
                 pendingJumpAyahNumber = nil
                 isAutoFollowDetached = false
-                visiblePageNumber = aObj.page
-                visibleJuzNumber = aObj.juz
-                visibleAyahNumber = aObj.number
-                lastAutoFollowedPage = aObj.page
-                withAnimation(QuranLiquidSpring.viscous) {
-                    if aObj.page == surah.startPage && targetAyah <= 4 {
-                        proxy.scrollTo("surah-hero-top", anchor: .top)
-                    } else {
-                        proxy.scrollTo("trans-page-\(aObj.page)", anchor: UnitPoint(x: 0.5, y: 0.14))
-                    }
+                scheduleExactTranslationJump(to: targetAyah, proxy: proxy, animated: true)
+            }
+        }
+    }
+
+    private func scheduleExactTranslationJump(to rawTarget: Int, proxy: ScrollViewProxy, animated: Bool) {
+        exactTranslationScrollTask?.cancel()
+        let clamped = min(surah.ayahCount, max(1, rawTarget))
+        guard let aObj = repository.ayah(surah: surah.number, ayah: clamped) else { return }
+        visiblePageNumber = aObj.page
+        visibleJuzNumber = aObj.juz
+        visibleAyahNumber = aObj.number
+        lastAutoFollowedPage = aObj.page
+        if (aObj.page > surah.startPage || clamped > 3) && !isCondensedDock {
+            isCondensedDock = true
+        }
+        let groups = pageGroups
+        let startPage = surah.startPage
+        let pageAyahs = groups.first(where: { $0.page == aObj.page })?.ayahs ?? []
+        let anchor = readerPageTargetAnchor(targetAyah: clamped, in: pageAyahs)
+
+        func executeScroll(useSpring: Bool) {
+            guard !isUserScrolling else { return }
+            let action = {
+                if aObj.page == startPage && clamped <= 3 {
+                    proxy.scrollTo("surah-hero-top", anchor: .top)
+                } else {
+                    proxy.scrollTo("trans-page-\(aObj.page)", anchor: anchor)
                 }
             }
+            if useSpring {
+                withAnimation(QuranLiquidSpring.viscous, action)
+            } else {
+                var tx = Transaction()
+                tx.disablesAnimations = true
+                withTransaction(tx, action)
+            }
+        }
+
+        exactTranslationScrollTask = Task { @MainActor in
+            await Task.yield()
+            guard !Task.isCancelled else { return }
+            executeScroll(useSpring: animated)
+
+            guard aObj.page > startPage || clamped > 3 else { return }
+            try? await Task.sleep(nanoseconds: 65_000_000)
+            guard !Task.isCancelled, !isUserScrolling else { return }
+            executeScroll(useSpring: false)
         }
     }
 }

@@ -148,6 +148,8 @@ struct SettingsView: View {
     @EnvironmentObject private var store: QuranStore
     @EnvironmentObject private var audio: QuranAudioPlayer
     @Environment(\.quranTheme) private var theme
+    @Environment(\.quranAppearance) private var appearance
+    @Environment(\.colorScheme) private var systemScheme
 
     @Namespace private var profileNameLiquidNS
 
@@ -155,7 +157,34 @@ struct SettingsView: View {
     @State private var isEditingProfileName: Bool = false
     @State private var profileNameDraft: String = ""
     @State private var profileNameJellyScale: CGFloat = 1.0
+    @State private var streakLunarReveal: CGFloat = 0.0
+    @State private var streakDisplayedCount: Int = 0
+    @State private var streakEntranceTask: Task<Void, Never>? = nil
     @FocusState private var isProfileNameFocused: Bool
+
+    private var isDarkResolved: Bool {
+        (appearance.preferredColorScheme ?? systemScheme) == .dark
+    }
+
+    private func replayManazilStreakAnimation() {
+        streakEntranceTask?.cancel()
+        store.recalculateUnifiedHabitStreak()
+        let targetDays = store.streakDays
+        var resetTx = Transaction()
+        resetTx.disablesAnimations = true
+        withTransaction(resetTx) {
+            streakLunarReveal = 0.0
+            streakDisplayedCount = 0
+        }
+        streakEntranceTask = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 55_000_000)
+            guard !Task.isCancelled else { return }
+            withAnimation(.interpolatingSpring(mass: 0.52, stiffness: 145, damping: 14.5)) {
+                streakLunarReveal = 1.0
+                streakDisplayedCount = targetDays
+            }
+        }
+    }
 
     private var kenyalProfileNameSpring: Animation {
         .interpolatingSpring(mass: 0.42, stiffness: 285, damping: 13.8)
@@ -253,137 +282,173 @@ struct SettingsView: View {
                                 .id("settings-root-top")
 
                             VStack(alignment: .leading, spacing: 16) {
-                                // 1. Clean Minimalist Native iOS Typographic Profile Card (Zero Profile Photo!)
+                                // 1. Clean Minimalist Native iOS Typographic Profile Card + Adaptive Optical Silk-Glass Surface & Animated Manazil Lunar Streak
                                 VStack(alignment: .leading, spacing: 14) {
-                                    VStack(alignment: .leading, spacing: 6) {
-                                        Text("\(greetingSalutation(for: lang)) · \(store.hijriDateString(date: Date()))")
-                                            .font(.system(size: 12, weight: .medium))
-                                            .foregroundStyle(t.secondaryInk)
-                                            .lineLimit(1)
-                                            .minimumScaleFactor(0.85)
+                                    HStack(alignment: .center, spacing: 12) {
+                                        VStack(alignment: .leading, spacing: 6) {
+                                            Text("\(greetingSalutation(for: lang)) · \(store.hijriDateString(date: Date()))")
+                                                .font(.system(size: 12, weight: .medium))
+                                                .foregroundStyle(t.secondaryInk)
+                                                .lineLimit(1)
+                                                .minimumScaleFactor(0.82)
 
-                                        settingsRootGlassContainer {
-                                            ZStack(alignment: .leading) {
-                                                if isEditingProfileName {
-                                                    HStack(spacing: 8) {
-                                                        HStack(spacing: 6) {
-                                                            TextField(
-                                                                L.m(
-                                                                    lang,
-                                                                    en: "Your name",
-                                                                    id: "Nama panggilanmu",
-                                                                    nl: "Jouw naam",
-                                                                    fr: "Votre prénom",
-                                                                    de: "Dein Name",
-                                                                    zh: "你的称呼",
-                                                                    ja: "お名前"
-                                                                ),
-                                                                text: $profileNameDraft
-                                                            )
-                                                            .font(.system(size: 16.5, weight: .semibold))
-                                                            .foregroundStyle(t.primaryInk)
-                                                            .tint(t.accent)
-                                                            .focused($isProfileNameFocused)
-                                                            .submitLabel(.done)
-                                                            .autocorrectionDisabled()
-                                                            .onSubmit {
-                                                                commitProfileNameEdit()
-                                                            }
-
-                                                            if !profileNameDraft.isEmpty {
-                                                                Button {
-                                                                    QuranHaptics.light()
-                                                                    profileNameDraft = ""
-                                                                } label: {
-                                                                    Image(systemName: "xmark.circle.fill")
-                                                                        .font(.system(size: 15))
-                                                                        .foregroundStyle(t.secondaryInk.opacity(0.55))
-                                                                }
-                                                                .buttonStyle(.plain)
-                                                            }
-                                                        }
-                                                        .padding(.horizontal, 16)
-                                                        .frame(maxWidth: .infinity, alignment: .leading)
-                                                        .frame(height: 44)
-                                                        .quranGlassCapsule(interactive: true)
-                                                        .matchedGeometryEffect(id: "meProfileNameLiquidBody", in: profileNameLiquidNS)
-
-                                                        Button {
-                                                            commitProfileNameEdit()
-                                                        } label: {
-                                                            Image(systemName: "checkmark")
-                                                                .font(.system(size: 14.5, weight: .bold))
-                                                                .foregroundStyle(t.primaryInk)
-                                                                .frame(width: 44, height: 44)
-                                                                .contentShape(Circle())
-                                                                .quranGlassOrb(interactive: true)
-                                                                .matchedGeometryEffect(id: "meProfileNameLiquidAction", in: profileNameLiquidNS)
-                                                        }
-                                                        .buttonStyle(.plain)
-                                                        .accessibilityLabel(L.continueButton(lang))
-                                                    }
-                                                } else {
-                                                    Button {
-                                                        beginProfileNameEdit()
-                                                    } label: {
-                                                        HStack(alignment: .firstTextBaseline, spacing: 7) {
-                                                            Text(
-                                                                trimmedName.isEmpty
-                                                                    ? L.m(
+                                            settingsRootGlassContainer {
+                                                ZStack(alignment: .leading) {
+                                                    if isEditingProfileName {
+                                                        HStack(spacing: 8) {
+                                                            HStack(spacing: 6) {
+                                                                TextField(
+                                                                    L.m(
                                                                         lang,
-                                                                        en: "Set Your Name",
-                                                                        id: "Atur Nama",
-                                                                        nl: "Stel je naam in",
-                                                                        fr: "Définir votre nom",
-                                                                        de: "Namen festlegen",
-                                                                        zh: "设置称呼",
-                                                                        ja: "名前を設定"
-                                                                    )
-                                                                    : trimmedName
-                                                            )
-                                                            .font(.system(size: 22, weight: .semibold))
-                                                            .tracking(-0.35)
-                                                            .foregroundStyle(trimmedName.isEmpty ? t.secondaryInk : t.primaryInk)
-                                                            .lineLimit(1)
-                                                            .minimumScaleFactor(0.80)
+                                                                        en: "Your name",
+                                                                        id: "Nama panggilanmu",
+                                                                        nl: "Jouw naam",
+                                                                        fr: "Votre prénom",
+                                                                        de: "Dein Name",
+                                                                        zh: "你的称呼",
+                                                                        ja: "お名前"
+                                                                    ),
+                                                                    text: $profileNameDraft
+                                                                )
+                                                                .font(.system(size: 16.5, weight: .semibold))
+                                                                .foregroundStyle(t.primaryInk)
+                                                                .tint(t.accent)
+                                                                .focused($isProfileNameFocused)
+                                                                .submitLabel(.done)
+                                                                .autocorrectionDisabled()
+                                                                .onSubmit {
+                                                                    commitProfileNameEdit()
+                                                                }
+
+                                                                if !profileNameDraft.isEmpty {
+                                                                    Button {
+                                                                        QuranHaptics.light()
+                                                                        profileNameDraft = ""
+                                                                    } label: {
+                                                                        Image(systemName: "xmark.circle.fill")
+                                                                            .font(.system(size: 15))
+                                                                            .foregroundStyle(t.secondaryInk.opacity(0.55))
+                                                                    }
+                                                                    .buttonStyle(.plain)
+                                                                }
+                                                            }
+                                                            .padding(.horizontal, 16)
+                                                            .frame(maxWidth: .infinity, alignment: .leading)
+                                                            .frame(height: 44)
+                                                            .quranGlassCapsule(interactive: true)
                                                             .matchedGeometryEffect(id: "meProfileNameLiquidBody", in: profileNameLiquidNS)
 
-                                                            Image(systemName: "pencil")
-                                                                .font(.system(size: 12.5, weight: .medium))
-                                                                .foregroundStyle(t.secondaryInk.opacity(0.62))
-                                                                .matchedGeometryEffect(id: "meProfileNameLiquidAction", in: profileNameLiquidNS)
-
-                                                            Spacer(minLength: 0)
+                                                            Button {
+                                                                commitProfileNameEdit()
+                                                            } label: {
+                                                                Image(systemName: "checkmark")
+                                                                    .font(.system(size: 14.5, weight: .bold))
+                                                                    .foregroundStyle(t.primaryInk)
+                                                                    .frame(width: 44, height: 44)
+                                                                    .contentShape(Circle())
+                                                                    .quranGlassOrb(interactive: true)
+                                                                    .matchedGeometryEffect(id: "meProfileNameLiquidAction", in: profileNameLiquidNS)
+                                                            }
+                                                            .buttonStyle(.plain)
+                                                            .accessibilityLabel(L.continueButton(lang))
                                                         }
-                                                        .padding(.vertical, 2)
-                                                        .contentShape(Rectangle())
+                                                    } else {
+                                                        Button {
+                                                            beginProfileNameEdit()
+                                                        } label: {
+                                                            HStack(alignment: .firstTextBaseline, spacing: 7) {
+                                                                Text(
+                                                                    trimmedName.isEmpty
+                                                                        ? L.m(
+                                                                            lang,
+                                                                            en: "Set Your Name",
+                                                                            id: "Atur Nama",
+                                                                            nl: "Stel je naam in",
+                                                                            fr: "Définir votre nom",
+                                                                            de: "Namen festlegen",
+                                                                            zh: "设置称呼",
+                                                                            ja: "名前を設定"
+                                                                        )
+                                                                        : trimmedName
+                                                                )
+                                                                .font(.system(size: 22, weight: .semibold))
+                                                                .tracking(-0.35)
+                                                                .foregroundStyle(trimmedName.isEmpty ? t.secondaryInk : t.primaryInk)
+                                                                .lineLimit(1)
+                                                                .minimumScaleFactor(0.76)
+                                                                .matchedGeometryEffect(id: "meProfileNameLiquidBody", in: profileNameLiquidNS)
+
+                                                                Image(systemName: "pencil")
+                                                                    .font(.system(size: 12.5, weight: .medium))
+                                                                    .foregroundStyle(t.secondaryInk.opacity(0.62))
+                                                                    .matchedGeometryEffect(id: "meProfileNameLiquidAction", in: profileNameLiquidNS)
+
+                                                                Spacer(minLength: 0)
+                                                            }
+                                                            .padding(.vertical, 2)
+                                                            .contentShape(Rectangle())
+                                                        }
+                                                        .buttonStyle(.plain)
                                                     }
-                                                    .buttonStyle(.plain)
                                                 }
                                             }
+                                            .scaleEffect(x: profileNameJellyScale, y: 2.0 - profileNameJellyScale)
                                         }
-                                        .scaleEffect(x: profileNameJellyScale, y: 2.0 - profileNameJellyScale)
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+
+                                        if !isEditingProfileName {
+                                            MeManazilLunarStreakWidget(
+                                                streakDays: store.streakDays,
+                                                displayedDays: streakDisplayedCount,
+                                                revealProgress: streakLunarReveal,
+                                                isTodayActive: store.isTodayHabitStreakActive,
+                                                tokens: t,
+                                                isDark: isDarkResolved,
+                                                lang: lang
+                                            ) {
+                                                QuranHaptics.selection()
+                                                replayManazilStreakAnimation()
+                                            }
+                                            .transition(
+                                                .asymmetric(
+                                                    insertion: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.88, anchor: .trailing)),
+                                                    removal: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.86, anchor: .trailing))
+                                                )
+                                            )
+                                        }
                                     }
 
                                     Divider()
-                                        .overlay(t.hairline)
+                                        .overlay(t.hairline.opacity(isDarkResolved ? 0.85 : 0.72))
 
-                                    // Clean 3-Column Interactive Quick Overview Strip
+                                    // Clean 3-Column Interactive Quick Overview Strip (Zero Duplicate Function!)
                                     HStack(spacing: 0) {
+                                        let todayPillars = store.todayCompletedHabitPillarsCount
                                         Button {
                                             QuranHaptics.selection()
                                             store.selectedTab = .search
                                         } label: {
                                             VStack(alignment: .leading, spacing: 2) {
-                                                Text(L.m(lang, en: "Streak", id: "Beruntun", nl: "Reeks", fr: "Série", de: "Serie", zh: "连续活跃", ja: "連続記録"))
+                                                Text(L.m(lang, en: "Today's Habits", id: "Ibadah Hari Ini", nl: "Vandaag", fr: "Aujourd’hui", de: "Heute", zh: "今日功修", ja: "今日の習慣"))
                                                     .font(.system(size: 11, weight: .regular))
                                                     .foregroundStyle(t.secondaryInk)
                                                     .lineLimit(1)
-                                                Text("\(store.streakDays) \(L.daysUnit(lang).lowercased())")
-                                                    .font(.system(size: 14, weight: .semibold).monospacedDigit())
-                                                    .foregroundStyle(t.primaryInk)
-                                                    .lineLimit(1)
-                                                    .minimumScaleFactor(0.82)
+                                                Text(
+                                                    L.m(
+                                                        lang,
+                                                        en: "\(todayPillars)/5 active",
+                                                        id: "\(todayPillars)/5 aktif",
+                                                        nl: "\(todayPillars)/5 actief",
+                                                        fr: "\(todayPillars)/5 actifs",
+                                                        de: "\(todayPillars)/5 aktiv",
+                                                        zh: "已完成 \(todayPillars)/5",
+                                                        ja: "\(todayPillars)/5 達成"
+                                                    )
+                                                )
+                                                .font(.system(size: 14, weight: .semibold).monospacedDigit())
+                                                .foregroundStyle(todayPillars > 0 ? t.primaryInk : t.secondaryInk)
+                                                .lineLimit(1)
+                                                .minimumScaleFactor(0.82)
                                             }
                                             .frame(maxWidth: .infinity, alignment: .leading)
                                             .contentShape(Rectangle())
@@ -442,7 +507,14 @@ struct SettingsView: View {
                                     }
                                 }
                                 .padding(16)
-                                .quranEditorialSurface(cornerRadius: 20)
+                                .background {
+                                    MeProfileOpticalSilkSurface(
+                                        edition: theme,
+                                        tokens: t,
+                                        isDark: isDarkResolved,
+                                        cornerRadius: 20
+                                    )
+                                }
 
                                 // 2. Inline Interactive Native iOS Habit Summary (SwiftCharts + Prayer Progress + Highlights)
                                 HabitJourneySummaryPageView(isInlineEmbedded: true)
@@ -563,19 +635,35 @@ struct SettingsView: View {
             store.isInsideSettingsSubpage = !settingsPath.isEmpty
             if store.selectedTab == .settings {
                 QuranTabBarAnimator.syncStoreSubscreenState(!settingsPath.isEmpty, animated: false)
+                replayManazilStreakAnimation()
+            } else {
+                streakDisplayedCount = store.streakDays
+                streakLunarReveal = 1.0
             }
             Task { await audio.refreshOfflineInventoryIfNeeded() }
+        }
+        .onChange(of: store.streakDays) { _, nextDays in
+            withAnimation(.interpolatingSpring(mass: 0.48, stiffness: 165, damping: 14.0)) {
+                streakDisplayedCount = nextDays
+                streakLunarReveal = 1.0
+            }
         }
         .onChange(of: settingsPath) { _, newPath in
             store.isInsideSettingsSubpage = !newPath.isEmpty
             if store.selectedTab == .settings {
                 QuranTabBarAnimator.syncStoreSubscreenState(!newPath.isEmpty, animated: true)
+                if newPath.isEmpty {
+                    replayManazilStreakAnimation()
+                }
             }
         }
         .onChange(of: store.selectedTab) { _, tab in
             if tab == .settings {
                 store.isInsideSettingsSubpage = !settingsPath.isEmpty
                 QuranTabBarAnimator.syncStoreSubscreenState(!settingsPath.isEmpty, animated: true)
+                if settingsPath.isEmpty {
+                    replayManazilStreakAnimation()
+                }
             }
         }
     }
@@ -4779,6 +4867,418 @@ struct JournalLockSettingsPageView: View {
                 )
             } else {
                 rejectOnPage()
+            }
+        }
+    }
+}
+
+// MARK: - Physical Optical Perceptual Silk-Glass Card Surface for `Me` Profile Card (100% Theme & Light/Dark Adaptive, Zero AI)
+
+private struct MeProfileOpticalSilkSurface: View {
+    let edition: QuranAppTheme
+    let tokens: QuranThemeTokens
+    let isDark: Bool
+    var cornerRadius: CGFloat = 20
+
+    private static func mixRGB(_ base: UIColor, with tint: UIColor, amount: CGFloat) -> Color {
+        var br: CGFloat = 0, bg: CGFloat = 0, bb: CGFloat = 0, ba: CGFloat = 1
+        var tr: CGFloat = 0, tg: CGFloat = 0, tb: CGFloat = 0, ta: CGFloat = 1
+        base.getRed(&br, green: &bg, blue: &bb, alpha: &ba)
+        tint.getRed(&tr, green: &tg, blue: &tb, alpha: &ta)
+        let k = min(1.0, max(0.0, amount))
+        return Color(
+            red: Double(br + (tr - br) * k),
+            green: Double(bg + (tg - bg) * k),
+            blue: Double(bb + (tb - bb) * k)
+        )
+    }
+
+    private var meshNodes: [Color] {
+        let trait = UITraitCollection(userInterfaceStyle: isDark ? .dark : .light)
+        let baseUI = UIColor(tokens.elevatedSurface).resolvedColor(with: trait)
+        let canvasUI = UIColor(tokens.canvas).resolvedColor(with: trait)
+        let accentUI = UIColor(tokens.accent).resolvedColor(with: trait)
+        let goldUI = UIColor(tokens.softGold).resolvedColor(with: trait)
+        let highlightUI = isDark ? UIColor(white: 1.0, alpha: 1.0) : UIColor.white
+
+        if isDark {
+            let pure = Self.mixRGB(baseUI, with: highlightUI, amount: 0.025)
+            let topLead = Self.mixRGB(baseUI, with: highlightUI, amount: 0.045)
+            let topMid = Self.mixRGB(baseUI, with: accentUI, amount: 0.10)
+            let topTrail = Self.mixRGB(baseUI, with: accentUI, amount: 0.21)
+            let midLead = pure
+            let center = Self.mixRGB(baseUI, with: goldUI, amount: 0.075)
+            let midTrail = Self.mixRGB(baseUI, with: goldUI, amount: 0.145)
+            let botLead = Self.mixRGB(baseUI, with: canvasUI, amount: 0.16)
+            let botMid = Self.mixRGB(baseUI, with: accentUI, amount: 0.065)
+            let botTrail = Self.mixRGB(baseUI, with: canvasUI, amount: 0.10)
+            return [
+                topLead, topMid, topTrail,
+                midLead, center, midTrail,
+                botLead, botMid, botTrail
+            ]
+        } else {
+            let pure = Self.mixRGB(baseUI, with: highlightUI, amount: 0.42)
+            let topLead = Self.mixRGB(baseUI, with: highlightUI, amount: 0.65)
+            let topMid = Self.mixRGB(baseUI, with: accentUI, amount: 0.075)
+            let topTrail = Self.mixRGB(baseUI, with: accentUI, amount: 0.145)
+            let midLead = pure
+            let center = Self.mixRGB(baseUI, with: highlightUI, amount: 0.50)
+            let midTrail = Self.mixRGB(baseUI, with: goldUI, amount: 0.125)
+            let botLead = Self.mixRGB(baseUI, with: canvasUI, amount: 0.28)
+            let botMid = Self.mixRGB(baseUI, with: accentUI, amount: 0.055)
+            let botTrail = Self.mixRGB(baseUI, with: goldUI, amount: 0.075)
+            return [
+                topLead, topMid, topTrail,
+                midLead, center, midTrail,
+                botLead, botMid, botTrail
+            ]
+        }
+    }
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        ZStack {
+            MeshGradient(
+                width: 3,
+                height: 3,
+                points: [
+                    SIMD2<Float>(0.00, 0.00), SIMD2<Float>(0.52, 0.00), SIMD2<Float>(1.00, 0.00),
+                    SIMD2<Float>(0.00, 0.50), SIMD2<Float>(0.56, 0.46), SIMD2<Float>(1.00, 0.48),
+                    SIMD2<Float>(0.00, 1.00), SIMD2<Float>(0.50, 1.00), SIMD2<Float>(1.00, 1.00)
+                ],
+                colors: meshNodes,
+                smoothsColors: true,
+                colorSpace: .perceptual
+            )
+            .drawingGroup(opaque: true)
+
+            // Subtle physical optical top-edge studio sheen (zero geometric clip-art!)
+            LinearGradient(
+                stops: [
+                    .init(color: Color.white.opacity(isDark ? 0.065 : 0.48), location: 0.0),
+                    .init(color: Color.white.opacity(0.0), location: 0.42)
+                ],
+                startPoint: .topLeading,
+                endPoint: .bottom
+            )
+        }
+        .clipShape(shape)
+        .overlay(
+            shape.strokeBorder(
+                LinearGradient(
+                    stops: [
+                        .init(color: isDark ? Color.white.opacity(0.18) : Color.white.opacity(0.86), location: 0.0),
+                        .init(color: tokens.hairline.opacity(isDark ? 0.90 : 0.85), location: 0.52),
+                        .init(color: tokens.accent.opacity(isDark ? 0.22 : 0.16), location: 1.0)
+                    ],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                ),
+                lineWidth: 0.85
+            )
+        )
+        .shadow(
+            color: Color.black.opacity(isDark ? 0.28 : 0.055),
+            radius: 14,
+            x: 0,
+            y: 6
+        )
+    }
+}
+
+// MARK: - Animated Qur'anic Optical Lunar Phases Streak Widget ("Manazil al-Qamar", QS. Yasin 36:39)
+
+private struct MeManazilLunarStreakWidget: View {
+    let streakDays: Int
+    let displayedDays: Int
+    let revealProgress: CGFloat
+    let isTodayActive: Bool
+    let tokens: QuranThemeTokens
+    let isDark: Bool
+    let lang: AppLanguage
+    let onTap: () -> Void
+
+    @State private var haloPulse: Bool = false
+
+    /// Maps streak length onto an authentic waxing Hijri lunar mansion illumination fraction (`0.0 ... 1.0`), waxing from slender newborn Hilal (Day 1) through First Quarter (Day 7) & Gibbous (Day 14) to Full Badr (30-day cycle).
+    private var targetLunarIllumination: CGFloat {
+        guard streakDays > 0 else { return 0.05 }
+        if streakDays >= 30 {
+            let cycleDay = ((streakDays - 1) % 30) + 1
+            let cycleFrac = CGFloat(cycleDay) / 30.0
+            return min(1.0, 0.28 + 0.72 * pow(cycleFrac, 0.78))
+        }
+        switch streakDays {
+        case 1:  return 0.17 // Crisp slender newborn Hilal
+        case 2:  return 0.24
+        case 3:  return 0.31
+        case 4...6: return 0.36 + CGFloat(streakDays - 4) * 0.055
+        case 7:  return 0.52 // Tarbi' (First Quarter Half Moon)
+        case 8...13: return 0.57 + CGFloat(streakDays - 8) * 0.042
+        case 14: return 0.84 // Waxing Gibbous (Ahdab)
+        default:
+            let rem = min(1.0, CGFloat(streakDays - 14) / 16.0)
+            return 0.86 + rem * 0.14 // Radiant Badr
+        }
+    }
+
+    private var targetOrbitalArc: CGFloat {
+        guard streakDays > 0 else { return 0.0 }
+        if streakDays >= 30 && streakDays % 30 == 0 { return 1.0 }
+        let cycleDay = ((streakDays - 1) % 30) + 1
+        return max(0.10, min(1.0, CGFloat(cycleDay) / 30.0))
+    }
+
+    private var dayUnitShort: String {
+        switch lang {
+        case .indonesian: return "hr"
+        case .english: return streakDays == 1 ? "day" : "days"
+        case .dutch: return "d"
+        case .french: return "j"
+        case .german: return "T"
+        case .chinese: return "天"
+        case .japanese: return "日"
+        }
+    }
+
+    var body: some View {
+        Button(action: onTap) {
+            HStack(spacing: 9) {
+                ManazilSphericalMoonOrbView(
+                    illumination: targetLunarIllumination * revealProgress,
+                    orbitalArc: targetOrbitalArc * revealProgress,
+                    isTodayActive: isTodayActive,
+                    haloPulse: haloPulse,
+                    tokens: tokens,
+                    isDark: isDark
+                )
+                .frame(width: 38, height: 38)
+
+                VStack(alignment: .leading, spacing: 1.5) {
+                    HStack(spacing: 4) {
+                        Text(
+                            L.m(
+                                lang,
+                                en: "Istiqamah",
+                                id: "Istiqamah",
+                                nl: "Istiqamah",
+                                fr: "Istiqamah",
+                                de: "Istiqamah",
+                                zh: "恒常功修",
+                                ja: "継続"
+                            )
+                        )
+                        .font(.system(size: 10.5, weight: .medium))
+                        .foregroundStyle(tokens.secondaryInk)
+                        .lineLimit(1)
+
+                        if isTodayActive {
+                            Circle()
+                                .fill(tokens.softGold)
+                                .frame(width: 4.5, height: 4.5)
+                        }
+                    }
+
+                    HStack(alignment: .firstTextBaseline, spacing: 3) {
+                        Text("\(displayedDays)")
+                            .font(.system(size: 17, weight: .bold).monospacedDigit())
+                            .tracking(-0.3)
+                            .foregroundStyle(tokens.primaryInk)
+                            .contentTransition(.numericText(value: Double(displayedDays)))
+
+                        Text(dayUnitShort)
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(tokens.secondaryInk)
+                            .lineLimit(1)
+                    }
+                }
+            }
+            .padding(.leading, 7)
+            .padding(.trailing, 12)
+            .padding(.vertical, 6)
+            .quranGlassCapsule(interactive: true)
+        }
+        .buttonStyle(.plain)
+        .quranLiquidPress(intensity: 1.12)
+        .onAppear {
+            withAnimation(.easeInOut(duration: 2.8).repeatForever(autoreverses: true)) {
+                haloPulse = true
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Istiqamah \(streakDays) \(dayUnitShort)")
+    }
+}
+
+/// True 120fps `Animatable` 3D Orthographic Spherical Moon Phase & 12-Mansion *Manazil* Orbital Dial (Zero Cartoon / Zero AI).
+private struct ManazilSphericalMoonOrbView: View, Animatable {
+    var illumination: CGFloat
+    var orbitalArc: CGFloat
+    let isTodayActive: Bool
+    let haloPulse: Bool
+    let tokens: QuranThemeTokens
+    let isDark: Bool
+
+    var animatableData: AnimatablePair<CGFloat, CGFloat> {
+        get { AnimatablePair(illumination, orbitalArc) }
+        set {
+            illumination = newValue.first
+            orbitalArc = newValue.second
+        }
+    }
+
+    var body: some View {
+        let clampedIllum = min(1.0, max(0.0, illumination))
+        let clampedArc = min(1.0, max(0.0, orbitalArc))
+
+        ZStack {
+            if isTodayActive && clampedIllum > 0.04 {
+                Circle()
+                    .fill(
+                        RadialGradient(
+                            colors: [
+                                tokens.softGold.opacity((isDark ? 0.30 : 0.24) * (haloPulse ? 1.0 : 0.65)),
+                                Color.clear
+                            ],
+                            center: .center,
+                            startRadius: 2,
+                            endRadius: 21
+                        )
+                    )
+                    .frame(width: 42, height: 42)
+                    .allowsHitTesting(false)
+            }
+
+            Canvas { ctx, size in
+                let cx = size.width * 0.5
+                let cy = size.height * 0.5
+                let orbitR = min(cx, cy) - 1.8
+                let moonR = orbitR - 4.4
+
+                // 1. Subtle 12-Station Manazil Orbital Dial Ring & Micro-Ticks
+                let trackCircle = Path(ellipseIn: CGRect(x: cx - orbitR, y: cy - orbitR, width: orbitR * 2, height: orbitR * 2))
+                ctx.stroke(
+                    trackCircle,
+                    with: .color(tokens.primaryInk.opacity(isDark ? 0.13 : 0.10)),
+                    lineWidth: 1.15
+                )
+
+                for i in 0..<12 {
+                    let ang = -.pi * 0.5 + (Double(i) / 12.0) * 2.0 * .pi
+                    let rIn = orbitR - 1.6
+                    let rOut = orbitR + 0.5
+                    var tick = Path()
+                    tick.move(to: CGPoint(x: cx + CGFloat(cos(ang)) * rIn, y: cy + CGFloat(sin(ang)) * rIn))
+                    tick.addLine(to: CGPoint(x: cx + CGFloat(cos(ang)) * rOut, y: cy + CGFloat(sin(ang)) * rOut))
+                    ctx.stroke(tick, with: .color(tokens.primaryInk.opacity(isDark ? 0.20 : 0.16)), lineWidth: 0.65)
+                }
+
+                // 2. Sweeping Luminous Istiqamah Orbital Arc + Leading Star Bead
+                if clampedArc > 0.008 {
+                    let startDeg = -90.0
+                    let endDeg = startDeg + Double(clampedArc) * 360.0
+                    var arcPath = Path()
+                    arcPath.addArc(
+                        center: CGPoint(x: cx, y: cy),
+                        radius: orbitR,
+                        startAngle: .degrees(startDeg),
+                        endAngle: .degrees(endDeg),
+                        clockwise: false
+                    )
+                    ctx.stroke(
+                        arcPath,
+                        with: .linearGradient(
+                            Gradient(colors: [tokens.accent, tokens.softGold]),
+                            startPoint: CGPoint(x: cx, y: cy - orbitR),
+                            endPoint: CGPoint(x: cx + orbitR, y: cy + orbitR)
+                        ),
+                        style: StrokeStyle(lineWidth: 1.85, lineCap: .round)
+                    )
+
+                    let tipRad = endDeg * .pi / 180.0
+                    let tipX = cx + CGFloat(cos(tipRad)) * orbitR
+                    let tipY = cy + CGFloat(sin(tipRad)) * orbitR
+                    let beadR: CGFloat = 1.85
+                    ctx.fill(
+                        Path(ellipseIn: CGRect(x: tipX - beadR, y: tipY - beadR, width: beadR * 2, height: beadR * 2)),
+                        with: .color(isDark ? Color(red: 1.00, green: 0.94, blue: 0.72) : tokens.softGold)
+                    )
+                }
+
+                // 3. Dark Lunar Hemisphere ("Ashen Light / Earthshine" Sphere Backing — High Contrast in Both Light & Dark Mode!)
+                let moonRect = CGRect(x: cx - moonR, y: cy - moonR, width: moonR * 2, height: moonR * 2)
+                let moonCircle = Path(ellipseIn: moonRect)
+                let nightTop = isDark
+                    ? Color(red: 0.10, green: 0.14, blue: 0.24)
+                    : Color(red: 0.16, green: 0.22, blue: 0.34)
+                let nightBot = isDark
+                    ? Color(red: 0.05, green: 0.07, blue: 0.14)
+                    : Color(red: 0.10, green: 0.15, blue: 0.25)
+                ctx.fill(
+                    moonCircle,
+                    with: .linearGradient(
+                        Gradient(colors: [nightTop, nightBot]),
+                        startPoint: CGPoint(x: cx - moonR, y: cy - moonR),
+                        endPoint: CGPoint(x: cx + moonR, y: cy + moonR)
+                    )
+                )
+
+                // 4. Exact 3D Orthographic Spherical Terminator Waxing Illumination Curve (`x = cx + (1 - 2f) * R * cos(θ)`)
+                if clampedIllum > 0.01 {
+                    let k = 1.0 - 2.0 * clampedIllum
+                    var litPath = Path()
+                    litPath.addArc(
+                        center: CGPoint(x: cx, y: cy),
+                        radius: moonR,
+                        startAngle: .degrees(-90),
+                        endAngle: .degrees(90),
+                        clockwise: false
+                    )
+                    let steps = 28
+                    for s in 1...steps {
+                        let theta = (.pi * 0.5) - (CGFloat(s) / CGFloat(steps)) * .pi
+                        let tx = cx + k * moonR * cos(theta)
+                        let ty = cy + moonR * sin(theta)
+                        litPath.addLine(to: CGPoint(x: tx, y: ty))
+                    }
+                    litPath.closeSubpath()
+
+                    let litColors: [Color] = isDark
+                        ? [
+                            Color(red: 1.00, green: 0.985, blue: 0.91),
+                            Color(red: 0.98, green: 0.85, blue: 0.48),
+                            Color(red: 0.88, green: 0.64, blue: 0.22)
+                        ]
+                        : [
+                            Color(red: 1.00, green: 0.96, blue: 0.80),
+                            Color(red: 0.96, green: 0.77, blue: 0.30),
+                            Color(red: 0.80, green: 0.53, blue: 0.12)
+                        ]
+                    ctx.fill(
+                        litPath,
+                        with: .radialGradient(
+                            Gradient(colors: litColors),
+                            center: CGPoint(x: cx + moonR * 0.36, y: cy - moonR * 0.22),
+                            startRadius: 0.5,
+                            endRadius: moonR * 1.85
+                        )
+                    )
+                }
+
+                // 5. Subtle Physical Optical Glass Dome Rim Reflection over the Lunar Sphere
+                ctx.stroke(
+                    moonCircle,
+                    with: .linearGradient(
+                        Gradient(colors: [
+                            Color.white.opacity(isDark ? 0.34 : 0.50),
+                            Color.white.opacity(0.05)
+                        ]),
+                        startPoint: CGPoint(x: cx - moonR, y: cy - moonR),
+                        endPoint: CGPoint(x: cx + moonR, y: cy + moonR)
+                    ),
+                    lineWidth: 0.65
+                )
             }
         }
     }

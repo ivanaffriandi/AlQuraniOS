@@ -486,6 +486,11 @@ final class QuranStore: ObservableObject {
             scheduleWidgetSync()
         }
     }
+    @Published var activeHabitDateKeys: Set<String> {
+        didSet {
+            persistCodable(Array(activeHabitDateKeys).sorted(), key: Keys.activeHabitDateKeys)
+        }
+    }
 
     // Muslim Daily, Hijri/Hilal, Fasting, Khatam, Smart Widget Stack & Ramadan State
     @Published var hijriMethod: HijriCalendarMethod {
@@ -510,7 +515,12 @@ final class QuranStore: ObservableObject {
         didSet { UserDefaults.standard.set(qadhaTargetDays, forKey: Keys.qadhaTargetDays) }
     }
     @Published var qadhaCompletedDays: Int {
-        didSet { UserDefaults.standard.set(qadhaCompletedDays, forKey: Keys.qadhaCompletedDays) }
+        didSet {
+            UserDefaults.standard.set(qadhaCompletedDays, forKey: Keys.qadhaCompletedDays)
+            if qadhaCompletedDays > oldValue {
+                recordHabitActivity()
+            }
+        }
     }
     @Published var homeWidgetOrder: [HomeSmartWidgetKind] {
         didSet { persistCodable(homeWidgetOrder, key: Keys.homeWidgetOrder) }
@@ -569,6 +579,9 @@ final class QuranStore: ObservableObject {
     @Published var tasbihCount: Int {
         didSet {
             UserDefaults.standard.set(tasbihCount, forKey: Keys.tasbihCount)
+            if tasbihCount > oldValue {
+                recordHabitActivity()
+            }
             scheduleWidgetSync()
         }
     }
@@ -593,6 +606,9 @@ final class QuranStore: ObservableObject {
         didSet {
             persistCodable(Array(quranicDuaCompletedToday).sorted(), key: Keys.quranicDuaCompletedToday)
             UserDefaults.standard.set(Self.todayKey(), forKey: Keys.adhkarCountsDate)
+            if quranicDuaCompletedToday.count > oldValue.count {
+                recordHabitActivity()
+            }
         }
     }
 
@@ -716,6 +732,7 @@ final class QuranStore: ObservableObject {
         static let readPagesTodayDate = "alquran.readPagesTodayDate"
         static let streakDays = "alquran.streakDays"
         static let lastStreakDate = "alquran.lastStreakDate"
+        static let activeHabitDateKeys = "alquran.activeHabitDateKeys"
         static let journalNotes = "alquran.journalNotes"
         static let dailyMoodByDate = "alquran.dailyMoodByDate"
         static let dailyMoodValenceByDate = "alquran.dailyMoodValenceByDate"
@@ -882,6 +899,7 @@ final class QuranStore: ObservableObject {
             ud.set(today, forKey: Keys.readPagesTodayDate)
         }
         self.streakDays = ud.integer(forKey: Keys.streakDays)
+        self.activeHabitDateKeys = Set(Self.loadCodable([String].self, key: Keys.activeHabitDateKeys) ?? [])
 
         let savedKhatamDays = ud.object(forKey: Keys.khatamTargetDays) as? Int
         self.khatamTargetDays = savedKhatamDays ?? 30
@@ -946,6 +964,7 @@ final class QuranStore: ObservableObject {
         self.confirmedRamadanStartYear = ud.integer(forKey: Keys.confirmedRamadanStartYear)
         self.hasConfiguredRamadanStartOnce = ud.bool(forKey: Keys.hasConfiguredRamadanStartOnce)
         self.lastWelcomedOccasionKey = ud.string(forKey: Keys.lastWelcomedOccasionKey) ?? ""
+        recalculateUnifiedHabitStreak()
         syncWidgetSharedDefaults()
     }
 
@@ -979,6 +998,11 @@ final class QuranStore: ObservableObject {
     }
 
     func dailyMoodValence(for date: Date = Date()) -> Double {
+        existingDailyMoodValence(for: date) ?? 0.0
+    }
+
+    /// Returns the explicitly recorded mood valence (`-1.0 ... +1.0`) for `date`, or `nil` if no mood was recorded on that calendar day.
+    func existingDailyMoodValence(for date: Date) -> Double? {
         let key = Self.dateKey(for: date)
         if let exact = dailyMoodValenceByDate[key] {
             return min(1.0, max(-1.0, exact))
@@ -986,26 +1010,32 @@ final class QuranStore: ObservableObject {
         if let legacy = dailyMoodByDate[key] {
             return legacy.defaultValence
         }
-        return 0.0
+        return nil
+    }
+
+    func clearDailyMood(for date: Date = Date()) {
+        let key = Self.dateKey(for: date)
+        if dailyMoodValenceByDate[key] != nil {
+            dailyMoodValenceByDate.removeValue(forKey: key)
+        }
+        if dailyMoodByDate[key] != nil {
+            dailyMoodByDate.removeValue(forKey: key)
+        }
     }
 
     func setDailyMoodValence(_ valence: Double, for date: Date = Date()) {
         let clamped = min(1.0, max(-1.0, valence))
+        let snapped = abs(clamped) < 0.035 ? 0.0 : clamped
         let key = Self.dateKey(for: date)
-        if abs(clamped) < 0.035 {
-            if dailyMoodValenceByDate[key] != nil {
-                dailyMoodValenceByDate.removeValue(forKey: key)
-            }
-            if dailyMoodByDate[key] != nil {
-                dailyMoodByDate.removeValue(forKey: key)
-            }
-        } else {
-            dailyMoodValenceByDate[key] = clamped
-            if let mapped = DailyJournalMood.from(valence: clamped),
-               dailyMoodByDate[key] != mapped {
+        dailyMoodValenceByDate[key] = snapped
+        if let mapped = DailyJournalMood.from(valence: snapped) {
+            if dailyMoodByDate[key] != mapped {
                 dailyMoodByDate[key] = mapped
             }
+        } else if dailyMoodByDate[key] != nil {
+            dailyMoodByDate.removeValue(forKey: key)
         }
+        recordHabitActivity(for: date)
     }
 
     func toggleDailyMood(_ mood: DailyJournalMood, for date: Date = Date()) {
@@ -1017,6 +1047,7 @@ final class QuranStore: ObservableObject {
         } else {
             dailyMoodByDate[key] = mood
             dailyMoodValenceByDate[key] = mood.defaultValence
+            recordHabitActivity(for: date)
             QuranHaptics.selection()
         }
     }
@@ -1031,9 +1062,18 @@ final class QuranStore: ObservableObject {
             }
     }
 
+    private static let hijriCalendarCacheLock = NSLock()
+    private static var cachedHijriCalendars: [HijriCalendarMethod: Calendar] = [:]
+
     func hijriCalendar() -> Calendar {
+        Self.hijriCalendarCacheLock.lock()
+        defer { Self.hijriCalendarCacheLock.unlock() }
+        if let hit = Self.cachedHijriCalendars[hijriMethod] {
+            return hit
+        }
         var cal = Calendar(identifier: hijriMethod.calendarIdentifier)
         cal.timeZone = .autoupdatingCurrent
+        Self.cachedHijriCalendars[hijriMethod] = cal
         return cal
     }
 
@@ -1403,10 +1443,12 @@ final class QuranStore: ObservableObject {
         if fastedDateKeys.contains(key) || (inRamadan && ramadanFastedDays.contains(hDay)) {
             fastedDateKeys.remove(key)
             if inRamadan { ramadanFastedDays.remove(hDay) }
+            recalculateUnifiedHabitStreak()
             QuranHaptics.light()
         } else {
             fastedDateKeys.insert(key)
             if inRamadan { ramadanFastedDays.insert(hDay) }
+            recordHabitActivity(for: date)
             QuranHaptics.success()
         }
     }
@@ -1622,6 +1664,7 @@ final class QuranStore: ObservableObject {
             var entry = worshipEntry(for: Date())
             entry.completedPrayers = Set(list)
             dailyWorshipByDate[today] = entry.hasAnyActivity ? entry : nil
+            if !list.isEmpty { recordHabitActivity() }
             ud.set(false, forKey: "widget.prayersDirty")
         }
 
@@ -1630,6 +1673,7 @@ final class QuranStore: ObservableObject {
             let isFasted = ud.bool(forKey: "widget.fastedToday")
             if isFasted {
                 fastedDateKeys.insert(today)
+                recordHabitActivity()
             } else {
                 fastedDateKeys.remove(today)
             }
@@ -1739,6 +1783,7 @@ final class QuranStore: ObservableObject {
         } else {
             let next = current + 1
             adhkarCountsToday[id] = next
+            recordHabitActivity()
             if next == target {
                 QuranHaptics.success()
             } else {
@@ -1748,6 +1793,52 @@ final class QuranStore: ObservableObject {
     }
 
     // MARK: - Navigation Helpers
+
+    /// Deterministically switches to the main Read reader and opens the exact Surah and exact Ayah from a Special-Day Welcome Screen.
+    func openSurahFromWelcomeScreen(_ surahNumber: Int, ayah: Int, page: Int? = nil) {
+        let exactAyah = max(1, ayah)
+        crossTabReturnTab = nil
+        pendingSettingsSubpageRaw = nil
+        isInsideSettingsSubpage = false
+
+        if selectedTab != .read {
+            selectedTab = .read
+        }
+
+        let readerCurrentlyMountedOnRead: Bool = {
+            guard let last = navigationPath.last else { return false }
+            if case .reader = last { return isInsideSurahReader }
+            return false
+        }()
+
+        if readerCurrentlyMountedOnRead {
+            isInsideSurahReader = true
+            pendingInReaderJump = InReaderJumpRequest(
+                surahNumber: surahNumber,
+                ayahNumber: exactAyah,
+                preferredMode: nil
+            )
+            QuranTabBarAnimator.syncStoreSubscreenState(true, animated: false)
+            return
+        }
+
+        isInsideSurahReader = true
+        let targetRoute = HomeRoute.reader(
+            ReaderRoute(
+                surahNumber: surahNumber,
+                targetAyahNumber: exactAyah,
+                initialPage: page,
+                preferredMode: nil
+            )
+        )
+        var cleanedPath = navigationPath.filter {
+            if case .reader = $0 { return false }
+            return true
+        }
+        cleanedPath.append(targetRoute)
+        navigationPath = cleanedPath
+        QuranTabBarAnimator.syncStoreSubscreenState(true, animated: false)
+    }
 
     func openSurah(_ surahNumber: Int, ayah: Int? = nil, page: Int? = nil, mode: ReaderDisplayMode? = nil) {
         if isInsideSurahReader {
@@ -1973,9 +2064,11 @@ final class QuranStore: ObservableObject {
             if prayerID == "tarawih" && inRamadan {
                 ramadanTarawihDays.insert(hDay)
             }
+            recordHabitActivity(for: date)
             QuranHaptics.selection()
         }
         dailyWorshipByDate[key] = entry.hasAnyActivity ? entry : nil
+        recalculateUnifiedHabitStreak()
         if Calendar.current.isDateInToday(date) && prayerLiveActivityEnabled {
             syncPrayerLiveActivity()
         }
@@ -1986,11 +2079,13 @@ final class QuranStore: ObservableObject {
         var entry = worshipEntry(for: date)
         entry.charityDone.toggle()
         if entry.charityDone {
+            recordHabitActivity(for: date)
             QuranHaptics.success()
         } else {
             QuranHaptics.light()
         }
         dailyWorshipByDate[key] = entry.hasAnyActivity ? entry : nil
+        recalculateUnifiedHabitStreak()
         if Calendar.current.isDateInToday(date) && prayerLiveActivityEnabled {
             syncPrayerLiveActivity()
         }
@@ -2135,22 +2230,138 @@ final class QuranStore: ObservableObject {
     func resetKhatamProgress() {
         readPagesAllTime = []
         readPagesToday = []
-        streakDays = 0
-        UserDefaults.standard.removeObject(forKey: Keys.lastStreakDate)
+        recalculateUnifiedHabitStreak()
         QuranHaptics.light()
         showToast(L.toastProgressReset(language))
     }
 
-    private func updateStreak(today: String) {
+    /// Collects every calendar day key (`yyyy-MM-dd`) on which the user completed ≥1 Islamic habit or reflection across the app.
+    var allActiveHabitDateKeys: Set<String> {
+        var keys = activeHabitDateKeys
+        for (k, entry) in dailyWorshipByDate where entry.hasAnyActivity {
+            keys.insert(k)
+        }
+        keys.formUnion(fastedDateKeys)
+        keys.formUnion(dailyMoodByDate.keys)
+        keys.formUnion(dailyMoodValenceByDate.keys)
+        for note in journalNotes {
+            keys.insert(Self.dateKey(for: note.createdAt))
+        }
+        for (k, tasks) in agendaTasksByDate where tasks.contains(where: \.isCompleted) {
+            keys.insert(k)
+        }
+        let today = Self.todayKey()
+        if !readPagesToday.isEmpty
+            || adhkarCountsToday.values.contains(where: { $0 > 0 })
+            || !quranicDuaCompletedToday.isEmpty {
+            keys.insert(today)
+        }
+        if let lastDate = UserDefaults.standard.string(forKey: Keys.lastStreakDate), !lastDate.isEmpty {
+            keys.insert(lastDate)
+        }
+        return keys
+    }
+
+    /// Counts how many distinct daily habit pillars (out of 5: Tilawah, Sholat, Puasa, Dzikir/Doa, Jurnal/Mood) have been practiced today.
+    var todayCompletedHabitPillarsCount: Int {
+        let now = Date()
+        let today = Self.todayKey()
+        let worship = worshipEntry(for: now)
+        var count = 0
+        if !worship.readPages.isEmpty || !readPagesToday.isEmpty {
+            count += 1
+        }
+        if !worship.completedPrayers.isEmpty {
+            count += 1
+        }
+        if isDateFasted(now) {
+            count += 1
+        }
+        if adhkarCountsToday.values.contains(where: { $0 > 0 }) || !quranicDuaCompletedToday.isEmpty || worship.charityDone {
+            count += 1
+        }
+        let hasTodayJournal = journalNotes.contains { Calendar.current.isDateInToday($0.createdAt) || Calendar.current.isDateInToday($0.updatedAt) }
+        if existingDailyMoodValence(for: now) != nil || hasTodayJournal {
+            count += 1
+        }
+        if count == 0 && activeHabitDateKeys.contains(today) {
+            return 1
+        }
+        return count
+    }
+
+    /// O(1) instant check (zero historical dictionary or array scan during 120fps SwiftUI body passes!).
+    var isTodayHabitStreakActive: Bool {
+        let now = Date()
+        let today = Self.todayKey()
+        if activeHabitDateKeys.contains(today) || !readPagesToday.isEmpty {
+            return true
+        }
+        if let worship = dailyWorshipByDate[today], worship.hasAnyActivity {
+            return true
+        }
+        if isDateFasted(now) || existingDailyMoodValence(for: now) != nil {
+            return true
+        }
+        if adhkarCountsToday.values.contains(where: { $0 > 0 }) || !quranicDuaCompletedToday.isEmpty {
+            return true
+        }
+        return UserDefaults.standard.string(forKey: Keys.lastStreakDate) == today
+    }
+
+    func recordHabitActivity(for date: Date = Date()) {
+        let key = Self.dateKey(for: date)
+        if !activeHabitDateKeys.contains(key) {
+            activeHabitDateKeys.insert(key)
+        }
+        UserDefaults.standard.set(key, forKey: Keys.lastStreakDate)
+        recalculateUnifiedHabitStreak()
+    }
+
+    func recalculateUnifiedHabitStreak() {
+        let keys = allActiveHabitDateKeys
+        let cal = Calendar.current
+        let todayStart = cal.startOfDay(for: Date())
+        let todayStr = Self.dateKey(for: todayStart)
+        let yesterdayStart = cal.date(byAdding: .day, value: -1, to: todayStart) ?? todayStart
+        let yesterdayStr = Self.dateKey(for: yesterdayStart)
+
+        var anchorDate: Date? = nil
+        if keys.contains(todayStr) {
+            anchorDate = todayStart
+        } else if keys.contains(yesterdayStr) {
+            anchorDate = yesterdayStart
+        }
+
+        var computed = 0
+        if let start = anchorDate {
+            for offset in 0..<3650 {
+                guard let d = cal.date(byAdding: .day, value: -offset, to: start) else { break }
+                if keys.contains(Self.dateKey(for: d)) {
+                    computed += 1
+                } else {
+                    break
+                }
+            }
+        }
+
         let ud = UserDefaults.standard
         let lastDate = ud.string(forKey: Keys.lastStreakDate)
-        if lastDate == today { return }
-        if let lastDate, lastDate == Self.yesterdayKey() {
-            streakDays += 1
-        } else {
-            streakDays = 1
+        if (lastDate == todayStr || lastDate == yesterdayStr), streakDays > computed {
+            computed = streakDays
         }
-        ud.set(today, forKey: Keys.lastStreakDate)
+
+        if streakDays != computed {
+            streakDays = computed
+        }
+    }
+
+    private func updateStreak(today: String) {
+        if !activeHabitDateKeys.contains(today) {
+            activeHabitDateKeys.insert(today)
+        }
+        UserDefaults.standard.set(today, forKey: Keys.lastStreakDate)
+        recalculateUnifiedHabitStreak()
     }
 
     // MARK: - Bookmarks, Highlights, Tags & Notes
@@ -2366,6 +2577,10 @@ final class QuranStore: ObservableObject {
             journalNotes[idx] = updated
         } else {
             journalNotes.insert(updated, at: 0)
+        }
+        recordHabitActivity(for: updated.createdAt)
+        if Calendar.current.isDateInToday(updated.updatedAt) {
+            recordHabitActivity(for: updated.updatedAt)
         }
         if !silent {
             QuranHaptics.success()
