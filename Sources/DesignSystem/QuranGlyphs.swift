@@ -1402,32 +1402,43 @@ enum QuranRoundedTabIcon {
                 handle.stroke()
 
             case .bookmarkRibbon:
-                // Minimalist rounded Journal Notebook (matches exact 1.72pt rounded tab family: book · calendar · journal · person)
-                let cover = UIBezierPath(roundedRect: CGRect(x: 4.9, y: 3.6, width: 14.2, height: 16.8), cornerRadius: 3.2)
-                cover.lineWidth = 1.72
-                cover.lineCapStyle = .round
-                cover.lineJoinStyle = .round
-                cover.stroke()
+                // Precision Feather Quill Pen (pena bulu) matching exact 1.72pt rounded tab family
+                let cx: CGFloat = 15.55
+                let cy: CGFloat = 8.45
+                let r: CGFloat = 5.55
+                let k: CGFloat = r * CGFloat(0.5.squareRoot())
 
-                // Delicate spine line
-                let spine = UIBezierPath()
-                spine.move(to: CGPoint(x: 8.6, y: 3.8))
-                spine.addLine(to: CGPoint(x: 8.6, y: 20.2))
-                spine.lineWidth = 1.55
-                spine.lineCapStyle = .round
-                spine.stroke()
+                let plume = UIBezierPath()
+                plume.move(to: CGPoint(x: cx + k, y: cy + k))
+                plume.addArc(
+                    withCenter: CGPoint(x: cx, y: cy),
+                    radius: r,
+                    startAngle: CGFloat.pi / 4.0,
+                    endAngle: -3.0 * CGFloat.pi / 4.0,
+                    clockwise: false
+                )
+                plume.addLine(to: CGPoint(x: 5.55, y: 10.61))
+                plume.addLine(to: CGPoint(x: 5.55, y: 18.45))
+                plume.addLine(to: CGPoint(x: 13.39, y: 18.45))
+                plume.close()
+                plume.lineWidth = 1.72
+                plume.lineCapStyle = .round
+                plume.lineJoinStyle = .round
+                plume.stroke()
 
-                // Clean journal writing lines
-                let lines = UIBezierPath()
-                lines.move(to: CGPoint(x: 11.4, y: 9.0))
-                lines.addLine(to: CGPoint(x: 15.9, y: 9.0))
-                lines.move(to: CGPoint(x: 11.4, y: 12.7))
-                lines.addLine(to: CGPoint(x: 15.9, y: 12.7))
-                lines.move(to: CGPoint(x: 11.4, y: 16.4))
-                lines.addLine(to: CGPoint(x: 14.3, y: 16.4))
-                lines.lineWidth = 1.52
-                lines.lineCapStyle = .round
-                lines.stroke()
+                let shaft = UIBezierPath()
+                shaft.move(to: CGPoint(x: 15.55, y: 8.45))
+                shaft.addLine(to: CGPoint(x: 3.85, y: 20.15))
+                shaft.lineWidth = 1.72
+                shaft.lineCapStyle = .round
+                shaft.stroke()
+
+                let barb = UIBezierPath()
+                barb.move(to: CGPoint(x: 17.49, y: 14.35))
+                barb.addLine(to: CGPoint(x: 9.65, y: 14.35))
+                barb.lineWidth = 1.62
+                barb.lineCapStyle = .round
+                barb.stroke()
 
             case .settingsSliders:
                 // Authentic iPhone iOS Settings 8-tooth precision cogwheel in exact 1.70pt rounded line family
