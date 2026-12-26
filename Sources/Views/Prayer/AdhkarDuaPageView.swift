@@ -8,12 +8,14 @@ private struct DuaInlineAudioButton: View {
     let ayah: Int
     @ObservedObject var audio: QuranAudioPlayer
     let tokens: QuranThemeTokens
+    var isHifzLocked: Bool = false
 
     var body: some View {
-        let isThisVerse = (audio.currentSurahNumber == surah && audio.currentAyahNumber == ayah && !audio.isPlayingBismillahPrelude)
+        let isThisVerse = !isHifzLocked && (audio.currentSurahNumber == surah && audio.currentAyahNumber == ayah && !audio.isPlayingBismillahPrelude)
         let activePlaying = isThisVerse && (audio.isPlaying || audio.isBuffering)
 
         Button {
+            guard !isHifzLocked else { return }
             QuranHaptics.selection()
             if isThisVerse {
                 audio.togglePlayPause()
@@ -28,6 +30,8 @@ private struct DuaInlineAudioButton: View {
                 .background(activePlaying ? tokens.accent : tokens.insetSurface, in: Circle())
         }
         .buttonStyle(.plain)
+        .disabled(isHifzLocked)
+        .opacity(isHifzLocked ? 0.38 : 1.0)
         .accessibilityLabel(activePlaying ? "Pause" : "Play")
     }
 }
@@ -495,7 +499,7 @@ struct AdhkarDuaPageView: View {
                                 .frame(maxWidth: .infinity, alignment: .leading)
 
                             if let sNum = linkedSurah, let aNum = linkedAyah, let player = audioRef {
-                                DuaInlineAudioButton(surah: sNum, ayah: aNum, audio: player, tokens: t)
+                                DuaInlineAudioButton(surah: sNum, ayah: aNum, audio: player, tokens: t, isHifzLocked: store.hifzBlurMode.isActive)
                             }
 
                             if clampedCount > 0 && !isDone {
@@ -702,7 +706,7 @@ struct AdhkarDuaPageView: View {
                                 Spacer(minLength: 4)
 
                                 if let player = audioRef {
-                                    DuaInlineAudioButton(surah: s.number, ayah: a.number, audio: player, tokens: t)
+                                    DuaInlineAudioButton(surah: s.number, ayah: a.number, audio: player, tokens: t, isHifzLocked: store.hifzBlurMode.isActive)
                                 }
 
                                 Button {

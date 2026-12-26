@@ -1416,34 +1416,36 @@ struct HomeScreenWidgetsGuideSheet: View {
             )
         } content: {
             VStack(alignment: .leading, spacing: 15) {
-                // Horizontal Interactive Widget Gallery Carousel (Atmospheric + Pure Minimalist Variations!)
+                // Horizontal Interactive Widget Gallery Carousel (Astronomical Sun & Real Selenographic Moon + Archival Paper Variations!)
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 12) {
-                        // 1. Atmospheric Prayer Countdown Widget
+                        // 1. Astronomical Sun & Moon Prayer Sky Widget
                         VStack(alignment: .leading, spacing: 3) {
                             HStack {
                                 Text(snap.preset.cityName)
                                     .font(.system(size: 10.5, weight: .medium))
-                                    .foregroundStyle(t.secondaryInk)
+                                    .foregroundStyle(Color.white.opacity(0.76))
                                     .lineLimit(1)
                                 Spacer()
                                 Image(systemName: "circle")
                                     .font(.system(size: 12.5, weight: .medium))
-                                    .foregroundStyle(t.secondaryInk.opacity(0.45))
+                                    .foregroundStyle(Color.white.opacity(0.48))
                             }
                             Spacer(minLength: 4)
                             Text(snap.nextPrayer.kind.title(for: lang))
                                 .font(.system(size: 13.5, weight: .semibold))
-                                .foregroundStyle(t.accent)
+                                .foregroundStyle(Color(red: 0.98, green: 0.88, blue: 0.64))
                             Text(snap.formattedTime(snap.nextPrayer.time))
                                 .font(.system(size: 26, weight: .semibold).monospacedDigit())
                                 .tracking(-0.8)
-                                .foregroundStyle(t.primaryInk)
+                                .foregroundStyle(Color.white)
                             Capsule()
-                                .fill(t.accent.opacity(0.18))
+                                .fill(Color.white.opacity(0.20))
                                 .frame(height: 3.5)
                                 .overlay(alignment: .leading) {
-                                    Capsule().fill(t.accent).frame(width: 64, height: 3.5)
+                                    Capsule()
+                                        .fill(Color(red: 0.98, green: 0.88, blue: 0.64))
+                                        .frame(width: 64, height: 3.5)
                                 }
                                 .padding(.top, 3)
                         }
@@ -1451,42 +1453,111 @@ struct HomeScreenWidgetsGuideSheet: View {
                         .frame(width: 144, height: 144, alignment: .leading)
                         .background {
                             ZStack {
-                                RoundedRectangle(cornerRadius: 24, style: .continuous)
-                                    .fill(t.elevatedSurface)
-                                RadialGradient(
-                                    colors: [t.accent.opacity(0.16), .clear],
-                                    center: .topTrailing,
-                                    startRadius: 4,
-                                    endRadius: 120
+                                LinearGradient(
+                                    colors: [
+                                        Color(red: 0.08, green: 0.25, blue: 0.52),
+                                        Color(red: 0.16, green: 0.39, blue: 0.66),
+                                        Color(red: 0.32, green: 0.52, blue: 0.74)
+                                    ],
+                                    startPoint: .top,
+                                    endPoint: .bottom
                                 )
-                                .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+                                RadialGradient(
+                                    colors: [
+                                        Color.white.opacity(0.95),
+                                        Color(red: 1.0, green: 0.92, blue: 0.70).opacity(0.46),
+                                        Color.clear
+                                    ],
+                                    center: UnitPoint(x: 0.76, y: 0.28),
+                                    startRadius: 2,
+                                    endRadius: 34
+                                )
                             }
+                            .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
                         }
                         .overlay(
                             RoundedRectangle(cornerRadius: 24, style: .continuous)
-                                .strokeBorder(t.hairline, lineWidth: 0.75)
+                                .strokeBorder(Color.white.opacity(0.16), lineWidth: 0.75)
                         )
 
-                        // 2. Pure Minimalist Prayer Variation (Matte Editorial Typography!)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(snap.nextPrayer.kind.title(for: lang))
-                                .font(.system(size: 12.5, weight: .medium))
-                                .foregroundStyle(t.secondaryInk)
-                                .lineLimit(1)
-                            Spacer(minLength: 6)
-                            Text(snap.formattedTime(snap.nextPrayer.time))
-                                .font(.system(size: 31, weight: .light).monospacedDigit())
-                                .tracking(-1.1)
-                                .foregroundStyle(t.primaryInk)
-                            Text(L.m(lang, en: "Minimal", id: "Minimalis", nl: "Minimaal", fr: "Minimal", de: "Minimal", zh: "极简", ja: "ミニマル"))
-                                .font(.system(size: 10.5, weight: .regular))
-                                .foregroundStyle(t.secondaryInk.opacity(0.8))
+                        // 2. NEW Lunar Streak Selenographic Moon Widget Preview
+                        VStack(alignment: .leading, spacing: 3) {
+                            HStack(alignment: .top) {
+                                ZStack {
+                                    RadialGradient(
+                                        colors: [
+                                            Color(red: 1.0, green: 0.97, blue: 0.88).opacity(0.36),
+                                            Color(red: 0.76, green: 0.86, blue: 1.0).opacity(0.12),
+                                            .clear
+                                        ],
+                                        center: .center,
+                                        startRadius: 8,
+                                        endRadius: 34
+                                    )
+                                    .frame(width: 68, height: 68)
+
+                                    Circle()
+                                        .fill(
+                                            RadialGradient(
+                                                colors: [
+                                                    Color(red: 0.98, green: 0.96, blue: 0.91),
+                                                    Color(red: 0.74, green: 0.73, blue: 0.70),
+                                                    Color(red: 0.14, green: 0.18, blue: 0.28)
+                                                ],
+                                                center: UnitPoint(x: 0.65, y: 0.42),
+                                                startRadius: 2,
+                                                endRadius: 22
+                                            )
+                                        )
+                                        .frame(width: 34, height: 34)
+                                        .overlay(
+                                            Circle().strokeBorder(Color.white.opacity(0.28), lineWidth: 0.6)
+                                        )
+                                }
+                                .frame(width: 36, height: 36)
+
+                                Spacer()
+
+                                Text("Streak")
+                                    .font(.system(size: 10, weight: .medium))
+                                    .foregroundStyle(Color.white.opacity(0.65))
+                            }
+
+                            Spacer(minLength: 4)
+
+                            HStack(alignment: .firstTextBaseline, spacing: 3.5) {
+                                Text("\(max(1, store.streakDays))")
+                                    .font(.system(size: 27, weight: .bold).monospacedDigit())
+                                    .tracking(-0.8)
+                                    .foregroundStyle(Color.white)
+                                Text(L.daysUnit(lang))
+                                    .font(.system(size: 11.5, weight: .medium))
+                                    .foregroundStyle(Color.white.opacity(0.75))
+                            }
+
+                            Text(L.m(lang, en: "Lunar Streak", id: "Streak Bulan", nl: "Maanreeks", fr: "Série lunaire", de: "Mondserie", zh: "月相连续", ja: "月相連続"))
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundStyle(Color(red: 0.98, green: 0.90, blue: 0.70))
                         }
                         .padding(15)
                         .frame(width: 144, height: 144, alignment: .leading)
-                        .quranEditorialSurface(cornerRadius: 24)
+                        .background(
+                            LinearGradient(
+                                colors: [
+                                    Color(red: 0.038, green: 0.056, blue: 0.122),
+                                    Color(red: 0.088, green: 0.132, blue: 0.252)
+                                ],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            ),
+                            in: RoundedRectangle(cornerRadius: 24, style: .continuous)
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 24, style: .continuous)
+                                .strokeBorder(Color.white.opacity(0.14), lineWidth: 0.75)
+                        )
 
-                        // 3. Interactive Tasbih Widget
+                        // 3. Interactive Tasbih Mineral Widget
                         VStack(spacing: 5) {
                             HStack {
                                 Text("SubhanAllah")
@@ -1517,7 +1588,7 @@ struct HomeScreenWidgetsGuideSheet: View {
                         .frame(width: 144, height: 144)
                         .quranEditorialSurface(cornerRadius: 24)
 
-                        // 4. Small Last Read & Khatam Widget
+                        // 4. Small Last Read & Khatam Archival Paper Widget
                         VStack(alignment: .leading, spacing: 4) {
                             HStack {
                                 Text(L.lastRead(lang))
@@ -1548,19 +1619,19 @@ struct HomeScreenWidgetsGuideSheet: View {
                         .frame(width: 144, height: 144, alignment: .leading)
                         .quranEditorialSurface(cornerRadius: 24)
 
-                        // 5. Medium Daily Worship & Fasting Interactive Widget
+                        // 5. Medium Daily Worship & Fasting Astronomical Horizon Widget
                         VStack(alignment: .leading, spacing: 10) {
                             HStack {
                                 Text(L.m(lang, en: "Daily Worship", id: "Ibadah Harian", nl: "Dagelijkse aanbidding", fr: "Adoration quotidienne", de: "Tägliche Gebete", zh: "每日功修", ja: "日々の礼拝"))
                                     .font(.system(size: 13, weight: .semibold))
-                                    .foregroundStyle(t.primaryInk)
+                                    .foregroundStyle(Color.white)
                                 Spacer()
                                 Text(L.m(lang, en: "Fasting", id: "Puasa", nl: "Vasten", fr: "Jeûne", de: "Fasten", zh: "斋戒", ja: "断食"))
                                     .font(.system(size: 10.5, weight: .semibold))
-                                    .foregroundStyle(t.primaryInk)
+                                    .foregroundStyle(Color.white)
                                     .padding(.horizontal, 9)
                                     .frame(height: 22)
-                                    .background(t.insetSurface, in: Capsule())
+                                    .background(Color.white.opacity(0.16), in: Capsule())
                             }
                             HStack(spacing: 6) {
                                 ForEach(obligatoryKinds) { pKind in
@@ -1568,16 +1639,16 @@ struct HomeScreenWidgetsGuideSheet: View {
                                     VStack(spacing: 4) {
                                         Image(systemName: isFirst ? "checkmark.circle.fill" : "circle")
                                             .font(.system(size: 13.5, weight: .medium))
-                                            .foregroundStyle(isFirst ? t.accent : t.secondaryInk.opacity(0.42))
+                                            .foregroundStyle(isFirst ? Color(red: 0.44, green: 0.94, blue: 0.72) : Color.white.opacity(0.45))
                                         Text(pKind.shortLabel(for: lang))
                                             .font(.system(size: 9.5, weight: .medium))
-                                            .foregroundStyle(t.secondaryInk)
+                                            .foregroundStyle(Color.white.opacity(0.85))
                                             .lineLimit(1)
                                             .minimumScaleFactor(0.75)
                                     }
                                     .frame(maxWidth: .infinity)
                                     .frame(height: 46)
-                                    .background(t.insetSurface.opacity(0.65), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+                                    .background(Color.white.opacity(0.11), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
                                 }
                             }
                             HStack {
@@ -1585,41 +1656,82 @@ struct HomeScreenWidgetsGuideSheet: View {
                                 Spacer()
                                 Text("\(L.maghribLabel(lang)) \(snap.formattedTime(snap.maghribTime))")
                             }
-                            .font(.system(size: 10, weight: .regular).monospacedDigit())
-                            .foregroundStyle(t.secondaryInk)
+                            .font(.system(size: 10, weight: .medium).monospacedDigit())
+                            .foregroundStyle(Color.white.opacity(0.75))
                         }
                         .padding(14)
                         .frame(width: 268, height: 144, alignment: .leading)
-                        .quranEditorialSurface(cornerRadius: 24)
+                        .background(
+                            LinearGradient(
+                                colors: [
+                                    Color(red: 0.10, green: 0.18, blue: 0.40),
+                                    Color(red: 0.25, green: 0.26, blue: 0.48),
+                                    Color(red: 0.56, green: 0.36, blue: 0.32)
+                                ],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            ),
+                            in: RoundedRectangle(cornerRadius: 24, style: .continuous)
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 24, style: .continuous)
+                                .strokeBorder(Color.white.opacity(0.15), lineWidth: 0.75)
+                        )
 
-                        // 6. Small Hijri & Moon Phase Widget
+                        // 6. Small Hijri & Selenographic Moon Phase Widget
                         let hComps = store.hijriComponents(for: Date())
                         let hMonthName = QuranStore.canonicalHijriMonthName(hComps.month ?? 1, short: false, language: lang)
                         VStack(alignment: .leading, spacing: 4) {
                             HStack {
                                 Circle()
-                                    .fill(t.softGold.opacity(0.82))
-                                    .frame(width: 20, height: 20)
+                                    .fill(
+                                        RadialGradient(
+                                            colors: [
+                                                Color(red: 0.99, green: 0.97, blue: 0.91),
+                                                Color(red: 0.72, green: 0.71, blue: 0.68),
+                                                Color(red: 0.16, green: 0.20, blue: 0.30)
+                                            ],
+                                            center: UnitPoint(x: 0.62, y: 0.40),
+                                            startRadius: 1,
+                                            endRadius: 16
+                                        )
+                                    )
+                                    .frame(width: 24, height: 24)
+                                    .shadow(color: Color.white.opacity(0.28), radius: 6)
                                 Spacer()
                                 Text(L.hijriYearFormatted(lang, hComps.year ?? 1448))
                                     .font(.system(size: 10, weight: .medium).monospacedDigit())
-                                    .foregroundStyle(t.secondaryInk)
+                                    .foregroundStyle(Color.white.opacity(0.68))
                             }
                             Spacer(minLength: 4)
                             Text("\(store.hijriDayNumber())")
-                                .font(.system(size: 31, weight: .light).monospacedDigit())
+                                .font(.system(size: 31, weight: .semibold).monospacedDigit())
                                 .tracking(-1.0)
-                                .foregroundStyle(t.primaryInk)
+                                .foregroundStyle(Color.white)
                             Text(hMonthName)
                                 .font(.system(size: 13, weight: .semibold))
-                                .foregroundStyle(t.primaryInk.opacity(0.92))
+                                .foregroundStyle(Color.white.opacity(0.92))
                                 .lineLimit(1)
                         }
                         .padding(15)
                         .frame(width: 144, height: 144, alignment: .leading)
-                        .quranEditorialSurface(cornerRadius: 24)
+                        .background(
+                            LinearGradient(
+                                colors: [
+                                    Color(red: 0.038, green: 0.056, blue: 0.122),
+                                    Color(red: 0.095, green: 0.144, blue: 0.268)
+                                ],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            ),
+                            in: RoundedRectangle(cornerRadius: 24, style: .continuous)
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 24, style: .continuous)
+                                .strokeBorder(Color.white.opacity(0.14), lineWidth: 0.75)
+                        )
 
-                        // 7. Medium Minimalist Daily Verse Widget
+                        // 7. Medium Archival Paper Daily Verse Widget
                         if let surah, let ayah {
                             VStack(alignment: .leading, spacing: 6) {
                                 Spacer(minLength: 0)
@@ -1637,7 +1749,7 @@ struct HomeScreenWidgetsGuideSheet: View {
                                 Spacer(minLength: 0)
                                 Text("\(surah.name) · \(surah.number):\(ayah.number)")
                                     .font(.system(size: 10, weight: .medium).monospacedDigit())
-                                    .foregroundStyle(t.secondaryInk.opacity(0.72))
+                                    .foregroundStyle(t.accent)
                             }
                             .padding(15)
                             .frame(width: 268, height: 144, alignment: .leading)

@@ -230,6 +230,7 @@ private struct JournalVerseQuickPreviewSheet: View {
 
                     HStack(spacing: 8) {
                         Button {
+                            guard !store.hifzBlurMode.isActive else { return }
                             QuranHaptics.selection()
                             if audio.currentSurahNumber == surah.number && audio.currentAyahNumber == link.startAyah {
                                 audio.togglePlayPause()
@@ -238,10 +239,10 @@ private struct JournalVerseQuickPreviewSheet: View {
                             }
                         } label: {
                             HStack(spacing: 6) {
-                                Image(systemName: isThisPlaying ? "pause.fill" : "play.fill")
+                                Image(systemName: (isThisPlaying && !store.hifzBlurMode.isActive) ? "pause.fill" : "play.fill")
                                     .font(.system(size: 11.5, weight: .bold))
                                 Text(
-                                    isThisPlaying
+                                    (isThisPlaying && !store.hifzBlurMode.isActive)
                                         ? L.m(lang, en: "Pause", id: "Jeda", nl: "Pauze", fr: "Pause", de: "Pause", zh: "暂停", ja: "一時停止")
                                         : L.m(lang, en: "Listen", id: "Dengar", nl: "Luister", fr: "Écouter", de: "Anhören", zh: "聆听", ja: "再生")
                                 )
@@ -255,6 +256,8 @@ private struct JournalVerseQuickPreviewSheet: View {
                             .overlay(Capsule(style: .continuous).strokeBorder(t.hairline, lineWidth: 0.8))
                         }
                         .quranLiquidPress(intensity: 1.15)
+                        .disabled(store.hifzBlurMode.isActive)
+                        .opacity(store.hifzBlurMode.isActive ? 0.38 : 1.0)
 
                         if let onEmbedQuote {
                             Button {
@@ -4348,7 +4351,244 @@ private struct RichNoteTextView: UIViewRepresentable {
     }
 }
 
-// MARK: - First-Class Native Interactive To-Do Checklist Block
+// MARK: - First-Class Native Interactive To-Do Checklist Block (Zero-Clip Auto-Sizing UIKit Text Row!)
+
+private final class TodoItemNativeUITextView: UITextView {
+    var onBackspaceWhenEmpty: (() -> Void)?
+
+    override var contentOffset: CGPoint {
+        get { .zero }
+        set { super.contentOffset = .zero }
+    }
+
+    override func setContentOffset(_ contentOffset: CGPoint, animated: Bool) {
+        super.setContentOffset(.zero, animated: false)
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        if super.contentOffset != .zero {
+            super.setContentOffset(.zero, animated: false)
+        }
+    }
+
+    override func deleteBackward() {
+        if (text ?? "").isEmpty {
+            onBackspaceWhenEmpty?()
+            return
+        }
+        super.deleteBackward()
+    }
+}
+
+private struct JournalTodoItemTextView: UIViewRepresentable {
+    let itemID: UUID
+    let text: String
+    let placeholder: String
+    let isCompleted: Bool
+    let inkColor: UIColor
+    let completedInkColor: UIColor
+    let placeholderColor: UIColor
+    let strikethroughColor: UIColor
+    let tintColor: UIColor
+    @Binding var focusedItemID: UUID?
+    let onTextChange: (String) -> Void
+    let onSubmit: () -> Void
+    let onBackspaceEmpty: () -> Void
+
+    private static let placeholderTag = 9921
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(parent: self)
+    }
+
+    private func makeTypingAttributes() -> [NSAttributedString.Key: Any] {
+        let font = UIFont.systemFont(ofSize: 15.5, weight: isCompleted ? .regular : .medium)
+        let fg = isCompleted ? completedInkColor : inkColor
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.lineSpacing = 2.5
+        var attrs: [NSAttributedString.Key: Any] = [
+            .font: font,
+            .foregroundColor: fg,
+            .paragraphStyle: paragraph
+        ]
+        if isCompleted {
+            attrs[.strikethroughStyle] = NSUnderlineStyle.single.rawValue
+            attrs[.strikethroughColor] = strikethroughColor
+        }
+        return attrs
+    }
+
+    private func applyStyledText(_ raw: String, to tv: TodoItemNativeUITextView, preserveSelection: Bool) {
+        let oldRange = tv.selectedRange
+        let attrs = makeTypingAttributes()
+        tv.typingAttributes = attrs
+        tv.attributedText = NSAttributedString(string: raw, attributes: attrs)
+        if preserveSelection {
+            let maxLen = (raw as NSString).length
+            let clampedLoc = min(max(0, oldRange.location), maxLen)
+            let clampedLen = min(max(0, oldRange.length), maxLen - clampedLoc)
+            tv.selectedRange = NSRange(location: clampedLoc, length: clampedLen)
+        }
+        if let ph = tv.viewWithTag(Self.placeholderTag) as? UILabel {
+            ph.text = placeholder
+            ph.textColor = placeholderColor
+            ph.isHidden = !raw.isEmpty
+        }
+    }
+
+    func makeUIView(context: Context) -> TodoItemNativeUITextView {
+        let tv = TodoItemNativeUITextView()
+        tv.delegate = context.coordinator
+        tv.isScrollEnabled = false
+        tv.showsVerticalScrollIndicator = false
+        tv.showsHorizontalScrollIndicator = false
+        tv.backgroundColor = .clear
+        tv.textContainerInset = UIEdgeInsets(top: 3.0, left: 0, bottom: 3.0, right: 0)
+        tv.textContainer.lineFragmentPadding = 0
+        tv.textContainer.widthTracksTextView = true
+        tv.returnKeyType = .next
+        tv.tintColor = tintColor
+        tv.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        tv.setContentCompressionResistancePriority(.required, for: .vertical)
+        tv.setContentHuggingPriority(.required, for: .vertical)
+        tv.onBackspaceWhenEmpty = { [weak coordinator = context.coordinator] in
+            coordinator?.parent.onBackspaceEmpty()
+        }
+
+        let ph = UILabel()
+        ph.tag = Self.placeholderTag
+        ph.text = placeholder
+        ph.font = UIFont.systemFont(ofSize: 15.5, weight: .regular)
+        ph.textColor = placeholderColor
+        ph.numberOfLines = 1
+        ph.translatesAutoresizingMaskIntoConstraints = false
+        ph.isUserInteractionEnabled = false
+        tv.addSubview(ph)
+        NSLayoutConstraint.activate([
+            ph.leadingAnchor.constraint(equalTo: tv.leadingAnchor),
+            ph.topAnchor.constraint(equalTo: tv.topAnchor, constant: 3.0),
+            ph.trailingAnchor.constraint(lessThanOrEqualTo: tv.trailingAnchor)
+        ])
+
+        applyStyledText(text, to: tv, preserveSelection: false)
+        return tv
+    }
+
+    func updateUIView(_ uiView: TodoItemNativeUITextView, context: Context) {
+        context.coordinator.parent = self
+        uiView.tintColor = tintColor
+        uiView.onBackspaceWhenEmpty = { [weak coordinator = context.coordinator] in
+            coordinator?.parent.onBackspaceEmpty()
+        }
+
+        let currentPlain = uiView.text ?? ""
+        let stateChanged = (context.coordinator.lastCompleted != isCompleted)
+            || (context.coordinator.lastInkColor != inkColor)
+        if currentPlain != text || stateChanged {
+            context.coordinator.isProgrammaticUpdate = true
+            applyStyledText(text, to: uiView, preserveSelection: uiView.isFirstResponder)
+            context.coordinator.lastCompleted = isCompleted
+            context.coordinator.lastInkColor = inkColor
+            context.coordinator.isProgrammaticUpdate = false
+            uiView.invalidateIntrinsicContentSize()
+        } else if let ph = uiView.viewWithTag(Self.placeholderTag) as? UILabel {
+            ph.text = placeholder
+            ph.textColor = placeholderColor
+            ph.isHidden = !currentPlain.isEmpty
+        }
+
+        let shouldFocus = (focusedItemID == itemID)
+        if shouldFocus && !uiView.isFirstResponder {
+            DispatchQueue.main.async {
+                guard self.focusedItemID == self.itemID, !uiView.isFirstResponder, uiView.window != nil else { return }
+                uiView.becomeFirstResponder()
+                let endPos = (uiView.text as NSString?)?.length ?? 0
+                uiView.selectedRange = NSRange(location: endPos, length: 0)
+            }
+        } else if !shouldFocus && uiView.isFirstResponder && focusedItemID == nil {
+            DispatchQueue.main.async {
+                if self.focusedItemID == nil && uiView.isFirstResponder {
+                    uiView.resignFirstResponder()
+                }
+            }
+        }
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView: TodoItemNativeUITextView, context: Context) -> CGSize? {
+        let fallbackWidth = max(120, QuranDeviceMetrics.windowBounds.width - 116)
+        let targetWidth = max(80, proposal.width ?? fallbackWidth)
+        if abs(uiView.bounds.width - targetWidth) > 0.5 {
+            uiView.textContainer.size = CGSize(width: targetWidth, height: .greatestFiniteMagnitude)
+        }
+        let fitted = uiView.sizeThatFits(CGSize(width: targetWidth, height: .greatestFiniteMagnitude))
+        return CGSize(width: targetWidth, height: max(25, ceil(fitted.height)))
+    }
+
+    final class Coordinator: NSObject, UITextViewDelegate {
+        var parent: JournalTodoItemTextView
+        var isProgrammaticUpdate: Bool = false
+        var lastCompleted: Bool
+        var lastInkColor: UIColor
+
+        init(parent: JournalTodoItemTextView) {
+            self.parent = parent
+            self.lastCompleted = parent.isCompleted
+            self.lastInkColor = parent.inkColor
+        }
+
+        func textViewDidBeginEditing(_ textView: UITextView) {
+            if parent.focusedItemID != parent.itemID {
+                let id = parent.itemID
+                DispatchQueue.main.async {
+                    self.parent.focusedItemID = id
+                }
+            }
+        }
+
+        func textViewDidEndEditing(_ textView: UITextView) {
+            let id = parent.itemID
+            DispatchQueue.main.async {
+                if self.parent.focusedItemID == id {
+                    self.parent.focusedItemID = nil
+                }
+            }
+        }
+
+        func textView(_ textView: UITextView, shouldChangeTextIn range: NSRange, replacementText text: String) -> Bool {
+            if text == "\n" {
+                parent.onSubmit()
+                return false
+            }
+            if text.contains("\n") {
+                let sanitized = text.replacingOccurrences(of: "\r\n", with: " ").replacingOccurrences(of: "\n", with: " ")
+                let current = (textView.text ?? "") as NSString
+                guard range.location + range.length <= current.length else { return false }
+                let updated = current.replacingCharacters(in: range, with: sanitized)
+                if let todoTV = textView as? TodoItemNativeUITextView {
+                    isProgrammaticUpdate = true
+                    parent.applyStyledText(updated, to: todoTV, preserveSelection: false)
+                    todoTV.selectedRange = NSRange(location: min((updated as NSString).length, range.location + (sanitized as NSString).length), length: 0)
+                    isProgrammaticUpdate = false
+                }
+                parent.onTextChange(updated)
+                return false
+            }
+            return true
+        }
+
+        func textViewDidChange(_ textView: UITextView) {
+            guard !isProgrammaticUpdate else { return }
+            let nextText = textView.text ?? ""
+            if let ph = textView.viewWithTag(JournalTodoItemTextView.placeholderTag) as? UILabel {
+                ph.isHidden = !nextText.isEmpty
+            }
+            textView.typingAttributes = parent.makeTypingAttributes()
+            textView.invalidateIntrinsicContentSize()
+            parent.onTextChange(nextText)
+        }
+    }
+}
 
 private struct JournalChecklistBlockView: View {
     @Environment(\.quranTheme) private var theme
@@ -4356,14 +4596,16 @@ private struct JournalChecklistBlockView: View {
     let title: String
     let items: [JournalTodoItem]
     let accent: Color
+    let isDark: Bool
     let language: AppLanguage
-    var focusedTodoID: FocusState<UUID?>.Binding
+    @Binding var focusedTodoID: UUID?
     var focusedChecklistTitleID: FocusState<UUID?>.Binding
     let onUpdateTitle: (String) -> Void
     let onToggleItem: (UUID) -> Void
     let onUpdateText: (UUID, String) -> Void
     let onSubmitItem: (UUID) -> Void
     let onDeleteItem: (UUID) -> Void
+    let onBackspaceEmptyItem: (UUID) -> Void
     let onAddItem: () -> Void
     let onDeleteChecklist: () -> Void
 
@@ -4379,6 +4621,11 @@ private struct JournalChecklistBlockView: View {
         let trimmedTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
         let isTitleFocused = (focusedChecklistTitleID.wrappedValue == blockID)
         let showTitleRow = !trimmedTitle.isEmpty || isTitleFocused || isEditingTitleRow
+        let primaryUI = RichTextCodec.resolvedUIColor(t.primaryInk, isDark: isDark)
+        let completedUI = RichTextCodec.resolvedUIColor(t.secondaryInk.opacity(0.60), isDark: isDark)
+        let placeholderUI = RichTextCodec.resolvedUIColor(t.secondaryInk.opacity(0.42), isDark: isDark)
+        let strikeUI = RichTextCodec.resolvedUIColor(accent.opacity(0.55), isDark: isDark)
+        let accentUI = RichTextCodec.resolvedUIColor(accent, isDark: isDark)
 
         VStack(alignment: .leading, spacing: 10) {
             // Optional Custom Title Row — Hidden Completely When Empty (Zero Forced "To-Do List" Label!)
@@ -4403,7 +4650,7 @@ private struct JournalChecklistBlockView: View {
                     .font(.system(size: 14.5, weight: .semibold))
                     .foregroundStyle(allDone ? accent : t.primaryInk)
                     .focused(focusedChecklistTitleID, equals: blockID)
-                    .submitLabel(.done)
+                    .submitLabel(.next)
                     .onSubmit {
                         focusedChecklistTitleID.wrappedValue = nil
                         if title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -4411,6 +4658,8 @@ private struct JournalChecklistBlockView: View {
                             withAnimation(QuranLiquidSpring.morph) {
                                 isEditingTitleRow = false
                             }
+                        } else if let firstID = visibleItems.first?.id {
+                            focusedTodoID = firstID
                         }
                     }
 
@@ -4439,9 +4688,9 @@ private struct JournalChecklistBlockView: View {
                 Divider().overlay(t.hairline.opacity(0.75))
             }
 
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: 6) {
                 ForEach(visibleItems) { item in
-                    let isFocused = (focusedTodoID.wrappedValue == item.id)
+                    let isFocused = (focusedTodoID == item.id)
                     let isPulsing = (pulsedItemID == item.id)
 
                     HStack(alignment: .top, spacing: 11) {
@@ -4486,33 +4735,35 @@ private struct JournalChecklistBlockView: View {
                                         .transition(.scale(scale: 0.35).combined(with: .opacity))
                                 }
                             }
+                            .frame(width: 24, height: 25)
                             .animation(QuranLiquidSpring.dropletPop, value: item.isCompleted)
                             .animation(QuranLiquidSpring.dropletPop, value: isPulsing)
-                            .padding(.top, 1)
-                            .contentShape(Circle())
+                            .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
 
-                        TextField(
-                            L.todoPlaceholder(language),
-                            text: Binding(
-                                get: { item.text },
-                                set: { onUpdateText(item.id, $0) }
-                            ),
-                            axis: .vertical
-                        )
-                        .font(.system(size: 15, weight: item.isCompleted ? .regular : .medium))
-                        .foregroundStyle(item.isCompleted ? t.secondaryInk.opacity(0.58) : t.primaryInk)
-                        .strikethrough(item.isCompleted, color: accent.opacity(0.52))
-                        .focused(focusedTodoID, equals: item.id)
-                        .submitLabel(.next)
-                        .onChange(of: item.text) { _, nextVal in
-                            if nextVal.contains("\n") {
-                                let stripped = nextVal.replacingOccurrences(of: "\n", with: "")
-                                onUpdateText(item.id, stripped)
+                        JournalTodoItemTextView(
+                            itemID: item.id,
+                            text: item.text,
+                            placeholder: L.todoPlaceholder(language),
+                            isCompleted: item.isCompleted,
+                            inkColor: primaryUI,
+                            completedInkColor: completedUI,
+                            placeholderColor: placeholderUI,
+                            strikethroughColor: strikeUI,
+                            tintColor: accentUI,
+                            focusedItemID: $focusedTodoID,
+                            onTextChange: { updated in
+                                onUpdateText(item.id, updated)
+                            },
+                            onSubmit: {
                                 onSubmitItem(item.id)
+                            },
+                            onBackspaceEmpty: {
+                                onBackspaceEmptyItem(item.id)
                             }
-                        }
+                        )
+                        .fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity, alignment: .leading)
 
                         if isFocused || items.count > 1 {
@@ -4520,17 +4771,18 @@ private struct JournalChecklistBlockView: View {
                                 onDeleteItem(item.id)
                             } label: {
                                 Image(systemName: "xmark")
-                                    .font(.system(size: 9, weight: .bold))
+                                    .font(.system(size: 9.5, weight: .bold))
                                     .foregroundStyle(t.secondaryInk.opacity(isFocused ? 0.85 : 0.45))
                                     .frame(width: 22, height: 22)
                                     .background(isFocused ? t.insetSurface : Color.clear, in: Circle())
-                                    .contentShape(Circle())
+                                    .frame(width: 24, height: 25)
+                                    .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
                             .transition(.opacity)
                         }
                     }
-                    .padding(.vertical, 3)
+                    .padding(.vertical, 3.5)
                     .padding(.horizontal, 6)
                     .background(
                         isFocused
@@ -4538,15 +4790,10 @@ private struct JournalChecklistBlockView: View {
                             : Color.clear,
                         in: RoundedRectangle(cornerRadius: 10, style: .continuous)
                     )
-                    .transition(
-                        .asymmetric(
-                            insertion: AnyTransition(.blurReplace).combined(with: .offset(y: 4)),
-                            removal: .opacity.combined(with: .scale(scale: 0.96))
-                        )
-                    )
+                    .transition(.opacity)
                 }
             }
-            .animation(QuranLiquidSpring.islandMorph, value: visibleItems.map(\.id))
+            .animation(QuranLiquidSpring.morph, value: visibleItems.map(\.id))
 
             HStack(spacing: 6) {
                 Button(action: onAddItem) {
@@ -4933,7 +5180,7 @@ private struct NativeJournalEditorView: View {
     @State private var lastEditorScrollY: CGFloat = 0
     @Namespace private var journalAudioDockNS
     @Namespace private var editorToolbarMorphNS
-    @FocusState private var focusedTodoID: UUID?
+    @State private var focusedTodoID: UUID? = nil
     @FocusState private var focusedChecklistTitleID: UUID?
     @FocusState private var focusedPhotoCaptionID: UUID?
 
@@ -5587,6 +5834,7 @@ private struct NativeJournalEditorView: View {
                 title: draft.checklistTitle(for: id),
                 items: items,
                 accent: accent,
+                isDark: isDark,
                 language: lang,
                 focusedTodoID: $focusedTodoID,
                 focusedChecklistTitleID: $focusedChecklistTitleID,
@@ -5603,19 +5851,24 @@ private struct NativeJournalEditorView: View {
                     submitTodoItem(blockID: id, itemID: itemID)
                 },
                 onDeleteItem: { itemID in
-                    deleteTodoItem(blockID: id, itemID: itemID)
+                    deleteTodoItem(blockID: id, itemID: itemID, focusPrevious: focusedTodoID == itemID)
+                },
+                onBackspaceEmptyItem: { itemID in
+                    deleteTodoItem(blockID: id, itemID: itemID, focusPrevious: true)
                 },
                 onAddItem: {
                     addTodoItem(blockID: id)
                 },
                 onDeleteChecklist: {
                     QuranHaptics.light()
+                    focusedTodoID = nil
                     withAnimation(QuranLiquidSpring.morph) {
                         draft.setChecklistTitle("", for: id)
                         removeBlock(id: id)
                     }
                 }
             )
+            .fixedSize(horizontal: false, vertical: true)
             .padding(.vertical, 6)
 
         case .quote(let id, let quote):
@@ -5800,17 +6053,36 @@ private struct NativeJournalEditorView: View {
         }
     }
 
-    private func deleteTodoItem(blockID: UUID, itemID: UUID) {
+    private func deleteTodoItem(blockID: UUID, itemID: UUID, focusPrevious: Bool = false) {
         guard let bIdx = draft.blocks.firstIndex(where: { $0.id == blockID }),
               case .checklist(let cid, var items) = draft.blocks[bIdx] else { return }
+        let removedIdx = items.firstIndex(where: { $0.id == itemID }) ?? 0
         QuranHaptics.light()
         withAnimation(QuranLiquidSpring.morph) {
             items.removeAll { $0.id == itemID }
             if items.isEmpty {
+                focusedTodoID = nil
                 removeBlock(id: blockID)
+                if focusPrevious {
+                    let prevText = draft.blocks.prefix(bIdx).last(where: \.isText) ?? draft.blocks.first(where: \.isText)
+                    if let prevText {
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.04) {
+                            richCoordinator.focus(blockID: prevText.id, moveCursorToEnd: true)
+                        }
+                    }
+                }
             } else {
                 draft.blocks[bIdx] = .checklist(id: cid, items: items)
                 draft.syncDerivedFields()
+                if focusPrevious {
+                    let targetIdx = min(items.count - 1, max(0, removedIdx - 1))
+                    let nextFocusID = items[targetIdx].id
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.04) {
+                        focusedTodoID = nextFocusID
+                    }
+                } else if focusedTodoID == itemID {
+                    focusedTodoID = nil
+                }
             }
         }
     }
@@ -8664,7 +8936,7 @@ private struct JournalPitchSnapStack: Layout {
             sub.place(
                 at: CGPoint(x: bounds.minX, y: cursorY + padY),
                 anchor: .topLeading,
-                proposal: ProposedViewSize(width: width, height: sz.height)
+                proposal: ProposedViewSize(width: width, height: nil)
             )
             cursorY += snapped
         }
@@ -9075,8 +9347,8 @@ private enum ContinuousMoodSpectrum {
         RGBStop(pos:  0.0, zr: 0.10, zg: 0.26, zb: 0.34, mr: 0.16, mg: 0.38, mb: 0.46, gr: 0.30, gg: 0.60, gb: 0.68, ar: 0.54, ag: 0.76, ab: 0.82),
         // +0.5: Deep Pekat Sanctuary Emerald-Teal & Celadon
         RGBStop(pos:  0.5, zr: 0.06, zg: 0.34, zb: 0.27, mr: 0.12, mg: 0.50, mb: 0.40, gr: 0.24, gg: 0.76, gb: 0.60, ar: 0.38, ag: 0.86, ab: 0.68),
-        // +1.0: Deep Pekat Golden-Hour Amber & Warm Rose-Apricot Radiance
-        RGBStop(pos:  1.0, zr: 0.40, zg: 0.22, zb: 0.08, mr: 0.64, mg: 0.35, mb: 0.16, gr: 0.96, gg: 0.66, gb: 0.24, ar: 0.98, ag: 0.76, ab: 0.36)
+        // +1.0: Luminous Rose-Coral & Warm Champagne Peony Radiance (Harmonizes cleanly on Dark Dusk, Mist & Paper without muddy brown!)
+        RGBStop(pos:  1.0, zr: 0.36, zg: 0.17, zb: 0.28, mr: 0.62, mg: 0.33, mb: 0.46, gr: 0.94, gg: 0.58, gb: 0.66, ar: 0.96, ag: 0.66, ab: 0.72)
     ]
 
     private static let lightStops: [RGBStop] = [
@@ -9088,8 +9360,8 @@ private enum ContinuousMoodSpectrum {
         RGBStop(pos:  0.0, zr: 0.34, zg: 0.56, zb: 0.66, mr: 0.48, mg: 0.70, mb: 0.76, gr: 0.64, gg: 0.82, gb: 0.84, ar: 0.26, ag: 0.52, ab: 0.60),
         // +0.5: Rich Pekat Botanical Emerald-Seafoam
         RGBStop(pos:  0.5, zr: 0.22, zg: 0.60, zb: 0.50, mr: 0.40, mg: 0.75, mb: 0.64, gr: 0.64, gg: 0.88, gb: 0.76, ar: 0.16, ag: 0.56, ab: 0.45),
-        // +1.0: Rich Pekat Golden-Hour Amber & Warm Apricot Sun
-        RGBStop(pos:  1.0, zr: 0.88, zg: 0.56, zb: 0.20, mr: 0.94, mg: 0.67, mb: 0.36, gr: 0.99, gg: 0.80, gb: 0.44, ar: 0.78, ag: 0.46, ab: 0.14)
+        // +1.0: Luminous Rose-Peony & Warm Petal Blush
+        RGBStop(pos:  1.0, zr: 0.84, zg: 0.48, zb: 0.58, mr: 0.92, mg: 0.58, mb: 0.66, gr: 0.98, gg: 0.74, gb: 0.78, ar: 0.80, ag: 0.36, ab: 0.48)
     ]
 
     static func sample(valence rawValence: Double, isDark: Bool) -> ContinuousMoodSpectrumSample {
@@ -9920,10 +10192,10 @@ private struct DailyMoodLiquidGlassBar: View {
         let spectrum = ContinuousMoodSpectrum.sample(valence: activeValence, isDark: isDark)
         let isNeutral = abs(activeValence) < 0.09
         let glassTint: Color? = spectrum.intensity > 0.04
-            ? spectrum.mid.opacity((isDark ? 0.36 : 0.26) * spectrum.intensity)
+            ? spectrum.accent.opacity((isDark ? 0.22 : 0.16) * spectrum.intensity)
             : nil
         let trackerTint: Color? = spectrum.intensity > 0.04
-            ? spectrum.mid.opacity((isDark ? 0.30 : 0.20) * spectrum.intensity)
+            ? spectrum.accent.opacity((isDark ? 0.18 : 0.13) * spectrum.intensity)
             : nil
         let activeAccent: Color = isNeutral ? tokens.accent : spectrum.accent
         let barH: CGFloat = 40
@@ -9977,8 +10249,6 @@ private struct DailyMoodLiquidGlassBar: View {
 
                     let clampedVal = min(1.0, max(-1.0, activeValence))
                     let knobCenterX = localMidCenter + CGFloat(clampedVal) * localHalfTravel
-                    let ribbonLeft = min(localMidCenter, knobCenterX)
-                    let ribbonWidth = abs(knobCenterX - localMidCenter)
 
                     let leftTrackOpacity = max(0.0, min(1.0, (1.0 - clampedP - 0.18) / 0.52))
                     let leftKnobDiscOpacity = max(0.0, min(1.0, 1.0 - clampedP * 1.32))
@@ -10002,21 +10272,26 @@ private struct DailyMoodLiquidGlassBar: View {
                             .fill(Color.clear)
                             .modifier(MoodChipLiquidGlassModifier(prominentTint: glassTint))
 
-                        // Track internals clipped cleanly inside the morphing capsule bounds
+                        // Track internals clipped cleanly inside the morphing capsule bounds (Full-Bleed Unified Glass Wash — Zero Inner Mini-Capsule!)
                         ZStack(alignment: .leading) {
-                            if ribbonWidth > 1.5 && leftTrackOpacity > 0.01 {
-                                Capsule(style: .continuous)
-                                    .fill(
-                                        LinearGradient(
-                                            colors: clampedVal >= 0
-                                                ? [spectrum.mid.opacity(0.10), spectrum.glow.opacity(isDark ? 0.44 : 0.34)]
-                                                : [spectrum.glow.opacity(isDark ? 0.44 : 0.34), spectrum.mid.opacity(0.10)],
-                                            startPoint: .leading,
-                                            endPoint: .trailing
-                                        )
-                                    )
-                                    .frame(width: ribbonWidth + knobSize * 0.45, height: knobSize)
-                                    .offset(x: ribbonLeft - (clampedVal < 0 ? 0 : knobSize * 0.22))
+                            if abs(clampedVal) > 0.02 && leftTrackOpacity > 0.01 {
+                                let washStrength = min(1.0, abs(clampedVal))
+                                LinearGradient(
+                                    colors: clampedVal >= 0
+                                        ? [
+                                            Color.clear,
+                                            spectrum.glow.opacity((isDark ? 0.11 : 0.09) * washStrength),
+                                            spectrum.accent.opacity((isDark ? 0.24 : 0.18) * washStrength)
+                                        ]
+                                        : [
+                                            spectrum.accent.opacity((isDark ? 0.24 : 0.18) * washStrength),
+                                            spectrum.glow.opacity((isDark ? 0.11 : 0.09) * washStrength),
+                                            Color.clear
+                                        ],
+                                    startPoint: .leading,
+                                    endPoint: .trailing
+                                )
+                                .frame(width: leftCapsuleW, height: barH)
                             }
 
                             if leftTrackOpacity > 0.01 {
@@ -10283,22 +10558,18 @@ private struct DailyMoodLiquidGlassBar: View {
                             .fill(Color.clear)
                             .modifier(MoodChipLiquidGlassModifier(prominentTint: trackerTint))
 
-                        // Unfurling Slide Track Internals (Fixed typography width clipped cleanly inside stretching capsule — zero text reflow jitter!)
+                        // Unfurling Slide Track Internals (Seamless Full-Bleed Glass Illumination — Zero Inner Mini-Capsule!)
                         ZStack(alignment: .leading) {
-                            if activeDragX > 2 {
-                                Capsule(style: .continuous)
-                                    .fill(
-                                        LinearGradient(
-                                            colors: [
-                                                activeAccent.opacity(isDark ? 0.14 : 0.10),
-                                                activeAccent.opacity(isDark ? 0.34 : 0.24)
-                                            ],
-                                            startPoint: .leading,
-                                            endPoint: .trailing
-                                        )
-                                    )
-                                    .frame(width: min(rightCapsuleW - inset * 2, thumbSize + activeDragX), height: thumbSize)
-                                    .offset(x: inset)
+                            if slideProgress > 0.01 {
+                                LinearGradient(
+                                    colors: [
+                                        activeAccent.opacity((isDark ? 0.08 : 0.06) * Double(slideProgress)),
+                                        activeAccent.opacity((isDark ? 0.24 : 0.17) * Double(slideProgress))
+                                    ],
+                                    startPoint: .leading,
+                                    endPoint: .trailing
+                                )
+                                .frame(width: rightCapsuleW, height: barH)
                             }
 
                             HStack(spacing: 5) {

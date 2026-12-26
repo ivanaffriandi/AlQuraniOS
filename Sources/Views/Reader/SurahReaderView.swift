@@ -1183,6 +1183,7 @@ struct SurahReaderView: View {
     }
 
     private func startRecitationForCurrentSpot() {
+        guard !store.hifzBlurMode.isActive else { return }
         if showReaderStudioPopover {
             withAnimation(QuranLiquidSpring.morph) { showReaderStudioPopover = false }
         }
@@ -1580,6 +1581,7 @@ struct SurahReaderView: View {
     }
 
     private func readerStudioLyricsSection(tokens t: QuranThemeTokens, lang: AppLanguage) -> some View {
+        let hifzLocked = store.hifzBlurMode.isActive
         return VStack(alignment: .leading, spacing: 5) {
             readerStudioSectionCaption(
                 L.m(lang, en: "Audio Text", id: "Teks Audio", nl: "Audiotekst", fr: "Texte audio", de: "Audiotext", zh: "音频同步词句", ja: "オーディオテキスト"),
@@ -1588,8 +1590,10 @@ struct SurahReaderView: View {
 
             HStack(spacing: 3) {
                 ForEach(AudioLyricBarMode.allCases) { lMode in
-                    let picked = (store.audioLyricBarMode == lMode)
+                    let effectiveMode: AudioLyricBarMode = hifzLocked ? .off : store.audioLyricBarMode
+                    let picked = (effectiveMode == lMode)
                     Button {
+                        guard !hifzLocked else { return }
                         QuranHaptics.selection()
                         withAnimation(QuranLiquidSpring.islandMorph) {
                             store.audioLyricBarMode = lMode
@@ -1620,6 +1624,8 @@ struct SurahReaderView: View {
             .padding(3)
             .background(t.insetSurface.opacity(0.82), in: Capsule(style: .continuous))
         }
+        .disabled(hifzLocked)
+        .opacity(hifzLocked ? 0.42 : 1.0)
     }
 
     private func readerStudioToolsRow(tokens t: QuranThemeTokens, lang: AppLanguage) -> some View {
@@ -3187,6 +3193,7 @@ private struct SurahBismillahHeaderButton: View {
         let isRecitingBismillahHere = (activeVerse.surahNumber == surahNumber && activeVerse.isBismillahPrelude)
 
         Button {
+            guard !store.hifzBlurMode.isActive else { return }
             QuranHaptics.selection()
             if isRecitingBismillahHere {
                 audioPlayer.togglePlayPause()
@@ -5659,7 +5666,7 @@ private struct ReaderBottomDockBar: View {
                     .accessibilityLabel("\(L.page(lang)) \(visiblePageNumber), \(L.juzNumber(lang, visibleJuzNumber))")
                 }
 
-                if hasAudio {
+                if hasAudio && !store.hifzBlurMode.isActive {
                     SmartAudioLiquidRow(
                         namespace: readerDockNamespace,
                         pillGlassID: "reader-smart-audio-pill",
@@ -5689,6 +5696,8 @@ private struct ReaderBottomDockBar: View {
                             audio.stop()
                         }
                     )
+                    .disabled(store.hifzBlurMode.isActive)
+                    .opacity(store.hifzBlurMode.isActive ? 0.36 : 1.0)
                 }
             }
             .frame(height: rowHeight)
@@ -6072,6 +6081,7 @@ private struct SurahTafsirStudyView: View {
 
                             HStack(spacing: 6) {
                                 Button {
+                                    guard !store.hifzBlurMode.isActive else { return }
                                     QuranHaptics.soft()
                                     if isRecitingCurrent {
                                         audio.pause()
@@ -6085,6 +6095,8 @@ private struct SurahTafsirStudyView: View {
                                         .background(isRecitingCurrent ? t.accent : t.insetSurface, in: Circle())
                                 }
                                 .buttonStyle(.plain)
+                                .disabled(store.hifzBlurMode.isActive)
+                                .opacity(store.hifzBlurMode.isActive ? 0.36 : 1.0)
 
                                 Button {
                                     store.toggleBookmark(surah: surah.number, ayah: ayah.number)

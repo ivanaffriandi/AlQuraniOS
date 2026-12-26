@@ -5,6 +5,10 @@ import AVFoundation
 import MediaPlayer
 import Combine
 
+extension Notification.Name {
+    static let quranHifzModeDidActivate = Notification.Name("quran.hifzModeDidActivate")
+}
+
 // MARK: - Isolated High-Frequency Scrubber, Active-Verse, Home-Badge & Word-Sync States (Prevents Full-App & Full-Reader Re-Renders!)
 
 @MainActor
@@ -255,6 +259,12 @@ final class QuranAudioPlayer: ObservableObject {
     private var interruptionObserver: NSObjectProtocol?
     private var routeChangeObserver: NSObjectProtocol?
     private var mediaResetObserver: NSObjectProtocol?
+    private var hifzLockObserver: NSObjectProtocol?
+
+    var isLockedByHifzMode: Bool {
+        let raw = UserDefaults.standard.string(forKey: "alquran.hifzBlurMode") ?? ""
+        return (HifzBlurMode(rawValue: raw) ?? .off).isActive
+    }
 
     private func syncHomeAudioState() {
         homeState.sync(
@@ -309,6 +319,19 @@ final class QuranAudioPlayer: ObservableObject {
         Task.detached(priority: .utility) {
             if FileManager.default.fileExists(atPath: legacy.path) {
                 try? FileManager.default.removeItem(at: legacy)
+            }
+        }
+        hifzLockObserver = NotificationCenter.default.addObserver(
+            forName: .quranHifzModeDidActivate,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                self.stopReciterSamplePreview()
+                if self.hasActiveTrack || self.isPlaying || self.isBuffering {
+                    self.stop()
+                }
             }
         }
     }
@@ -412,6 +435,10 @@ final class QuranAudioPlayer: ObservableObject {
 
     /// Recites the Surah's opening Bismillah (`001001.mp3`) first, then seamlessly continues into Ayah 1, 2, ... of `surah`.
     func playFromBismillah(surah: Int) {
+        guard !isLockedByHifzMode else {
+            if hasActiveTrack || isPlaying || isBuffering { stop() }
+            return
+        }
         guard let repo = repository,
               let sObj = repo.surah(surah) else {
             return
@@ -556,6 +583,10 @@ final class QuranAudioPlayer: ObservableObject {
     }
 
     func play(surah: Int, ayah: Int) {
+        guard !isLockedByHifzMode else {
+            if hasActiveTrack || isPlaying || isBuffering { stop() }
+            return
+        }
         guard let repo = repository,
               let sObj = repo.surah(surah),
               ayah >= 1 && ayah <= sObj.ayahCount,
@@ -699,6 +730,10 @@ final class QuranAudioPlayer: ObservableObject {
     }
 
     func togglePlayPause() {
+        guard !isLockedByHifzMode else {
+            stop()
+            return
+        }
         guard hasActiveTrack else { return }
         if isPlaying || isBuffering {
             pause()
@@ -721,6 +756,10 @@ final class QuranAudioPlayer: ObservableObject {
     }
 
     func resume() {
+        guard !isLockedByHifzMode else {
+            stop()
+            return
+        }
         configureAudioSessionAsync()
         guard let player, player.currentItem != nil else {
             if let s = currentSurahNumber, let a = currentAyahNumber {
@@ -760,6 +799,10 @@ final class QuranAudioPlayer: ObservableObject {
     }
 
     func nextAyah() {
+        guard !isLockedByHifzMode else {
+            stop()
+            return
+        }
         guard let repo = repository,
               let s = currentSurahNumber,
               let a = currentAyahNumber,
@@ -794,6 +837,10 @@ final class QuranAudioPlayer: ObservableObject {
     }
 
     func previousAyah() {
+        guard !isLockedByHifzMode else {
+            stop()
+            return
+        }
         guard let repo = repository,
               let s = currentSurahNumber,
               let a = currentAyahNumber else { return }
@@ -1396,6 +1443,10 @@ final class QuranAudioPlayer: ObservableObject {
     }
 
     func toggleReciterSamplePreview(_ qari: QuranReciter) {
+        guard !isLockedByHifzMode else {
+            stopReciterSamplePreview()
+            return
+        }
         if previewingReciter == qari {
             stopReciterSamplePreview()
             return
@@ -1629,7 +1680,10 @@ final class QuranAudioPlayer: ObservableObject {
         let cc = MPRemoteCommandCenter.shared()
 
         cc.playCommand.addTarget { [weak self] _ in
-            Task { @MainActor in self?.resume() }
+            Task { @MainActor in
+                guard let self, !self.isLockedByHifzMode else { return }
+                self.resume()
+            }
             return .success
         }
         cc.pauseCommand.addTarget { [weak self] _ in
@@ -1637,11 +1691,17 @@ final class QuranAudioPlayer: ObservableObject {
             return .success
         }
         cc.nextTrackCommand.addTarget { [weak self] _ in
-            Task { @MainActor in self?.nextAyah() }
+            Task { @MainActor in
+                guard let self, !self.isLockedByHifzMode else { return }
+                self.nextAyah()
+            }
             return .success
         }
         cc.previousTrackCommand.addTarget { [weak self] _ in
-            Task { @MainActor in self?.previousAyah() }
+            Task { @MainActor in
+                guard let self, !self.isLockedByHifzMode else { return }
+                self.previousAyah()
+            }
             return .success
         }
         cc.changePlaybackPositionCommand.isEnabled = true

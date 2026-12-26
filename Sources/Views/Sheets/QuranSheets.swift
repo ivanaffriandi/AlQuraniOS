@@ -1715,14 +1715,17 @@ struct ReadingSettingsSheet: View {
                     compactFeatureChip(
                         title: L.m(lang, en: "Word Sync", id: "Teks Jalan", nl: "Woordsync", fr: "Sync mots", de: "Wortsync", zh: "逐词同步", ja: "単語同期"),
                         icon: "waveform",
-                        isOn: store.audioWordSyncEnabled,
+                        isOn: !store.hifzBlurMode.isActive && store.audioWordSyncEnabled,
                         tokens: t
                     ) {
+                        guard !store.hifzBlurMode.isActive else { return }
                         withAnimation(QuranLiquidSpring.morph) { store.audioWordSyncEnabled.toggle() }
                     }
+                    .disabled(store.hifzBlurMode.isActive)
+                    .opacity(store.hifzBlurMode.isActive ? 0.42 : 1.0)
                 }
 
-                // 5B. Live Audio Text Pillbar Mode (Words · Verse · Off — Works in All Modes!)
+                // 5B. Live Audio Text Pillbar Mode (Words · Verse · Off — Locked Off While Hifz Is Active!)
                 VStack(alignment: .leading, spacing: 6) {
                     Text(L.m(lang, en: "Audio Text Bar", id: "Baris Teks Audio", nl: "Audiotekst-pil", fr: "Barre de texte audio", de: "Audiotext-Leiste", zh: "音频同步文本栏", ja: "オーディオテキストバー"))
                         .font(.system(size: 11.5, weight: .semibold))
@@ -1731,8 +1734,10 @@ struct ReadingSettingsSheet: View {
 
                     QuranSegmentedPillTrack {
                         ForEach(AudioLyricBarMode.allCases) { lMode in
-                            let active = (store.audioLyricBarMode == lMode)
+                            let effectiveMode: AudioLyricBarMode = store.hifzBlurMode.isActive ? .off : store.audioLyricBarMode
+                            let active = (effectiveMode == lMode)
                             Button {
+                                guard !store.hifzBlurMode.isActive else { return }
                                 QuranHaptics.selection()
                                 withAnimation(QuranLiquidSpring.islandMorph) {
                                     store.audioLyricBarMode = lMode
@@ -1756,6 +1761,8 @@ struct ReadingSettingsSheet: View {
                         }
                     }
                 }
+                .disabled(store.hifzBlurMode.isActive)
+                .opacity(store.hifzBlurMode.isActive ? 0.42 : 1.0)
 
                 // 5C. Hifz / Muraja'ah Memorization Blur Selector
                 VStack(alignment: .leading, spacing: 6) {
@@ -2115,6 +2122,7 @@ struct AyahActionSheet: View {
                     isActive: isPlayingThisVerse,
                     tokens: t
                 ) {
+                    guard !store.hifzBlurMode.isActive else { return }
                     QuranHaptics.light()
                     if isPlayingThisVerse {
                         audio.pause()
@@ -2123,6 +2131,8 @@ struct AyahActionSheet: View {
                         dismiss()
                     }
                 }
+                .disabled(store.hifzBlurMode.isActive)
+                .opacity(store.hifzBlurMode.isActive ? 0.38 : 1.0)
 
                 compactActionTile(
                     glyph: isBookmarked ? .bookmarkFilled : .bookmarkRibbon,

@@ -1497,6 +1497,7 @@ struct QuranHomeView: View {
                     HomeLastReadPlayOrb(
                         playSurahNum: playSurahNum,
                         playAyahNum: playAyahNum,
+                        isHifzLocked: store.hifzBlurMode.isActive,
                         actionLabelInk: zone.actionLabelInk,
                         actionIconInk: zone.actionIconInk,
                         actionPlatterFill: zone.actionPlatterFill
@@ -2882,6 +2883,7 @@ private struct HomeLastReadPlayOrb: View {
 
     let playSurahNum: Int
     let playAyahNum: Int
+    var isHifzLocked: Bool = false
     let actionLabelInk: Color
     let actionIconInk: Color
     let actionPlatterFill: Color
@@ -2889,7 +2891,7 @@ private struct HomeLastReadPlayOrb: View {
     var body: some View {
         let isPlayingThisSpot = (homeAudio.activeSurahNumber == playSurahNum)
         Button {
-            guard let audio = audioRef else { return }
+            guard !isHifzLocked, let audio = audioRef else { return }
             QuranHaptics.soft()
             if isPlayingThisSpot {
                 audio.pause()
@@ -2919,6 +2921,8 @@ private struct HomeLastReadPlayOrb: View {
             .quranGlassOrb(interactive: true)
         }
         .buttonStyle(.plain)
+        .disabled(isHifzLocked)
+        .opacity(isHifzLocked ? 0.38 : 1.0)
     }
 }
 
@@ -2980,10 +2984,12 @@ private struct HomeSurahListSection: View {
                     } label: {
                         Label(ReaderDisplayMode.translationOnly.title(for: language), systemImage: "text.bubble")
                     }
-                    Button {
-                        audioRef?.play(surah: surah.number, ayah: 1)
-                    } label: {
-                        Label(L.playRecitation(language), systemImage: "play.fill")
+                    if !store.hifzBlurMode.isActive {
+                        Button {
+                            audioRef?.play(surah: surah.number, ayah: 1)
+                        } label: {
+                            Label(L.playRecitation(language), systemImage: "play.fill")
+                        }
                     }
                 }
             }

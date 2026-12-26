@@ -1496,11 +1496,20 @@ struct QuranLiquidSlideControl: View {
                     }
                 }
 
-                // 2. Viscous Liquid Progress Trail Following Thumb
-                if clampedX > 2 {
+                // 2. Seamless Full-Bleed Liquid Glass Luminosity Wash (Zero inner inset mini-capsule!)
+                if clampedX > 1 {
                     Capsule(style: .continuous)
-                        .fill(progressFill)
-                        .frame(width: thumbSize + inset * 2 + clampedX, height: trackHeight)
+                        .fill(
+                            LinearGradient(
+                                colors: [
+                                    progressFill.opacity(0.35 * Double(progress)),
+                                    progressFill.opacity(Double(progress))
+                                ],
+                                startPoint: .leading,
+                                endPoint: .trailing
+                            )
+                        )
+                        .frame(width: trackW, height: trackHeight)
                         .allowsHitTesting(false)
                 }
 
@@ -1547,8 +1556,7 @@ struct QuranLiquidSlideControl: View {
                 }
                 .frame(width: thumbSize, height: thumbSize)
                 .scaleEffect(
-                    x: (isDragging ? (1.12 + velocityJellyStretch) : 1.0) - completionBounce * 0.08,
-                    y: (isDragging ? (0.93 - velocityJellyStretch * 0.38) : 1.0) + completionBounce * 0.09
+                    (isDragging ? (1.06 + velocityJellyStretch * 0.42) : 1.0) + completionBounce * 0.05
                 )
                 .animation(kenyalGrabSpring, value: isDragging)
                 .contentShape(Circle())

@@ -1559,18 +1559,19 @@ private struct SettingsSubpageHostView: View {
                                 id: "reciters",
                                 items: QuranReciter.allCases.map { q in
                                     let done = audio.downloadedSurahCount(for: q)
+                                    let previewIcon: String? = store.hifzBlurMode.isActive ? nil : "speaker.wave.2"
                                     return QuranSettingsOptionItem(
                                         value: q,
                                         title: q.name,
                                         subtitle: q.styleNote(for: lang),
-                                        trailingSystemIcon: done >= 114 ? "checkmark.circle.fill" : "speaker.wave.2"
+                                        trailingSystemIcon: done >= 114 ? "checkmark.circle.fill" : previewIcon
                                     )
                                 }
                             )
                         ],
                         requiresExplicitConfirm: true,
-                        auditioningValue: audio.previewingReciter,
-                        onPreview: { qari in
+                        auditioningValue: store.hifzBlurMode.isActive ? nil : audio.previewingReciter,
+                        onPreview: store.hifzBlurMode.isActive ? nil : { qari in
                             audio.toggleReciterSamplePreview(qari)
                         },
                         onCancelPreview: { _ in
@@ -1601,8 +1602,10 @@ private struct SettingsSubpageHostView: View {
 
                         QuranSegmentedPillTrack {
                             ForEach(AudioLyricBarMode.allCases) { lMode in
-                                let active = (store.audioLyricBarMode == lMode)
+                                let effectiveMode: AudioLyricBarMode = store.hifzBlurMode.isActive ? .off : store.audioLyricBarMode
+                                let active = (effectiveMode == lMode)
                                 Button {
+                                    guard !store.hifzBlurMode.isActive else { return }
                                     QuranHaptics.selection()
                                     withAnimation(QuranLiquidSpring.morph) {
                                         store.audioLyricBarMode = lMode
@@ -1622,6 +1625,8 @@ private struct SettingsSubpageHostView: View {
                             }
                         }
                     }
+                    .disabled(store.hifzBlurMode.isActive)
+                    .opacity(store.hifzBlurMode.isActive ? 0.42 : 1.0)
 
                     Divider().overlay(t.hairline)
 
@@ -1735,6 +1740,8 @@ private struct SettingsSubpageHostView: View {
                         ),
                         isOn: $store.audioWordSyncEnabled
                     )
+                    .disabled(store.hifzBlurMode.isActive)
+                    .opacity(store.hifzBlurMode.isActive ? 0.42 : 1.0)
                 }
                 .padding(16)
                 .quranEditorialSurface(cornerRadius: 18)

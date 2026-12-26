@@ -1,5 +1,6 @@
 import WidgetKit
 import SwiftUI
+import CoreGraphics
 import AppIntents
 import ActivityKit
 
@@ -229,6 +230,7 @@ struct ToggleWidgetPrayerIntent: AppIntent {
         WidgetCenter.shared.reloadTimelines(ofKind: "AlQuranPrayerWidget")
         WidgetCenter.shared.reloadTimelines(ofKind: "AlQuranMinimalPrayerWidget")
         WidgetCenter.shared.reloadTimelines(ofKind: "AlQuranWorshipTrackerWidget")
+        WidgetCenter.shared.reloadTimelines(ofKind: "AlQuranLunarStreakWidget")
 
         for activity in Activity<QuranPrayerActivityAttributes>.activities {
             var nextState = activity.content.state
@@ -257,6 +259,7 @@ struct ToggleWidgetFastingIntent: AppIntent {
         WidgetStoreBridge.setValue(today, forKey: "widget.completedPrayersDate")
         WidgetStoreBridge.setValue(true, forKey: "widget.fastingDirty")
         WidgetCenter.shared.reloadTimelines(ofKind: "AlQuranWorshipTrackerWidget")
+        WidgetCenter.shared.reloadTimelines(ofKind: "AlQuranLunarStreakWidget")
 
         for activity in Activity<QuranPrayerActivityAttributes>.activities {
             var nextState = activity.content.state
@@ -284,6 +287,7 @@ struct LogWidgetPageReadIntent: AppIntent {
         WidgetStoreBridge.setValue(lastPage, forKey: "widget.lastPage")
         WidgetStoreBridge.setValue(pending, forKey: "widget.pendingExtraPages")
         WidgetCenter.shared.reloadTimelines(ofKind: "AlQuranReadingWidget")
+        WidgetCenter.shared.reloadTimelines(ofKind: "AlQuranLunarStreakWidget")
 
         for activity in Activity<QuranPrayerActivityAttributes>.activities {
             var nextState = activity.content.state
@@ -841,12 +845,738 @@ private struct WidgetSurfacePalette {
     }
 }
 
+// MARK: - Photorealistic Selenographic 3D Moon, Astronomical Sun/Moon Sky & Physical Paper/Mineral Textures
+
+private enum WidgetPhysicalTextures {
+    @inline(__always)
+    static func hash2D(_ ix: Int, _ iy: Int) -> Double {
+        var n = ix &* 374761393 &+ iy &* 668265263
+        n = (n ^ (n >> 13)) &* 1274126177
+        n = n ^ (n >> 16)
+        return Double(n & 0x7fffffff) / Double(0x7fffffff)
+    }
+
+    static func valueNoise(_ x: Double, _ y: Double) -> Double {
+        let ix = Int(floor(x))
+        let iy = Int(floor(y))
+        let fx = x - floor(x)
+        let fy = y - floor(y)
+        let ux = fx * fx * (3.0 - 2.0 * fx)
+        let uy = fy * fy * (3.0 - 2.0 * fy)
+        let a = hash2D(ix, iy)
+        let b = hash2D(ix + 1, iy)
+        let c = hash2D(ix, iy + 1)
+        let d = hash2D(ix + 1, iy + 1)
+        return (a * (1 - ux) + b * ux) * (1 - uy) + (c * (1 - ux) + d * ux) * uy
+    }
+
+    static func fbm(_ x: Double, _ y: Double, octaves: Int = 5) -> Double {
+        var sum = 0.0
+        var amp = 0.5
+        var freq = 1.0
+        var norm = 0.0
+        for _ in 0..<octaves {
+            sum += amp * valueNoise(x * freq, y * freq)
+            norm += amp
+            amp *= 0.5
+            freq *= 2.07
+        }
+        return sum / max(0.0001, norm)
+    }
+
+    /// Pre-baked 208×208 Earth-facing Lunar Disc Albedo & Micro-Crater Relief Texture (identical selenographic Maria & ray craters as Me Lunar Streak!).
+    static let moonAlbedoImage: CGImage? = {
+        let dim = 208
+        var pixels = [UInt8](repeating: 0, count: dim * dim * 4)
+
+        struct Mare {
+            let latDeg: Double, lonDeg: Double, radLat: Double, radLon: Double, depth: Double
+        }
+        let maria: [Mare] = [
+            Mare(latDeg: 33, lonDeg: -17, radLat: 21, radLon: 24, depth: 0.30),
+            Mare(latDeg: 27, lonDeg:  18, radLat: 18, radLon: 20, depth: 0.32),
+            Mare(latDeg:  9, lonDeg:  30, radLat: 18, radLon: 22, depth: 0.31),
+            Mare(latDeg: 17, lonDeg:  58, radLat: 12, radLon: 14, depth: 0.33),
+            Mare(latDeg: -4, lonDeg:  50, radLat: 17, radLon: 16, depth: 0.26),
+            Mare(latDeg: -15, lonDeg: 34, radLat: 12, radLon: 13, depth: 0.25),
+            Mare(latDeg: 18, lonDeg: -44, radLat: 28, radLon: 24, depth: 0.28),
+            Mare(latDeg: -4, lonDeg: -42, radLat: 22, radLon: 20, depth: 0.26),
+            Mare(latDeg: -20, lonDeg: -15, radLat: 18, radLon: 19, depth: 0.26),
+            Mare(latDeg: -24, lonDeg: -39, radLat: 12, radLon: 13, depth: 0.28),
+            Mare(latDeg: 56, lonDeg:  -2, radLat:  9, radLon: 38, depth: 0.21),
+            Mare(latDeg:  7, lonDeg:  12, radLat:  9, radLon: 10, depth: 0.23)
+        ]
+
+        struct RayCrater {
+            let latDeg: Double, lonDeg: Double, coreDeg: Double, rayReachDeg: Double, rayStrength: Double, rayFreq: Double
+        }
+        let rayCraters: [RayCrater] = [
+            RayCrater(latDeg: -43.3, lonDeg: -11.2, coreDeg: 3.4, rayReachDeg: 58.0, rayStrength: 0.24, rayFreq: 17.0),
+            RayCrater(latDeg:   9.6, lonDeg: -20.1, coreDeg: 3.8, rayReachDeg: 34.0, rayStrength: 0.21, rayFreq: 13.0),
+            RayCrater(latDeg:   8.1, lonDeg: -38.0, coreDeg: 2.4, rayReachDeg: 21.0, rayStrength: 0.17, rayFreq: 11.0),
+            RayCrater(latDeg:  23.7, lonDeg: -47.4, coreDeg: 2.2, rayReachDeg: 16.0, rayStrength: 0.25, rayFreq: 9.0),
+            RayCrater(latDeg:  51.6, lonDeg:  -9.3, coreDeg: 3.1, rayReachDeg:  8.0, rayStrength: 0.08, rayFreq: 7.0)
+        ]
+
+        let invR = 2.0 / Double(dim)
+        for py in 0..<dim {
+            let ny = (Double(py) + 0.5) * invR - 1.0
+            for px in 0..<dim {
+                let nx = (Double(px) + 0.5) * invR - 1.0
+                let r2 = nx * nx + ny * ny
+                let idx = (py * dim + px) * 4
+                if r2 > 1.0 {
+                    pixels[idx + 3] = 0
+                    continue
+                }
+
+                let nz = sqrt(max(0.0, 1.0 - r2))
+                let latRad = asin(max(-1.0, min(1.0, -ny)))
+                let cosLat = max(0.001, cos(latRad))
+                let lonRad = atan2(nx, nz)
+                let latDeg = latRad * 180.0 / .pi
+                let lonDeg = lonRad * 180.0 / .pi
+
+                let sx = nx * 3.2, sy = ny * 3.2, sz = nz * 3.2
+                let warpX = fbm(sx + 4.1, sy + sz * 0.7, octaves: 4) - 0.5
+                let warpY = fbm(sx * 0.7 - sz, sy + 9.3, octaves: 4) - 0.5
+                let wLat = latDeg + warpX * 15.0
+                let wLon = lonDeg + warpY * 18.0 / max(0.35, cosLat)
+
+                let fineRegolith = fbm(lonDeg * 0.15 + 11.0, latDeg * 0.15 + 5.0, octaves: 5)
+                let microH0 = fbm(lonDeg * 0.44 + 23.0, latDeg * 0.44 + 17.0, octaves: 4)
+                let microH1 = fbm((lonDeg + 0.85) * 0.44 + 23.0, latDeg * 0.44 + 17.0, octaves: 4)
+                var albedo = 0.84 + 0.13 * fineRegolith + 0.17 * (microH1 - microH0)
+
+                var mareMask = 0.0
+                for m in maria {
+                    let dist = hypot((wLat - m.latDeg) / m.radLat, (wLon - m.lonDeg) / m.radLon)
+                    if dist < 1.38 {
+                        let falloff = max(0.0, min(1.0, (1.32 - dist) / 0.88))
+                        let smooth = falloff * falloff * (3.0 - 2.0 * falloff)
+                        mareMask += smooth * m.depth * (1.0 - mareMask * 0.68)
+                    }
+                }
+                mareMask = min(0.42, mareMask)
+                let mareDetail = fbm(lonDeg * 0.22 + 31.0, latDeg * 0.22 + 47.0, octaves: 4)
+                albedo -= mareMask * (0.78 + 0.34 * (0.5 - mareDetail))
+
+                for (cIdx, c) in rayCraters.enumerated() {
+                    let dLat = latDeg - c.latDeg
+                    let dLon = (lonDeg - c.lonDeg) * cos(c.latDeg * .pi / 180.0)
+                    let dist = hypot(dLat, dLon)
+                    if dist < c.coreDeg {
+                        let rimRing = exp(-pow((dist - c.coreDeg * 0.66) / (c.coreDeg * 0.22), 2.0))
+                        if cIdx == 4 {
+                            albedo += 0.16 * rimRing - (dist < c.coreDeg * 0.55 ? 0.22 : 0.0)
+                        } else {
+                            let coreT = 1.0 - (dist / c.coreDeg)
+                            albedo += (0.22 * rimRing + 0.13 * coreT * coreT)
+                        }
+                    }
+                    if dist < c.rayReachDeg && dist > c.coreDeg * 0.5 {
+                        let ang = atan2(dLat, dLon)
+                        let rayNoise = fbm(cos(ang) * c.rayFreq + c.latDeg, sin(ang) * c.rayFreq + c.lonDeg, octaves: 3)
+                        let streak = max(0.0, rayNoise - 0.47) * 2.1
+                        albedo += c.rayStrength * streak * pow(max(0.0, 1.0 - dist / c.rayReachDeg), 1.55)
+                    }
+                }
+
+                let highlandFactor = max(0.0, 1.0 - mareMask * 2.0)
+                let pock = abs(microH0 - 0.5) * 2.0
+                if pock < 0.17 {
+                    albedo -= (0.17 - pock) * 0.36 * highlandFactor
+                } else if pock > 0.72 {
+                    albedo += (pock - 0.72) * 0.25 * highlandFactor
+                }
+
+                let finalLum = max(0.25, min(1.0, albedo * (0.87 + 0.13 * pow(nz, 0.36))))
+                let basaltness = min(1.0, mareMask * 1.9)
+                let r = finalLum * (1.00 - 0.042 * basaltness)
+                let g = finalLum * (0.985 - 0.022 * basaltness)
+                let b = finalLum * (0.942 + 0.028 * basaltness)
+                let edgeAA = max(0.0, min(1.0, (1.0 - sqrt(r2)) * Double(dim) * 0.55))
+                let aByte = UInt8(max(0, min(255, Int((edgeAA * 255.0).rounded()))))
+                let af = Double(aByte) / 255.0
+
+                pixels[idx + 0] = UInt8(max(0, min(255, Int((r * af * 255.0).rounded()))))
+                pixels[idx + 1] = UInt8(max(0, min(255, Int((g * af * 255.0).rounded()))))
+                pixels[idx + 2] = UInt8(max(0, min(255, Int((b * af * 255.0).rounded()))))
+                pixels[idx + 3] = aByte
+            }
+        }
+        guard let provider = CGDataProvider(data: Data(pixels) as CFData) else { return nil }
+        return CGImage(
+            width: dim, height: dim, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: dim * 4,
+            space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
+            provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent
+        )
+    }()
+
+    /// Authentic archival cotton-rag Mushaf paper micro-fiber relief (`176×176`, Light Mode).
+    static let archivalPaperLightImage: CGImage? = {
+        let dim = 176
+        var pixels = [UInt8](repeating: 0, count: dim * dim * 4)
+        for py in 0..<dim {
+            let y = Double(py)
+            for px in 0..<dim {
+                let x = Double(px)
+                let idx = (py * dim + px) * 4
+                let weaveH = fbm(x * 0.34, y * 0.09 + 7.1, octaves: 4)
+                let weaveV = fbm(x * 0.09 + 19.4, y * 0.34, octaves: 4)
+                let microTooth = hash2D(px &* 3 &+ 11, py &* 3 &+ 29)
+                let fiber = (weaveH * 0.44 + weaveV * 0.36 + microTooth * 0.20) - 0.5
+                let lum = min(1.0, max(0.90, 0.968 + fiber * 0.044))
+                pixels[idx + 0] = UInt8((min(1.0, lum * 1.006) * 255.0).rounded())
+                pixels[idx + 1] = UInt8((lum * 0.992 * 255.0).rounded())
+                pixels[idx + 2] = UInt8((lum * 0.966 * 255.0).rounded())
+                pixels[idx + 3] = 255
+            }
+        }
+        guard let provider = CGDataProvider(data: Data(pixels) as CFData) else { return nil }
+        return CGImage(
+            width: dim, height: dim, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: dim * 4,
+            space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
+            provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent
+        )
+    }()
+
+    /// Authentic matte basalt / obsidian mineral grain (`176×176`, Dark Mode).
+    static let obsidianMineralDarkImage: CGImage? = {
+        let dim = 176
+        var pixels = [UInt8](repeating: 0, count: dim * dim * 4)
+        for py in 0..<dim {
+            let y = Double(py)
+            for px in 0..<dim {
+                let x = Double(px)
+                let idx = (py * dim + px) * 4
+                let strata = fbm(x * 0.16 + 3.7, y * 0.16 + 12.3, octaves: 4)
+                let micro = hash2D(px &+ 41, py &+ 83)
+                let relief = (strata * 0.65 + micro * 0.35) - 0.5
+                let base = min(0.14, max(0.045, 0.074 + relief * 0.026))
+                pixels[idx + 0] = UInt8((base * 0.95 * 255.0).rounded())
+                pixels[idx + 1] = UInt8((base * 1.00 * 255.0).rounded())
+                pixels[idx + 2] = UInt8((base * 1.14 * 255.0).rounded())
+                pixels[idx + 3] = 255
+            }
+        }
+        guard let provider = CGDataProvider(data: Data(pixels) as CFData) else { return nil }
+        return CGImage(
+            width: dim, height: dim, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: dim * 4,
+            space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
+            provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent
+        )
+    }()
+
+    /// Fine matte ceramic limestone surface (`176×176`, Light Mode Tasbih/Adhkar).
+    static let ceramicStoneLightImage: CGImage? = {
+        let dim = 176
+        var pixels = [UInt8](repeating: 0, count: dim * dim * 4)
+        for py in 0..<dim {
+            let y = Double(py)
+            for px in 0..<dim {
+                let x = Double(px)
+                let idx = (py * dim + px) * 4
+                let mineral = fbm(x * 0.20 + 15.1, y * 0.20 + 6.8, octaves: 4)
+                let speckle = hash2D(px &+ 97, py &+ 53)
+                let delta = (mineral * 0.62 + speckle * 0.38) - 0.5
+                let lum = min(0.99, max(0.89, 0.948 + delta * 0.036))
+                pixels[idx + 0] = UInt8((lum * 0.990 * 255.0).rounded())
+                pixels[idx + 1] = UInt8((lum * 0.996 * 255.0).rounded())
+                pixels[idx + 2] = UInt8((min(1.0, lum * 1.008) * 255.0).rounded())
+                pixels[idx + 3] = 255
+            }
+        }
+        guard let provider = CGDataProvider(data: Data(pixels) as CFData) else { return nil }
+        return CGImage(
+            width: dim, height: dim, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: dim * 4,
+            space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
+            provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent
+        )
+    }()
+}
+
+/// Photorealistic 3D Selenographic Moon with Unclipped 6-Stop Gaussian Corona (Zero Boxy Edge!).
+private struct WidgetSelenographicMoonOrb: View {
+    let illumination: Double
+    let diameter: CGFloat
+    var isWaxing: Bool = true
+    var glowIntensity: Double = 1.0
+
+    private static func terminatorShadowPath(cx: CGFloat, cy: CGFloat, r: CGFloat, k: CGFloat, isWaxing: Bool) -> Path {
+        var p = Path()
+        if isWaxing {
+            p.addArc(center: CGPoint(x: cx, y: cy), radius: r, startAngle: .degrees(90), endAngle: .degrees(270), clockwise: false)
+            let steps = 32
+            for s in 0...steps {
+                let theta = (-.pi * 0.5) + (CGFloat(s) / CGFloat(steps)) * .pi
+                p.addLine(to: CGPoint(x: cx + k * r * cos(theta), y: cy + r * sin(theta)))
+            }
+        } else {
+            p.addArc(center: CGPoint(x: cx, y: cy), radius: r, startAngle: .degrees(-90), endAngle: .degrees(90), clockwise: false)
+            let steps = 32
+            for s in 0...steps {
+                let theta = (.pi * 0.5) - (CGFloat(s) / CGFloat(steps)) * .pi
+                p.addLine(to: CGPoint(x: cx - k * r * cos(theta), y: cy + r * sin(theta)))
+            }
+        }
+        p.closeSubpath()
+        return p
+    }
+
+    var body: some View {
+        let f = min(1.0, max(0.05, illumination))
+        let coronaScale: CGFloat = 2.25
+
+        ZStack {
+            RadialGradient(
+                stops: [
+                    .init(color: Color(red: 1.0, green: 0.98, blue: 0.92).opacity(0.34 * glowIntensity * (0.45 + 0.55 * f)), location: 0.00),
+                    .init(color: Color(red: 0.88, green: 0.92, blue: 1.0).opacity(0.22 * glowIntensity * (0.40 + 0.60 * f)), location: 0.28),
+                    .init(color: Color(red: 0.72, green: 0.82, blue: 0.98).opacity(0.11 * glowIntensity * (0.35 + 0.65 * f)), location: 0.52),
+                    .init(color: Color(red: 0.60, green: 0.74, blue: 0.96).opacity(0.04 * glowIntensity), location: 0.75),
+                    .init(color: Color(red: 0.54, green: 0.68, blue: 0.94).opacity(0.01 * glowIntensity), location: 0.90),
+                    .init(color: .clear, location: 1.00)
+                ],
+                center: .center,
+                startRadius: diameter * 0.30,
+                endRadius: diameter * coronaScale * 0.5
+            )
+            .frame(width: diameter * coronaScale, height: diameter * coronaScale)
+            .allowsHitTesting(false)
+
+            Canvas { ctx, size in
+                let cx = size.width * 0.5
+                let cy = size.height * 0.5
+                let moonR = min(cx, cy) - 0.8
+                let moonRect = CGRect(x: cx - moonR, y: cy - moonR, width: moonR * 2, height: moonR * 2)
+                let moonCircle = Path(ellipseIn: moonRect)
+
+                ctx.drawLayer { sphereCtx in
+                    sphereCtx.clip(to: moonCircle)
+                    if let cgImg = WidgetPhysicalTextures.moonAlbedoImage {
+                        let resolved = sphereCtx.resolve(Image(decorative: cgImg, scale: 2.0))
+                        sphereCtx.draw(resolved, in: moonRect)
+                    } else {
+                        sphereCtx.fill(moonCircle, with: .color(Color(white: 0.92)))
+                    }
+
+                    let sunDirX: CGFloat = isWaxing ? 0.42 : -0.42
+                    sphereCtx.blendMode = .softLight
+                    sphereCtx.fill(
+                        moonCircle,
+                        with: .radialGradient(
+                            Gradient(colors: [
+                                Color(red: 1.0, green: 0.985, blue: 0.92).opacity(0.58),
+                                Color(red: 0.96, green: 0.89, blue: 0.74).opacity(0.20),
+                                .clear
+                            ]),
+                            center: CGPoint(x: cx + moonR * sunDirX, y: cy - moonR * 0.14),
+                            startRadius: 1,
+                            endRadius: moonR * 1.65
+                        )
+                    )
+                    sphereCtx.blendMode = .normal
+
+                    let kBase = CGFloat(1.0 - 2.0 * f)
+                    if f < 0.992 {
+                        let slices = 11
+                        let penumbraHalfWidth: CGFloat = 0.18
+                        let maxNightAlpha: Double = 0.85
+                        let sliceAlpha = 1.0 - pow(1.0 - maxNightAlpha, 1.0 / Double(slices))
+
+                        for i in 0..<slices {
+                            let frac = (CGFloat(i) / CGFloat(slices - 1)) * 2.0 - 1.0
+                            let ki = max(-1.02, min(1.02, kBase + frac * penumbraHalfWidth))
+                            let shadowPath = Self.terminatorShadowPath(
+                                cx: cx, cy: cy, r: moonR * 1.02, k: ki, isWaxing: isWaxing
+                            )
+                            sphereCtx.fill(
+                                shadowPath,
+                                with: .linearGradient(
+                                    Gradient(colors: [
+                                        Color(red: 0.06, green: 0.09, blue: 0.18).opacity(sliceAlpha),
+                                        Color(red: 0.025, green: 0.045, blue: 0.11).opacity(sliceAlpha * 1.04)
+                                    ]),
+                                    startPoint: CGPoint(x: cx - moonR, y: cy - moonR),
+                                    endPoint: CGPoint(x: cx + moonR * 0.4, y: cy + moonR)
+                                )
+                            )
+                        }
+                    }
+
+                    sphereCtx.stroke(
+                        moonCircle,
+                        with: .color(Color.white.opacity(0.26)),
+                        lineWidth: 0.65
+                    )
+                }
+            }
+            .frame(width: diameter, height: diameter)
+        }
+        .frame(width: diameter, height: diameter)
+    }
+}
+
+/// Optical Physical Solar Disc + Mie-Scattering Atmospheric Aureole (Zero Fake Rays!).
+private struct WidgetOpticalSunOrb: View {
+    let diameter: CGFloat
+    let horizonWarmth: Double
+
+    var body: some View {
+        let w = min(1.0, max(0.0, horizonWarmth))
+        let coreColor = Color(red: 1.0, green: 0.99 - 0.06 * w, blue: 0.95 - 0.22 * w)
+        let innerGlow = Color(red: 1.0, green: 0.90 - 0.18 * w, blue: 0.68 - 0.34 * w)
+        let outerScatter = Color(red: 0.98, green: 0.72 - 0.20 * w, blue: 0.44 - 0.14 * w)
+
+        ZStack {
+            RadialGradient(
+                stops: [
+                    .init(color: innerGlow.opacity(0.54), location: 0.00),
+                    .init(color: innerGlow.opacity(0.26), location: 0.26),
+                    .init(color: outerScatter.opacity(0.12), location: 0.54),
+                    .init(color: outerScatter.opacity(0.03), location: 0.80),
+                    .init(color: .clear, location: 1.00)
+                ],
+                center: .center,
+                startRadius: diameter * 0.25,
+                endRadius: diameter * 2.3
+            )
+            .frame(width: diameter * 4.6, height: diameter * 4.6)
+
+            Circle()
+                .fill(
+                    RadialGradient(
+                        colors: [Color.white, coreColor, innerGlow],
+                        center: .center,
+                        startRadius: 0,
+                        endRadius: diameter * 0.52
+                    )
+                )
+                .frame(width: diameter, height: diameter)
+                .shadow(color: innerGlow.opacity(0.65), radius: diameter * 0.42)
+        }
+        .frame(width: diameter, height: diameter)
+        .allowsHitTesting(false)
+    }
+}
+
+/// Real Astronomical Sky Backdrop Positioning the True Sun or 3D Selenographic Moon Along Today's Horizon Arc.
+private struct WidgetAstronomicalSkyBackdrop: View {
+    let date: Date
+    let snapshot: PrayerSnapshot?
+    let hijriDay: Int
+    var showsCelestialBody: Bool = true
+    var bodyAnchorRegion: CGRect = CGRect(x: 0.52, y: 0.12, width: 0.38, height: 0.26)
+    var celestialSize: CGFloat = 24
+
+    private struct SkyState {
+        let isDaylight: Bool
+        let transitProgress: Double
+        let horizonWarmth: Double
+        let zenith: Color
+        let midSky: Color
+        let horizon: Color
+    }
+
+    private func computeSkyState() -> SkyState {
+        let cal = Calendar.current
+        let comps = cal.dateComponents([.hour, .minute], from: date)
+        let fallbackHour = Double(comps.hour ?? 12) + Double(comps.minute ?? 0) / 60.0
+
+        var fajrDate: Date?
+        var sunriseDate: Date?
+        var maghribDate: Date?
+        var ishaDate: Date?
+        if let entries = snapshot?.todayEntries {
+            for e in entries {
+                switch e.kind {
+                case .fajr: fajrDate = e.time
+                case .sunrise: sunriseDate = e.time
+                case .maghrib: maghribDate = e.time
+                case .isha: ishaDate = e.time
+                default: break
+                }
+            }
+        }
+
+        if let sr = sunriseDate, let mg = maghribDate, mg > sr {
+            if date >= sr && date <= mg {
+                let u = min(1.0, max(0.0, date.timeIntervalSince(sr) / mg.timeIntervalSince(sr)))
+                let edgeDist = min(u, 1.0 - u)
+                let warmth = max(0.0, min(1.0, 1.0 - edgeDist / 0.22))
+                if u < 0.18 {
+                    return SkyState(
+                        isDaylight: true, transitProgress: u, horizonWarmth: warmth,
+                        zenith: Color(red: 0.10, green: 0.26, blue: 0.52),
+                        midSky: Color(red: 0.21, green: 0.40, blue: 0.65),
+                        horizon: Color(red: 0.62, green: 0.46, blue: 0.40)
+                    )
+                } else if u > 0.80 {
+                    return SkyState(
+                        isDaylight: true, transitProgress: u, horizonWarmth: warmth,
+                        zenith: Color(red: 0.11, green: 0.18, blue: 0.42),
+                        midSky: Color(red: 0.28, green: 0.27, blue: 0.50),
+                        horizon: Color(red: 0.68, green: 0.40, blue: 0.32)
+                    )
+                } else {
+                    return SkyState(
+                        isDaylight: true, transitProgress: u, horizonWarmth: warmth * 0.35,
+                        zenith: Color(red: 0.08, green: 0.25, blue: 0.52),
+                        midSky: Color(red: 0.15, green: 0.38, blue: 0.66),
+                        horizon: Color(red: 0.26, green: 0.50, blue: 0.76)
+                    )
+                }
+            } else {
+                let nightU: Double = {
+                    if date > mg {
+                        let nextSr = sr.addingTimeInterval(86400)
+                        return min(1.0, max(0.0, date.timeIntervalSince(mg) / max(3600, nextSr.timeIntervalSince(mg))))
+                    } else {
+                        let prevMg = mg.addingTimeInterval(-86400)
+                        return min(1.0, max(0.0, date.timeIntervalSince(prevMg) / max(3600, sr.timeIntervalSince(prevMg))))
+                    }
+                }()
+                let isFajrWindow = (fajrDate != nil && date >= fajrDate! && date < sr)
+                let isMaghribAfterglow = (ishaDate != nil && date > mg && date < ishaDate!)
+                if isFajrWindow {
+                    return SkyState(
+                        isDaylight: false, transitProgress: nightU, horizonWarmth: 0.55,
+                        zenith: Color(red: 0.05, green: 0.08, blue: 0.18),
+                        midSky: Color(red: 0.11, green: 0.16, blue: 0.32),
+                        horizon: Color(red: 0.30, green: 0.22, blue: 0.36)
+                    )
+                } else if isMaghribAfterglow {
+                    return SkyState(
+                        isDaylight: false, transitProgress: nightU, horizonWarmth: 0.60,
+                        zenith: Color(red: 0.05, green: 0.07, blue: 0.17),
+                        midSky: Color(red: 0.12, green: 0.13, blue: 0.28),
+                        horizon: Color(red: 0.34, green: 0.20, blue: 0.28)
+                    )
+                } else {
+                    return SkyState(
+                        isDaylight: false, transitProgress: nightU, horizonWarmth: 0.0,
+                        zenith: Color(red: 0.035, green: 0.052, blue: 0.118),
+                        midSky: Color(red: 0.062, green: 0.094, blue: 0.192),
+                        horizon: Color(red: 0.105, green: 0.156, blue: 0.282)
+                    )
+                }
+            }
+        }
+
+        let isDay = (fallbackHour >= 5.75 && fallbackHour <= 18.1)
+        let u = isDay ? max(0, min(1, (fallbackHour - 5.75) / 12.35)) : 0.52
+        return SkyState(
+            isDaylight: isDay,
+            transitProgress: u,
+            horizonWarmth: isDay ? 0.2 : 0.0,
+            zenith: isDay ? Color(red: 0.08, green: 0.25, blue: 0.52) : Color(red: 0.035, green: 0.052, blue: 0.118),
+            midSky: isDay ? Color(red: 0.15, green: 0.38, blue: 0.66) : Color(red: 0.062, green: 0.094, blue: 0.192),
+            horizon: isDay ? Color(red: 0.26, green: 0.50, blue: 0.76) : Color(red: 0.105, green: 0.156, blue: 0.282)
+        )
+    }
+
+    var body: some View {
+        let sky = computeSkyState()
+        let clampedDay = max(1, min(30, hijriDay))
+        let phaseAngle = (Double(clampedDay) / 29.53) * .pi
+        let moonIllum = max(0.07, min(1.0, sin(phaseAngle)))
+        let isWaxing = clampedDay <= 15
+
+        GeometryReader { geo in
+            let w = max(60, geo.size.width)
+            let h = max(60, geo.size.height)
+            let reg = CGRect(
+                x: w * bodyAnchorRegion.minX,
+                y: h * bodyAnchorRegion.minY,
+                width: w * bodyAnchorRegion.width,
+                height: h * bodyAnchorRegion.height
+            )
+            let u = CGFloat(sky.transitProgress)
+            let bodyX = reg.minX + reg.width * u
+            let bodyY = reg.maxY - reg.height * sin(u * .pi)
+
+            ZStack {
+                LinearGradient(
+                    stops: [
+                        .init(color: sky.zenith, location: 0.0),
+                        .init(color: sky.midSky, location: 0.56),
+                        .init(color: sky.horizon, location: 1.0)
+                    ],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+
+                Canvas { ctx, size in
+                    if !sky.isDaylight {
+                        for i in 0..<18 {
+                            let sx = WidgetPhysicalTextures.hash2D(i &* 13 &+ 7, 31) * Double(size.width)
+                            let sy = WidgetPhysicalTextures.hash2D(i &* 17 &+ 19, 67) * Double(size.height * 0.68)
+                            let mag = WidgetPhysicalTextures.hash2D(i &* 23 &+ 3, 101)
+                            let r = 0.45 + mag * 0.65
+                            let alpha = 0.16 + mag * 0.42
+                            let starRect = CGRect(x: sx - r, y: sy - r, width: r * 2, height: r * 2)
+                            ctx.fill(Path(ellipseIn: starRect), with: .color(Color.white.opacity(alpha)))
+                        }
+                    }
+
+                    if showsCelestialBody {
+                        var arc = Path()
+                        let steps = 28
+                        for s in 0...steps {
+                            let t = CGFloat(s) / CGFloat(steps)
+                            let px = reg.minX + reg.width * t
+                            let py = reg.maxY - reg.height * sin(t * .pi)
+                            if s == 0 { arc.move(to: CGPoint(x: px, y: py)) }
+                            else { arc.addLine(to: CGPoint(x: px, y: py)) }
+                        }
+                        ctx.stroke(
+                            arc,
+                            with: .color(Color.white.opacity(sky.isDaylight ? 0.15 : 0.13)),
+                            style: StrokeStyle(lineWidth: 0.8, lineCap: .round, dash: [2.5, 3.0])
+                        )
+                    }
+                }
+
+                if showsCelestialBody {
+                    if sky.isDaylight {
+                        WidgetOpticalSunOrb(diameter: celestialSize * 0.60, horizonWarmth: sky.horizonWarmth)
+                            .position(x: bodyX, y: bodyY)
+                    } else {
+                        WidgetSelenographicMoonOrb(
+                            illumination: moonIllum,
+                            diameter: celestialSize,
+                            isWaxing: isWaxing,
+                            glowIntensity: 0.95
+                        )
+                        .position(x: bodyX, y: bodyY)
+                    }
+                }
+
+                LinearGradient(
+                    colors: [
+                        Color.black.opacity(0.0),
+                        Color.black.opacity(sky.isDaylight ? 0.20 : 0.24)
+                    ],
+                    startPoint: UnitPoint(x: 0.5, y: 0.40),
+                    endPoint: .bottom
+                )
+            }
+        }
+    }
+}
+
+/// Deep Nocturnal Selenographic Backdrop for Lunar Streak & Hijri Moon Widgets.
+private struct WidgetNocturnalLunarBackdrop: View {
+    var body: some View {
+        ZStack {
+            LinearGradient(
+                colors: [
+                    Color(red: 0.038, green: 0.056, blue: 0.122),
+                    Color(red: 0.068, green: 0.102, blue: 0.204),
+                    Color(red: 0.095, green: 0.144, blue: 0.268)
+                ],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+
+            Canvas { ctx, size in
+                for i in 0..<22 {
+                    let sx = WidgetPhysicalTextures.hash2D(i &* 19 &+ 5, 43) * Double(size.width)
+                    let sy = WidgetPhysicalTextures.hash2D(i &* 29 &+ 11, 79) * Double(size.height * 0.78)
+                    let mag = WidgetPhysicalTextures.hash2D(i &* 31 &+ 17, 113)
+                    let r = 0.42 + mag * 0.62
+                    let alpha = 0.14 + mag * 0.38
+                    ctx.fill(
+                        Path(ellipseIn: CGRect(x: sx - r, y: sy - r, width: r * 2, height: r * 2)),
+                        with: .color(Color.white.opacity(alpha))
+                    )
+                }
+            }
+        }
+    }
+}
+
+/// Authentic Tactile Archival Cotton-Rag Mushaf Paper (Light) & Obsidian Basalt Grain (Dark) Backdrop.
+private struct WidgetTactilePaperBackdrop: View {
+    let isDark: Bool
+    var isMineralCeramic: Bool = false
+
+    var body: some View {
+        let cgTex: CGImage? = isDark
+            ? WidgetPhysicalTextures.obsidianMineralDarkImage
+            : (isMineralCeramic ? WidgetPhysicalTextures.ceramicStoneLightImage : WidgetPhysicalTextures.archivalPaperLightImage)
+
+        ZStack {
+            if let cgTex {
+                Image(decorative: cgTex, scale: 2.0)
+                    .resizable(resizingMode: .tile)
+            } else {
+                isDark
+                    ? Color(red: 0.068, green: 0.074, blue: 0.086)
+                    : Color(red: 0.972, green: 0.964, blue: 0.946)
+            }
+
+            LinearGradient(
+                colors: isDark
+                    ? [Color.white.opacity(0.045), Color.clear, Color.black.opacity(0.22)]
+                    : [Color.white.opacity(0.38), Color.clear, Color.black.opacity(0.042)],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+        }
+    }
+}
+
+private enum WidgetLunarPhaseMath {
+    static func streakIllumination(for streakDays: Int) -> Double {
+        guard streakDays > 0 else { return 0.08 }
+        if streakDays >= 30 {
+            let cycleDay = ((streakDays - 1) % 30) + 1
+            let cycleFrac = Double(cycleDay) / 30.0
+            return min(1.0, 0.28 + 0.72 * pow(cycleFrac, 0.78))
+        }
+        switch streakDays {
+        case 1: return 0.17
+        case 2: return 0.24
+        case 3: return 0.31
+        case 4...6: return 0.36 + Double(streakDays - 4) * 0.055
+        case 7: return 0.52
+        case 8...13: return 0.57 + Double(streakDays - 8) * 0.042
+        case 14: return 0.85
+        default:
+            let rem = min(1.0, Double(streakDays - 14) / 16.0)
+            return 0.86 + rem * 0.14
+        }
+    }
+
+    static func streakPhaseTitle(streakDays: Int, lang: AppLanguage) -> String {
+        let illum = streakIllumination(for: streakDays)
+        if streakDays == 0 {
+            return AppLanguage.m(lang, en: "New Moon", id: "Bulan Baru", nl: "Nieuwe maan", fr: "Nouvelle lune", de: "Neumond", zh: "新月", ja: "新月")
+        } else if illum < 0.44 {
+            return AppLanguage.m(lang, en: "Waxing Crescent", id: "Sabit Muda", nl: "Wassende sikkel", fr: "Premier croissant", de: "Zunehmende Sichel", zh: "蛾眉月", ja: "三日月")
+        } else if illum < 0.62 {
+            return AppLanguage.m(lang, en: "First Quarter", id: "Paruh Pertama", nl: "Eerste kwartier", fr: "Premier quartier", de: "Erstes Viertel", zh: "上弦月", ja: "上弦の月")
+        } else if illum < 0.96 {
+            return AppLanguage.m(lang, en: "Waxing Gibbous", id: "Cembung Purnama", nl: "Wassende maan", fr: "Gibbeuse croissante", de: "Zunehmender Mond", zh: "盈凸月", ja: "十三夜月")
+        } else {
+            return AppLanguage.m(lang, en: "Full Moon", id: "Purnama", nl: "Volle maan", fr: "Pleine lune", de: "Vollmond", zh: "满月", ja: "満月")
+        }
+    }
+}
+
 // MARK: - 1. Atmospheric Prayer Schedule & Live Countdown Widget
 
 private struct PrayerWidgetEntry: TimelineEntry {
     let date: Date
     let snapshot: PrayerSnapshot
     let hijriDate: String
+    let hijriDay: Int
     let completedPrayers: Set<String>
     let language: AppLanguage
 }
@@ -878,11 +1608,12 @@ private struct PrayerTimelineProvider: TimelineProvider {
         let presetID = ud.string(forKey: "widget.prayerCityPresetID") ?? PrayerCityPreset.autoID
         let lang = AlQuranWidgetData.currentLanguage()
         let snap = QuranPrayerCalculator.snapshot(now: date, presetID: presetID)
-        let hijri = AlQuranWidgetData.hijriInfo(for: date, lang: lang).text
+        let hijri = AlQuranWidgetData.hijriInfo(for: date, lang: lang)
         return PrayerWidgetEntry(
             date: date,
             snapshot: snap,
-            hijriDate: hijri,
+            hijriDate: hijri.text,
+            hijriDay: hijri.day,
             completedPrayers: AlQuranWidgetData.completedPrayersToday(),
             language: lang
         )
@@ -901,12 +1632,9 @@ private func prayerWindow(for snap: PrayerSnapshot) -> ClosedRange<Date> {
 
 private struct PrayerWidgetView: View {
     @Environment(\.widgetFamily) private var family
-    @Environment(\.colorScheme) private var colorScheme
     let entry: PrayerWidgetEntry
 
     var body: some View {
-        let isDark = (colorScheme == .dark)
-        let p = WidgetSurfacePalette(isDark: isDark)
         let snap = entry.snapshot
         let lang = entry.language
         let window = prayerWindow(for: snap)
@@ -962,27 +1690,34 @@ private struct PrayerWidgetView: View {
             .containerBackground(.clear, for: .widget)
 
         case .systemLarge:
-            VStack(alignment: .leading, spacing: 12) {
-                HStack(alignment: .firstTextBaseline) {
+            let skyPrimary = Color.white
+            let skySecondary = Color.white.opacity(0.74)
+            let skyEmerald = Color(red: 0.44, green: 0.94, blue: 0.72)
+            let skyGold = Color(red: 0.98, green: 0.88, blue: 0.64)
+
+            VStack(alignment: .leading, spacing: 11) {
+                HStack(alignment: .top) {
                     VStack(alignment: .leading, spacing: 3) {
                         Text(snap.preset.cityName)
-                            .font(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(p.primaryInk)
+                            .font(.system(size: 13.5, weight: .semibold))
+                            .foregroundStyle(skyPrimary)
                         Text(entry.hijriDate)
                             .font(.system(size: 11.5, weight: .medium))
-                            .foregroundStyle(p.secondaryInk)
+                            .foregroundStyle(skySecondary)
                     }
                     Spacer()
                     VStack(alignment: .trailing, spacing: 2) {
                         Text(snap.nextPrayer.kind.title(for: lang))
                             .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(p.accent)
+                            .foregroundStyle(skyGold)
                         Text(snap.formattedTime(snap.nextPrayer.time))
                             .font(.system(size: 28, weight: .semibold).monospacedDigit())
                             .tracking(-0.8)
-                            .foregroundStyle(p.primaryInk)
+                            .foregroundStyle(skyPrimary)
                     }
                 }
+
+                Spacer(minLength: 8)
 
                 VStack(alignment: .leading, spacing: 6) {
                     HStack {
@@ -999,14 +1734,14 @@ private struct PrayerWidgetView: View {
                             )
                         )
                         .font(.system(size: 11.5, weight: .medium))
-                        .foregroundStyle(p.secondaryInk)
+                        .foregroundStyle(skySecondary)
 
                         Spacer()
 
                         Text(timerInterval: window, countsDown: true)
                             .font(.system(size: 13.5, weight: .semibold).monospacedDigit())
                             .contentTransition(.numericText(countsDown: true))
-                            .foregroundStyle(p.accent)
+                            .foregroundStyle(skyGold)
                     }
 
                     ProgressView(timerInterval: window, countsDown: false) {
@@ -1014,11 +1749,10 @@ private struct PrayerWidgetView: View {
                     } currentValueLabel: {
                         EmptyView()
                     }
-                    .tint(p.accent)
+                    .tint(skyGold)
                 }
-                .padding(.vertical, 4)
 
-                VStack(spacing: 3) {
+                VStack(spacing: 3.5) {
                     ForEach(snap.todayEntries.filter(\.kind.isObligatory)) { item in
                         let pid = item.kind.rawValue
                         let checked = entry.completedPrayers.contains(pid)
@@ -1026,59 +1760,71 @@ private struct PrayerWidgetView: View {
 
                         Button(intent: ToggleWidgetPrayerIntent(prayerID: pid)) {
                             HStack(spacing: 10) {
-                                Circle()
-                                    .fill(checked ? p.emerald : (isNext ? p.accent : p.secondaryInk.opacity(0.28)))
-                                    .frame(width: 6.5, height: 6.5)
+                                Image(systemName: checked ? "checkmark.circle.fill" : (isNext ? "circle.inset.filled" : "circle"))
+                                    .font(.system(size: 12, weight: .semibold))
+                                    .foregroundStyle(checked ? skyEmerald : (isNext ? skyGold : skySecondary.opacity(0.55)))
 
                                 Text(item.kind.title(for: lang))
                                     .font(.system(size: 13.5, weight: isNext ? .semibold : .regular))
-                                    .foregroundStyle(checked ? p.secondaryInk : p.primaryInk)
+                                    .foregroundStyle(checked ? skySecondary : skyPrimary)
 
                                 Spacer()
 
                                 Text(snap.formattedTime(item.time))
                                     .font(.system(size: 13.5, weight: isNext ? .semibold : .regular).monospacedDigit())
-                                    .foregroundStyle(isNext ? p.accent : p.secondaryInk)
+                                    .foregroundStyle(isNext ? skyGold : skySecondary)
                             }
-                            .padding(.horizontal, 10)
+                            .padding(.horizontal, 11)
                             .frame(height: 31)
                             .background(
-                                isNext ? p.elevatedFill : Color.clear,
-                                in: RoundedRectangle(cornerRadius: 9, style: .continuous)
+                                isNext ? Color.white.opacity(0.15) : Color.white.opacity(0.055),
+                                in: RoundedRectangle(cornerRadius: 10, style: .continuous)
                             )
                         }
                         .buttonStyle(.plain)
                         .invalidatableContent()
                     }
                 }
-                Spacer(minLength: 0)
             }
             .widgetURL(URL(string: "alquran://prayer"))
-            .containerBackground(for: .widget) { p.livingAtmosphereCanvas(at: entry.date) }
+            .containerBackground(for: .widget) {
+                WidgetAstronomicalSkyBackdrop(
+                    date: entry.date,
+                    snapshot: snap,
+                    hijriDay: entry.hijriDay,
+                    bodyAnchorRegion: CGRect(x: 0.18, y: 0.15, width: 0.64, height: 0.18),
+                    celestialSize: 30
+                )
+            }
 
         case .systemMedium:
+            let skyPrimary = Color.white
+            let skySecondary = Color.white.opacity(0.74)
+            let skyEmerald = Color(red: 0.44, green: 0.94, blue: 0.72)
+            let skyGold = Color(red: 0.98, green: 0.88, blue: 0.64)
+
             HStack(spacing: 14) {
-                VStack(alignment: .leading, spacing: 3) {
+                VStack(alignment: .leading, spacing: 2.5) {
                     Text(snap.preset.cityName)
                         .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(p.secondaryInk)
+                        .foregroundStyle(skySecondary)
                         .lineLimit(1)
 
-                    Spacer(minLength: 2)
+                    Spacer(minLength: 4)
 
                     Text(snap.nextPrayer.kind.title(for: lang))
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(p.primaryInk)
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(skyGold)
 
                     Text(snap.formattedTime(snap.nextPrayer.time))
                         .font(.system(size: 28, weight: .semibold).monospacedDigit())
                         .tracking(-0.8)
-                        .foregroundStyle(p.primaryInk)
+                        .foregroundStyle(skyPrimary)
 
                     Text(timerInterval: window, countsDown: true)
-                        .font(.system(size: 12, weight: .semibold).monospacedDigit())
+                        .font(.system(size: 11.5, weight: .semibold).monospacedDigit())
                         .contentTransition(.numericText(countsDown: true))
-                        .foregroundStyle(p.accent)
+                        .foregroundStyle(skySecondary)
                         .lineLimit(1)
 
                     ProgressView(timerInterval: window, countsDown: false) {
@@ -1086,15 +1832,15 @@ private struct PrayerWidgetView: View {
                     } currentValueLabel: {
                         EmptyView()
                     }
-                    .tint(p.accent)
+                    .tint(skyGold)
                     .padding(.top, 2)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
 
                 Rectangle()
-                    .fill(p.hairline)
+                    .fill(Color.white.opacity(0.14))
                     .frame(width: 0.75)
-                    .padding(.vertical, 4)
+                    .padding(.vertical, 3)
 
                 VStack(spacing: 4) {
                     ForEach(snap.todayEntries.filter(\.kind.isObligatory)) { item in
@@ -1103,21 +1849,21 @@ private struct PrayerWidgetView: View {
                         let isNext = (item.kind == snap.nextPrayer.kind)
 
                         Button(intent: ToggleWidgetPrayerIntent(prayerID: pid)) {
-                            HStack(spacing: 6.5) {
+                            HStack(spacing: 6) {
                                 Circle()
-                                    .fill(checked ? p.emerald : (isNext ? p.accent : p.secondaryInk.opacity(0.28)))
+                                    .fill(checked ? skyEmerald : (isNext ? skyGold : Color.white.opacity(0.30)))
                                     .frame(width: 5.5, height: 5.5)
 
                                 Text(item.kind.title(for: lang))
                                     .font(.system(size: 11.5, weight: isNext ? .semibold : .regular))
-                                    .foregroundStyle(isNext ? p.primaryInk : (checked ? p.secondaryInk : p.primaryInk.opacity(0.88)))
+                                    .foregroundStyle(isNext ? skyPrimary : (checked ? skySecondary : skyPrimary.opacity(0.90)))
                                     .lineLimit(1)
 
                                 Spacer(minLength: 4)
 
                                 Text(snap.formattedTime(item.time))
                                     .font(.system(size: 11.5, weight: isNext ? .semibold : .regular).monospacedDigit())
-                                    .foregroundStyle(isNext ? p.accent : p.secondaryInk)
+                                    .foregroundStyle(isNext ? skyGold : skySecondary)
                             }
                             .frame(height: 20)
                         }
@@ -1128,14 +1874,27 @@ private struct PrayerWidgetView: View {
             }
             .padding(2)
             .widgetURL(URL(string: "alquran://prayer"))
-            .containerBackground(for: .widget) { p.livingAtmosphereCanvas(at: entry.date) }
+            .containerBackground(for: .widget) {
+                WidgetAstronomicalSkyBackdrop(
+                    date: entry.date,
+                    snapshot: snap,
+                    hijriDay: entry.hijriDay,
+                    bodyAnchorRegion: CGRect(x: 0.24, y: 0.14, width: 0.22, height: 0.22),
+                    celestialSize: 23
+                )
+            }
 
         default:
-            VStack(alignment: .leading, spacing: 3) {
+            let skyPrimary = Color.white
+            let skySecondary = Color.white.opacity(0.75)
+            let skyEmerald = Color(red: 0.44, green: 0.94, blue: 0.72)
+            let skyGold = Color(red: 0.98, green: 0.88, blue: 0.64)
+
+            VStack(alignment: .leading, spacing: 2.5) {
                 HStack(alignment: .center) {
                     Text(snap.preset.cityName)
                         .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(p.secondaryInk)
+                        .foregroundStyle(skySecondary)
                         .lineLimit(1)
 
                     Spacer(minLength: 4)
@@ -1143,28 +1902,28 @@ private struct PrayerWidgetView: View {
                     Button(intent: ToggleWidgetPrayerIntent(prayerID: nextID)) {
                         Image(systemName: isMarkedDone ? "checkmark.circle.fill" : "circle")
                             .font(.system(size: 14, weight: .medium))
-                            .foregroundStyle(isMarkedDone ? p.emerald : p.secondaryInk.opacity(0.45))
+                            .foregroundStyle(isMarkedDone ? skyEmerald : Color.white.opacity(0.45))
                     }
                     .buttonStyle(.plain)
                     .invalidatableContent()
                 }
 
-                Spacer(minLength: 4)
+                Spacer(minLength: 8)
 
                 Text(snap.nextPrayer.kind.title(for: lang))
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(p.accent)
+                    .font(.system(size: 13.5, weight: .semibold))
+                    .foregroundStyle(skyGold)
                     .lineLimit(1)
 
                 Text(snap.formattedTime(snap.nextPrayer.time))
                     .font(.system(size: 29, weight: .semibold).monospacedDigit())
                     .tracking(-0.9)
-                    .foregroundStyle(p.primaryInk)
+                    .foregroundStyle(skyPrimary)
 
                 Text(timerInterval: window, countsDown: true)
-                    .font(.system(size: 11.5, weight: .medium).monospacedDigit())
+                    .font(.system(size: 11, weight: .medium).monospacedDigit())
                     .contentTransition(.numericText(countsDown: true))
-                    .foregroundStyle(p.secondaryInk)
+                    .foregroundStyle(skySecondary)
                     .lineLimit(1)
 
                 ProgressView(timerInterval: window, countsDown: false) {
@@ -1172,12 +1931,20 @@ private struct PrayerWidgetView: View {
                 } currentValueLabel: {
                     EmptyView()
                 }
-                .tint(p.accent)
+                .tint(skyGold)
                 .padding(.top, 2)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .widgetURL(URL(string: "alquran://prayer"))
-            .containerBackground(for: .widget) { p.livingAtmosphereCanvas(at: entry.date) }
+            .containerBackground(for: .widget) {
+                WidgetAstronomicalSkyBackdrop(
+                    date: entry.date,
+                    snapshot: snap,
+                    hijriDay: entry.hijriDay,
+                    bodyAnchorRegion: CGRect(x: 0.44, y: 0.22, width: 0.42, height: 0.22),
+                    celestialSize: 24
+                )
+            }
         }
     }
 }
@@ -1462,7 +2229,7 @@ private struct TasbihWidgetView: View {
                 .invalidatableContent()
             }
             .widgetURL(URL(string: "alquran://adhkar"))
-            .containerBackground(for: .widget) { p.livingAtmosphereCanvas(at: entry.date) }
+            .containerBackground(for: .widget) { WidgetTactilePaperBackdrop(isDark: isDark, isMineralCeramic: true) }
 
         default:
             VStack(spacing: 4) {
@@ -1514,7 +2281,7 @@ private struct TasbihWidgetView: View {
                 .buttonStyle(.plain)
                 .invalidatableContent()
             }
-            .containerBackground(for: .widget) { p.livingAtmosphereCanvas(at: entry.date) }
+            .containerBackground(for: .widget) { WidgetTactilePaperBackdrop(isDark: isDark, isMineralCeramic: true) }
         }
     }
 }
@@ -1575,16 +2342,18 @@ private struct DailyVerseWidgetView: View {
     let entry: DailyVerseEntry
 
     var body: some View {
-        let p = WidgetSurfacePalette(isDark: colorScheme == .dark)
+        let isDark = (colorScheme == .dark)
+        let p = WidgetSurfacePalette(isDark: isDark)
         let lang = entry.language
         let isLarge = (family == .systemLarge)
+        let isSmall = (family == .systemSmall)
         let link = URL(string: "alquran://ayah/\(entry.verse.surahNumber)/\(entry.verse.ayahNumber)")
 
         VStack(alignment: .leading, spacing: isLarge ? 12 : 4) {
             HStack(alignment: .center) {
-                Text(entry.verse.reference)
-                    .font(.system(size: isLarge ? 12 : 11, weight: .medium).monospacedDigit())
-                    .foregroundStyle(p.secondaryInk)
+                Text(isSmall ? "\(entry.verse.surahNumber):\(entry.verse.ayahNumber)" : entry.verse.reference)
+                    .font(.system(size: isLarge ? 12 : 10.5, weight: .semibold).monospacedDigit())
+                    .foregroundStyle(p.accent)
                     .lineLimit(1)
 
                 Spacer()
@@ -1592,7 +2361,7 @@ private struct DailyVerseWidgetView: View {
                 Button(intent: CycleWidgetDailyVerseIntent()) {
                     Image(systemName: "arrow.clockwise")
                         .font(.system(size: 10.5, weight: .medium))
-                        .foregroundStyle(p.secondaryInk.opacity(0.75))
+                        .foregroundStyle(p.secondaryInk.opacity(0.78))
                         .frame(width: 22, height: 22)
                 }
                 .buttonStyle(.plain)
@@ -1600,19 +2369,19 @@ private struct DailyVerseWidgetView: View {
 
             Spacer(minLength: 2)
 
-            VStack(alignment: .leading, spacing: isLarge ? 12 : 6) {
+            VStack(alignment: .leading, spacing: isLarge ? 12 : 5) {
                 Text(entry.verse.arabic)
-                    .font(.custom("AmiriQuran-Regular", size: isLarge ? 25 : 18.5))
+                    .font(.custom("AmiriQuran-Regular", size: isLarge ? 25 : (isSmall ? 16 : 18.5)))
                     .foregroundStyle(p.primaryInk)
                     .multilineTextAlignment(.trailing)
-                    .lineSpacing(isLarge ? 7 : 3)
+                    .lineSpacing(isLarge ? 7 : 2.5)
                     .lineLimit(isLarge ? 5 : 2)
                     .frame(maxWidth: .infinity, alignment: .trailing)
 
                 Text(entry.verse.translation(for: lang))
-                    .font(.system(size: isLarge ? 14 : 11.5, weight: .regular))
+                    .font(.system(size: isLarge ? 14 : (isSmall ? 11 : 11.5), weight: .regular))
                     .foregroundStyle(p.secondaryInk)
-                    .lineSpacing(isLarge ? 4 : 2)
+                    .lineSpacing(isLarge ? 4 : 1.8)
                     .lineLimit(isLarge ? 5 : 2)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -1620,7 +2389,7 @@ private struct DailyVerseWidgetView: View {
             Spacer(minLength: 0)
         }
         .widgetURL(link)
-        .containerBackground(for: .widget) { p.livingAtmosphereCanvas(at: entry.date) }
+        .containerBackground(for: .widget) { WidgetTactilePaperBackdrop(isDark: isDark) }
     }
 }
 
@@ -1636,9 +2405,9 @@ struct AlQuranDailyVerseWidget: Widget {
             AppLanguage.m(lang, en: "Daily Verse", id: "Ayat Hari Ini", nl: "Vers van de dag", fr: "Verset du jour", de: "Vers des Tages", zh: "每日经文", ja: "今日の聖句")
         )
         .description(
-            AppLanguage.m(lang, en: "Curated Qur'anic verse on a living atmospheric canvas.", id: "Ayat pilihan Al-Qur'an di atas latar atmosfer hidup.", nl: "Gekozen Koranvers op een levende achtergrond.", fr: "Verset du Coran sur un fond atmosphérique vivant.", de: "Ausgewählter Koranvers auf lebendigem Hintergrund.", zh: "动态天色背景上的精选古兰经文。", ja: "移ろう空の背景に佇むクルアーンの聖句。")
+            AppLanguage.m(lang, en: "Curated Qur'anic verse on warm archival paper texture.", id: "Ayat pilihan Al-Qur'an di atas tekstur kertas mushaf asli.", nl: "Gekozen Koranvers op warme papiertextuur.", fr: "Verset du Coran sur une texture de papier d’archive.", de: "Ausgewählter Koranvers auf warmer Papiertextur.", zh: "温润典藏纸质纹理上的精选古兰经文。", ja: "温かみのある紙質テクスチャ上のクルアーン聖句。")
         )
-        .supportedFamilies([.systemMedium, .systemLarge])
+        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
     }
 }
 
@@ -1906,7 +2675,7 @@ private struct ReadingProgressWidgetView: View {
                 }
             }
             .widgetURL(URL(string: "alquran://lastread"))
-            .containerBackground(for: .widget) { p.livingAtmosphereCanvas(at: entry.date) }
+            .containerBackground(for: .widget) { WidgetTactilePaperBackdrop(isDark: colorScheme == .dark) }
 
         default:
             VStack(alignment: .leading, spacing: 4) {
@@ -1952,7 +2721,7 @@ private struct ReadingProgressWidgetView: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .widgetURL(URL(string: "alquran://lastread"))
-            .containerBackground(for: .widget) { p.livingAtmosphereCanvas(at: entry.date) }
+            .containerBackground(for: .widget) { WidgetTactilePaperBackdrop(isDark: colorScheme == .dark) }
         }
     }
 }
@@ -1975,13 +2744,16 @@ struct AlQuranReadingWidget: Widget {
     }
 }
 
-// MARK: - 5. Daily Worship & Fasting Tracker Widget
+// MARK: - 5. Daily Worship & Fasting Horizon Widget (Small Fasting Sky + Medium 5 Prayers & Fasting!)
 
 private struct WorshipTrackerEntry: TimelineEntry {
     let date: Date
+    let snapshot: PrayerSnapshot
+    let hijriDay: Int
     let completed: Set<String>
     let fastedToday: Bool
     let isRamadan: Bool
+    let qadhaRemaining: Int
     let maghribTime: String
     let imsakTime: String
     let language: AppLanguage
@@ -2005,97 +2777,188 @@ private struct WorshipTrackerProvider: TimelineProvider {
     private func loadEntry(for date: Date) -> WorshipTrackerEntry {
         let ud = WidgetStoreBridge.readDefaults
         let presetID = ud.string(forKey: "widget.prayerCityPresetID") ?? PrayerCityPreset.autoID
+        let lang = AlQuranWidgetData.currentLanguage()
         let snap = QuranPrayerCalculator.snapshot(now: date, presetID: presetID)
+        let hijri = AlQuranWidgetData.hijriInfo(for: date, lang: lang)
         return WorshipTrackerEntry(
             date: date,
+            snapshot: snap,
+            hijriDay: hijri.day,
             completed: AlQuranWidgetData.completedPrayersToday(),
             fastedToday: AlQuranWidgetData.fastedToday(),
             isRamadan: ud.bool(forKey: "widget.isRamadan"),
+            qadhaRemaining: max(0, ud.integer(forKey: "widget.qadhaRemaining")),
             maghribTime: snap.formattedTime(snap.maghribTime),
             imsakTime: snap.formattedTime(snap.imsakTime),
-            language: AlQuranWidgetData.currentLanguage()
+            language: lang
         )
     }
 }
 
 private struct WorshipTrackerWidgetView: View {
-    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.widgetFamily) private var family
     let entry: WorshipTrackerEntry
 
     private let obligatoryPrayers: [PrayerKind] = [.fajr, .dhuhr, .asr, .maghrib, .isha]
 
+    private var fastingWindowProgress: Double {
+        let start = entry.snapshot.imsakTime
+        let end = entry.snapshot.maghribTime
+        guard end > start else { return 0.0 }
+        if entry.date <= start { return 0.0 }
+        if entry.date >= end { return 1.0 }
+        return min(1.0, max(0.0, entry.date.timeIntervalSince(start) / end.timeIntervalSince(start)))
+    }
+
     var body: some View {
-        let p = WidgetSurfacePalette(isDark: colorScheme == .dark)
         let lang = entry.language
+        let skyPrimary = Color.white
+        let skySecondary = Color.white.opacity(0.75)
+        let skyEmerald = Color(red: 0.44, green: 0.94, blue: 0.72)
+        let skyGold = Color(red: 0.98, green: 0.88, blue: 0.64)
         let doneCount = obligatoryPrayers.filter { entry.completed.contains($0.rawValue) }.count
 
-        VStack(alignment: .leading, spacing: 11) {
-            HStack(alignment: .center) {
-                VStack(alignment: .leading, spacing: 1.5) {
-                    Text(AppLanguage.m(lang, en: "Daily Worship", id: "Ibadah Harian", nl: "Dagelijkse aanbidding", fr: "Adoration quotidienne", de: "Tägliche Gebete", zh: "每日功修", ja: "日々の礼拝"))
-                        .font(.system(size: 13.5, weight: .semibold))
-                        .foregroundStyle(p.primaryInk)
-                    Text("\(doneCount)/5 " + AppLanguage.m(lang, en: "prayers", id: "sholat", nl: "gebeden", fr: "prières", de: "Gebete", zh: "番礼拜", ja: "礼拝"))
-                        .font(.system(size: 11, weight: .regular).monospacedDigit())
-                        .foregroundStyle(p.secondaryInk)
-                }
+        if family == .systemSmall {
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(alignment: .center) {
+                    Text(
+                        entry.isRamadan
+                            ? AppLanguage.m(lang, en: "Ramadan", id: "Ramadhan", nl: "Ramadan", fr: "Ramadan", de: "Ramadan", zh: "斋月", ja: "ラマダン")
+                            : AppLanguage.m(lang, en: "Fasting", id: "Puasa", nl: "Vasten", fr: "Jeûne", de: "Fasten", zh: "斋戒", ja: "断食")
+                    )
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(skyGold)
+                    .lineLimit(1)
 
-                Spacer()
+                    Spacer(minLength: 4)
 
-                Button(intent: ToggleWidgetFastingIntent()) {
-                    HStack(spacing: 4.5) {
-                        Image(systemName: entry.fastedToday ? "checkmark.circle.fill" : "moon")
-                            .font(.system(size: 11, weight: .semibold))
-                        Text(
-                            entry.isRamadan
-                                ? AppLanguage.m(lang, en: "Ramadan", id: "Ramadhan", nl: "Ramadan", fr: "Ramadan", de: "Ramadan", zh: "斋月", ja: "ラマダン")
-                                : AppLanguage.m(lang, en: "Fasting", id: "Puasa", nl: "Vasten", fr: "Jeûne", de: "Fasten", zh: "斋戒", ja: "断食")
-                        )
-                            .font(.system(size: 11, weight: .semibold))
-                    }
-                    .foregroundStyle(entry.fastedToday ? p.onAccentInk : p.primaryInk)
-                    .padding(.horizontal, 10.5)
-                    .frame(height: 26)
-                    .background(entry.fastedToday ? p.accent : p.subtlePillFill, in: Capsule())
-                }
-                .buttonStyle(.plain)
-            }
-
-            HStack(spacing: 6) {
-                ForEach(obligatoryPrayers) { pKind in
-                    let isDone = entry.completed.contains(pKind.rawValue)
-                    Button(intent: ToggleWidgetPrayerIntent(prayerID: pKind.rawValue)) {
-                        VStack(spacing: 5) {
-                            Image(systemName: isDone ? "checkmark.circle.fill" : "circle")
-                                .font(.system(size: 14.5, weight: .medium))
-                                .foregroundStyle(isDone ? p.emerald : p.secondaryInk.opacity(0.42))
-                            Text(pKind.shortLabel(for: lang))
-                                .font(.system(size: 10, weight: isDone ? .semibold : .regular))
-                                .foregroundStyle(isDone ? p.primaryInk : p.secondaryInk)
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.75)
-                        }
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 50)
-                        .background(
-                            isDone ? p.emerald.opacity(colorScheme == .dark ? 0.16 : 0.10) : p.elevatedFill,
-                            in: RoundedRectangle(cornerRadius: 11, style: .continuous)
-                        )
+                    Button(intent: ToggleWidgetFastingIntent()) {
+                        Image(systemName: entry.fastedToday ? "checkmark.circle.fill" : "circle")
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(entry.fastedToday ? skyEmerald : Color.white.opacity(0.46))
                     }
                     .buttonStyle(.plain)
+                    .invalidatableContent()
+                }
+
+                Spacer(minLength: 8)
+
+                Text(entry.maghribTime)
+                    .font(.system(size: 27, weight: .semibold).monospacedDigit())
+                    .tracking(-0.8)
+                    .foregroundStyle(skyPrimary)
+
+                Text("\(AppLanguage.imsakWord(lang)) \(entry.imsakTime) · \(AppLanguage.maghribWord(lang))")
+                    .font(.system(size: 10, weight: .medium).monospacedDigit())
+                    .foregroundStyle(skySecondary)
+                    .lineLimit(1)
+
+                ProgressView(value: max(0.05, fastingWindowProgress))
+                    .tint(entry.fastedToday ? skyEmerald : skyGold)
+                    .padding(.top, 2)
+
+                if entry.qadhaRemaining > 0 && !entry.isRamadan {
+                    Text(AppLanguage.m(lang, en: "Qadha: \(entry.qadhaRemaining) left", id: "Qadha: sisa \(entry.qadhaRemaining)", nl: "Qadha: \(entry.qadhaRemaining) over", fr: "Qadha : \(entry.qadhaRemaining)", de: "Qadha: \(entry.qadhaRemaining) offen", zh: "补斋剩余 \(entry.qadhaRemaining) 天", ja: "カダー残り\(entry.qadhaRemaining)日"))
+                        .font(.system(size: 9.5, weight: .medium).monospacedDigit())
+                        .foregroundStyle(skySecondary)
+                        .lineLimit(1)
                 }
             }
-
-            HStack {
-                Text("\(AppLanguage.imsakWord(lang)) \(entry.imsakTime)")
-                Spacer()
-                Text("\(AppLanguage.maghribWord(lang)) \(entry.maghribTime)")
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .widgetURL(URL(string: "alquran://prayer"))
+            .containerBackground(for: .widget) {
+                WidgetAstronomicalSkyBackdrop(
+                    date: entry.date,
+                    snapshot: entry.snapshot,
+                    hijriDay: entry.hijriDay,
+                    bodyAnchorRegion: CGRect(x: 0.42, y: 0.22, width: 0.44, height: 0.22),
+                    celestialSize: 24
+                )
             }
-            .font(.system(size: 10.5, weight: .regular).monospacedDigit())
-            .foregroundStyle(p.secondaryInk)
+        } else {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(alignment: .center) {
+                    VStack(alignment: .leading, spacing: 1.5) {
+                        Text(AppLanguage.m(lang, en: "Daily Worship", id: "Ibadah Harian", nl: "Dagelijkse aanbidding", fr: "Adoration quotidienne", de: "Tägliche Gebete", zh: "每日功修", ja: "日々の礼拝"))
+                            .font(.system(size: 13.5, weight: .semibold))
+                            .foregroundStyle(skyPrimary)
+                        Text("\(doneCount)/5 " + AppLanguage.m(lang, en: "prayers", id: "sholat", nl: "gebeden", fr: "prières", de: "Gebete", zh: "番礼拜", ja: "礼拝"))
+                            .font(.system(size: 11, weight: .regular).monospacedDigit())
+                            .foregroundStyle(skySecondary)
+                    }
+
+                    Spacer()
+
+                    Button(intent: ToggleWidgetFastingIntent()) {
+                        HStack(spacing: 4.5) {
+                            Image(systemName: entry.fastedToday ? "checkmark.circle.fill" : "circle")
+                                .font(.system(size: 11, weight: .semibold))
+                            Text(
+                                entry.isRamadan
+                                    ? AppLanguage.m(lang, en: "Ramadan", id: "Ramadhan", nl: "Ramadan", fr: "Ramadan", de: "Ramadan", zh: "斋月", ja: "ラマダン")
+                                    : AppLanguage.m(lang, en: "Fasting", id: "Puasa", nl: "Vasten", fr: "Jeûne", de: "Fasten", zh: "斋戒", ja: "断食")
+                            )
+                                .font(.system(size: 11, weight: .semibold))
+                        }
+                        .foregroundStyle(entry.fastedToday ? Color(red: 0.04, green: 0.14, blue: 0.10) : skyPrimary)
+                        .padding(.horizontal, 10.5)
+                        .frame(height: 26)
+                        .background(entry.fastedToday ? skyEmerald : Color.white.opacity(0.15), in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .invalidatableContent()
+                }
+
+                HStack(spacing: 6) {
+                    ForEach(obligatoryPrayers) { pKind in
+                        let isDone = entry.completed.contains(pKind.rawValue)
+                        Button(intent: ToggleWidgetPrayerIntent(prayerID: pKind.rawValue)) {
+                            VStack(spacing: 5) {
+                                Image(systemName: isDone ? "checkmark.circle.fill" : "circle")
+                                    .font(.system(size: 14.5, weight: .medium))
+                                    .foregroundStyle(isDone ? skyEmerald : Color.white.opacity(0.45))
+                                Text(pKind.shortLabel(for: lang))
+                                    .font(.system(size: 10, weight: isDone ? .semibold : .regular))
+                                    .foregroundStyle(isDone ? skyPrimary : skySecondary)
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.75)
+                            }
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 49)
+                            .background(
+                                isDone ? skyEmerald.opacity(0.22) : Color.white.opacity(0.11),
+                                in: RoundedRectangle(cornerRadius: 11, style: .continuous)
+                            )
+                        }
+                        .buttonStyle(.plain)
+                        .invalidatableContent()
+                    }
+                }
+
+                HStack {
+                    Text("\(AppLanguage.imsakWord(lang)) \(entry.imsakTime)")
+                    Spacer()
+                    if entry.qadhaRemaining > 0 && !entry.isRamadan {
+                        Text("Qadha \(entry.qadhaRemaining)")
+                            .foregroundStyle(skyGold)
+                        Spacer()
+                    }
+                    Text("\(AppLanguage.maghribWord(lang)) \(entry.maghribTime)")
+                }
+                .font(.system(size: 10.5, weight: .medium).monospacedDigit())
+                .foregroundStyle(skySecondary)
+            }
+            .widgetURL(URL(string: "alquran://prayer"))
+            .containerBackground(for: .widget) {
+                WidgetAstronomicalSkyBackdrop(
+                    date: entry.date,
+                    snapshot: entry.snapshot,
+                    hijriDay: entry.hijriDay,
+                    bodyAnchorRegion: CGRect(x: 0.36, y: 0.12, width: 0.28, height: 0.16),
+                    celestialSize: 21
+                )
+            }
         }
-        .widgetURL(URL(string: "alquran://prayer"))
-        .containerBackground(for: .widget) { p.livingAtmosphereCanvas(at: entry.date) }
     }
 }
 
@@ -2111,13 +2974,13 @@ struct AlQuranWorshipTrackerWidget: Widget {
             AppLanguage.m(lang, en: "Prayers & Fasting", id: "Sholat & Puasa", nl: "Gebed & Vasten", fr: "Prières & Jeûne", de: "Gebet & Fasten", zh: "礼拜与斋戒", ja: "礼拝と断食")
         )
         .description(
-            AppLanguage.m(lang, en: "Check off your five daily prayers and fasting in one tap.", id: "Catat sholat lima waktu dan puasa harian dalam satu ketukan.", nl: "Vink je vijf dagelijkse gebeden en vasten met één tik af.", fr: "Cochez vos cinq prières et votre jeûne en un geste.", de: "Fünf tägliche Gebete und Fasten mit einem Tippen abhaken.", zh: "一键记录每日五番礼拜与斋戒状态。", ja: "1日5回の礼拝と断食をワンタップで記録。")
+            AppLanguage.m(lang, en: "Check off daily prayers and track fasting with real celestial horizon.", id: "Catat sholat lima waktu dan puasa dengan posisi langit matahari & bulan.", nl: "Vink dagelijkse gebeden en vasten af met echt hemelverloop.", fr: "Cochez vos prières et suivez le jeûne sous un horizon céleste réel.", de: "Tägliche Gebete und Fasten mit echtem Sonnen- und Mondverlauf.", zh: "真实日月天际线下的每日五番礼拜与斋戒打卡。", ja: "太陽と月の軌跡とともに礼拝と断食をワンタップ記録。")
         )
-        .supportedFamilies([.systemMedium])
+        .supportedFamilies([.systemSmall, .systemMedium])
     }
 }
 
-// MARK: - 6. Hijri Lunar Phase & Calendar Widget
+// MARK: - 6. Photorealistic Selenographic Hijri Calendar & Moon Phase Widget
 
 private struct HijriCalendarEntry: TimelineEntry {
     let date: Date
@@ -2160,12 +3023,9 @@ private struct HijriCalendarProvider: TimelineProvider {
 
 private struct HijriCalendarWidgetView: View {
     @Environment(\.widgetFamily) private var family
-    @Environment(\.colorScheme) private var colorScheme
     let entry: HijriCalendarEntry
 
     var body: some View {
-        let p = WidgetSurfacePalette(isDark: colorScheme == .dark)
-
         switch family {
         case .accessoryInline:
             Label(entry.fullText, systemImage: "moon.stars")
@@ -2173,53 +3033,48 @@ private struct HijriCalendarWidgetView: View {
                 .containerBackground(.clear, for: .widget)
 
         default:
-            let phaseFrac = Double(max(1, min(30, entry.day))) / 30.0
-            let illumination = sin(phaseFrac * Double.pi)
+            let clampedDay = max(1, min(30, entry.day))
+            let illumination = max(0.07, min(1.0, sin((Double(clampedDay) / 29.53) * Double.pi)))
+            let isWaxing = clampedDay <= 15
 
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(alignment: .center) {
-                    ZStack {
-                        Circle()
-                            .fill(p.primaryInk.opacity(colorScheme == .dark ? 0.12 : 0.07))
-                        Circle()
-                            .fill(p.gold.opacity(0.45 + 0.55 * illumination))
-                            .mask {
-                                Ellipse()
-                                    .frame(width: max(5, 22 * illumination), height: 22)
-                                    .offset(x: phaseFrac < 0.5 ? 3.5 * (1 - illumination) : -3.5 * (1 - illumination))
-                            }
-                    }
-                    .frame(width: 22, height: 22)
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(alignment: .top) {
+                    WidgetSelenographicMoonOrb(
+                        illumination: illumination,
+                        diameter: 34,
+                        isWaxing: isWaxing
+                    )
 
                     Spacer()
 
                     Text(AppLanguage.hijriYearLabel(entry.language, entry.year))
                         .font(.system(size: 10.5, weight: .medium).monospacedDigit())
-                        .foregroundStyle(p.secondaryInk)
+                        .foregroundStyle(Color.white.opacity(0.68))
+                        .padding(.top, 2)
                 }
 
                 Spacer(minLength: 4)
 
                 Text("\(entry.day)")
-                    .font(.system(size: 34, weight: .light).monospacedDigit())
-                    .tracking(-1.1)
-                    .foregroundStyle(p.primaryInk)
+                    .font(.system(size: 33, weight: .semibold).monospacedDigit())
+                    .tracking(-1.0)
+                    .foregroundStyle(Color.white)
 
                 Text(entry.monthName)
                     .font(.system(size: 13.5, weight: .semibold))
-                    .foregroundStyle(p.primaryInk.opacity(0.92))
+                    .foregroundStyle(Color.white.opacity(0.92))
                     .lineLimit(1)
 
                 if let hint = entry.sunnahHint {
                     Text(hint)
                         .font(.system(size: 10.5, weight: .medium))
-                        .foregroundStyle(p.accent)
+                        .foregroundStyle(Color(red: 0.98, green: 0.88, blue: 0.64))
                         .lineLimit(1)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .widgetURL(URL(string: "alquran://agenda"))
-            .containerBackground(for: .widget) { p.livingAtmosphereCanvas(at: entry.date) }
+            .containerBackground(for: .widget) { WidgetNocturnalLunarBackdrop() }
         }
     }
 }
@@ -2233,12 +3088,240 @@ struct AlQuranHijriCalendarWidget: Widget {
             HijriCalendarWidgetView(entry: entry)
         }
         .configurationDisplayName(
-            AppLanguage.m(lang, en: "Hijri Calendar", id: "Kalender Hijriah", nl: "Hijri-kalender", fr: "Calendrier hégirien", de: "Hijri-Kalender", zh: "伊斯兰历", ja: "ヒジュラ暦")
+            AppLanguage.m(lang, en: "Hijri & Moon Phase", id: "Hijriah & Fase Bulan", nl: "Hijri & Maanfase", fr: "Hégire & Lune", de: "Hijri & Mondphase", zh: "伊历与真实月相", ja: "ヒジュラ暦と月相")
         )
         .description(
-            AppLanguage.m(lang, en: "Today's Hijri date, lunar phase, and Sunnah days.", id: "Tanggal Hijriah hari ini, fase bulan, dan pengingat Sunnah.", nl: "De Hijri-datum van vandaag, maanfase en Sunnah-dagen.", fr: "Date hégirienne du jour, phase lunaire et jours sounnah.", de: "Heutiges Hijri-Datum, Mondphase und Sunnah-Tage.", zh: "今日伊斯兰历日期、月相与圣行日提示。", ja: "今日のヒジュラ暦、月齢、スンナの日の案内。")
+            AppLanguage.m(lang, en: "Today's Hijri date with a realistic selenographic lunar phase.", id: "Tanggal Hijriah hari ini lengkap dengan visual bulan asli.", nl: "De Hijri-datum van vandaag met realistische maanfase.", fr: "Date hégirienne du jour avec phase lunaire réaliste.", de: "Heutiges Hijri-Datum mit realistischer Mondoberfläche.", zh: "今日伊斯兰历日期与真实月面月相。", ja: "リアルな月面と月齢で表示する今日のヒジュラ暦。")
         )
         .supportedFamilies([.systemSmall, .accessoryInline])
+    }
+}
+
+// MARK: - 6B. Photorealistic Selenographic Lunar Streak & Consistency Widget ("Me" Moon Card on Home Screen!)
+
+private struct LunarStreakWidgetEntry: TimelineEntry {
+    let date: Date
+    let streakDays: Int
+    let todayPages: Int
+    let dailyGoal: Int
+    let prayersDone: Int
+    let fastedToday: Bool
+    let language: AppLanguage
+}
+
+private struct LunarStreakTimelineProvider: TimelineProvider {
+    func placeholder(in context: Context) -> LunarStreakWidgetEntry { loadEntry(for: Date()) }
+    func getSnapshot(in context: Context, completion: @escaping (LunarStreakWidgetEntry) -> Void) { completion(loadEntry(for: Date())) }
+    func getTimeline(in context: Context, completion: @escaping (Timeline<LunarStreakWidgetEntry>) -> Void) {
+        let now = Date()
+        var entries: [LunarStreakWidgetEntry] = []
+        for step in 0..<6 {
+            if let d = Calendar.current.date(byAdding: .minute, value: step * 20, to: now) {
+                entries.append(loadEntry(for: d))
+            }
+        }
+        let next = Calendar.current.date(byAdding: .hour, value: 2, to: now) ?? now.addingTimeInterval(7200)
+        completion(Timeline(entries: entries, policy: .after(next)))
+    }
+
+    private func loadEntry(for date: Date) -> LunarStreakWidgetEntry {
+        let ud = WidgetStoreBridge.readDefaults
+        let obligatory: Set<String> = ["fajr", "dhuhr", "asr", "maghrib", "isha"]
+        let prayers = AlQuranWidgetData.completedPrayersToday().intersection(obligatory).count
+        let goal = ud.integer(forKey: "widget.dailyPageGoal")
+        return LunarStreakWidgetEntry(
+            date: date,
+            streakDays: max(0, ud.integer(forKey: "widget.streakDays")),
+            todayPages: max(0, ud.integer(forKey: "widget.readPagesTodayCount")),
+            dailyGoal: max(1, goal == 0 ? 4 : goal),
+            prayersDone: prayers,
+            fastedToday: AlQuranWidgetData.fastedToday(),
+            language: AlQuranWidgetData.currentLanguage()
+        )
+    }
+}
+
+private struct LunarStreakWidgetView: View {
+    @Environment(\.widgetFamily) private var family
+    let entry: LunarStreakWidgetEntry
+
+    var body: some View {
+        let lang = entry.language
+        let illum = WidgetLunarPhaseMath.streakIllumination(for: entry.streakDays)
+        let phaseTitle = WidgetLunarPhaseMath.streakPhaseTitle(streakDays: entry.streakDays, lang: lang)
+        let cycleProgress: Double = {
+            guard entry.streakDays > 0 else { return 0.06 }
+            let cycleDay = ((entry.streakDays - 1) % 30) + 1
+            return max(0.08, min(1.0, Double(cycleDay) / 30.0))
+        }()
+        let daysWord: String = {
+            switch lang {
+            case .indonesian: return "hari"
+            case .english: return entry.streakDays == 1 ? "day" : "days"
+            case .dutch: return entry.streakDays == 1 ? "dag" : "dagen"
+            case .french: return entry.streakDays == 1 ? "jour" : "jours"
+            case .german: return entry.streakDays == 1 ? "Tag" : "Tage"
+            case .chinese: return "天"
+            case .japanese: return "日"
+            }
+        }()
+
+        if family == .systemMedium {
+            HStack(spacing: 16) {
+                WidgetSelenographicMoonOrb(
+                    illumination: illum,
+                    diameter: 58,
+                    isWaxing: true,
+                    glowIntensity: 1.05
+                )
+                .padding(.leading, 4)
+
+                VStack(alignment: .leading, spacing: 5) {
+                    HStack(alignment: .firstTextBaseline) {
+                        Text(AppLanguage.m(lang, en: "Streak", id: "Streak", nl: "Reeks", fr: "Série", de: "Serie", zh: "连续", ja: "連続"))
+                            .font(.system(size: 11.5, weight: .medium))
+                            .foregroundStyle(Color.white.opacity(0.68))
+
+                        Spacer()
+
+                        Text(phaseTitle)
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(Color(red: 0.98, green: 0.90, blue: 0.70))
+                            .lineLimit(1)
+                    }
+
+                    HStack(alignment: .firstTextBaseline, spacing: 5) {
+                        Text("\(entry.streakDays)")
+                            .font(.system(size: 30, weight: .bold).monospacedDigit())
+                            .tracking(-0.8)
+                            .foregroundStyle(Color.white)
+                        Text(daysWord)
+                            .font(.system(size: 13.5, weight: .medium))
+                            .foregroundStyle(Color.white.opacity(0.75))
+
+                        Spacer()
+
+                        Button(intent: LogWidgetPageReadIntent()) {
+                            Text(AppLanguage.m(lang, en: "+1 Page", id: "+1 Hal", nl: "+1 Pag.", fr: "+1 Page", de: "+1 Seite", zh: "+1 页", ja: "+1 頁"))
+                                .font(.system(size: 10.5, weight: .semibold))
+                                .foregroundStyle(Color.white)
+                                .padding(.horizontal, 10)
+                                .frame(height: 24)
+                                .background(Color.white.opacity(0.15), in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                        .invalidatableContent()
+                    }
+
+                    GeometryReader { barGeo in
+                        ZStack(alignment: .leading) {
+                            Capsule()
+                                .fill(Color.white.opacity(0.14))
+                            Capsule()
+                                .fill(
+                                    LinearGradient(
+                                        colors: [
+                                            Color(red: 0.76, green: 0.86, blue: 1.0),
+                                            Color(red: 1.0, green: 0.95, blue: 0.80)
+                                        ],
+                                        startPoint: .leading,
+                                        endPoint: .trailing
+                                    )
+                                )
+                                .frame(width: max(10, barGeo.size.width * cycleProgress))
+                        }
+                    }
+                    .frame(height: 5)
+
+                    HStack {
+                        Text("\(entry.prayersDone)/5 " + AppLanguage.m(lang, en: "prayers", id: "sholat", nl: "gebeden", fr: "prières", de: "Gebete", zh: "礼拜", ja: "礼拝"))
+                        Spacer()
+                        Text("\(entry.todayPages)/\(entry.dailyGoal) " + AppLanguage.m(lang, en: "pages", id: "hal", nl: "p.", fr: "p.", de: "S.", zh: "页", ja: "頁"))
+                    }
+                    .font(.system(size: 10.5, weight: .medium).monospacedDigit())
+                    .foregroundStyle(Color.white.opacity(0.68))
+                }
+            }
+            .widgetURL(URL(string: "alquran://agenda"))
+            .containerBackground(for: .widget) { WidgetNocturnalLunarBackdrop() }
+        } else {
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(alignment: .top) {
+                    WidgetSelenographicMoonOrb(
+                        illumination: illum,
+                        diameter: 44,
+                        isWaxing: true,
+                        glowIntensity: 1.05
+                    )
+
+                    Spacer(minLength: 4)
+
+                    Text(AppLanguage.m(lang, en: "Streak", id: "Streak", nl: "Reeks", fr: "Série", de: "Serie", zh: "连续", ja: "連続"))
+                        .font(.system(size: 10.5, weight: .medium))
+                        .foregroundStyle(Color.white.opacity(0.64))
+                        .padding(.top, 2)
+                }
+
+                Spacer(minLength: 4)
+
+                HStack(alignment: .firstTextBaseline, spacing: 4) {
+                    Text("\(entry.streakDays)")
+                        .font(.system(size: 29, weight: .bold).monospacedDigit())
+                        .tracking(-0.8)
+                        .foregroundStyle(Color.white)
+                    Text(daysWord)
+                        .font(.system(size: 12.5, weight: .medium))
+                        .foregroundStyle(Color.white.opacity(0.76))
+                }
+
+                Text(phaseTitle)
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .foregroundStyle(Color(red: 0.98, green: 0.90, blue: 0.70))
+                    .lineLimit(1)
+
+                GeometryReader { barGeo in
+                    ZStack(alignment: .leading) {
+                        Capsule()
+                            .fill(Color.white.opacity(0.15))
+                        Capsule()
+                            .fill(
+                                LinearGradient(
+                                    colors: [
+                                        Color(red: 0.76, green: 0.86, blue: 1.0),
+                                        Color(red: 1.0, green: 0.95, blue: 0.80)
+                                    ],
+                                    startPoint: .leading,
+                                    endPoint: .trailing
+                                )
+                            )
+                            .frame(width: max(8, barGeo.size.width * cycleProgress))
+                    }
+                }
+                .frame(height: 4.5)
+                .padding(.top, 2)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .widgetURL(URL(string: "alquran://agenda"))
+            .containerBackground(for: .widget) { WidgetNocturnalLunarBackdrop() }
+        }
+    }
+}
+
+struct AlQuranLunarStreakWidget: Widget {
+    let kind: String = "AlQuranLunarStreakWidget"
+
+    var body: some WidgetConfiguration {
+        let lang = AlQuranWidgetData.currentLanguage()
+        return StaticConfiguration(kind: kind, provider: LunarStreakTimelineProvider()) { entry in
+            LunarStreakWidgetView(entry: entry)
+        }
+        .configurationDisplayName(
+            AppLanguage.m(lang, en: "Lunar Streak", id: "Streak Bulan", nl: "Maanreeks", fr: "Série lunaire", de: "Mondserie", zh: "月相连续打卡", ja: "月相ストリーク")
+        )
+        .description(
+            AppLanguage.m(lang, en: "Watch a realistic glowing moon wax fuller as your daily streak grows.", id: "Fase bulan bercahaya asli yang tumbuh penuh seiring konsistensi harianmu.", nl: "Zie een realistische maan groeien met je dagelijkse reeks.", fr: "Une lune réaliste qui croît au fil de votre régularité quotidienne.", de: "Ein realistischer Mond, der mit Ihrer täglichen Serie wächst.", zh: "真实发光月相随你的每日坚持渐盈圆满。", ja: "日々の継続に合わせて満ちていくリアルな月面ウィジェット。")
+        )
+        .supportedFamilies([.systemSmall, .systemMedium])
     }
 }
 
@@ -2371,7 +3454,7 @@ private struct AdhkarWidgetView: View {
                 .invalidatableContent()
             }
             .widgetURL(URL(string: "alquran://adhkar"))
-            .containerBackground(for: .widget) { p.livingAtmosphereCanvas(at: entry.date) }
+            .containerBackground(for: .widget) { WidgetTactilePaperBackdrop(isDark: colorScheme == .dark, isMineralCeramic: true) }
         } else {
             VStack(alignment: .leading, spacing: 5) {
                 HStack {
@@ -2414,7 +3497,7 @@ private struct AdhkarWidgetView: View {
                 .invalidatableContent()
             }
             .widgetURL(URL(string: "alquran://adhkar"))
-            .containerBackground(for: .widget) { p.livingAtmosphereCanvas(at: entry.date) }
+            .containerBackground(for: .widget) { WidgetTactilePaperBackdrop(isDark: colorScheme == .dark, isMineralCeramic: true) }
         }
     }
 }
@@ -2808,21 +3891,28 @@ struct QuranRecitationLiveActivityWidget: Widget {
     }
 }
 
-// MARK: - Widget Bundle Entry Point (7 Atmospheric Widgets + 2 Minimalist Variations + 2 Live Activities!)
+// MARK: - Widget Bundle Entry Point (8 Atmospheric Widgets + 2 Minimalist Variations + 2 Live Activities!)
+
+private struct AlQuranCompanionWidgetBundle: WidgetBundle {
+    var body: some Widget {
+        AlQuranTasbihWidget()
+        AlQuranAdhkarWidget()
+        AlQuranMinimalPrayerWidget()
+        AlQuranMinimalVerseWidget()
+        QuranPrayerLiveActivityWidget()
+        QuranRecitationLiveActivityWidget()
+    }
+}
 
 @main
 struct AlQuranWidgetBundle: WidgetBundle {
     var body: some Widget {
         AlQuranPrayerWidget()
-        AlQuranMinimalPrayerWidget()
-        AlQuranDailyVerseWidget()
-        AlQuranMinimalVerseWidget()
-        AlQuranReadingWidget()
+        AlQuranLunarStreakWidget()
         AlQuranWorshipTrackerWidget()
         AlQuranHijriCalendarWidget()
-        AlQuranTasbihWidget()
-        AlQuranAdhkarWidget()
-        QuranPrayerLiveActivityWidget()
-        QuranRecitationLiveActivityWidget()
+        AlQuranDailyVerseWidget()
+        AlQuranReadingWidget()
+        AlQuranCompanionWidgetBundle().body
     }
 }

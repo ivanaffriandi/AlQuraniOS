@@ -401,6 +401,15 @@ final class QuranStore: ObservableObject {
     @Published var hifzBlurMode: HifzBlurMode {
         didSet {
             UserDefaults.standard.set(hifzBlurMode.rawValue, forKey: Keys.hifzBlurMode)
+            if hifzBlurMode.isActive {
+                if audioWordSyncEnabled {
+                    audioWordSyncEnabled = false
+                }
+                if audioLyricBarMode != .off {
+                    audioLyricBarMode = .off
+                }
+                NotificationCenter.default.post(name: .quranHifzModeDidActivate, object: nil)
+            }
             QuranCloudSyncService.shared.scheduleDebouncedPush()
         }
     }
@@ -440,10 +449,22 @@ final class QuranStore: ObservableObject {
         didSet { UserDefaults.standard.set(autoAdvanceSurah, forKey: Keys.autoAdvance) }
     }
     @Published var audioWordSyncEnabled: Bool {
-        didSet { UserDefaults.standard.set(audioWordSyncEnabled, forKey: Keys.audioWordSync) }
+        didSet {
+            if hifzBlurMode.isActive && audioWordSyncEnabled {
+                audioWordSyncEnabled = false
+                return
+            }
+            UserDefaults.standard.set(audioWordSyncEnabled, forKey: Keys.audioWordSync)
+        }
     }
     @Published var audioLyricBarMode: AudioLyricBarMode {
-        didSet { UserDefaults.standard.set(audioLyricBarMode.rawValue, forKey: Keys.audioLyricBarMode) }
+        didSet {
+            if hifzBlurMode.isActive && audioLyricBarMode != .off {
+                audioLyricBarMode = .off
+                return
+            }
+            UserDefaults.standard.set(audioLyricBarMode.rawValue, forKey: Keys.audioLyricBarMode)
+        }
     }
     @Published var dailyPageGoal: Int {
         didSet {
@@ -823,7 +844,8 @@ final class QuranStore: ObservableObject {
         self.showTranslation = ud.object(forKey: Keys.showTranslation) as? Bool ?? true
         self.showTajwid = ud.object(forKey: Keys.showTajwid) as? Bool ?? true
         self.showWordByWord = ud.object(forKey: Keys.showWordByWord) as? Bool ?? false
-        self.hifzBlurMode = HifzBlurMode(rawValue: ud.string(forKey: Keys.hifzBlurMode) ?? "") ?? .off
+        let loadedHifzMode = HifzBlurMode(rawValue: ud.string(forKey: Keys.hifzBlurMode) ?? "") ?? .off
+        self.hifzBlurMode = loadedHifzMode
         self.hifzRevealStyle = HifzRevealStyle(rawValue: ud.string(forKey: Keys.hifzRevealStyle) ?? "") ?? .sequential
         self.iCloudSyncEnabled = ud.object(forKey: Keys.iCloudSyncEnabled) as? Bool ?? true
         self.prayerLiveActivityEnabled = ud.object(forKey: Keys.prayerLiveActivityEnabled) as? Bool ?? false
@@ -833,8 +855,15 @@ final class QuranStore: ObservableObject {
         let savedTafsirSize = ud.double(forKey: Keys.tafsirSize)
         self.tafsirFontSize = savedTafsirSize >= 12 ? savedTafsirSize : 15.0
         self.autoAdvanceSurah = ud.object(forKey: Keys.autoAdvance) as? Bool ?? true
-        self.audioWordSyncEnabled = ud.object(forKey: Keys.audioWordSync) as? Bool ?? true
-        self.audioLyricBarMode = AudioLyricBarMode(rawValue: ud.string(forKey: Keys.audioLyricBarMode) ?? "") ?? .wordByWord
+        if loadedHifzMode.isActive {
+            self.audioWordSyncEnabled = false
+            self.audioLyricBarMode = .off
+            ud.set(false, forKey: Keys.audioWordSync)
+            ud.set(AudioLyricBarMode.off.rawValue, forKey: Keys.audioLyricBarMode)
+        } else {
+            self.audioWordSyncEnabled = ud.object(forKey: Keys.audioWordSync) as? Bool ?? true
+            self.audioLyricBarMode = AudioLyricBarMode(rawValue: ud.string(forKey: Keys.audioLyricBarMode) ?? "") ?? .wordByWord
+        }
         let goal = ud.integer(forKey: Keys.dailyGoal)
         self.dailyPageGoal = goal > 0 ? goal : 4
 
@@ -1668,6 +1697,11 @@ final class QuranStore: ObservableObject {
             ud.set(readPagesToday.count, forKey: "widget.readPagesTodayCount")
             ud.set(readPagesAllTime.count, forKey: "widget.readPagesAllCount")
             ud.set(streakDays, forKey: "widget.streakDays")
+            ud.set(todayCompletedHabitPillarsCount, forKey: "widget.todayHabitsDone")
+            ud.set(isTodayHabitStreakActive, forKey: "widget.isTodayStreakActive")
+            ud.set(max(0, qadhaTargetDays - qadhaCompletedDays), forKey: "widget.qadhaRemaining")
+            ud.set(qadhaTargetDays, forKey: "widget.qadhaTarget")
+            ud.set(qadhaCompletedDays, forKey: "widget.qadhaCompleted")
             ud.set(tasbihCount, forKey: "widget.tasbihCount")
             ud.set(tasbihCycle, forKey: "widget.tasbihCycle")
             ud.set(min(9, max(0, tasbihPhraseIndex)), forKey: "widget.tasbihPhraseIdx")
