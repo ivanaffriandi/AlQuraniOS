@@ -486,6 +486,8 @@ struct SpecialOccasionWelcomeView: View {
     let occasion: IslamicSpecialOccasion
     let onDismiss: () -> Void
 
+    @Namespace private var ramadanStartNamespace
+
     @State private var showCalligraphy: Bool = false
     @State private var morphToSpecialStage: Bool = false
     @State private var showBottomControls: Bool = false
@@ -493,6 +495,7 @@ struct SpecialOccasionWelcomeView: View {
     @State private var isLaunching: Bool = false
     @State private var showBismillahInterlude: Bool = false
     @State private var fadeOutBismillah: Bool = false
+    @State private var isRamadanDatePickerExpanded: Bool = false
 
     private var isDarkResolved: Bool {
         (store.appearanceMode.preferredColorScheme ?? systemScheme) == .dark
@@ -518,7 +521,8 @@ struct SpecialOccasionWelcomeView: View {
         let isDark = isDarkResolved
         let occasionTheme = occasion.recommendedTheme
         let t = occasionTheme.previewTokens(isDark: isDark)
-        let hijriStr = store.hijriDateString()
+        let ramadanOptions = occasion.showsHilalAdjuster ? store.ramadanFirstDayOptions() : []
+        let footerHijriStr = occasionHijriFooterString(lang: lang, ramadanOptions: ramadanOptions)
 
         ZStack {
             // Identical 120fps Zero-CPU Perceptual Silk Backdrop as Start Page
@@ -601,68 +605,49 @@ struct SpecialOccasionWelcomeView: View {
                     .blur(radius: showCalligraphy ? (isLaunching ? 4 : 0) : 14)
                     .opacity(showCalligraphy ? (isLaunching ? 0 : 1) : 0)
                     .frame(width: stageGeo.size.width, height: stageGeo.size.height)
+                    .contentShape(Rectangle())
+                    .onTapGesture {
+                        if isRamadanDatePickerExpanded {
+                            QuranHaptics.light()
+                            withAnimation(.interpolatingSpring(mass: 0.40, stiffness: 285, damping: 13.4)) {
+                                isRamadanDatePickerExpanded = false
+                            }
+                        }
+                    }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-                // Identical Extra-Kenyal Native Liquid Glass Slide Pillbar + Minimalist Footer Slot as Start Page!
-                VStack(spacing: 14) {
+                // Extra-Kenyal Native Liquid Glass Controls + Minimalist Hijri Date Footer
+                VStack(spacing: 12) {
                     welcomeBottomGlassContainer {
-                        QuranLiquidSlideControl(
-                            title: occasion.slideTitle(for: lang),
-                            labelColor: t.secondaryInk.opacity(isDark ? 0.92 : 0.88),
-                            shimmerColor: isDark ? Color.white.opacity(0.95) : t.primaryInk.opacity(0.78),
-                            knobFill: isDark ? Color.white.opacity(0.96) : Color.white,
-                            knobIconColor: isDark ? Color(white: 0.10) : t.primaryInk,
-                            progressFill: t.primaryInk.opacity(isDark ? 0.13 : 0.06)
-                        ) {
-                            triggerOccasionSlideLaunch()
+                        VStack(spacing: 10) {
+                            if occasion.showsHilalAdjuster, !ramadanOptions.isEmpty {
+                                ramadanStartSelectorPill(
+                                    options: ramadanOptions,
+                                    tokens: t,
+                                    isDark: isDark,
+                                    lang: lang
+                                )
+                            }
+
+                            QuranLiquidSlideControl(
+                                title: occasion.slideTitle(for: lang),
+                                labelColor: t.secondaryInk.opacity(isDark ? 0.92 : 0.88),
+                                shimmerColor: isDark ? Color.white.opacity(0.95) : t.primaryInk.opacity(0.78),
+                                knobFill: isDark ? Color.white.opacity(0.96) : Color.white,
+                                knobIconColor: isDark ? Color(white: 0.10) : t.primaryInk,
+                                progressFill: t.primaryInk.opacity(isDark ? 0.13 : 0.06)
+                            ) {
+                                triggerOccasionSlideLaunch(ramadanOptions: ramadanOptions)
+                            }
                         }
                     }
 
-                    if occasion.showsHilalAdjuster {
-                        HStack(spacing: 12) {
-                            Button {
-                                guard store.hijriDayOffset > -2 else { return }
-                                QuranHaptics.selection()
-                                store.hijriDayOffset -= 1
-                            } label: {
-                                Text("−")
-                                    .font(.system(size: 12, weight: .semibold))
-                                    .foregroundStyle(t.secondaryInk.opacity(store.hijriDayOffset > -2 ? (isDark ? 0.82 : 0.72) : 0.30))
-                                    .frame(width: 24, height: 18)
-                                    .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-                            .disabled(store.hijriDayOffset <= -2)
-                            .accessibilityLabel(L.m(lang, en: "Previous day", id: "Mundur 1 hari", nl: "Vorige dag", fr: "Jour précédent", de: "Vorheriger Tag", zh: "减一天", ja: "前日"))
-
-                            Text(hijriStr)
-                                .font(.system(size: 10.5, weight: .medium).monospacedDigit())
-                                .tracking(0.15)
-                                .foregroundStyle(t.secondaryInk.opacity(isDark ? 0.72 : 0.60))
-                                .contentTransition(.numericText())
-
-                            Button {
-                                guard store.hijriDayOffset < 2 else { return }
-                                QuranHaptics.selection()
-                                store.hijriDayOffset += 1
-                            } label: {
-                                Text("+")
-                                    .font(.system(size: 12, weight: .semibold))
-                                    .foregroundStyle(t.secondaryInk.opacity(store.hijriDayOffset < 2 ? (isDark ? 0.82 : 0.72) : 0.30))
-                                    .frame(width: 24, height: 18)
-                                    .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-                            .disabled(store.hijriDayOffset >= 2)
-                            .accessibilityLabel(L.m(lang, en: "Next day", id: "Maju 1 hari", nl: "Volgende dag", fr: "Jour suivant", de: "Nächster Tag", zh: "加一天", ja: "翌日"))
-                        }
-                    } else {
-                        Text(hijriStr)
-                            .font(.system(size: 10.5, weight: .medium).monospacedDigit())
-                            .tracking(0.15)
-                            .foregroundStyle(t.secondaryInk.opacity(isDark ? 0.68 : 0.56))
-                    }
+                    Text(footerHijriStr)
+                        .font(.system(size: 10.5, weight: .medium).monospacedDigit())
+                        .tracking(0.15)
+                        .foregroundStyle(t.secondaryInk.opacity(isDark ? 0.68 : 0.56))
+                        .contentTransition(.numericText())
                 }
                 .padding(.bottom, 16)
                 .opacity(showBottomControls && !isLaunching ? 1 : 0)
@@ -710,8 +695,242 @@ struct SpecialOccasionWelcomeView: View {
         }
     }
 
-    private func triggerOccasionSlideLaunch() {
+    @ViewBuilder
+    private func ramadanStartSelectorPill(
+        options: [(offset: Int, date: Date, hijriYear: Int)],
+        tokens t: QuranThemeTokens,
+        isDark: Bool,
+        lang: AppLanguage
+    ) -> some View {
+        let selectedIdx = options.firstIndex(where: { $0.offset == store.hijriDayOffset }) ?? (options.count / 2)
+        let activeOption = options[min(max(0, selectedIdx), options.count - 1)]
+
+        if isRamadanDatePickerExpanded {
+            HStack(spacing: 4) {
+                ForEach(Array(options.enumerated()), id: \.element.offset) { idx, opt in
+                    let isPicked = (idx == selectedIdx)
+                    Button {
+                        applyRamadanStartOption(opt)
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
+                            withAnimation(.interpolatingSpring(mass: 0.40, stiffness: 285, damping: 13.4)) {
+                                isRamadanDatePickerExpanded = false
+                            }
+                        }
+                    } label: {
+                        VStack(spacing: 2) {
+                            Text(shortWeekdayLabel(for: opt.date, lang: lang))
+                                .font(.system(size: 9.5, weight: .semibold))
+                                .foregroundStyle(
+                                    isPicked
+                                        ? (isDark ? Color(white: 0.16) : t.primaryButtonLabel.opacity(0.88))
+                                        : t.secondaryInk.opacity(isDark ? 0.82 : 0.76)
+                                )
+                                .lineLimit(1)
+
+                            Text(shortDayMonthLabel(for: opt.date, lang: lang))
+                                .font(.system(size: 11.5, weight: .bold).monospacedDigit())
+                                .foregroundStyle(
+                                    isPicked
+                                        ? (isDark ? Color(white: 0.08) : t.primaryButtonLabel)
+                                        : t.primaryInk
+                                )
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.82)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 44)
+                        .background {
+                            if isPicked {
+                                Capsule(style: .continuous)
+                                    .fill(isDark ? Color.white.opacity(0.95) : t.primaryButtonFill)
+                                    .shadow(color: Color.black.opacity(isDark ? 0.24 : 0.12), radius: 4, x: 0, y: 1.5)
+                                    .matchedGeometryEffect(id: "ramadanWelcomeActiveDayChip", in: ramadanStartNamespace)
+                            }
+                        }
+                        .contentShape(Capsule(style: .continuous))
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, 5)
+            .frame(maxWidth: 296)
+            .frame(height: 54)
+            .quranGlassCapsule(interactive: true)
+            .matchedGeometryEffect(id: "ramadanWelcomeStartPillShell", in: ramadanStartNamespace)
+        } else {
+            HStack(spacing: 4) {
+                Button {
+                    guard selectedIdx > 0 else { return }
+                    applyRamadanStartOption(options[selectedIdx - 1])
+                } label: {
+                    Image(systemName: "chevron.left")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundStyle(t.primaryInk.opacity(selectedIdx > 0 ? (isDark ? 0.86 : 0.78) : 0.26))
+                        .frame(width: 32, height: 32)
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .disabled(selectedIdx <= 0)
+                .accessibilityLabel(L.m(lang, en: "Earlier start date", id: "Majukan awal Ramadhan", nl: "Eerdere startdatum", fr: "Date plus tôt", de: "Früheres Startdatum", zh: "提前一天", ja: "開始日を1日前へ"))
+
+                Button {
+                    QuranHaptics.selection()
+                    withAnimation(.interpolatingSpring(mass: 0.36, stiffness: 300, damping: 12.6)) {
+                        isRamadanDatePickerExpanded = true
+                    }
+                } label: {
+                    HStack(spacing: 5.5) {
+                        Text(ramadanStartSummaryLabel(for: activeOption.date, lang: lang))
+                            .id("ramadan-start-summary-\(activeOption.offset)-\(lang.rawValue)")
+                            .font(.system(size: 12.5, weight: .semibold).monospacedDigit())
+                            .tracking(-0.1)
+                            .foregroundStyle(t.primaryInk.opacity(isDark ? 0.95 : 0.90))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.86)
+                            .transition(.blurReplace)
+
+                        Image(systemName: "chevron.up.chevron.down")
+                            .font(.system(size: 9.5, weight: .bold))
+                            .foregroundStyle(t.softGold.opacity(isDark ? 0.92 : 0.85))
+                    }
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 36)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+
+                Button {
+                    guard selectedIdx < options.count - 1 else { return }
+                    applyRamadanStartOption(options[selectedIdx + 1])
+                } label: {
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundStyle(t.primaryInk.opacity(selectedIdx < options.count - 1 ? (isDark ? 0.86 : 0.78) : 0.26))
+                        .frame(width: 32, height: 32)
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .disabled(selectedIdx >= options.count - 1)
+                .accessibilityLabel(L.m(lang, en: "Later start date", id: "Undurkan awal Ramadhan", nl: "Latere startdatum", fr: "Date plus tard", de: "Späteres Startdatum", zh: "推迟一天", ja: "開始日を1日後へ"))
+            }
+            .padding(.horizontal, 4)
+            .frame(maxWidth: 296)
+            .frame(height: 38)
+            .quranGlassCapsule(interactive: true)
+            .matchedGeometryEffect(id: "ramadanWelcomeStartPillShell", in: ramadanStartNamespace)
+        }
+    }
+
+    private func applyRamadanStartOption(_ opt: (offset: Int, date: Date, hijriYear: Int)) {
+        QuranHaptics.selection()
+        withAnimation(.interpolatingSpring(mass: 0.38, stiffness: 290, damping: 13.0)) {
+            store.hijriDayOffset = opt.offset
+            store.confirmedRamadanStartYear = opt.hijriYear
+            store.hasConfiguredRamadanStartOnce = true
+        }
+        store.syncPrayerNotifications()
+        store.syncWidgetSharedDefaults()
+    }
+
+    private func shortWeekdayLabel(for date: Date, lang: AppLanguage) -> String {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: lang.localeIdentifier)
+        f.dateFormat = "EEE"
+        return f.string(from: date)
+    }
+
+    private func shortDayMonthLabel(for date: Date, lang: AppLanguage) -> String {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: lang.localeIdentifier)
+        f.dateFormat = (lang == .chinese || lang == .japanese) ? "M/d" : "d MMM"
+        return f.string(from: date)
+    }
+
+    private func ramadanStartSummaryLabel(for date: Date, lang: AppLanguage) -> String {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: lang.localeIdentifier)
+        switch lang {
+        case .chinese:
+            f.dateFormat = "M月d日 EEE"
+        case .japanese:
+            f.dateFormat = "M月d日(EEE)"
+        default:
+            f.dateFormat = "EEE, d MMM"
+        }
+        let dateStr = f.string(from: date)
+        return L.m(
+            lang,
+            en: "1 Ramadan · \(dateStr)",
+            id: "Awal Ramadhan · \(dateStr)",
+            nl: "1 Ramadan · \(dateStr)",
+            fr: "1er Ramadan · \(dateStr)",
+            de: "1. Ramadan · \(dateStr)",
+            zh: "斋月起始 · \(dateStr)",
+            ja: "ラマダン開始 · \(dateStr)"
+        )
+    }
+
+    private func occasionHijriFooterString(
+        lang: AppLanguage,
+        ramadanOptions: [(offset: Int, date: Date, hijriYear: Int)]
+    ) -> String {
+        let liveComps = store.hijriComponents(for: Date())
+        let liveMonth = liveComps.month ?? 1
+        let liveDay = liveComps.day ?? 1
+        let baseYear = ramadanOptions.first?.hijriYear ?? (liveComps.year ?? 1448)
+        let suffix: String = {
+            switch lang {
+            case .english: return "AH"
+            case .chinese: return "伊历"
+            default: return "H"
+            }
+        }()
+        func formatCanonical(day: Int, month: Int, year: Int) -> String {
+            let mName = QuranStore.canonicalHijriMonthName(month, short: false, language: lang)
+            if lang == .chinese {
+                return "伊历 \(year)年 \(mName) \(day)日"
+            }
+            return "\(day) \(mName) \(year) \(suffix)"
+        }
+
+        switch occasion {
+        case .jumuah:
+            return store.hijriDateString()
+        case .ramadan:
+            return formatCanonical(day: 1, month: 9, year: baseYear)
+        case .laylatulQadr:
+            if liveMonth == 9 && liveDay >= 21 {
+                return store.hijriDateString()
+            }
+            return formatCanonical(day: 27, month: 9, year: baseYear)
+        case .nuzululQuran:
+            return formatCanonical(day: 17, month: 9, year: baseYear)
+        case .eidAlFitr:
+            return formatCanonical(day: 1, month: 10, year: baseYear)
+        case .dayOfArafah:
+            return formatCanonical(day: 9, month: 12, year: baseYear)
+        case .eidAlAdha:
+            return formatCanonical(day: 10, month: 12, year: baseYear)
+        case .islamicNewYear:
+            return formatCanonical(day: 1, month: 1, year: liveMonth >= 11 ? baseYear + 1 : baseYear)
+        case .dayOfAshura:
+            return formatCanonical(day: 10, month: 1, year: liveMonth >= 11 ? baseYear + 1 : baseYear)
+        case .mawlidNabi:
+            return formatCanonical(day: 12, month: 3, year: baseYear)
+        case .israMiraj:
+            return formatCanonical(day: 27, month: 7, year: baseYear)
+        }
+    }
+
+    private func triggerOccasionSlideLaunch(ramadanOptions: [(offset: Int, date: Date, hijriYear: Int)]) {
         guard !isLaunching else { return }
+        isRamadanDatePickerExpanded = false
+        if occasion == .ramadan, let first = ramadanOptions.first {
+            store.confirmedRamadanStartYear = first.hijriYear
+            store.hasConfiguredRamadanStartOnce = true
+            store.syncPrayerNotifications()
+            store.syncWidgetSharedDefaults()
+        }
         withAnimation(.easeInOut(duration: 0.32)) {
             isLaunching = true
         }
