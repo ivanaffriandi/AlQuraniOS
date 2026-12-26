@@ -4207,51 +4207,6 @@ extension SettingsSubpageHostView {
             ) {
                 onPushSubpage(.iCloudSync)
             }
-
-            subpageRowDivider
-
-            Button {
-                QuranHaptics.selection()
-                onPushSubpage(.journalLock)
-            } label: {
-                HStack(spacing: 12) {
-                    QuranPadlockOutlineIcon(
-                        size: 15,
-                        isUnlocked: !vaultSecurity.hasConfiguredPin,
-                        strokeWidth: 1.72
-                    )
-                    .foregroundStyle(t.primaryInk.opacity(0.86))
-                    .frame(width: 32, height: 32)
-                    .background(t.insetSurface, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 9, style: .continuous)
-                            .strokeBorder(t.hairline, lineWidth: 0.75)
-                    )
-
-                    Text(SettingsSubpage.journalLock.title(for: lang))
-                        .font(.system(size: 14.5, weight: .medium))
-                        .foregroundStyle(t.primaryInk)
-                        .lineLimit(1)
-
-                    Spacer(minLength: 8)
-
-                    Text(
-                        vaultSecurity.hasConfiguredPin
-                            ? L.m(lang, en: "PIN On", id: "PIN Aktif", nl: "PIN Aan", fr: "PIN Activé", de: "PIN Ein", zh: "已设密码", ja: "PIN有効")
-                            : L.m(lang, en: "Off", id: "Mati", nl: "Uit", fr: "Désactivé", de: "Aus", zh: "未开启", ja: "オフ")
-                    )
-                    .font(.system(size: 13, weight: .regular))
-                    .foregroundStyle(t.secondaryInk)
-                    .lineLimit(1)
-
-                    QuranRoundedIcon(glyph: .chevronRight, size: 11.5)
-                        .foregroundStyle(t.secondaryInk.opacity(0.65))
-                }
-                .padding(.horizontal, 15)
-                .padding(.vertical, 13)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
         }
         .quranEditorialSurface(cornerRadius: 20)
 

@@ -956,7 +956,12 @@ struct QuranStartSanctuaryMeshBackdrop: View {
                 colorSpace: .perceptual
             )
 
-            if isSpecialEdition || specificOccasion != nil {
+            if let specificOccasion, QuranOccasionFullScreenNatureBackdrop.usesFullScreenNatureVista(specificOccasion) {
+                QuranOccasionFullScreenNatureBackdrop(
+                    occasion: specificOccasion,
+                    isDark: isDark
+                )
+            } else if isSpecialEdition || specificOccasion != nil {
                 let pal = QuranSpecialTazhibPalette.resolve(for: edition, isDark: isDark)
 
                 RadialGradient(

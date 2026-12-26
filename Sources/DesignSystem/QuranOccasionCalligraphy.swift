@@ -741,6 +741,1462 @@ private enum QuranSpecialArtGeometry {
         }
         cg.restoreGState()
     }
+
+    // MARK: - Physical Atmospheric, Geological, Lunar & Ocean Optics Primitives (Zero Wireframes, Zero AI!)
+
+    /// Deterministic hash in `[0, 1]` for natural starfields, fractal mountain crags, and Fresnel water ripples.
+    static func hash01(_ n: Int) -> CGFloat {
+        var x = UInt64(bitPattern: Int64(n &* 73856093 ^ 0x5DEECE66D))
+        x ^= x >> 33
+        x &*= 0xff51afd7ed558ccd
+        x ^= x >> 33
+        x &*= 0xc4ceb9fe1a85ec53
+        x ^= x >> 33
+        return CGFloat(x & 0xFFFFFF) / CGFloat(0xFFFFFF)
+    }
+
+    /// Halton low-discrepancy quasi-random sequence in `(0, 1)` for organic clumping-free starfields & mist motes.
+    static func halton(_ index: Int, base: Int) -> CGFloat {
+        var result: CGFloat = 0
+        var f: CGFloat = 1.0 / CGFloat(base)
+        var i = max(1, index)
+        while i > 0 {
+            result += f * CGFloat(i % base)
+            i /= base
+            f /= CGFloat(base)
+        }
+        return result
+    }
+
+    /// 6-octave quintic-interpolated 1D Fractional Brownian Motion (`H ≈ 0.78`) for authentic Hijaz granite mountain ridges.
+    static func fbmRidge(_ x: CGFloat, seed: Int, octaves: Int = 6) -> CGFloat {
+        var total: CGFloat = 0
+        var amplitude: CGFloat = 0.52
+        var frequency: CGFloat = 1.0
+        var norm: CGFloat = 0
+        for oct in 0..<octaves {
+            let sx = x * frequency + CGFloat(oct * 37)
+            let ix = Int(floor(sx))
+            let fx = sx - floor(sx)
+            let u = fx * fx * fx * (fx * (fx * 6.0 - 15.0) + 10.0)
+            let a = hash01(ix &+ seed &* 131 &+ oct &* 977)
+            let b = hash01(ix &+ 1 &+ seed &* 131 &+ oct &* 977)
+            let v = a + (b - a) * u
+            // Sharp geological ridge folding (`1 - |2v - 1|`) blended with smooth relief
+            let ridged = 1.0 - abs(2.0 * v - 1.0)
+            let sample = v * 0.55 + ridged * 0.45
+            total += sample * amplitude
+            norm += amplitude
+            amplitude *= 0.50
+            frequency *= 2.05
+        }
+        return norm > 0 ? (total / norm) : 0.5
+    }
+
+    /// Cached 320×320 @3x soft atmospheric radial feather mask (`alpha = 1.0` inside `r < 84`, quintic `smoothstep` easing to `0.0` at `r = 158`) so natural horizons, mountains, dunes, and oceans dissolve seamlessly into the full-screen sky with ZERO hard box or circle border!
+    private static let atmosphericVignetteMask: CGImage? = {
+        let dim = 480
+        let colorSpace = CGColorSpaceCreateDeviceGray()
+        guard let maskCtx = CGContext(
+            data: nil,
+            width: dim,
+            height: dim,
+            bitsPerComponent: 8,
+            bytesPerRow: dim,
+            space: colorSpace,
+            bitmapInfo: CGImageAlphaInfo.none.rawValue
+        ), let ptr = maskCtx.data?.assumingMemoryBound(to: UInt8.self) else {
+            return nil
+        }
+        let center = CGFloat(dim) * 0.5
+        let rInner = CGFloat(dim) * 0.265
+        let rOuter = CGFloat(dim) * 0.494
+        let span = max(1.0, rOuter - rInner)
+        for y in 0..<dim {
+            let dy = (CGFloat(y) + 0.5 - center) / 0.98
+            for x in 0..<dim {
+                let dx = CGFloat(x) + 0.5 - center
+                let r = hypot(dx, dy)
+                let alpha: CGFloat
+                if r <= rInner {
+                    alpha = 1.0
+                } else if r >= rOuter {
+                    alpha = 0.0
+                } else {
+                    let t = 1.0 - (r - rInner) / span
+                    alpha = t * t * t * (t * (t * 6.0 - 15.0) + 10.0)
+                }
+                ptr[y * dim + x] = UInt8(max(0, min(255, Int((alpha * 255.0).rounded()))))
+            }
+        }
+        return maskCtx.makeImage()
+    }()
+
+    static func withSeamlessAtmosphericMask(cg: CGContext, canvasSide: CGFloat, _ body: () -> Void) {
+        cg.saveGState()
+        if let mask = atmosphericVignetteMask {
+            cg.clip(to: CGRect(x: 0, y: 0, width: canvasSide, height: canvasSide), mask: mask)
+        }
+        body()
+        cg.restoreGState()
+    }
+
+    /// Renders a realistic multi-magnitude astronomical starfield with blackbody star temperatures and optical Airy-disc halos on primary stars.
+    static func drawAstronomicalStarfield(
+        cg: CGContext,
+        canvasSide: CGFloat,
+        count: Int,
+        seed: Int,
+        maxY: CGFloat,
+        isDark: Bool,
+        warmTint: (CGFloat, CGFloat, CGFloat) = (1.00, 0.93, 0.78),
+        coolTint: (CGFloat, CGFloat, CGFloat) = (0.84, 0.92, 1.00)
+    ) {
+        let space = CGColorSpaceCreateDeviceRGB()
+        for i in 0..<count {
+            let u = halton(i + seed * 17 + 1, base: 2)
+            let v = halton(i + seed * 17 + 1, base: 3)
+            let px = 18.0 + u * (canvasSide - 36.0)
+            let py = 16.0 + v * max(30.0, maxY - 16.0)
+            let distCenter = hypot(px - canvasSide * 0.5, py - canvasSide * 0.5)
+            if distCenter > 150.0 { continue }
+            let edgeFade = max(0.0, min(1.0, (150.0 - distCenter) / 48.0))
+            let yFade = max(0.0, min(1.0, (maxY - py) / 34.0))
+            let magRoll = hash01(i * 59 + seed * 313)
+            let isBright = magRoll > 0.93
+            let radius: CGFloat = isBright ? (1.15 + (magRoll - 0.93) * 7.5) : (0.38 + pow(magRoll, 2.4) * 0.75)
+            let baseAlpha: CGFloat = (isBright ? 0.86 : (0.20 + pow(magRoll, 1.8) * 0.54)) * edgeFade * yFade
+            let alpha = isDark ? baseAlpha : (baseAlpha * 0.68)
+            guard alpha > 0.03 else { continue }
+
+            let isWarm = (i % 3 == 0)
+            let col: CGColor = isDark
+                ? (isWarm ? c(warmTint.0, warmTint.1, warmTint.2, alpha) : c(coolTint.0, coolTint.1, coolTint.2, alpha))
+                : (isWarm ? c(0.68, 0.44, 0.08, alpha) : c(0.22, 0.36, 0.58, alpha * 0.85))
+
+            if isBright {
+                let haloR = radius * 5.2
+                let haloCol = isDark
+                    ? (isWarm ? c(warmTint.0, warmTint.1, warmTint.2, alpha * 0.32) : c(coolTint.0, coolTint.1, coolTint.2, alpha * 0.30))
+                    : c(0.76, 0.52, 0.12, alpha * 0.28)
+                if let g = CGGradient(colorsSpace: space, colors: [haloCol, c(1, 1, 1, 0)] as CFArray, locations: [0.0, 1.0]) {
+                    cg.drawRadialGradient(g, startCenter: CGPoint(x: px, y: py), startRadius: 0, endCenter: CGPoint(x: px, y: py), endRadius: haloR, options: [])
+                }
+            }
+            cg.setFillColor(col)
+            cg.fillEllipse(in: CGRect(x: px - radius, y: py - radius, width: radius * 2.0, height: radius * 2.0))
+
+            // Delicate 4-ray optical diffraction cross on 1st-magnitude navigation stars
+            if magRoll > 0.972 {
+                let rayLen = radius * 5.6
+                cg.saveGState()
+                cg.setStrokeColor(isDark ? c(1.0, 0.98, 0.90, alpha * 0.48) : c(0.72, 0.48, 0.10, alpha * 0.45))
+                cg.setLineWidth(0.45)
+                cg.move(to: CGPoint(x: px - rayLen, y: py))
+                cg.addLine(to: CGPoint(x: px + rayLen, y: py))
+                cg.move(to: CGPoint(x: px, y: py - rayLen))
+                cg.addLine(to: CGPoint(x: px, y: py + rayLen))
+                cg.strokePath()
+                cg.restoreGState()
+            }
+        }
+    }
+
+    /// Renders a photorealistic 3D lunar sphere (Full Badr or Waxing Gibbous) with multi-stage Mie atmospheric corona, Lambertian shading, and delicate naked-eye lunar *Maria* basalt plains (luminous ivory-pearl in BOTH Dark & Light Mode — never muddy brown!).
+    static func drawPhotorealisticMoonSphere(
+        cg: CGContext,
+        cx: CGFloat,
+        cy: CGFloat,
+        radius: CGFloat,
+        illumination: CGFloat,
+        isDark: Bool,
+        warmTint: Bool = true
+    ) {
+        let space = CGColorSpaceCreateDeviceRGB()
+
+        // 1. Multi-stage Mie scattering lunar corona (startRadius: 0 prevents any center pinhole!)
+        let coronaCols: [CGColor] = isDark
+            ? (warmTint
+                ? [c(1.00, 0.93, 0.72, 0.42), c(0.95, 0.76, 0.42, 0.14), c(0.95, 0.76, 0.42, 0.0)]
+                : [c(0.92, 0.97, 1.00, 0.40), c(0.54, 0.84, 0.94, 0.13), c(0.54, 0.84, 0.94, 0.0)])
+            : (warmTint
+                ? [c(1.00, 0.98, 0.88, 0.62), c(0.98, 0.88, 0.62, 0.22), c(1.00, 0.96, 0.86, 0.0)]
+                : [c(1.00, 1.00, 1.00, 0.65), c(0.86, 0.95, 0.99, 0.24), c(1.00, 1.00, 1.00, 0.0)])
+        if let cGrad = CGGradient(colorsSpace: space, colors: coronaCols as CFArray, locations: [0.0, 0.42, 1.0]) {
+            cg.drawRadialGradient(cGrad, startCenter: CGPoint(x: cx, y: cy), startRadius: 0, endCenter: CGPoint(x: cx, y: cy), endRadius: radius * 2.85, options: [.drawsBeforeStartLocation])
+        }
+
+        let moonRect = CGRect(x: cx - radius, y: cy - radius, width: radius * 2.0, height: radius * 2.0)
+
+        // 2. Subtle dark earthshine backing for gibbous phases (< 1.0)
+        if illumination < 0.995 {
+            cg.saveGState()
+            cg.setFillColor(isDark ? c(0.06, 0.13, 0.19, 0.52) : c(0.72, 0.84, 0.90, 0.22))
+            cg.fillEllipse(in: moonRect)
+            cg.restoreGState()
+        }
+
+        // 3. Orthographic 3D lit hemisphere clip (`x = cx + (1 - 2f) * R * cos(θ)`)
+        let clampedF = min(1.0, max(0.05, illumination))
+        let k = 1.0 - 2.0 * clampedF
+        let litPath = CGMutablePath()
+        litPath.addArc(center: CGPoint(x: cx, y: cy), radius: radius, startAngle: -.pi * 0.5, endAngle: .pi * 0.5, clockwise: false)
+        for s in 1...36 {
+            let theta = (.pi * 0.5) - (CGFloat(s) / 36.0) * .pi
+            litPath.addLine(to: CGPoint(x: cx + k * radius * cos(theta), y: cy + radius * sin(theta)))
+        }
+        litPath.closeSubpath()
+
+        cg.saveGState()
+        cg.addPath(litPath)
+        cg.clip()
+
+        // Spherical Lambertian + subtle pearlescent limb-darkening radial shading (luminous porcelain-ivory in Light Mode!)
+        let bodyStops: [CGColor] = isDark
+            ? (warmTint
+                ? [c(1.00, 0.995, 0.95, 0.99), c(0.99, 0.91, 0.72, 0.97), c(0.89, 0.73, 0.46, 0.93)]
+                : [c(0.99, 1.00, 1.00, 0.99), c(0.92, 0.96, 0.98, 0.96), c(0.76, 0.86, 0.92, 0.92)])
+            : (warmTint
+                ? [c(1.00, 1.00, 0.98, 1.00), c(1.00, 0.97, 0.88, 0.98), c(0.95, 0.88, 0.72, 0.96)]
+                : [c(1.00, 1.00, 1.00, 1.00), c(0.97, 0.99, 1.00, 0.98), c(0.88, 0.94, 0.97, 0.95)])
+        if let mGrad = CGGradient(colorsSpace: space, colors: bodyStops as CFArray, locations: [0.0, 0.65, 1.0]) {
+            cg.drawRadialGradient(
+                mGrad,
+                startCenter: CGPoint(x: cx + radius * 0.24, y: cy - radius * 0.20),
+                startRadius: 0,
+                endCenter: CGPoint(x: cx, y: cy),
+                endRadius: radius * 1.08,
+                options: [.drawsBeforeStartLocation, .drawsAfterEndLocation]
+            )
+        }
+
+        // Authentic naked-eye lunar Maria (Tranquillitatis, Serenitatis, Imbrium, Crisium, Procellarum) soft basalt shading!
+        let mariaPatches: [(dx: CGFloat, dy: CGFloat, rx: CGFloat, ry: CGFloat, alpha: CGFloat)] = [
+            (-0.22, -0.24, 0.34, 0.28, 0.10), // Mare Imbrium
+            ( 0.14, -0.18, 0.22, 0.20, 0.09), // Mare Serenitatis
+            ( 0.28,  0.04, 0.24, 0.20, 0.10), // Mare Tranquillitatis
+            ( 0.46, -0.10, 0.13, 0.16, 0.09), // Mare Crisium
+            (-0.38,  0.08, 0.28, 0.34, 0.08), // Oceanus Procellarum
+            ( 0.06,  0.26, 0.22, 0.16, 0.07)  // Mare Nubium
+        ]
+        for m in mariaPatches {
+            let mcx = cx + m.dx * radius
+            let mcy = cy + m.dy * radius
+            let mr = max(m.rx, m.ry) * radius
+            let mareCol = isDark
+                ? c(0.44, 0.40, 0.36, m.alpha * 1.15)
+                : (warmTint ? c(0.70, 0.62, 0.46, m.alpha * 0.95) : c(0.56, 0.68, 0.76, m.alpha * 0.95))
+            if let mg = CGGradient(colorsSpace: space, colors: [mareCol, c(0, 0, 0, 0)] as CFArray, locations: [0.0, 1.0]) {
+                cg.saveGState()
+                cg.translateBy(x: mcx, y: mcy)
+                cg.scaleBy(x: m.rx / max(m.rx, m.ry), y: m.ry / max(m.rx, m.ry))
+                cg.drawRadialGradient(mg, startCenter: .zero, startRadius: 0, endCenter: .zero, endRadius: mr, options: [.drawsBeforeStartLocation])
+                cg.restoreGState()
+            }
+        }
+
+        // Soft terminator penumbra falloff on waxing gibbous
+        if clampedF < 0.99 {
+            let termX = cx + k * radius
+            let penCol = isDark ? c(0.04, 0.08, 0.14, 0.36) : c(0.52, 0.68, 0.78, 0.24)
+            if let pGrad = CGGradient(
+                colorsSpace: space,
+                colors: [penCol, c(0, 0, 0, 0)] as CFArray,
+                locations: [0.0, 1.0]
+            ) {
+                cg.drawLinearGradient(pGrad, start: CGPoint(x: termX - 4.0, y: cy), end: CGPoint(x: termX + radius * 0.48, y: cy), options: [])
+            }
+        }
+        cg.restoreGState()
+    }
+
+    /// Draws a natural fractal mountain ridge silhouette spanning `[0, width]` down to `height`, sculpted into two continuous 3D sunlit vs shaded geological faces split along a meandering summit ridge spine (zero vertical stripes!).
+    static func drawFullBleedMountainLayer(
+        cg: CGContext,
+        width: CGFloat,
+        height: CGFloat,
+        baseY: CGFloat,
+        relief: CGFloat,
+        peakCenterX: CGFloat,
+        peakProminence: CGFloat,
+        peakWidth: CGFloat,
+        seed: Int,
+        freq: CGFloat,
+        topColor: CGColor,
+        bottomColor: CGColor,
+        spurLightColor: CGColor? = nil,
+        lightFromRight: Bool = true,
+        rimColor: CGColor? = nil,
+        rimWidth: CGFloat = 1.0
+    ) {
+        let space = CGColorSpaceCreateDeviceRGB()
+        let ridge = CGMutablePath()
+        let fill = CGMutablePath()
+        fill.move(to: CGPoint(x: -2, y: height + 2))
+        let steps = max(120, Int(width / 1.8))
+        var pts: [CGPoint] = []
+        pts.reserveCapacity(steps + 1)
+        var summitIdx = 0
+
+        for si in 0...steps {
+            let x = (CGFloat(si) / CGFloat(steps)) * width
+            let nx = (x / max(1, width)) * freq
+            let fbm = fbmRidge(nx, seed: seed, octaves: 6)
+            let dx = (x - peakCenterX) / max(12.0, peakWidth)
+            let envelope = exp(-dx * dx)
+            let y = baseY - fbm * relief - envelope * peakProminence * (0.68 + 0.32 * fbm)
+            let pt = CGPoint(x: x, y: y)
+            pts.append(pt)
+            if pt.y < pts[summitIdx].y {
+                summitIdx = si
+            }
+            if si == 0 {
+                ridge.move(to: pt)
+            } else {
+                ridge.addLine(to: pt)
+            }
+            fill.addLine(to: pt)
+        }
+        fill.addLine(to: CGPoint(x: width + 2, y: height + 2))
+        fill.closeSubpath()
+
+        cg.saveGState()
+        cg.addPath(fill)
+        cg.clip()
+        if let grad = CGGradient(colorsSpace: space, colors: [topColor, bottomColor] as CFArray, locations: [0.0, 1.0]) {
+            cg.drawLinearGradient(
+                grad,
+                start: CGPoint(x: peakCenterX, y: baseY - relief - peakProminence),
+                end: CGPoint(x: peakCenterX, y: height),
+                options: [.drawsBeforeStartLocation, .drawsAfterEndLocation]
+            )
+        }
+
+        // Sculptural 3D sunlit/moonlit mountain face divided by a single natural meandering spine ridge from the primary summit!
+        if let spurLightColor, pts.count > 12 {
+            let summit = pts[summitIdx]
+            let litFace = CGMutablePath()
+            litFace.move(to: summit)
+            if lightFromRight {
+                for i in summitIdx..<pts.count {
+                    litFace.addLine(to: pts[i])
+                }
+                litFace.addLine(to: CGPoint(x: width + 2, y: height + 2))
+            } else {
+                var i = summitIdx
+                while i >= 0 {
+                    litFace.addLine(to: pts[i])
+                    i -= 1
+                }
+                litFace.addLine(to: CGPoint(x: -2, y: height + 2))
+            }
+
+            // Trace a natural meandering geological ridge spine from bottom up to summit
+            let spineSteps = 22
+            let dir: CGFloat = lightFromRight ? 1.0 : -1.0
+            let dropH = max(20.0, height - summit.y)
+            for s in stride(from: spineSteps, through: 0, by: -1) {
+                let frac = CGFloat(s) / CGFloat(spineSteps)
+                let meander = (fbmRidge(frac * 2.6, seed: seed + 13, octaves: 4) - 0.48) * 34.0
+                let sx = summit.x + dir * pow(frac, 1.25) * 28.0 + meander * frac
+                let sy = summit.y + frac * dropH
+                litFace.addLine(to: CGPoint(x: sx, y: sy))
+            }
+            litFace.closeSubpath()
+
+            cg.saveGState()
+            cg.addPath(litFace)
+            cg.clip()
+            if let fg = CGGradient(colorsSpace: space, colors: [spurLightColor, c(1, 1, 1, 0)] as CFArray, locations: [0.0, 1.0]) {
+                cg.drawLinearGradient(
+                    fg,
+                    start: CGPoint(x: summit.x + dir * 24.0, y: summit.y),
+                    end: CGPoint(x: summit.x - dir * 18.0, y: min(height, summit.y + dropH * 0.85)),
+                    options: [.drawsBeforeStartLocation]
+                )
+            }
+            cg.restoreGState()
+        }
+        cg.restoreGState()
+
+        if let rimColor {
+            strokeGradientPath(
+                cg: cg,
+                path: ridge,
+                lineWidth: rimWidth,
+                colors: [c(1, 1, 1, 0), rimColor, c(1, 1, 1, 0)],
+                locations: [0.06, 0.50, 0.94],
+                start: CGPoint(x: max(0, peakCenterX - peakWidth * 1.9), y: baseY),
+                end: CGPoint(x: min(width, peakCenterX + peakWidth * 1.9), y: baseY)
+            )
+        }
+    }
+
+    /// Renders soft, organic overlapping elliptical valley fog pillows (never flat horizontal cutoffs!).
+    static func drawOrganicValleyMist(
+        cg: CGContext,
+        width: CGFloat,
+        centerY: CGFloat,
+        spreadY: CGFloat,
+        color: CGColor,
+        seed: Int,
+        puffs: Int = 7
+    ) {
+        let space = CGColorSpaceCreateDeviceRGB()
+        guard let g = CGGradient(colorsSpace: space, colors: [color, c(1, 1, 1, 0)] as CFArray, locations: [0.0, 1.0]) else { return }
+        for i in 0..<puffs {
+            let t = CGFloat(i) / CGFloat(max(1, puffs - 1))
+            let px = width * (-0.08 + t * 1.16)
+            let py = centerY + (hash01(i * 71 + seed) - 0.5) * spreadY * 0.75
+            let rx = width * (0.28 + hash01(i * 37 + seed) * 0.22)
+            let ry = spreadY * (0.75 + hash01(i * 53 + seed) * 0.55)
+            cg.saveGState()
+            cg.translateBy(x: px, y: py)
+            cg.scaleBy(x: 1.0, y: ry / max(1.0, rx))
+            cg.drawRadialGradient(g, startCenter: .zero, startRadius: 0, endCenter: .zero, endRadius: rx, options: [.drawsBeforeStartLocation])
+            cg.restoreGState()
+        }
+    }
+
+    /// Renders a full-screen edge-to-edge astronomical starfield across `(0...width, 0...maxY)`.
+    static func drawFullScreenStarfield(
+        cg: CGContext,
+        width: CGFloat,
+        maxY: CGFloat,
+        count: Int,
+        seed: Int,
+        isDark: Bool,
+        warmTint: (CGFloat, CGFloat, CGFloat) = (1.00, 0.93, 0.78),
+        coolTint: (CGFloat, CGFloat, CGFloat) = (0.84, 0.92, 1.00)
+    ) {
+        let space = CGColorSpaceCreateDeviceRGB()
+        for i in 0..<count {
+            let u = halton(i + seed * 19 + 1, base: 2)
+            let v = halton(i + seed * 19 + 1, base: 3)
+            let px = 8.0 + u * max(20.0, width - 16.0)
+            let py = 18.0 + v * max(40.0, maxY - 18.0)
+            let yFade = max(0.0, min(1.0, (maxY - py) / 56.0))
+            let magRoll = hash01(i * 61 + seed * 313)
+            let isBright = magRoll > 0.935
+            let radius: CGFloat = isBright ? (1.10 + (magRoll - 0.935) * 6.8) : (0.36 + pow(magRoll, 2.3) * 0.74)
+            let baseAlpha: CGFloat = (isBright ? 0.88 : (0.18 + pow(magRoll, 1.8) * 0.54)) * yFade
+            let alpha = isDark ? baseAlpha : (baseAlpha * 0.58)
+            guard alpha > 0.03 else { continue }
+
+            let isWarm = (i % 3 == 0)
+            let col: CGColor = isDark
+                ? (isWarm ? c(warmTint.0, warmTint.1, warmTint.2, alpha) : c(coolTint.0, coolTint.1, coolTint.2, alpha))
+                : (isWarm ? c(0.68, 0.44, 0.08, alpha) : c(0.24, 0.38, 0.60, alpha * 0.82))
+
+            if isBright {
+                let haloCol = isDark
+                    ? (isWarm ? c(warmTint.0, warmTint.1, warmTint.2, alpha * 0.30) : c(coolTint.0, coolTint.1, coolTint.2, alpha * 0.28))
+                    : c(0.78, 0.52, 0.12, alpha * 0.24)
+                if let g = CGGradient(colorsSpace: space, colors: [haloCol, c(1, 1, 1, 0)] as CFArray, locations: [0.0, 1.0]) {
+                    cg.drawRadialGradient(g, startCenter: CGPoint(x: px, y: py), startRadius: 0, endCenter: CGPoint(x: px, y: py), endRadius: radius * 5.4, options: [.drawsBeforeStartLocation])
+                }
+            }
+            cg.setFillColor(col)
+            cg.fillEllipse(in: CGRect(x: px - radius, y: py - radius, width: radius * 2.0, height: radius * 2.0))
+
+            if magRoll > 0.974 {
+                let rayLen = radius * 5.4
+                cg.saveGState()
+                cg.setStrokeColor(isDark ? c(1.0, 0.98, 0.90, alpha * 0.46) : c(0.74, 0.48, 0.10, alpha * 0.42))
+                cg.setLineWidth(0.45)
+                cg.move(to: CGPoint(x: px - rayLen, y: py))
+                cg.addLine(to: CGPoint(x: px + rayLen, y: py))
+                cg.move(to: CGPoint(x: px, y: py - rayLen))
+                cg.addLine(to: CGPoint(x: px, y: py + rayLen))
+                cg.strokePath()
+                cg.restoreGState()
+            }
+        }
+    }
+
+    /// Renders full-bleed edge-to-edge natural & celestial vistas across `(width × height)` for the 8 nature occasions (ZERO snow-globe circle, ZERO wireframe lines!).
+    static func renderFullScreenNatureBackdrop(
+        cg: CGContext,
+        occasion: IslamicSpecialOccasion,
+        width W: CGFloat,
+        height H: CGFloat,
+        isDark: Bool
+    ) {
+        let space = CGColorSpaceCreateDeviceRGB()
+        let cx = W * 0.5
+
+        switch occasion {
+        case .ramadan, .jumuah, .eidAlFitr:
+            break
+
+        case .laylatulQadr:
+            // 1. LAYLATUL QADR: Full-Screen Curved Planetary Dawn Limb ("Matla'ul Fajr", QS. 97:5) & Deep Milky Way Starfield
+            cg.saveGState()
+            cg.translateBy(x: cx, y: H * 0.34)
+            cg.rotate(by: -0.36)
+            if let mwGrad = CGGradient(
+                colorsSpace: space,
+                colors: [
+                    isDark ? c(0.66, 0.54, 0.98, 0.20) : c(0.54, 0.38, 0.86, 0.13),
+                    isDark ? c(0.96, 0.80, 0.56, 0.07) : c(0.86, 0.62, 0.24, 0.06),
+                    c(0, 0, 0, 0)
+                ] as CFArray,
+                locations: [0.0, 0.48, 1.0]
+            ) {
+                cg.scaleBy(x: 1.85, y: 0.55)
+                cg.drawRadialGradient(mwGrad, startCenter: .zero, startRadius: 0, endCenter: .zero, endRadius: W * 0.46, options: [.drawsBeforeStartLocation])
+            }
+            cg.restoreGState()
+
+            drawFullScreenStarfield(
+                cg: cg,
+                width: W,
+                maxY: H * 0.63,
+                count: 185,
+                seed: 97,
+                isDark: isDark,
+                warmTint: (1.00, 0.94, 0.80),
+                coolTint: (0.86, 0.88, 1.00)
+            )
+
+            // Edge-to-Edge Curved Planetary Limb Extending All the Way to Bottom Bezel!
+            let limbApexY = H * 0.635
+            let planetR = W * 1.48
+            let planetCY = limbApexY + planetR
+
+            // Rayleigh Atmospheric Fajr Scattering Halo Rising Above Earth's Curvature
+            let atmoCols: [CGColor] = isDark
+                ? [
+                    c(1.00, 0.94, 0.76, 0.66),
+                    c(0.86, 0.58, 0.90, 0.32),
+                    c(0.38, 0.32, 0.84, 0.14),
+                    c(0, 0, 0, 0)
+                ]
+                : [
+                    c(0.98, 0.72, 0.24, 0.58),
+                    c(0.68, 0.46, 0.88, 0.24),
+                    c(0.46, 0.34, 0.78, 0.08),
+                    c(1, 1, 1, 0)
+                ]
+            if let pAtmo = CGGradient(colorsSpace: space, colors: atmoCols as CFArray, locations: [0.0, 0.18, 0.52, 1.0]) {
+                cg.drawRadialGradient(
+                    pAtmo,
+                    startCenter: CGPoint(x: cx, y: planetCY),
+                    startRadius: planetR - 2.0,
+                    endCenter: CGPoint(x: cx, y: planetCY),
+                    endRadius: planetR + H * 0.17,
+                    options: []
+                )
+            }
+
+            // Full-bleed Planetary Night Hemisphere Reaching Bottom Screen Edge
+            let earthRect = CGRect(x: cx - planetR, y: planetCY - planetR, width: planetR * 2.0, height: planetR * 2.0)
+            cg.saveGState()
+            cg.addEllipse(in: earthRect)
+            cg.clip()
+            let earthCols: [CGColor] = isDark
+                ? [c(0.06, 0.05, 0.16, 0.98), c(0.02, 0.015, 0.06, 1.0)]
+                : [c(0.76, 0.72, 0.89, 0.95), c(0.64, 0.60, 0.82, 1.0)]
+            if let eGrad = CGGradient(colorsSpace: space, colors: earthCols as CFArray, locations: [0.0, 1.0]) {
+                cg.drawLinearGradient(eGrad, start: CGPoint(x: cx, y: limbApexY), end: CGPoint(x: cx, y: H), options: [.drawsAfterEndLocation])
+            }
+            cg.restoreGState()
+
+            // Incandescent Fajr Dawn Refraction Rim Spanning Full Screen Width
+            let limbArc = CGMutablePath()
+            limbArc.addArc(center: CGPoint(x: cx, y: planetCY), radius: planetR, startAngle: .pi * 1.30, endAngle: .pi * 1.70, clockwise: false)
+            cg.saveGState()
+            cg.setShadow(offset: .zero, blur: 12.0, color: isDark ? c(1.00, 0.86, 0.52, 0.85) : c(0.96, 0.66, 0.16, 0.75))
+            strokeGradientPath(
+                cg: cg,
+                path: limbArc,
+                lineWidth: 2.2,
+                colors: [
+                    isDark ? c(0.54, 0.46, 0.94, 0.35) : c(0.64, 0.48, 0.86, 0.35),
+                    isDark ? c(1.00, 0.98, 0.88, 0.98) : c(1.00, 0.84, 0.38, 0.96),
+                    isDark ? c(0.54, 0.46, 0.94, 0.35) : c(0.64, 0.48, 0.86, 0.35)
+                ],
+                locations: [0.0, 0.50, 1.0],
+                start: CGPoint(x: 0, y: limbApexY + 20),
+                end: CGPoint(x: W, y: limbApexY + 20)
+            )
+            cg.restoreGState()
+
+        case .nuzululQuran:
+            // 2. NUZULUL QUR'AN: Full-Bleed Layered Hijaz Granite Mountain Ranges (Jabal an-Noor), 3D Ridge Spurs, Soft Cloud-Mist Pillows & Heavenly Noor Bloom
+            drawFullScreenStarfield(
+                cg: cg,
+                width: W,
+                maxY: H * 0.58,
+                count: 140,
+                seed: 610,
+                isDark: isDark,
+                warmTint: (1.00, 0.94, 0.78),
+                coolTint: (0.76, 0.92, 1.00)
+            )
+
+            // Soft, Featherless Gaussian Celestial Noor Illumination Breaking Gently Onto Jabal an-Noor
+            cg.saveGState()
+            cg.translateBy(x: cx + 8.0, y: H * 0.52)
+            cg.scaleBy(x: 0.62, y: 1.35)
+            let noorCols: [CGColor] = isDark
+                ? [c(1.00, 0.94, 0.72, 0.34), c(0.46, 0.82, 0.96, 0.13), c(0, 0, 0, 0)]
+                : [c(0.96, 0.74, 0.24, 0.34), c(0.28, 0.62, 0.82, 0.11), c(1, 1, 1, 0)]
+            if let nGrad = CGGradient(colorsSpace: space, colors: noorCols as CFArray, locations: [0.0, 0.48, 1.0]) {
+                cg.drawRadialGradient(nGrad, startCenter: .zero, startRadius: 0, endCenter: .zero, endRadius: W * 0.58, options: [.drawsBeforeStartLocation])
+            }
+            cg.restoreGState()
+
+            // Layer 1: Distant Misty Hijaz Mountain Range
+            drawFullBleedMountainLayer(
+                cg: cg,
+                width: W,
+                height: H,
+                baseY: H * 0.64,
+                relief: 24.0,
+                peakCenterX: W * 0.22,
+                peakProminence: 28.0,
+                peakWidth: W * 0.24,
+                seed: 17,
+                freq: 3.6,
+                topColor: isDark ? c(0.11, 0.25, 0.38, 0.68) : c(0.64, 0.77, 0.86, 0.75),
+                bottomColor: isDark ? c(0.05, 0.13, 0.22, 0.85) : c(0.76, 0.85, 0.91, 0.85),
+                spurLightColor: isDark ? c(0.42, 0.72, 0.92, 0.11) : c(1.00, 0.96, 0.86, 0.22),
+                lightFromRight: true
+            )
+
+            drawOrganicValleyMist(
+                cg: cg,
+                width: W,
+                centerY: H * 0.65,
+                spreadY: 34.0,
+                color: isDark ? c(0.68, 0.86, 0.96, 0.15) : c(1.00, 0.98, 0.93, 0.54),
+                seed: 19
+            )
+
+            // Layer 2: Central Iconic Jabal an-Noor Granite Peak (3D Spur-Shaded & Rim-Lit by Golden Revelation Light!)
+            drawFullBleedMountainLayer(
+                cg: cg,
+                width: W,
+                height: H,
+                baseY: H * 0.705,
+                relief: 30.0,
+                peakCenterX: cx + 10.0,
+                peakProminence: 72.0,
+                peakWidth: W * 0.20,
+                seed: 41,
+                freq: 4.4,
+                topColor: isDark ? c(0.10, 0.22, 0.35, 0.96) : c(0.40, 0.57, 0.72, 0.92),
+                bottomColor: isDark ? c(0.03, 0.08, 0.15, 0.99) : c(0.30, 0.46, 0.61, 0.97),
+                spurLightColor: isDark ? c(0.98, 0.86, 0.58, 0.22) : c(1.00, 0.90, 0.62, 0.32),
+                lightFromRight: false,
+                rimColor: isDark ? c(1.00, 0.92, 0.66, 0.86) : c(0.98, 0.76, 0.26, 0.92),
+                rimWidth: 1.25
+            )
+
+            // Subtle warm sanctuary glow near Ghar Hira on the upper granite shoulder of Jabal an-Noor
+            let hiraPt = CGPoint(x: cx + 6.0, y: H * 0.612)
+            if let hiraG = CGGradient(
+                colorsSpace: space,
+                colors: [
+                    isDark ? c(1.00, 0.92, 0.66, 0.42) : c(1.00, 0.84, 0.36, 0.44),
+                    c(1, 1, 1, 0)
+                ] as CFArray,
+                locations: [0.0, 1.0]
+            ) {
+                cg.drawRadialGradient(hiraG, startCenter: hiraPt, startRadius: 0, endCenter: hiraPt, endRadius: 24.0, options: [.drawsBeforeStartLocation])
+            }
+
+            drawOrganicValleyMist(
+                cg: cg,
+                width: W,
+                centerY: H * 0.745,
+                spreadY: 42.0,
+                color: isDark ? c(0.94, 0.88, 0.72, 0.14) : c(0.99, 0.96, 0.89, 0.56),
+                seed: 53
+            )
+
+            // Layer 3: Deep Foreground Hijaz Foothills Extending All the Way Behind Bottom Slider
+            drawFullBleedMountainLayer(
+                cg: cg,
+                width: W,
+                height: H,
+                baseY: H * 0.795,
+                relief: 22.0,
+                peakCenterX: W * 0.80,
+                peakProminence: 28.0,
+                peakWidth: W * 0.26,
+                seed: 89,
+                freq: 3.9,
+                topColor: isDark ? c(0.04, 0.09, 0.16, 0.98) : c(0.27, 0.42, 0.56, 0.95),
+                bottomColor: isDark ? c(0.015, 0.04, 0.09, 1.0) : c(0.20, 0.33, 0.46, 1.0),
+                spurLightColor: isDark ? c(0.46, 0.74, 0.92, 0.10) : c(0.88, 0.94, 1.00, 0.18),
+                lightFromRight: false
+            )
+
+        case .dayOfArafah:
+            // 3. DAY OF 'ARAFAH: Rule-of-Thirds Incandescent Afternoon Sun (Zero Fried-Egg Ring!) & Silky Wind-Sculpted Arabian Barchan Sand Dunes
+            let sunPos = CGPoint(x: W * 0.73, y: H * 0.405)
+
+            let sunHaloCols: [CGColor] = isDark
+                ? [c(1.00, 0.95, 0.80, 0.56), c(0.96, 0.64, 0.20, 0.22), c(0.88, 0.44, 0.14, 0.0)]
+                : [c(0.98, 0.76, 0.28, 0.46), c(0.96, 0.68, 0.22, 0.18), c(0.96, 0.68, 0.22, 0.0)]
+            if let sHalo = CGGradient(colorsSpace: space, colors: sunHaloCols as CFArray, locations: [0.0, 0.40, 1.0]) {
+                cg.drawRadialGradient(sHalo, startCenter: sunPos, startRadius: 0, endCenter: sunPos, endRadius: W * 0.48, options: [.drawsBeforeStartLocation])
+            }
+            // Monotonically bright incandescent solar core (never dips darker than sky in Light Mode!)
+            let sunCoreCols: [CGColor] = isDark
+                ? [c(1.00, 0.995, 0.94, 0.99), c(1.00, 0.86, 0.48, 0.90), c(0.96, 0.64, 0.18, 0.0)]
+                : [c(1.00, 1.00, 0.98, 1.00), c(1.00, 0.98, 0.88, 0.92), c(1.00, 0.92, 0.68, 0.0)]
+            if let cGrad = CGGradient(colorsSpace: space, colors: sunCoreCols as CFArray, locations: [0.0, 0.62, 1.0]) {
+                cg.drawRadialGradient(cGrad, startCenter: sunPos, startRadius: 0, endCenter: sunPos, endRadius: 24.0, options: [.drawsBeforeStartLocation])
+            }
+
+            // Distant heat-haze Arafat granite ridge (Jabal ar-Rahmah horizon)
+            drawFullBleedMountainLayer(
+                cg: cg,
+                width: W,
+                height: H,
+                baseY: H * 0.625,
+                relief: 12.0,
+                peakCenterX: W * 0.24,
+                peakProminence: 22.0,
+                peakWidth: W * 0.24,
+                seed: 9,
+                freq: 2.6,
+                topColor: isDark ? c(0.42, 0.24, 0.11, 0.54) : c(0.86, 0.67, 0.42, 0.72),
+                bottomColor: isDark ? c(0.24, 0.13, 0.06, 0.74) : c(0.92, 0.76, 0.54, 0.82),
+                spurLightColor: isDark ? c(0.98, 0.76, 0.38, 0.16) : c(1.00, 0.92, 0.70, 0.28),
+                lightFromRight: true
+            )
+
+            // Midground Sweeping Barchan Sand Dune Spanning Full Screen Width
+            let backDune = CGMutablePath()
+            backDune.move(to: CGPoint(x: -2, y: H * 0.67))
+            backDune.addCurve(
+                to: CGPoint(x: W * 0.66, y: H * 0.605),
+                control1: CGPoint(x: W * 0.22, y: H * 0.63),
+                control2: CGPoint(x: W * 0.46, y: H * 0.58)
+            )
+            backDune.addCurve(
+                to: CGPoint(x: W + 2, y: H * 0.68),
+                control1: CGPoint(x: W * 0.78, y: H * 0.625),
+                control2: CGPoint(x: W * 0.90, y: H * 0.655)
+            )
+            backDune.addLine(to: CGPoint(x: W + 2, y: H + 2))
+            backDune.addLine(to: CGPoint(x: -2, y: H + 2))
+            backDune.closeSubpath()
+
+            cg.saveGState()
+            cg.addPath(backDune)
+            cg.clip()
+            if let bdGrad = CGGradient(
+                colorsSpace: space,
+                colors: (isDark
+                    ? [c(0.80, 0.52, 0.21, 0.94), c(0.30, 0.16, 0.07, 0.98)]
+                    : [c(0.95, 0.76, 0.44, 0.95), c(0.80, 0.56, 0.28, 0.97)]) as CFArray,
+                locations: [0.0, 1.0]
+            ) {
+                cg.drawLinearGradient(bdGrad, start: CGPoint(x: W * 0.64, y: H * 0.59), end: CGPoint(x: W * 0.28, y: H * 0.80), options: [.drawsBeforeStartLocation, .drawsAfterEndLocation])
+            }
+            cg.restoreGState()
+
+            // Foreground Hero Barchan Sand Dune With Pure Silky Sunlit vs Shaded S-Curve Ridge Extending to Bottom Bezel!
+            let crest = CGPoint(x: W * 0.44, y: H * 0.648)
+            let foreDune = CGMutablePath()
+            foreDune.move(to: CGPoint(x: -2, y: H * 0.745))
+            foreDune.addQuadCurve(to: crest, control: CGPoint(x: W * 0.24, y: H * 0.675))
+            foreDune.addCurve(
+                to: CGPoint(x: W + 2, y: H * 0.73),
+                control1: CGPoint(x: W * 0.64, y: H * 0.628),
+                control2: CGPoint(x: W * 0.84, y: H * 0.685)
+            )
+            foreDune.addLine(to: CGPoint(x: W + 2, y: H + 2))
+            foreDune.addLine(to: CGPoint(x: -2, y: H + 2))
+            foreDune.closeSubpath()
+
+            cg.saveGState()
+            cg.addPath(foreDune)
+            cg.clip()
+            // Shaded leeward desert slope (left)
+            if let shGrad = CGGradient(
+                colorsSpace: space,
+                colors: (isDark
+                    ? [c(0.28, 0.14, 0.06, 0.98), c(0.11, 0.055, 0.025, 1.0)]
+                    : [c(0.76, 0.50, 0.22, 0.96), c(0.62, 0.38, 0.16, 1.0)]) as CFArray,
+                locations: [0.0, 1.0]
+            ) {
+                cg.drawLinearGradient(shGrad, start: CGPoint(x: W * 0.25, y: H * 0.65), end: CGPoint(x: W * 0.15, y: H), options: [.drawsBeforeStartLocation, .drawsAfterEndLocation])
+            }
+
+            // Sunlit golden windward sand slope (right of S-curve spine — pure smooth sand silk, zero ruled stripes!)
+            let litSlope = CGMutablePath()
+            litSlope.move(to: crest)
+            litSlope.addCurve(
+                to: CGPoint(x: W * 0.57, y: H + 2),
+                control1: CGPoint(x: W * 0.34, y: H * 0.755),
+                control2: CGPoint(x: W * 0.63, y: H * 0.86)
+            )
+            litSlope.addLine(to: CGPoint(x: W + 2, y: H + 2))
+            litSlope.addLine(to: CGPoint(x: W + 2, y: H * 0.60))
+            litSlope.closeSubpath()
+
+            cg.addPath(litSlope)
+            cg.clip()
+            if let litG = CGGradient(
+                colorsSpace: space,
+                colors: (isDark
+                    ? [c(0.98, 0.79, 0.39, 0.98), c(0.74, 0.44, 0.16, 0.99), c(0.38, 0.20, 0.08, 1.0)]
+                    : [c(0.99, 0.86, 0.50, 0.98), c(0.91, 0.67, 0.31, 0.99), c(0.78, 0.52, 0.22, 1.0)]) as CFArray,
+                locations: [0.0, 0.54, 1.0]
+            ) {
+                cg.drawLinearGradient(litG, start: CGPoint(x: W * 0.56, y: H * 0.64), end: CGPoint(x: W * 0.80, y: H), options: [.drawsBeforeStartLocation, .drawsAfterEndLocation])
+            }
+            cg.restoreGState()
+
+            // Foreground lower-left desert dune toe adding natural 3-tier desert depth
+            let toeDune = CGMutablePath()
+            toeDune.move(to: CGPoint(x: -2, y: H * 0.815))
+            toeDune.addCurve(
+                to: CGPoint(x: W * 0.72, y: H + 2),
+                control1: CGPoint(x: W * 0.22, y: H * 0.785),
+                control2: CGPoint(x: W * 0.48, y: H * 0.885)
+            )
+            toeDune.addLine(to: CGPoint(x: -2, y: H + 2))
+            toeDune.closeSubpath()
+            cg.saveGState()
+            cg.addPath(toeDune)
+            cg.clip()
+            if let tg = CGGradient(
+                colorsSpace: space,
+                colors: (isDark
+                    ? [c(0.20, 0.10, 0.04, 0.96), c(0.08, 0.04, 0.02, 1.0)]
+                    : [c(0.68, 0.43, 0.18, 0.96), c(0.55, 0.33, 0.13, 1.0)]) as CFArray,
+                locations: [0.0, 1.0]
+            ) {
+                cg.drawLinearGradient(tg, start: CGPoint(x: W * 0.30, y: H * 0.80), end: CGPoint(x: 0, y: H), options: [])
+            }
+            cg.restoreGState()
+
+            // Golden grazing highlight along the S-curved sand dune crest
+            let spine = CGMutablePath()
+            spine.move(to: crest)
+            spine.addCurve(
+                to: CGPoint(x: W * 0.55, y: H * 0.96),
+                control1: CGPoint(x: W * 0.34, y: H * 0.755),
+                control2: CGPoint(x: W * 0.62, y: H * 0.855)
+            )
+            strokeGradientPath(
+                cg: cg,
+                path: spine,
+                lineWidth: 1.25,
+                colors: [
+                    isDark ? c(1.00, 0.94, 0.70, 0.88) : c(1.00, 0.96, 0.78, 0.94),
+                    c(1, 1, 1, 0)
+                ],
+                locations: [0.0, 1.0],
+                start: crest,
+                end: CGPoint(x: W * 0.55, y: H * 0.96)
+            )
+
+        case .eidAlAdha:
+            // 4. EID AL-ADHA: Full-Screen Golden Eid Morning Sunrise Cresting 3D Sculpted Misty Mecca Valley Hills
+            let sunrisePos = CGPoint(x: cx, y: H * 0.638)
+
+            // Continuous horizontal + radial golden dawn horizon atmospheric scattering
+            cg.saveGState()
+            cg.translateBy(x: sunrisePos.x, y: sunrisePos.y)
+            cg.scaleBy(x: 1.45, y: 0.78)
+            let dawnCols: [CGColor] = isDark
+                ? [c(1.00, 0.95, 0.76, 0.72), c(0.94, 0.70, 0.26, 0.28), c(0, 0, 0, 0)]
+                : [c(0.98, 0.78, 0.26, 0.56), c(0.94, 0.68, 0.20, 0.22), c(1, 1, 1, 0)]
+            if let dGlow = CGGradient(colorsSpace: space, colors: dawnCols as CFArray, locations: [0.0, 0.42, 1.0]) {
+                cg.drawRadialGradient(dGlow, startCenter: .zero, startRadius: 0, endCenter: CGPoint(x: 0, y: -32.0), endRadius: W * 0.58, options: [.drawsBeforeStartLocation])
+            }
+            cg.restoreGState()
+
+            // Monotonically bright rising morning solar crown (zero dark orange ring in Light Mode!)
+            let sunCrownCols: [CGColor] = isDark
+                ? [c(1.00, 0.995, 0.92, 0.99), c(0.98, 0.80, 0.34, 0.88), c(1, 1, 1, 0)]
+                : [c(1.00, 1.00, 0.98, 1.00), c(1.00, 0.97, 0.84, 0.92), c(1.00, 0.90, 0.62, 0.0)]
+            if let sunDisc = CGGradient(
+                colorsSpace: space,
+                colors: sunCrownCols as CFArray,
+                locations: [0.0, 0.58, 1.0]
+            ) {
+                cg.drawRadialGradient(sunDisc, startCenter: sunrisePos, startRadius: 0, endCenter: sunrisePos, endRadius: 27.0, options: [.drawsBeforeStartLocation])
+            }
+
+            // 3 Full-Bleed 3D-Sculpted Mecca Valley Hill Ranges + Organic Drifting Morning Fog Pillows
+            drawFullBleedMountainLayer(
+                cg: cg,
+                width: W,
+                height: H,
+                baseY: H * 0.66,
+                relief: 18.0,
+                peakCenterX: W * 0.16,
+                peakProminence: 42.0,
+                peakWidth: W * 0.26,
+                seed: 101,
+                freq: 3.1,
+                topColor: isDark ? c(0.20, 0.18, 0.15, 0.80) : c(0.62, 0.56, 0.46, 0.80),
+                bottomColor: isDark ? c(0.08, 0.07, 0.07, 0.92) : c(0.72, 0.66, 0.56, 0.88),
+                spurLightColor: isDark ? c(1.00, 0.88, 0.52, 0.20) : c(1.00, 0.92, 0.68, 0.32),
+                lightFromRight: true,
+                rimColor: isDark ? c(1.00, 0.90, 0.56, 0.66) : c(0.98, 0.76, 0.24, 0.78)
+            )
+            drawOrganicValleyMist(
+                cg: cg,
+                width: W,
+                centerY: H * 0.685,
+                spreadY: 36.0,
+                color: isDark ? c(1.00, 0.90, 0.64, 0.18) : c(1.00, 0.97, 0.88, 0.64),
+                seed: 111
+            )
+
+            drawFullBleedMountainLayer(
+                cg: cg,
+                width: W,
+                height: H,
+                baseY: H * 0.725,
+                relief: 20.0,
+                peakCenterX: W * 0.84,
+                peakProminence: 46.0,
+                peakWidth: W * 0.26,
+                seed: 203,
+                freq: 3.3,
+                topColor: isDark ? c(0.14, 0.13, 0.11, 0.93) : c(0.47, 0.43, 0.36, 0.90),
+                bottomColor: isDark ? c(0.05, 0.05, 0.055, 0.98) : c(0.37, 0.34, 0.29, 0.95),
+                spurLightColor: isDark ? c(1.00, 0.86, 0.50, 0.17) : c(1.00, 0.90, 0.64, 0.28),
+                lightFromRight: false,
+                rimColor: isDark ? c(1.00, 0.88, 0.54, 0.56) : c(0.96, 0.74, 0.22, 0.70)
+            )
+            drawOrganicValleyMist(
+                cg: cg,
+                width: W,
+                centerY: H * 0.765,
+                spreadY: 42.0,
+                color: isDark ? c(0.98, 0.88, 0.62, 0.14) : c(0.99, 0.95, 0.86, 0.58),
+                seed: 223
+            )
+
+            drawFullBleedMountainLayer(
+                cg: cg,
+                width: W,
+                height: H,
+                baseY: H * 0.805,
+                relief: 18.0,
+                peakCenterX: W * 0.34,
+                peakProminence: 28.0,
+                peakWidth: W * 0.28,
+                seed: 307,
+                freq: 3.0,
+                topColor: isDark ? c(0.06, 0.06, 0.065, 0.98) : c(0.32, 0.30, 0.26, 0.96),
+                bottomColor: isDark ? c(0.03, 0.03, 0.035, 1.0) : c(0.24, 0.22, 0.19, 1.0),
+                spurLightColor: isDark ? c(0.96, 0.82, 0.46, 0.10) : c(0.98, 0.88, 0.64, 0.18),
+                lightFromRight: true
+            )
+
+        case .islamicNewYear:
+            // 5. ISLAMIC NEW YEAR (1 MUHARRAM): Rule-of-Thirds Newborn Hilal & Evening Star (Az-Zuhrah) Mirrored Across Calm Rippling Oasis Water
+            let horizonY = H * 0.63
+
+            // Soft pastel twilight zenith wash in Light Mode so the pearlescent Hilal glows with crisp contrast
+            if !isDark {
+                if let skyWash = CGGradient(
+                    colorsSpace: space,
+                    colors: [c(0.71, 0.80, 0.92, 0.74), c(0.78, 0.85, 0.94, 0.50), c(1, 1, 1, 0)] as CFArray,
+                    locations: [0.0, 0.68, 1.0]
+                ) {
+                    cg.drawLinearGradient(skyWash, start: CGPoint(x: cx, y: 0), end: CGPoint(x: cx, y: horizonY), options: [])
+                }
+            }
+
+            drawFullScreenStarfield(
+                cg: cg,
+                width: W,
+                maxY: horizonY - 16.0,
+                count: 120,
+                seed: 1448,
+                isDark: isDark,
+                warmTint: (1.00, 0.90, 0.74),
+                coolTint: (0.82, 0.90, 1.00)
+            )
+
+            let moonCX = W * 0.69
+            let moonCY = H * 0.405
+
+            // Warm copper-gold twilight horizon bloom aligned toward the setting crescent
+            if let hGlow = CGGradient(
+                colorsSpace: space,
+                colors: [
+                    isDark ? c(0.96, 0.74, 0.46, 0.38) : c(0.96, 0.72, 0.36, 0.42),
+                    c(1, 1, 1, 0)
+                ] as CFArray,
+                locations: [0.0, 1.0]
+            ) {
+                cg.drawRadialGradient(hGlow, startCenter: CGPoint(x: moonCX - 12.0, y: horizonY), startRadius: 0, endCenter: CGPoint(x: cx, y: horizonY), endRadius: W * 0.62, options: [.drawsBeforeStartLocation])
+            }
+
+            // Newborn 1 Muharram Hilal Crescent & Evening Star (Luminous Ivory-Pearl in Light Mode, Zero Grey Circle!)
+            if isDark {
+                cg.setFillColor(c(0.14, 0.20, 0.32, 0.20))
+                cg.fillEllipse(in: CGRect(x: moonCX - 26.0, y: moonCY - 26.0, width: 52.0, height: 52.0))
+            }
+
+            let hilal = makeAstronomicalHilalPath(
+                cx: moonCX,
+                cy: moonCY,
+                rOuter: 26.5,
+                rInner: 24.9,
+                offsetDist: 4.2,
+                tiltRad: 0.86
+            )
+            cg.saveGState()
+            cg.setShadow(
+                offset: .zero,
+                blur: 13.0,
+                color: isDark ? c(1.00, 0.82, 0.48, 0.78) : c(1.00, 0.90, 0.64, 0.85)
+            )
+            cg.addPath(hilal)
+            cg.setFillColor(isDark ? c(1.00, 0.95, 0.82, 0.98) : c(1.00, 0.99, 0.94, 1.00))
+            cg.fillPath()
+            cg.restoreGState()
+
+            let venus = CGPoint(x: moonCX - 34.0, y: moonCY - 15.0)
+            if let vGlow = CGGradient(
+                colorsSpace: space,
+                colors: [
+                    isDark ? c(1.00, 0.96, 0.86, 0.68) : c(1.00, 0.96, 0.82, 0.78),
+                    c(1, 1, 1, 0)
+                ] as CFArray,
+                locations: [0.0, 1.0]
+            ) {
+                cg.drawRadialGradient(vGlow, startCenter: venus, startRadius: 0, endCenter: venus, endRadius: 13.0, options: [.drawsBeforeStartLocation])
+            }
+            cg.setFillColor(isDark ? c(1.0, 0.98, 0.92, 0.96) : c(1.00, 0.99, 0.94, 1.00))
+            cg.fillEllipse(in: CGRect(x: venus.x - 1.9, y: venus.y - 1.9, width: 3.8, height: 3.8))
+
+            // Low distant oasis headland silhouette spanning edge-to-edge
+            drawFullBleedMountainLayer(
+                cg: cg,
+                width: W,
+                height: H,
+                baseY: horizonY,
+                relief: 8.0,
+                peakCenterX: W * 0.20,
+                peakProminence: 14.0,
+                peakWidth: W * 0.24,
+                seed: 622,
+                freq: 2.8,
+                topColor: isDark ? c(0.08, 0.13, 0.22, 0.92) : c(0.54, 0.64, 0.78, 0.88),
+                bottomColor: isDark ? c(0.05, 0.09, 0.16, 0.96) : c(0.48, 0.60, 0.74, 0.94)
+            )
+
+            // Full-Bleed Calm Mirrored Oasis Water Reaching Bottom Bezel
+            let waterRect = CGRect(x: 0, y: horizonY, width: W, height: H - horizonY + 2)
+            cg.saveGState()
+            cg.clip(to: waterRect)
+            let waterCols: [CGColor] = isDark
+                ? [c(0.11, 0.17, 0.28, 0.96), c(0.05, 0.09, 0.17, 0.99), c(0.02, 0.04, 0.09, 1.0)]
+                : [c(0.74, 0.82, 0.91, 0.96), c(0.62, 0.73, 0.85, 0.98), c(0.50, 0.63, 0.78, 1.0)]
+            if let wGrad = CGGradient(colorsSpace: space, colors: waterCols as CFArray, locations: [0.0, 0.45, 1.0]) {
+                cg.drawLinearGradient(wGrad, start: CGPoint(x: cx, y: horizonY), end: CGPoint(x: cx, y: H), options: [])
+            }
+
+            // Warm copper-gold shimmer column aligned directly under the crescent
+            if let refGlow = CGGradient(
+                colorsSpace: space,
+                colors: [
+                    isDark ? c(0.98, 0.78, 0.48, 0.30) : c(1.00, 0.88, 0.62, 0.42),
+                    c(1, 1, 1, 0)
+                ] as CFArray,
+                locations: [0.0, 1.0]
+            ) {
+                cg.saveGState()
+                cg.translateBy(x: moonCX, y: horizonY + (H - horizonY) * 0.34)
+                cg.scaleBy(x: 0.48, y: 1.35)
+                cg.drawRadialGradient(refGlow, startCenter: .zero, startRadius: 0, endCenter: .zero, endRadius: (H - horizonY) * 0.52, options: [.drawsBeforeStartLocation])
+                cg.restoreGState()
+            }
+
+            // 145 Perspective-foreshortened Fresnel water-ripple reflection glints beneath the Hilal
+            let waterSpan = H - horizonY
+            for rIdx in 0..<145 {
+                let t = pow(CGFloat(rIdx) / 144.0, 1.45)
+                let ry = horizonY + 2.5 + t * (waterSpan * 0.86)
+                let jitter = (hash01(rIdx * 43 + 7) - 0.5) * (16.0 + t * 58.0)
+                let rx = moonCX - t * 14.0 + jitter
+                let halfW = (3.8 + hash01(rIdx * 19 + 3) * 15.0) * (0.45 + t * 1.05)
+                let distFromAxis = abs(jitter) / max(1.0, 11.0 + t * 34.0)
+                let alpha = max(0.0, (0.70 - distFromAxis * 0.46) * (1.0 - t * 0.54))
+                guard alpha > 0.035 else { continue }
+                cg.setStrokeColor(
+                    isDark
+                        ? c(1.00, 0.88, 0.64, alpha)
+                        : c(1.00, 0.96, 0.84, alpha * 0.95)
+                )
+                cg.setLineWidth(0.55 + t * 0.95)
+                cg.move(to: CGPoint(x: rx - halfW, y: ry))
+                cg.addLine(to: CGPoint(x: rx + halfW, y: ry))
+                cg.strokePath()
+            }
+            cg.restoreGState()
+
+        case .dayOfAshura:
+            // 6. DAY OF 'ASHURA (10 MUHARRAM): Rule-of-Thirds Photorealistic 10th-Night Gibbous Moon & Natural Red-Sea Moonbeam Shimmer (Zero Horizontal Blind Stripes!)
+            let seaHorizonY = H * 0.622
+            let moonX = W * 0.68
+            let moonY = H * 0.405
+
+            if !isDark {
+                if let skyWash = CGGradient(
+                    colorsSpace: space,
+                    colors: [c(0.67, 0.85, 0.92, 0.72), c(0.77, 0.90, 0.95, 0.48), c(1, 1, 1, 0)] as CFArray,
+                    locations: [0.0, 0.68, 1.0]
+                ) {
+                    cg.drawLinearGradient(skyWash, start: CGPoint(x: cx, y: 0), end: CGPoint(x: cx, y: seaHorizonY), options: [])
+                }
+            }
+
+            drawFullScreenStarfield(
+                cg: cg,
+                width: W,
+                maxY: seaHorizonY - 18.0,
+                count: 115,
+                seed: 10,
+                isDark: isDark,
+                warmTint: (0.98, 0.94, 0.80),
+                coolTint: (0.78, 0.96, 1.00)
+            )
+
+            // Photorealistic 3D 10th-Night Waxing Gibbous Moon (76% lit, luminous pearl in both Dark & Light Mode!)
+            drawPhotorealisticMoonSphere(
+                cg: cg,
+                cx: moonX,
+                cy: moonY,
+                radius: 26.0,
+                illumination: 0.76,
+                isDark: isDark,
+                warmTint: false
+            )
+
+            // Full-Bleed Red-Sea Ocean Body Reaching Bottom Bezel
+            let seaRect = CGRect(x: 0, y: seaHorizonY, width: W, height: H - seaHorizonY + 2)
+            cg.saveGState()
+            cg.clip(to: seaRect)
+            let seaCols: [CGColor] = isDark
+                ? [
+                    c(0.07, 0.26, 0.34, 0.96),
+                    c(0.03, 0.14, 0.21, 0.99),
+                    c(0.012, 0.055, 0.10, 1.0)
+                ]
+                : [
+                    c(0.46, 0.74, 0.84, 0.95),
+                    c(0.30, 0.59, 0.72, 0.98),
+                    c(0.18, 0.44, 0.58, 1.0)
+                ]
+            if let sGrad = CGGradient(colorsSpace: space, colors: seaCols as CFArray, locations: [0.0, 0.48, 1.0]) {
+                cg.drawLinearGradient(sGrad, start: CGPoint(x: cx, y: seaHorizonY), end: CGPoint(x: cx, y: H), options: [])
+            }
+
+            // Organic Localized Open-Sea Swell Patches (Soft overlapping diagonal water-swell depth pillows — zero edge-to-edge horizontal bars!)
+            let seaSpan = H - seaHorizonY
+            for sIdx in 0..<14 {
+                let v = pow(CGFloat(sIdx) / 13.0, 1.30)
+                let sx = W * (-0.10 + halton(sIdx + 3, base: 2) * 1.20)
+                let sy = seaHorizonY + 14.0 + v * (seaSpan * 0.85)
+                let rx = W * (0.26 + v * 0.28)
+                let ry = 4.5 + v * 16.0
+                let swellCol = isDark ? c(0.008, 0.035, 0.07, 0.26) : c(0.10, 0.32, 0.44, 0.18)
+                if let sg = CGGradient(colorsSpace: space, colors: [swellCol, c(0, 0, 0, 0)] as CFArray, locations: [0.0, 1.0]) {
+                    cg.saveGState()
+                    cg.translateBy(x: sx, y: sy)
+                    cg.rotate(by: (hash01(sIdx * 23) - 0.5) * 0.08)
+                    cg.scaleBy(x: 1.0, y: ry / max(1.0, rx))
+                    cg.drawRadialGradient(sg, startCenter: .zero, startRadius: 0, endCenter: .zero, endRadius: rx, options: [.drawsBeforeStartLocation])
+                    cg.restoreGState()
+                }
+            }
+
+            // Soft ambient moonbeam glow on the water surface beneath the Gibbous Moon
+            if let beamG = CGGradient(
+                colorsSpace: space,
+                colors: [
+                    isDark ? c(0.76, 0.94, 0.98, 0.26) : c(1.00, 0.99, 0.94, 0.42),
+                    c(1, 1, 1, 0)
+                ] as CFArray,
+                locations: [0.0, 1.0]
+            ) {
+                cg.saveGState()
+                cg.translateBy(x: moonX - 8.0, y: seaHorizonY + seaSpan * 0.36)
+                cg.scaleBy(x: 0.56, y: 1.28)
+                cg.drawRadialGradient(beamG, startCenter: .zero, startRadius: 0, endCenter: .zero, endRadius: seaSpan * 0.58, options: [.drawsBeforeStartLocation])
+                cg.restoreGState()
+            }
+
+            // 190 Natural Perspective-Foreshortened Fresnel Sea-Wave Moonbeam Shimmer Strokes!
+            for gIdx in 0..<190 {
+                let u = halton(gIdx + 11, base: 2)
+                let v = pow(halton(gIdx + 11, base: 3), 1.42)
+                let gy = seaHorizonY + 2.0 + v * (seaSpan * 0.88)
+                let coneHalfW = 11.0 + v * (W * 0.26)
+                let axisX = moonX - v * 18.0
+                let gx = axisX + (u * 2.0 - 1.0) * coneHalfW
+                let centerWeight = max(0.0, 1.0 - abs(u * 2.0 - 1.0))
+                let alpha = (0.14 + pow(centerWeight, 1.75) * 0.68) * (1.0 - v * 0.42)
+                guard alpha > 0.035 else { continue }
+                let halfW = (2.8 + hash01(gIdx * 29 + 5) * 13.5 * (0.4 + centerWeight * 0.6)) * (0.42 + v * 1.10)
+                let isWarm = (gIdx % 4 == 0)
+                cg.setStrokeColor(
+                    isDark
+                        ? (isWarm ? c(1.00, 0.93, 0.72, alpha) : c(0.88, 0.98, 1.00, alpha))
+                        : (isWarm ? c(1.00, 0.97, 0.86, alpha * 0.96) : c(0.98, 1.00, 1.00, alpha * 0.96))
+                )
+                cg.setLineWidth(0.55 + v * 1.05)
+                cg.setLineCap(.round)
+                cg.move(to: CGPoint(x: gx - halfW, y: gy))
+                cg.addLine(to: CGPoint(x: gx + halfW, y: gy))
+                cg.strokePath()
+            }
+            cg.restoreGState()
+
+        case .mawlidNabi:
+            // 7. MAWLID AN-NABI (12 RABI' AL-AWWAL): Radiant 12th-Night Al-Badr Full Moon Rising Above 3D-Sculpted Misty Valley Slopes of Thaniyyatul Wada'
+            if !isDark {
+                if let skyWash = CGGradient(
+                    colorsSpace: space,
+                    colors: [c(0.74, 0.85, 0.74, 0.70), c(0.82, 0.90, 0.81, 0.46), c(1, 1, 1, 0)] as CFArray,
+                    locations: [0.0, 0.68, 1.0]
+                ) {
+                    cg.drawLinearGradient(skyWash, start: CGPoint(x: cx, y: 0), end: CGPoint(x: cx, y: H * 0.64), options: [])
+                }
+            }
+
+            drawFullScreenStarfield(
+                cg: cg,
+                width: W,
+                maxY: H * 0.56,
+                count: 90,
+                seed: 12,
+                isDark: isDark,
+                warmTint: (1.00, 0.93, 0.80),
+                coolTint: (0.88, 0.96, 0.90)
+            )
+
+            // Photorealistic Full Al-Badr Moon Glowing Cleanly Between Crest Logo (<=0.32H) and Calligraphy (~0.57H)!
+            drawPhotorealisticMoonSphere(
+                cg: cg,
+                cx: cx,
+                cy: H * 0.415,
+                radius: 26.5,
+                illumination: 1.0,
+                isDark: isDark,
+                warmTint: true
+            )
+
+            // Distant soft Madinah ridge behind the valley pass
+            drawFullBleedMountainLayer(
+                cg: cg,
+                width: W,
+                height: H,
+                baseY: H * 0.695,
+                relief: 14.0,
+                peakCenterX: cx,
+                peakProminence: 10.0,
+                peakWidth: W * 0.32,
+                seed: 569,
+                freq: 2.6,
+                topColor: isDark ? c(0.14, 0.24, 0.16, 0.54) : c(0.66, 0.78, 0.66, 0.68),
+                bottomColor: isDark ? c(0.06, 0.12, 0.08, 0.78) : c(0.76, 0.85, 0.75, 0.82)
+            )
+
+            // Left & Right Framing 3D-Sculpted Valley Slopes of Thaniyyatul Wada'
+            drawFullBleedMountainLayer(
+                cg: cg,
+                width: W,
+                height: H,
+                baseY: H * 0.735,
+                relief: 22.0,
+                peakCenterX: W * 0.07,
+                peakProminence: 76.0,
+                peakWidth: W * 0.31,
+                seed: 570,
+                freq: 3.2,
+                topColor: isDark ? c(0.15, 0.27, 0.18, 0.92) : c(0.46, 0.62, 0.48, 0.89),
+                bottomColor: isDark ? c(0.04, 0.09, 0.06, 0.99) : c(0.32, 0.48, 0.35, 0.98),
+                spurLightColor: isDark ? c(1.00, 0.92, 0.70, 0.19) : c(1.00, 0.96, 0.80, 0.32),
+                lightFromRight: true,
+                rimColor: isDark ? c(1.00, 0.90, 0.66, 0.58) : c(0.96, 0.76, 0.34, 0.70)
+            )
+            drawFullBleedMountainLayer(
+                cg: cg,
+                width: W,
+                height: H,
+                baseY: H * 0.755,
+                relief: 22.0,
+                peakCenterX: W * 0.93,
+                peakProminence: 82.0,
+                peakWidth: W * 0.32,
+                seed: 571,
+                freq: 3.3,
+                topColor: isDark ? c(0.12, 0.22, 0.15, 0.96) : c(0.38, 0.54, 0.40, 0.94),
+                bottomColor: isDark ? c(0.03, 0.07, 0.045, 1.0) : c(0.26, 0.40, 0.29, 1.0),
+                spurLightColor: isDark ? c(1.00, 0.90, 0.66, 0.17) : c(1.00, 0.94, 0.78, 0.28),
+                lightFromRight: false,
+                rimColor: isDark ? c(1.00, 0.88, 0.64, 0.54) : c(0.94, 0.72, 0.32, 0.66)
+            )
+
+            // Organic Spring Morning Valley Dew-Mist Pooling Gently Through the Center Pass
+            drawOrganicValleyMist(
+                cg: cg,
+                width: W,
+                centerY: H * 0.745,
+                spreadY: 44.0,
+                color: isDark ? c(1.00, 0.92, 0.74, 0.16) : c(1.00, 0.98, 0.92, 0.62),
+                seed: 577,
+                puffs: 8
+            )
+
+        case .israMiraj:
+            // 8. ISRA' & MI'RAJ (27 RAJAB): Full-Screen Starlit Night Cosmos, Soft Feathered Celestial Aurora Silk & Serene Curved Planetary Horizon
+            drawFullScreenStarfield(
+                cg: cg,
+                width: W,
+                maxY: H * 0.66,
+                count: 205,
+                seed: 27,
+                isDark: isDark,
+                warmTint: (1.00, 0.93, 0.74),
+                coolTint: (0.74, 0.94, 1.00)
+            )
+
+            // Soft Feathered Translucent Celestial Aurora Silk Curtains (Feathered at Both Top & Bottom — Zero Hard Wire Edge!)
+            for ribbon in 0..<2 {
+                let yBase = H * (ribbon == 0 ? 0.46 : 0.405)
+                let curtainH = H * (ribbon == 0 ? 0.125 : 0.095)
+                let steps = 64
+                let curtain = CGMutablePath()
+                var lowerPts: [CGPoint] = []
+                var upperPts: [CGPoint] = []
+                for s in 0...steps {
+                    let t = CGFloat(s) / CGFloat(steps)
+                    let x = -12.0 + t * (W + 24.0)
+                    let wave = sin(t * .pi * 2.1 + CGFloat(ribbon) * 1.45) * 20.0
+                        + cos(t * .pi * 3.2 - CGFloat(ribbon) * 0.9) * 8.0
+                    let yLow = yBase + wave
+                    let env = 0.50 + 0.50 * sin(t * .pi)
+                    lowerPts.append(CGPoint(x: x, y: yLow + 14.0))
+                    upperPts.append(CGPoint(x: x + (ribbon == 0 ? 8.0 : -6.0), y: yLow - curtainH * env))
+                }
+                if let first = lowerPts.first {
+                    curtain.move(to: first)
+                    for pt in lowerPts.dropFirst() { curtain.addLine(to: pt) }
+                    for pt in upperPts.reversed() { curtain.addLine(to: pt) }
+                    curtain.closeSubpath()
+                }
+
+                cg.saveGState()
+                cg.addPath(curtain)
+                cg.clip()
+                let aCols: [CGColor] = isDark
+                    ? (ribbon == 0
+                        ? [c(0.98, 0.86, 0.46, 0.0), c(0.98, 0.86, 0.46, 0.24), c(0.24, 0.86, 0.98, 0.18), c(0.24, 0.86, 0.98, 0.0)]
+                        : [c(0.32, 0.90, 1.00, 0.0), c(0.32, 0.90, 1.00, 0.20), c(0.54, 0.68, 0.98, 0.10), c(0, 0, 0, 0)])
+                    : (ribbon == 0
+                        ? [c(0.92, 0.66, 0.16, 0.0), c(0.92, 0.66, 0.16, 0.24), c(0.14, 0.58, 0.88, 0.18), c(1, 1, 1, 0)]
+                        : [c(0.16, 0.60, 0.88, 0.0), c(0.16, 0.60, 0.88, 0.20), c(0.38, 0.54, 0.88, 0.10), c(1, 1, 1, 0)])
+                if let ag = CGGradient(colorsSpace: space, colors: aCols as CFArray, locations: [0.0, 0.18, 0.52, 1.0]) {
+                    cg.drawLinearGradient(ag, start: CGPoint(x: cx, y: yBase + 28.0), end: CGPoint(x: cx, y: yBase - curtainH - 16.0), options: [])
+                }
+                cg.restoreGState()
+            }
+
+            // Full-Bleed Curved Midnight Earth Horizon Reaching Bottom Bezel (With Crisp Luminous Atmospheric Refraction Rim!)
+            let apexY = H * 0.675
+            let earthR = W * 1.50
+            let earthCY = apexY + earthR
+            let rimAtmoCols: [CGColor] = isDark
+                ? [c(0.86, 0.97, 1.00, 0.62), c(0.28, 0.78, 0.98, 0.30), c(0.16, 0.42, 0.84, 0.10), c(0, 0, 0, 0)]
+                : [c(0.20, 0.60, 0.90, 0.52), c(0.38, 0.74, 0.95, 0.24), c(0.62, 0.86, 0.98, 0.08), c(1, 1, 1, 0)]
+            if let rimG = CGGradient(colorsSpace: space, colors: rimAtmoCols as CFArray, locations: [0.0, 0.22, 0.58, 1.0]) {
+                cg.drawRadialGradient(rimG, startCenter: CGPoint(x: cx, y: earthCY), startRadius: earthR - 2.0, endCenter: CGPoint(x: cx, y: earthCY), endRadius: earthR + H * 0.14, options: [])
+            }
+
+            let eRect = CGRect(x: cx - earthR, y: earthCY - earthR, width: earthR * 2.0, height: earthR * 2.0)
+            cg.saveGState()
+            cg.addEllipse(in: eRect)
+            cg.clip()
+            let eCols: [CGColor] = isDark
+                ? [c(0.03, 0.08, 0.18, 0.98), c(0.01, 0.025, 0.07, 1.0)]
+                : [c(0.60, 0.76, 0.90, 0.96), c(0.44, 0.62, 0.82, 1.0)]
+            if let eg = CGGradient(colorsSpace: space, colors: eCols as CFArray, locations: [0.0, 1.0]) {
+                cg.drawLinearGradient(eg, start: CGPoint(x: cx, y: apexY), end: CGPoint(x: cx, y: H), options: [.drawsAfterEndLocation])
+            }
+            cg.restoreGState()
+
+            // Crisp cyan-gold upper atmospheric refraction arc along Earth's curvature
+            let earthArc = CGMutablePath()
+            earthArc.addArc(center: CGPoint(x: cx, y: earthCY), radius: earthR, startAngle: .pi * 1.30, endAngle: .pi * 1.70, clockwise: false)
+            cg.saveGState()
+            cg.setShadow(offset: .zero, blur: 10.0, color: isDark ? c(0.56, 0.92, 1.00, 0.80) : c(0.20, 0.62, 0.92, 0.65))
+            strokeGradientPath(
+                cg: cg,
+                path: earthArc,
+                lineWidth: 2.0,
+                colors: [
+                    isDark ? c(0.28, 0.74, 0.96, 0.32) : c(0.36, 0.70, 0.92, 0.30),
+                    isDark ? c(0.96, 0.99, 1.00, 0.95) : c(1.00, 0.96, 0.82, 0.94),
+                    isDark ? c(0.28, 0.74, 0.96, 0.32) : c(0.36, 0.70, 0.92, 0.30)
+                ],
+                locations: [0.0, 0.50, 1.0],
+                start: CGPoint(x: 0, y: apexY + 20),
+                end: CGPoint(x: W, y: apexY + 20)
+            )
+            cg.restoreGState()
+        }
+    }
+
+    /// Draws master Thuluth calligraphy poised inside atmospheric scenery with a soft optical glow/cushion so every stroke & harakat reads crisply without any flat circle sticker!
+    static func drawAtmosphericCalligraphy(
+        cg: CGContext,
+        occasion: IslamicSpecialOccasion,
+        cx: CGFloat,
+        cy: CGFloat,
+        maxWidth: CGFloat,
+        maxHeight: CGFloat,
+        isDark: Bool,
+        shadowGlowColor: CGColor,
+        topColor: CGColor,
+        midColor: CGColor,
+        botColor: CGColor
+    ) {
+        let glyph = QuranOccasionCalligraphyView.normalizedGlyph(for: occasion)
+        let targetH = min(maxHeight, maxWidth / max(1.0, glyph.aspect))
+        let w = targetH * glyph.aspect
+        var t = CGAffineTransform(scaleX: w, y: targetH)
+            .concatenating(CGAffineTransform(translationX: cx - w * 0.5, y: cy - targetH * 0.5))
+        guard let p = glyph.path.copy(using: &t) else { return }
+
+        // Soft optical contrast halo directly hugging the Thuluth strokes
+        cg.saveGState()
+        cg.setShadow(offset: CGSize(width: 0, height: isDark ? 1.5 : 1.0), blur: isDark ? 12.0 : 10.0, color: shadowGlowColor)
+        cg.addPath(p)
+        cg.setFillColor(topColor)
+        cg.fillPath()
+        cg.restoreGState()
+
+        drawNormalizedGlyph(
+            cg: cg,
+            item: glyph,
+            cx: cx,
+            cy: cy,
+            height: targetH,
+            topColor: topColor,
+            midColor: midColor,
+            botColor: botColor
+        )
+    }
 }
 
 // MARK: - 11 Distinct Special-Occasion Welcome & Start Page Centerpieces (@3x Cached Metal Texture — 0.0% Continuous CPU!)
@@ -1092,171 +2548,35 @@ struct QuranSpecialStartCenterpieceView: View {
                 )
 
             case .laylatulQadr:
-                // 3. LAYLATUL QADR: 12-Fold Celestial Shamsa al-Qadr ({12/5} + {12/4} Compass Rosette) + 24 Fajr Rays + Master Thuluth ليلة القدر
-                let auraCols: [CGColor] = isDark
-                    ? [QuranSpecialArtGeometry.c(0.96, 0.88, 1.00, 0.26), QuranSpecialArtGeometry.c(0.56, 0.42, 0.92, 0.12), QuranSpecialArtGeometry.c(0, 0, 0, 0)]
-                    : [QuranSpecialArtGeometry.c(0.44, 0.26, 0.76, 0.18), QuranSpecialArtGeometry.c(0.76, 0.54, 0.16, 0.10), QuranSpecialArtGeometry.c(0, 0, 0, 0)]
-                if let aGrad = CGGradient(colorsSpace: space, colors: auraCols as CFArray, locations: [0.0, 0.52, 1.0]) {
-                    cg.drawRadialGradient(aGrad, startCenter: CGPoint(x: cx, y: cy), startRadius: 0, endCenter: CGPoint(x: cx, y: cy), endRadius: 150.0, options: [])
-                }
-
-                // 24 razor-fine radial Fajr light rays ("Salāmun hiya ḥattā maṭla'il-fajr")
-                let rays = CGMutablePath()
-                for i in 0..<24 {
-                    let ang = (CGFloat(i) / 24.0) * 2.0 * .pi
-                    let rIn: CGFloat = (i % 2 == 0) ? 70.0 : 84.0
-                    let rOut: CGFloat = (i % 2 == 0) ? 136.0 : 122.0
-                    rays.move(to: CGPoint(x: cx + cos(ang) * rIn, y: cy + sin(ang) * rIn))
-                    rays.addLine(to: CGPoint(x: cx + cos(ang) * rOut, y: cy + sin(ang) * rOut))
-                }
-                QuranSpecialArtGeometry.strokeGradientPath(
+                // Master Thuluth ليلة القدر Floating Weightlessly Over the Full-Screen Planetary Fajr Horizon
+                QuranSpecialArtGeometry.drawAtmosphericCalligraphy(
                     cg: cg,
-                    path: rays,
-                    lineWidth: isDark ? 0.70 : 0.85,
-                    colors: [
-                        isDark ? QuranSpecialArtGeometry.c(0.96, 0.92, 1.00, 0.48) : QuranSpecialArtGeometry.c(0.40, 0.22, 0.68, 0.44),
-                        isDark ? QuranSpecialArtGeometry.c(0.96, 0.80, 0.46, 0.24) : QuranSpecialArtGeometry.c(0.72, 0.48, 0.10, 0.26)
-                    ],
-                    locations: [0.0, 1.0],
-                    start: CGPoint(x: cx, y: cy - 136.0),
-                    end: CGPoint(x: cx, y: cy + 136.0)
-                )
-
-                // Concentric {12/5} & {12/4} Classical Andalusian Shamsa Star Polygons
-                let star12Outer = QuranSpecialArtGeometry.makeSchlafliStarPath(cx: cx, cy: cy, radius: 112.0, n: 12, step: 5)
-                let star12Inner = QuranSpecialArtGeometry.makeSchlafliStarPath(cx: cx, cy: cy, radius: 92.0, n: 12, step: 4, rotationRad: -.pi * 0.5 + .pi / 12.0)
-                QuranSpecialArtGeometry.strokeGradientPath(
-                    cg: cg,
-                    path: star12Outer,
-                    lineWidth: isDark ? 1.15 : 1.30,
-                    colors: isDark
-                        ? [QuranSpecialArtGeometry.c(0.98, 0.94, 1.00, 0.78), QuranSpecialArtGeometry.c(0.94, 0.78, 0.46, 0.64)]
-                        : [QuranSpecialArtGeometry.c(0.34, 0.18, 0.60, 0.72), QuranSpecialArtGeometry.c(0.68, 0.45, 0.09, 0.72)],
-                    locations: [0.0, 1.0],
-                    start: CGPoint(x: cx - 112, y: cy - 112),
-                    end: CGPoint(x: cx + 112, y: cy + 112)
-                )
-                QuranSpecialArtGeometry.strokeGradientPath(
-                    cg: cg,
-                    path: star12Inner,
-                    lineWidth: isDark ? 0.75 : 0.90,
-                    colors: isDark
-                        ? [QuranSpecialArtGeometry.c(0.96, 0.82, 0.50, 0.54), QuranSpecialArtGeometry.c(0.84, 0.76, 1.00, 0.48)]
-                        : [QuranSpecialArtGeometry.c(0.68, 0.45, 0.09, 0.58), QuranSpecialArtGeometry.c(0.34, 0.18, 0.60, 0.52)],
-                    locations: [0.0, 1.0],
-                    start: CGPoint(x: cx, y: cy - 92),
-                    end: CGPoint(x: cx, y: cy + 92)
-                )
-
-                // Clear inner sanctuary circle halo + 12 pinpoint star nodes
-                cg.setFillColor(isDark ? QuranSpecialArtGeometry.c(0.08, 0.05, 0.18, 0.68) : QuranSpecialArtGeometry.c(0.97, 0.95, 1.00, 0.84))
-                cg.fillEllipse(in: CGRect(x: cx - 64.0, y: cy - 64.0, width: 128.0, height: 128.0))
-                cg.setStrokeColor(isDark ? QuranSpecialArtGeometry.c(0.98, 0.88, 0.62, 0.62) : QuranSpecialArtGeometry.c(0.64, 0.42, 0.08, 0.68))
-                cg.setLineWidth(1.0)
-                cg.strokeEllipse(in: CGRect(x: cx - 64.0, y: cy - 64.0, width: 128.0, height: 128.0))
-
-                for i in 0..<12 {
-                    let ang = -.pi * 0.5 + (CGFloat(i) / 12.0) * 2.0 * .pi
-                    let px = cx + cos(ang) * 112.0
-                    let py = cy + sin(ang) * 112.0
-                    let r: CGFloat = (i % 3 == 0) ? 2.2 : 1.4
-                    cg.setFillColor(isDark ? QuranSpecialArtGeometry.c(1.00, 0.94, 0.78, 0.88) : QuranSpecialArtGeometry.c(0.66, 0.43, 0.08, 0.86))
-                    cg.fillEllipse(in: CGRect(x: px - r, y: py - r, width: r * 2.0, height: r * 2.0))
-                }
-
-                let qadrGlyph = QuranOccasionCalligraphyView.normalizedGlyph(for: .laylatulQadr)
-                QuranSpecialArtGeometry.drawNormalizedGlyph(
-                    cg: cg,
-                    item: qadrGlyph,
+                    occasion: .laylatulQadr,
                     cx: cx,
-                    cy: cy + 2.0,
-                    height: 36.0,
-                    topColor: isDark ? QuranSpecialArtGeometry.c(1.00, 0.98, 1.00) : QuranSpecialArtGeometry.c(0.22, 0.11, 0.44),
-                    midColor: isDark ? QuranSpecialArtGeometry.c(0.95, 0.79, 0.44) : QuranSpecialArtGeometry.c(0.64, 0.42, 0.09),
-                    botColor: isDark ? QuranSpecialArtGeometry.c(0.90, 0.84, 1.00) : QuranSpecialArtGeometry.c(0.26, 0.14, 0.50)
+                    cy: 138.0,
+                    maxWidth: 168.0,
+                    maxHeight: 42.0,
+                    isDark: isDark,
+                    shadowGlowColor: isDark ? QuranSpecialArtGeometry.c(0.04, 0.02, 0.12, 0.85) : QuranSpecialArtGeometry.c(1.0, 0.98, 1.0, 0.92),
+                    topColor: isDark ? QuranSpecialArtGeometry.c(1.00, 0.98, 1.00) : QuranSpecialArtGeometry.c(0.20, 0.10, 0.42),
+                    midColor: isDark ? QuranSpecialArtGeometry.c(0.96, 0.82, 0.48) : QuranSpecialArtGeometry.c(0.62, 0.40, 0.08),
+                    botColor: isDark ? QuranSpecialArtGeometry.c(0.90, 0.84, 1.00) : QuranSpecialArtGeometry.c(0.24, 0.13, 0.48)
                 )
 
             case .nuzululQuran:
-                // 4. NUZULUL QUR'AN: 1924 Royal Cairo / Mamluk Illuminated Mushaf Sarlawh Tablet + DecoType Anzah Marginal Brackets + نزول القرآن
-                let wahyCols: [CGColor] = isDark
-                    ? [QuranSpecialArtGeometry.c(0.98, 0.86, 0.48, 0.24), QuranSpecialArtGeometry.c(0.14, 0.56, 0.76, 0.12), QuranSpecialArtGeometry.c(0, 0, 0, 0)]
-                    : [QuranSpecialArtGeometry.c(0.84, 0.58, 0.12, 0.22), QuranSpecialArtGeometry.c(0.08, 0.36, 0.58, 0.10), QuranSpecialArtGeometry.c(0, 0, 0, 0)]
-                if let wGrad = CGGradient(colorsSpace: space, colors: wahyCols as CFArray, locations: [0.0, 0.54, 1.0]) {
-                    cg.drawRadialGradient(wGrad, startCenter: CGPoint(x: cx, y: cy), startRadius: 0, endCenter: CGPoint(x: cx, y: cy), endRadius: 152.0, options: [])
-                }
-
-                // Vertical descending Wahy illumination beam behind the Mushaf Sarlawh tablet
-                let beamRect = CGRect(x: cx - 44.0, y: 24.0, width: 88.0, height: 272.0)
-                cg.saveGState()
-                cg.clip(to: beamRect)
-                if let vGrad = CGGradient(
-                    colorsSpace: space,
-                    colors: [
-                        QuranSpecialArtGeometry.c(1, 1, 1, 0),
-                        isDark ? QuranSpecialArtGeometry.c(1.00, 0.92, 0.64, 0.16) : QuranSpecialArtGeometry.c(0.82, 0.56, 0.12, 0.16),
-                        QuranSpecialArtGeometry.c(1, 1, 1, 0)
-                    ] as CFArray,
-                    locations: [0.0, 0.50, 1.0]
-                ) {
-                    cg.drawLinearGradient(vGrad, start: CGPoint(x: cx, y: 24.0), end: CGPoint(x: cx, y: 296.0), options: [])
-                }
-                cg.restoreGState()
-
-                // Crown & Base DecoType Mishafi Rub' el-Hizb Shamsa Rosettes
-                let shamsa = QuranMushafIlluminationView.normalizedGlyph(for: .rubElHizbShamsa)
-                let shTop = isDark ? QuranSpecialArtGeometry.c(1.00, 0.94, 0.74, 0.84) : QuranSpecialArtGeometry.c(0.72, 0.48, 0.08, 0.86)
-                let shMid = isDark ? QuranSpecialArtGeometry.c(0.38, 0.82, 0.94, 0.76) : QuranSpecialArtGeometry.c(0.08, 0.34, 0.56, 0.82)
-                QuranSpecialArtGeometry.drawNormalizedGlyph(cg: cg, item: shamsa, cx: cx, cy: cy - 84.0, height: 34.0, topColor: shTop, midColor: shMid, botColor: shTop)
-                QuranSpecialArtGeometry.drawNormalizedGlyph(cg: cg, item: shamsa, cx: cx, cy: cy + 84.0, height: 26.0, topColor: shTop, midColor: shMid, botColor: shTop)
-
-                // Left & Right DecoType Mishafi Embracing Marginal Anzah Palmettes
-                let leftBracket = QuranMushafIlluminationView.normalizedGlyph(for: .embracingBracketLeft)
-                let rightBracket = QuranMushafIlluminationView.normalizedGlyph(for: .embracingBracketRight)
-                QuranSpecialArtGeometry.drawNormalizedGlyph(cg: cg, item: leftBracket, cx: cx - 112.0, cy: cy, height: 108.0, topColor: shTop, midColor: shMid, botColor: shTop)
-                QuranSpecialArtGeometry.drawNormalizedGlyph(cg: cg, item: rightBracket, cx: cx + 112.0, cy: cy, height: 108.0, topColor: shTop, midColor: shMid, botColor: shTop)
-
-                // Double-Ruled Chamfered Mamluk Mushaf Jadwal Tablet
-                let outerJadwal = QuranSpecialArtGeometry.makeChamferedJadwalRectPath(cx: cx, cy: cy, halfW: 90.0, halfH: 56.0, chamfer: 18.0)
-                let innerJadwal = QuranSpecialArtGeometry.makeChamferedJadwalRectPath(cx: cx, cy: cy, halfW: 83.0, halfH: 49.0, chamfer: 15.0)
-                cg.saveGState()
-                cg.addPath(outerJadwal)
-                cg.setFillColor(isDark ? QuranSpecialArtGeometry.c(0.04, 0.12, 0.22, 0.72) : QuranSpecialArtGeometry.c(0.99, 0.97, 0.91, 0.88))
-                cg.fillPath()
-                cg.restoreGState()
-
-                QuranSpecialArtGeometry.strokeGradientPath(
+                // Master Thuluth نزول القرآن Floating Cleanly Above the Summit of Jabal an-Noor
+                QuranSpecialArtGeometry.drawAtmosphericCalligraphy(
                     cg: cg,
-                    path: outerJadwal,
-                    lineWidth: isDark ? 1.35 : 1.50,
-                    colors: isDark
-                        ? [QuranSpecialArtGeometry.c(1.00, 0.94, 0.74, 0.86), QuranSpecialArtGeometry.c(0.88, 0.66, 0.24, 0.78)]
-                        : [QuranSpecialArtGeometry.c(0.70, 0.46, 0.08, 0.88), QuranSpecialArtGeometry.c(0.08, 0.32, 0.52, 0.78)],
-                    locations: [0.0, 1.0],
-                    start: CGPoint(x: cx - 90, y: cy - 56),
-                    end: CGPoint(x: cx + 90, y: cy + 56)
-                )
-                QuranSpecialArtGeometry.strokeGradientPath(
-                    cg: cg,
-                    path: innerJadwal,
-                    lineWidth: 0.75,
-                    colors: isDark
-                        ? [QuranSpecialArtGeometry.c(0.56, 0.88, 0.98, 0.56), QuranSpecialArtGeometry.c(1.00, 0.90, 0.62, 0.56)]
-                        : [QuranSpecialArtGeometry.c(0.08, 0.34, 0.56, 0.58), QuranSpecialArtGeometry.c(0.72, 0.48, 0.08, 0.58)],
-                    locations: [0.0, 1.0],
-                    start: CGPoint(x: cx - 83, y: cy),
-                    end: CGPoint(x: cx + 83, y: cy)
-                )
-
-                let nuzulGlyph = QuranOccasionCalligraphyView.normalizedGlyph(for: .nuzululQuran)
-                QuranSpecialArtGeometry.drawNormalizedGlyph(
-                    cg: cg,
-                    item: nuzulGlyph,
+                    occasion: .nuzululQuran,
                     cx: cx,
-                    cy: cy + 2.0,
-                    height: 36.0,
-                    topColor: isDark ? QuranSpecialArtGeometry.c(1.00, 0.97, 0.86) : QuranSpecialArtGeometry.c(0.06, 0.23, 0.40),
-                    midColor: isDark ? QuranSpecialArtGeometry.c(0.95, 0.76, 0.34) : QuranSpecialArtGeometry.c(0.64, 0.42, 0.08),
-                    botColor: isDark ? QuranSpecialArtGeometry.c(0.84, 0.94, 1.00) : QuranSpecialArtGeometry.c(0.08, 0.28, 0.46)
+                    cy: 108.0,
+                    maxWidth: 166.0,
+                    maxHeight: 40.0,
+                    isDark: isDark,
+                    shadowGlowColor: isDark ? QuranSpecialArtGeometry.c(0.02, 0.08, 0.16, 0.85) : QuranSpecialArtGeometry.c(1.0, 0.98, 0.93, 0.94),
+                    topColor: isDark ? QuranSpecialArtGeometry.c(1.00, 0.98, 0.88) : QuranSpecialArtGeometry.c(0.06, 0.22, 0.38),
+                    midColor: isDark ? QuranSpecialArtGeometry.c(0.95, 0.77, 0.36) : QuranSpecialArtGeometry.c(0.64, 0.42, 0.08),
+                    botColor: isDark ? QuranSpecialArtGeometry.c(0.84, 0.94, 1.00) : QuranSpecialArtGeometry.c(0.08, 0.27, 0.45)
                 )
 
             case .eidAlFitr:
@@ -1325,430 +2645,93 @@ struct QuranSpecialStartCenterpieceView: View {
                 )
 
             case .dayOfArafah:
-                // 6. DAY OF 'ARAFAH: Luminous Afternoon Solar Zenith of Wuquf + Graduated Qibla Meridian Ring + Architectural Horizon Contours + يوم عرفة
-                let sunCY = cy - 12.0
-                let sunAura: [CGColor] = isDark
-                    ? [QuranSpecialArtGeometry.c(1.00, 0.84, 0.46, 0.34), QuranSpecialArtGeometry.c(0.88, 0.48, 0.18, 0.12), QuranSpecialArtGeometry.c(0, 0, 0, 0)]
-                    : [QuranSpecialArtGeometry.c(0.92, 0.58, 0.14, 0.30), QuranSpecialArtGeometry.c(0.76, 0.38, 0.10, 0.10), QuranSpecialArtGeometry.c(0, 0, 0, 0)]
-                if let sGlow = CGGradient(colorsSpace: space, colors: sunAura as CFArray, locations: [0.0, 0.48, 1.0]) {
-                    cg.drawRadialGradient(sGlow, startCenter: CGPoint(x: cx, y: sunCY - 18.0), startRadius: 0, endCenter: CGPoint(x: cx, y: cy), endRadius: 150.0, options: [])
-                }
-
-                // Graduated Mecca Meridian Compass Ring (36 solar azimuth ticks)
-                let ringR: CGFloat = 114.0
-                cg.setStrokeColor(isDark ? QuranSpecialArtGeometry.c(0.98, 0.84, 0.52, 0.44) : QuranSpecialArtGeometry.c(0.66, 0.38, 0.08, 0.52))
-                cg.setLineWidth(1.0)
-                cg.strokeEllipse(in: CGRect(x: cx - ringR, y: cy - ringR, width: ringR * 2, height: ringR * 2))
-                cg.setLineWidth(0.6)
-                cg.strokeEllipse(in: CGRect(x: cx - 98.0, y: cy - 98.0, width: 196.0, height: 196.0))
-
-                let ticks = CGMutablePath()
-                for i in 0..<36 {
-                    let ang = (CGFloat(i) / 36.0) * 2.0 * .pi
-                    let inner = (i % 3 == 0) ? (ringR - 8.5) : (ringR - 4.5)
-                    ticks.move(to: CGPoint(x: cx + cos(ang) * inner, y: cy + sin(ang) * inner))
-                    ticks.addLine(to: CGPoint(x: cx + cos(ang) * ringR, y: cy + sin(ang) * ringR))
-                }
-                cg.addPath(ticks)
-                cg.setStrokeColor(isDark ? QuranSpecialArtGeometry.c(1.00, 0.90, 0.64, 0.52) : QuranSpecialArtGeometry.c(0.64, 0.38, 0.08, 0.60))
-                cg.setLineWidth(0.75)
-                cg.strokePath()
-
-                // Luminous Golden Solar Disc Dome above Horizon
-                let sunDiscR: CGFloat = 34.0
-                let sunDiscCenter = CGPoint(x: cx, y: cy - 36.0)
-                cg.saveGState()
-                cg.addEllipse(in: CGRect(x: sunDiscCenter.x - sunDiscR, y: sunDiscCenter.y - sunDiscR, width: sunDiscR * 2, height: sunDiscR * 2))
-                cg.clip()
-                let sunCols: [CGColor] = isDark
-                    ? [QuranSpecialArtGeometry.c(1.00, 0.97, 0.84, 0.88), QuranSpecialArtGeometry.c(0.95, 0.68, 0.24, 0.42), QuranSpecialArtGeometry.c(0.95, 0.68, 0.24, 0.05)]
-                    : [QuranSpecialArtGeometry.c(0.96, 0.72, 0.20, 0.82), QuranSpecialArtGeometry.c(0.82, 0.46, 0.10, 0.38), QuranSpecialArtGeometry.c(0.82, 0.46, 0.10, 0.06)]
-                if let dGrad = CGGradient(colorsSpace: space, colors: sunCols as CFArray, locations: [0.0, 0.62, 1.0]) {
-                    cg.drawLinearGradient(dGrad, start: CGPoint(x: cx, y: sunDiscCenter.y - sunDiscR), end: CGPoint(x: cx, y: sunDiscCenter.y + sunDiscR), options: [])
-                }
-                cg.restoreGState()
-
-                // Clean Geometric Horizon Contour Arcs Clipped Inside Meridian Sanctuary
-                cg.saveGState()
-                cg.addEllipse(in: CGRect(x: cx - 98.0, y: cy - 98.0, width: 196.0, height: 196.0))
-                cg.clip()
-                for (yOff, archH, alpha) in [(CGFloat(34.0), CGFloat(24.0), CGFloat(0.66)), (CGFloat(48.0), CGFloat(18.0), CGFloat(0.44))] {
-                    let hArc = CGMutablePath()
-                    hArc.move(to: CGPoint(x: cx - 102.0, y: cy + yOff + 8.0))
-                    hArc.addQuadCurve(to: CGPoint(x: cx + 102.0, y: cy + yOff + 8.0), control: CGPoint(x: cx, y: cy + yOff - archH))
-                    QuranSpecialArtGeometry.strokeGradientPath(
-                        cg: cg,
-                        path: hArc,
-                        lineWidth: isDark ? 1.15 : 1.35,
-                        colors: [
-                            QuranSpecialArtGeometry.c(0, 0, 0, 0),
-                            isDark ? QuranSpecialArtGeometry.c(1.00, 0.88, 0.56, alpha) : QuranSpecialArtGeometry.c(0.64, 0.36, 0.08, alpha * 1.15),
-                            QuranSpecialArtGeometry.c(0, 0, 0, 0)
-                        ],
-                        locations: [0.0, 0.50, 1.0],
-                        start: CGPoint(x: cx - 98, y: cy),
-                        end: CGPoint(x: cx + 98, y: cy)
-                    )
-                }
-                cg.restoreGState()
-
-                let crown = QuranMushafIlluminationView.normalizedGlyph(for: .bulaqChrysanthemum)
-                QuranSpecialArtGeometry.drawNormalizedGlyph(
+                QuranSpecialArtGeometry.drawAtmosphericCalligraphy(
                     cg: cg,
-                    item: crown,
-                    cx: cx,
-                    cy: cy - 98.0,
-                    height: 22.0,
-                    topColor: isDark ? QuranSpecialArtGeometry.c(1.00, 0.94, 0.74, 0.88) : QuranSpecialArtGeometry.c(0.68, 0.40, 0.08, 0.88),
-                    midColor: isDark ? QuranSpecialArtGeometry.c(0.90, 0.60, 0.22, 0.88) : QuranSpecialArtGeometry.c(0.50, 0.26, 0.05, 0.88),
-                    botColor: isDark ? QuranSpecialArtGeometry.c(1.00, 0.90, 0.64, 0.88) : QuranSpecialArtGeometry.c(0.68, 0.40, 0.08, 0.88)
-                )
-
-                let arafahGlyph = QuranOccasionCalligraphyView.normalizedGlyph(for: .dayOfArafah)
-                QuranSpecialArtGeometry.drawNormalizedGlyph(
-                    cg: cg,
-                    item: arafahGlyph,
-                    cx: cx,
-                    cy: cy + 16.0,
-                    height: 36.0,
-                    topColor: isDark ? QuranSpecialArtGeometry.c(1.00, 0.96, 0.86) : QuranSpecialArtGeometry.c(0.38, 0.18, 0.05),
-                    midColor: isDark ? QuranSpecialArtGeometry.c(0.95, 0.72, 0.32) : QuranSpecialArtGeometry.c(0.68, 0.40, 0.08),
-                    botColor: isDark ? QuranSpecialArtGeometry.c(0.99, 0.88, 0.66) : QuranSpecialArtGeometry.c(0.42, 0.21, 0.06)
+                    occasion: .dayOfArafah,
+                    cx: cx - 10.0,
+                    cy: 136.0,
+                    maxWidth: 168.0,
+                    maxHeight: 42.0,
+                    isDark: isDark,
+                    shadowGlowColor: isDark ? QuranSpecialArtGeometry.c(0.14, 0.06, 0.02, 0.82) : QuranSpecialArtGeometry.c(1.0, 0.96, 0.88, 0.94),
+                    topColor: isDark ? QuranSpecialArtGeometry.c(1.00, 0.97, 0.86) : QuranSpecialArtGeometry.c(0.36, 0.17, 0.04),
+                    midColor: isDark ? QuranSpecialArtGeometry.c(0.96, 0.74, 0.32) : QuranSpecialArtGeometry.c(0.68, 0.40, 0.08),
+                    botColor: isDark ? QuranSpecialArtGeometry.c(0.99, 0.89, 0.66) : QuranSpecialArtGeometry.c(0.42, 0.21, 0.06)
                 )
 
             case .eidAlAdha:
-                // 7. EID AL-ADHA: Sacred Ka'bah Kiswah Onyx & 24k Woven Gold Thread Rub' el-Hizb ({8/2}) Hizam Brocade Seal + عيد الأضحى المبارك
-                let kiswahAura: [CGColor] = isDark
-                    ? [QuranSpecialArtGeometry.c(0.98, 0.84, 0.42, 0.24), QuranSpecialArtGeometry.c(0.76, 0.56, 0.16, 0.08), QuranSpecialArtGeometry.c(0, 0, 0, 0)]
-                    : [QuranSpecialArtGeometry.c(0.78, 0.56, 0.12, 0.22), QuranSpecialArtGeometry.c(0.20, 0.18, 0.16, 0.08), QuranSpecialArtGeometry.c(0, 0, 0, 0)]
-                if let kGlow = CGGradient(colorsSpace: space, colors: kiswahAura as CFArray, locations: [0.0, 0.54, 1.0]) {
-                    cg.drawRadialGradient(kGlow, startCenter: CGPoint(x: cx, y: cy), startRadius: 0, endCenter: CGPoint(x: cx, y: cy), endRadius: 152.0, options: [])
-                }
-
-                // Outer & Inner Interlocked {8/2} Rub' el-Hizb Sanctuary Squares
-                let rubOuter = QuranSpecialArtGeometry.makeSchlafliStarPath(cx: cx, cy: cy, radius: 114.0, n: 8, step: 2, rotationRad: 0)
-                let rubInner = QuranSpecialArtGeometry.makeSchlafliStarPath(cx: cx, cy: cy, radius: 100.0, n: 8, step: 2, rotationRad: 0)
-
-                // Woven horizontal Kiswah gold-thread Hizam lines clipped between outer & inner Rub' el-Hizb!
-                cg.saveGState()
-                let bandClip = CGMutablePath()
-                bandClip.addPath(rubOuter)
-                bandClip.addPath(rubInner)
-                cg.addPath(bandClip)
-                cg.clip(using: .evenOdd)
-                cg.setStrokeColor(isDark ? QuranSpecialArtGeometry.c(0.98, 0.84, 0.44, 0.26) : QuranSpecialArtGeometry.c(0.66, 0.45, 0.08, 0.30))
-                cg.setLineWidth(0.65)
-                for yLine in stride(from: cy - 114.0, through: cy + 114.0, by: 3.5) {
-                    cg.move(to: CGPoint(x: cx - 116.0, y: yLine))
-                    cg.addLine(to: CGPoint(x: cx + 116.0, y: yLine))
-                }
-                cg.strokePath()
-                cg.restoreGState()
-
-                // Kiswah Onyx / Ivory inner sanctuary medallion backing
-                cg.saveGState()
-                cg.addPath(rubInner)
-                cg.setFillColor(isDark ? QuranSpecialArtGeometry.c(0.06, 0.06, 0.07, 0.78) : QuranSpecialArtGeometry.c(0.99, 0.98, 0.94, 0.90))
-                cg.fillPath()
-                cg.restoreGState()
-
-                let goldCols: [CGColor] = isDark
-                    ? [QuranSpecialArtGeometry.c(1.00, 0.94, 0.72, 0.88), QuranSpecialArtGeometry.c(0.88, 0.66, 0.22, 0.80), QuranSpecialArtGeometry.c(1.00, 0.90, 0.60, 0.88)]
-                    : [QuranSpecialArtGeometry.c(0.68, 0.46, 0.08, 0.90), QuranSpecialArtGeometry.c(0.20, 0.18, 0.16, 0.82), QuranSpecialArtGeometry.c(0.68, 0.46, 0.08, 0.90)]
-                QuranSpecialArtGeometry.strokeGradientPath(cg: cg, path: rubOuter, lineWidth: isDark ? 1.40 : 1.55, colors: goldCols, locations: [0.0, 0.50, 1.0], start: CGPoint(x: cx - 114, y: cy - 114), end: CGPoint(x: cx + 114, y: cy + 114))
-                QuranSpecialArtGeometry.strokeGradientPath(cg: cg, path: rubInner, lineWidth: 0.85, colors: goldCols, locations: [0.0, 0.50, 1.0], start: CGPoint(x: cx + 100, y: cy - 100), end: CGPoint(x: cx - 100, y: cy + 100))
-
-                // 8 Vertex Gold Finial Dots
-                for i in 0..<8 {
-                    let ang = (CGFloat(i) / 8.0) * 2.0 * .pi
-                    let px = cx + cos(ang) * 119.5
-                    let py = cy + sin(ang) * 119.5
-                    cg.setFillColor(isDark ? QuranSpecialArtGeometry.c(1.00, 0.90, 0.58, 0.86) : QuranSpecialArtGeometry.c(0.66, 0.44, 0.08, 0.88))
-                    cg.fillEllipse(in: CGRect(x: px - 2.1, y: py - 2.1, width: 4.2, height: 4.2))
-                }
-
-                // Inner Kiswah Hizam Cartouche + Master Thuluth عيد الأضحى المبارك
-                let hizamCartouche = QuranMushafIlluminationView.normalizedGlyph(for: .bulaqLotusCartouche)
-                QuranSpecialArtGeometry.drawNormalizedGlyph(
+                QuranSpecialArtGeometry.drawAtmosphericCalligraphy(
                     cg: cg,
-                    item: hizamCartouche,
+                    occasion: .eidAlAdha,
                     cx: cx,
-                    cy: cy,
-                    height: 98.0,
-                    topColor: isDark ? QuranSpecialArtGeometry.c(1.00, 0.92, 0.68, 0.68) : QuranSpecialArtGeometry.c(0.68, 0.46, 0.08, 0.72),
-                    midColor: isDark ? QuranSpecialArtGeometry.c(0.86, 0.64, 0.22, 0.68) : QuranSpecialArtGeometry.c(0.24, 0.22, 0.20, 0.68),
-                    botColor: isDark ? QuranSpecialArtGeometry.c(0.98, 0.88, 0.58, 0.68) : QuranSpecialArtGeometry.c(0.68, 0.46, 0.08, 0.72)
-                )
-
-                let adhaGlyph = QuranOccasionCalligraphyView.normalizedGlyph(for: .eidAlAdha)
-                let adhaH = min(25.0, 84.0 / max(1.0, adhaGlyph.aspect))
-                QuranSpecialArtGeometry.drawNormalizedGlyph(
-                    cg: cg,
-                    item: adhaGlyph,
-                    cx: cx,
-                    cy: cy,
-                    height: adhaH,
-                    topColor: isDark ? QuranSpecialArtGeometry.c(1.00, 0.97, 0.86) : QuranSpecialArtGeometry.c(0.12, 0.12, 0.13),
-                    midColor: isDark ? QuranSpecialArtGeometry.c(0.95, 0.76, 0.34) : QuranSpecialArtGeometry.c(0.66, 0.44, 0.08),
+                    cy: 126.0,
+                    maxWidth: 204.0,
+                    maxHeight: 35.0,
+                    isDark: isDark,
+                    shadowGlowColor: isDark ? QuranSpecialArtGeometry.c(0.05, 0.04, 0.04, 0.84) : QuranSpecialArtGeometry.c(1.0, 0.98, 0.94, 0.95),
+                    topColor: isDark ? QuranSpecialArtGeometry.c(1.00, 0.98, 0.88) : QuranSpecialArtGeometry.c(0.12, 0.12, 0.13),
+                    midColor: isDark ? QuranSpecialArtGeometry.c(0.95, 0.77, 0.34) : QuranSpecialArtGeometry.c(0.66, 0.44, 0.08),
                     botColor: isDark ? QuranSpecialArtGeometry.c(0.99, 0.91, 0.68) : QuranSpecialArtGeometry.c(0.16, 0.15, 0.14)
                 )
 
             case .islamicNewYear:
-                // 8. ISLAMIC NEW YEAR (1 MUHARRAM): 12-Mansion Manazil al-Qamar Astronomical Lunar Astrolabe Dial + Zenith Newborn Hilal + عام هجري مبارك
-                let astroAura: [CGColor] = isDark
-                    ? [QuranSpecialArtGeometry.c(0.94, 0.78, 0.56, 0.22), QuranSpecialArtGeometry.c(0.32, 0.48, 0.74, 0.12), QuranSpecialArtGeometry.c(0, 0, 0, 0)]
-                    : [QuranSpecialArtGeometry.c(0.72, 0.46, 0.16, 0.18), QuranSpecialArtGeometry.c(0.16, 0.28, 0.48, 0.10), QuranSpecialArtGeometry.c(0, 0, 0, 0)]
-                if let aGlow = CGGradient(colorsSpace: space, colors: astroAura as CFArray, locations: [0.0, 0.54, 1.0]) {
-                    cg.drawRadialGradient(aGlow, startCenter: CGPoint(x: cx, y: cy), startRadius: 0, endCenter: CGPoint(x: cx, y: cy), endRadius: 152.0, options: [])
-                }
-
-                // Precision Concentric Astrolabe Rings (12 Lunar Mansions of the Hijri Year)
-                let rOuter: CGFloat = 114.0
-                let rMid: CGFloat = 98.0
-                let rInner: CGFloat = 74.0
-                let ringColor = isDark ? QuranSpecialArtGeometry.c(0.96, 0.82, 0.60, 0.64) : QuranSpecialArtGeometry.c(0.60, 0.38, 0.12, 0.68)
-                let subColor = isDark ? QuranSpecialArtGeometry.c(0.78, 0.86, 0.98, 0.40) : QuranSpecialArtGeometry.c(0.14, 0.26, 0.44, 0.44)
-
-                cg.setStrokeColor(ringColor)
-                cg.setLineWidth(1.2)
-                cg.strokeEllipse(in: CGRect(x: cx - rOuter, y: cy - rOuter, width: rOuter * 2, height: rOuter * 2))
-                cg.setStrokeColor(subColor)
-                cg.setLineWidth(0.85)
-                cg.strokeEllipse(in: CGRect(x: cx - rMid, y: cy - rMid, width: rMid * 2, height: rMid * 2))
-                cg.setStrokeColor(ringColor)
-                cg.setLineWidth(0.75)
-                cg.strokeEllipse(in: CGRect(x: cx - rInner, y: cy - rInner, width: rInner * 2, height: rInner * 2))
-
-                // 12 Hijri Month Mansion Dividers + 72 Fine Astrolabe Degree Ticks
-                let dialTicks = CGMutablePath()
-                for i in 0..<72 {
-                    let ang = -.pi * 0.5 + (CGFloat(i) / 72.0) * 2.0 * .pi
-                    if i % 6 == 0 {
-                        // Skip top 12 o'clock divider where the newborn 1 Muharram Hilal sits!
-                        if i != 0 {
-                            dialTicks.move(to: CGPoint(x: cx + cos(ang) * rInner, y: cy + sin(ang) * rInner))
-                            dialTicks.addLine(to: CGPoint(x: cx + cos(ang) * rOuter, y: cy + sin(ang) * rOuter))
-                        }
-                    } else {
-                        dialTicks.move(to: CGPoint(x: cx + cos(ang) * (rOuter - 5.0), y: cy + sin(ang) * (rOuter - 5.0)))
-                        dialTicks.addLine(to: CGPoint(x: cx + cos(ang) * rOuter, y: cy + sin(ang) * rOuter))
-                    }
-                }
-                cg.addPath(dialTicks)
-                cg.setStrokeColor(isDark ? QuranSpecialArtGeometry.c(0.96, 0.84, 0.64, 0.44) : QuranSpecialArtGeometry.c(0.58, 0.36, 0.12, 0.50))
-                cg.setLineWidth(0.75)
-                cg.strokePath()
-
-                // Newborn 1 Muharram Hilal Crescent Poised at Zenith (12 o'clock)
-                let zenithHilal = QuranSpecialArtGeometry.makeAstronomicalHilalPath(
-                    cx: cx,
-                    cy: cy - 86.0,
-                    rOuter: 18.0,
-                    rInner: 16.8,
-                    offsetDist: 3.2,
-                    tiltRad: .pi * 0.5
-                )
-                cg.saveGState()
-                cg.setShadow(offset: .zero, blur: 8.0, color: isDark ? QuranSpecialArtGeometry.c(1.00, 0.84, 0.54, 0.65) : QuranSpecialArtGeometry.c(0.74, 0.46, 0.12, 0.48))
-                cg.addPath(zenithHilal)
-                cg.setFillColor(isDark ? QuranSpecialArtGeometry.c(1.00, 0.94, 0.80, 0.96) : QuranSpecialArtGeometry.c(0.70, 0.42, 0.10, 0.94))
-                cg.fillPath()
-                cg.restoreGState()
-
-                let hijriGlyph = QuranOccasionCalligraphyView.normalizedGlyph(for: .islamicNewYear)
-                let hijriH = min(30.0, 112.0 / max(1.0, hijriGlyph.aspect))
-                QuranSpecialArtGeometry.drawNormalizedGlyph(
+                QuranSpecialArtGeometry.drawAtmosphericCalligraphy(
                     cg: cg,
-                    item: hijriGlyph,
-                    cx: cx,
-                    cy: cy + 4.0,
-                    height: hijriH,
-                    topColor: isDark ? QuranSpecialArtGeometry.c(0.97, 0.98, 1.00) : QuranSpecialArtGeometry.c(0.11, 0.19, 0.33),
-                    midColor: isDark ? QuranSpecialArtGeometry.c(0.93, 0.75, 0.50) : QuranSpecialArtGeometry.c(0.64, 0.38, 0.12),
+                    occasion: .islamicNewYear,
+                    cx: cx - 6.0,
+                    cy: 138.0,
+                    maxWidth: 192.0,
+                    maxHeight: 37.0,
+                    isDark: isDark,
+                    shadowGlowColor: isDark ? QuranSpecialArtGeometry.c(0.03, 0.06, 0.12, 0.86) : QuranSpecialArtGeometry.c(0.98, 0.99, 1.0, 0.94),
+                    topColor: isDark ? QuranSpecialArtGeometry.c(0.98, 0.99, 1.00) : QuranSpecialArtGeometry.c(0.11, 0.19, 0.33),
+                    midColor: isDark ? QuranSpecialArtGeometry.c(0.94, 0.76, 0.50) : QuranSpecialArtGeometry.c(0.64, 0.38, 0.12),
                     botColor: isDark ? QuranSpecialArtGeometry.c(0.86, 0.91, 0.98) : QuranSpecialArtGeometry.c(0.14, 0.24, 0.40)
                 )
 
             case .dayOfAshura:
-                // 9. DAY OF 'ASHURA (10 MUHARRAM): 10-Fold Decagonal ({10/3} + {10/4} Al-'Ashir) Geometric Star Medallion + Harmonic Wave Rings + يوم عاشوراء
-                let ashuraAura: [CGColor] = isDark
-                    ? [QuranSpecialArtGeometry.c(0.42, 0.84, 0.90, 0.22), QuranSpecialArtGeometry.c(0.92, 0.78, 0.46, 0.12), QuranSpecialArtGeometry.c(0, 0, 0, 0)]
-                    : [QuranSpecialArtGeometry.c(0.08, 0.44, 0.54, 0.18), QuranSpecialArtGeometry.c(0.72, 0.48, 0.12, 0.10), QuranSpecialArtGeometry.c(0, 0, 0, 0)]
-                if let aGlow = CGGradient(colorsSpace: space, colors: ashuraAura as CFArray, locations: [0.0, 0.54, 1.0]) {
-                    cg.drawRadialGradient(aGlow, startCenter: CGPoint(x: cx, y: cy), startRadius: 0, endCenter: CGPoint(x: cx, y: cy), endRadius: 152.0, options: [])
-                }
-
-                // Rippling Concentric Harmonic Wave Rings
-                for (rad, lw, al) in [(CGFloat(122.0), CGFloat(0.65), CGFloat(0.34)), (CGFloat(112.0), CGFloat(0.95), CGFloat(0.56))] {
-                    cg.setStrokeColor(isDark ? QuranSpecialArtGeometry.c(0.72, 0.92, 0.96, al) : QuranSpecialArtGeometry.c(0.08, 0.36, 0.46, al * 1.15))
-                    cg.setLineWidth(lw)
-                    cg.strokeEllipse(in: CGRect(x: cx - rad, y: cy - rad, width: rad * 2, height: rad * 2))
-                }
-
-                // True 10-Pointed Decagram ({10/3} & {10/4}) — Symbolizing Al-'Ashir (the 10th of Muharram)
-                let decaOuter = QuranSpecialArtGeometry.makeSchlafliStarPath(cx: cx, cy: cy, radius: 108.0, n: 10, step: 3)
-                let decaInner = QuranSpecialArtGeometry.makeSchlafliStarPath(cx: cx, cy: cy, radius: 90.0, n: 10, step: 4, rotationRad: -.pi * 0.5 + .pi / 10.0)
-                QuranSpecialArtGeometry.strokeGradientPath(
+                QuranSpecialArtGeometry.drawAtmosphericCalligraphy(
                     cg: cg,
-                    path: decaOuter,
-                    lineWidth: isDark ? 1.25 : 1.40,
-                    colors: isDark
-                        ? [QuranSpecialArtGeometry.c(0.96, 0.88, 0.62, 0.82), QuranSpecialArtGeometry.c(0.62, 0.90, 0.94, 0.72)]
-                        : [QuranSpecialArtGeometry.c(0.64, 0.44, 0.09, 0.84), QuranSpecialArtGeometry.c(0.07, 0.34, 0.44, 0.78)],
-                    locations: [0.0, 1.0],
-                    start: CGPoint(x: cx - 108, y: cy - 108),
-                    end: CGPoint(x: cx + 108, y: cy + 108)
-                )
-                QuranSpecialArtGeometry.strokeGradientPath(
-                    cg: cg,
-                    path: decaInner,
-                    lineWidth: 0.80,
-                    colors: isDark
-                        ? [QuranSpecialArtGeometry.c(0.74, 0.94, 0.96, 0.52), QuranSpecialArtGeometry.c(0.96, 0.84, 0.54, 0.52)]
-                        : [QuranSpecialArtGeometry.c(0.07, 0.34, 0.44, 0.58), QuranSpecialArtGeometry.c(0.64, 0.44, 0.09, 0.58)],
-                    locations: [0.0, 1.0],
-                    start: CGPoint(x: cx, y: cy - 90),
-                    end: CGPoint(x: cx, y: cy + 90)
-                )
-
-                cg.setFillColor(isDark ? QuranSpecialArtGeometry.c(0.03, 0.11, 0.16, 0.74) : QuranSpecialArtGeometry.c(0.96, 0.99, 1.00, 0.88))
-                cg.fillEllipse(in: CGRect(x: cx - 64.0, y: cy - 64.0, width: 128.0, height: 128.0))
-                cg.setStrokeColor(isDark ? QuranSpecialArtGeometry.c(0.94, 0.84, 0.56, 0.64) : QuranSpecialArtGeometry.c(0.62, 0.42, 0.09, 0.70))
-                cg.setLineWidth(0.95)
-                cg.strokeEllipse(in: CGRect(x: cx - 64.0, y: cy - 64.0, width: 128.0, height: 128.0))
-
-                let ashuraGlyph = QuranOccasionCalligraphyView.normalizedGlyph(for: .dayOfAshura)
-                let ashuraH = min(31.0, 108.0 / max(1.0, ashuraGlyph.aspect))
-                QuranSpecialArtGeometry.drawNormalizedGlyph(
-                    cg: cg,
-                    item: ashuraGlyph,
-                    cx: cx,
-                    cy: cy + 2.0,
-                    height: ashuraH,
-                    topColor: isDark ? QuranSpecialArtGeometry.c(0.95, 0.99, 1.00) : QuranSpecialArtGeometry.c(0.06, 0.26, 0.34),
-                    midColor: isDark ? QuranSpecialArtGeometry.c(0.92, 0.78, 0.46) : QuranSpecialArtGeometry.c(0.60, 0.42, 0.10),
-                    botColor: isDark ? QuranSpecialArtGeometry.c(0.80, 0.93, 0.96) : QuranSpecialArtGeometry.c(0.08, 0.30, 0.40)
+                    occasion: .dayOfAshura,
+                    cx: cx - 8.0,
+                    cy: 138.0,
+                    maxWidth: 182.0,
+                    maxHeight: 38.0,
+                    isDark: isDark,
+                    shadowGlowColor: isDark ? QuranSpecialArtGeometry.c(0.01, 0.06, 0.10, 0.86) : QuranSpecialArtGeometry.c(0.96, 0.99, 1.0, 0.94),
+                    topColor: isDark ? QuranSpecialArtGeometry.c(0.96, 0.99, 1.00) : QuranSpecialArtGeometry.c(0.05, 0.24, 0.32),
+                    midColor: isDark ? QuranSpecialArtGeometry.c(0.93, 0.80, 0.48) : QuranSpecialArtGeometry.c(0.62, 0.42, 0.09),
+                    botColor: isDark ? QuranSpecialArtGeometry.c(0.80, 0.94, 0.97) : QuranSpecialArtGeometry.c(0.07, 0.29, 0.38)
                 )
 
             case .mawlidNabi:
-                // 10. MAWLID AN-NABI (12 RABI' AL-AWWAL): Classical Ottoman Hilye-i Şerif Illuminated Rumi Floral Wreath (Shamse) + المولد النبوي
-                let mawlidAura: [CGColor] = isDark
-                    ? [QuranSpecialArtGeometry.c(0.96, 0.80, 0.56, 0.24), QuranSpecialArtGeometry.c(0.28, 0.58, 0.36, 0.12), QuranSpecialArtGeometry.c(0, 0, 0, 0)]
-                    : [QuranSpecialArtGeometry.c(0.76, 0.48, 0.24, 0.20), QuranSpecialArtGeometry.c(0.16, 0.42, 0.24, 0.10), QuranSpecialArtGeometry.c(0, 0, 0, 0)]
-                if let mGlow = CGGradient(colorsSpace: space, colors: mawlidAura as CFArray, locations: [0.0, 0.54, 1.0]) {
-                    cg.drawRadialGradient(mGlow, startCenter: CGPoint(x: cx, y: cy), startRadius: 0, endCenter: CGPoint(x: cx, y: cy), endRadius: 152.0, options: [])
-                }
-
-                // DecoType Mishafi Gold Rumi Floral Wreath (Authentic Ottoman Hilye Shamse!)
-                let wreath = QuranMushafIlluminationView.normalizedGlyph(for: .rumiFloralWreath)
-                QuranSpecialArtGeometry.drawNormalizedGlyph(
+                QuranSpecialArtGeometry.drawAtmosphericCalligraphy(
                     cg: cg,
-                    item: wreath,
+                    occasion: .mawlidNabi,
                     cx: cx,
-                    cy: cy,
-                    height: 224.0,
-                    topColor: isDark ? QuranSpecialArtGeometry.c(1.00, 0.93, 0.74, 0.82) : QuranSpecialArtGeometry.c(0.68, 0.42, 0.14, 0.84),
-                    midColor: isDark ? QuranSpecialArtGeometry.c(0.90, 0.68, 0.44, 0.76) : QuranSpecialArtGeometry.c(0.16, 0.38, 0.22, 0.76),
-                    botColor: isDark ? QuranSpecialArtGeometry.c(0.96, 0.88, 0.68, 0.82) : QuranSpecialArtGeometry.c(0.68, 0.42, 0.14, 0.84)
-                )
-
-                // Double-ruled Classical Hilye Beyzi Medallion Ring
-                cg.setStrokeColor(isDark ? QuranSpecialArtGeometry.c(0.98, 0.86, 0.62, 0.58) : QuranSpecialArtGeometry.c(0.64, 0.38, 0.14, 0.64))
-                cg.setLineWidth(1.1)
-                cg.strokeEllipse(in: CGRect(x: cx - 72.0, y: cy - 72.0, width: 144.0, height: 144.0))
-                cg.setLineWidth(0.6)
-                cg.strokeEllipse(in: CGRect(x: cx - 67.0, y: cy - 67.0, width: 134.0, height: 134.0))
-
-                let mawlidGlyph = QuranOccasionCalligraphyView.normalizedGlyph(for: .mawlidNabi)
-                let mawlidH = min(33.0, 114.0 / max(1.0, mawlidGlyph.aspect))
-                QuranSpecialArtGeometry.drawNormalizedGlyph(
-                    cg: cg,
-                    item: mawlidGlyph,
-                    cx: cx,
-                    cy: cy + 2.0,
-                    height: mawlidH,
-                    topColor: isDark ? QuranSpecialArtGeometry.c(1.00, 0.97, 0.90) : QuranSpecialArtGeometry.c(0.14, 0.30, 0.18),
-                    midColor: isDark ? QuranSpecialArtGeometry.c(0.94, 0.75, 0.48) : QuranSpecialArtGeometry.c(0.66, 0.38, 0.18),
-                    botColor: isDark ? QuranSpecialArtGeometry.c(0.94, 0.96, 0.88) : QuranSpecialArtGeometry.c(0.18, 0.34, 0.21)
+                    cy: 188.0,
+                    maxWidth: 182.0,
+                    maxHeight: 38.0,
+                    isDark: isDark,
+                    shadowGlowColor: isDark ? QuranSpecialArtGeometry.c(0.03, 0.07, 0.04, 0.86) : QuranSpecialArtGeometry.c(0.99, 0.99, 0.96, 0.95),
+                    topColor: isDark ? QuranSpecialArtGeometry.c(1.00, 0.98, 0.91) : QuranSpecialArtGeometry.c(0.13, 0.28, 0.17),
+                    midColor: isDark ? QuranSpecialArtGeometry.c(0.94, 0.76, 0.48) : QuranSpecialArtGeometry.c(0.66, 0.38, 0.18),
+                    botColor: isDark ? QuranSpecialArtGeometry.c(0.92, 0.96, 0.88) : QuranSpecialArtGeometry.c(0.17, 0.33, 0.20)
                 )
 
             case .israMiraj:
-                // 11. ISRA' & MI'RAJ (27 RAJAB): Al-Aqsa Dome of the Rock Octagonal {8/3} Sanctuary Vault + 7 Ascending Samawat Celestial Arcs + الإسراء والمعراج
-                let mirajAura: [CGColor] = isDark
-                    ? [QuranSpecialArtGeometry.c(0.36, 0.80, 0.96, 0.24), QuranSpecialArtGeometry.c(0.96, 0.80, 0.38, 0.12), QuranSpecialArtGeometry.c(0, 0, 0, 0)]
-                    : [QuranSpecialArtGeometry.c(0.06, 0.38, 0.66, 0.20), QuranSpecialArtGeometry.c(0.74, 0.50, 0.10, 0.10), QuranSpecialArtGeometry.c(0, 0, 0, 0)]
-                if let mGlow = CGGradient(colorsSpace: space, colors: mirajAura as CFArray, locations: [0.0, 0.52, 1.0]) {
-                    cg.drawRadialGradient(mGlow, startCenter: CGPoint(x: cx, y: cy - 10.0), startRadius: 0, endCenter: CGPoint(x: cx, y: cy), endRadius: 154.0, options: [])
-                }
-
-                // Seven Ascending Concentric Samawat (Seven Heavens) Luminous Celestial Arcs above Sanctuary
-                for level in 0..<7 {
-                    let frac = CGFloat(level) / 6.0
-                    let arcR: CGFloat = 54.0 + frac * 66.0
-                    let arcCY: CGFloat = cy + 16.0 - frac * 18.0
-                    let arcPath = CGMutablePath()
-                    arcPath.addArc(center: CGPoint(x: cx, y: arcCY), radius: arcR, startAngle: .pi * 1.14, endAngle: .pi * 1.86, clockwise: false)
-                    let al: CGFloat = (isDark ? 0.66 : 0.72) * (1.0 - frac * 0.48)
-                    QuranSpecialArtGeometry.strokeGradientPath(
-                        cg: cg,
-                        path: arcPath,
-                        lineWidth: level == 0 ? 1.25 : 0.80,
-                        colors: [
-                            QuranSpecialArtGeometry.c(0, 0, 0, 0),
-                            isDark
-                                ? (level % 2 == 0 ? QuranSpecialArtGeometry.c(0.98, 0.86, 0.48, al) : QuranSpecialArtGeometry.c(0.58, 0.90, 1.00, al))
-                                : (level % 2 == 0 ? QuranSpecialArtGeometry.c(0.66, 0.44, 0.08, al) : QuranSpecialArtGeometry.c(0.06, 0.34, 0.58, al)),
-                            QuranSpecialArtGeometry.c(0, 0, 0, 0)
-                        ],
-                        locations: [0.0, 0.50, 1.0],
-                        start: CGPoint(x: cx - arcR, y: arcCY),
-                        end: CGPoint(x: cx + arcR, y: arcCY)
-                    )
-                }
-
-                // Al-Aqsa Qubbat as-Sakhrah {8/3} Octagonal Star Vault Plan
-                let aqsaVault = QuranSpecialArtGeometry.makeSchlafliStarPath(cx: cx, cy: cy + 12.0, radius: 104.0, n: 8, step: 3)
-                QuranSpecialArtGeometry.strokeGradientPath(
+                QuranSpecialArtGeometry.drawAtmosphericCalligraphy(
                     cg: cg,
-                    path: aqsaVault,
-                    lineWidth: isDark ? 1.20 : 1.35,
-                    colors: isDark
-                        ? [QuranSpecialArtGeometry.c(0.98, 0.86, 0.48, 0.78), QuranSpecialArtGeometry.c(0.46, 0.86, 0.98, 0.64)]
-                        : [QuranSpecialArtGeometry.c(0.66, 0.44, 0.08, 0.82), QuranSpecialArtGeometry.c(0.06, 0.32, 0.56, 0.76)],
-                    locations: [0.0, 1.0],
-                    start: CGPoint(x: cx, y: cy - 92.0),
-                    end: CGPoint(x: cx, y: cy + 116.0)
-                )
-
-                // Zenith Sidrah Crown Rosette
-                let zenithRosette = QuranMushafIlluminationView.normalizedGlyph(for: .rubElHizbShamsa)
-                QuranSpecialArtGeometry.drawNormalizedGlyph(
-                    cg: cg,
-                    item: zenithRosette,
+                    occasion: .israMiraj,
                     cx: cx,
-                    cy: cy - 114.0,
-                    height: 22.0,
-                    topColor: isDark ? QuranSpecialArtGeometry.c(1.00, 0.94, 0.74, 0.90) : QuranSpecialArtGeometry.c(0.68, 0.46, 0.08, 0.90),
-                    midColor: isDark ? QuranSpecialArtGeometry.c(0.56, 0.90, 1.00, 0.86) : QuranSpecialArtGeometry.c(0.06, 0.34, 0.58, 0.86),
-                    botColor: isDark ? QuranSpecialArtGeometry.c(1.00, 0.90, 0.62, 0.90) : QuranSpecialArtGeometry.c(0.68, 0.46, 0.08, 0.90)
-                )
-
-                cg.setFillColor(isDark ? QuranSpecialArtGeometry.c(0.03, 0.10, 0.22, 0.74) : QuranSpecialArtGeometry.c(0.96, 0.99, 1.00, 0.88))
-                cg.fillEllipse(in: CGRect(x: cx - 64.0, y: cy + 12.0 - 64.0, width: 128.0, height: 128.0))
-                cg.setStrokeColor(isDark ? QuranSpecialArtGeometry.c(0.96, 0.84, 0.48, 0.64) : QuranSpecialArtGeometry.c(0.64, 0.43, 0.08, 0.70))
-                cg.setLineWidth(0.95)
-                cg.strokeEllipse(in: CGRect(x: cx - 64.0, y: cy + 12.0 - 64.0, width: 128.0, height: 128.0))
-
-                let mirajGlyph = QuranOccasionCalligraphyView.normalizedGlyph(for: .israMiraj)
-                let mirajH = min(30.0, 108.0 / max(1.0, mirajGlyph.aspect))
-                QuranSpecialArtGeometry.drawNormalizedGlyph(
-                    cg: cg,
-                    item: mirajGlyph,
-                    cx: cx,
-                    cy: cy + 14.0,
-                    height: mirajH,
-                    topColor: isDark ? QuranSpecialArtGeometry.c(0.96, 0.99, 1.00) : QuranSpecialArtGeometry.c(0.05, 0.23, 0.42),
-                    midColor: isDark ? QuranSpecialArtGeometry.c(0.95, 0.79, 0.40) : QuranSpecialArtGeometry.c(0.64, 0.43, 0.08),
-                    botColor: isDark ? QuranSpecialArtGeometry.c(0.76, 0.92, 0.98) : QuranSpecialArtGeometry.c(0.07, 0.28, 0.48)
+                    cy: 166.0,
+                    maxWidth: 194.0,
+                    maxHeight: 37.0,
+                    isDark: isDark,
+                    shadowGlowColor: isDark ? QuranSpecialArtGeometry.c(0.01, 0.05, 0.14, 0.88) : QuranSpecialArtGeometry.c(0.96, 0.99, 1.0, 0.95),
+                    topColor: isDark ? QuranSpecialArtGeometry.c(0.97, 0.99, 1.00) : QuranSpecialArtGeometry.c(0.05, 0.22, 0.40),
+                    midColor: isDark ? QuranSpecialArtGeometry.c(0.96, 0.80, 0.40) : QuranSpecialArtGeometry.c(0.64, 0.43, 0.08),
+                    botColor: isDark ? QuranSpecialArtGeometry.c(0.76, 0.93, 0.99) : QuranSpecialArtGeometry.c(0.07, 0.27, 0.47)
                 )
             }
         }
@@ -1758,7 +2741,73 @@ struct QuranSpecialStartCenterpieceView: View {
     }
 }
 
-// MARK: - Distinct App-Wide & Theme-Preview Atmospheric Motifs for Ramadan (Hilal), Jumu'ah (Mihrab), & Eid (Hankin Girih)
+/// Full-Screen Edge-to-Edge Cached Metal Nature Horizon Backdrop for the 8 Natural Special-Day Welcome Screens (0.0% Continuous CPU, Zero Snow-Globe Circle!)
+struct QuranOccasionFullScreenNatureBackdrop: View {
+    let occasion: IslamicSpecialOccasion
+    let isDark: Bool
+
+    @MainActor private static var sceneCache: [String: UIImage] = [:]
+
+    static func usesFullScreenNatureVista(_ occasion: IslamicSpecialOccasion) -> Bool {
+        switch occasion {
+        case .ramadan, .jumuah, .eidAlFitr:
+            return false
+        default:
+            return true
+        }
+    }
+
+    var body: some View {
+        if !Self.usesFullScreenNatureVista(occasion) {
+            EmptyView()
+        } else {
+            GeometryReader { proxy in
+                let w = max(64, proxy.size.width)
+                let h = max(64, proxy.size.height)
+                let img = Self.cachedScene(occasion: occasion, isDark: isDark, size: CGSize(width: w, height: h))
+                Image(uiImage: img)
+                    .resizable()
+                    .interpolation(.high)
+                    .frame(width: w, height: h)
+            }
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+        }
+    }
+
+    @MainActor
+    private static func cachedScene(
+        occasion: IslamicSpecialOccasion,
+        isDark: Bool,
+        size: CGSize
+    ) -> UIImage {
+        let qw = max(64.0, (size.width / 8.0).rounded() * 8.0)
+        let qh = max(64.0, (size.height / 8.0).rounded() * 8.0)
+        let key = "occasion-nature-\(occasion.rawValue)-\(isDark ? "D" : "L")-\(Int(qw))x\(Int(qh))"
+        if let hit = sceneCache[key] {
+            return hit
+        }
+        if sceneCache.count >= 24 {
+            sceneCache.removeAll(keepingCapacity: true)
+        }
+
+        let fmt = UIGraphicsImageRendererFormat.default()
+        fmt.scale = 2.0
+        fmt.opaque = false
+
+        let img = UIGraphicsImageRenderer(size: CGSize(width: qw, height: qh), format: fmt).image { rctx in
+            QuranSpecialArtGeometry.renderFullScreenNatureBackdrop(
+                cg: rctx.cgContext,
+                occasion: occasion,
+                width: qw,
+                height: qh,
+                isDark: isDark
+            )
+        }
+        sceneCache[key] = img
+        return img
+    }
+}
 
 struct QuranSpecialThemeCornerTazhibOverlay: View {
     let edition: QuranAppTheme

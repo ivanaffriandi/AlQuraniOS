@@ -1551,7 +1551,6 @@ struct BookmarksView: View {
         let q = trimmedSearch.lowercased()
         let lang = store.language
         let base = store.journalNotes.filter { note in
-            guard !note.isLocked else { return false }
             guard !q.isEmpty else { return true }
             if note.title.lowercased().contains(q) || note.body.lowercased().contains(q) { return true }
             return note.quotedVerses.contains {
@@ -2243,10 +2242,7 @@ struct BookmarksView: View {
                         tokens: t,
                         lang: lang,
                         isDark: isDarkResolved,
-                        liveValenceScrub: $liveMoodValenceScrub,
-                        onUnlockVault: {
-                            openLockedVaultPage()
-                        }
+                        liveValenceScrub: $liveMoodValenceScrub
                     )
 
                     VStack(spacing: 12) {
@@ -2287,10 +2283,7 @@ struct BookmarksView: View {
                         tokens: t,
                         lang: lang,
                         isDark: isDarkResolved,
-                        liveValenceScrub: $liveMoodValenceScrub,
-                        onUnlockVault: {
-                            openLockedVaultPage()
-                        }
+                        liveValenceScrub: $liveMoodValenceScrub
                     )
                     .padding(.top, pinned.isEmpty ? 0 : 2)
                 }
@@ -2548,29 +2541,6 @@ struct BookmarksView: View {
             }
         } label: {
             Label(note.isPinned ? L.unpinLabel(lang) : L.pinLabel(lang), systemImage: note.isPinned ? "star.slash" : "star")
-        }
-        Button {
-            if vault.hasConfiguredPin {
-                QuranHaptics.success()
-                withAnimation(QuranLiquidSpring.viscous) {
-                    store.setLockJournalNote(id: note.id, locked: true)
-                }
-                store.showToast(
-                    L.m(lang, en: "Note locked", id: "Catatan dikunci", nl: "Notitie vergrendeld", fr: "Note verrouillée", de: "Notiz gesperrt", zh: "札记已锁定", ja: "ノートをロックしました")
-                )
-            } else {
-                QuranHaptics.selection()
-                let targetID = note.id
-                // Wait briefly for UIKit's UIContextMenu dismissal animation to finish before presenting the 6-digit PIN setup drawer!
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
-                    showPinSetupForNoteID = targetID
-                }
-            }
-        } label: {
-            Label(
-                L.m(lang, en: "Lock Note", id: "Kunci Catatan", nl: "Vergrendel notitie", fr: "Verrouiller la note", de: "Notiz sperren", zh: "锁定札记", ja: "ノートをロック"),
-                systemImage: "lock"
-            )
         }
         Button {
             copyNotePlainText(note, lang: lang)
@@ -9156,12 +9126,10 @@ private enum ContinuousMoodSpectrum {
 
 private struct DailyMoodLiquidGlassBar: View {
     @EnvironmentObject private var store: QuranStore
-    @ObservedObject private var vault = QuranJournalVaultSecurity.shared
     let tokens: QuranThemeTokens
     let lang: AppLanguage
     let isDark: Bool
     @Binding var liveValenceScrub: Double?
-    var onUnlockVault: (() -> Void)? = nil
 
     @Namespace private var moodLiquidNamespace
 
@@ -9173,15 +9141,15 @@ private struct DailyMoodLiquidGlassBar: View {
     @State private var lastHapticMicroBucket: Int? = nil
     @State private var lastHapticStageIndex: Int? = nil
 
-    @State private var isPinEntryExpanded: Bool = false
-    @State private var pinInput: String = ""
-    @State private var firstSetupPinDraft: String? = nil
-    @State private var isPinFocused: Bool = false
-    @State private var isRejectingPin: Bool = false
-    @State private var isUnlockSuccessMorph: Bool = false
-    @State private var rejectShakeOffset: CGFloat = 0
+    // Right-Side Mood-Aware Calming Muhasabah Dzikir Pillbar State (5 Rhythmic Kenyal Taps Before Writing)
+    @State private var isDhikrExpanded: Bool = false
+    @State private var dhikrTapCount: Int = 0
+    @State private var dhikrCapsulePulse: CGFloat = 0
+    @State private var activePoppedDotIndex: Int? = nil
+    @State private var isCompletingDhikr: Bool = false
+    @State private var completedDhikrTodayOnce: Bool = false
 
-    private let pinDigits = QuranJournalVaultSecurity.pinLength
+    private let targetDhikrTaps: Int = 5
 
     private var kenyalGrabSpring: Animation {
         .interpolatingSpring(mass: 0.34, stiffness: 325, damping: 10.2)
@@ -9191,8 +9159,48 @@ private struct DailyMoodLiquidGlassBar: View {
         .interpolatingSpring(mass: 0.36, stiffness: 292, damping: 10.8)
     }
 
-    private var crimsonReject: Color {
-        Color(red: 0.90, green: 0.24, blue: 0.24)
+    private var kenyalDotPopSpring: Animation {
+        .interpolatingSpring(mass: 0.28, stiffness: 360, damping: 9.2)
+    }
+
+    private struct CalmingDhikrPhrase {
+        let arabic: String
+        let transliteration: String
+    }
+
+    /// Selects a concise, authentic heart-calming Sunnah Dhikr tailored continuously to the user's current mood slider position.
+    private static func calmingDhikr(for valence: Double) -> CalmingDhikrPhrase {
+        if valence < -0.58 {
+            return CalmingDhikrPhrase(
+                arabic: "لَا حَوْلَ وَلَا قُوَّةَ إِلَّا بِاللَّهِ",
+                transliteration: "Lā ḥaula wa lā quwwata"
+            )
+        } else if valence < -0.24 {
+            return CalmingDhikrPhrase(
+                arabic: "حَسْبُنَا اللَّهُ وَنِعْمَ الْوَكِيلُ",
+                transliteration: "Ḥasbunallāhu wa ni‘mal wakīl"
+            )
+        } else if valence < -0.05 {
+            return CalmingDhikrPhrase(
+                arabic: "أَسْتَغْفِرُ اللَّهَ الْعَظِيمَ",
+                transliteration: "Astaghfirullāh"
+            )
+        } else if valence <= 0.16 {
+            return CalmingDhikrPhrase(
+                arabic: "الْحَمْدُ لِلَّهِ عَلَىٰ كُلِّ حَالٍ",
+                transliteration: "Alḥamdulillāh ‘alā kulli ḥāl"
+            )
+        } else if valence < 0.62 {
+            return CalmingDhikrPhrase(
+                arabic: "الْحَمْدُ لِلَّهِ رَبِّ الْعَالَمِينَ",
+                transliteration: "Alḥamdulillāh"
+            )
+        } else {
+            return CalmingDhikrPhrase(
+                arabic: "مَا شَاءَ اللَّهُ ٠ الْحَمْدُ لِلَّهِ",
+                transliteration: "MāsyāAllāh · Alḥamdulillāh"
+            )
+        }
     }
 
     /// 9-stage continuous atmospheric mood progression across `-1.0 ... +1.0` so the thumb icon transforms smoothly while sliding and settles on the final mood icon.
@@ -9231,15 +9239,18 @@ private struct DailyMoodLiquidGlassBar: View {
         let isNeutral = abs(activeValence) < 0.09
         let moodStage = Self.moodStageIndex(for: activeValence)
         let moodSymbol = Self.moodSymbolName(for: moodStage)
-        let cooldownSecs = vault.remainingCooldownSeconds()
+        let dhikrPhrase = Self.calmingDhikr(for: activeValence)
+        let dhikrTint: Color? = spectrum.intensity > 0.04
+            ? spectrum.mid.opacity((isDark ? 0.30 : 0.20) * spectrum.intensity)
+            : nil
         let barH: CGFloat = 40
 
-        HStack(spacing: 10) {
-            // 1. LEFT ZONE: Continuous Native Liquid Glass Mood Slider Pillbar (Center = Neutral, Free-Sliding Left <-> Right)
+        HStack(spacing: 12) {
+            // 1. LEFT ZONE: Continuous Native Liquid Glass Mood Slider Pillbar (Strictly Bounded Trailing Edge — Zero Overlap With Right Orb!)
             Group {
-                if isPinEntryExpanded {
+                if isDhikrExpanded {
                     Button {
-                        collapsePinBar()
+                        collapseDhikrBar()
                     } label: {
                         ZStack {
                             Circle()
@@ -9256,7 +9267,7 @@ private struct DailyMoodLiquidGlassBar: View {
                         .contentShape(Circle())
                         .matchedGeometryEffect(id: "mood-continuous-shell", in: moodLiquidNamespace)
                     }
-                    .quranLiquidPress(intensity: 1.18)
+                    .quranLiquidPress(intensity: 1.16)
                     .transition(
                         .asymmetric(
                             insertion: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.80, anchor: .leading)),
@@ -9266,21 +9277,36 @@ private struct DailyMoodLiquidGlassBar: View {
                 } else {
                     GeometryReader { geo in
                         let pillW = max(120, geo.size.width)
+                        // Non-overlapping elastic capsule geometry: pulling left stretches leftward; pulling right tugs leading edge rightward while trailing edge NEVER crosses pillW + 1.5pt (always >= 10.5pt clear gap to the right orb!)
+                        let leftPull = max(0, -edgeRubberOffset)
+                        let rightPull = max(0, edgeRubberOffset)
+                        let capsuleLeadX: CGFloat = rightPull > 0 ? (rightPull * 0.82) : -leftPull
+                        let capsuleTrailX: CGFloat = rightPull > 0 ? (pillW + min(1.5, rightPull * 0.20)) : (pillW - leftPull * 0.22)
+                        let capsuleW = max(108, capsuleTrailX - capsuleLeadX)
+
                         let inset: CGFloat = 4
                         let knobSize: CGFloat = 32
-                        let minCenterX = inset + knobSize * 0.5
-                        let maxCenterX = max(minCenterX + 1, pillW - inset - knobSize * 0.5)
-                        let midCenterX = (minCenterX + maxCenterX) * 0.5
-                        let halfTravel = max(1, (maxCenterX - minCenterX) * 0.5)
+                        let localMinCenter = inset + knobSize * 0.5
+                        let localMaxCenter = max(localMinCenter + 1, capsuleW - inset - knobSize * 0.5)
+                        let localMidCenter = (localMinCenter + localMaxCenter) * 0.5
+                        let localHalfTravel = max(1, (localMaxCenter - localMinCenter) * 0.5)
+                        let baseHalfTravel = max(1, (pillW - inset * 2 - knobSize) * 0.5)
+                        let baseMidCenter = pillW * 0.5
+
                         let clampedVal = min(1.0, max(-1.0, activeValence))
-                        let knobCenterX = midCenterX + CGFloat(clampedVal) * halfTravel
-                        let ribbonLeft = min(midCenterX, knobCenterX)
-                        let ribbonWidth = abs(knobCenterX - midCenterX)
+                        let knobCenterX = localMidCenter + CGFloat(clampedVal) * localHalfTravel
+                        let ribbonLeft = min(localMidCenter, knobCenterX)
+                        let ribbonWidth = abs(knobCenterX - localMidCenter)
                         let glassTint: Color? = spectrum.intensity > 0.04
                             ? spectrum.mid.opacity((isDark ? 0.36 : 0.26) * spectrum.intensity)
                             : nil
                         let labelOpacity = min(1.0, max(0.0, (abs(clampedVal) - 0.08) / 0.14))
                         let nuanceText = DailyJournalMood.gentleNuanceLabel(for: clampedVal, lang: lang)
+                        let verticalKenyalScale: CGFloat = 1.0
+                            + (isDraggingMood ? 0.042 : 0.0)
+                            - (leftPull + rightPull) * 0.0055
+                            - dragVelocityStretch * 0.11
+                            + pillReleaseBounce * 0.036
 
                         ZStack(alignment: .leading) {
                             // Native iOS 26/27 Liquid Glass Pillbar Shell
@@ -9310,7 +9336,7 @@ private struct DailyMoodLiquidGlassBar: View {
                             Capsule(style: .continuous)
                                 .fill(tokens.primaryInk.opacity(isNeutral ? 0.24 : 0.18))
                                 .frame(width: 1.5, height: 11)
-                                .position(x: midCenterX, y: barH * 0.5)
+                                .position(x: localMidCenter, y: barH * 0.5)
                                 .allowsHitTesting(false)
 
                             // Crisp, High-Visibility Horizon End-Cap Icons (Cloud on Left, Sun on Right — Yield Smoothly Under Thumb)
@@ -9400,35 +9426,24 @@ private struct DailyMoodLiquidGlassBar: View {
                             .frame(width: knobSize, height: knobSize)
                             .scaleEffect(
                                 x: (isDraggingMood ? (1.16 + dragVelocityStretch) : 1.0) - pillReleaseBounce * 0.085,
-                                y: (isDraggingMood ? (0.91 - dragVelocityStretch * 0.36) : 1.0) + pillReleaseBounce * 0.095
+                                y: (isDraggingMood ? (0.90 - dragVelocityStretch * 0.36) : 1.0) + pillReleaseBounce * 0.095
                             )
                             .animation(kenyalGrabSpring, value: isDraggingMood)
                             .animation(kenyalMoodSpring, value: pillReleaseBounce)
                             .position(x: knobCenterX, y: barH * 0.5)
                             .allowsHitTesting(false)
                         }
-                        .frame(width: pillW, height: barH)
-                        .scaleEffect(
-                            x: 1.0
-                                + (isDraggingMood ? 0.022 : 0.0)
-                                + abs(edgeRubberOffset) * 0.0045
-                                + dragVelocityStretch * 0.14
-                                - pillReleaseBounce * 0.026,
-                            y: 1.0
-                                + (isDraggingMood ? 0.032 : 0.0)
-                                - abs(edgeRubberOffset) * 0.0028
-                                - dragVelocityStretch * 0.09
-                                + pillReleaseBounce * 0.030,
-                            anchor: edgeRubberOffset < -0.5 ? .trailing : (edgeRubberOffset > 0.5 ? .leading : .center)
-                        )
-                        .offset(x: edgeRubberOffset)
+                        .frame(width: capsuleW, height: barH)
+                        .scaleEffect(x: 1.0, y: verticalKenyalScale, anchor: .center)
+                        .offset(x: capsuleLeadX)
                         .animation(kenyalGrabSpring, value: isDraggingMood)
                         .animation(kenyalMoodSpring, value: pillReleaseBounce)
+                        .frame(width: pillW, height: barH, alignment: .leading)
                         .contentShape(Capsule(style: .continuous))
                         .gesture(
                             DragGesture(minimumDistance: 0, coordinateSpace: .local)
                                 .onChanged { value in
-                                    let rawVal = Double((value.location.x - midCenterX) / halfTravel)
+                                    let rawVal = Double((value.location.x - baseMidCenter) / baseHalfTravel)
                                     let nextVal = min(1.0, max(-1.0, rawVal))
                                     let nextStage = Self.moodStageIndex(for: nextVal)
                                     let nextBucket = Int((nextVal * 10.0).rounded())
@@ -9442,19 +9457,19 @@ private struct DailyMoodLiquidGlassBar: View {
                                     }
 
                                     let speed = abs(value.velocity.width)
-                                    let nextStretch = min(0.19, CGFloat(tanh(Double(speed) / 1150.0)) * 0.19)
+                                    let nextStretch = min(0.18, CGFloat(tanh(Double(speed) / 1150.0)) * 0.18)
                                     let nextEdgePull: CGFloat = {
                                         if rawVal < -1.0 {
-                                            let overPts = CGFloat(abs(rawVal + 1.0)) * halfTravel
-                                            return -min(8.5, log1p(overPts * 0.42) * 2.9)
+                                            let overPts = CGFloat(abs(rawVal + 1.0)) * baseHalfTravel
+                                            return -min(7.0, log1p(overPts * 0.40) * 2.6)
                                         } else if rawVal > 1.0 {
-                                            let overPts = CGFloat(rawVal - 1.0) * halfTravel
-                                            return min(8.5, log1p(overPts * 0.42) * 2.9)
+                                            let overPts = CGFloat(rawVal - 1.0) * baseHalfTravel
+                                            return min(6.5, log1p(overPts * 0.40) * 2.5)
                                         }
                                         return 0
                                     }()
 
-                                    // 120Hz zero-latency direct finger lock during active scrub (zero lagging spring queue!)
+                                    // 120Hz zero-latency direct finger lock during active scrub
                                     var tx = Transaction()
                                     tx.disablesAnimations = true
                                     withTransaction(tx) {
@@ -9481,7 +9496,8 @@ private struct DailyMoodLiquidGlassBar: View {
                                 .onEnded { value in
                                     let travel = hypot(value.translation.width, value.translation.height)
                                     let nowTs = Date().timeIntervalSinceReferenceDate
-                                    let startedNearKnob = abs(value.startLocation.x - knobCenterX) <= knobSize * 0.85
+                                    let currentKnobX = baseMidCenter + CGFloat(min(1.0, max(-1.0, activeValence))) * baseHalfTravel
+                                    let startedNearKnob = abs(value.startLocation.x - currentKnobX) <= knobSize * 0.85
                                     lastHapticMicroBucket = nil
                                     lastHapticStageIndex = nil
 
@@ -9510,7 +9526,7 @@ private struct DailyMoodLiquidGlassBar: View {
                                         } else {
                                             lastThumbTapTimestamp = 0
                                         }
-                                        let rawFinal = Double((value.location.x - midCenterX) / halfTravel)
+                                        let rawFinal = Double((value.location.x - baseMidCenter) / baseHalfTravel)
                                         let clampedFinal = min(1.0, max(-1.0, rawFinal))
                                         let finalVal = abs(clampedFinal) < 0.035 ? 0.0 : clampedFinal
                                         if abs(finalVal) > 0.82 {
@@ -9531,83 +9547,62 @@ private struct DailyMoodLiquidGlassBar: View {
                 }
             }
 
-            // 2. RIGHT ZONE: Single Continuous Stretching Native Liquid Glass Capsule (40×40 Circular Lock <-> Full 6-Digit PIN Pillbar!)
+            // 2. RIGHT ZONE: Mood-Aware Calming Muhasabah Dzikir Pillbar (40×40 Beads Orb <-> Kenyal 5-Dot Heart-Calming Dhikr Capsule!)
+            let activeDotTint: Color = isNeutral ? tokens.accent : spectrum.accent
+
             ZStack {
-                if isPinEntryExpanded {
-                    VaultNumericPinHiddenField(
-                        text: $pinInput,
-                        isFocused: $isPinFocused,
-                        maxDigits: pinDigits
-                    )
-                    .frame(width: 1, height: 1)
-                    .opacity(0.01)
-                }
-
-                // Expanded 6-Digit PIN Interior (Clean Native iOS Passcode Feedback + Monoline Outline Padlock)
+                // Expanded 5-Tap Calming Dhikr Interior (Tap Anywhere on Capsule to Fill Dots Kenyally with Gentle Haptics!)
                 HStack(spacing: 8) {
-                    QuranPadlockOutlineIcon(
-                        size: 15,
-                        isUnlocked: isUnlockSuccessMorph,
-                        strokeWidth: 1.75
-                    )
-                    .foregroundStyle(isRejectingPin ? crimsonReject : tokens.accent)
+                    QuranAdhkarBeadsIcon(size: 15, strokeWidth: 1.72)
+                        .foregroundStyle(activeDotTint)
 
-                    if cooldownSecs > 0 {
-                        Text(
-                            L.m(
-                                lang,
-                                en: "Wait \(cooldownSecs)s",
-                                id: "Tunggu \(cooldownSecs)d",
-                                nl: "Wacht \(cooldownSecs)s",
-                                fr: "Attendez \(cooldownSecs)s",
-                                de: "Warte \(cooldownSecs)s",
-                                zh: "请等待 \(cooldownSecs)秒",
-                                ja: "\(cooldownSecs)秒待機"
-                            )
-                        )
-                        .font(.system(size: 12, weight: .semibold).monospacedDigit())
-                        .foregroundStyle(crimsonReject)
-                        Spacer(minLength: 2)
-                    } else {
-                        Text(
-                            !vault.hasConfiguredPin
-                                ? (firstSetupPinDraft == nil
-                                    ? L.m(lang, en: "Set PIN", id: "Buat PIN", nl: "Nieuwe PIN", fr: "Créer PIN", de: "Neue PIN", zh: "设密码", ja: "新規PIN")
-                                    : L.m(lang, en: "Confirm", id: "Ulangi", nl: "Bevestig", fr: "Confirmer", de: "Bestätigen", zh: "确认", ja: "確認"))
-                                : "PIN"
-                        )
-                        .font(.system(size: 11.5, weight: .semibold))
-                        .foregroundStyle(isRejectingPin ? crimsonReject : tokens.secondaryInk)
-                        .lineLimit(1)
-                        .fixedSize(horizontal: true, vertical: false)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(dhikrPhrase.arabic)
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(tokens.primaryInk)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.80)
 
-                        Spacer(minLength: 2)
+                        Text(dhikrPhrase.transliteration)
+                            .font(.system(size: 9.5, weight: .medium))
+                            .foregroundStyle(tokens.secondaryInk)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.80)
+                    }
+                    .id(dhikrPhrase.transliteration)
+                    .transition(.blurReplace)
 
-                        // Clean Native iOS 6-Dot Passcode Row (Subtle Fill + Classic Horizontal Shake on Wrong PIN)
-                        HStack(spacing: 7.5) {
-                            ForEach(0..<pinDigits, id: \.self) { dotIdx in
-                                let filled = dotIdx < pinInput.count || isUnlockSuccessMorph
-                                let dotColor: Color = isRejectingPin
-                                    ? crimsonReject
-                                    : (filled ? tokens.primaryInk : tokens.strongHairline)
+                    Spacer(minLength: 4)
 
-                                Circle()
-                                    .fill(filled || isRejectingPin ? dotColor : Color.clear)
-                                    .overlay(
-                                        Circle()
-                                            .strokeBorder(dotColor, lineWidth: (filled || isRejectingPin) ? 0 : 1.3)
-                                    )
-                                    .frame(width: 8.5, height: 8.5)
-                                    .animation(.easeOut(duration: 0.14), value: filled)
-                            }
+                    // 5 Kenyal Luminous Muhasabah Beads / Dots
+                    HStack(spacing: 6) {
+                        ForEach(0..<targetDhikrTaps, id: \.self) { dotIdx in
+                            let filled = dotIdx < dhikrTapCount
+                            let isPopping = (activePoppedDotIndex == dotIdx)
+                            let dotColor: Color = filled ? activeDotTint : tokens.strongHairline
+
+                            Circle()
+                                .fill(filled ? dotColor : Color.clear)
+                                .overlay(
+                                    Circle()
+                                        .strokeBorder(dotColor, lineWidth: filled ? 0 : 1.3)
+                                )
+                                .shadow(
+                                    color: filled ? activeDotTint.opacity(isDark ? 0.45 : 0.28) : .clear,
+                                    radius: isPopping ? 5 : 2.5,
+                                    x: 0,
+                                    y: 0
+                                )
+                                .frame(width: 8.5, height: 8.5)
+                                .scaleEffect(isPopping ? 1.38 : (isCompletingDhikr ? 1.15 : 1.0))
+                                .animation(kenyalDotPopSpring, value: filled)
+                                .animation(kenyalDotPopSpring, value: isPopping)
+                                .animation(kenyalDotPopSpring, value: isCompletingDhikr)
                         }
-                        .offset(x: rejectShakeOffset)
-
-                        Spacer(minLength: 2)
                     }
 
                     Button {
-                        collapsePinBar()
+                        collapseDhikrBar()
                     } label: {
                         Image(systemName: "xmark")
                             .font(.system(size: 9.5, weight: .bold))
@@ -9617,171 +9612,130 @@ private struct DailyMoodLiquidGlassBar: View {
                     }
                     .buttonStyle(.plain)
                 }
-                .padding(.leading, 13)
+                .padding(.leading, 12)
                 .padding(.trailing, 8)
-                .opacity(isPinEntryExpanded ? 1.0 : 0.0)
-                .scaleEffect(isPinEntryExpanded ? 1.0 : 0.72, anchor: .trailing)
-                .blur(radius: isPinEntryExpanded ? 0.0 : 4.0)
-                .allowsHitTesting(isPinEntryExpanded)
+                .opacity(isDhikrExpanded ? 1.0 : 0.0)
+                .scaleEffect(isDhikrExpanded ? 1.0 : 0.72, anchor: .trailing)
+                .blur(radius: isDhikrExpanded ? 0.0 : 4.0)
+                .allowsHitTesting(isDhikrExpanded)
 
-                // Collapsed Circular Outline Lock Icon Centered Inside the Exact Same Native Liquid Glass Shell
+                // Collapsed 40×40 Circular Tasbih / Muhasabah Icon Centered Inside the Exact Same Native Liquid Glass Shell
                 Button {
-                    openPinBar()
+                    openDhikrBar()
                 } label: {
-                    QuranPadlockOutlineIcon(
-                        size: 15.5,
-                        isUnlocked: false,
-                        strokeWidth: 1.75
-                    )
-                    .foregroundStyle(tokens.primaryInk)
-                    .scaleEffect(isPinEntryExpanded ? 0.5 : 1.0)
-                    .frame(width: barH, height: barH)
+                    ZStack(alignment: .topTrailing) {
+                        QuranAdhkarBeadsIcon(size: 16, strokeWidth: 1.75)
+                            .foregroundStyle(isNeutral ? tokens.primaryInk : spectrum.accent)
+                            .scaleEffect(isDhikrExpanded ? 0.5 : 1.0)
+                            .frame(width: barH, height: barH)
+
+                        if completedDhikrTodayOnce && !isDhikrExpanded {
+                            Circle()
+                                .fill(activeDotTint)
+                                .frame(width: 5, height: 5)
+                                .offset(x: -9, y: 9)
+                                .transition(.scale.combined(with: .opacity))
+                        }
+                    }
                     .contentShape(Circle())
                 }
                 .quranLiquidPress(intensity: 1.18)
-                .opacity(isPinEntryExpanded ? 0.0 : 1.0)
-                .blur(radius: isPinEntryExpanded ? 4.0 : 0.0)
-                .allowsHitTesting(!isPinEntryExpanded)
+                .opacity(isDhikrExpanded ? 0.0 : 1.0)
+                .blur(radius: isDhikrExpanded ? 4.0 : 0.0)
+                .allowsHitTesting(!isDhikrExpanded)
                 .accessibilityLabel(
-                    L.m(lang, en: "Locked Journal", id: "Jurnal Terkunci", nl: "Vergrendeld dagboek", fr: "Journal verrouillé", de: "Gesperrtes Journal", zh: "加密札记", ja: "ロック済みノート")
+                    L.m(
+                        lang,
+                        en: "Calming Dhikr Before Writing",
+                        id: "Dzikir Penenang Sebelum Menulis",
+                        nl: "Kalmerende Dhikr",
+                        fr: "Dhikr apaisant",
+                        de: "Beruhigender Dhikr",
+                        zh: "静心赞念",
+                        ja: "心を鎮めるズィクル"
+                    )
                 )
             }
-            .frame(width: isPinEntryExpanded ? nil : barH, height: barH)
-            .frame(maxWidth: isPinEntryExpanded ? .infinity : nil)
+            .frame(width: isDhikrExpanded ? nil : barH, height: barH)
+            .frame(maxWidth: isDhikrExpanded ? .infinity : nil)
+            .scaleEffect(
+                x: 1.0 + dhikrCapsulePulse * 0.020,
+                y: 1.0 - dhikrCapsulePulse * 0.036,
+                anchor: .center
+            )
+            .animation(kenyalDotPopSpring, value: dhikrCapsulePulse)
             .clipShape(Capsule(style: .continuous))
             .contentShape(Capsule(style: .continuous))
-            .quranGlassCapsule(interactive: true)
+            .modifier(MoodChipLiquidGlassModifier(prominentTint: isDhikrExpanded ? dhikrTint : nil))
             .onTapGesture {
-                if isPinEntryExpanded {
-                    isPinFocused = true
+                if isDhikrExpanded {
+                    handleDhikrCapsuleTap()
                 }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .animation(kenyalMoodSpring, value: isPinEntryExpanded)
-        .onChange(of: pinInput) { _, nextVal in
-            handlePinDigitsChanged(nextVal)
-        }
+        .animation(kenyalMoodSpring, value: isDhikrExpanded)
     }
 
-    private func openPinBar() {
+    private func openDhikrBar() {
         QuranHaptics.selection()
-        pinInput = ""
-        firstSetupPinDraft = nil
-        isRejectingPin = false
-        isUnlockSuccessMorph = false
-        rejectShakeOffset = 0
+        dhikrTapCount = 0
+        activePoppedDotIndex = nil
+        isCompletingDhikr = false
+        dhikrCapsulePulse = 0
         withAnimation(kenyalMoodSpring) {
-            isPinEntryExpanded = true
-        }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
-            isPinFocused = true
+            isDhikrExpanded = true
         }
     }
 
-    private func collapsePinBar() {
+    private func collapseDhikrBar() {
         QuranHaptics.light()
-        isPinFocused = false
-        quranDismissKeyboard()
         withAnimation(kenyalMoodSpring) {
-            isPinEntryExpanded = false
-            pinInput = ""
-            firstSetupPinDraft = nil
-            isRejectingPin = false
-            isUnlockSuccessMorph = false
-            rejectShakeOffset = 0
+            isDhikrExpanded = false
+            dhikrTapCount = 0
+            activePoppedDotIndex = nil
+            isCompletingDhikr = false
+            dhikrCapsulePulse = 0
         }
     }
 
-    private func triggerPinRejection(resetFirstSetup: Bool = false) {
-        QuranHaptics.error()
-        isRejectingPin = true
+    private func handleDhikrCapsuleTap() {
+        guard isDhikrExpanded, !isCompletingDhikr, dhikrTapCount < targetDhikrTaps else { return }
+        let filledIdx = dhikrTapCount
+        let nextCount = dhikrTapCount + 1
 
-        // Classic Native iOS Passcode Horizontal Dot Shake
-        let offsets: [(delay: Double, x: CGFloat)] = [
-            (0.00, -10),
-            (0.05,   9),
-            (0.10,  -7),
-            (0.15,   5),
-            (0.20,  -2),
-            (0.25,   0)
-        ]
-        for step in offsets {
-            DispatchQueue.main.asyncAfter(deadline: .now() + step.delay) {
-                withAnimation(.easeInOut(duration: 0.05)) {
-                    rejectShakeOffset = step.x
+        withAnimation(kenyalDotPopSpring) {
+            dhikrTapCount = nextCount
+            activePoppedDotIndex = filledIdx
+            dhikrCapsulePulse = 1.0
+        }
+
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
+            withAnimation(kenyalDotPopSpring) {
+                dhikrCapsulePulse = 0.0
+                if activePoppedDotIndex == filledIdx {
+                    activePoppedDotIndex = nil
                 }
             }
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.34) {
-            withAnimation(.easeOut(duration: 0.16)) {
-                if resetFirstSetup {
-                    firstSetupPinDraft = nil
-                }
-                pinInput = ""
-                isRejectingPin = false
-            }
-            isPinFocused = true
-        }
-    }
 
-    private func completeSuccessfulUnlock() {
-        QuranHaptics.success()
-        isPinFocused = false
-        quranDismissKeyboard()
-        withAnimation(.easeOut(duration: 0.16)) {
-            isUnlockSuccessMorph = true
-        }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) {
-            withAnimation(kenyalMoodSpring) {
-                isPinEntryExpanded = false
-                pinInput = ""
-                firstSetupPinDraft = nil
-                isUnlockSuccessMorph = false
-            }
-            onUnlockVault?()
-        }
-    }
+        if nextCount >= targetDhikrTaps {
+            isCompletingDhikr = true
+            completedDhikrTodayOnce = true
+            QuranHaptics.success()
+            store.recordHabitActivity()
 
-    private func handlePinDigitsChanged(_ digits: String) {
-        guard isPinEntryExpanded, !isRejectingPin, !isUnlockSuccessMorph else { return }
-        if !digits.isEmpty && digits.count < pinDigits {
-            QuranHaptics.light()
-        }
-        guard digits.count == pinDigits else { return }
-
-        if vault.remainingCooldownSeconds() > 0 {
-            triggerPinRejection()
-            return
-        }
-
-        if !vault.hasConfiguredPin {
-            if let firstDraft = firstSetupPinDraft {
-                if digits == firstDraft {
-                    if vault.configureInitialPin(digits) {
-                        completeSuccessfulUnlock()
-                    } else {
-                        triggerPinRejection(resetFirstSetup: true)
-                    }
-                } else {
-                    triggerPinRejection(resetFirstSetup: true)
-                }
-            } else {
-                QuranHaptics.selection()
-                let captured = digits
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.10) {
-                    withAnimation(kenyalMoodSpring) {
-                        firstSetupPinDraft = captured
-                        pinInput = ""
-                    }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.44) {
+                withAnimation(kenyalMoodSpring) {
+                    isDhikrExpanded = false
+                    dhikrTapCount = 0
+                    activePoppedDotIndex = nil
+                    isCompletingDhikr = false
+                    dhikrCapsulePulse = 0
                 }
             }
         } else {
-            if vault.verifyPin(digits) {
-                completeSuccessfulUnlock()
-            } else {
-                triggerPinRejection()
-            }
+            QuranHaptics.soft()
         }
     }
 }
